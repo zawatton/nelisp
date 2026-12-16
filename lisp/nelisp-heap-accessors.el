@@ -296,8 +296,11 @@ Every operand is retained exactly once; dotted data is preserved."
          ;; Allocator, collector, image and symbol-cell internals (including the
          ;; GNU block families of Doc 223/226) address raw memory, never a
          ;; Lisp value that could be a String WORD: they keep physical reads.
+         ;; nl_symview_object reads a legacy symbol view and the header of
+         ;; its already decoded symbol object, including when imported into
+         ;; nl_val_clone_into. Do not classify those storage addresses as WORDs.
          ((and (eq (car source) 'defun)
-               (or (memq (cadr source) '(bf_special_registry bf_eq2 wf_key_eq_depth wf_copy32 wf_word_store_out nl_abi_word_to_rc nl_sexp_clone_into nl_cons_car_word nl_cons_cdr_word nelisp_symbol_key_equal nl_n3_cell_set nl_str_bytes_ptr nl_str_charlen nl_str_charlen_c nl_str_char_count nelisp_mirror_walk_bucket nelisp_frame_stack_find_walk_bucket nelisp_env_lookup_value nelisp_env_lookup_function))
+               (or (memq (cadr source) '(nl_symview_object bf_special_registry bf_eq2 wf_key_eq_depth wf_copy32 wf_word_store_out nl_abi_word_to_rc nl_sexp_clone_into nl_cons_car_word nl_cons_cdr_word nelisp_symbol_key_equal nl_n3_cell_set nl_str_bytes_ptr nl_str_charlen nl_str_charlen_c nl_str_char_count nelisp_mirror_walk_bucket nelisp_frame_stack_find_walk_bucket nelisp_env_lookup_value nelisp_env_lookup_function))
                    (string-match-p
                 "\\`\\(?:nl_gc_\\|nelisp_env_\\|nelisp_mirror_\\|nelisp_frame_stack_\\|nl_bignum_\\|nl_native_\\|nl_intern_\\|nl_cell_\\|nl_lookup_fn_autoload\\|nl_symname_\\|nl_symbol_name_\\|nl_record_\\|nl_vector_\\|nl_frame_stack_\\|nl_root_\\|nl_hdr_\\|nl_chunk_\\|nl_alloc_\\|nl_freelist_\\|nl_word_\\|nl_vci_\\|nl_vl_\\|nl_sci_\\|nl_val_\\|nl_ablock_\\|nl_boot_\\|nl_sweep_\\|nl_cons_alloc\\|nl_cons_mark\\|nl_cons_unmark\\|nl_cons_dead\\|nl_symbol_\\|nl_symcell_\\|nl_sym_\\|nl_typed_\\|nl_live_\\|nl_dump_\\|nl_fa_\\|nl_os_\\|nl_conserv_\\|nl_aref_cache_\\|nl_fvcache_\\|nl_mxcache_\\|nl_compact_\\|nl_tty_\\|nl_neln_\\|m5_fx_\\|nl_name_is_\\|bf_load_abs_p\\)"
                 (symbol-name (cadr source)))))

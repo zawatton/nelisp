@@ -29,12 +29,13 @@
     (defun nl_string_page_probe (rows cap key)
       (let* ((hash (* (/ key 4096) 2654435761))
              (i (logand (logxor hash (sar hash 32)) (- cap 1)))
-             (row (+ rows (* i 24))) (go 1))
-        (while (= go 1)
-          (if (= (heap-read-u64 row 0) 0) (setq go 0)
-            (if (= (heap-read-u64 row 8) key) (setq go 0)
-              (seq (setq i (logand (+ i 1) (- cap 1)))
-                   (setq row (+ rows (* i 24))))))) row))
+             (row (+ rows (* i 24))))
+        ;; The row itself supplies the termination condition. A separate
+        ;; loop flag adds work to every header query, including cache hits.
+        (while (and (/= (heap-read-u64 row 0) 0)
+                    (/= (heap-read-u64 row 8) key))
+          (seq (setq i (logand (+ i 1) (- cap 1)))
+               (setq row (+ rows (* i 24))))) row))
 (defun nl_string_mapping_op (w end kind)
   ;; An allocated-header query (kind 1) first asks the last header it found
   ;; (st+136): string code reads the same few strings repeatedly. GNU's

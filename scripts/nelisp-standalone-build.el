@@ -2456,6 +2456,18 @@ other inliners retain their policy for unrelated runtime helpers."
                                        (setq ok nil)))
                                    (mapc #'walk (cddr x)))
                           (setq ok nil)))
+                       ;; This marker promises private, non-escaping scratch.
+                       ;; Parsing each expansion reserves distinct fixed slots;
+                       ;; unlike heap allocation it has no per-iteration cost.
+                       ;; Keep the existing RAW SysV mode and a small frame bound.
+                       ((eq head 'frame-alloc-or-heap)
+                        (unless (and (nelisp-standalone--inline-parallel-mode-p)
+                                     (proper-list-p x) (memq (length x) '(2 3))
+                                     (integerp (cadr x)) (<= 1 (cadr x))
+                                     (<= (cadr x) 64)
+                                     (or (= (length x) 2)
+                                         (and (= (cadr x) 8) (eq (nth 2 x) :word))))
+                          (setq ok nil)))
                        ((memq head nelisp-standalone--inline-pure-ops)
                         (if (eq head 'data-addr) nil (mapc #'walk (cdr x))))
                        ((and (symbolp head) (string-match-p "_" (symbol-name head)))
@@ -2520,7 +2532,8 @@ position and under `data-addr'."
     ("applyfn-chunk-8.o" "arena.o" "string-blocks.o")
     ("applyfn-chunk-9.o" "arena.o" "string-blocks.o")
     ("combiner-apply-fix.o" "arena.o" "string-blocks.o")
-    ("combiner-cons-mxcache.o" "arena.o" "string-blocks.o")
+    ;; Function-cell status helpers live in their source-owned linked unit.
+    ("combiner-cons-mxcache.o" "arena.o" "string-blocks.o" "lookup-fn.o")
     ("reader-catch-throw.o" "arena.o" "string-blocks.o")
     ("reader-fileio.o" "arena.o" "string-blocks.o")
     ("reader-gc.o" "arena.o" "string-blocks.o")
@@ -2904,6 +2917,13 @@ renamer continue to use their original path.  Assignment to formals rejects."
              (cl-incf nodes)
              (when (> nodes nelisp-standalone--inline-max-nodes) (setq ok nil))
              (pcase (car x)
+               ('frame-alloc-or-heap
+                (unless (and (nelisp-standalone--inline-parallel-mode-p)
+                             (proper-list-p x) (memq (length x) '(2 3))
+                             (integerp (cadr x)) (<= 1 (cadr x) 64)
+                             (or (= (length x) 2)
+                                 (and (= (cadr x) 8) (eq (nth 2 x) :word))))
+                  (setq ok nil)))
                ('data-addr
                 (unless (and (= (length x) 2) (symbolp (cadr x))) (setq ok nil)))
                ((or 'let 'let*)
@@ -7699,26 +7719,25 @@ it shares with cons and symbol blocks.")
              (nelisp_cons_construct pred tail data)
              (nl_exit_signal_w tag data)
              0)))
-    ;; GNU find_symbol_value's in-line cases (data.c:1619): the value WORD of
-    ;; ENTRY when its redirect is PLAINVAL or FORWARDED (the unbound marker
-    ;; when void), else 0 and the caller takes `nl_sym_find_value_w'.  A
-    ;; nine-slot record entry is plain when its alias and local slots are
-    ;; nil.  Callers test `nl_sym_direct_env_p' first (Doc 199 workers bind
-    ;; deeply).
-    (defun nl_ent_plain_value (entry)
+    ;; Status 0 publishes the plain/FORWARDED value at OUTW; status 2
+    ;; declines without touching OUTW. Qunbound remains a successful cell
+    ;; value, checked by the caller. No allocation or safepoint occurs
+    ;; between reading the cell and consuming its caller-owned WORD slot.
+    (defun nl_ent_plain_value_s (entry outw)
       (if (= (logand entry 7) 6)
-          (let* ((b (- entry 6)) (h (heap-read-u64 b 0)) (kind (logand h 63)))
+          (let* ((b (- entry 6)) (h (ptr-read-u64 b 0)) (kind (logand h 63)))
             (if (if (= kind 4) 1 (= kind 16))
                 (let* ((r (logand (sar h 8) 3)))
-                  (if (or (= r 0) (= r 3)) (heap-read-u64 b 16) 0))
+                  (if (or (= r 0) (= r 3))
+                      (seq (ptr-write-u64 outw 0 (ptr-read-u64 b 16)) 0) 2))
               (if (= kind 12)
                   (let* ((n (sar h 8)))
-                    (if (if (> n 4) (= (heap-read-u64 b 48) 3) 1)
-                        (if (if (> n 5) (= (heap-read-u64 b 56) 3) 1)
-                            (heap-read-u64 b 16) 0)
-                      0))
-                0)))
-        0))
+                    (if (if (> n 4) (= (ptr-read-u64 b 48) 3) 1)
+                        (if (if (> n 5) (= (ptr-read-u64 b 56) 3) 1)
+                            (seq (ptr-write-u64 outw 0 (ptr-read-u64 b 16)) 0) 2)
+                      2))
+                2)))
+        2))
     ;; Doc 226 D9: a symbol's value and function cells start as GNU's
     ;; Qunbound (alloc.c:3660 init_symbol).  NeLisp's unbound marker is
     ;; batch F's: an uninterned tag-16 symbol compared by identity, never
@@ -8064,6 +8083,10 @@ it shares with cons and symbol blocks.")
     ;; WORD -> rc + caller's OUT box, for callers still on the legacy ABI.
     ;; W = 2 ("not handled") is returned as rc 2; only nl_apply_special_w
     ;; produces it, and its adapter nl_apply_special must hand it on.
+    ;; Transfer only after status success. Every WORD, including 0 and 2,
+    ;; is payload; failures preserve the caller's output cell.
+    (defun nl_status_view_to_word (rc view outw)
+      (if (= rc 0) (seq (nl_val_clone_into view outw) 0) rc))
     (defun nl_abi_word_to_rc (w out)
       (if (= w 0) 1 (if (= w 2) 2
         (if (and (= (logand w 7) 6)
@@ -9870,8 +9893,27 @@ REPL-facing module it feeds."
                   ;; heap table. Mark its storage without tracing its pairs.
                   (if (> (nl_gc_weak_table_mode (+ box 8)) 0)
                       (nl_gc_weak_note_table (+ box 8))
-                    (nl_gc_mark_slots box 1 2))
+                    (seq (nl_gc_mark_hash_meta (heap-read-u64 box 8))
+                         (nl_gc_mark_slots box 2 1)))
                 (if (= kind 9) (nl_gc_mark_char_table_children box) 0))))))))
+    (defun nl_gc_mark_hash_meta (meta)
+      ;; Slot 7 is the non-owning address cache used by identity_sync.
+      ;; A restored cache can alias a later allocation. Do not pin that
+      ;; allocation merely because the cache is represented as an integer.
+      (let* ((box (nl_word_payload meta)) (n (vector-len meta))
+             (mr (nl_gc_mark_block box)))
+        (if (/= mr 0)
+            (seq
+                 ;; Keep the ordinary heap-vector census/counters. Image
+                 ;; vectors return 1 and are excluded, as in the image walk.
+                 (if (= mr 2)
+                     (let ((mode (heap-read-u64 (data-addr nl_gc_typed_state) 0)))
+                       (if (or (= mode 1) (= mode 4))
+                           (nl_gc_typed_vectorlike box 8 n mr) 0))
+                   0)
+                 (nl_gc_mark_slots box 1 (if (< n 7) n 7))
+                 (if (> n 8) (nl_gc_mark_slots box 9 (- n 8)) 0))
+          0)))
     (defun nl_gc_mark_slots (owner offset n)
       ;; A contiguous precise range shares one image envelope and bitmap.
       ;; Do not repeat the generic dispatch/owner classification for the
@@ -9958,7 +10000,8 @@ REPL-facing module it feeds."
                 ;; read as a cons's car and cdr) for the end-of-mark weak pass.
                 (if (> (nl_gc_weak_table_mode (+ box 8)) 0)
                     (nl_gc_weak_note_table (+ box 8))
-                  (nl_gc_mark_inline_words box 1 2))
+                  (seq (nl_gc_mark_hash_meta (heap-read-u64 box 8))
+                       (nl_gc_mark_inline_words box 2 1)))
             (if (or (= kind 12) (= kind 17) (= kind 18) (= kind 24))
                 (nl_gc_mark_inline_words box 1 (+ n 1))
               (if (= kind 9) (nl_gc_mark_char_table_children box) 0))))))))))
@@ -10115,9 +10158,10 @@ REPL-facing module it feeds."
       (let* ((n (vector-len meta)) (i 0))
         (seq (extern-call nl_gc_mark_block (nl_word_payload meta))
              (while (< i n)
-               (seq (if (= i 11)
-                        (nl_gc_weak_preserve_vector_storage (nl_vector_slot_word meta i))
-                      (nl_gc_weak_mark_word (nl_vector_slot_word meta i)))
+               (seq (if (= i 7) 0
+                      (if (= i 11)
+                          (nl_gc_weak_preserve_vector_storage (nl_vector_slot_word meta i))
+                        (nl_gc_weak_mark_word (nl_vector_slot_word meta i))))
                     (setq i (+ i 1)))) 0)))
     (defun nl_gc_weak_preserve_table (box)
       (let ((meta (heap-read-u64 box 0)) (index (heap-read-u64 box 8)))
@@ -14140,6 +14184,17 @@ argument (reachability + in-arena bounds checks).")
                 (ptr-write-u64 rec_cur_addr 0 (+ rec_cur 1))
                 (nelisp_eval_call_done (nl_eval_inner form_ptr env out 0)
                                        env rec_cur rec_cur_addr))))))
+        ;; Status entry for WORD consumers. The private physical slot is a
+        ;; compatibility boundary to the existing status/OUT evaluator, not
+        ;; a tagged result or an exit sentinel. Nothing inspects its payload
+        ;; until the evaluator reports success.
+        (defun nelisp_eval_call_s (form_ptr env outw)
+          (let* ((mark (nl_root_mark env))
+                 (view (nl_root_reserve_checked env))
+                 (rc (if (= view 0) (seq (wf_bytecode_root_exhausted) 1)
+                       (nl_status_view_to_word
+                        (nelisp_eval_call form_ptr env view) view outw))))
+            (seq (nl_root_release env mark) rc)))
         (defun nelisp_eval_call_w (form_ptr env _pad)
           ;; A top-level form still needs a lexical declaration context.
           ;; Nested calls use their existing frames; the temporary root is
@@ -24183,11 +24238,12 @@ eval applyfn.")
                   first start1 end1 second start2 end2 fold)))))))
     ;; The value of the special variable named by the packed bytes, nil when unbound.
     (defun wf_cmpl_var_w (env w0 w1 w2 len)
-      (let* ((buf (alloc-bytes 24 1)) (slot (alloc-bytes 32 8)))
+      (let* ((buf (alloc-bytes 24 1)) (slot (alloc-bytes 32 8))
+             (outw (frame-alloc-or-heap 8 :word)))
         (seq (ptr-write-u64 buf 0 w0) (ptr-write-u64 (+ buf 8) 0 w1) (ptr-write-u64 (+ buf 16) 0 w2)
              (nl_alloc_symbol buf len slot)
-             (let* ((v (nl_sym_find_value_w env slot 0)))
-               (if (or (= v 0) (= v 2)) 3 v)))))
+             (let* ((rc (nl_sym_find_value_s env slot outw)))
+               (if (= rc 0) (ptr-read-u64 outw 0) 3)))))
     (defun wf_cmpl_lit_name_w (u64 len)
       (let* ((buf (alloc-bytes 8 1)))
         (seq (ptr-write-u64 buf 0 u64)
@@ -25616,7 +25672,10 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; every argument slot in SLOTS, and OUT-SLOT are borrowed full Sexp
       ;; slots that the caller keeps live across this call. The function and
       ;; arguments go into a WORD frame on the root stack before anything is
-      ;; invoked (the input frame itself need not be a GC root), and the call
+      ;; invoked (the input frame itself need not be a GC root). The physical
+      ;; apply provider owns status and OUT-SLOT; no WORD result is tested for
+      ;; zero or decline here. This remains a v1 physical-view compatibility
+      ;; border until the WORD provider is admitted. The call
       ;; is the apply path's, which keeps its argument list in its activation.
       ;; Binding depth, handlers, and unwind state stay owned by the caller.
       ;; Returns 0 after OUT-SLOT receives a normal value, 1 with the existing
@@ -25627,7 +25686,7 @@ bytes are written into a fresh 8-byte buffer instead."
                (roots (nl_root_frame env (+ argc 1))))
           (if (= roots 0)
               (seq (nl_root_release env mark) (wf_bytecode_root_exhausted))
-            (let* ((i 0) (rc 0) (w 0))
+            (let* ((i 0) (rc 0))
               (seq
                (nl_val_clone_into function-slot roots)
                (while (< i argc)
@@ -25636,28 +25695,17 @@ bytes are written into a fresh 8-byte buffer instead."
                       (setq i (+ i 1))))
                (let* ((function (heap-read-u64 roots 0))
                       (ftag (nl_val_tag function))
-                      (fcell (if (= ftag 4)
-                                 (nelisp_env_lookup_function_w (+ env 0) (+ env 64) function 0)
-                               2))
+                      (fcell-slot (frame-alloc-or-heap 8 :word))
+                      (fcell-rc (if (= ftag 4)
+                                    (nelisp_env_lookup_function_s (+ env 0) (+ env 64) function fcell-slot)
+                                  2))
+                      (fcell (if (= fcell-rc 0) (ptr-read-u64 fcell-slot 0) 3))
                       (builtin-throw (if (if (= ftag 4) (= (symbol-name-eq function "throw") 1) 0)
-                                         (if (= fcell 2) 1 (if (= (nl_val_tag fcell) 1) 1 0))
-                                       0))
-                      (flat-os (if (= argc 3)
-                                   (if (= fcell 2) 0 (wf_bytecode_flat_path_int_cell fcell))
-                                 0)))
-                 (if (= flat-os 1)
-                     ;; The negative pointer is an internal evaluator ABI,
-                     ;; never a Lisp value: its published header is argc,
-                     ;; with the owned contiguous arguments just before it.
-                     (let* ((blk (alloc-bytes (* (+ argc 1) 32) 8)) (j 0))
-                       (seq
-                        (while (< j argc)
-                          (seq (wf_bytecode_copy (+ blk (* j 32))
-                                                 (wf_bytecode_slot slots (+ arg-first j)))
-                               (setq j (+ j 1))))
-                        (wf_write_int (+ blk (* argc 32)) argc)
-                        (setq w (nl_apply_function_w fcell (- 0 (+ blk (* argc 32))) env 0))
-                        (setq rc (if (= w 0) 1 0))))
+                                         (if (= fcell-rc 2) 1 (if (= (nl_val_tag fcell) 1) 1 0))
+                                       0)))
+                 ;; Named apply consumes a proper argument list, including
+                 ;; syscall calls. A flat provider here crosses the proven
+                 ;; evaluator boundary and exposes driver-only OS helpers.
                    (if (= builtin-throw 1)
                        (setq rc (if (= argc 2)
                                     (nl_ct_throw_words env (heap-read-u64 (+ roots 8) 0)
@@ -25672,9 +25720,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                      (wf_bytecode_w_cons2
                                       (heap-read-u64 (+ roots (* k 8)) 0) arglist))
                                (setq k (- k 1))))
-                        (setq w (nl_apply_function_w function arglist env 0))
-                        (setq rc (if (= w 0) 1 0)))))))
-               (if (if (= rc 0) (/= w 0) 0) (wf_bytecode_w_load out-slot w) 0)
+                        (setq rc (nl_apply_function function arglist env out-slot))))))
                (nl_root_release env mark)
                rc))))))
     ;; Evaluator entry (minimal-native clause 2). All words are authenticated
@@ -27364,8 +27410,8 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun wf_bytecode_note_jit_install (name env)
       (if (= (sexp-name-eq name "nelisp-bytecode-jit--runtime-dispatch") 1)
           (ptr-write-u64 env 112 (logior (heap-read-u64 env 112) 4)) 0))
-    (defun wf_bytecode_try_jit_frame_w (func args argc env frame words)
-      ;; 2 is a miss, 0 a stashed exit; all other results are value WORDs.
+    (defun wf_bytecode_try_jit_frame_s (func args argc env frame words outw)
+      ;; 0 publishes OUTW, 1 is an exit, 2 declines without publishing.
       ;; The arguments come from the list ARGS, from the rooted views at
       ;; FRAME or from the WORDs at WORDS.
       (if (> argc 2) 2
@@ -27373,7 +27419,7 @@ bytes are written into a fresh 8-byte buffer instead."
             ;; No callback can observe the call. Literal eligibility itself
             ;; validates a nullary descriptor; all other callers retain
             ;; their original executor and arity-error path.
-            (if (= argc 0) (wf_bytecode_literal_value_w func 0) 2)
+            (if (= argc 0) (wf_bytecode_literal_value_s func outw) 2)
           (let* ((name-buf (alloc-bytes 40 8))
                  (name (alloc-bytes 32 8))
                  (status 2))
@@ -27384,8 +27430,10 @@ bytes are written into a fresh 8-byte buffer instead."
              (ptr-write-u64 (+ name-buf 24) 0 8316288333054306676)
              (ptr-write-u64 (+ name-buf 32) 0 448345170288)
              (if (/= (nl_intern_lookup name-buf 37 name) 0)
-                 (let* ((fnw (nelisp_env_lookup_function_w (+ env 0) (+ env 64) name 0)))
-                   (if (= fnw 2)
+                 (let* ((fnslot (frame-alloc-or-heap 8 :word))
+                        (fnrc (nelisp_env_lookup_function_s (+ env 0) (+ env 64) name fnslot))
+                        (fnw (if (= fnrc 0) (ptr-read-u64 fnslot 0) 3)))
+                   (if (/= fnrc 0)
                        0
                      (if (= (wf_bytecode_jit_dispatch_active_p env) 0)
                          ;; The callback gets (FUNC ARG...) as a proper list.
@@ -27406,17 +27454,26 @@ bytes are written into a fresh 8-byte buffer instead."
                                       (if (= argc 2)
                                           (wf_bytecode_w_cons2 a0 (wf_bytecode_w_cons2 a1 3))
                                         (if (= argc 1) (wf_bytecode_w_cons2 a0 3) 3))))
-                                (r (nl_apply_function_w fnw lst env 0)))
-                           (if (= r 0)
-                               (if (/= (heap-read-u64 268435472 0) 0) (setq status 0) 0)
-                             (if (and (= (wf_bytecode_w_tag r) 8)
-                                      (= (vector-len r) 2)
-                                      (= (wf_bytecode_w_tag (nl_vector_slot_word r 0)) 1))
-                                 (setq status (nl_vector_slot_word r 1))
+                                (result (frame-alloc-or-heap 8 :word))
+                                (rc (nl_apply_function_s fnw lst env result)))
+                           (if (= rc 1)
+                               (setq status 1)
+                             (if (= rc 0)
+                                 (let* ((r (ptr-read-u64 result 0)))
+                                   (if (and (= (wf_bytecode_w_tag r) 8)
+                                            (= (vector-len r) 2)
+                                            (= (wf_bytecode_w_tag (nl_vector_slot_word r 0)) 1))
+                                       (seq (ptr-write-u64 outw 0 (nl_vector_slot_word r 1))
+                                            (setq status 0))
+                                     0))
                                0)))
                        0)))
                0)
              status)))))
+    (defun wf_bytecode_try_jit_frame_w (func args argc env frame words)
+      (let* ((outw (frame-alloc-or-heap 8 :word))
+             (rc (wf_bytecode_try_jit_frame_s func args argc env frame words outw)))
+        (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
     (defun wf_bytecode_function_frame (func frame argc env out)
       ;; Evaluator entry (minimal-native clause 2). FRAME is a live,
       ;; contiguous caller-owned root frame. Retain the ordinary JIT callback
@@ -27429,9 +27486,10 @@ bytes are written into a fresh 8-byte buffer instead."
               (if (if (= (wf_bytecode_w_nilp dw) 1) 1 (wf_bytecode_w_consp dw))
                   (wf_bytecode_dynamic_function_frame func dw frame argc env out)
                 2)
-            (let* ((jit-word (wf_bytecode_try_jit_frame_w func 0 argc env frame 0)))
-              (if (= jit-word 0) 1
-                (if (/= jit-word 2) (seq (wf_bytecode_w_load out jit-word) 0)
+            (let* ((jit-outw (frame-alloc-or-heap 8 :word))
+                   (jit-rc (wf_bytecode_try_jit_frame_s func 0 argc env frame 0 jit-outw)))
+              (if (= jit-rc 1) 1
+                (if (= jit-rc 0) (seq (wf_bytecode_w_load out (ptr-read-u64 jit-outw 0)) 0)
                   (let* ((template (wf_bytecode_w_int dw))
                          (mandatory (logand template 127))
                          (rest (if (= (logand template 128) 0) 0 1))
@@ -27448,7 +27506,7 @@ bytes are written into a fresh 8-byte buffer instead."
                          env out 0 argc maxargs rest frame 0 0 0 0)))))))))))
     (defun wf_bytecode_function (func args env out)
       (nl_abi_word_to_rc (wf_bytecode_function_w func args env 0) out))
-    (defun wf_bytecode_literal_value_w (func _pad)
+    (defun wf_bytecode_literal_value_s (func outw)
       ;; A nullary constant/return program cannot observe an operand or
       ;; binding frame. Call only after the ordinary JIT callback and arity
       ;; checks, so code and constants are read after any callback reentry.
@@ -27465,10 +27523,14 @@ bytes are written into a fresh 8-byte buffer instead."
                 (let* ((opcode (m5_byte_at code 0)) (index (- opcode 192)))
                   (if (and (>= opcode 192) (= (m5_byte_at code 1) 135)
                            (< index (vector-len constants)))
-                      (nl_vector_slot_word constants index)
+                      (seq (ptr-write-u64 outw 0 (nl_vector_slot_word constants index)) 0)
                     2))
               2))
         2))
+    (defun wf_bytecode_literal_value_w (func _pad)
+      (let* ((outw (frame-alloc-or-heap 8 :word))
+             (rc (wf_bytecode_literal_value_s func outw)))
+        (if (= rc 0) (ptr-read-u64 outw 0) 2)))
     (defun wf_bytecode_function_w (func args env _pad)
       (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                (nl_prof_tier env 2) 0)
@@ -27486,9 +27548,9 @@ bytes are written into a fresh 8-byte buffer instead."
       (let* ((argc (bf_byte_code_arg_count args 0))
              (dw (nl_record_slot_word func 0)))
         (if (= (wf_bytecode_w_tag dw) 2)
-            (let* ((jit-word (wf_bytecode_try_jit_frame_w func args argc env 0 0)))
-              (if (/= jit-word 2)
-                  jit-word
+            (let* ((jit-rc (wf_bytecode_try_jit_frame_s func args argc env 0 0 result)))
+              (if (/= jit-rc 2)
+                  (if (= jit-rc 0) (ptr-read-u64 result 0) 0)
                   (let* ((template (wf_bytecode_w_int dw))
                          (mandatory (logand template 127))
                          (rest (if (= (logand template 128) 0) 0 1))
@@ -27844,8 +27906,18 @@ bytes are written into a fresh 8-byte buffer instead."
       0)
     (defun wf_bytecode_w_unbound_p (env w)
       (if (= (logand w 1) 1) 0
-        (if (= (nl_val_tag w) 16)
-            (nl_uninterned_symbol_equal w (+ env 64)) 0)))
+        ;; The marker is an uninterned symbol. Direct object WORDs have
+        ;; their kind in the header; other direct WORD classes cannot be it.
+        ;; Only aligned legacy views need the general semantic classifier.
+        (if (= (logand w 7) 6)
+            (if (= (logand (ptr-read-u8 (- w 6) 0) 63) 16)
+                (nl_uninterned_symbol_equal w (+ env 64)) 0)
+          (if (= (logand w 7) 0)
+              ;; Tiny opaque WORDs cannot be the heap-backed Qunbound marker.
+              (if (< w 8) 0
+                (if (= (nl_val_tag w) 16)
+                    (nl_uninterned_symbol_equal w (+ env 64)) 0))
+            0))))
     (defun wf_bytecode_w_varref (env name dst tmp)
       ;; Dynamic value of symbol word NAME into word DST, or 1 with
       ;; void-variable stashed.  A plain variable outside a worker is
@@ -27853,42 +27925,40 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; NAME is a live WORD from a rooted constants/operand vector. The
       ;; owned lookup retains type checks and needs no heap-membership scan.
       ;; Doc 226 D9: GNU Bvarref reads find_symbol_value (data.c:1619); its
-      ;; PLAINVAL and FORWARDED cases are in line (`nl_ent_plain_value'),
-      ;; the rest is `nl_sym_find_value_w' (VARALIAS chains, LOCALIZED and
+      ;; PLAINVAL and FORWARDED cases are in line (`nl_ent_plain_value_s'),
+      ;; the rest is `nl_sym_find_value_s' (VARALIAS chains, LOCALIZED and
       ;; Doc 199 workers through the general path).
       ;; GNU bytecode.c:638-646: a symbol whose redirect is SYMBOL_PLAINVAL and whose
       ;; value is not Qunbound is read in line, anything else goes to Fsymbol_value.
-      ;; `nl_gv_fast' is that test on the symbol object (the interpreter's variable read
+      ;; `nl_gv_fast_s' is that test on the symbol object (the interpreter's variable read
       ;; shares it: an interned symbol object, redirect 0, no worker, no root-pin capture),
       ;; so the common case skips the mirror lookup and the worker, direct-env and
-      ;; unbound checks; -1 (any other shape) and 2 (the unbound marker) take the path
+      ;; unbound checks; status 3 (decline) and 2 (the unbound marker) take the path
       ;; below, which also signals void-variable.
-      (let* ((g (extern-call nl_gv_fast env name))
-             ;; varaccess: blv cache -- GNU find_symbol_value on a SYMBOL_LOCALIZED symbol is
-             ;; the blv read (data.c:1650) with no mirror lookup: the selected buffer's cell
-             ;; through `wf_bytecode_w_local_read' (the byte-code VM's read), main thread
-             ;; only; 0 sends every other shape, a void cell included, down the general path.
-             (lv (if (= g -1)
-                     (if (/= (logand name 7) 6) 0
-                       (if (/= (logand (ptr-read-u64 (- name 6) 0) 831) 516) 0
-                         (if (/= (ptr-read-u64 env 168) 0) 0
-                           (if (= (nl_sym_direct_env_p env) 0) 0
-                             (let* ((v (wf_bytecode_w_local_read env name)))
-                               (if (= v 0) 0
-                                 (if (= (wf_bytecode_w_unbound_p env v) 1) 0 v)))))))
-                   0)))
-        (if (/= lv 0) (seq (ptr-write-u64 dst 0 lv) 0)
-        (if (if (= g -1) 1 (= g 2))
-            (let* ((entry (if (= (nl_sym_direct_env_p env) 1)
-                              (nelisp_mirror_lookup_entry_owned (+ env 0) name) 0))
-                   (w (if (= entry 0) 0 (nl_ent_plain_value entry))))
-              (if (if (= w 0) 0 (if (= (wf_bytecode_w_unbound_p env w) 1) 0 1))
-                  (seq (ptr-write-u64 dst 0 w) 0)
-                (let* ((value (nl_sym_find_value_w env name 0)))
-                  (if (= value 0) 1
-                    (if (= value 2) (seq (nl_stash_void_variable env name) 1)
-                      (seq (ptr-write-u64 dst 0 value) 0))))))
-          (seq (ptr-write-u64 dst 0 g) 0)))))
+      (let* ((g (extern-call nl_gv_fast_s env name dst)))
+        ;; Both probes publish DST on status 0. Merge their statuses directly;
+        ;; a successful global read needs no localized temporary or second test.
+        (if (= (if (= g 3)
+                   ;; GNU's selected-buffer localized cache, main thread only.
+                   (if (/= (logand name 7) 6) 2
+                     (if (/= (logand (ptr-read-u64 (- name 6) 0) 831) 516) 2
+                       (if (/= (ptr-read-u64 env 168) 0) 2
+                         (if (= (nl_sym_direct_env_p env) 0) 2
+                           (let* ((rc (wf_bytecode_w_local_read_s env name dst)))
+                             (if (= rc 0)
+                                 (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 dst 0)) 1) 2 0)
+                               2))))))
+                 g) 0)
+            0
+          (let* ((entry (if (= (nl_sym_direct_env_p env) 1)
+                            (nelisp_mirror_lookup_entry_owned (+ env 0) name) 0))
+                 (rc (if (= entry 0) 2 (nl_ent_plain_value_s entry dst))))
+            (if (if (/= rc 0) 0
+                  (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 dst 0)) 1) 0 1))
+                0
+              (let* ((status (nl_sym_find_value_s env name dst)))
+                (if (= status 2) (seq (nl_stash_void_variable env name) 1)
+                  status)))))))
     (defun wf_bytecode_w_memq (mem sp _scratch)
       (let* ((slot (+ mem (* (- sp 2) 8)))
              (needle (ptr-read-u64 slot 0))
@@ -27913,14 +27983,12 @@ bytes are written into a fresh 8-byte buffer instead."
               (if (if (= (wf_bytecode_w_nilp dw) 1) 1 (wf_bytecode_w_consp dw))
                   (wf_bytecode_w_dynamic_function func dw mem first argc env outw out)
                 2)
-            (let* ((jit-word
+            (let* ((jit-rc
                     (if (or (> argc 2)
                             (and (> argc 0) (= (logand (heap-read-u64 env 112) 4) 0))) 2
-                      (let* ((word (wf_bytecode_try_jit_frame_w func 0 argc env 0 (+ mem (* first 8)))))
-                        (seq (if (and (/= word 0) (/= word 2)) (ptr-write-u64 outw 0 word) 0)
-                             word)))))
-              (if (= jit-word 0) 1
-                (if (/= jit-word 2) 0
+                      (wf_bytecode_try_jit_frame_s func 0 argc env 0 (+ mem (* first 8)) outw))))
+              (if (= jit-rc 1) 1
+                (if (= jit-rc 0) 0
                   (let* ((template (wf_bytecode_w_int dw))
                          (mandatory (logand template 127))
                          (rest (if (= (logand template 128) 0) 0 1))
@@ -29173,6 +29241,21 @@ bytes are written into a fresh 8-byte buffer instead."
                       (if (/= (logand cell 7) 6) 0
                         (if (/= (logand (ptr-read-u64 (- cell 6) 0) 831) 4) 0
                           (ptr-read-u64 (- cell 6) 16))))))))))))
+    ;; Same cached cell selection as the WORD API; 0 publishes OUTW and
+    ;; 2 declines. In particular a localized nil/zero is not a cache miss.
+    (defun wf_bytecode_w_local_read_s (env obj outw)
+      (if (/= (logand obj 7) 6) 2
+        (let* ((h (ptr-read-u64 (- obj 6) 0)))
+          (if (or (/= (logand h 63) 4) (/= (logand (sar h 8) 3) 2)) 2
+            (let* ((blv (ptr-read-u64 (- obj 6) 16)))
+              (if (/= (logand blv 7) 6) 2
+                (let* ((rv (ptr-read-u64 blv 2)) (dflt (ptr-read-u64 blv 10))
+                       (cell (wf_bytecode_w_local_cell env rv)))
+                  (if (= cell -1) (seq (ptr-write-u64 outw 0 dflt) 0)
+                    (if (= cell 0) 2
+                      (if (/= (logand cell 7) 6) 2
+                        (if (/= (logand (ptr-read-u64 (- cell 6) 0) 831) 4) 2
+                          (seq (ptr-write-u64 outw 0 (ptr-read-u64 (- cell 6) 16)) 0))))))))))))
     ;; varaccess: preserve all write guards; only the selected plain cell
     ;; receives the store and non-immediate dirty-escape barrier.
     (defun wf_bytecode_w_local_set (env obj val)
@@ -41897,8 +41980,10 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= w 0) 3
           (if (= w 2) 3
             (if (if (= (logand w 7) 6) (= (logand (ptr-read-u8 (- w 6) 0) 63) 16)
-                  (= (logand w 7) 0))
-                (if (= (wf_bytecode_w_unbound_p env w) 1) 3 w)
+                  (if (= (logand w 7) 0) (= (ptr-read-u8 w 0) 16) 0))
+                ;; Both representations are known uninterned symbols here.
+                ;; Compare the marker directly instead of classifying again.
+                (if (= (nl_uninterned_symbol_equal w (+ env 64)) 1) 3 w)
               w)))))
     ;; Clause 1: inspect the live function cell and function object layout.
     ;; 0 declines to the reference predicate before doing anything observable.
@@ -42024,10 +42109,12 @@ bytes are written into a fresh 8-byte buffer instead."
              (fun (bf_commandp_resolve_w original env))
              (answer (bf_commandp_common_w fun (wf_arg_word args 1))))
         (if (/= answer 0) answer
-          (let* ((view (nl_call_scratch env)))
+          (let* ((view (nl_call_scratch env))
+                 (outw (frame-alloc-or-heap 8 :word)))
             (seq
              (sexp-write-symbol-lit view "nelisp--command-implementation-specs")
-             (let* ((specs (nl_sym_find_value_w env view 0))
+             (let* ((rc (nl_sym_find_value_s env view outw))
+                    (specs (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2)))
                     (keys (wf_cmpl_var_w env 3255381746650998126 8098719394645765987
                                         495957928749 21))
                     (detail (bf_commandp_detail_w original fun specs keys env)))
@@ -42326,6 +42413,17 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (= cell 0)
           (nelisp_env_lkv_mirror_with_frames_w env (+ env 32) name entry 1 0 0 0)
         (nl_cell_get_value_w cell 0)) env 0 0)))
+    (defun bf_dynamic_lookup_s (env name outw)
+      (let* ((entry (nelisp_mirror_lookup_entry env name))
+             (local-p (if (= entry 0) 0
+                        (if (> (nl_ent_n entry) 5)
+                            (= (nelisp_env_entry_slot_tag entry 5) 8) 0)))
+             (cell (if (= local-p 1) 0
+                     (nelisp_frame_stack_find_kind (+ env 32) name 1 0))))
+        (nl_env_lookup_val_done_s
+         (if (= cell 0)
+             (nelisp_env_lkv_mirror_with_frames_s env (+ env 32) name entry 1 0 0 outw)
+           (seq (ptr-write-u64 outw 0 (nl_cell_get_value_w cell 0)) 0)) env outw)))
     (defun bf_boundp (args env out)
       (nl_abi_word_to_rc (bf_boundp_w args env 0) out))
     (defun bf_boundp_w (args env _pad)
@@ -42338,10 +42436,13 @@ bytes are written into a fresh 8-byte buffer instead."
           (if (or (= tag 4) (= tag 16))
               (if (= (bf_keyword_raw sym) 1)
                   7
-                (let* ((plain (if (= (nl_sym_direct_env_p env) 1) (nl_ent_plain_value sym) 0))
-                       (w (if (= plain 0) (nl_sym_find_value_w env sym 0)
-                            (if (= (wf_bytecode_w_unbound_p env plain) 1) 2 plain))))
-                  (if (or (= w 0) (= w 2)) 3 7)))
+                (let* ((slot (frame-alloc-or-heap 8 :word))
+                       (rc (if (= (nl_sym_direct_env_p env) 1)
+                               (nl_ent_plain_value_s sym slot) 2)))
+                  (if (= rc 0)
+                      (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 slot 0)) 1) 3 7)
+                    (let* ((w (nl_sym_find_value_w env sym 0)))
+                      (if (or (= w 0) (= w 2)) 3 7)))))
             (if (= tag 19)
                 (if (= (nl_positioned_flag 0) 1)
                     (bf_boundp_value_w (heap-read-u64 (wf_word_view sym) 8) env)
@@ -42351,20 +42452,23 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (or (= sym 3) (= sym 7)) 7
         (if (if (= (logand sym 7) 6) (= (wf_bytecode_w_symobj_p sym) 0) 1) 0
           (if (= (nl_sym_direct_env_p env) 0) 0
-            (let* ((w (nl_ent_plain_value sym)))
-              (if (= w 0) 0
-                (if (= (wf_bytecode_w_unbound_p env w) 1)
+            (let* ((slot (frame-alloc-or-heap 8 :word))
+                   (rc (nl_ent_plain_value_s sym slot)))
+              (if (/= rc 0) 0
+                (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 slot 0)) 1)
                     (if (= (bf_keyword_raw sym) 1) 7 3)
                   7)))))))
     (defun bf_symbol_value_fast_w (sym env)
       (if (or (= sym 3) (= sym 7)) sym
         (if (if (= (logand sym 7) 6) (= (wf_bytecode_w_symobj_p sym) 0) 1) 0
           (if (= (nl_sym_direct_env_p env) 0) 0
-            (let* ((value (nl_ent_plain_value sym)))
-              (if (= value 0) 0
-                (if (= (wf_bytecode_w_unbound_p env value) 1)
-                    (if (= (bf_keyword_raw sym) 1) sym 0)
-                  value)))))))
+            (let* ((slot (frame-alloc-or-heap 8 :word))
+                   (rc (nl_ent_plain_value_s sym slot)))
+              (if (/= rc 0) 0
+                (let* ((value (ptr-read-u64 slot 0)))
+                  (if (= (wf_bytecode_w_unbound_p env value) 1)
+                      (if (= (bf_keyword_raw sym) 1) sym 0)
+                    value))))))))
     ;; The reader keeps provided features in the evaluator's global mirror.
     ;; That makes the list visible to the collector and gives `features' the
     ;; ordinary Lisp-variable semantics expected by code that inspects it.
@@ -43143,16 +43247,21 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; GNU data.c:1619.  SYM is a symbol WORD (tag 4 or 16) from an owned
     ;; container.  Answers the value WORD, 2 when void, 0 after a stashed
     ;; signal -- the contract of `bf_dynamic_lookup_w', the general path.
+    ;; Status ABI: 0 publishes OUTW, 1 preserves a stashed exit, 2 is void.
+    ;; The WORD adapter is retained for v1 clients outside this migration.
     (defun nl_sym_find_value_w (env sym _pad)
+      (let* ((outw (frame-alloc-or-heap 8 :word))
+             (rc (nl_sym_find_value_s env sym outw)))
+        (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
+    (defun nl_sym_find_value_s (env sym outw)
       (if (= (nl_sym_direct_env_p env) 0)
-          (bf_dynamic_lookup_w env sym 0)
+          (bf_dynamic_lookup_s env sym outw)
         ,(if (member (getenv "NELISP_SYMCELL_DISABLE") '("read" "all"))
-             '(nl_sym_find_value_general_w env sym)
+             '(nl_sym_find_value_general_s env sym outw)
            '(if (if (= (logand sym 7) 6)
                     (let* ((plain (logand (ptr-read-u64 (- sym 6) 0) 831)))
                       (if (= plain 4) 1 (= plain 16)))
                   0)
-                ;; A direct value cell holds Qunbound as a legacy view.
                 (let* ((w (ptr-read-u64 sym 10)))
                   (if (if (= (logand w 7) 0)
                           (if (> w 4095)
@@ -43161,31 +43270,36 @@ bytes are written into a fresh 8-byte buffer instead."
                                 0)
                             0)
                         0)
-                      2 w))
-              (nl_sym_find_value_general_w env sym)))))
+                      2 (seq (ptr-write-u64 outw 0 w) 0)))
+              (nl_sym_find_value_general_s env sym outw)))))
     (defun nl_sym_find_value_general_w (env sym)
-      ;; RESULT is -1 until the walk has an answer: a value WORD can be
-      ;; 1 (the fixnum 0 that a store leaves in the cell), but never -1.
+      (let* ((outw (frame-alloc-or-heap 8 :word))
+             (rc (nl_sym_find_value_general_s env sym outw)))
+        (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
+    (defun nl_sym_find_value_general_s (env sym outw)
       (let* ((obj (nelisp_mirror_lookup_entry_owned env sym))
-             (hops 0) (result -1))
+             (hops 0) (rc 3))
         (seq
-         (while (= result -1)
-           (if (= obj 0) (setq result 2)
+         (while (= rc 3)
+           (if (= obj 0) (setq rc 2)
              (let ((r (nl_sym_redirect obj)))
                (if (or (= r 0) (= r 3))
                    (let ((v (nl_ent_w obj 0)))
-                     (setq result (if (= (wf_bytecode_w_unbound_p env v) 1) 2 v)))
+                     (if (= (wf_bytecode_w_unbound_p env v) 1)
+                         (setq rc 2)
+                       (seq (ptr-write-u64 outw 0 v) (setq rc 0))))
                  (if (and (= r 1) (< hops 100))
                      (seq (setq obj (nelisp_mirror_lookup_entry_owned
                                      env (nl_ent_w obj 4)))
                           (setq hops (+ hops 1)))
-                   ;; vmcore W1e: LOCALIZED reads the selected buffer's cell directly; a void or
-                   ;; unexpected shape takes the general path, which also signals.
-                   (let ((v (if (= r 2) (wf_bytecode_w_local_read env obj) 0)))
-                     (setq result (if (or (= v 0) (= (wf_bytecode_w_unbound_p env v) 1))
-                                      (bf_dynamic_lookup_w env sym 0)
-                                    v))))))))
-         result)))
+                   (let* ((local-rc (if (= r 2)
+                                        (wf_bytecode_w_local_read_s env obj outw) 2)))
+                     (setq rc
+                           (if (if (= local-rc 0)
+                                   (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 outw 0)) 1) 0 1)
+                                 0)
+                               0 (bf_dynamic_lookup_s env sym outw)))))))))
+         rc)))
     ;; GNU store_symval_forwarding (data.c:1470) on the object's storage:
     ;; descriptor 1 is an intfwd (integer check), 2 a boolfwd (t or nil).
     ;; VAL may be a WORD or a 32-byte view (`wf_bytecode_w_view').  Answers
@@ -54015,10 +54129,15 @@ helper stays defined in its own chunk."
    (mapcar
     (lambda (donor)
       (let ((entry (assoc donor nelisp-standalone--manifest)))
-        (unless (eq (cadr entry) :glue)
-          (error "Inline donor is not a linked glue unit: %S" donor))
+        (unless (and entry (or (eq (cadr entry) :glue)
+                               (and (symbolp (cadr entry))
+                                    (not (keywordp (cadr entry))))))
+          (error "Inline donor is not a linked source unit: %S" donor))
         (nelisp-standalone--prepare-inline-import
-         (nelisp-standalone--glue-source donor (nth 2 entry)))))
+         (if (eq (cadr entry) :glue)
+             (nelisp-standalone--glue-source donor (nth 2 entry))
+           (require (cadr entry))
+           (symbol-value (nth 2 entry))))))
     (cdr (assoc name nelisp-standalone--unit-inline-dependencies)))
    (let ((sib (cdr (assoc name nelisp-standalone--chunk-sibling-imports))))
      (and sib (cdr (plist-get sib :source)) (list sib)))))
@@ -63402,16 +63521,16 @@ gets no native definitions and is gated by
      ;; a successful non-integer result.  Result store precedes the SeqCst done
      ;; increment, exactly like ID 1's publication rule.
      '(defun nl_thread_worker_eval (form result done env)
-        (let* ((out (+ env 128))
-               (rc (nelisp_eval_call form env out)))
+        (let* ((out (frame-alloc-or-heap 8 :word))
+               (rc (nelisp_eval_call_s form env out)))
           (seq
            (ptr-write-u64
             result 0
             (if (if (= rc 0)
                     (= (heap-read-u64 268435472 0) 0)
                   0)
-                (if (= (heap-read-u64 out 0) 2)
-                    (heap-read-u64 out 8)
+                (if (= (nl_val_tag (heap-read-u64 out 0)) 2)
+                    (nl_word_payload (heap-read-u64 out 0))
                   (- 0 1002))
               (- 0 1001)))
            (nl_frame_stack_retire_env env 0)
@@ -68018,8 +68137,10 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                   (bf_mark_binding_result (seq ,@(cdddr form))
                                           mirror-ptr frames-ptr name-ptr)))
               ((memq (cadr form) '(nelisp_env_set_value nelisp_env_set_value_lazy
-                                  nelisp_env_lookup_value nelisp_env_lookup_value_w))
-               (if (memq (cadr form) '(nelisp_env_lookup_value nelisp_env_lookup_value_w))
+                                  nelisp_env_lookup_value nelisp_env_lookup_value_w
+                                  nelisp_env_lookup_value_s))
+               (if (memq (cadr form) '(nelisp_env_lookup_value nelisp_env_lookup_value_w
+                                     nelisp_env_lookup_value_s))
                    (raw-lookup (replace-lookup form))
                  (replace-lookup form)))
               (t form)))
@@ -70383,8 +70504,9 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
             result)))))
 
 (defun nl_apply_do_apply_w (args env _pad)
-  (let* ((direct (nl_directcall_list_words args env 1)))
-    (if (/= direct 2) direct
+  (let* ((direct-outw (frame-alloc-or-heap 8 :word))
+         (direct-rc (nl_directcall_list_words_s args env 1 direct-outw)))
+    (if (/= direct-rc 2) (if (= direct-rc 0) (ptr-read-u64 direct-outw 0) 0)
   (if (/= (nl_val_tag args) 7) (seq (nl_apply_stash_wta env args) 0)
     ;; GNU eval.c:2803,2814-2828: the sole operand is the spread list.
     (if (= (nl_val_tag (nl_cons_cdr_word args)) 0)
@@ -70425,8 +70547,9 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
 (defun nl_apply_do_funcall_w (args env _pad)
   ;; GNU Ffuncall (eval.c:3185-3215): the function and the argument list are
   ;; WORDs; the apply path keeps both in its activation.
-  (let* ((direct (nl_directcall_list_words args env 0)))
-    (if (/= direct 2) direct
+  (let* ((direct-outw (frame-alloc-or-heap 8 :word))
+         (direct-rc (nl_directcall_list_words_s args env 0 direct-outw)))
+    (if (/= direct-rc 2) (if (= direct-rc 0) (ptr-read-u64 direct-outw 0) 0)
   (if (/= (nl_val_tag args) 7) (seq (nl_apply_stash_wta env args) 0)
     (let* ((name (nl_cons_car_word args)) (tag (nl_val_tag name))
            (symbol (or (= tag 4) (= tag 16)))
@@ -71757,13 +71880,14 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                     (/= (heap-read-u64 state 40) (+ (heap-read-u64 env 8) 6)))
                 (seq (nl_frame_stack_limit_setup env state)
                      (setq entry (heap-read-u64 state 32))) 0)
-            (let* ((value 3))
+            (let* ((value 3) (slot (frame-alloc-or-heap 8 :word))
+                   (plain-rc (if (= entry 0) 2 (nl_ent_plain_value_s entry slot))))
               (seq
                ;; Doc 226 D9: the redirect is read live, as GNU's
                ;; find_symbol_value switch does: PLAINVAL and FORWARDED
-               ;; answer in line (`nl_ent_plain_value'), VARALIAS and
+               ;; answer in line (`nl_ent_plain_value_s'), VARALIAS and
                ;; LOCALIZED take the general path.
-               (if (or (and (/= entry 0) (= (nl_ent_plain_value entry) 0))
+               (if (or (and (/= entry 0) (/= plain-rc 0))
                        (/= (heap-read-u64 env 168) 0)
                        ;; A registered worker can retain a pre-publication entry.
                        ;; Resolve the shared mirror afresh without cross-thread writes.
@@ -71773,7 +71897,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                    ;; Its selected-cell answer also owns dynamic binding order.
                    (setq value (bf_dynamic_lookup_w env (heap-read-u64 state 48) 0))
                  (seq
-                  (setq value (if (= entry 0) 3 (nl_ent_plain_value entry)))
+                  (setq value (if (= entry 0) 3 (ptr-read-u64 slot 0)))
                   (if (and (= (heap-read-u64 (data-addr nl_root_pin_control) 48) 2)
                            (= (atomic-fetch-add (data-addr nl_root_pin_control) 0) 1)
                            (= (heap-read-u64 (data-addr nl_root_pin_control) 8) env))
@@ -72752,6 +72876,14 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
           ;; WORD (0 = signal stashed); `nl_apply_function' is the adapter.
           ;; The applied body still writes a private OUT box until the
           ;; combiner chain has word forms.
+          (push '(defun nl_apply_function_s (func_ptr args_list_ptr env outw)
+                   (let* ((mark (nl_root_mark env))
+                          (view (nl_root_reserve_checked env))
+                          (rc (if (= view 0) (seq (wf_bytecode_root_exhausted) 1)
+                                (nl_status_view_to_word
+                                 (nl_n4_named_apply (nl_n4_apply_name func_ptr)
+                                                   func_ptr args_list_ptr env view) view outw))))
+                     (seq (nl_root_release env mark) rc))) result)
           (push '(defun nl_apply_function_w (func_ptr args_list_ptr env _pad)
                    (nl_n4_named_apply_w (nl_n4_apply_name func_ptr)
                     func_ptr args_list_ptr env 0)) result)
@@ -73263,8 +73395,10 @@ tails run against a private box), and the (rc, OUT) adapter F."
       ;; so an invalid one must not autoload it.
       (let* ((last (heap-read-u64 base (* (- argc 1) 8))))
         (if (= (nl_eic_apply_list_ok last) 0) 2
-          (let* ((direct (nl_directcall_apply_words base argc env)))
-            (if (= direct 2) (nl_eic_apply_words_1 base argc env last) direct)))))
+          (let* ((direct-outw (frame-alloc-or-heap 8 :word))
+                 (direct-rc (nl_directcall_apply_words_s base argc env direct-outw)))
+            (if (= direct-rc 2) (nl_eic_apply_words_1 base argc env last)
+              (if (= direct-rc 0) (ptr-read-u64 direct-outw 0) 0))))))
     (defun nl_eic_apply_words_1 (base argc env last)
       (let* ((fw (heap-read-u64 base 0))
              (tag (nl_val_tag fw))
@@ -74293,7 +74427,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                (setq i (+ i 1)))))
                       (ptr-write-u64 result 0 word)
                       0)))))))))
-      (defun nl_directcall_apply_words (base count env)
+      (defun nl_directcall_apply_words_s (base count env outw)
         ;; BASE already owns evaluated FUNCTION, leading arguments and the
         ;; trailing spread list. Never resolve/autoload an invalid spread.
         (if (< count 2) 2
@@ -74303,10 +74437,11 @@ remains the reference. No production hit/fallback counters are emitted."
                      (argc (+ prefix nlast))
                      (original (heap-read-u64 base 0))
                      (tag (nl_val_tag original))
-                     (fn (if (or (= tag 4) (= tag 16))
-                             (nelisp_env_lookup_function_raw_w env (+ env 64) original 0)
-                           original)))
-                (if (if (< nlast 0) 1 (= (nl_directcall_id fn original argc) 0)) 2
+                     (symbol (or (= tag 4) (= tag 16)))
+                     (fn-slot (frame-alloc-or-heap 8 :word))
+                     (fn-rc (if symbol (nelisp_env_lookup_function_raw_s env (+ env 64) original fn-slot) 0))
+                     (fn (if symbol (if (= fn-rc 0) (ptr-read-u64 fn-slot 0) 3) original)))
+                (if (if (or (< nlast 0) (/= fn-rc 0)) 1 (= (nl_directcall_id fn original argc) 0)) 2
                   (let* ((mark (nl_root_mark env)) (argv (nl_root_frame env (+ argc 2))))
                     (if (= argv 0) 2
                       (seq
@@ -74321,37 +74456,48 @@ remains the reference. No production hit/fallback counters are emitted."
                             (seq (ptr-write-u64 argv (* i 8) (nl_word_canon (nl_cons_car_word cur)))
                                  (setq cur (nl_cons_cdr_word cur)) (setq i (+ i 1))))
                           (let* ((st (nl_directcall_invoke fn original argv argc env (+ argv (* argc 8)))))
-                            (nl_cons_root_finish env mark
-                              (if (= st 2) 2 (if (= st 0) (heap-read-u64 argv (* argc 8)) 0)))))))))))))))
+                            (seq
+                             (if (= st 0) (ptr-write-u64 outw 0 (heap-read-u64 argv (* argc 8))) 0)
+                             (nl_root_release env mark)
+                             st)))))))))))))
       (defun nl_directcall_list_call (args env applyp out)
-        (let* ((w (nl_directcall_list_words args env applyp)))
-          (if (= w 2) 2 (nl_abi_word_to_rc w out))))
-      (defun nl_directcall_list_words (args env applyp)
+        ;; The direct provider owns status. Materialization happens only
+        ;; after success, without interpreting the WORD as a status.
+        (let* ((outw (frame-alloc-or-heap 8 :word))
+               (rc (nl_directcall_list_words_s args env applyp outw)))
+          (if (= rc 0) (seq (nl_sexp_clone_into (ptr-read-u64 outw 0) out) 0) rc)))
+      (defun nl_directcall_list_words_s (args env applyp outw)
         ;; A bytecode/closure target must not pay for walking the argument
         ;; spine. Lookup here is non-autoloading; fallback owns all errors.
         (if (/= (nl_val_tag args) 7) 2
           (let* ((original (nl_cons_car_word args)) (tag (nl_val_tag original))
-                 (fn (if (or (= tag 4) (= tag 16))
-                         (nelisp_env_lookup_function_raw_w env (+ env 64) original 0)
-                       original)))
-            (if (if (= (logand fn 7) 6)
-                    (if (< fn 4096) 1 (/= (logand (ptr-read-u64 (- fn 6) 0) 63) 20))
-                  (if (< fn 4096) 1
-                    (if (/= (logand fn 7) 2) 1
-                      (/= (nl_sym_sid (ptr-read-u64 (- fn 2) 0))
-                          ,(nelisp-standalone--sid "builtin")))))
-                2
-              (seq
-                (let* ((count (nl_sp_nargs args)))
-                  (if (if (< count (+ applyp 1)) 1 (> count 257)) 2
-                    (let* ((argc (if (= applyp 0) (- count 1)
-                                   (let* ((last (wf_arg_word args (- count 1))))
-                                     (if (= (nl_eic_apply_list_ok last) 0) -1
-                                       (+ (- count 2) (nl_sp_nargs last)))))))
-                      (if (< argc 0) 2
-                        (if (= (nl_directcall_id fn original argc) 0) 2
-                          (nl_directcall_list_values args env applyp count fn original)))))))))))
-      (defun nl_directcall_list_values (args env applyp count fn original)
+                 (symbol (or (= tag 4) (= tag 16)))
+                 (fn-slot (frame-alloc-or-heap 8 :word))
+                 (fn-rc (if symbol
+                            (nelisp_env_lookup_function_raw_s env (+ env 64) original fn-slot)
+                          (seq (ptr-write-u64 fn-slot 0 original) 0))))
+            ;; A successful lookup dominates the only OUT read. Direct
+            ;; function objects use the same value slot without a lookup.
+            (if (/= fn-rc 0) 2
+              (let* ((fn (ptr-read-u64 fn-slot 0)))
+                (if (if (= (logand fn 7) 6)
+                        (if (< fn 4096) 1 (/= (logand (ptr-read-u64 (- fn 6) 0) 63) 20))
+                      (if (< fn 4096) 1
+                        (if (/= (logand fn 7) 2) 1
+                          (/= (nl_sym_sid (ptr-read-u64 (- fn 2) 0))
+                              ,(nelisp-standalone--sid "builtin")))))
+                    2
+                  (seq
+                   (let* ((count (nl_sp_nargs args)))
+                     (if (if (< count (+ applyp 1)) 1 (> count 257)) 2
+                       (let* ((argc (if (= applyp 0) (- count 1)
+                                      (let* ((last (wf_arg_word args (- count 1))))
+                                        (if (= (nl_eic_apply_list_ok last) 0) -1
+                                          (+ (- count 2) (nl_sp_nargs last)))))))
+                         (if (< argc 0) 2
+                           (if (= (nl_directcall_id fn original argc) 0) 2
+                             (nl_directcall_list_values_s args env applyp count fn original outw)))))))))))))
+      (defun nl_directcall_list_values_s (args env applyp count fn original outw)
         (let* ((mark (nl_root_mark env)) (base (nl_root_frame env (+ count 3))))
               (if (= base 0) 2
                 (seq
@@ -74359,14 +74505,27 @@ remains the reference. No production hit/fallback counters are emitted."
                    (while (< i count)
                      (seq (ptr-write-u64 base (* i 8) (nl_word_canon (nl_cons_car_word cur)))
                           (setq cur (nl_cons_cdr_word cur)) (setq i (+ i 1)))))
-                 (nl_cons_root_finish
-                  env mark
-                  (if (= applyp 1)
-                      (nl_directcall_apply_words base count env)
-                    (let* ((st (nl_directcall_invoke fn original (+ base 8) (- count 1) env
-                                                     (+ base (* count 8)))))
-                      (if (= st 2) 2
-                        (if (= st 0) (heap-read-u64 base (* count 8)) 0)))))))))
+                 (let* ((st
+                         (if (= applyp 1)
+                             (nl_directcall_apply_words_s base count env outw)
+                           (let* ((rc (nl_directcall_invoke fn original (+ base 8) (- count 1) env
+                                                          (+ base (* count 8)))))
+                             (seq
+                              (if (= rc 0) (ptr-write-u64 outw 0 (heap-read-u64 base (* count 8))) 0)
+                              rc)))))
+                   (seq (nl_root_release env mark) st))))))
+      (defun nl_directcall_apply_words (base count env)
+        (let* ((outw (frame-alloc-or-heap 8 :word))
+               (rc (nl_directcall_apply_words_s base count env outw)))
+          (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
+      (defun nl_directcall_list_words (args env applyp)
+        (let* ((outw (frame-alloc-or-heap 8 :word))
+               (rc (nl_directcall_list_words_s args env applyp outw)))
+          (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
+      (defun nl_directcall_list_values (args env applyp count fn original)
+        (let* ((outw (frame-alloc-or-heap 8 :word))
+               (rc (nl_directcall_list_values_s args env applyp count fn original outw)))
+          (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
       (defun wf_bytecode_call_leaf_alias (env mem fi argc alias fw)
         (let* ((fn (ptr-read-u64 alias 18))
                (hdr (if (and (= (logand fn 7) 6) (>= fn 4096))

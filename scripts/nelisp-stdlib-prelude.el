@@ -35357,9 +35357,52 @@ are skipped.")
         (error nil)))
     names))
 
+(defvar nelisp--fx-retired-pending nil
+  "Retired compiled body -> owner to reconsider before the next dump.
+Weak keys do not retain replaced closures; only the same live body is retried.")
+
+(defun nelisp--fx-native-caller-p (name)
+  "Non-nil when an installed native provider calls NAME.
+Authenticate the caller's live body and shape, rather than a saved row name."
+  (let ((callers (gethash name nelisp--fx-callees)) (found nil))
+    (while (and callers (not found))
+      (let* ((fn (and (fboundp (car callers))
+                      (nelisp--closure-cons (symbol-function (car callers)))))
+             (rec (and (eq (car-safe fn) 'closure)
+                       (gethash (nthcdr 3 fn) nelisp--fx-table))))
+        (when (and (vectorp rec) (>= (length rec) 10)
+                   (<= (aref rec 1) -16) (not (eq (aref rec 7) t))
+                   (nelisp--fx-same-list-p (nth 1 fn) (aref rec 8))
+                   (nelisp--fx-same-list-p (nth 2 fn) (aref rec 9)))
+          (setq found t)))
+      (setq callers (cdr callers)))
+    found))
+
+(defun nelisp--fx-rewarm-retired ()
+  "Recompile invalidated live dependencies of installed native providers.
+Keep the bounded image profile: unrelated cold bodies retain ordinary
+pending admission. Never reuse retired code or warm a replacement body on
+its behalf. A decline keeps the compiler's ordinary `none' state."
+  (when nelisp--fx-retired-pending
+    (maphash
+     (lambda (body name)
+       (let* ((fn (and (symbolp name) (fboundp name)
+                       (nelisp--closure-cons (symbol-function name))))
+              (state (gethash body nelisp--fx-table)))
+         (when (and (eq (car-safe fn) 'closure) (eq (nthcdr 3 fn) body)
+                    (not (vectorp state)) (nelisp--fx-native-caller-p name))
+           (when (integerp state) (remhash body nelisp--fx-table))
+           (nelisp--fx-register-fn name fn t))))
+     nelisp--fx-retired-pending)
+    ;; Do not bake an empty weak table with the peak invalidation capacity.
+    (setq nelisp--fx-retired-pending nil)))
+
 (defun nelisp--fx-warm-for-dump ()
   "Compile what a dump should carry compiled; answer the number compiled."
   (let ((before (nelisp--fx-count)))
+    ;; Macro replacement must invalidate old expansions immediately, but
+    ;; admission must not depend on another incidental call while baking.
+    (nelisp--fx-rewarm-retired)
     (if (equal (getenv "NELISP_FX_DUMP") "all")
         (nelisp--fx-register-prelude)
       (dolist (n (nelisp--fx-profile-names))
@@ -35423,7 +35466,14 @@ code never starts again from a cache.  Its code slot stays: the record's
 own activations, and any caller that already holds the record, still run it
 (GNU's function object keeps its code for as long as anything refers to
 it)."
-  (nelisp--fx-mark-retired (gethash body nelisp--fx-table))
+  (let* ((rec (gethash body nelisp--fx-table))
+         (owner (and (vectorp rec) (aref rec 4))))
+    (when (and owner (symbolp owner))
+      (puthash body owner
+               (or nelisp--fx-retired-pending
+                   (setq nelisp--fx-retired-pending
+                         (make-hash-table :test 'eq :weakness 'key)))))
+    (nelisp--fx-mark-retired rec))
   (remhash body nelisp--fx-table))
 
 (defun nelisp--fx-mark-retired (rec)

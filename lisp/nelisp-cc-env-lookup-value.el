@@ -220,6 +220,35 @@
                       (extern-call nl_cell_get_value_w cell 0)))
                 (nl_abi_miss status 0))))))))))
 
+    ;; Status/WORD form. Do not route a value through a v1 WORD sentinel.
+    ;; Canonicalization's ADDRESS contains metadata (a terminal symbol), not
+    ;; a Lisp result. The frame/mirror value itself is published only at OUTW.
+    (defun nelisp_env_lkv_mirror_with_frames_s
+        (mirror-ptr frames-ptr name-ptr known-entry frame-mode _pad1 _pad2 outw)
+      (let* ((entry (if (= known-entry 0)
+                        (extern-call nelisp_mirror_lookup_entry mirror-ptr name-ptr)
+                      known-entry)))
+        (if (= entry 0) 2
+          (if (and (= (nelisp_env_alias_slot_candidate entry 0) 3)
+                   (if (> (nl_ent_n entry) 5)
+                       (= (nelisp_env_entry_slot_tag entry 5) 0) 1))
+              (seq (ptr-write-u64 outw 0 (nl_ent_w entry 0)) 0)
+            (let* ((address (frame-alloc-or-heap 8))
+                   (rc (nelisp_env_variable_canonicalize
+                        mirror-ptr frames-ptr entry name-ptr address 0)))
+              (if (/= rc 0)
+                  (if (/= (ptr-read-u64 268435472 0) 0) 1 2)
+                (let* ((canonical (ptr-read-u64 address 0))
+                       (cell (if (= frames-ptr 0) 0
+                               (extern-call nelisp_frame_stack_find_kind
+                                            frames-ptr canonical 1 0))))
+                  (if (/= cell 0)
+                      (seq (ptr-write-u64 outw 0 (extern-call nl_cell_get_value_w cell 0)) 0)
+                    (let* ((terminal (extern-call nelisp_mirror_lookup_entry
+                                                  mirror-ptr canonical)))
+                      (if (= terminal 0) 2
+                        (seq (ptr-write-u64 outw 0 (nl_ent_w terminal 0)) 0)))))))))))
+
     ;; (rc, OUT) form: the status body writes the caller's OUT directly
     ;; (rc 1 on a miss or a stashed signal, as before).
     (defun nelisp_env_lkv_mirror_with_frames
@@ -307,7 +336,24 @@
                  mirror-ptr frames-ptr name-ptr entry 0 0 0 0)
               ;; Frame hit: the cell's value WORD itself (Doc 215: a WORD may be
               ;; the object's own box; no private box, no clone).
-              (extern-call nl_cell_get_value_w cell-ptr 0))))))))
+              (extern-call nl_cell_get_value_w cell-ptr 0)))))))
+    (defun nelisp_env_lookup_value_s (mirror-ptr frames-ptr name-ptr outw)
+      (let* ((rc (extern-call nl_lex_walk_s frames-ptr name-ptr 2 outw)))
+        (if (= rc 0) 0
+          (if (= rc 2)
+              (extern-call nl_sym_find_value_s (- frames-ptr 32) name-ptr outw)
+            (let* ((entry (extern-call nelisp_mirror_lookup_entry_owned mirror-ptr name-ptr))
+                   (local-p (if (= entry 0) 0
+                              (if (> (nl_ent_n entry) 5)
+                                  (= (nelisp_env_entry_slot_tag entry 5) 8) 0)))
+                   (cell (if (= local-p 1)
+                             (extern-call nelisp_frame_stack_find_kind frames-ptr name-ptr 0 0)
+                           (extern-call nelisp_frame_stack_find frames-ptr name-ptr))))
+              (if (/= cell 0)
+                  (seq (ptr-write-u64 outw 0 (extern-call nl_cell_get_value_w cell 0)) 0)
+                (nelisp_env_lkv_mirror_with_frames_s
+                 mirror-ptr frames-ptr name-ptr entry 0 0 0 outw)))))))
+    )
   "AOT source for Wave a-2 `Env::lookup_value' body.
 
 R11a (Doc 49 Wave 9): two-tier `let-rt' CSE hoist:

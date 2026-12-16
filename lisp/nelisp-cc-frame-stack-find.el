@@ -854,6 +854,86 @@
                              (if (= (logand mode 3) 1) v -1))
                          (if (= (logand mode 3) 1) v -1))))
                  hit)))))))
+    ;; Read-mode status entry: 0 publishes OUTW, 2 misses, 3 declines.
+    ;; Traversal sentinels are pointers/metadata, never payload WORDs.
+    (defun nl_lex_walk_s (frames name mode outw)
+      (if (/= (logand name 7) 6)
+          3
+        ;; FRAMES is a record WORD or the env's persistent record view.
+        ;; Keep this entire probe call-free; uncommon Cell decoding and
+        ;; hybrid-to-Cell promotion belong to the existing general descent.
+        (let* ((rec (if (= (logand frames 7) 6) (- frames 6)
+                      (ptr-read-u64 frames 8)))
+               (backing (ptr-read-u64 (+ rec 16) 0))
+               (i (- (- (sar (ptr-read-u64 (+ rec 24) 0) 2) 1) (shr mode 2))))
+          (if (/= (logand backing 7) 6)
+              3
+            (let* ((bp (- backing 6)) (hit 0) (cur 0))
+              (seq
+               (while (>= i 0)
+                 (let* ((f (ptr-read-u64 (+ bp (+ 8 (* i 8))) 0)))
+                   (if (/= (logand f 7) 6)
+                       (seq (setq hit -1) (setq i -1))
+                     (let* ((hdr (ptr-read-u64 (+ f -6) 0)))
+                       (if (/= (logand hdr 63) 12)
+                           (seq (setq hit -1) (setq i -1))
+                         (seq
+                          ;; Slot 1 of a frame with one is a fixnum; the count is HDR >> 8.
+                          (if (>= hdr 512)
+                              (if (/= (logand (ptr-read-u64 (+ f 18) 0) 1) 1) (setq hit -1) 0)
+                            0)
+                          (setq cur (ptr-read-u64 (+ f 10) 0))
+                          (if (= hit 0)
+                              (while (= (logand cur 7) 2)
+                                (let* ((pair (ptr-read-u64 (+ cur -2) 0)))
+                                  (seq
+                                   (setq cur (ptr-read-u64 (+ cur 6) 0))
+                                   (if (= (logand pair 7) 2)
+                                       (let* ((key (ptr-read-u64 (+ pair -2) 0)))
+                                         (if (= key name)
+                                             (seq (setq hit pair) (setq cur 3))
+                                           (if (= (logand key 7) 6)
+                                               0
+                                             (seq (setq hit -1) (setq cur 3)))))
+                                     0))))
+                            0)
+                          (if (/= hit 0)
+                              (setq i -1)
+                            (if (/= cur 3)
+                                (seq (setq hit -1) (setq i -1))
+                              (seq
+                               (setq i (- i 1))
+                               ;; Slot 2 of a frame with one marks a scope boundary.
+                               (if (>= hdr 768)
+                                   (if (/= (ptr-read-u64 (+ f 26) 0) 3) (setq i -1) 0)
+                                 0))))))))))
+               (if (> hit 0)
+                   (let* ((v (ptr-read-u64 (- hit 2) 8)))
+                     (if (= (logand mode 3) 2)
+                         ;; The binding's cdr decodes to its value (`nl_cell_get_value_w'): an
+                         ;; immediate or a direct cons is the value, and so is a vectorlike
+                         ;; that is no Cell; only a Cell, a string or a legacy view takes the
+                         ;; call, and a Cell holding a plain value is read in line (header
+                         ;; bit 8, N3's pair-backed flag, clear: the value WORD is the
+                         ;; object's second word).
+                         (if (= (logand v 1) 1)
+                             (seq (ptr-write-u64 outw 0 v) 0)
+                           (if (= (logand v 7) 2)
+                               (seq (ptr-write-u64 outw 0 v) 0)
+                             (if (= (logand v 7) 6)
+                                 (let* ((vh (ptr-read-u64 (- v 6) 0)))
+                                   (if (= (logand vh 63) 11)
+                                       (if (= (logand (shr vh 8) 1) 0)
+                                           (seq (ptr-write-u64 outw 0 (ptr-read-u64 (+ v 2) 0)) 0)
+                                         3)
+                                     (seq (ptr-write-u64 outw 0 v) 0)))
+                               (if (= v 0) (seq (ptr-write-u64 outw 0 v) 0) 3))))
+                       (if (= (logand v 7) 6)
+                           (if (= (logand (ptr-read-u64 (- v 6) 0) 63) 11)
+                               (seq (ptr-write-u64 outw 0 v) 0)
+                             (if (= (logand mode 3) 1) (seq (ptr-write-u64 outw 0 v) 0) 3))
+                         (if (= (logand mode 3) 1) (seq (ptr-write-u64 outw 0 v) 0) 3))))
+                 (if (= hit 0) 2 3))))))))
     ;; The value of a plain global variable: SYM a symbol object (interned) whose redirect
     ;; is 0 (GNU SYMBOL_PLAINVAL, data.c find_symbol_value), read by the main thread with
     ;; no root pin; 2 when the cell holds the unbound marker; -1 for anything else.
@@ -882,6 +962,34 @@
                   -1)
               -1))
         -1))
+    ;; 0 publishes OUTW, 2 is Qunbound, 3 declines. Unlike the v1
+    ;; provider above, every successful payload (including 0/2) is separate.
+    (defun nl_gv_fast_s (env sym outw)
+      ;; One mask test covers kind 4 and redirect 0 (bits 0-5 and 8-9 of the header);
+      ;; the worker and registry words are tested together (both must be 0).  A value
+      ;; word that cannot be the unbound marker (a vectorlike of another kind, a String
+      ;; word) is answered without the `wf_bytecode_w_unbound_p' call: the marker is a
+      ;; kind-16 vectorlike, and `nl_val_tag' of a String word is 5 or 14.
+      (if (= (logand sym 7) 6)
+          (let* ((hdr (ptr-read-u64 (- sym 6) 0)))
+            (if (= (logand hdr 831) 4)
+                (if (= (logior (ptr-read-u64 env 168)
+                               (ptr-read-u64 (data-addr nl_thread_registry) 0)) 0)
+                    (if (/= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)
+                        (let* ((v (ptr-read-u64 (- sym 6) 16)))
+                          (if (= (logand v 1) 1) (seq (ptr-write-u64 outw 0 v) 0)
+                            (if (= (logand v 7) 2) (seq (ptr-write-u64 outw 0 v) 0)
+                              (if (= (logand v 7) 4) (seq (ptr-write-u64 outw 0 v) 0)
+                                (if (= (logand v 7) 6)
+                                    (if (= (logand (ptr-read-u8 (- v 6) 0) 63) 16)
+                                        (if (= (extern-call wf_bytecode_w_unbound_p env v) 1) 2 (seq (ptr-write-u64 outw 0 v) 0))
+                                      (seq (ptr-write-u64 outw 0 v) 0))
+                                  (if (= v 0) (seq (ptr-write-u64 outw 0 v) 0)
+                                    (if (= (extern-call wf_bytecode_w_unbound_p env v) 1) 2 (seq (ptr-write-u64 outw 0 v) 0))))))))
+                      3)
+                  3)
+              3))
+        3))
     (defun nelisp_frame_stack_find_kind_descend_m (backing-ptr i name-ptr dynamic raw _pad)
       (if (< i 0)
           0

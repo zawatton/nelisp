@@ -336,6 +336,12 @@ ignores this var (= AAPCS64 only).")
   "Nil, or a cons cell whose car collects one record per emitted defun.")
 (defvar nelisp-aot-compiler--stackmap-live-table nil
   "Nil, or an `eq' hash node -> live-slot bitmask for the defun being emitted.")
+(defvar nelisp-aot-compiler--stackmap-word-nodes nil)
+(defvar nelisp-aot-compiler--stackmap-word-slots nil)
+(defvar nelisp-aot-compiler--stackmap-word-values nil)
+(defvar nelisp-aot-compiler--stackmap-private-mask 0
+  "Conservative roots for every word of proven private frame blocks.
+Only named locals use liveness; opaque borrowed scratch contents stay roots.")
 (defvar nelisp-aot-compiler--stackmap-ranges nil
   "Completed
 `(START END LIVE)' byte ranges of the defun being emitted, newest first.")
@@ -13407,14 +13413,31 @@ functions `((NAME . ARITY) ...)'."
    ;; scalar — NOT a dynamic C99 `alloca'.  Result class: gp.
    ;; A private, non-escaping scratch block can keep its existing arena
    ;; implementation on targets that do not support native frame allocation.
+   ;; Optional :word describes one managed WORD, not a raw pointer buffer.
+   ;; Its address may be copied through GP locals and borrowed during calls;
+   ;; callees must not retain it. Contents must not encode frame addresses.
+   ;; Explicit address stores keep conservative roots. This declaration
+   ;; changes only GC metadata; it neither clears nor reallocates the block.
    ((and (consp sexp) (eq (car sexp) 'frame-alloc-or-heap))
-    (unless (and (= (length sexp) 2) (integerp (cadr sexp)) (> (cadr sexp) 0))
+    (unless (and (memq (length sexp) '(2 3))
+                 (integerp (cadr sexp)) (> (cadr sexp) 0)
+                 (or (= (length sexp) 2)
+                     (and (= (cadr sexp) 8) (eq (nth 2 sexp) :word))))
       (signal 'nelisp-aot-compiler-error (list :frame-alloc-bad-size sexp)))
-    (nelisp-aot-compiler--parse-value
-     (if (eq nelisp-aot-compiler--arch 'x86_64)
-         (list 'frame-alloc (cadr sexp))
-       (list 'alloc-bytes (cadr sexp) 8))
-     env fenv defuns))
+    (let ((node
+           (nelisp-aot-compiler--parse-value
+            (if (eq nelisp-aot-compiler--arch 'x86_64)
+                (list 'frame-alloc (cadr sexp))
+              (list 'alloc-bytes (cadr sexp) 8))
+            env fenv defuns)))
+      ;; Preserve the source marker's private bounded-block contract. Plain
+      ;; FRAME-ALLOC, including address-observing ABI buffers, stays opaque.
+      (if (and (eq (nelisp-aot-compiler--ir-kind node) 'frame-alloc)
+               (<= (cadr sexp) 64))
+          (vconcat node (if (eq (nth 2 sexp) :word)
+                            [:private-scratch t :word-scratch t]
+                          [:private-scratch t]))
+        node)))
    ((and (consp sexp) (eq (car sexp) 'frame-alloc))
     (unless (= (length sexp) 2)
       (signal 'nelisp-aot-compiler-error
@@ -29546,6 +29569,139 @@ flags, preserving every incoming GP/XMM argument and the frame layout."
                    m)
                  nelisp-aot-compiler--stackmap-memo))))
 
+(defun nelisp-aot-compiler--stackmap-word-last (forms)
+  (nelisp-aot-compiler--stackmap-word-value
+   (car (last (nelisp-aot-compiler--stackmap-nodes-in forms)))))
+
+(defun nelisp-aot-compiler--stackmap-word-value (node)
+  "Private WORD block addresses that NODE can return.
+A WORD read is data, not a frame address. Its address is only borrowed by
+callees. Explicit stores of addresses are retained for the whole function
+by `--stackmap-word-prepare', so retrieving one from memory remains safe."
+  (if (not (nelisp-aot-compiler--ir-node-p node)) 0
+    (or (gethash node nelisp-aot-compiler--stackmap-word-values)
+        (puthash
+         node
+         (let ((kind (nelisp-aot-compiler--ir-kind node)))
+           (cond
+            ((eq kind 'frame-alloc)
+             (gethash node nelisp-aot-compiler--stackmap-word-nodes 0))
+            ((eq kind 'ref)
+             (gethash (nelisp-aot-compiler--ir-get node :slot)
+                      nelisp-aot-compiler--stackmap-word-slots 0))
+            ((memq kind '(seq value-seq))
+             (nelisp-aot-compiler--stackmap-word-last
+              (nelisp-aot-compiler--ir-get node :forms)))
+            ((memq kind '(let-rt let-rt-n))
+             (nelisp-aot-compiler--stackmap-word-last
+              (nelisp-aot-compiler--ir-get node :body)))
+            ((eq kind 'setq-local)
+             (nelisp-aot-compiler--stackmap-word-value
+              (nelisp-aot-compiler--ir-get node :value-ir)))
+            ((eq kind 'if)
+             (logior (nelisp-aot-compiler--stackmap-word-last
+                      (nelisp-aot-compiler--ir-get node :then))
+                     (nelisp-aot-compiler--stackmap-word-last
+                      (nelisp-aot-compiler--ir-get node :else))))
+            ((eq kind 'cond)
+             (let ((mask 0))
+               (dolist (clause (nelisp-aot-compiler--ir-get node :clauses))
+                 (setq mask (logior mask (nelisp-aot-compiler--stackmap-word-last
+                                         (cdr-safe clause)))))
+               mask))
+            ((or (memq kind '(imm f64-imm while cmp))
+                 (string-prefix-p "ptr-read-" (symbol-name kind))
+                 (string-prefix-p "heap-read-" (symbol-name kind))) 0)
+            (t
+             ;; Arithmetic and opaque call results may preserve any borrowed
+             ;; address passed in. Unioning children is conservative here.
+             (let ((mask 0))
+               (dolist (child (nelisp-aot-compiler--stackmap-kids node))
+                 (setq mask (logior mask (nelisp-aot-compiler--stackmap-word-value child))))
+               mask))))
+         nelisp-aot-compiler--stackmap-word-values))))
+
+(defun nelisp-aot-compiler--stackmap-word-prepare (defun-ir)
+  "Follow local aliases of borrowed managed WORD storage.
+Raw private blocks keep the original conservative scan. Address stores
+retain the affected WORD blocks for the whole activation. Callees must not
+retain a borrowed WORD address, as declared by :word. No emitted code or
+normal local liveness is changed. Failure to converge keeps all blocks."
+  (let ((body (nelisp-aot-compiler--ir-get defun-ir :body))
+        (all nelisp-aot-compiler--stackmap-private-mask)
+        (words 0) assignments)
+    (setq nelisp-aot-compiler--stackmap-word-nodes (make-hash-table :test 'eq)
+          nelisp-aot-compiler--stackmap-word-slots (make-hash-table :test 'eql)
+          nelisp-aot-compiler--stackmap-word-values (make-hash-table :test 'eq))
+    (nelisp-aot-compiler--walk-ir
+     body
+     (lambda (node)
+       (pcase (nelisp-aot-compiler--ir-kind node)
+         ('frame-alloc
+          (when (eq (nelisp-aot-compiler--ir-get node :word-scratch) t)
+            (let ((mask (ash 1 (nelisp-aot-compiler--ir-get node :base))))
+              (puthash node mask nelisp-aot-compiler--stackmap-word-nodes)
+              (setq words (logior words mask)))))
+         ((or 'let-rt 'setq-local)
+          (push (cons (nelisp-aot-compiler--ir-get node :slot)
+                      (nelisp-aot-compiler--ir-get node :value-ir)) assignments))
+         ('let-rt-n
+          (dolist (binding (nelisp-aot-compiler--ir-get node :bindings))
+            (push (cons (nth 1 binding) (nth 2 binding)) assignments))))))
+    (when (> words 0)
+      (let ((changed t) (iterations 0))
+        (while (and changed (< iterations 32))
+          (setq changed nil iterations (1+ iterations)
+                nelisp-aot-compiler--stackmap-word-values (make-hash-table :test 'eq))
+          (dolist (binding assignments)
+            (let* ((slot (car binding))
+                   (old (gethash slot nelisp-aot-compiler--stackmap-word-slots 0))
+                   (new (logior old (nelisp-aot-compiler--stackmap-word-value (cdr binding)))))
+              (unless (= old new)
+                (puthash slot new nelisp-aot-compiler--stackmap-word-slots)
+                (setq changed t)))))
+        (setq nelisp-aot-compiler--stackmap-word-values (make-hash-table :test 'eq))
+        (unless changed
+          (setq nelisp-aot-compiler--stackmap-private-mask (logand all (lognot words)))
+          (nelisp-aot-compiler--walk-ir
+           body
+           (lambda (node)
+             (let* ((kind (nelisp-aot-compiler--ir-kind node)) (name (symbol-name kind))
+                    (write (or (string-match-p "write\\|store\\|set" name)
+                               (string-prefix-p "atomic-" name)
+                               ;; Non-GP encodings cannot participate in the
+                               ;; local GP alias graph. Retain their source.
+                               (string-match-p "f64\\|v128" name))))
+               (when (and write (not (eq kind 'setq-local)))
+                 (let ((value (nelisp-aot-compiler--ir-get node :val)))
+                   (setq nelisp-aot-compiler--stackmap-private-mask
+                         (logior nelisp-aot-compiler--stackmap-private-mask
+                                 (nelisp-aot-compiler--stackmap-word-value
+                                  (if (and (or (string-prefix-p "ptr-write-" name)
+                                               (string-prefix-p "heap-write-" name))
+                                           (nelisp-aot-compiler--ir-node-p value))
+                                      value node))))))))))
+        (when changed
+          (setq nelisp-aot-compiler--stackmap-word-nodes nil
+                nelisp-aot-compiler--stackmap-word-slots nil
+                nelisp-aot-compiler--stackmap-word-values nil))))
+    (when (zerop words)
+      (setq nelisp-aot-compiler--stackmap-word-nodes nil
+            nelisp-aot-compiler--stackmap-word-slots nil
+            nelisp-aot-compiler--stackmap-word-values nil))))
+
+(defun nelisp-aot-compiler--stackmap-word-roots (node live)
+  (let ((mask nelisp-aot-compiler--stackmap-private-mask))
+    (when nelisp-aot-compiler--stackmap-word-nodes
+      (maphash (lambda (slot aliases)
+                 (when (and (integerp slot) (/= (logand live (ash 1 slot)) 0))
+                   (setq mask (logior mask aliases))))
+               nelisp-aot-compiler--stackmap-word-slots)
+      ;; Also cover direct scratch expressions without a named local,
+      ;; including indirect calls and allocating primitive argument forms.
+      (setq mask (logior mask (nelisp-aot-compiler--stackmap-word-value node))))
+    mask))
+
 (defun nelisp-aot-compiler--stackmap-note (node after)
   (let ((set (logior after
                      (if (memq (aref node 0) '(call extern-call f64-call))
@@ -29558,6 +29714,7 @@ flags, preserving every incoming GP/XMM argument and the frame layout."
                          (nelisp-aot-compiler--stackmap-inputs node)
                        (nelisp-aot-compiler--stackmap-uses node))))
         (old (gethash node nelisp-aot-compiler--stackmap-live-table)))
+    (setq set (logior set (nelisp-aot-compiler--stackmap-word-roots node set)))
     (puthash node (if old (logior old set) set)
              nelisp-aot-compiler--stackmap-live-table)))
 
@@ -29708,14 +29865,16 @@ Records NODE's set in the live table as a side effect."
 
 (defun nelisp-aot-compiler--stackmap-full-reason (defun-ir body param-class variadic)
   "Return a symbol naming why this defun must keep the whole-frame scan, or nil."
-  (let ((found nil))
+  (let ((found nil)
+        (private-blocks (nelisp-aot-compiler--vm-reg-private-blocks-p defun-ir)))
     (nelisp-aot-compiler--walk-ir
      body (lambda (n)
             (let ((k (nelisp-aot-compiler--ir-kind n)))
               (when (and (not found)
                          (or (string-prefix-p "aot-" (symbol-name k))
                              (string-prefix-p "va-" (symbol-name k))
-                             (memq k nelisp-aot-compiler--stackmap-observer-kinds)))
+                             (and (memq k nelisp-aot-compiler--stackmap-observer-kinds)
+                                  (not (and (eq k 'frame-alloc) private-blocks)))))
                 (setq found (if (memq k '(aot-landing-label aot-machine-landing-jump))
                                 'landing 'observer))))))
     (cond
@@ -29750,12 +29909,31 @@ Records NODE's set in the live table as a side effect."
                   (when (integerp (nth 1 b)) (setq m (max m (nth 1 b))))))))))
     m))
 
+(defun nelisp-aot-compiler--stackmap-private-roots (defun-ir)
+  "Keep every word of bounded private scratch, including borrowed OUT slots.
+Disjointness from named locals lets their original liveness map survive.
+Unknown, unmarked or overlapping blocks still require a FULL frame scan."
+  (when (nelisp-aot-compiler--vm-reg-private-blocks-p defun-ir)
+    (let ((mask 0))
+      (nelisp-aot-compiler--walk-ir
+       (nelisp-aot-compiler--ir-get defun-ir :body)
+       (lambda (n)
+         (when (eq (nelisp-aot-compiler--ir-kind n) 'frame-alloc)
+           (let ((base (nelisp-aot-compiler--ir-get n :base))
+                 (size (nelisp-aot-compiler--ir-get n :nslots)))
+             (setq mask (logior mask (ash (1- (ash 1 size)) base)))))))
+      mask)))
+
 (defun nelisp-aot-compiler--stackmap-begin (defun-ir body param-class variadic words)
   "Prepare the liveness table for the defun being emitted (WORDS = P+R fixed
 words).
 Sets `--stackmap-live-table' (nil when the defun stays FULL) and
 `--stackmap-reason'."
   (setq nelisp-aot-compiler--stackmap-live-table nil
+        nelisp-aot-compiler--stackmap-private-mask 0
+        nelisp-aot-compiler--stackmap-word-nodes nil
+        nelisp-aot-compiler--stackmap-word-slots nil
+        nelisp-aot-compiler--stackmap-word-values nil
         nelisp-aot-compiler--stackmap-ranges nil
         nelisp-aot-compiler--stackmap-converged t
         nelisp-aot-compiler--stackmap-plet
@@ -29766,6 +29944,9 @@ Sets `--stackmap-live-table' (nil when the defun stays FULL) and
             (and (> (+ words 2) 65535) 'too-large)
             (and (not (condition-case nil (> (ash 1 80) 0) (error nil))) 'no-bignum)))
   (unless nelisp-aot-compiler--stackmap-reason
+    (setq nelisp-aot-compiler--stackmap-private-mask
+          (or (nelisp-aot-compiler--stackmap-private-roots defun-ir) 0))
+    (nelisp-aot-compiler--stackmap-word-prepare defun-ir)
     (let ((nelisp-aot-compiler--stackmap-memo (make-hash-table :test #'eq))
           (nelisp-aot-compiler--stackmap-input-memo (make-hash-table :test #'eq))
           (table (make-hash-table :test #'eq)))
@@ -30219,9 +30400,47 @@ slots are `let' variables that must be raw or unwrapped at every definition."
     (append (cl-remove-if-not (lambda (s) (memq s live)) declared)
             (cl-remove-if-not (lambda (s) (memq s live)) proven))))
 
+(defun nelisp-aot-compiler--vm-reg-private-blocks-p (defun-ir)
+  "Prove bounded private frame blocks disjoint from every named slot.
+This only admits the source-owned scratch marker. Stack maps retain every
+block word conservatively; no other observer or raw-value proof is relaxed."
+  (let* ((arity (length (nelisp-aot-compiler--ir-get defun-ir :params)))
+         (rt (nelisp-aot-compiler--ir-get defun-ir :rt-slot-count))
+         (named (make-hash-table :test 'eql))
+         (occupied (make-hash-table :test 'eql)) (blocks nil) (ok t))
+    (dotimes (i arity) (puthash i t named))
+    (nelisp-aot-compiler--walk-ir
+     (nelisp-aot-compiler--ir-get defun-ir :body)
+     (lambda (n)
+       (let ((slot (nelisp-aot-compiler--ir-get n :slot)))
+         (when (integerp slot) (puthash slot t named)))
+       (when (eq (nelisp-aot-compiler--ir-kind n) 'let-rt-n)
+         (dolist (b (nelisp-aot-compiler--ir-get n :bindings))
+           (puthash (nth 1 b) t named)))
+       (when (eq (nelisp-aot-compiler--ir-kind n) 'frame-alloc)
+         (push n blocks))))
+    (dolist (n blocks)
+      (let ((base (nelisp-aot-compiler--ir-get n :base))
+            (size (nelisp-aot-compiler--ir-get n :nslots)))
+        (if (not (and (eq (nelisp-aot-compiler--ir-get n :private-scratch) t)
+                      (integerp base) (integerp size) (<= arity base)
+                      (<= 1 size 8)
+                      (or (not (eq (nelisp-aot-compiler--ir-get n :word-scratch) t))
+                          (= size 1))
+                      (integerp rt) (<= 0 rt)
+                      (<= (+ base size) (+ arity rt))))
+            (setq ok nil)
+          (dotimes (i size)
+            (let ((slot (+ base i)))
+              (when (or (gethash slot named) (gethash slot occupied))
+                (setq ok nil))
+              (puthash slot t occupied))))))
+    ok))
+
 (defun nelisp-aot-compiler--vm-reg-decline-reason (defun-ir)
   "Return a symbol naming why DEFUN-IR cannot take the vm-register plan, or nil."
-  (let ((found nil))
+  (let ((found nil)
+        (private-blocks (nelisp-aot-compiler--vm-reg-private-blocks-p defun-ir)))
     (nelisp-aot-compiler--walk-ir
      (nelisp-aot-compiler--ir-get defun-ir :body)
      (lambda (n)
@@ -30229,7 +30448,8 @@ slots are `let' variables that must be raw or unwrapped at every definition."
          (when (and (not found)
                     (or (string-prefix-p "aot-" (symbol-name k))
                         (string-prefix-p "va-" (symbol-name k))
-                        (memq k nelisp-aot-compiler--stackmap-observer-kinds)))
+                        (and (memq k nelisp-aot-compiler--stackmap-observer-kinds)
+                             (not (and (eq k 'frame-alloc) private-blocks)))))
            (setq found 'observer)))))
     (cond
      ((not (nelisp-aot-compiler--vm-reg-pool)) 'target)
