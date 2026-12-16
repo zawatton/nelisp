@@ -1790,7 +1790,7 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   ;; result preserves the byte representation and drops text properties.
   ;; Strip properties only from strings that have them. Unpropertized
   ;; inputs can be sliced directly, without allocating another whole string.
-  (let ((i 0) (start 0) (n (length s)) (plain nil) chunks)
+  (let ((i 0) (start 0) (n (length s)) chunks)
     (while (< i n)
       (let ((ch (aref s i)))
         (when (or (eq ch ?.) (eq ch ?*)
@@ -1799,18 +1799,16 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
                            (or (eq ch ?+) (eq ch ??) (eq ch ?$)))
                     ;; In [91,94], only closing bracket is literal.
                     (and (<= ch 94) (not (eq ch ?\])))))
-          (unless plain
-            (setq plain
-                  (if (and (boundp 'nelisp--tp-string-properties)
-                           (gethash s nelisp--tp-string-properties))
-                      (substring-no-properties s)
-                    s)))
-          (push (substring plain start i) chunks)
+          (unless chunks
+            (when (and (boundp 'nelisp--tp-string-properties)
+                       (gethash s nelisp--tp-string-properties))
+              (setq s (substring-no-properties s))))
+          (push (substring s start i) chunks)
           (push "\\" chunks)
           (setq start i)))
       (setq i (1+ i)))
     (if chunks
-        (apply #'concat (nreverse (cons (substring plain start) chunks)))
+        (apply #'concat (nreverse (cons (substring s start) chunks)))
       s)))
 
 ;; Doc 143 (pure, no-helper primitives): high-frequency, dependency-free.
@@ -13752,26 +13750,29 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
 (defvar nlre--last-caps)
 (defvar nlre--last-buffer)
 
-(defun nelisp--packed-buffer-match-data (caps buffer integers)
-  "Decode the single span CAPS from BUFFER as integers or fresh markers."
-  (let ((start (ash caps -31))
-        (end (logand caps #x7fffffff)))
-    (cond (integers (list start end buffer))
-          ((eq buffer (gethash (nelisp-buffer-name buffer) nelisp-buffer--registry))
-           (let ((limit (1+ (nelisp-buffer-len buffer))))
-             (list (nelisp-copy-marker buffer (max 1 (min start limit)))
-                   (nelisp-copy-marker buffer (max 1 (min end limit))))))
-          (t (list (record 'nelisp-marker nil 1)
-                   (record 'nelisp-marker nil 1))))))
+(defun nelisp--packed-match-data (caps integers buffer)
+  "Build a packed whole-match through the internal marker constructor."
+  (let ((start (ash caps -31)) (end (logand caps #x7fffffff)))
+    (if (or integers (null buffer))
+        (if buffer (list start end buffer) (list start end))
+      (let ((limit (and (eq buffer (gethash (nelisp-buffer-name buffer)
+                                           nelisp-buffer--registry))
+                        (1+ (nelisp-buffer-len buffer)))))
+        (list (if limit
+                  (nelisp-copy-marker buffer (max 1 (min start limit)))
+                (record 'nelisp-marker nil 1))
+              (if limit
+                  (nelisp-copy-marker buffer (max 1 (min end limit)))
+                (record 'nelisp-marker nil 1)))))))
 
 (defun nelisp--match-data (integers reuse reseat)
   "Return the current regexp registers, building fresh output in one pass."
   (let ((caps nlre--last-caps)
         (buffer nlre--last-buffer))
     (if (or reuse (null caps) (fixnump caps))
-        (if (and buffer caps (null reuse))
-            (nelisp--packed-buffer-match-data caps buffer integers)
-          (nlre-match-data integers reuse reseat))
+        (if (or reuse (null caps))
+            (nlre-match-data integers reuse reseat)
+          (nelisp--packed-match-data caps integers buffer))
       (let ((n (length caps))
             (out (and integers buffer (list buffer))))
         (while (and (> n 0) (null (aref caps (1- n))))

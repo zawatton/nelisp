@@ -1,0 +1,18 @@
+;;; ir-rxfl-row.el --- Python font-lock slice from argparse.py -*- lexical-binding: t; -*-
+(defun selfgate-rxfl (n)
+  (require 'python)
+  (with-temp-buffer
+    (insert-file-contents "test/fixtures/argparse-slice.py")
+    (python-mode)
+    (dotimes (_ n)
+      (setq font-lock-fontified nil)
+      (syntax-ppss-flush-cache (point-min))
+      (font-lock-ensure (point-min) (point-max)))
+    (when (> n 0)
+      (goto-char (point-min))
+      (search-forward "Command-line parsing library")
+      (unless (and (eq (get-text-property 1 'face) 'font-lock-comment-delimiter-face)
+                   (eq (get-text-property 5 'face) 'font-lock-comment-face)
+                   (eq (get-text-property (1- (point)) 'face) 'font-lock-doc-face))
+        (error "Unexpected argparse slice fontification")))
+    (princ "IR-ROW-COMPLETE\n")))

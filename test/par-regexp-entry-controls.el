@@ -11,7 +11,10 @@
 
 ;; The internal matcher also applies syntax classes when native execution
 ;; declines.  A public function-cell replacement cannot intercept this scan.
+;; GNU's subr trampoline writer does file I/O during `fset'. Keep that
+;; unrelated compiler operation outside this deliberately synthetic handler.
 (let ((file-name-handler-alist '(("\\sw" . word)))
+      (native-comp-enable-subr-trampolines nil)
       (original (symbol-function 'string-match))
       (calls 0)
       result)
@@ -25,6 +28,23 @@
     (fset 'string-match original))
   (prin1 (list 'handler-syntax result calls (match-data t)))
   (terpri))
+
+;; Category programs must decline the plain handler cache, then use the live
+;; table through the portable matcher without publishing scratch registers.
+(with-temp-buffer
+  (let ((table (make-category-table))
+        (file-name-handler-alist '(("\\cq" . category-handler))))
+    (define-category ?q "Handler category" table)
+    (modify-category-entry ?あ ?q table)
+    (set-category-table table)
+    (set-match-data '(10 20))
+    (prin1 (list 'handler-category
+                 (find-file-name-handler "/あ" 'file-directory-p)
+                 (match-data t))) (terpri)
+    (aset (aref table ?あ) ?q nil)
+    (prin1 (list 'handler-category-raw-write
+                 (find-file-name-handler "/あ" 'file-directory-p)
+                 (match-data t))) (terpri)))
 
 (dolist (input (list (propertize "abc" 'face 'bold)
                     (propertize "éa日" 'face 'bold)

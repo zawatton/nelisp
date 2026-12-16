@@ -68,3 +68,20 @@
                    (error (list 'unexpected-call (car err))))))
       (fset 'make-marker owner)))
   (terpri))
+
+;; A native whole-match may use packed registers. Reading them must still
+;; use the internal marker constructor when the public function is replaced.
+(with-temp-buffer
+  (insert "abc")
+  (goto-char 1)
+  (re-search-forward "b")
+  (let ((owner (symbol-function 'make-marker)))
+    (unwind-protect
+        (progn
+          (fset 'make-marker (lambda () (error "Public marker constructor called")))
+          (prin1 (condition-case err
+                     (list 'whole-buffer (par-match-data-view (match-data))
+                           (par-match-data-view (match-data t)))
+                   (error (list 'unexpected-call (car err))))))
+      (fset 'make-marker owner)))
+  (terpri))

@@ -28,6 +28,7 @@
 (defvar nlre--last-buffer)
 (defvar nlre--last-caps)
 (defvar inhibit-changing-match-data)
+(defvar parse-sexp-lookup-properties)
 
 (defvar nlre--gcount 0 "Group counter during a parse.")
 (defvar nlre--fold nil "Non-nil while the current match folds case.")
@@ -2003,6 +2004,32 @@ edits (`aset', parent-table changes) stay visible to the predicates."
           (setq rs (cdr rs)))))
     (if neg (not hit) hit)))
 
+(defvar nlre--category-byte-fastmap nil)
+
+(defun nlre--first-category-seq (nodes)
+  "Prefix summary: bit 1 means a reachable category, bit 2 means nullable."
+  (let ((mask 2))
+    (while (and nodes (/= 0 (logand mask 2)))
+      (setq mask (logior (logand mask 1) (nlre--first-category-node (pop nodes)))))
+    mask))
+
+(defun nlre--first-category-node (node)
+  (let ((tag (car node)))
+    (cond
+     ((eq tag :category) 1)
+     ((eq tag :seq) (nlre--first-category-seq (nth 1 node)))
+     ((eq tag :group) (nlre--first-category-node (nth 2 node)))
+     ((eq tag :alt)
+      (let ((mask 0))
+        (dolist (branch (nth 1 node))
+          (setq mask (logior mask (nlre--first-category-seq branch))))
+        mask))
+     ((memq tag '(:star :opt :lazystar :lazyopt :bounded))
+      (logior 2 (nlre--first-category-node (nth 1 node))))
+     ((memq tag '(:plus :lazyplus)) (nlre--first-category-node (nth 1 node)))
+     ((memq tag '(:bos :eos :bol :eol :wordb :wordedge :symedge :backref)) 2)
+     (t 0))))
+
 (defun nlre--start-map-seq (nodes c)
   "Return (ALLOWED . NULLABLE) for the candidate byte C in NODES."
   (let (allowed (nullable t))
@@ -2024,16 +2051,21 @@ edits (`aset', parent-table changes) stay visible to the predicates."
                        raw))))
         (cons (and byte (= byte c)) nil)))
      ((eq tag :word)
-      (let ((word (nlre--word-p c)))
-        (cons (if (nth 1 node) (not word) word) nil)))
+      (if nlre--category-byte-fastmap (cons t nil)
+        (let ((word (nlre--word-p c)))
+          (cons (if (nth 1 node) (not word) word) nil))))
      ((eq tag :space)
-      (let ((space (nlre--space-p c)))
-        (cons (if (nth 1 node) (not space) space) nil)))
+      (if nlre--category-byte-fastmap (cons t nil)
+        (let ((space (nlre--space-p c)))
+          (cons (if (nth 1 node) (not space) space) nil))))
      ;; Category membership is looked up in the current buffer at match time.
-     ((eq tag :category) (cons t nil))
+     ((eq tag :category)
+      (cons (or (<= 192 c 248)
+                (not (eq (aref (aref (category-table) c) (nth 1 node)) (nth 2 node)))) nil))
      ((eq tag :syntax)
-      (let ((syntax (nlre--syntax-p (nth 1 node) c)))
-        (cons (if (nth 2 node) (not syntax) syntax) nil)))
+      (if nlre--category-byte-fastmap (cons t nil)
+        (let ((syntax (nlre--syntax-p (nth 1 node) c)))
+          (cons (if (nth 2 node) (not syntax) syntax) nil))))
      ((eq tag :set)
       (let ((rs (nth 2 node)) (names (nth 3 node)) hit)
         (while (and rs (not hit))
@@ -2072,7 +2104,19 @@ edits (`aset', parent-table changes) stay visible to the predicates."
                                 (category-table) nlre--translate-table))))
 
 (defun nlre--candidate-start-p (nodes string pos)
-  "Apply GNU's start filter when a custom fold can change a candidate."
+  "Apply GNU's translated category fastmap and custom-fold start filter."
+  (if (and (not nlre--inhibit-search-fastmap) (< pos (length string))
+           (>= (aref string pos) 128) (not (multibyte-string-p string))
+           (/= 0 (logand (nlre--first-category-seq nodes) 1)))
+      ;; GNU's byte8 consumer reads the raw-byte category; the first-byte
+      ;; bitmap still reads the corresponding Latin-1 entry. Syntax atoms
+      ;; abort fastmap optimization, so their branches admit every byte.
+      (let* ((nlre--category-byte-fastmap t)
+             (raw (aref string pos))
+             (folded (if nlre--fold (nlre--fold-char (+ #x3fff00 raw)) (+ #x3fff00 raw)))
+             (byte (or (nlre--character-byte folded) raw))
+             (result (nlre--start-map-seq nodes byte)))
+        (or (car result) (cdr result)))
   (or (null nlre--translate-table) (not nlre--fold)
       nlre--inhibit-search-fastmap (>= pos (length string))
       (if (multibyte-string-p string)
@@ -2080,10 +2124,13 @@ edits (`aset', parent-table changes) stay visible to the predicates."
         (let ((c (aref string pos)))
           (or (>= c 128) (nlre--character-byte (nlre--fold-char c))
               (let ((result (nlre--start-map-seq nodes c)))
-                (or (car result) (cdr result))))))))
+                (or (car result) (cdr result)))))))))
 
-(defun nlre--match-candidate (nodes string pos n)
-  (and (nlre--candidate-start-p nodes string pos)
+(defun nlre--match-candidate (nodes string pos n &optional no-byte-category)
+  (and (or nlre--inhibit-search-fastmap
+           (and (null nlre--translate-table)
+                (or no-byte-category (>= pos n) (< (aref string pos) 128)))
+           (nlre--candidate-start-p nodes string pos))
        (nlre--match-list nodes string pos n)))
 
 (defun nlre--anchored-search-reject-p (ast byte)
@@ -2398,10 +2445,35 @@ when they do not invalidate the compiled cache."
 (defvar nlre--boundary-properties nil
   "Whether the current public string match has position-dependent syntax.")
 
+(defvar nlre--syntax-properties-cache (make-hash-table :test 'equal))
+
+(defun nlre--syntax-properties-needed-p (regexp)
+  "Whether syntax properties can affect REGEXP or its space substitution."
+  (let* ((spaces search-spaces-regexp)
+         (entry (gethash regexp nlre--syntax-properties-cache)))
+    (unless (and entry (equal spaces (aref entry 1)))
+      ;; Both caller-owned strings can change in place. Retain private keys;
+      ;; the answer depends on their contents, not on the live syntax table.
+      (setq entry
+            (vector (copy-sequence regexp)
+                    (if (stringp spaces) (copy-sequence spaces) spaces)
+                    (or (nlre--pattern-syntax-dependent-p regexp)
+                        (and spaces
+                             (or (not (stringp spaces))
+                                 (nlre--pattern-syntax-dependent-p spaces))))))
+      (when (>= (hash-table-count nlre--syntax-properties-cache) 2000)
+        (clrhash nlre--syntax-properties-cache))
+      (puthash (aref entry 0) entry nlre--syntax-properties-cache))
+    (aref entry 2)))
+
 (defun nlre--boundary-properties-p (string)
   "Return non-nil when STRING has live syntax properties for this search."
   (and (boundp 'parse-sexp-lookup-properties)
        parse-sexp-lookup-properties
+       ;; The provider's identity table owns string intervals. An absent
+       ;; entry proves there is no syntax property to scan.
+       (or (not (boundp 'nelisp--tp-string-properties))
+           (gethash string nelisp--tp-string-properties))
        (text-property-not-all 0 (length string) 'syntax-table nil string)))
 
 (defun nlre--boundary-constituent-p (s pos char symbol)
@@ -2410,10 +2482,22 @@ when they do not invalidate the compiled cache."
                     (boundp 'parse-sexp-lookup-properties)
                     parse-sexp-lookup-properties
                     (get-text-property pos 'syntax-table s))))
+    (when (and entry (char-table-p entry)) (setq entry (aref entry char)))
     (if (and (consp entry) (integerp (car entry)))
         (let ((code (logand (car entry) 255)))
           (or (= code 2) (and symbol (= code 3))))
       (if symbol (nlre--symbol-p char) (nlre--word-p char)))))
+
+(defun nlre--syntax-at-p (class string pos char)
+  "Read a position-dependent syntax CLASS, retaining the table fallback."
+  (let ((entry (get-text-property pos 'syntax-table string)))
+    (when (and entry (char-table-p entry)) (setq entry (aref entry char)))
+    (if (and (consp entry) (integerp (car entry)))
+        (let ((code (logand (car entry) 255)))
+          (and (< code (length nlre--syntax-designators))
+               (eq (aref nlre--syntax-designators code)
+                   (if (eq class ?-) 32 class))))
+      (nlre--syntax-p class char))))
 
 (defun nlre--boundary-match (tag reverse s pos n)
   "Check one boundary assertion at POS; return POS when it holds."
@@ -2455,7 +2539,13 @@ Does NOT continue to any rest (used for one repetition)."
                          (nlre--set-node-match node (aref s pos)
                                               (not (multibyte-string-p s)))
                          (1+ pos)))
-     ((eq tag :word) (and (nlre--can-consume-p pos n) (let ((w (nlre--word-p (aref s pos)))) (if (nth 1 node) (not w) w)) (1+ pos)))
+     ((eq tag :word)
+      (and (nlre--can-consume-p pos n)
+           (let ((w (if nlre--boundary-properties
+                        (nlre--syntax-at-p ?w s pos (aref s pos))
+                      (nlre--word-p (aref s pos)))))
+             (if (nth 1 node) (not w) w))
+           (1+ pos)))
      ((eq tag :space) (and (nlre--can-consume-p pos n) (let ((w (nlre--space-p (aref s pos)))) (if (nth 1 node) (not w) w)) (1+ pos)))
      ((eq tag :category)
       (and (nlre--can-consume-p pos n)
@@ -2469,7 +2559,9 @@ Does NOT continue to any rest (used for one repetition)."
            (1+ pos)))
      ((eq tag :syntax)
       (and (nlre--can-consume-p pos n)
-           (let ((m (nlre--syntax-p (nth 1 node) (aref s pos))))
+           (let ((m (if nlre--boundary-properties
+                        (nlre--syntax-at-p (nth 1 node) s pos (aref s pos))
+                      (nlre--syntax-p (nth 1 node) (aref s pos)))))
              (if (nth 2 node) (not m) m))
            (1+ pos)))
      ((eq tag :wordedge)
@@ -2648,7 +2740,8 @@ Return end-pos or nil."
 
 (defun nlre--retry-fixed-repeat (x rest s start end n)
   "Try earlier splits of the fixed-width repeat when its first split fails."
-  (when (and (> end start) (not (nlre--mutually-exclusive-p x rest)))
+  (when (and (> end start)
+             (or nlre--boundary-properties (not (nlre--mutually-exclusive-p x rest))))
     (let ((result (if (> end (+ start 16))
                       (nlre--backtrack-literal x rest s start end n)
                     t)))
@@ -2771,6 +2864,12 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; 25 DOT-STAR consumes to newline or bound and backtracks by characters.
 ;; 26 RANGE LO HI NEG matches a character in (or outside) a wide or raw-byte range.
 ;; 27 HIGH-CLASS CLASS matches [^[:ascii:]] (0) or [[:nonascii:]] (1).
+;; 30 CATEGORY MNEMONIC NEG reads the raw character's live category set.
+;; 31 CATEGORY-REP MIN MAX MNEMONIC NEG uses one backtrack frame for a run.
+;; Header bits 16384/32768 request category context / a leading category's
+;; live fastmap. Bit 131072 requests a category-dependent prefix union;
+;; bit 65536 preserves the category/literal suffix search plan. Captures slots 461..464 root table, ASCII sets, BMP sets
+;; and the current canonical case table; their bits are never snapshotted.
 (defconst nlre--nat-bitmap-words 32
   "Number of four-byte program words occupied by an ASCII bitmap.")
 (defvar nlre--nat-code nil
@@ -2780,7 +2879,9 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 (defvar nlre--nat-nloops 0)
 (defvar nlre--nat-fold nil)
 (defvar nlre--nat-closed nil)
-(defvar nlre--nat-nonascii nil)
+(defvar nlre--nat-nonascii nil
+  "Wide-literal flag, or (WIDE . FIRST-CATEGORY) while compiling categories.
+The cons is allocated only for category programs; ordinary compiles use nil/t.")
 (defvar nlre--nat-needs-syn nil)
 (defvar nlre--nat-pattern nil)
 (defvar nlre--nat-allow-syn nil
@@ -2868,7 +2969,9 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
   "Emit a case-sensitive literal for Unicode scalar C."
   (when (or (> c #x10ffff) (and (>= c #xd800) (<= c #xdfff)))
     (nlre--nat-decline))
-  (setq nlre--nat-nonascii t)
+  (if (consp nlre--nat-nonascii)
+      (setcar nlre--nat-nonascii t)
+    (setq nlre--nat-nonascii t))
   (cond
    ((< c #x800) (nlre--nat-emit 1 (logior #xc0 (/ c 64)) 1 (logior #x80 (logand c 63))))
    ((< c #x10000) (nlre--nat-emit 1 (logior #xe0 (/ c 4096)) 1 (logior #x80 (logand (/ c 64) 63))
@@ -2920,6 +3023,11 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
         (if (and nlre--nat-fold (nlre--nat-letter-p c))
             (list 2 (if (<= c ?Z) (+ c 32) c) (if (>= c ?a) (- c 32) c))
           (list 1 c))))
+     ((eq tag :category)
+      (unless (or nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline))
+      (unless (consp nlre--nat-nonascii)
+        (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil)))
+      (list 30 (nth 1 node) (if (nth 2 node) 1 0)))
      ((and (eq tag :set) (not (nlre--nat-wide-set-p node))
            (not (nlre--nat-wide-range node))
            (null (nlre--nat-high-class node)))
@@ -2936,7 +3044,9 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 
 (defun nlre--nat-repeat (words min max)
   "Emit the single-character opcode WORDS repeated greedily MIN..MAX times."
-  (apply #'nlre--nat-emit 15 min max words))
+  (if (= (car words) 30)
+      (apply #'nlre--nat-emit 31 min max (cdr words))
+    (apply #'nlre--nat-emit 15 min max words)))
 
 (defun nlre--nat-star (x lazy)
   "Emit the loop of X (a star), greedy or LAZY, with GNU's empty-iteration stop."
@@ -3043,7 +3153,10 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
          (range
           ;; Byte8 ranges also decode unibyte subjects.
           (let ((raw-byte (>= (car range) #x3fff80)))
-            (unless raw-byte (setq nlre--nat-nonascii t))
+            (unless raw-byte
+              (if (consp nlre--nat-nonascii)
+                  (setcar nlre--nat-nonascii t)
+                (setq nlre--nat-nonascii t)))
             (nlre--nat-emit (if raw-byte 28 26)
                             (car range) (cdr range) (if (nth 1 node) 1 0))))
          ((nlre--nat-wide-set-p node)
@@ -3056,6 +3169,11 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
       (setq nlre--nat-needs-cls t)
       (nlre--nat-emit 22 (nlre--nat-cls-mask node)
                       (if (nth (if (eq tag :word) 1 2) node) 1 0)))
+     ((eq tag :category)
+      (unless (or nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline))
+      (unless (consp nlre--nat-nonascii)
+        (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil)))
+      (nlre--nat-emit 30 (nth 1 node) (if (nth 2 node) 1 0)))
      ((eq tag :wordedge) (unless nlre--nat-allow-syn (nlre--nat-decline)) (setq nlre--nat-needs-syn t) (nlre--nat-emit (if (nth 1 node) 17 16)))
      ((eq tag :wordb) (unless nlre--nat-allow-syn (nlre--nat-decline)) (setq nlre--nat-needs-syn t) (nlre--nat-emit (if (nth 1 node) 19 18)))
      ((eq tag :symedge) (unless nlre--nat-allow-syn (nlre--nat-decline)) (setq nlre--nat-needs-syn t) (nlre--nat-emit (if (nth 1 node) 21 20)))
@@ -3215,6 +3333,9 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
      ((memq tag '(:lit :any :set)) (nlre--nat-first-atom node fm) nil)
      ;; A class atom consumes one character whose class depends on the table:
      ;; every ASCII start byte is possible.
+     ((eq tag :category)
+      (setcdr nlre--nat-nonascii t)
+      (fillarray fm 1) nil)
      ((memq tag '(:word :syntax))
       (let ((c 0)) (while (< c 128) (aset fm c 1) (setq c (1+ c)))) nil)
      ((memq tag '(:bol :eol :bos :eos :wordb :wordedge :symedge)) t)
@@ -3366,6 +3487,27 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
               (setq flags (logior flags 128))))
           (when (and (/= 0 (logand flags 2)) (nlre--nat-bol-ascii-start-p top))
             (setq flags (logior flags 256)))
+          ;; Category state piggybacks on the existing wide-literal binding.
+          ;; ASCII compiles pay only the inline type test, with no extra
+          ;; dynamic bindings or scratch-vector accesses.
+          (when (consp nlre--nat-nonascii)
+            ;; The dynamic prefix walk handles category fastmap unions,
+            ;; including captures, alternation and nullable quantifiers.
+            (when (cdr nlre--nat-nonascii)
+              (setq flags (logior flags 131072)))
+            (setq flags (logior flags 16384))
+            (when (or (eq (caar top) :category)
+                      (and (eq (caar top) :plus)
+                           (eq (car (nth 1 (car top))) :category)))
+              (setq flags (logior flags 32768)))
+            ;; Preserve the existing category/literal suffix search plan in
+            ;; the VM. Retrying a greedy category run at every character would
+            ;; turn long Japanese prose into quadratic work.
+            (when (and (= nlre--nat-ng 1) (> n 4) (multibyte-string-p pat)
+                       (eq (aref pat 0) ?\\) (memq (aref pat 1) '(?c ?C))
+                       (nlre--category-suffix-plan pat))
+              (setq flags (logior flags 65536)))
+            (setq nlre--nat-nonascii (car nlre--nat-nonascii)))
           (when nlre--nat-nonascii (setq flags (logior flags 8)))
           (when nlre--nat-needs-syn (setq flags (logior flags 16)))
           (when nlre--nat-needs-cls (setq flags (logior flags 32)))
@@ -3408,11 +3550,12 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
   "Like `nlre--nat-lits' for case-folding searches.")
 (defvar nlre--nat-scratch nil
   "Preallocated registers, undo log and backtrack frames of `nelisp--rx-exec'.")
-(defvar nlre--nat-caps (make-vector 461 -1)
+(defvar nlre--nat-caps (make-vector 465 -1)
   "Capture positions written by `nelisp--rx-exec' (two per group, 204 slots),
 then the 128-entry syntax map read by the word and symbol assertions (204..331)
 and the 128-entry class-code map read by SYNCLS (332..459).  An image whose
-vector is shorter (a defvar does not resize it) never runs class programs.")
+vector is shorter (a defvar does not resize it) never runs class programs.
+Slot 460 is the transient buffer hint; 461..464 root live category context.")
 (defvar nlre--nat-syn-key nil
   "The syntax table `nlre--nat-caps' slots 204..331 were filled from.")
 (defvar nlre--nat-syn-gen -1
@@ -3488,8 +3631,21 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
                  (nlre--nat-allow-cls classes)
                  (prog (or (and literal (not fold)
                                 (nlre--nat-wide-literal-program re))
+                           (and classes syntax
+                                (nlre--nat-reuse-syntax-program src fold))
                            (nlre--nat-compile src fold)))
-                 (answer (and prog (or (not (eq classes t)) (> (logand (aref prog 8) 96) 0))
+                 (answer (and prog
+                              ;; Category atoms decline during compilation
+                              ;; when neither syntax nor class capability is set.
+                              (if classes
+                                  (if (eq classes t)
+                                      ;; A buffer can decline before its syntax
+                                      ;; propertizer finishes; the string fallback
+                                      ;; still needs word/symbol assertions.
+                                      (or (/= 0 (logand (aref prog 8) 112))
+                                          (>= (aref prog 9) 64))
+                                    t)
+                                t)
                               ;; The group count (at most 100) is word 1.
                               (cons prog (aref prog 4))))
                  (key (copy-sequence re)))
@@ -3508,6 +3664,8 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
   (let ((table (if literal (if fold nlre--nat-lits-fold nlre--nat-lits)
                  (if fold nlre--nat-progs-fold nlre--nat-progs)))
         (last nlre--nat-last))
+    ;; These tables never embed a syntax-dependent bitmap. Class programs
+    ;; use their own tables and validate their syntax key in the cache path.
     (if (and last (eq table (aref last 0)) (equal re (aref last 1)))
         (aref last 2)
       (nlre--nat-cache-entry re table fold literal nil nil))))
@@ -3527,6 +3685,19 @@ assertions."
     (if (and last (eq table (aref last 0)) (equal re (aref last 1)))
         (aref last 2)
       (nlre--nat-cache-entry re table fold nil t nil))))
+
+(defun nlre--nat-reuse-syntax-program (regexp fold)
+  "Reuse REGEXP's cached word/symbol assertion program for a class caller.
+Programs are private immutable strings. Exclude consuming class opcodes,
+syntax-dependent bitmaps and category context; their compilation capability
+or table key can differ between these caches. Shared programs also share
+the immutable syntax proof, avoiding a second scan on cold fontification."
+  (let* ((entry (gethash regexp (if fold nlre--nat-sprogs-fold nlre--nat-sprogs)))
+         (answer (and entry (nlre--nat-cache-valid-p entry) (aref entry 2)))
+         (program (car answer)))
+    (and program (= (logand (aref program 8) 112) 16)
+         (< (aref program 9) 64)
+         program)))
 
 (defun nlre--nat-syn-ensure ()
   "Fill the syntax map after the selected syntax table changes.
@@ -3654,59 +3825,390 @@ char-table was written, so a raw `aset' on a syntax table is seen.")
   "Like `nlre--nat-cprogs' for case-folding searches.")
 
 (defun nlre--nat-program-cls (re fold)
-  "Return (PROGRAM . GROUPS) for RE with class atoms or a syntax bitmap.
-Programs without either answer nil: the plain routes already handled them."
+  "Return (PROGRAM . GROUPS) for RE with syntax reads or a syntax bitmap.
+Include word/symbol assertions: a buffer route can decline before the
+string fallback, whose subject has independently checked syntax properties."
   (nlre--nat-cache-entry re (if fold nlre--nat-cprogs-fold nlre--nat-cprogs)
                          fold nil t t))
 
-(defun nlre--nat-class-properties-safe-p (_flags)
+(defconst nlre--nat-proof-widths
+  [1 2 3 1 34 1 1 1 1 2 3 2 2 3 2 0 1 1 1 1 1 1 3 3 33 1 4 2 4 0 0 0]
+  "Instruction widths for the syntax-property proof; zero means decline.
+Word assertions use the proved membership; non-ASCII neighbours decline
+in the native VM. Category fastmaps still decline this proof.
+REPEAT 15 is decoded separately.")
+
+(defvar nlre--nat-syntax-proofs (make-hash-table :test 'eq)
+  "Immutable native program -> (CLASS-SIGNATURES . MASKS), or :no.
+Only programs which actually need the property proof populate this cache.")
+
+(defun nlre--nat-read-syntax-masks (program)
+  "Return (t . MASKS) for a program whose syntax reads can be proved safe."
+  (when (and (>= (length program) (* 4 nlre--nat-header))
+             (= 0 (logand (length program) 3)))
+    (let ((pc nlre--nat-header) (end (ash (length program) -2))
+          (masks nil) (valid t))
+      (while (and valid (< pc end))
+        (let* ((op (aref program (* 4 pc)))
+               (width (if (< op 32) (aref nlre--nat-proof-widths op) 0)))
+          (when (= op 15)
+            (let ((atom (and (< (+ pc 3) end)
+                             (aref program (* 4 (+ pc 3))))))
+              (setq width (if (memq atom '(1 2 3 4))
+                              (+ 3 (aref nlre--nat-proof-widths atom)) 0))))
+          (if (or (= width 0) (> (+ pc width) end))
+              (setq valid nil)
+            (when (= op 22)
+              (let* ((p (* 4 (1+ pc)))
+                     (mask (logior (aref program p)
+                                   (ash (aref program (+ p 1)) 8)
+                                   (ash (aref program (+ p 2)) 16)
+                                   (ash (aref program (+ p 3)) 24))))
+                (unless (memq mask masks) (push mask masks))))
+            (setq pc (+ pc width)))))
+      (and valid (= pc end) (cons t masks)))))
+
+(defun nlre--nat-syntax-masks (program)
+  "Return PROGRAM's cached syntax equivalence classes and consuming masks.
+Native program strings are private immutable compiler results. Signatures
+encode the same word/symbol/space families and every consuming mask; syntax
+table codes and live property values are still read at each proof."
+  (let ((cached (gethash program nlre--nat-syntax-proofs)))
+    (if cached
+        (unless (eq cached :no) cached)
+      (let ((proof (nlre--nat-read-syntax-masks program)))
+        (when proof
+          (let ((classes (make-vector 16 0)) (code 0))
+            (while (< code 16)
+              (let ((signature (cond ((= code 0) 0) ((= code 2) 1)
+                                     ((= code 3) 2) (t 3)))
+                    (bit 4) (masks (cdr proof)))
+                (while masks
+                  (unless (= 0 (logand (car masks) (ash 1 code)))
+                    (setq signature (logior signature bit)))
+                  (setq masks (cdr masks) bit (* bit 2)))
+                (aset classes code signature))
+              (setq code (1+ code)))
+            (setcar proof classes)))
+        (when (>= (hash-table-count nlre--nat-syntax-proofs) 2000)
+          (clrhash nlre--nat-syntax-proofs))
+        (puthash program (or proof :no) nlre--nat-syntax-proofs)
+        proof))))
+
+(defun nlre--nat-syntax-proof-intervals (root end classes)
+  "Prove live native intervals ROOT safe through END using CLASSES.
+The caller has excluded aliases/defaults, overlays and unprepared syntax.
+Walk every interval once, without re-searching the tree for each boundary.
+Read category symbol plists and syntax cons cells live, including raw edits."
+  (let ((node root) (stack nil) (position 0) (limit (1- end)) (safe t))
+    (while node
+      (push node stack)
+      (setq node (aref node 0)))
+    (while (and stack safe (< position limit))
+      (setq node (pop stack))
+      (let ((tail (aref node 3)) (value nil) (found nil)
+            (stop (min limit (+ position (aref node 2)))))
+        (while (and (consp tail) (not found))
+          (cond
+           ((eq (car tail) 'syntax-table)
+            (setq value (cadr tail) found t))
+           ((and (eq (car tail) 'category) (symbolp (cadr tail)))
+            (setq value (get (cadr tail) 'syntax-table))))
+          (setq tail (cddr tail)))
+        (when value
+          (if (not (and (consp value) (integerp (car value))))
+              (setq safe nil)
+            (let ((code (logand (car value) 255)) (p position))
+              (if (or (= code 13) (>= code 16))
+                  (setq safe nil)
+                (while (and safe (< p stop))
+                  (let ((character (char-after (1+ p))))
+                    (if (or (null character) (>= character 128))
+                        (setq safe nil)
+                      (let ((base (aref nlre--nat-caps (+ 332 character))))
+                        (unless (and (<= 0 base) (< base 16)
+                                     (= (aref classes base) (aref classes code)))
+                          (setq safe nil)))))
+                  (setq p (1+ p)))))))
+        (setq position (+ position (aref node 2))))
+      (setq node (aref node 1))
+      (while node
+        (push node stack)
+        (setq node (aref node 0))))
+    safe))
+
+(defun nlre--nat-syntax-properties-safe-p (program &optional search-end)
+  "Prove that PROGRAM's global syntax maps equal its effective syntax reads.
+No propertizer may run during the native match. Changes within the other
+syntax classes are allowed only when every consuming mask is unchanged."
+  (when (and (boundp 'nelisp--current-buffer) nelisp--current-buffer)
+    (let ((end (if (integerp search-end)
+                   (min (1+ (aref nelisp--current-buffer 14))
+			(max 1
+                             (+ search-end
+				(if (/= 0 (logand (aref program 8) 16)) 1 0))))
+		 (1+ (aref nelisp--current-buffer 14)))))
+      (and (>= (length nlre--nat-caps) 460)
+	   (fboundp 'nelisp-buffer-overlays)
+           (boundp 'nelisp--current-buffer) nelisp--current-buffer
+           ;; Reject in O(1), without enumerating every overlay on each search.
+           (null (nelisp-buffer-overlays nelisp--current-buffer))
+	   (and (or (null (aref nelisp--current-buffer 7))
+                    (= (aref nelisp--current-buffer 7) 1))
+		(or (null (aref nelisp--current-buffer 8))
+                    (= (aref nelisp--current-buffer 8)
+                       (1+ (aref nelisp--current-buffer 14)))))
+	   (or (not (and (boundp 'syntax-propertize-function) syntax-propertize-function))
+               (and (boundp 'syntax-propertize--done)
+                    (integerp syntax-propertize--done)
+                    (>= syntax-propertize--done end)))
+	   (let ((proof (nlre--nat-syntax-masks program)))
+             (and proof
+		  (progn
+                    (nlre--nat-cls-fill)
+                    (if (and (not (and (boundp 'default-text-properties)
+                                       default-text-properties))
+                             (not (and (boundp 'char-property-alias-alist)
+                                       (assq 'syntax-table char-property-alias-alist))))
+                        (nlre--nat-syntax-proof-intervals
+                         (aref nelisp--current-buffer 9) end (car proof))
+                      (let ((safe t) (p 1))
+                      ;; Unchanged characters use the existing native maps.
+                      ;; A consuming opcode already declines an unsupported code.
+                      ;; Only property overrides need the equivalence proof here.
+                      (while (and safe (< p end))
+			(let* ((value (get-text-property p 'syntax-table))
+                               (next (next-single-property-change p 'syntax-table nil end)))
+			  (when value
+                            (if (not (and (consp value) (integerp (car value))))
+				(setq safe nil)
+                              (let ((code (logand (car value) 255)))
+				(if (or (= code 13) (>= code 16))
+                                    (setq safe nil)
+				  (while (and safe (< p next))
+                                    (let ((character (char-after p)))
+                                      (if (or (null character) (>= character 128))
+					  (setq safe nil)
+					(let* ((base (aref nlre--nat-caps (+ 332 character)))
+                                               (family (if (= base 0) 0 (if (= base 2) 2 (if (= base 3) 3 -1))))
+                                               (other (if (= code 0) 0 (if (= code 2) 2 (if (= code 3) 3 -1))))
+                                               (masks (cdr proof)))
+					  ;; Symbol assertions and syntax-based
+					  ;; word/space bitmaps keep membership.
+					  (unless (= family other) (setq safe nil))
+					  (while (and safe masks)
+                                            (unless (eq (= 0 (logand (car masks) (ash 1 base)))
+							(= 0 (logand (car masks) (ash 1 code))))
+                                              (setq safe nil))
+                                            (setq masks (cdr masks))))))
+                                    (setq p (1+ p)))))))
+			  (setq p next)))
+                      safe)))))))))
+
+(defun nlre--nat-class-properties-safe-p (program)
   "Whether the native class program can use buffer-global syntax."
-  (or (not (and (boundp 'parse-sexp-lookup-properties)
-                parse-sexp-lookup-properties))
+  (or (not parse-sexp-lookup-properties)
       (and (not (and (boundp 'syntax-propertize-function) syntax-propertize-function))
            (or (and (boundp 'nelisp--current-buffer)
                     nelisp--current-buffer
                     (nlre--nat-layout-ok nelisp--current-buffer)
                     (null (aref nelisp--current-buffer 9)))
                (not (text-property-not-all (point-min) (point-max)
-                                           'syntax-table nil))))))
+                                           'syntax-table nil))))
+      (and (stringp program) (nlre--nat-syntax-properties-safe-p program))))
 
 (defun nlre--nat-cls-ensure (entry)
   "Ready the syntax maps ENTRY's program reads; nil when it must not run natively."
-  (let ((fl (aref (car entry) 8)))
-    (and (>= (length nlre--nat-caps) 460)
-         (nlre--nat-class-properties-safe-p fl)
-         (progn (nlre--nat-cls-fill) t))))
+  (and (>= (length nlre--nat-caps) 460)
+       (nlre--nat-class-properties-safe-p (car entry))
+       (progn (nlre--nat-cls-fill) t)))
+
+(defun nlre--nat-string-properties-safe-p (program string)
+  "Prove that STRING's live syntax properties preserve PROGRAM's classes.
+Only the immutable program signatures are cached. Property values, category
+plists and subject characters are reread so raw edits stay visible. Buffer
+narrowing and an unfinished buffer propertizer do not govern this subject."
+  (let ((proof (nlre--nat-syntax-masks program)))
+    (when (and proof (>= (length nlre--nat-caps) 460))
+      (nlre--nat-cls-fill)
+      (let ((classes (car proof)) (position 0) (limit (length string)) (safe t))
+        (while (and safe (< position limit))
+          (let ((value (get-text-property position 'syntax-table string))
+                (next (next-property-change position string limit)))
+            (when value
+              (if (not (and (consp value) (integerp (car value))))
+                  (setq safe nil)
+                (let ((code (logand (car value) 255)) (p position))
+                  (if (or (= code 13) (>= code 16))
+                      (setq safe nil)
+                    (while (and safe (< p next))
+                      (let ((character (aref string p)))
+                        (if (>= character 128)
+                            (setq safe nil)
+                          (let ((base (aref nlre--nat-caps (+ 332 character))))
+                            (unless (and (<= 0 base) (< base 16)
+                                         (= (aref classes base) (aref classes code)))
+                              (setq safe nil)))))
+                      (setq p (1+ p)))))))
+            (setq position next)))
+        safe))))
+
+(defun nlre--nat-bounded-ast-width (node)
+  "Return an upper character width for finite NODE, or nil.
+Unknown nodes, backreferences and unbounded repetitions decline. A bound
+covers every alternative, including paths preferred over an early match."
+  (let ((tag (car node)))
+    (cond
+     ((memq tag '(:lit :any :set :word :syntax :category)) 1)
+     ((memq tag '(:bol :eol :bob :eob :wordedge :symedge)) 0)
+     ((eq tag :seq)
+      (let ((nodes (nth 1 node)) (width 0))
+        (while (and nodes width)
+          (let ((part (nlre--nat-bounded-ast-width (pop nodes))))
+            (setq width (and part (+ width part)))))
+        width))
+     ((eq tag :alt)
+      (let ((branches (nth 1 node)) (width 0))
+        (while (and branches width)
+          (let ((part (nlre--nat-bounded-ast-width (list :seq (pop branches)))))
+            (setq width (and part (max width part)))))
+        width))
+     ((eq tag :group) (nlre--nat-bounded-ast-width (nth 2 node)))
+     ((memq tag '(:opt :lazyopt)) (nlre--nat-bounded-ast-width (nth 1 node)))
+     ((eq tag :bounded)
+      (let ((width (nlre--nat-bounded-ast-width (nth 1 node))))
+        (and width (* width (nth 2 node))))))))
+
+(defvar nlre--nat-bounded-widths nil
+  "Lazy immutable-program width proofs used only by capped windows.")
+
+(defun nlre--nat-bounded-window-width (program regexp)
+  "Return PROGRAM's finite width for private REGEXP, memoizing declines.
+The caller passes the cache's immutable pattern snapshot, not user text."
+  (let* ((table (or nlre--nat-bounded-widths
+                    (setq nlre--nat-bounded-widths (make-hash-table :test 'eq))))
+         (cached (gethash program table)))
+    (if cached (unless (eq cached :no) cached)
+      (let ((width (nlre--nat-bounded-ast-width
+                    (aref (nlre--parse-tree regexp nil) 4))))
+        (when (>= (hash-table-count table) 2000) (clrhash table))
+        (puthash program (or width :no) table)
+        width))))
+
+(defun nlre--nat-sm-cls-window (regexp string start max-end)
+  "Try a finite class program in a capped buffer window.
+Accept a hit only when all alternatives at it and every earlier candidate
+fit before the ceiling. Otherwise request a larger window without exposing
+the truncated match. The window includes the real following character for
+word assertions. Unbounded programs retain the portable refusal tracking."
+  (let ((fold (and case-fold-search t)))
+    (if (or search-spaces-regexp
+            (and fold (nlre--search-translate-table regexp string)))
+        t
+      (let* ((entry (nlre--nat-program-cls regexp fold))
+             (width (and entry (nlre--nat-bounded-window-width
+                                (car entry) (aref nlre--nat-last 1)))))
+        (if (or (null width) (< (length nlre--nat-caps) 460)
+                (and (nlre--boundary-properties-p string)
+                     (not (nlre--nat-string-properties-safe-p (car entry) string))))
+            t
+          (unless (= 0 (logand (aref (car entry) 8) 48)) (nlre--nat-cls-fill))
+          (let* ((n (length string))
+                 (limit (if max-end (max 0 (min n max-end)) n)))
+            (if (>= limit n) t
+              (let ((result (nlre--nat-run entry string (or start 0) limit nil n)))
+                (cond
+                 ((eq result t) t)
+                 ((null result) nil)
+                 ((> (+ (aref nlre--nat-caps 0) width) limit)
+                  (setq nlre--cap-refused t)
+                  nil)
+                 (t (nlre--nat-publish (cdr entry) 0)))))))))))
 
 (defun nlre--nat-sm-cls (regexp string start max-end)
   "`string-match' for class programs.  Return t when declined."
-  (let ((fold (and case-fold-search t)))
-    (if (or search-spaces-regexp nlre--cap-track
-            (and fold (nlre--search-translate-table regexp string)))
-        t
-      (let ((entry (nlre--nat-program-cls regexp fold)))
-        (if (or (null entry)
-                (and (boundp 'parse-sexp-lookup-properties)
-                     parse-sexp-lookup-properties
-                     (text-property-not-all 0 (length string) 'syntax-table nil string))
-                (not (nlre--nat-cls-ensure entry)))
-            t
-          (let* ((n (length string))
-                 (r (nlre--nat-run entry string (or start 0)
-                                   (if max-end (max 0 (min n max-end)) n) nil n)))
-            (cond ((eq r t) t)
-                  ((null r) nil)
-                  (t (nlre--nat-publish (cdr entry) 0)))))))))
+  (if nlre--cap-track
+      (nlre--nat-sm-cls-window regexp string start max-end)
+    (let ((fold (and case-fold-search t)))
+      (if (or search-spaces-regexp
+              (and fold (nlre--search-translate-table regexp string)))
+          t
+        (let ((entry (nlre--nat-program-cls regexp fold)))
+          (if (or (null entry)
+                  (and (nlre--boundary-properties-p string)
+                       (not (nlre--nat-string-properties-safe-p (car entry) string)))
+                  (< (length nlre--nat-caps) 460))
+              t
+            ;; A string subject has its own properties; the buffer's narrowing
+            ;; and unfinished propertizer do not govern its syntax reads.
+            (let* ((n (progn
+                        (unless (= 0 (logand (aref (car entry) 8) 48))
+                          (nlre--nat-cls-fill))
+                        (length string)))
+                   (r (nlre--nat-run entry string (or start 0)
+                                     (if max-end (max 0 (min n max-end)) n) nil n)))
+              (cond ((eq r t) t)
+                    ((null r) nil)
+                    (t (nlre--nat-publish (cdr entry) 0))))))))))
 
-(defun nlre--nat-run (entry string start limit anchored n)
-  "Run ENTRY on STRING.  Return t (declined), nil (no match) or the packed span."
-  (nelisp--rx-exec (car entry) string start limit (if anchored (1+ (* 2 n)) (* 2 n))
-                   nlre--nat-caps
-                   (or nlre--nat-scratch
-                       (setq nlre--nat-scratch (make-string 3200000 0)))))
+(defvar nlre--nat-category-ascii nil
+  "Table, write epoch and 128 live category-set objects for the native VM.")
+
+(defmacro nlre--nat-category-ensure (entry)
+  "Inline category setup into the already compiled matcher entry points.
+The ASCII memo retains set objects, so raw bool-vector mutations stay live."
+  `(when (>= (aref (car ,entry) 9) 64)
+       (when (< (length nlre--nat-caps) 465)
+	 (setq nlre--nat-caps
+               (vconcat nlre--nat-caps (make-vector (- 465 (length nlre--nat-caps)) -1))))
+       (let* ((table (category-table)) (epoch (nlre--ct-epoch))
+              (memo nlre--nat-category-ascii))
+	 (unless (and memo (= (length memo) 4) (eq table (aref memo 0)) (= epoch (aref memo 1)))
+           (let ((sets (make-vector 128 nil)) (c 0))
+             (while (< c 128)
+               (aset sets c (aref table c))
+               (setq c (1+ c)))
+             (setq memo (vector table epoch sets (nlre--category-bmp-sets table))
+                   nlre--nat-category-ascii memo)))
+	 (aset nlre--nat-caps 461 table)
+	 (aset nlre--nat-caps 462 (aref memo 2))
+	 (aset nlre--nat-caps 463 (aref memo 3))
+	 ;; The public entry has already prepared the live canon. Use the
+	 ;; epoch-aware reader rather than repeating generic char-table checks
+	 ;; for every match. Nil denotes the verified built-in translation.
+	 (aset nlre--nat-caps 464
+               (when (/= 0 (logand (aref (car ,entry) 8) 4))
+                 (let ((translation
+                        (if (and nlre--have-function-epoch
+                                 (eq nelisp--current-buffer nlre--translate-memo-buffer)
+                                 (eq nelisp-casetab--epoch nlre--translate-memo-epoch)
+                                 (eq (nelisp--function-epoch) nlre--translate-memo-function-epoch))
+                            nlre--translate-memo
+                          (nlre--current-translate-table))))
+                   (if translation (aref translation 0)
+                     (or (and (boundp 'nelisp-casetab--builtin-canon)
+                              nelisp-casetab--builtin-canon)
+                         (char-table-extra-slot (current-case-table) 1)))))))
+       t))
+
+(defun nlre--nat-run (entry string start limit anchored n &optional buffer-hint)
+  "Run ENTRY on STRING, or a buffer subject with BUFFER-HINT non-nil.
+Return t (declined), nil (no match) or the packed span."
+  ;; Keep category-only locals out of the common entry frames.
+  ;; Negative flags also mark a prepared context for a string subject.
+  (when (nlre--nat-category-ensure entry)
+    (setq buffer-hint t))
+  (let ((flags (+ (* 2 n) (if anchored 1 0))))
+    (nelisp--rx-exec (car entry) string start limit
+                     (if buffer-hint (- -1 flags) flags)
+                     nlre--nat-caps
+                     (or nlre--nat-scratch
+                         (setq nlre--nat-scratch (make-string 3200000 0))))))
 
 (defun nlre--nat-run-start (entry string start limit n)
-  "Run ENTRY without exporting captures, returning its first match start."
+  "Run plain ENTRY from `nlre--nat-program', without exporting captures.
+That cache declines category programs before publication. Prepared category
+programs use `nlre--nat-run' with their live context instead."
   (nelisp--rx-exec (car entry) string start limit (* 2 n) nil
                    (or nlre--nat-scratch
                        (setq nlre--nat-scratch (make-string 3200000 0)))))
@@ -3721,10 +4223,12 @@ A negative LIMIT encodes a backward search bound as (- -1 BOUND)."
           ;; Negative flags opt in to the buffer hint. The matcher does not
           ;; call Lisp, and the slot is cleared on either result.
           (aset nlre--nat-caps 460 buffer)
-          (let ((answer (nelisp--rx-exec
-                         (car entry) text start limit
-                         (- -1 (+ (* 2 n) (if anchored 1 0)))
-                         nlre--nat-caps scratch)))
+          (let ((answer (if (>= (aref (car entry) 9) 64)
+                            (nlre--nat-run entry text start limit anchored n t)
+                          (nelisp--rx-exec
+                           (car entry) text start limit
+                           (- -1 (+ (* 2 n) (if anchored 1 0)))
+                           nlre--nat-caps scratch))))
             (aset nlre--nat-caps 460 -1)
             answer))
       (nlre--nat-run entry text start limit anchored n))))
@@ -3762,6 +4266,13 @@ QUANTIFIER is nil for a single character or one of ?+, ?* and ?\?."
       (while (and (< pos limit)
                   (let ((character (nlre--category-string-char string pos unibyte)))
                     (or (eq (aref (aref table character) category) negated)
+                        ;; GNU's first-byte map uses the Latin-1 entry,
+                        ;; while its consumer reads the raw-byte entry.
+                        ;; Multibyte lead bytes remain conservative hits.
+                        (and unibyte
+                             (let ((byte (aref string pos)))
+                               (and (>= byte 128) (not (<= 192 byte 248))
+                                    (eq (aref (aref table byte) category) negated))))
                         (and (<= character #x212a) case-fold-search
                              (not (nlre--category-start-p character category negated table nil))))))
         (setq pos (1+ pos))))
@@ -3783,7 +4294,7 @@ QUANTIFIER is nil for a single character or one of ?+, ?* and ?\?."
       pos)))
 
 (defun nlre--nat-sm-assertions (regexp string start max-end fold inhibit-modify)
-  "Run a standalone string category or native syntax assertion, or decline."
+  "Run a prepared category program or native syntax assertion, or decline."
   (if (and (or (= (length regexp) 3)
                (and (= (length regexp) 4) (memq (aref regexp 3) '(?+ ?* ?\?))))
            (eq (aref regexp 0) ?\\)
@@ -3796,22 +4307,28 @@ QUANTIFIER is nil for a single character or one of ?+, ?* and ?\?."
        (and (= (length regexp) 4) (aref regexp 3)) string (or start 0)
        (if max-end (max 0 (min (length string) max-end)) (length string))
        inhibit-modify)
-    (let ((entry (and (nlre--pattern-syntax-dependent-p regexp)
-                      (nlre--nat-cache-entry
-                       regexp (if fold nlre--nat-sprogs-fold nlre--nat-sprogs)
-                       fold nil t nil))))
-      (if (or (null entry)
-              (and (boundp 'parse-sexp-lookup-properties)
-                   parse-sexp-lookup-properties
-                   (text-property-not-all 0 (length string) 'syntax-table nil string)))
-          t
-        (nlre--nat-syn-ensure)
-        (let* ((n (length string))
-               (limit (if max-end (max 0 (min n max-end)) n))
-               (result (nlre--nat-run entry string (or start 0) limit nil n)))
-          (cond ((or (null result) (eq result t)) result)
-                (inhibit-modify (aref nlre--nat-caps 0))
-                (t (nlre--nat-publish (cdr entry) 0))))))))
+  (let ((entry (nlre--nat-cache-entry
+                regexp (if fold nlre--nat-sprogs-fold nlre--nat-sprogs)
+                fold nil t nil)))
+    (if (or (null entry)
+            (and (boundp 'parse-sexp-lookup-properties)
+                 parse-sexp-lookup-properties
+                 (text-property-not-all 0 (length string) 'syntax-table nil string)
+                 (not (nlre--nat-string-properties-safe-p (car entry) string))))
+        t
+      (when (/= 0 (logand (aref (car entry) 8) 16))
+        (nlre--nat-syn-ensure))
+      (let* ((n (length string))
+             (limit (if max-end (max 0 (min n max-end)) n))
+             (result (nlre--nat-run entry string (or start 0) limit nil n)))
+        (cond ((not (integerp result)) result)
+              (inhibit-modify (ash result -31))
+              ((= (cdr entry) 1)
+               (unless (eq nlre--last-caps result)
+                 (setq nlre--last-caps result))
+               ;; A publication watcher may overwrite the scratch registers.
+               (ash result -31))
+              (t (nlre--nat-publish (cdr entry) 0))))))))
 
 (defun nlre--nat-reuse-buffer-program (regexp table fold)
   "Fill a miss in plain string TABLE from a compatible buffer program."
@@ -3869,16 +4386,16 @@ PUBLIC enables live syntax assertions and packed whole-match results."
                         (or nlre--nat-scratch
                             (setq nlre--nat-scratch (make-string 3200000 0))))))
           (cond
-           ((or inhibit-modify (eq result t) (null result)) result)
-           ((and public (= (cdr entry) 1))
-            ;; With captures enabled, native success both writes register
-            ;; zero and returns its span packed into a fixnum. Read the
-            ;; start before publishing, which can run variable watchers.
-            (let ((position (aref nlre--nat-caps 0)))
-              (unless (eq nlre--last-caps result)
-                (setq nlre--last-caps result))
-              position))
-           (t (nlre--nat-publish (cdr entry) 0))))))))
+           (inhibit-modify result)
+           ((integerp result)
+            (if (and public (= (cdr entry) 1))
+                ;; Read the scratch start before publication runs watchers.
+                (let ((position (aref nlre--nat-caps 0)))
+                  (unless (eq nlre--last-caps result)
+                    (setq nlre--last-caps result))
+                  position)
+              (nlre--nat-publish (cdr entry) 0)))
+           (t result)))))))
 
 (defun nlre--nat-buffer-text (b &optional eager)
   "The memoized whole text of buffer B (an unnarrowed buffer), or nil.
@@ -3895,38 +4412,54 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
           (setq nlre--nat-seen (cons b tick))
           nil)))))
 
-(defun nlre--nat-searchable-text (buffer regexp &optional eager)
-  "Return BUFFER's memoized text when REGEXP can use its built-in fold.
-EAGER permits a first-search snapshot."
-  (let ((text (nlre--nat-buffer-text buffer eager)))
-    (and text
-         (or (not case-fold-search)
-             (and (null nlre--translate-memo)
-                  (eq buffer nlre--translate-memo-buffer)
-                  (eq nelisp-casetab--epoch nlre--translate-memo-epoch)
-                  nlre--have-function-epoch
-                  (eq (nelisp--function-epoch) nlre--translate-memo-function-epoch))
-             (null (nlre--search-translate-table regexp text)))
-         text)))
+(defvar nlre--nat-buffer-text-function #'nlre--nat-buffer-text)
+
+(defun nlre--nat-searchable-text (buffer regexp &optional mode)
+  "Return a live gap subject, sharing a stable text memo.
+MODE is an entry, a broad-scan program, or :probe to forbid a new memo."
+  (and (or (not case-fold-search)
+           (and (null nlre--translate-memo)
+                (eq buffer nlre--translate-memo-buffer)
+                (eq nelisp-casetab--epoch nlre--translate-memo-epoch)
+                nlre--have-function-epoch
+                (eq (nelisp--function-epoch) nlre--translate-memo-function-epoch))
+           (let ((table (nlre--current-translate-table)))
+             (or (null table)
+                 (and (aref table 3) (null search-spaces-regexp)
+                      (= (length regexp) (string-bytes regexp))
+                      ;; Buffer slots 3/18 are the byte-kind and byte count.
+                      ;; An empty stand-in string would incorrectly admit a
+                      ;; custom canon that agrees only on ASCII.
+                      (if (aref buffer 3) (aref table 6)
+                        (= (aref buffer 14) (aref buffer 18)))))))
+       ;; A following syntax scan can share the same text memo. Build it
+       ;; only after a repeated search at the same content tick. Properties
+       ;; remain live on BUFFER and are checked by `nlre--nat-entry-ready'.
+       (let ((memo (aref buffer 15)))
+         (if (and memo (= (car memo) (aref buffer 11)))
+             (cdr memo)
+           (if (or (eq mode :probe)
+                   (and (aref buffer 9)
+                        (bound-and-true-p parse-sexp-lookup-properties)
+                        ;; Prepared entries already identify syntax reads.
+                        (if mode
+                            (/= 0 (logand (aref (if (consp mode) (car mode) mode) 8) 48))
+                          t)))
+               buffer
+             (or (funcall nlre--nat-buffer-text-function buffer
+                          (and (stringp mode)
+                               (= (aref mode (* 4 nlre--nat-header)) 5)))
+                 buffer))))))
 
 (defun nlre--nat-forward-text (buffer regexp entry point limit)
-  "Return native subject text for ENTRY over POINT through LIMIT."
+  "Return native subject text over POINT through LIMIT."
   (when (>= limit point)
-    (let ((program (car entry))
-          (cached (aref buffer 15)))
-      ;; Searching many lines with a leading BOL can skip whole lines in
-      ;; the native scanner. Avoid visiting the first window in Lisp.
-      ;; A search of the whole buffer can also amortize one snapshot when
-      ;; the text spans many windows, even before a previous search warmed it.
-      (nlre--nat-searchable-text
-       buffer regexp
-       (or (and cached (= (car cached) (aref buffer 11)))
-           (and (= (aref program (* 4 nlre--nat-header)) 5)
-                (or (<= (aref buffer 14) (* 16 nlre--window-first))
-                    (>= (- limit point) (* 16 nlre--window-first))))
-           (and (= point 1)
-                (= limit (1+ (aref buffer 14)))
-                (>= (aref buffer 14) (* 16 nlre--window-first))))))))
+    ;; A broad leading-BOL scan can share one snapshot before walking lines.
+    ;; Pass the existing program as the hint; do the opcode test only on a
+    ;; memo miss. Narrow searches and anchored probes retain the lazy path.
+    (nlre--nat-searchable-text
+     buffer regexp
+     (if (>= (- limit point) (* 16 nlre--window-first)) (car entry) entry))))
 
 (defvar nlre--nat-window-width-memo nil
   "Width of the most recently checked native program, keyed by program identity.")
@@ -4018,9 +4551,14 @@ EAGER permits a first-search snapshot."
                          (or literal (= (aref (car entry) (* 4 nlre--nat-header)) 9)))
                     (nlre--nat-bsearch-window entry b pt lim regexp noerror)
                   t)
-              (let ((r (progn
-                         (unless (= 0 (logand (aref (car entry) 8) 16)) (nlre--nat-syn-ensure))
-                         (nlre--nat-run-buffer entry b text (1- pt) (1- lim) nil))))
+              (let ((r (if (and parse-sexp-lookup-properties
+                                (/= 0 (logand (aref (car entry) 8) 16))
+                                (not (or (nlre--nat-class-properties-safe-p (car entry))
+                                         (nlre--nat-syntax-properties-safe-p (car entry) lim))))
+                           t
+                         (progn
+                           (unless (= 0 (logand (aref (car entry) 8) 16)) (nlre--nat-syn-ensure))
+                           (nlre--nat-run-buffer entry b text (1- pt) (1- lim) nil)))))
                 (cond
                  ((eq r t) t)
                  ((null r)
@@ -4030,7 +4568,7 @@ EAGER permits a first-search snapshot."
                  (t
                   (let ((np (1+ (aref nlre--nat-caps 1))))
                     (unless inhibit-changing-match-data
-                      (if (= (cdr entry) 1)
+                      (if (and (= (cdr entry) 1) (<= r #x1fffffff7ffffffe))
                           (setq nlre--last-caps (+ r #x80000001))
                         (nlre--nat-publish (cdr entry) 1))
                       (setq nlre--last-buffer b))
@@ -4139,7 +4677,7 @@ EAGER permits a first-search snapshot."
                                    (when (or (not fold)
                                              (not (nlre--search-translate-table regexp slice)))
                                      slice)))
-                             (nlre--nat-searchable-text buffer regexp))))
+                             (nlre--nat-searchable-text buffer regexp :probe))))
                 (cond
                  ((null text)
                   (if narrowed
@@ -4150,10 +4688,10 @@ EAGER permits a first-search snapshot."
                           (nlre--nat-looking-at-horizontal-space-eol buffer point)
                         t)
                     (nlre--nat-looking-at-window entry regexp buffer point limit fold)))
-                 ((and (> (logand (aref program 8) 48) 0)
+                 ((and (/= 0 (logand (aref program 8) 48))
                        (or (and narrowed
-                                (> (logand (aref program 8) 16) 0)
-                                (not (nlre--nat-class-properties-safe-p 0)))
+                                (/= 0 (logand (aref program 8) 16))
+                                (not (nlre--nat-class-properties-safe-p program)))
                            (not (nlre--nat-entry-ready entry))))
                   t)
                  (t
@@ -4173,39 +4711,32 @@ EAGER permits a first-search snapshot."
 
 ;; F418: `nlre--nat-bsearch' declines class atoms, so the route below
 ;; handles them with the same preconditions and result protocol.
-(defun nlre--nat-entry-ready (entry)
+(defun nlre--nat-entry-ready (entry &optional search-end)
   "Ready the syntax maps ENTRY reads; nil when it must not run natively."
-  (if (= 0 (logand (aref (car entry) 8) 32))
-      (progn (unless (= 0 (logand (aref (car entry) 8) 16)) (nlre--nat-syn-ensure)) t)
-    (nlre--nat-cls-ensure entry)))
+  (let ((program (car entry)))
+    (if (= 0 (logand (aref program 8) 32))
+        (if (= 0 (logand (aref program 8) 16)) t
+          (and (or (not parse-sexp-lookup-properties)
+                   (nlre--nat-class-properties-safe-p program)
+                   (and search-end (nlre--nat-syntax-properties-safe-p program search-end)))
+               (progn (nlre--nat-syn-ensure) t)))
+      (or (nlre--nat-cls-ensure entry)
+          (and search-end (nlre--nat-syntax-properties-safe-p program search-end)
+               (progn (nlre--nat-cls-fill) t))))))
 
 (defun nlre--nat-bsearch-cls (regexp bound noerror)
   "Native forward search from point for a class program.  Return t when declined."
-  (let ((b nelisp--current-buffer)
-        (propertizing (and (boundp 'parse-sexp-lookup-properties)
-                           parse-sexp-lookup-properties
-                           (boundp 'syntax-propertize-function)
-                           syntax-propertize-function)))
+  (let ((b nelisp--current-buffer))
     (if (or (null b) (not (stringp regexp))
-            ;; In a propertizing buffer, only the compiled bracket bitmaps
-            ;; can use this route. The class spellings are ASCII and only
-            ;; their presence matters, so the native byte search suffices.
-            (and propertizing
-                 (not (if nlre--have-search-chars
-                          (or (nelisp--string-search "[:word:]" regexp 0)
-                              (nelisp--string-search "[:space:]" regexp 0))
-                        (or (string-search "[:word:]" regexp)
-                            (string-search "[:space:]" regexp)))))
             (not (or (eq nlre--nat-layout t) (nlre--nat-layout-ok b)))
-            (aref b 7) (aref b 8) search-spaces-regexp
+            (aref b 7) (aref b 8)
+            search-spaces-regexp
             (and bound (or (not (integerp bound))
                            (< bound (or (aref b 12) (1+ (aref b 13)))))))
         t
       (let ((entry (and nlre--nat-cls-enable (> (length regexp) 0)
                         (nlre--nat-program-cls regexp (and case-fold-search t)))))
-        (if (or (null entry)
-                (and propertizing (> (logand (aref (car entry) 8) 48) 0))
-                (not (nlre--nat-entry-ready entry))) t
+        (if (or (null entry) (not (nlre--nat-entry-ready entry bound))) t
           (let* ((blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
                  (pmax (1+ (aref b 14)))
@@ -4222,7 +4753,7 @@ EAGER permits a first-search snapshot."
                  (t
                   (let ((np (1+ (aref nlre--nat-caps 1))))
                     (unless inhibit-changing-match-data
-                      (if (= (cdr entry) 1)
+                      (if (and (= (cdr entry) 1) (<= r #x1fffffff7ffffffe))
                           (setq nlre--last-caps (+ r #x80000001))
                         (nlre--nat-publish (cdr entry) 1))
                       (setq nlre--last-buffer b))
@@ -4247,7 +4778,7 @@ is an integer already clamped to the buffer.  Return t when declined."
         (if (or (null entry) (not (nlre--nat-entry-ready entry))) t
           (let* ((blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
-                 (text (and (>= pt limit) (nlre--nat-searchable-text b regexp))))
+                 (text (and (>= pt limit) (nlre--nat-searchable-text b regexp entry))))
             (if (null text) t
               (let* ((cursor (1- pt))
                      (lower (- limit))
@@ -4412,195 +4943,206 @@ of STRING.  Sets `nlre--match-data' as usual."
                     (string-search (aref quick 1) string (aref quick 2)))))
         nil
       (let* ((nlre--pattern-multibyte (aref compiled 5))
-         (limit (if max-end (max 0 (min n max-end)) n))
-         (nlre--match-end-limit limit)
-         (ng (aref compiled 1))
-         (plan (let ((p (aref compiled 2)))
-                 ;; A mutable canonical table can distinguish a character
-                 ;; set's retained raw ranges from a folded literal variant.
-                 (if (and nlre--fold nlre--translate-table p
-                          (memq (aref p 0) '(:suffix :greedy-suffix))
-                          (aref p 10)) nil p)))
-         ;; Finite plans with the common two full captures construct the
-         ;; three spans directly, avoiding a generic capture traversal.
-         (simple-caps (and (null max-end) plan (eq (aref plan 0) :greedy-suffix)
-                           (aref plan 11)))
-         (caps (unless simple-caps (make-vector ng nil)))
-         (hit nil))
-    (setq nlre--caps caps)
-    (cond
-     ;; Test the O(1) kind predicate before reading character 0: on a
-     ;; multibyte string the read moves the string's single char/byte
-     ;; cursor to the start, so the next access near START had to walk the
-     ;; whole prefix again on every call.
-     ((and nlre--fold (> n 0) (not nlre--inhibit-search-fastmap)
-           (not (multibyte-string-p string)) (>= (aref string 0) 128)
-           (nlre--anchored-search-reject-p (aref compiled 0) (aref string 0)))
-      nil)
-     ;; A literal and a set run only need LIMIT (N without MAX-END): their
-     ;; matches cannot see past what they consume, so a buffer search that
-     ;; passes MAX-END uses them too.
-     ((and plan (eq (aref plan 0) :literal))
-      (setq nlre--fast-plan-hits (1+ nlre--fast-plan-hits)
-            hit (nlre--literal-plan-match plan string i limit))
-      (if (and hit (<= (+ hit (length (aref plan 1))) limit))
-          (aset caps 0 (cons hit (+ hit (length (aref plan 1)))))
-        (setq hit nil)))
-     ((and (null max-end) plan (eq (aref plan 0) :suffix))
-      (setq nlre--fast-plan-hits (1+ nlre--fast-plan-hits))
-      (let ((result (nlre--suffix-plan-match plan string i n)))
-        (when result
-          (setq hit (car result))
-          (nlre--plan-set-caps caps (cdr result) hit n))))
-     ((and (null max-end) plan (eq (aref plan 0) :greedy-suffix))
-      (setq nlre--fast-plan-hits (1+ nlre--fast-plan-hits))
-      (let ((result (nlre--greedy-suffix-plan-match plan string i n)))
-        (when result
-          (let ((suffix-start (car result)))
-            (setq hit 0)
-            (if simple-caps
-                (setq caps (vector (cons 0 n) (cons 0 suffix-start)
-                                   (cons suffix-start n)))
-              (nlre--plan-set-caps caps (cdr result) suffix-start n)
-              (aset caps 0 (cons 0 n))
-              (aset caps (aref plan 4) (cons 0 suffix-start)))))))
-     ((and plan (eq (aref plan 0) :setrun)
-           (null nlre--translate-table))
-      (let ((r (nlre--setrun-match plan string i limit)))
-        (when r
-          (setq hit (car r))
-          (aset caps 0 r))))
-     ((and (null max-end) plan (eq (aref plan 0) :atom))
-      (setq nlre--fast-plan-hits (1+ nlre--fast-plan-hits)
-            hit (nlre--atom-plan-match plan string i n))
-      (when hit (aset caps 0 (cons hit (1+ hit)))))
-     ((and (null max-end) plan (eq (aref plan 0) :syntax-run)
-           nlre--have-char-syntax)
-      (setq nlre--fast-plan-hits (1+ nlre--fast-plan-hits)
-            hit (nlre--syntax-run-plan-match plan string i n caps)))
-     (t
-      (let* ((top (nlre--seq-nodes (aref compiled 0)))
-             (pre (or (and (null nlre--translate-table)
-                           (> (length compiled) 6) (aref compiled 6))
-                      (and (> (length compiled) 3) (aref compiled 3))))
-             (prefix (and (> (length compiled) 4) (aref compiled 4)))
-             (lead (and (not prefix) (nlre--leading-lit-char top)))
-             (req-atom (and (not prefix) (not lead)
-                            (nlre--leading-required-atom top))))
-        (when (or prefix lead req-atom)
-          (setq nlre--leading-filter-calls (1+ nlre--leading-filter-calls)))
-        (cond
-         ((and pre (nlre--prefilter-reject-p pre string i n)) nil)
-         ;; Anchored by \` (also inside leading groups): only position 0.
-         ((and pre (car pre))
-          (when (> ng 1) (nlre--caps-clear caps))
-          (let ((e (nlre--match-list top string 0 n)))
-            (when e
-              (aset caps 0 (cons 0 e))
-              (setq hit 0))))
-         (prefix
-          (let ((m (length (aref prefix 1))))
-            (while (and (not hit) (<= (+ i m) limit))
-              (let ((candidate (nlre--literal-plan-match prefix string i limit)))
-                (if (or (null candidate) (> (+ candidate m) limit))
-                    (setq i (1+ limit))
-                  (setq i candidate)
-                  (when (> ng 1) (nlre--caps-clear caps))
-                  (let ((e (nlre--match-candidate top string i n)))
-                    (if e
-                        (progn (aset caps 0 (cons i e)) (setq hit i))
-                      (setq i (1+ i)))))))))
-         (lead
-          (while (and (not hit) (< i limit))
-            (if (not (nlre--literal-char-equal-p
-                      lead nlre--pattern-multibyte
-                      (aref string i) (multibyte-string-p string)))
-                (setq i (1+ i))
+             (limit (if max-end (max 0 (min n max-end)) n))
+             (nlre--match-end-limit limit)
+             (ng (aref compiled 1))
+             (plan (let ((p (aref compiled 2)))
+                     ;; A mutable canonical table can distinguish a character
+                     ;; set's retained raw ranges from a folded literal variant.
+                     (if (and nlre--fold nlre--translate-table p
+                              (memq (aref p 0) '(:suffix :greedy-suffix))
+                              (aref p 10)) nil p)))
+             ;; Finite plans with the common two full captures construct the
+             ;; three spans directly, avoiding a generic capture traversal.
+             (simple-caps (and (not nlre--boundary-properties)
+                               (null max-end) plan (eq (aref plan 0) :greedy-suffix)
+                               (aref plan 11)))
+             (caps (unless simple-caps (make-vector ng nil)))
+             (hit nil))
+	(setq nlre--caps caps)
+	(cond
+	 ;; Test the O(1) kind predicate before reading character 0: on a
+	 ;; multibyte string the read moves the string's single char/byte
+	 ;; cursor to the start, so the next access near START had to walk the
+	 ;; whole prefix again on every call.
+	 ((and nlre--fold (> n 0) (not nlre--inhibit-search-fastmap)
+               (not (multibyte-string-p string)) (>= (aref string 0) 128)
+               (nlre--anchored-search-reject-p (aref compiled 0) (aref string 0)))
+	  nil)
+	 ;; A literal and a set run only need LIMIT (N without MAX-END): their
+	 ;; matches cannot see past what they consume, so a buffer search that
+	 ;; passes MAX-END uses them too.
+	 ((and plan (eq (aref plan 0) :literal))
+	  (setq nlre--fast-plan-hits (1+ nlre--fast-plan-hits)
+		hit (nlre--literal-plan-match plan string i limit))
+	  (if (and hit (<= (+ hit (length (aref plan 1))) limit))
+              (aset caps 0 (cons hit (+ hit (length (aref plan 1)))))
+            (setq hit nil)))
+	 ((and (not nlre--boundary-properties) (null max-end) plan (eq (aref plan 0) :suffix))
+	  (setq nlre--fast-plan-hits (1+ nlre--fast-plan-hits))
+	  (let ((result (nlre--suffix-plan-match plan string i n)))
+            (when result
+              (setq hit (car result))
+              (nlre--plan-set-caps caps (cdr result) hit n))))
+	 ((and (not nlre--boundary-properties) (null max-end) plan (eq (aref plan 0) :greedy-suffix))
+	  (setq nlre--fast-plan-hits (1+ nlre--fast-plan-hits))
+	  (let ((result (nlre--greedy-suffix-plan-match plan string i n)))
+            (when result
+              (let ((suffix-start (car result)))
+		(setq hit 0)
+		(if simple-caps
+                    (setq caps (vector (cons 0 n) (cons 0 suffix-start)
+                                       (cons suffix-start n)))
+		  (nlre--plan-set-caps caps (cdr result) suffix-start n)
+		  (aset caps 0 (cons 0 n))
+		  (aset caps (aref plan 4) (cons 0 suffix-start)))))))
+	 ((and (not nlre--boundary-properties) plan (eq (aref plan 0) :setrun)
+               (null nlre--translate-table))
+	  (let ((r (nlre--setrun-match plan string i limit)))
+            (when r
+              (setq hit (car r))
+              (aset caps 0 r))))
+	 ((and (not nlre--boundary-properties) (null max-end) plan (eq (aref plan 0) :atom))
+	  (setq nlre--fast-plan-hits (1+ nlre--fast-plan-hits)
+		hit (nlre--atom-plan-match plan string i n))
+	  (when hit (aset caps 0 (cons hit (1+ hit)))))
+	 ((and (not nlre--boundary-properties) (null max-end) plan (eq (aref plan 0) :syntax-run)
+               nlre--have-char-syntax)
+	  (setq nlre--fast-plan-hits (1+ nlre--fast-plan-hits)
+		hit (nlre--syntax-run-plan-match plan string i n caps)))
+	 (t
+	  (let* ((top (nlre--seq-nodes (aref compiled 0)))
+                 ;; Only a byte8 candidate needs GNU's category first-map
+                 ;; classifier. ASCII positions are admitted in match-candidate.
+                 (no-byte-category (multibyte-string-p string))
+                 (pre (or (and (null nlre--translate-table)
+                               (> (length compiled) 6) (aref compiled 6))
+                          (and (> (length compiled) 3) (aref compiled 3))))
+		 (prefix (and (> (length compiled) 4) (aref compiled 4)))
+		 (lead (and (not prefix) (nlre--leading-lit-char top)))
+		 (req-atom (and (not prefix) (not lead)
+				(nlre--leading-required-atom top))))
+            ;; Literal prefilters do not depend on syntax properties. The
+            ;; required syntax atom below reads the live property at each pos.
+            (when (or prefix lead req-atom)
+              (setq nlre--leading-filter-calls (1+ nlre--leading-filter-calls)))
+            (cond
+             ((and pre (nlre--prefilter-reject-p pre string i n)) nil)
+             ;; Anchored by \` (also inside leading groups): only position 0.
+             ((and pre (car pre))
               (when (> ng 1) (nlre--caps-clear caps))
-              (let ((e (nlre--match-candidate top string i n)))
-                (if e
-                    (progn (aset caps 0 (cons i e)) (setq hit i))
-                  (setq i (1+ i)))))))
-         (req-atom
-          ;; Same cheap-reject idea as the `:lit' branch above, generalized
-          ;; to any single-char atom (see `nlre--leading-required-atom').
-          ;; Inlined rather than calling `nlre--match-atom1' -- that call
-          ;; would repeat the bounds check this loop's own `(< i limit)'
-          ;; already guarantees, and this loop runs once per rejected
-          ;; character, so each avoided function call matters.
-          (let ((tag (car req-atom)))
-            (while (and (not hit) (< i limit))
-              (let ((c (aref string i)))
-                (if (not (cond
-                          ((eq tag :lit)
-                           (nlre--literal-char-equal-p
-                            (nth 1 req-atom) nlre--pattern-multibyte
-                            c (multibyte-string-p string)))
-                          ((eq tag :any) (not (eq (nlre--fold-char c) ?\n)))
-                          ((eq tag :set) (nlre--set-node-match
-                                         req-atom c (not (multibyte-string-p string))))
-                          ((eq tag :word)
-                           (let ((w (nlre--word-p c))) (if (nth 1 req-atom) (not w) w)))
-                          ((eq tag :space)
-                           (let ((w (nlre--space-p c))) (if (nth 1 req-atom) (not w) w)))
-                          ((eq tag :syntax)
-                           (let ((m (nlre--syntax-p (nth 1 req-atom) c)))
-                             (if (nth 2 req-atom) (not m) m)))
-                          (t nil)))
+              (let ((e (nlre--match-list top string 0 n)))
+		(when e
+		  (aset caps 0 (cons 0 e))
+		  (setq hit 0))))
+             (prefix
+              (let ((m (length (aref prefix 1))))
+		(while (and (not hit) (<= (+ i m) limit))
+		  (let ((candidate (nlre--literal-plan-match prefix string i limit)))
+                    (if (or (null candidate) (> (+ candidate m) limit))
+			(setq i (1+ limit))
+                      (setq i candidate)
+                      (when (> ng 1) (nlre--caps-clear caps))
+                      (let ((e (nlre--match-candidate top string i n no-byte-category)))
+			(if e
+                            (progn (aset caps 0 (cons i e)) (setq hit i))
+			  (setq i (1+ i)))))))))
+             (lead
+              (while (and (not hit) (< i limit))
+		(if (not (nlre--literal-char-equal-p
+			  lead nlre--pattern-multibyte
+			  (aref string i) (multibyte-string-p string)))
                     (setq i (1+ i))
-                  (when (> ng 1) (nlre--caps-clear caps))
-                  (let ((e (nlre--match-candidate top string i n)))
+		  (when (> ng 1) (nlre--caps-clear caps))
+		  (let ((e (nlre--match-candidate top string i n no-byte-category)))
                     (if e
-                        (progn (aset caps 0 (cons i e)) (setq hit i))
-                      (setq i (1+ i)))))))))
-         ;; A pattern that starts with \` can only match at index 0, and one
-         ;; that starts with ^ only at index 0 or right after a newline.
-         ;; Without these two arms every rejected position paid a full
-         ;; `nlre--match-list' attempt, so a failing "^ZZZ" scan cost the
-         ;; same per character as a real match attempt.
-         ((eq (car-safe (car top)) :bos)
-          (when (= i 0)
-            (when (> ng 1) (nlre--caps-clear caps))
-            (let ((e (nlre--match-list top string 0 n)))
-              (when e
-                (aset caps 0 (cons 0 e))
-                (setq hit 0)))))
-         ((eq (car-safe (car top)) :bol)
-          (while (and (not hit) (<= i limit))
-            (if (or (= i 0) (eq (aref string (1- i)) ?\n))
-                (progn
-                  (when (> ng 1) (nlre--caps-clear caps))
-                  (let ((e (nlre--match-candidate top string i n)))
-                    (if e
-                        (progn (aset caps 0 (cons i e)) (setq hit i))
-                      (setq i (1+ i)))))
-              ;; Jump to the position after the next newline (or past LIMIT).
-              (let ((nl (nlre--literal-search "\n" string i)))
-                (setq i (if nl (1+ nl) (1+ limit)))))))
-         (t
-          (let* ((fmap (and (null nlre--translate-table)
-                            (> (length compiled) 8) (aref compiled 8)))
-                 (scanner (and (null nlre--translate-table) (multibyte-string-p string)
-                               (nlre--starter-program compiled nlre--fold))))
-            (while (and (not hit) (<= i limit))
-              (when scanner
-                (let ((result (nlre--nat-run scanner string i limit nil n)))
-                  (cond ((null result) (setq i (1+ limit)))
-                        ((eq result t) (setq scanner nil))
-                        (t (setq i (aref nlre--nat-caps 0))))))
-              (when (<= i limit)
-                (if (and (not scanner) fmap (< i n)
-                         (let ((fc (aref string i)))
-                           (and (< fc 128) (eq (aref fmap fc) 0))))
-                    (setq i (1+ i))
-                  (when (> ng 1) (nlre--caps-clear caps))
-                  (let ((e (nlre--match-candidate top string i n)))
-                    (if e
-                        (progn (aset caps 0 (cons i e)) (setq hit i))
-                      (setq i (1+ i)))))))))))))
-    (when hit
-      (setq nlre--last-caps caps)
-      hit)))))
+			(progn (aset caps 0 (cons i e)) (setq hit i))
+                      (setq i (1+ i)))))))
+             (req-atom
+              ;; Same cheap-reject idea as the `:lit' branch above, generalized
+              ;; to any single-char atom (see `nlre--leading-required-atom').
+              ;; Inlined rather than calling `nlre--match-atom1' -- that call
+              ;; would repeat the bounds check this loop's own `(< i limit)'
+              ;; already guarantees, and this loop runs once per rejected
+              ;; character, so each avoided function call matters.
+              (let ((tag (car req-atom)))
+		(while (and (not hit) (< i limit))
+		  (let ((c (aref string i)))
+                    (if (not (cond
+                              ((eq tag :lit)
+                               (nlre--literal-char-equal-p
+				(nth 1 req-atom) nlre--pattern-multibyte
+				c (multibyte-string-p string)))
+                              ((eq tag :any) (not (eq (nlre--fold-char c) ?\n)))
+                              ((eq tag :set) (nlre--set-node-match
+                                              req-atom c (not (multibyte-string-p string))))
+                              ((eq tag :word)
+                               (let ((w (if nlre--boundary-properties
+                                            (nlre--syntax-at-p ?w string i c)
+                                          (nlre--word-p c))))
+                                 (if (nth 1 req-atom) (not w) w)))
+                              ((eq tag :space)
+                               (let ((w (nlre--space-p c))) (if (nth 1 req-atom) (not w) w)))
+                              ((eq tag :syntax)
+                               (let ((m (if nlre--boundary-properties
+                                            (nlre--syntax-at-p (nth 1 req-atom) string i c)
+                                          (nlre--syntax-p (nth 1 req-atom) c))))
+				 (if (nth 2 req-atom) (not m) m)))
+                              (t nil)))
+			(setq i (1+ i))
+                      (when (> ng 1) (nlre--caps-clear caps))
+                      (let ((e (nlre--match-candidate top string i n no-byte-category)))
+			(if e
+                            (progn (aset caps 0 (cons i e)) (setq hit i))
+			  (setq i (1+ i)))))))))
+             ;; A pattern that starts with \` can only match at index 0, and one
+             ;; that starts with ^ only at index 0 or right after a newline.
+             ;; Without these two arms every rejected position paid a full
+             ;; `nlre--match-list' attempt, so a failing "^ZZZ" scan cost the
+             ;; same per character as a real match attempt.
+             ((eq (car-safe (car top)) :bos)
+              (when (= i 0)
+		(when (> ng 1) (nlre--caps-clear caps))
+		(let ((e (nlre--match-list top string 0 n)))
+		  (when e
+                    (aset caps 0 (cons 0 e))
+                    (setq hit 0)))))
+             ((eq (car-safe (car top)) :bol)
+              (while (and (not hit) (<= i limit))
+		(if (or (= i 0) (eq (aref string (1- i)) ?\n))
+                    (progn
+                      (when (> ng 1) (nlre--caps-clear caps))
+                      (let ((e (nlre--match-candidate top string i n no-byte-category)))
+			(if e
+                            (progn (aset caps 0 (cons i e)) (setq hit i))
+			  (setq i (1+ i)))))
+		  ;; Jump to the position after the next newline (or past LIMIT).
+		  (let ((nl (nlre--literal-search "\n" string i)))
+                    (setq i (if nl (1+ nl) (1+ limit)))))))
+             (t
+              (let* ((fmap (and (not nlre--boundary-properties) (null nlre--translate-table)
+				(> (length compiled) 8) (aref compiled 8)))
+                     (scanner (and (not nlre--boundary-properties) (null nlre--translate-table) (multibyte-string-p string)
+				   (nlre--starter-program compiled nlre--fold))))
+		(while (and (not hit) (<= i limit))
+		  (when scanner
+                    (let ((result (nlre--nat-run scanner string i limit nil n)))
+                      (cond ((null result) (setq i (1+ limit)))
+                            ((eq result t) (setq scanner nil))
+                            (t (setq i (aref nlre--nat-caps 0))))))
+		  (when (<= i limit)
+                    (if (and (not scanner) fmap (< i n)
+                             (let ((fc (aref string i)))
+                               (and (< fc 128) (eq (aref fmap fc) 0))))
+			(setq i (1+ i))
+                      (when (> ng 1) (nlre--caps-clear caps))
+                      (let ((e (nlre--match-candidate top string i n no-byte-category)))
+			(if e
+                            (progn (aset caps 0 (cons i e)) (setq hit i))
+			  (setq i (1+ i)))))))))))))
+	(when hit
+	  (setq nlre--last-caps caps)
+	  hit)))))
 
 (defun nlre-string-match-lisp (regexp string &optional start max-end)
   "`string-match' for what the plain native route declined: class programs
@@ -4608,7 +5150,13 @@ of STRING.  Sets `nlre--match-data' as usual."
   (let ((r (if (and nlre--nat-cls-enable nlre--nat-have)
                (nlre--nat-sm-cls regexp string start max-end)
              t)))
-    (if (eq r t) (nlre--string-match-lisp-1 regexp string start max-end) r)))
+    (if (eq r t)
+        (if (and (not nlre--boundary-properties) (nlre--boundary-properties-p string)
+           (nlre--syntax-properties-needed-p regexp))
+            (let ((nlre--boundary-properties t) (nlre--string-boundary-context t))
+              (nlre--string-match-lisp-1 regexp string start max-end))
+          (nlre--string-match-lisp-1 regexp string start max-end))
+      r)))
 
 (defun nlre--caps-vector (caps)
   "Materialize packed whole-match CAPS for consumers needing a vector."
@@ -4685,9 +5233,14 @@ of STRING.  Sets `nlre--match-data' as usual."
              (let ((i 0))
                (while (< i n)
                  (let ((span (aref caps i)))
-                   (dolist (pos (if span (list (car span) (cdr span)) '(nil nil)))
-                     (setq out (cons (and pos (set-marker (make-marker) pos nlre--last-buffer))
-                                     out))))
+                   ;; Keep the harvested IR independent of the bootstrap and
+                   ;; package versions of `dolist', whose expansions differ.
+                   (let ((positions (if span (list (car span) (cdr span)) '(nil nil))))
+                     (while positions
+                       (let ((pos (car positions)))
+                         (setq out (cons (and pos (set-marker (make-marker) pos nlre--last-buffer))
+                                         out)))
+                       (setq positions (cdr positions)))))
                  (setq i (1+ i))))
              (setq out (nreverse out)))
            (nlre--reuse-list reuse out)))
@@ -4759,26 +5312,31 @@ buffer."
 (defun nlre--match-at (regexp string pos max-end)
   "Return the capture vector of REGEXP matching STRING exactly at POS, or nil.
 MAX-END bounds match consumption; anchors still see all of STRING."
-  (setq nlre--syntax-table nil)
-  (let* ((nlre--fold case-fold-search)
-         (nlre--translate-table
-          (and case-fold-search (nlre--search-translate-table regexp string)))
-         (compiled (nlre--compiled-pattern regexp))
-         (nlre--pattern-multibyte (aref compiled 5))
-         (n (length string))
-         (limit (max 0 (min n max-end)))
-         (nlre--match-end-limit limit)
-         (caps (make-vector (aref compiled 1) nil))
-         (nlre--caps caps)
-         (plan (aref compiled 2))
-         (end (if (and plan (eq (aref plan 0) :setrun)
-                       (null nlre--translate-table))
-                  (nlre--setrun-at plan string pos limit)
-                (nlre--match-candidate (nlre--seq-nodes (aref compiled 0))
-                                       string pos n))))
-    (when end
-      (aset caps 0 (cons pos end))
-      caps)))
+  (if (and (not nlre--boundary-properties) (nlre--boundary-properties-p string)
+           (nlre--syntax-properties-needed-p regexp))
+      (let ((nlre--boundary-properties t) (nlre--string-boundary-context t))
+        (nlre--match-at regexp string pos max-end))
+    (progn
+      (setq nlre--syntax-table nil)
+      (let* ((nlre--fold case-fold-search)
+             (nlre--translate-table
+              (and case-fold-search (nlre--search-translate-table regexp string)))
+             (compiled (nlre--compiled-pattern regexp))
+             (nlre--pattern-multibyte (aref compiled 5))
+             (n (length string))
+             (limit (max 0 (min n max-end)))
+             (nlre--match-end-limit limit)
+             (caps (make-vector (aref compiled 1) nil))
+             (nlre--caps caps)
+             (plan (aref compiled 2))
+             (end (if (and (not nlre--boundary-properties) plan (eq (aref plan 0) :setrun)
+			   (null nlre--translate-table))
+                      (nlre--setrun-at plan string pos limit)
+                    (nlre--match-candidate (nlre--seq-nodes (aref compiled 0))
+					   string pos n))))
+	(when end
+	  (aset caps 0 (cons pos end))
+	  caps)))))
 
 (defvar nlre--window-first 256
   "Characters of buffer text a windowed search first copies past its start.")
@@ -4916,8 +5474,10 @@ PMIN and PMAX bound the accessible text.  With AT-POINT only a match
 starting at BASE counts (`looking-at').  FIRST is the first window's span.
 On success `nlre--last-caps' holds buffer positions and the result is
 non-nil; the caller owns `nlre--last-buffer' and restoring match data."
-  (let ((text (unless at-point
-                (nlre--window-starter-text regexp pmin pmax))))
+  (let* ((property-sensitive (and (bound-and-true-p parse-sexp-lookup-properties)
+                                  (nlre--syntax-properties-needed-p regexp)))
+         (text (unless (or at-point property-sensitive)
+                 (nlre--window-starter-text regexp pmin pmax))))
     (if text
         (when (nlre--string-match-lisp-1 regexp text (1- base) (1- limit))
           (nlre--caps-offset 1)
@@ -4928,7 +5488,7 @@ non-nil; the caller owns `nlre--last-buffer' and restoring match data."
              ;; can affect a boundary. Match-string reads the live buffer.
              (read-window
               (if (eq nlre--buffer-substring-function #'buffer-substring)
-                  (if (bound-and-true-p parse-sexp-lookup-properties)
+                  (if property-sensitive
                       #'nlre--window-syntax-substring
                     #'buffer-substring-no-properties)
                 nlre--buffer-substring-function))
@@ -5035,39 +5595,56 @@ The scan of REGEXP is memoized: it depends only on the pattern's text."
                 (apply #'unibyte-string (append quoted nil))))))))))
 
 (defun nlre--re-search-forward (regexp &optional bound noerror count)
-  "`re-search-forward': GNU's `search_command' (search.c) forward.
-One forward repetition -- the common case -- is the native matcher's when it
-takes the pattern; everything else, including what it declines, is
-`nlre--re-search-forward-lisp'."
-  (let ((r (if (and nlre--nat-have (or (null count) (eq count 1)))
-               (nlre--nat-bsearch regexp bound noerror nil)
-             t)))
-    (if (eq r t) (nlre--re-search-forward-lisp regexp bound noerror count) r)))
+  "`re-search-forward': GNU's `search_command' (search.c) forward.\nOne forward repetition -- the common case -- is the native matcher's when it\ntakes the pattern; everything else, including what it declines, is\n`nlre--re-search-forward-lisp'."
+  (if inhibit-changing-match-data
+      (let
+	  ((inhibit-changing-match-data nil)
+	   (nlre--last-caps nlre--last-caps)
+	   (nlre--last-buffer nlre--last-buffer))
+	(nlre--re-search-forward regexp bound noerror count))
+    (let
+	((r
+	  (if (and nlre--nat-have (or (null count) (eq count 1)))
+	      (nlre--nat-bsearch regexp bound noerror nil)
+	    t)))
+      (if (eq r t)
+	  (nlre--re-search-forward-lisp regexp bound noerror count)
+	r))))
 
-(defun nlre--re-search-forward-cls (regexp &optional bound noerror count)
-  "`re-search-forward' with class atoms (\\w \\sC ...) on the native matcher.
-`nlre--re-search-forward' with `nlre--nat-bsearch-cls' tried between the plain
-native attempt and the Lisp path.  The public name and the direct callers use
-this one; `nlre--re-search-forward' stays because its native row is harvested."
-  (let ((r (if (and nlre--nat-have (or (null count) (eq count 1)))
-               (nlre--nat-bsearch regexp bound noerror nil)
-             t)))
-    (when (and (eq r t) nlre--nat-have nlre--nat-cls-enable
-               (or (null count) (eq count 1)))
-      (setq r (nlre--nat-bsearch-cls regexp bound noerror)))
-    (if (eq r t) (nlre--re-search-forward-lisp regexp bound noerror count) r)))
+(defun nlre--re-search-forward-cls
+    (regexp &optional bound noerror count)
+  "`re-search-forward' with class atoms (\\w \\sC ...) on the native matcher.\n`nlre--re-search-forward' with `nlre--nat-bsearch-cls' tried between the plain\nnative attempt and the Lisp path.  The public name and the direct callers use\nthis one; `nlre--re-search-forward' stays because its native row is harvested."
+  (if inhibit-changing-match-data
+      (let
+	  ((inhibit-changing-match-data nil)
+	   (nlre--last-caps nlre--last-caps)
+	   (nlre--last-buffer nlre--last-buffer))
+	(nlre--re-search-forward-cls regexp bound noerror count))
+    (let
+	((r
+	  (if (and nlre--nat-have (or (null count) (eq count 1)))
+	      (nlre--nat-bsearch regexp bound noerror nil)
+	    t)))
+      (when
+	  (and (eq r t) nlre--nat-have nlre--nat-cls-enable
+	       (or (null count) (eq count 1)))
+	(setq r (nlre--nat-bsearch-cls regexp bound noerror)))
+      (if (eq r t)
+	  (nlre--re-search-forward-lisp regexp bound noerror count)
+	r))))
 
 (defvar nlre--category-bmp-memo nil
   "Category set objects cached for one table and char-table write epoch.")
 
 (defun nlre--category-bmp-sets (table)
-  "Return the cache of TABLE’s category sets for BMP characters."
+  "Return TABLE’s category-set cache through the CJK unified block.
+Higher characters use the live char-table without a dense cache slot."
   ;; Cache the objects, so a raw `aset' on a category bool-vector remains live.
   (let ((memo nlre--category-bmp-memo)
         (epoch (nlre--ct-epoch)))
     (if (and memo (eq (aref memo 0) table) (= (aref memo 1) epoch))
         (aref memo 2)
-      (let ((sets (make-vector #x10000 nil)))
+      (let ((sets (make-vector #xa000 nil)))
         (setq nlre--category-bmp-memo (vector table epoch sets))
         sets))))
 
@@ -5125,20 +5702,24 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
                              (list category (if negated 1 0) (if fold 1 0))))
                     1)))))
 
+(defvar nlre--category-gap-scratch nil
+  "Reusable 24-byte descriptor for the non-backtracking category program.")
+
 (defun nlre--category-run-native (program buffer text origin limit table sets)
   "Run PROGRAM with its live category TABLE and category SETS cache."
-  (let ((caps nlre--nat-caps))
+  (let ((caps nlre--nat-caps) (gap (eq text buffer)))
     (if (<= (length caps) 460) t
-      ;; Only register zero is used by this program. The next two slots
-      ;; provide the table and cache to the scanner while it is running.
       (aset caps 2 table)
       (aset caps 3 sets)
-      (aset caps 460 buffer)
+      (unless gap (aset caps 460 buffer))
       (unwind-protect
-          (nelisp--rx-exec (car program) text (1- origin) (1- limit) nil caps nil)
+          (nelisp--rx-exec
+           (car program) text (1- origin) (1- limit) nil caps
+           (and gap (or nlre--category-gap-scratch
+                        (setq nlre--category-gap-scratch (make-string 24 0)))))
         (aset caps 2 -1)
         (aset caps 3 -1)
-        (aset caps 460 -1)))))
+        (unless gap (aset caps 460 -1))))))
 
 (defun nlre--category-run-lisp (regexp origin limit noerror buffer text table translate)
   "Search for a category run in TEXT when its native scanner declines."
@@ -5148,7 +5729,7 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
         (index (1- origin)) (stop (1- limit)) start (scanning t))
     (while (and scanning (< index stop))
       (let* ((character (aref text index))
-             (set (if (< character #x10000)
+             (set (if (< character #xa000)
                       (or (aref sets character)
                           (aset sets character (aref table character)))
                     (aref table character))))
@@ -5171,11 +5752,11 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
      (t (funcall nlre--goto-char-function limit) nil))))
 
 (defun nlre--category-buffer-plus-cached (regexp origin limit noerror)
-  "Search a long category run, using a snapshot when the buffer is stable."
+  "Search a category run over the live gap buffer."
   (let* ((buffer nelisp--current-buffer)
          (text (and nlre--nat-have buffer
                     (or (eq nlre--nat-layout t) (nlre--nat-layout-ok buffer))
-                    (nlre--nat-buffer-text buffer)))
+                    (not (aref buffer 3)) buffer))
          (table (and text (category-table)))
          (translate (and table case-fold-search (nlre--current-translate-table)))
          (result
@@ -5187,9 +5768,7 @@ this one; `nlre--re-search-forward' stays because its native row is harvested."
             t)))
     (cond
      ((eq result t)
-      (if (and table (char-table-p table))
-          (nlre--category-run-lisp regexp origin limit noerror buffer text table translate)
-        (nlre--category-buffer-plus regexp origin limit noerror)))
+      (nlre--category-buffer-plus regexp origin limit noerror))
      (result
       (let ((end (1+ (logand result #x7fffffff))))
         (unless inhibit-changing-match-data
@@ -5481,8 +6060,14 @@ positions of the match.  Returns nil, leaving the caps unspecified, if none."
       (let* ((lo (max lower (- hi span)))
              (wb (max pmin (1- lo)))
              (text (funcall nlre--buffer-substring-function wb we))
-             (found (nlre--regex-last-match-before
-                     regexp text (- lo wb) (- cursor wb) (- hi wb))))
+             (found (if (and (nlre--boundary-properties-p text)
+                             (nlre--syntax-properties-needed-p regexp))
+                        (let ((nlre--boundary-properties t)
+                              (nlre--string-boundary-context t))
+                          (nlre--regex-last-match-before
+                           regexp text (- lo wb) (- cursor wb) (- hi wb)))
+                      (nlre--regex-last-match-before
+                       regexp text (- lo wb) (- cursor wb) (- hi wb)))))
         (cond
          (found
           (setq nlre--last-caps (cdr found))
@@ -5494,61 +6079,77 @@ positions of the match.  Returns nil, leaving the caps unspecified, if none."
     result))
 
 (defun nlre--re-search-backward (regexp &optional bound noerror count)
-  "Search backward for REGEXP, preserving full-buffer anchor context.
-This uses `nlre-string-match' backtracking with a separate match-end ceiling."
-  (setq count (or count 1))
-  (unless (integerp count)
-    (signal 'wrong-type-argument (list 'integerp count)))
-  (if (= count 0)
-      (funcall nlre--point-function)
-    (when (and bound (markerp bound))
-      (setq bound (marker-position bound)))
-    (when (and bound (not (integerp bound)))
-      (signal 'wrong-type-argument (list 'integer-or-marker-p bound)))
-    (let* ((origin (funcall nlre--point-function))
-           (base (funcall nlre--point-min-function))
-           (end (funcall nlre--point-max-function))
-           (direction (if (< count 0) 1 -1))
-           (limit (if bound
-                      (progn
-                        (when (if (> direction 0) (< bound origin) (> bound origin))
-                          (error "Invalid search bound (wrong side of point)"))
-                        (max base (min end bound)))
-                    (if (> direction 0) end base))))
-      (if (> direction 0)
-          (nlre--re-search-forward-cls regexp limit noerror (- 0 count))
-        ;; Candidates run from the starting point down to LIMIT, and a match
-        ;; may not extend past the starting point, so the window ends one
-        ;; character past it and grows leftward if the native matcher declines.
-        (let ((nat (if nlre--nat-have
-                       (nlre--nat-bsearch-back regexp limit noerror count)
-                     t)))
-         (if (not (eq nat t)) nat
-        (let* ((prepared-regexp (nlre--buffer-search-regexp regexp))
-               (old-caps nlre--last-caps)
-               (old-buffer nlre--last-buffer)
-               (cursor origin)
-               (remaining count)
-               (failed nil))
-          (while (and (> remaining 0) (not failed))
-            (let ((start (nlre--window-search-backward
-                          prepared-regexp cursor limit base end)))
-              (if start
-                  (setq cursor start
-                        remaining (1- remaining))
-                (setq failed t))))
-          (if failed
-              (progn
-                (when (= remaining count)
-                  (setq nlre--last-caps old-caps
-                        nlre--last-buffer old-buffer))
-                (when (< remaining count)
-                  (setq nlre--last-buffer (funcall nlre--current-buffer-function)))
-                (if noerror
-                    (progn (unless (eq noerror t) (funcall nlre--goto-char-function limit)) nil)
-                  (signal 'search-failed (list regexp))))
-            (setq nlre--last-buffer (funcall nlre--current-buffer-function))
-            (funcall nlre--goto-char-function cursor)))))))))
+  "Search backward for REGEXP, preserving full-buffer anchor context.\nThis uses `nlre-string-match' backtracking with a separate match-end ceiling."
+  (if inhibit-changing-match-data
+      (let
+	  ((inhibit-changing-match-data nil)
+	   (nlre--last-caps nlre--last-caps)
+	   (nlre--last-buffer nlre--last-buffer))
+	(nlre--re-search-backward regexp bound noerror count))
+    (setq count (or count 1))
+    (unless (integerp count)
+      (signal 'wrong-type-argument (list 'integerp count)))
+    (if (= count 0) (funcall nlre--point-function)
+      (when (and bound (markerp bound))
+	(setq bound (marker-position bound)))
+      (when (and bound (not (integerp bound)))
+	(signal 'wrong-type-argument (list 'integer-or-marker-p bound)))
+      (let*
+	  ((origin (funcall nlre--point-function))
+	   (base (funcall nlre--point-min-function))
+	   (end (funcall nlre--point-max-function))
+	   (direction (if (< count 0) 1 -1))
+	   (limit
+	    (if bound
+		(progn
+		  (when
+		      (if (> direction 0) (< bound origin)
+			(> bound origin))
+		    (error
+		     "Invalid search bound (wrong side of point)"))
+		  (max base (min end bound)))
+	      (if (> direction 0) end base))))
+	(if (> direction 0)
+	    (nlre--re-search-forward-cls regexp limit noerror
+					 (- 0 count))
+	  (let
+	      ((nat
+		(if nlre--nat-have
+		    (nlre--nat-bsearch-back regexp limit noerror count)
+		  t)))
+	    (if (not (eq nat t)) nat
+	      (let*
+		  ((prepared-regexp
+		    (nlre--buffer-search-regexp regexp))
+		   (old-caps nlre--last-caps)
+		   (old-buffer nlre--last-buffer) (cursor origin)
+		   (remaining count) (failed nil))
+		(while (and (> remaining 0) (not failed))
+		  (let
+		      ((start
+			(nlre--window-search-backward prepared-regexp
+						      cursor limit
+						      base end)))
+		    (if start
+			(setq cursor start remaining (1- remaining))
+		      (setq failed t))))
+		(if failed
+		    (progn
+		      (when (= remaining count)
+			(setq nlre--last-caps old-caps
+			      nlre--last-buffer old-buffer))
+		      (when (< remaining count)
+			(setq nlre--last-buffer
+			      (funcall nlre--current-buffer-function)))
+		      (if noerror
+			  (progn
+			    (unless (eq noerror t)
+			      (funcall nlre--goto-char-function limit))
+			    nil)
+			(signal 'search-failed (list regexp))))
+		  (setq nlre--last-buffer
+			(funcall nlre--current-buffer-function))
+		  (funcall nlre--goto-char-function cursor))))))))))
 
 ;; Public entry points defined here as top-level defuns so the build admits
 ;; them as byte-code; the build's prelude used to define them as interpreted
@@ -5665,7 +6266,15 @@ regexp syntax in them."
   (let* ((entry (and nlre--nat-have (not nlre--cap-track)
                      (not search-spaces-regexp)
                      (nlre--nat-program regexp nil nil)))
-         (answer (if entry (nlre--nat-run-start entry filename 0 length length) t)))
+         ;; This cache publishes only plain programs. Keep the no-capture
+         ;; call here so handler checks need neither category setup nor a
+         ;; second function boundary on every candidate handler.
+         (answer (if entry
+                     (nelisp--rx-exec
+                      (car entry) filename 0 length (* 2 length) nil
+                      (or nlre--nat-scratch
+                          (setq nlre--nat-scratch (make-string 3200000 0))))
+                   t)))
     (if (eq answer t)
         (let ((case-fold-search nil)
               (nlre--last-caps nlre--last-caps)
@@ -5676,7 +6285,8 @@ regexp syntax in them."
 (defun nlre--public-string-match-lisp (regexp string start)
   "Match REGEXP on STRING, enabling live string boundary rules."
   (let ((nlre--string-boundary-context t)
-        (nlre--boundary-properties (nlre--boundary-properties-p string)))
+        (nlre--boundary-properties (and (nlre--boundary-properties-p string)
+                                         (nlre--syntax-properties-needed-p regexp))))
     (nlre-string-match-lisp regexp string start)))
 
 (defun nlre--string-match-entry (re s &optional start inhibit-modify)
@@ -5720,7 +6330,35 @@ regexp syntax in them."
         result))))
 
 (defun nlre--string-match-p-entry (re s &optional start)
-  (nlre--string-match-entry re s start t))
+  "Match RE against S without changing match data.
+This public entry keeps its type checks and start validation here, then
+dispatches straight to the native matcher or the non-publishing Lisp path;
+it does not bounce through `nlre--string-match-entry'."
+  (unless (stringp re) (signal 'wrong-type-argument (list 'stringp re)))
+  (unless (stringp s) (signal 'wrong-type-argument (list 'stringp s)))
+  (let* ((fold (and case-fold-search t))
+         (quick (if (or start
+                        (and fold
+                             (not (and (> (length re) 2) (eq (aref re 0) ?\\)
+                                       (eq (aref re 1) ?`)))))
+                    t (nlre--sm-quick re s))))
+    (if (not (eq quick t))
+        (let ((position (and (fixnump quick) (ash quick -31))))
+          (or position (and quick 0)))
+      (when start
+        (unless (fixnump start)
+          (signal 'wrong-type-argument (list 'fixnump start)))
+        (when (or (< start (- 0 (length s))) (> start (length s)))
+          (signal 'args-out-of-range (list s start)))
+        (when (< start 0) (setq start (+ (length s) start))))
+      (let ((result (if nlre--nat-have
+                        (nlre--nat-sm re s start nil t fold t)
+                      t)))
+        (when (eq result t)
+          (let ((nlre--last-caps nlre--last-caps)
+                (nlre--last-buffer nlre--last-buffer))
+            (setq result (nlre--public-string-match-lisp re s start))))
+        result))))
 
 (defun nlre--match-string-entry (n &optional str)
   (let ((b (nlre-match-beginning n)) (e (nlre-match-end n)))
@@ -5766,11 +6404,22 @@ regexp syntax in them."
 ;; under `unless fboundp', which the byte-code pass does not see).  Defined here
 ;; so the build admits it.  Installed only where the prelude's literal-search
 ;; helper exists.  Case-folded searches take the matcher's folding literal plan.
-(defun nlre--search-forward-entry (string &optional bound noerror count)
-  (let ((r (if (and nlre--nat-have (or (null count) (eql count 1)))
-               (nlre--nat-bsearch string bound noerror t)
-             t)))
-    (if (eq r t) (nlre--search-forward-entry-lisp string bound noerror count) r)))
+(defun nlre--search-forward-entry
+    (string &optional bound noerror count)
+  (if inhibit-changing-match-data
+      (let
+	  ((inhibit-changing-match-data nil)
+	   (nlre--last-caps nlre--last-caps)
+	   (nlre--last-buffer nlre--last-buffer))
+	(nlre--search-forward-entry string bound noerror count))
+    (let
+	((r
+	  (if (and nlre--nat-have (or (null count) (eql count 1)))
+	      (nlre--nat-bsearch string bound noerror t)
+	    t)))
+      (if (eq r t)
+	  (nlre--search-forward-entry-lisp string bound noerror count)
+	r))))
 
 (defun nlre--search-forward-entry-lisp (string &optional bound noerror count)
   (if (and (stringp string) (or (null count) (eql count 1))

@@ -378,3 +378,11 @@ max-char
 nelisp--rd-atom-end
 nelisp--rd-skip-ws
 nelisp--prn-labelled
+nlre--nat-syntax-masks
+nlre--nat-syntax-proof-intervals
+nlre-match-data
+nlre--nat-string-properties-safe-p
+nlre--nat-reuse-syntax-program
+nlre--nat-bounded-ast-width
+nlre--nat-bounded-window-width
+nlre--nat-sm-cls-window

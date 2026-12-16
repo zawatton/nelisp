@@ -284,3 +284,14 @@ files--fallback-insert-strings
 files--set-buffer-point-value
 emacs-buffer-builtins--public-delete-char
 files--host-buffer-available-p
+nlre--nat-syntax-masks
+nlre--nat-syntax-proof-intervals
+nlre-match-data
+nlre--nat-string-properties-safe-p
+nlre--nat-cache-entry
+nlre--nat-sm-cls
+nlre--nat-sm-assertions
+nlre--nat-reuse-syntax-program
+nlre--nat-bounded-ast-width
+nlre--nat-bounded-window-width
+nlre--nat-sm-cls-window

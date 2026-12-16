@@ -1,1 +1,2 @@
 # Exact name<TAB>reason. No patterns or implicit exceptions.
+nelisp--packed-buffer-match-data	Replaced by FX-compiled nelisp--packed-match-data (caps integers buffer), which handles both string and buffer spans; nelisp--match-data now calls that provider directly. The old helper used (caps buffer integers) and has no remaining callers; retaining it would duplicate the same marker construction.

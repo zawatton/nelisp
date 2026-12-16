@@ -227,7 +227,16 @@ The r147 external-memory cohort must not depend on incidental loader calls.")
     ;; The first Japanese language switch calls these dumped definitions.
     emacs-cc-charset--encode-fn use-cjk-char-width-table set-charset-priority
     set-default-coding-systems emacs-cc-charset--fm-ref
-    emacs-cc-chartab-1--uncompress-at)
+    emacs-cc-chartab-1--uncompress-at
+    ;; The canonical regexp provider is replayed after the boot install pass.
+    ;; Retain its final getter record even when the packed path bypasses it.
+    nlre-match-data nlre--nat-string-properties-safe-p
+    nlre--nat-cache-entry nlre--nat-sm-cls nlre--nat-sm-assertions
+    nlre--nat-reuse-syntax-program
+    nelisp--secure-hash-helper
+    nelisp--tp-broot nelisp--tp-bmin nelisp--tp-bmax
+    nlre--nat-bounded-ast-width nlre--nat-bounded-window-width
+    nlre--nat-sm-cls-window)
   "Dump-resident first-call compiles traced on public batch workloads.
 The sample loads cl-lib, rx, help, files, cl-extra, help-fns, find-func
 and tabulated-list, then exercises list deletion, argument help and rx
@@ -239,20 +248,29 @@ charset, width-table and default-coding operations.")
 (defun nemacs-runtime-dump--warm-batch-fx ()
   "Prepare and retain the batch profile's FX records in this image."
   (when (and (fboundp 'nelisp--fx-register)
+             (fboundp 'nelisp--fx-register-fn)
              (nelisp--fx-active-p))
     (let ((before (nelisp--fx-count)))
       (dolist (name (append nemacs-runtime-dump--required-fx-names
                           nemacs-runtime-dump--batch-fx-names))
-        (let* ((fn (and (fboundp name)
-                        (nelisp--closure-cons (symbol-function name))))
+        (let* ((function (and (fboundp name) (symbol-function name)))
+               (macro (eq (car-safe function) 'macro))
+               (fn (and function
+                        (let ((provider (if macro (cdr function) function)))
+                          (or (nelisp--closure-cons provider) provider))))
                (body (and (eq (car-safe fn) 'closure) (nthcdr 3 fn)))
                (state (and body (gethash body nelisp--fx-table))))
-          (when (and body (or (null state) (integerp state)))
+          (when (and body (or (null state) (integerp state) (eq state 'none)))
             ;; A dump may hold a named closure partway through its countdown.
             ;; Registration expects a vacant slot. Preserve the original
             ;; admission state if the compiler declines the body at bake time.
-            (when state (remhash body nelisp--fx-table))
-            (nelisp--fx-register name)
+            (when (integerp state) (remhash body nelisp--fx-table))
+            ;; A macro's function cell wraps its closure. Register that body
+            ;; anonymously, retaining the macro cell and its expansion ABI.
+            ;; FORCE retries a transient `none' without opening a vacant slot.
+            (condition-case nil
+                (nelisp--fx-register-fn (unless macro name) fn t)
+              (error nil))
             (cond
              ((vectorp (gethash body nelisp--fx-table))
               (remhash body nelisp--fx-pending))
@@ -260,6 +278,9 @@ charset, width-table and default-coding operations.")
              (t (remhash body nelisp--fx-table)))
             (setq state (gethash body nelisp--fx-table)))
           (when (and (vectorp state) (fboundp 'nelisp-nc--prepare-warm-closures))
+            (when (and (not macro) (>= (aref state 1) 0)
+                       (fboundp 'nelisp-nc--convert))
+              (nelisp-nc--convert name fn))
             (nelisp-nc--prepare-warm-closures fn state))))
       (dolist (name nemacs-runtime-dump--required-fx-names)
         (let* ((fn (and (fboundp name)
