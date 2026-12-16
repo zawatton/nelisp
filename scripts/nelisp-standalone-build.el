@@ -81189,7 +81189,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; The cache holds category-set objects. Reading the selected bit from
     ;; the live object keeps raw bool-vector edits visible between searches.
     (defun m5_rx_category_set (table legacy sets c env)
-      (let* ((memo (if (< c 65536) (nl_vector_slot_word sets c) 3)))
+      (let* ((memo (if (< c 40960) (nl_vector_slot_word sets c) 3)))
         (if (/= memo 3) (if (= (nl_val_tag memo) 10) memo 0)
           (let* ((set (if (= legacy 1)
                           (nl_ct_get_box_w (nl_word_payload table) c 0)
@@ -81197,7 +81197,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
             (if (= set 0) 0
               (if (/= (nl_val_tag set) 10) 0
                 (seq
-                 (if (< c 65536)
+                 (if (< c 40960)
                      (seq (wf_dirty_fx_vector_header (ptr-read-u64 (nl_word_payload sets) 0))
                           (vector-slot-set sets c set)) 0)
                  set)))))))
@@ -81227,7 +81227,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (negated (m5_rx_w pp (+ entry 1)))
                  (fold (m5_rx_w pp (+ entry 2))))
             (if (or (< category 32) (> category 126) (> negated 1) (> fold 1)
-                    (/= (nl_val_tag sets) 8) (/= (nl_vector_length sets) 65536)
+                    (/= (nl_val_tag sets) 8) (/= (nl_vector_length sets) 40960)
                     (if (= legacy 1) 0 (/= (bf_nemacs_char_table_owned_vector_p table) 1)))
                 -2
               (let* ((wanted (- 1 negated))

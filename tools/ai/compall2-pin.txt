@@ -378,3 +378,5 @@ max-char
 nelisp--rd-atom-end
 nelisp--rd-skip-ws
 nelisp--prn-labelled
+nlre--nat-syntax-masks
+nlre--nat-syntax-proof-intervals

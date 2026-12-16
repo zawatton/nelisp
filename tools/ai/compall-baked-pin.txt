@@ -278,3 +278,5 @@ byte-compile-fdefinition
 byte-optimize-let-form
 byte-compile-variable-ref
 byte-compile-out
+nlre--nat-syntax-masks
+nlre--nat-syntax-proof-intervals
