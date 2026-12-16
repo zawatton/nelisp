@@ -4,6 +4,7 @@
 
 (declare-function emacs-window-builtins--batch-motion-scan "scroll/emacs-window-batch-scroll")
 (declare-function emacs-window-builtins--batch-scroll-width "scroll/emacs-window-batch-scroll")
+(declare-function emacs-window-builtins--gui-motion-scan "emacs-window-builtins")
 
 (unless (fboundp 'combine-windows)
   (defun combine-windows (first last)
@@ -73,10 +74,11 @@
                  (line (if arg (prefix-numeric-value arg) (/ height 2)))
                  (row (max 0 (if (< line 0) (+ height line) line)))
                  (start (max (point-min) (min (point-max) (window-start window))))
-                 (motion (emacs-window-builtins--batch-motion-scan
-                          start row (emacs-window-builtins--batch-scroll-width window))))
+                 (motion (emacs-window-builtins--gui-motion-scan start row window)))
             (goto-char (car motion))
-            (cdr motion))
+            (if (and (>= (car motion) (point-max)) (> row (cdr motion)))
+                row
+              (cdr motion)))
         0))))
 
 (unless (fboundp 'old-selected-window)

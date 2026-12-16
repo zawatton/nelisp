@@ -290,6 +290,13 @@ restores the current buffer's table, as GNU does."
                (emacs-buffer-buffer-local-value emacs-syntax-table--local-key buf))))
       (emacs-syntax-table-standard)))
 
+(defun emacs-syntax-table--set-library-table (table)
+  "Store TABLE when the standalone buffer-local swap engine is absent."
+  (let ((buf (emacs-syntax-table--buffer)))
+    (if (and buf (fboundp 'emacs-buffer-set-buffer-local-value))
+        (emacs-buffer-set-buffer-local-value emacs-syntax-table--local-key buf table)
+      (setq emacs-syntax-table--current table))))
+
 (defun emacs-syntax-table-set-current (table)
   "Make TABLE the syntax char-table of the current buffer (buffer-local).
 Normalize bootstrap records to their shared sparse view so array access
@@ -303,10 +310,7 @@ uses the native bridge.  Falls back to a global setting without a buffer."
       (if (boundp emacs-syntax-table--local-key)
           (set emacs-syntax-table--local-key table)
         (set (make-local-variable emacs-syntax-table--local-key) table))
-    (let ((buf (emacs-syntax-table--buffer)))
-      (if (and buf (fboundp 'emacs-buffer-set-buffer-local-value))
-          (emacs-buffer-set-buffer-local-value emacs-syntax-table--local-key buf table)
-        (setq emacs-syntax-table--current table))))
+    (emacs-syntax-table--set-library-table table))
   table)
 
 (defun emacs-syntax-table-make (&optional parent)
@@ -315,36 +319,51 @@ uses the native bridge.  Falls back to a global setting without a buffer."
     (emacs-char-table-set-parent tbl (or parent (emacs-syntax-table-standard)))
     tbl))
 
+(defconst emacs-syntax-table--designator-codes
+  (let ((codes (make-vector 128 nil)))
+    (dotimes (i (length emacs-syntax-table--code-spec))
+      (aset codes (aref emacs-syntax-table--code-spec i) i))
+    (aset codes ?- 0)
+    codes)
+  "Syntax class codes indexed by ASCII designator.")
+
+(defconst emacs-syntax-table--simple-descriptors
+  (let ((entries (make-vector 16 nil)))
+    (dotimes (code 16)
+      (unless (= code 13)
+        (aset entries code (cons code nil))))
+    entries)
+  "Shared descriptors for classes without matching characters or flags.")
+
 (defun emacs-syntax-table--designator-code (designator)
   "Return the syntax class code for DESIGNATOR, signaling invalid letters."
-  (if (eq designator ?-)
-      0
-    (let ((i 0) (n (length emacs-syntax-table--code-spec)) result)
-      (while (< i n)
-        (when (eq (aref emacs-syntax-table--code-spec i) designator)
-          (setq result i i n))
-        (setq i (1+ i)))
-      (or result (error "Invalid syntax description letter: %c" designator)))))
+  (or (and (< designator 128) (aref emacs-syntax-table--designator-codes designator))
+      (error "Invalid syntax description letter: %c" designator)))
 
 (defun emacs-syntax-table-string-to-syntax (descriptor)
   "Parse DESCRIPTOR's class, matching character and syntax flags."
   (unless (stringp descriptor)
     (signal 'wrong-type-argument (list 'stringp descriptor)))
-  (let* ((code (emacs-syntax-table--designator-code
-                (if (> (length descriptor) 0) (aref descriptor 0) 0)))
-         (match (and (> (length descriptor) 1)
-                     (not (eq (aref descriptor 1) ?\s))
-                     (aref descriptor 1)))
-         (i 2))
-    (while (< i (length descriptor))
-      (let ((flag (cdr (assq (aref descriptor i)
-                            '((?1 . 65536) (?2 . 131072) (?3 . 262144)
-                              (?4 . 524288) (?p . 1048576) (?b . 2097152)
-                              (?n . 4194304) (?c . 8388608))))))
-        (when flag (setq code (logior code flag))))
-      (setq i (1+ i)))
-    ;; Inherit syntax is represented by a nil entry, rather than class 13.
-    (unless (= (logand code 255) 13) (cons code match))))
+  (let* ((nchars (length descriptor))
+         (code (emacs-syntax-table--designator-code
+                (if (> nchars 0) (aref descriptor 0) 0))))
+    (if (= nchars 1)
+        (aref emacs-syntax-table--simple-descriptors code)
+      (let ((match (and (> nchars 1) (aref descriptor 1)))
+            (i 2))
+        (when (eq match ?\s) (setq match nil))
+        (while (< i nchars)
+          (let ((flag (cdr (assq (aref descriptor i)
+                                '((?1 . 65536) (?2 . 131072) (?3 . 262144)
+                                  (?4 . 524288) (?p . 1048576) (?b . 2097152)
+                                  (?n . 4194304) (?c . 8388608))))))
+            (when flag (setq code (logior code flag))))
+          (setq i (1+ i)))
+        ;; Inherit syntax is represented by a nil entry.
+        (cond ((= (logand code 255) 13) nil)
+              ((and (null match) (< code 16))
+               (aref emacs-syntax-table--simple-descriptors code))
+              (t (cons code match)))))))
 
 (defun emacs-syntax-table--check-character (char)
   "Signal a character type error for an invalid CHAR."
@@ -1296,7 +1315,10 @@ vector is shared and must not be modified."
   "GNU `skip_syntaxes': skip classes in SYNTAX from point, return the distance."
   (unless (stringp syntax)
     (signal 'wrong-type-argument (list 'stringp syntax)))
-  (let ((lo (point-min)) (hi (point-max)) (start (point)))
+  (let* ((buffer (and (boundp 'nelisp--current-buffer) nelisp--current-buffer))
+         (lo (if buffer (nelisp-point-min buffer) (point-min)))
+         (hi (if buffer (nelisp-point-max buffer) (point-max)))
+         (start (if buffer (nelisp-point buffer) (point))))
     (cond ((null limit) (setq limit (if forward hi lo)))
           ((markerp limit)
            (setq limit (or (marker-position limit)
@@ -1315,11 +1337,17 @@ vector is shared and must not be modified."
                            (or emacs-syntax-table--standard-char-table
                                (emacs-syntax-table-standard))
                          (emacs-syntax-table-current))))
-            (buffer (and (fboundp 'nelisp-buffer-p) (current-buffer)))
-            (text (and buffer (nelisp-buffer-p buffer) (nelisp-buffer-string buffer)))
+            ;; Materialize the buffer snapshot when no current memo exists.
+            ;; Besides supplying text for this scan, this publishes the memo
+            ;; consumed by the regexp search that commonly follows it.
+            (memo (and buffer (nelisp-buffer-tcache buffer)))
+            (text (cond ((and memo (= (car memo) (nelisp-buffer-tick buffer)))
+                         (cdr memo))
+                        (buffer
+                         (nelisp-buffer-string buffer))))
             (plsp (and (boundp 'parse-sexp-lookup-properties)
                        parse-sexp-lookup-properties
-                       (or (not text)
+                       (or (not buffer)
                            (bound-and-true-p default-text-properties)
                            (bound-and-true-p char-property-alias-alist)
                            (not (fboundp 'nelisp-syntax-table-properties-p))
@@ -1332,7 +1360,9 @@ vector is shared and must not be modified."
         (if forward
             (while (and (< pos limit)
                         (progn
-                          (setq c (if text (aref text (1- pos)) (char-after pos)))
+                          (setq c (cond (text (aref text (1- pos)))
+                                        (buffer (nelisp--gb-char buffer (1- pos)))
+                                        (t (char-after pos))))
                           (setq e (cond (plsp (emacs-syntax-table--skip-prop-entry table pos c))
                                           ((and ascii (< c 128)) (aref ascii c))
                                           (t (aref table c))))
@@ -1340,7 +1370,9 @@ vector is shared and must not be modified."
               (setq pos (1+ pos)))
           (while (and (> pos limit)
                       (progn
-                        (setq c (if text (aref text (- pos 2)) (char-after (1- pos))))
+                        (setq c (cond (text (aref text (- pos 2)))
+                                      (buffer (nelisp--gb-char buffer (- pos 2)))
+                                      (t (char-after (1- pos)))))
                         (setq e (cond (plsp (emacs-syntax-table--skip-prop-entry table (1- pos) c))
                                         ((and ascii (< c 128)) (aref ascii c))
                                         (t (aref table c))))

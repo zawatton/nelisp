@@ -1,0 +1,20 @@
+;;; -*- lexical-binding: t; -*-
+(with-temp-buffer
+  (insert (propertize "x日ab語yz" 'face 'bold))
+  (narrow-to-region 2 6)
+  (let ((marker (make-marker)))
+    (set-marker marker 1)
+    (prin1 (list (marker-position marker)
+                 (marker-position (set-marker marker 1))
+                 (marker-position (set-marker marker 200))
+                 (marker-position (set-marker marker (point-min-marker)))))
+    (terpri)
+    (let ((source (current-buffer)))
+      (with-temp-buffer
+        (insert "漢字")
+        (set-marker marker 2)
+        (prin1 (list (eq (marker-buffer marker) source)
+                     (marker-position marker)))
+        (terpri)))
+    (prin1 (list (marker-position marker) (marker-buffer marker))))
+  (terpri))

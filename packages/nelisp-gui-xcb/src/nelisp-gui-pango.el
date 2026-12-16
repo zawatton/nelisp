@@ -174,13 +174,24 @@ the cursor-only guard proves those settings and row inputs are unchanged."
     context))
 
 (defun nelisp-gui-pango--fingerprint-snapshot (fingerprint)
-  "Copy mutable list fields in matrix FINGERPRINT before retaining it."
+  "Copy mutable list fields in matrix FINGERPRINT before retaining it.
+Field 51 holds live buffer-state values such as `mode-line-position'; its
+list is fresh on each snapshot, so copying only the spine keeps the values
+`eq' across frames and lets `equal' stop early instead of walking keymaps."
   (when (vectorp fingerprint)
     (let ((copy (copy-sequence fingerprint)))
       (dotimes (index (length copy))
         (when (consp (aref copy index))
-          (aset copy index (copy-tree (aref copy index)))))
+          (aset copy index (if (= index 51)
+                               (copy-sequence (aref copy index))
+                             (copy-tree (aref copy index))))))
       copy)))
+
+(defun nelisp-gui-pango--edit-snapshot (buffer)
+  "Return cheap buffer edit state for BUFFER, or nil when it is dead."
+  (and (buffer-live-p buffer)
+       (with-current-buffer buffer
+         (list buffer (buffer-size) (point)))))
 
 (defun nelisp-gui-pango--save-matrix-fingerprints (renderer fingerprints)
   "Store FINGERPRINTS for RENDERER, replacing its prior window list."
@@ -269,7 +280,7 @@ Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
   (if font-family
       (list (vector font-family 0 (length (encode-coding-string text 'utf-8))))
     (let* ((active-rules (if rules-known-p rules
-                           (nelisp-gui-pango--frame-fontset-rules
+                           (nelisp-gui-pango--cached-frame-fontset-rules
                             (or nelisp-gui-pango--painting-frame
                                 (selected-frame)))))
            (key (and active-rules (list text active-rules)))
@@ -1535,6 +1546,21 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
     (nelisp-gui-xcb-call "cairo_line_to" [:void :pointer :double :double] cr left bottom)
     (nelisp-gui-xcb-call "cairo_close_path" [:void :pointer] cr)))
 
+(defun nelisp-gui-pango--frame-rect (r x y width height)
+  "Append a one-pixel frame around the WIDTH by HEIGHT cell at X, Y.
+The outer rectangle runs clockwise and the inner one counter-clockwise, so
+Cairo's default nonzero fill leaves the inside empty.  This covers the same
+pixels as four edge strips with half the scalar calls."
+  (nelisp-gui-pango--rect r x y width height)
+  (when (and (> width 2) (> height 2))
+    (let ((cr (aref r 1)) (left (float (1+ x))) (top (float (1+ y)))
+          (right (float (+ x width -1))) (bottom (float (+ y height -1))))
+      (nelisp-gui-xcb-call "cairo_move_to" [:void :pointer :double :double] cr left top)
+      (nelisp-gui-xcb-call "cairo_line_to" [:void :pointer :double :double] cr left bottom)
+      (nelisp-gui-xcb-call "cairo_line_to" [:void :pointer :double :double] cr right bottom)
+      (nelisp-gui-xcb-call "cairo_line_to" [:void :pointer :double :double] cr right top)
+      (nelisp-gui-xcb-call "cairo_close_path" [:void :pointer] cr))))
+
 (defconst nelisp-gui-pango--right-curly-bitmap
   [#x3c #x3e #x03 #x27 #x3f #x3e #x3c #x3e]
   "GNU Emacs 31.1's 8 by 8 right-curly-arrow bitmap.")
@@ -1715,7 +1741,7 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
          ;; Fontset rules are immutable values replaced when a frame changes.
          ;; Including them in the key avoids walking characters on cache hits.
          (rules (and (not font-family)
-                     (nelisp-gui-pango--frame-fontset-rules
+                     (nelisp-gui-pango--cached-frame-fontset-rules
                       (or nelisp-gui-pango--painting-frame
                           (selected-frame)))))
          ;; The Pango description reads weight and slant. Cairo applies
@@ -4101,7 +4127,8 @@ accessor."
 (defun nelisp-gui-pango--consume-matrix-damage (matrix)
   "Clear MATRIX row damage after the XCB painter has reconciled every row."
   (let ((dirty (and matrix (emacs-redisplay-glyph-matrix-dirty-set matrix))))
-    (when (and (vectorp dirty) (> (length dirty) 0))
+    (when (and (or (vectorp dirty) (bool-vector-p dirty))
+               (> (length dirty) 0))
       (dotimes (row (length dirty))
         (when (aref dirty row) (aset dirty row nil))))))
 
@@ -4411,15 +4438,9 @@ window, whose resize predicate is false."
     (pcase mode
       ('box
        ;; Keep the glyph readable under a focused block cursor.
-       (nelisp-gui-pango--rect r x y cell-width 1)
-       (nelisp-gui-pango--rect r x (+ y (1- cell-height)) cell-width 1)
-       (nelisp-gui-pango--rect r x y 1 cell-height)
-       (nelisp-gui-pango--rect r (+ x (1- cell-width)) y 1 cell-height))
+       (nelisp-gui-pango--frame-rect r x y cell-width cell-height))
       ('hollow
-       (nelisp-gui-pango--rect r x y cell-width 1)
-       (nelisp-gui-pango--rect r x (+ y (1- cell-height)) cell-width 1)
-       (nelisp-gui-pango--rect r x y 1 cell-height)
-       (nelisp-gui-pango--rect r (+ x (1- cell-width)) y 1 cell-height))
+       (nelisp-gui-pango--frame-rect r x y cell-width cell-height))
       ('bar
        (nelisp-gui-pango--rect r x y (min cell-width thickness) cell-height))
       ('hbar
@@ -4502,7 +4523,7 @@ window, whose resize predicate is false."
          (window-scene (car (car scene)))
          (matrix (nth 3 old-cursor))
          (old (nth 6 previous)))
-    (when (and window old
+    (when (and window old (buffer-live-p (aref old 0))
                (eq window (car window-scene)) (null (cdr (car scene)))
                (eq window (emacs-window-selected-window))
                (eq matrix (emacs-redisplay--get-matrix handle window))
@@ -4612,7 +4633,8 @@ window, whose resize predicate is false."
                 (nelisp-gui-xcb-check (aref r 7))
                 (setf (nth 1 previous) new-cursor
                       (nth 5 previous) (and overlays (list (cons window overlays)))
-                      (nth 6 previous) (emacs-redisplay-glyph-matrix-fingerprint matrix))
+                      (nth 6 previous) (emacs-redisplay-glyph-matrix-fingerprint matrix)
+                      (nth 9 previous) (nelisp-gui-pango--edit-snapshot buffer))
                 (let* ((saved (nelisp-gui-pango--cached-matrix-fingerprint r window-id))
                        (current (nth 6 previous)))
                   ;; The cursor guard already compared all other inputs.
@@ -4622,13 +4644,169 @@ window, whose resize predicate is false."
                 (emacs-redisplay--clear-frame-line-span-cache)
                 t))))))))
 
+(defvar nelisp-gui-pango--retained-edit-count 0)
+
+(defun nelisp-gui-pango--paint-retained-edit (r handle)
+  "Paint a single-line printable insertion using the retained row cache.
+Fall back when the change affects window layout or any row outside the edit."
+  (let* ((previous (aref r 9))
+         (scene (car previous))
+         (old-cursor (nth 1 previous))
+         (window (car old-cursor))
+         (window-scene (car (car scene)))
+         (matrix (nth 3 old-cursor))
+         (old (nth 8 previous))
+         (edit-state (nth 9 previous))
+         ;; The retained snapshot can outlive its buffer (a prompt buffer
+         ;; killed before the next read repaints); fall back to a full paint.
+         (buffer (and old (buffer-live-p (aref old 0)) (aref old 0)))
+         (edit-char (and buffer (with-current-buffer buffer (char-before (point)))))
+         (edit-candidate
+          (and buffer (eq (car-safe edit-state) buffer)
+               (with-current-buffer buffer
+                 (or (and (= (buffer-size) (1+ (nth 1 edit-state)))
+                          (= (point) (1+ (nth 2 edit-state))))
+                     (and (= (buffer-size) (1- (nth 1 edit-state)))
+                          (= (point) (1- (nth 2 edit-state)))))))))
+    ;; Only a printable ASCII edit can take this path; test that before the
+    ;; fingerprint and window scans so newline edits fall back at once.
+    (when (and edit-candidate (integerp edit-char)
+               (>= edit-char 32) (<= edit-char 126)
+               window old
+               (eq window (car window-scene)) (null (cdr (car scene)))
+               (eq window (emacs-window-selected-window))
+               (eq matrix (emacs-redisplay--get-matrix handle window))
+               (emacs-redisplay--fingerprints-equal-except-indices
+                old (nelisp-gui-pango--cached-matrix-fingerprint
+                     r (emacs-window-id window)) '(1 2 4 5 7 23 39 51))
+               (not (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
+               (equal (nth 1 window-scene) (emacs-window-window-edges window))
+               (not (or (bound-and-true-p nelisp-gui-menu--popup)
+                        (bound-and-true-p nelisp-gui-menu--dropdowns)
+                        (bound-and-true-p nelisp-gui-tooltip--state)
+                        (> (or (bound-and-true-p emacs-minibuffer--depth) 0) 0))))
+      (let* ((buffer (aref old 0))
+             (new (emacs-redisplay-glyph-matrix-fingerprint matrix))
+             (mode (aref old 16))
+             (rows (emacs-redisplay-glyph-matrix-rows matrix))
+             (inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
+             (dirty (emacs-redisplay-glyph-matrix-dirty-set matrix))
+             (old-spans (and old (aref old 23)))
+             (new-spans (and new (aref new 23)))
+             (mode-spans-changed
+              (not (equal (car-safe old-spans) (car-safe new-spans))))
+             (header-spans-changed
+              (not (equal (cadr old-spans) (cadr new-spans))))
+             (stable-inputs
+              (emacs-redisplay--fingerprints-equal-except-indices
+               old new '(1 2 4 5 7 23 39 51)))
+             (single-window-p
+              (= 1 (cl-count buffer
+                             (mapcar #'emacs-window-window-buffer
+                                     (emacs-window-window-list)))))
+             (no-overlay-p
+              (and (null (aref old 49)) (null (aref new 49))
+                   (null (emacs-redisplay--overlays-in
+                          (aref old 6)
+                          (or (emacs-window-window-parameter
+                               window 'emacs-redisplay-window-end)
+                              (aref new 4))
+                          buffer))))
+             (text-row nil) (dirty-safe t))
+        (when (and (emacs-redisplay--standard-buffer-p buffer)
+                   (not mode) stable-inputs single-window-p no-overlay-p
+                   (= (length rows) (length inputs))
+                   (or (null (aref old 48)) (null (aref new 48)))
+                   (integerp edit-char) (>= edit-char 32) (<= edit-char 126)
+                   (null (nth 5 previous))
+                   (equal (car (nth 3 previous))
+                          (bound-and-true-p emacs-special-buffers-echo-message))
+                   (= (nth 3 scene) nelisp-gui-pango-left-fringe)
+                   (= (nth 4 scene) nelisp-gui-pango-right-fringe)
+                   (= (nth 5 scene) nelisp-gui-pango-margin))
+          (dotimes (index (length dirty))
+            (when (aref dirty index)
+              (let ((input (aref inputs index)))
+                (if (or (eq (car-safe input) :source)
+                        (and input (not (memq (car-safe input) '(:tab :header :mode)))))
+                    (if text-row
+                        (setq dirty-safe nil)
+                      (setq text-row index))
+                  (unless (eq (car-safe input) :mode)
+                    (setq dirty-safe nil))))))
+          ;; Some EOB reconciliations update the matrix cursor and glyph row
+          ;; without leaving that row's damage bit set.  If the edit remains
+          ;; on the same cached source row, repaint that row directly.  A row
+          ;; wrap or a viewport shift changes the cursor row and stays on the
+          ;; full painter path.
+          (when (and dirty-safe (null text-row)
+                     (emacs-redisplay-glyph-matrix-cursor matrix)
+                     (= (car (emacs-redisplay-glyph-matrix-cursor matrix))
+                        (cadr old-cursor))
+                     (integerp (cadr old-cursor))
+                     (< (cadr old-cursor) (length inputs))
+                     (let ((kind (car-safe (aref inputs (cadr old-cursor)))))
+                       (or (eq kind :source)
+                           (and kind (not (memq kind '(:tab :header :mode)))))))
+            (setq text-row (cadr old-cursor)))
+          (when (and dirty-safe text-row
+                     (= text-row (cadr old-cursor))
+                     (= (car (emacs-redisplay-glyph-matrix-cursor matrix)) text-row))
+            (let* ((frame (nelisp-gui-pango--current-frame))
+                   (edges (nth 1 window-scene))
+                   (geometry (nth 2 window-scene))
+                   (body-top (emacs-frame-pixels-body-y (nth 1 edges) frame))
+                   (row-height (emacs-frame-frame-char-height frame))
+                   (nelisp-gui-pango--paint-colors (nth 7 previous))
+                   (nelisp-gui-pango--body-y-offset
+                    (emacs-frame-pixels-body-y 0 frame)))
+              (dotimes (index (length dirty))
+                (let* ((input (aref inputs index))
+                       (kind (car-safe input))
+                       (format-row
+                        (or (and (eq kind :mode) mode-spans-changed)
+                            (and (eq kind :header) header-spans-changed))))
+                  (when (or (aref dirty index) format-row
+                            (= index text-row))
+                    (let ((row (aref rows index))
+                          (input (aref inputs index)))
+                      (if (eq (car-safe input) :mode)
+                          (nelisp-gui-pango--paint-retained-mode-line
+                           r row edges geometry index (+ body-top (* index row-height)) row-height)
+                        (nelisp-gui-pango--paint-retained-text-row
+                         r row input nil index edges geometry body-top row-height))
+                      (aset dirty index nil)))))
+              (let* ((cursor (emacs-redisplay-glyph-matrix-cursor matrix))
+                     (shape (nelisp-gui-pango--cursor-shape frame buffer))
+                     (new-cursor (list window (car cursor) cursor matrix shape)))
+                (nelisp-gui-pango--draw-cursor r new-cursor window-scene frame)
+                (nelisp-gui-xcb-call "cairo_surface_flush" [:void :pointer] (aref r 0))
+                (unless (= 0 (nelisp-gui-xcb-call "cairo_status" [:sint32 :pointer] (aref r 1)))
+                  (error "Cairo paint error"))
+                (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref (aref r 7) 0))
+                (nelisp-gui-xcb-check (aref r 7))
+                (setf (nth 1 previous) new-cursor
+                      (nth 5 previous) nil
+                      (nth 6 previous) new
+                      (nth 8 previous) (nelisp-gui-pango--fingerprint-snapshot new)
+                      (nth 9 previous) (nelisp-gui-pango--edit-snapshot buffer))
+                (let ((saved (assq (emacs-window-id window)
+                                   (cdr (assq r nelisp-gui-pango--matrix-fingerprints)))))
+                  (when saved
+                    (setcdr saved (nelisp-gui-pango--fingerprint-snapshot new))))
+                (setq nelisp-gui-pango--retained-edit-count
+                      (1+ nelisp-gui-pango--retained-edit-count))
+                (emacs-redisplay--clear-frame-line-span-cache)
+                t))))))))
+
 (defun nelisp-gui-pango-paint (r handle)
   "Reconcile the retained Cairo surface with HANDLE."
   (if (and (not nelisp-gui-pango-force-paint)
            (not (getenv "NELISP_REDISPLAY_TRACE"))
            (not (bound-and-true-p nemacs-main--startup-trace-on))
            (not (bound-and-true-p nelisp-gui-frontend--timing))
-           (nelisp-gui-pango--paint-retained-cursor r handle))
+           (or (nelisp-gui-pango--paint-retained-edit r handle)
+               (nelisp-gui-pango--paint-retained-cursor r handle)))
       (aref r 4)
     (nelisp-gui-pango--paint-frame r handle)))
 
@@ -5458,11 +5636,17 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
       (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref (aref r 7) 0))
       (nelisp-gui-xcb-check (aref r 7))
       (nelisp-gui-pango--trace-add-ms 10 flush-start))
-    (aset r 9 (list scene new-cursor scrollbar-state echo-state
-                    mini-preflight-key paint-overlays
-                    (and new-cursor
-                         (emacs-redisplay-glyph-matrix-fingerprint (nth 3 new-cursor)))
-                    nelisp-gui-pango--paint-colors))
+    (let ((fingerprint
+           (and new-cursor
+                (emacs-redisplay-glyph-matrix-fingerprint (nth 3 new-cursor)))))
+      (aset r 9 (list scene new-cursor scrollbar-state echo-state
+                      mini-preflight-key paint-overlays fingerprint
+                      nelisp-gui-pango--paint-colors
+                      (and fingerprint
+                           (nelisp-gui-pango--fingerprint-snapshot fingerprint))
+                      (and new-cursor
+                           (nelisp-gui-pango--edit-snapshot
+                            (aref fingerprint 0))))))
     (setq nelisp-gui-pango-force-paint nil)
     (when (and (boundp 'nelisp-gui-frontend--timing) nelisp-gui-frontend--timing)
       (princ (format "GUI-DAMAGE|rows=%d|total=%d|layouts=%d|fonts=%d|\n"

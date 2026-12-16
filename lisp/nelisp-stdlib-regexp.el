@@ -10,6 +10,7 @@
 ;; Compile-time hints for runtime-provided names (no-ops when evaluated).
 (declare-function nelisp--rx-exec "ext:nelisp-runtime")
 (declare-function nelisp--string-search-chars "ext:nelisp-runtime")
+(declare-function nelisp--string-search "ext:nelisp-runtime")
 (declare-function nelisp--closure-cons "ext:nelisp-runtime")
 (declare-function nelisp--function-epoch "ext:nelisp-runtime")
 (declare-function nelisp-buffer-blen "ext:nelisp-runtime")
@@ -2793,6 +2794,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 (defconst nlre--nat-inf 4294967295)
 (defconst nlre--nat-header 37)
 (defconst nlre--nat-max-words 6000)
+(defvar nlre--nat-spare-code nil
+  "Reusable assembly vector for a native regexp compilation.")
 
 (defun nlre--nat-decline () (throw 'nlre--nat-decline nil))
 
@@ -2843,8 +2846,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
     (while classes
       (when (member (car classes) '("space" "word"))
         (unless nlre--nat-allow-cls (nlre--nat-decline))
-        (setq nlre--nat-syntax-bitmap t
-              nlre--nat-needs-cls t))
+        (setq nlre--nat-syntax-bitmap t))
       (unless (member (car classes) '("digit" "xdigit" "ascii" "cntrl")) (setq hf 1))
       (setq classes (cdr classes)))
     ;; K and S have non-ASCII case partners (KELVIN SIGN, LONG S).
@@ -3328,7 +3330,10 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
                (parsed (nlre--parse-tree pat search-spaces-regexp))
                (ast (aref parsed 4))
                (nlre--nat-ng (aref parsed 5))
-               (nlre--nat-code (make-vector nlre--nat-max-words 0))
+               (nlre--nat-code
+                (prog1 (or nlre--nat-spare-code
+                           (make-vector nlre--nat-max-words 0))
+                  (setq nlre--nat-spare-code nil)))
                (nlre--nat-pc nlre--nat-header)
                (nlre--nat-nloops 0)
                (nlre--nat-fold fold)
@@ -3379,11 +3384,15 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
                         (push (nlre--nat-words-string (nreverse words)) spans)
                         (setq words nil))
                       (push word spans)
+                      (aset nlre--nat-code j nil)
                       (setq j (+ j nlre--nat-bitmap-words)))
                   (push word words)
                   (setq j (1+ j)))))
             (when words (push (nlre--nat-words-string (nreverse words)) spans))
-            (apply #'concat header fm (nreverse spans)))))))))
+            ;; A declined compilation can leave objects in the vector.
+            ;; Only reuse it after successfully serializing and clearing it.
+            (prog1 (apply #'concat header fm (nreverse spans))
+              (setq nlre--nat-spare-code nlre--nat-code)))))))))
 
 
 ;; ---- native matcher: cache and entry points ----
@@ -3409,10 +3418,23 @@ vector is shorter (a defvar does not resize it) never runs class programs.")
 (defvar nlre--nat-syn-gen -1
   "`nlre--syntax-cache-generation' when the syntax map was filled.")
 (defvar nlre--nat-seen nil
-  "(BUFFER . TICK) of the last buffer search that found no usable text memo.")
+  "(BUFFER . TICK) for the last buffer search without usable text.")
+
+(defun nlre--nat-seen-killed-buffer ()
+  "Release the last-buffer memo when its buffer is killed."
+  (when (and nlre--nat-seen
+             (eq (car nlre--nat-seen) (current-buffer)))
+    (setq nlre--nat-seen nil)))
+
+(add-hook 'kill-buffer-hook #'nlre--nat-seen-killed-buffer)
 
 (defvar nlre--nat-last nil
   "Most recently used native program cache entry, shared across search callers.")
+
+(defvar nlre--nat-string-last nil
+  "The last case-sensitive string regexp snapshot and its compiled answer.")
+(defvar nlre--nat-string-last-fold nil
+  "The last folded string regexp snapshot and its compiled answer.")
 
 (defun nlre--nat-syntax-key ()
   (and nlre--syntax-table-reader (funcall nlre--syntax-table-reader)))
@@ -3467,13 +3489,13 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
                  (prog (or (and literal (not fold)
                                 (nlre--nat-wide-literal-program re))
                            (nlre--nat-compile src fold)))
-                 (answer (and prog (or (not (eq classes t)) (/= 0 (logand (aref prog 8) 32)))
+                 (answer (and prog (or (not (eq classes t)) (> (logand (aref prog 8) 96) 0))
                               ;; The group count (at most 100) is word 1.
                               (cons prog (aref prog 4))))
                  (key (copy-sequence re)))
             (when (>= (hash-table-count table) 2000) (clrhash table))
             (setq cached
-                  (if (and answer (/= 0 (logand (aref prog 8) 64)))
+                  (if (and answer (> (logand (aref prog 8) 64) 0))
                       (vector table key answer nlre--syntax-cache-generation
                               (nlre--nat-syntax-key))
                     (vector table key answer)))
@@ -3500,19 +3522,19 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
 (defun nlre--nat-program-syn (re fold)
   "Like `nlre--nat-program' for a regexp RE, also compiling word and symbol
 assertions."
-  (or (nlre--nat-program re fold nil)
-      (nlre--nat-cache-entry re (if fold nlre--nat-sprogs-fold nlre--nat-sprogs)
-                             fold nil t nil)))
+  (let ((table (if fold nlre--nat-sprogs-fold nlre--nat-sprogs))
+        (last nlre--nat-last))
+    (if (and last (eq table (aref last 0)) (equal re (aref last 1)))
+        (aref last 2)
+      (nlre--nat-cache-entry re table fold nil t nil))))
 
 (defun nlre--nat-syn-ensure ()
-  "Fill the syntax map of `nlre--nat-caps' for the current syntax table.
-Slot 204+C holds 1 for a word constituent C, 2 for a symbol constituent, else
+  "Fill the syntax map after the selected syntax table changes.
+Slot 204+C holds 1 for a word constituent, 2 for a symbol constituent, else
 0, read through the predicates of the Lisp matcher.  The map is reused while
-the table object and `nlre--syntax-cache-generation' are unchanged, the same
-contract as the compiled-pattern cache (`nlre-clear-syntax-cache').  A refill
-also fills the class map (`nlre--nat-maps-fill')."
+the table object and `nlre--syntax-cache-generation' are unchanged."
   (nlre--install-syntax-cache-hook)
-  (let ((key (and nlre--syntax-table-reader (funcall nlre--syntax-table-reader))))
+  (let ((key (nlre--nat-syntax-key)))
     (unless (and (eq key nlre--nat-syn-key)
                  (= nlre--syntax-cache-generation nlre--nat-syn-gen))
       (nlre--nat-maps-fill key))))
@@ -3632,8 +3654,8 @@ char-table was written, so a raw `aset' on a syntax table is seen.")
   "Like `nlre--nat-cprogs' for case-folding searches.")
 
 (defun nlre--nat-program-cls (re fold)
-  "Return (PROGRAM . GROUPS) for RE when it compiles with class atoms, else nil.
-Programs without a class op answer nil: the plain routes already handled them."
+  "Return (PROGRAM . GROUPS) for RE with class atoms or a syntax bitmap.
+Programs without either answer nil: the plain routes already handled them."
   (nlre--nat-cache-entry re (if fold nlre--nat-cprogs-fold nlre--nat-cprogs)
                          fold nil t t))
 
@@ -3724,12 +3746,21 @@ keeps this off the packed result.)"
         (setq nlre--last-caps v)))
     (+ s offset)))
 
-(defun nlre--category-string-run (category negated required string start limit inhibit-modify)
-  "Find a greedy run in STRING using the selected buffer's live category table."
-  (let ((table (category-table)) (pos start))
+(defsubst nlre--category-string-char (string index unibyte)
+  (let ((character (aref string index)))
+    (if (and (>= character 128) unibyte)
+        (+ #x3fff00 character)
+      character)))
+
+(defun nlre--category-string-run (category negated quantifier string start limit inhibit-modify)
+  "Find a standalone category match using the selected buffer's live table.
+QUANTIFIER is nil for a single character or one of ?+, ?* and ?\?."
+  (let ((table (category-table)) (pos start)
+        (unibyte (not (multibyte-string-p string)))
+        (required (or (null quantifier) (eq quantifier ?+))))
     (when required
       (while (and (< pos limit)
-                  (let ((character (aref string pos)))
+                  (let ((character (nlre--category-string-char string pos unibyte)))
                     (or (eq (aref (aref table character) category) negated)
                         (and (<= character #x212a) case-fold-search
                              (not (nlre--category-start-p character category negated table nil))))))
@@ -3737,23 +3768,33 @@ keeps this off the packed result.)"
     (when (and (<= pos limit) (or (not required) (< pos limit)))
       (unless inhibit-modify
         (let ((end (if required (1+ pos) pos)))
-          (while (and (< end limit)
-                      (not (eq (aref (aref table (aref string end)) category) negated)))
-            (setq end (1+ end)))
-          (setq nlre--last-caps (vector (cons pos end)))))
+          (if (eq quantifier ?\?)
+              (when (and (< end limit)
+                         (not (eq (aref (aref table (nlre--category-string-char string end unibyte)) category) negated)))
+                (setq end (1+ end)))
+            (when quantifier
+              (while (and (< end limit)
+                          (not (eq (aref (aref table (nlre--category-string-char string end unibyte)) category) negated)))
+                (setq end (1+ end)))))
+          (setq nlre--last-caps
+                (if (< end #x40000000)
+                    (logior (ash pos 31) end)
+                  (vector (cons pos end))))))
       pos)))
 
 (defun nlre--nat-sm-assertions (regexp string start max-end fold inhibit-modify)
-  "Run a string category repetition or native syntax assertion, or decline."
-  (if (and (= (length regexp) 4) (eq (aref regexp 0) ?\\)
+  "Run a standalone string category or native syntax assertion, or decline."
+  (if (and (or (= (length regexp) 3)
+               (and (= (length regexp) 4) (memq (aref regexp 3) '(?+ ?* ?\?))))
+           (eq (aref regexp 0) ?\\)
            (memq (aref regexp 1) '(?c ?C)) (<= 32 (aref regexp 2) 126)
-           (memq (aref regexp 3) '(?+ ?*)) (multibyte-string-p string)
            (fboundp 'category-table))
-      ;; A standalone category run has no other constraints or captures.
-      ;; Membership uses the live table and ignores syntax properties and fold.
+      ;; Category membership uses the original character.  Only candidate
+      ;; selection for a required category uses the folded fastmap.
       (nlre--category-string-run
-       (aref regexp 2) (eq (aref regexp 1) ?C) (eq (aref regexp 3) ?+)
-       string (or start 0) (if max-end (max 0 (min (length string) max-end)) (length string))
+       (aref regexp 2) (eq (aref regexp 1) ?C)
+       (and (= (length regexp) 4) (aref regexp 3)) string (or start 0)
+       (if max-end (max 0 (min (length string) max-end)) (length string))
        inhibit-modify)
     (let ((entry (and (nlre--pattern-syntax-dependent-p regexp)
                       (nlre--nat-cache-entry
@@ -3772,6 +3813,21 @@ keeps this off the packed result.)"
                 (inhibit-modify (aref nlre--nat-caps 0))
                 (t (nlre--nat-publish (cdr entry) 0))))))))
 
+(defun nlre--nat-reuse-buffer-program (regexp table fold)
+  "Fill a miss in plain string TABLE from a compatible buffer program."
+  ;; A buffer search can fall back to a string window after trying several
+  ;; native routes. Only programs independent of assertions, class opcodes
+  ;; and syntax bitmaps can be shared.
+  (let* ((cached (gethash regexp (if fold nlre--nat-sprogs-fold nlre--nat-sprogs)))
+         (answer (and cached (aref cached 2))))
+    (when (and answer (= 0 (logand (aref (car answer) 8) 112)))
+      (let* ((key (aref cached 1))
+             (entry (vector table key answer)))
+        (when (>= (hash-table-count table) 2000) (clrhash table))
+        (puthash key entry table)
+        (setq nlre--nat-last entry)
+        entry))))
+
 (defun nlre--nat-sm (regexp string start max-end inhibit-modify fold &optional public)
   "Run a plain native string match, returning t if the engine declines.
 INHIBIT-MODIFY requests only the start and leaves the registers untouched.
@@ -3785,20 +3841,22 @@ PUBLIC enables live syntax assertions and packed whole-match results."
                          (eq (nelisp--function-epoch) nlre--translate-memo-function-epoch)))
                (nlre--search-translate-table regexp string)))
       t
-    (let* ((table (if fold nlre--nat-progs-fold nlre--nat-progs))
-           (last nlre--nat-last)
+    (let* ((last (if fold nlre--nat-string-last-fold nlre--nat-string-last))
            ;; Check against the private snapshot, including when REGEXP
            ;; is the same Lisp object that populated this cache entry.
-           (entry (if (and last (eq table (aref last 0))
-                           (equal regexp (aref last 1)))
+           (entry (if (and last (equal regexp (aref last 1)))
                       (aref last 2)
-                    ;; Plain string programs cannot embed a syntax-table bitmap.
-                    (let ((cached (gethash regexp table)))
-                      (if cached
-                          (progn
-                            (setq nlre--nat-last cached)
-                            (aref cached 2))
-                        (nlre--nat-cache-entry regexp table fold nil nil nil t))))))
+                    (let* ((table (if fold nlre--nat-progs-fold nlre--nat-progs))
+                           (cached (or (gethash regexp table)
+                                       (and (not public)
+                                            (nlre--nat-reuse-buffer-program regexp table fold))
+                                       (progn
+                                         (nlre--nat-cache-entry regexp table fold nil nil nil t)
+                                         nlre--nat-last))))
+                      (if fold
+                          (setq nlre--nat-string-last-fold cached)
+                        (setq nlre--nat-string-last cached))
+                      (aref cached 2)))))
       (if (null entry)
           (if public
               (nlre--nat-sm-assertions regexp string start max-end fold inhibit-modify)
@@ -3841,21 +3899,29 @@ Slots follow `nelisp-buffer': 11 tick, 15 text memo."
   "Return BUFFER's memoized text when REGEXP can use its built-in fold.
 EAGER permits a first-search snapshot."
   (let ((text (nlre--nat-buffer-text buffer eager)))
-    (and text (or (not case-fold-search)
-                  (null (nlre--search-translate-table regexp text)))
+    (and text
+         (or (not case-fold-search)
+             (and (null nlre--translate-memo)
+                  (eq buffer nlre--translate-memo-buffer)
+                  (eq nelisp-casetab--epoch nlre--translate-memo-epoch)
+                  nlre--have-function-epoch
+                  (eq (nelisp--function-epoch) nlre--translate-memo-function-epoch))
+             (null (nlre--search-translate-table regexp text)))
          text)))
 
 (defun nlre--nat-forward-text (buffer regexp entry point limit)
   "Return native subject text for ENTRY over POINT through LIMIT."
   (when (>= limit point)
-    (let ((program (car entry)))
+    (let ((program (car entry))
+          (cached (aref buffer 15)))
       ;; Searching many lines with a leading BOL can skip whole lines in
       ;; the native scanner. Avoid visiting the first window in Lisp.
       ;; A search of the whole buffer can also amortize one snapshot when
       ;; the text spans many windows, even before a previous search warmed it.
       (nlre--nat-searchable-text
        buffer regexp
-       (or (and (= (aref program (* 4 nlre--nat-header)) 5)
+       (or (and cached (= (car cached) (aref buffer 11)))
+           (and (= (aref program (* 4 nlre--nat-header)) 5)
                 (or (<= (aref buffer 14) (* 16 nlre--window-first))
                     (>= (- limit point) (* 16 nlre--window-first))))
            (and (= point 1)
@@ -3962,9 +4028,12 @@ EAGER permits a first-search snapshot."
                         ((eq noerror t) nil)
                         (t (aset b 12 (if (= lim (1+ blen)) nil lim)) nil)))
                  (t
-                  (nlre--nat-publish (cdr entry) 1)
-                  (setq nlre--last-buffer b)
                   (let ((np (1+ (aref nlre--nat-caps 1))))
+                    (unless inhibit-changing-match-data
+                      (if (= (cdr entry) 1)
+                          (setq nlre--last-caps (+ r #x80000001))
+                        (nlre--nat-publish (cdr entry) 1))
+                      (setq nlre--last-buffer b))
                     (aset b 12 (if (= np (1+ blen)) nil np))
                     np))))))))))))
 
@@ -4032,7 +4101,8 @@ EAGER permits a first-search snapshot."
   "Native `looking-at'.  Return t when declined."
   (let ((buffer nelisp--current-buffer))
     (if (or (null buffer) (not (stringp regexp))
-            (not (nlre--nat-layout-ok buffer)) search-spaces-regexp)
+            (not (or (eq nlre--nat-layout t) (nlre--nat-layout-ok buffer)))
+            search-spaces-regexp)
         t
       (let* ((fold (and case-fold-search t))
              (entry (nlre--nat-anchored-program regexp fold))
@@ -4059,7 +4129,7 @@ EAGER permits a first-search snapshot."
                               (eq (nelisp--function-epoch) nlre--translate-memo-function-epoch)))
                      (let ((character (char-after point)))
                        (and character (< character 128)
-                            (/= character (aref program (* 4 (1+ nlre--nat-header)))))))
+                            (not (= character (aref program (* 4 (1+ nlre--nat-header))))))))
                 nil
               (let* ((base (or (aref buffer 7) 1))
                      (limit (or (aref buffer 8) (1+ (aref buffer 14))))
@@ -4080,10 +4150,11 @@ EAGER permits a first-search snapshot."
                           (nlre--nat-looking-at-horizontal-space-eol buffer point)
                         t)
                     (nlre--nat-looking-at-window entry regexp buffer point limit fold)))
-                 ((or (and narrowed
-                           (/= 0 (logand (aref program 8) 16))
-                           (not (nlre--nat-class-properties-safe-p 0)))
-                      (not (nlre--nat-entry-ready entry)))
+                 ((and (> (logand (aref program 8) 48) 0)
+                       (or (and narrowed
+                                (> (logand (aref program 8) 16) 0)
+                                (not (nlre--nat-class-properties-safe-p 0)))
+                           (not (nlre--nat-entry-ready entry))))
                   t)
                  (t
                   (let ((result (if narrowed
@@ -4093,7 +4164,10 @@ EAGER permits a first-search snapshot."
                                                         (1- limit) t))))
                     (cond ((eq result t) t)
                           ((null result) nil)
-                          (t (nlre--nat-publish (cdr entry) base)
+                          (t (if (and (not narrowed) (= (cdr entry) 1)
+                                      (< limit #x40000000))
+                                 (setq nlre--last-caps (+ result #x80000001))
+                               (nlre--nat-publish (cdr entry) base))
                              (setq nlre--last-buffer buffer)
                              'yes))))))))))))))
 
@@ -4107,18 +4181,31 @@ EAGER permits a first-search snapshot."
 
 (defun nlre--nat-bsearch-cls (regexp bound noerror)
   "Native forward search from point for a class program.  Return t when declined."
-  (let ((b nelisp--current-buffer))
-    (if (or ;; A live syntax propertizer makes every class program decline.
-            (and (boundp 'parse-sexp-lookup-properties) parse-sexp-lookup-properties
-                 (boundp 'syntax-propertize-function) syntax-propertize-function)
-            (null b) (not (stringp regexp)) (not (nlre--nat-layout-ok b)) (aref b 7) (aref b 8)
-            search-spaces-regexp
+  (let ((b nelisp--current-buffer)
+        (propertizing (and (boundp 'parse-sexp-lookup-properties)
+                           parse-sexp-lookup-properties
+                           (boundp 'syntax-propertize-function)
+                           syntax-propertize-function)))
+    (if (or (null b) (not (stringp regexp))
+            ;; In a propertizing buffer, only the compiled bracket bitmaps
+            ;; can use this route. The class spellings are ASCII and only
+            ;; their presence matters, so the native byte search suffices.
+            (and propertizing
+                 (not (if nlre--have-search-chars
+                          (or (nelisp--string-search "[:word:]" regexp 0)
+                              (nelisp--string-search "[:space:]" regexp 0))
+                        (or (string-search "[:word:]" regexp)
+                            (string-search "[:space:]" regexp)))))
+            (not (or (eq nlre--nat-layout t) (nlre--nat-layout-ok b)))
+            (aref b 7) (aref b 8) search-spaces-regexp
             (and bound (or (not (integerp bound))
                            (< bound (or (aref b 12) (1+ (aref b 13)))))))
         t
       (let ((entry (and nlre--nat-cls-enable (> (length regexp) 0)
                         (nlre--nat-program-cls regexp (and case-fold-search t)))))
-        (if (or (null entry) (not (nlre--nat-entry-ready entry))) t
+        (if (or (null entry)
+                (and propertizing (> (logand (aref (car entry) 8) 48) 0))
+                (not (nlre--nat-entry-ready entry))) t
           (let* ((blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
                  (pmax (1+ (aref b 14)))
@@ -4133,9 +4220,12 @@ EAGER permits a first-search snapshot."
                         ((eq noerror t) nil)
                         (t (aset b 12 (if (= lim (1+ blen)) nil lim)) nil)))
                  (t
-                  (nlre--nat-publish (cdr entry) 1)
-                  (setq nlre--last-buffer b)
                   (let ((np (1+ (aref nlre--nat-caps 1))))
+                    (unless inhibit-changing-match-data
+                      (if (= (cdr entry) 1)
+                          (setq nlre--last-caps (+ r #x80000001))
+                        (nlre--nat-publish (cdr entry) 1))
+                      (setq nlre--last-buffer b))
                     (aset b 12 (if (= np (1+ blen)) nil np))
                     np)))))))))))
 
