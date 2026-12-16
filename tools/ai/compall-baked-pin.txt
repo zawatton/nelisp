@@ -279,3 +279,4 @@ byte-optimize-let-form
 byte-compile-variable-ref
 byte-compile-out
 nelisp--syntax-expose-buffer
+emacs-buffer-builtins--delete-char-wrapper
