@@ -55,6 +55,20 @@ trap cleanup EXIT
 ulimit -v 8388608
 fail() { echo "FAIL $*" >&2; exit 1; }
 note() { echo "$*" >&2; }
+# Child runtimes must see the same environment from the gate and refresh.
+# In particular, caller-only MEASURE_IR_*, REFRESH_*, and wrapper variables
+# must not perturb getenv/process-environment work inside a measured row.
+build_child_env() {
+  CHILD_ENV=(env -i "PATH=$PATH" "HOME=$HOME" "TMPDIR=$work" "PWD=$PWD"
+    "LC_ALL=C" "NELISP_HOME=${NELISP_HOME:-$PWD}")
+  local key
+  for key in SELFGATE_SKDIR SELFGATE_DFRDIR SELFGATE_ORGMB1_DIR SELFGATE_LDSWDIR \
+      SELFGATE_BCM_ELC SELFGATE_DDSKK SELFGATE_LDSW_MODE SELFGATE_NCML_ELC \
+      SELFGATE_NCML_DISABLE_JIT SELFGATE_NC_WORKLOAD SELFGATE_NC_TIER \
+      CUSTOM_ROWS_FIXTURES; do
+    if [[ ${!key+x} ]]; then CHILD_ENV+=("$key=${!key}"); fi
+  done
+}
 printf '(selfgate-run)\n' > "$work/ir-window.el"
 ir_window() {
   # Native VC polling can add one accept-process-output pass (0.172% spread
@@ -74,13 +88,13 @@ ir_window() {
     # N may also be a fixture size (Org), rather than an iteration count.
     for control in 1 0; do
       prefix=$work/pmc-window-$row-$n-$control
+      build_child_env
       ( ulimit -v 8388608
-        unset PCF_CLIENT SELFGATE_PMC_PARENT_ONLY
-        export SELFGATE_ROW="$row" SELFGATE_N="$n"
-        export SELFGATE_PMC_CONTROL="$control" SELFGATE_PMC_WINDOW=1
-        export PCF_SETUP="$PWD/tools/ai/selfgate/ir-$row-row.el"
-        export PCF_INTERVALS="$PWD/tools/ai/selfgate/pmc-window.el"
-        taskset -c "${cpus%%[,-]*}" timeout 3600 setarch "$(uname -m)" -R "$work/pmcrun" target/nelisp \
+        "${CHILD_ENV[@]}" SELFGATE_ROW="$row" SELFGATE_N="$n" \
+          SELFGATE_PMC_CONTROL="$control" SELFGATE_PMC_WINDOW=1 \
+          PCF_SETUP="$PWD/tools/ai/selfgate/ir-$row-row.el" \
+          PCF_INTERVALS="$PWD/tools/ai/selfgate/pmc-window.el" \
+          taskset -c "${cpus%%[,-]*}" timeout 3600 setarch "$(uname -m)" -R "$work/pmcrun" target/nelisp \
           --cold-load-from build/nemacs-runtime.dump \
           --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t) (load \"$PWD/tools/ai/word-heap-frames-ir-probe.el\" nil t t))" </dev/null
       ) > "$prefix.log" 2>&1 || return 1
@@ -97,13 +111,13 @@ ir_window() {
   [ "${SELFGATE_IR_BACKEND:-pmc}" = callgrind ] || return 2
   local row=$1 n=$2 prefix=$work/window-$1-$2 deadline=${MEASURE_IR_WINDOW_DEADLINE:-2700}
   case "$row" in orgjp|orgen) deadline=${MEASURE_IR_ORG_DEADLINE:-3600};; esac
+  build_child_env
   (
     ulimit -v 8388608
-    unset PCF_CLIENT
-    export SELFGATE_ROW="$row" SELFGATE_N="$n"
-    export PCF_SETUP="$PWD/tools/ai/selfgate/ir-$row-row.el"
-    export PCF_INTERVALS="$work/ir-window.el"
-    taskset -c "${cpus%%[,-]*}" timeout "$deadline" valgrind --tool=callgrind --vgdb=no --instr-atstart=no \
+    "${CHILD_ENV[@]}" SELFGATE_ROW="$row" SELFGATE_N="$n" \
+      PCF_SETUP="$PWD/tools/ai/selfgate/ir-$row-row.el" \
+      PCF_INTERVALS="$work/ir-window.el" \
+      taskset -c "${cpus%%[,-]*}" timeout "$deadline" valgrind --tool=callgrind --vgdb=no --instr-atstart=no \
       --callgrind-out-file="$prefix" target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t) (load \"$PWD/tools/ai/word-heap-frames-ir-probe.el\" nil t t))" \
@@ -136,7 +150,9 @@ ir_once() {
         source tools/ai/selfgate/pmc-ir.sh
         selfgate_pmc_prepare || return
       fi
-      output=$(SELFGATE_IR_BACKEND="${SELFGATE_IR_BACKEND:-pmc}" SELFGATE_PMCRUN="$work/pmcrun" \
+      build_child_env
+      output=$("${CHILD_ENV[@]}" SELFGATE_ROW="$1" SELFGATE_N="$2" \
+        SELFGATE_IR_BACKEND="${SELFGATE_IR_BACKEND:-pmc}" SELFGATE_PMCRUN="$work/pmcrun" \
         SELFGATE_EMACS="$emacs" CUSTOM_ROWS_CPU="${cpus%%[,-]*}" \
         CUSTOM_ROWS_IR_DIR="$work/custom" bench/custom-rows/run.sh nelisp "$1" "$2" 2>&1) || return
       printf '%s\n' "$output" | awk '/^instr=[0-9]+ rc=0$/ { sub(/^instr=/, "", $1); print $1 }
@@ -175,7 +191,7 @@ ir_once() {
     dvr|dcn) extra=" (load \"$PWD/tools/ai/selfgate/ir-definer-rows.el\" nil t t)" ;;
     cmdp) extra=" (load \"$PWD/tools/ai/selfgate/ir-commandp-row.el\" nil t t)" ;;
   esac
-  ( ulimit -v 8388608; SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
+    ( ulimit -v 8388608; build_child_env; "${CHILD_ENV[@]}" SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
       timeout 900 "${runner[@]}" target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$extra (selfgate-run))" \
@@ -222,7 +238,9 @@ if grep -q $'^ldsw\t' tools/ai/selfgate/ir-baseline.tsv; then
   export SELFGATE_LDSWDIR=$work/ldsw
   mkdir -p "$SELFGATE_LDSWDIR" "$work/ldsw-home" "$work/ldsw-tmp"
   ( ulimit -v 8388608
-    HOME="$work/ldsw-home" TMPDIR="$work/ldsw-tmp" taskset -c "${cpus%%[,-]*}" \
+    env -i "PATH=$PATH" "HOME=$work/ldsw-home" "TMPDIR=$work/ldsw-tmp" \
+      "PWD=$PWD" LC_ALL=C "NELISP_HOME=${NELISP_HOME:-$PWD}" "SELFGATE_LDSWDIR=$SELFGATE_LDSWDIR" \
+      taskset -c "${cpus%%[,-]*}" \
       target/nelisp --cold-load-from build/nemacs-runtime.dump \
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-ldsw-row.el\" nil t t) (selfgate-ldsw-prepare) (princ \"LDSW-READY\\n\"))" \
       </dev/null > "$work/ldsw.log" 2>&1 )
@@ -234,7 +252,9 @@ if grep -q $'^bcm\t' tools/ai/selfgate/ir-baseline.tsv; then
   mkdir -p "$bcm_dir/home" "$bcm_dir/tmp"
   cp bench/census/bytecode-mode-line-fixture.el "$bcm_dir/bytecode-mode-line-fixture.el"
   if ( ulimit -v 8388608
-       HOME="$bcm_dir/home" TMPDIR="$bcm_dir/tmp" taskset -c "${cpus%%[,-]*}" \
+       env -i "PATH=$PATH" "HOME=$bcm_dir/home" "TMPDIR=$bcm_dir/tmp" \
+         "PWD=$PWD" LC_ALL=C "NELISP_HOME=${NELISP_HOME:-$PWD}" \
+         taskset -c "${cpus%%[,-]*}" \
          "$emacs" -Q --batch \
          --eval "(progn (require 'bytecomp) (setq byte-compile-error-on-warn t) (unless (byte-compile-file \"$bcm_dir/bytecode-mode-line-fixture.el\") (kill-emacs 1)))" \
          > "$bcm_dir/compile.log" 2>&1 ) && [ -s "$SELFGATE_BCM_ELC" ]; then

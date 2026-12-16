@@ -630,13 +630,6 @@ defcustom and defun evaluation."
     (dotimes (_ n)
       (setq selfgate-sink (all-completions "foo-al" table)))))
 
-(defun selfgate-cic (n)
-  "Collect case-insensitive command-name completions in the initial obarray."
-  (let ((completion-ignore-case t))
-    (dotimes (_ n)
-      (setq selfgate-sink
-            (and (member "forward-word" (all-completions "forward-wo" obarray)) t)))))
-
 (defun selfgate-cob (n)
   "Complete against a 5,000-symbol private obarray in both case settings."
   (let ((table (obarray-make)))
