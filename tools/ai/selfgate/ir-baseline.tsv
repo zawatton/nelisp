@@ -230,3 +230,7 @@ prim1-skip	5000	60743	verify
 prim1-substring	5000	27293	verify
 prim1-syntax	5000	32221	verify
 prim1-word	5000	135811	verify
+rxcj	20000	201970	verify
+rxla	20000	23113	verify
+rxsb	20	25265684	verify
+rxpy	3	982565453	verify

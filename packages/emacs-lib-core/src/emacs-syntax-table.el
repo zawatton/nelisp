@@ -290,6 +290,13 @@ restores the current buffer's table, as GNU does."
                (emacs-buffer-buffer-local-value emacs-syntax-table--local-key buf))))
       (emacs-syntax-table-standard)))
 
+(defun emacs-syntax-table--set-library-table (table)
+  "Store TABLE when the standalone buffer-local swap engine is absent."
+  (let ((buf (emacs-syntax-table--buffer)))
+    (if (and buf (fboundp 'emacs-buffer-set-buffer-local-value))
+        (emacs-buffer-set-buffer-local-value emacs-syntax-table--local-key buf table)
+      (setq emacs-syntax-table--current table))))
+
 (defun emacs-syntax-table-set-current (table)
   "Make TABLE the syntax char-table of the current buffer (buffer-local).
 Normalize bootstrap records to their shared sparse view so array access
@@ -303,10 +310,7 @@ uses the native bridge.  Falls back to a global setting without a buffer."
       (if (boundp emacs-syntax-table--local-key)
           (set emacs-syntax-table--local-key table)
         (set (make-local-variable emacs-syntax-table--local-key) table))
-    (let ((buf (emacs-syntax-table--buffer)))
-      (if (and buf (fboundp 'emacs-buffer-set-buffer-local-value))
-          (emacs-buffer-set-buffer-local-value emacs-syntax-table--local-key buf table)
-        (setq emacs-syntax-table--current table))))
+    (emacs-syntax-table--set-library-table table))
   table)
 
 (defun emacs-syntax-table-make (&optional parent)
