@@ -217,3 +217,7 @@ mark1-del	2000	113567	verify
 mark1-gc	2000	82002	verify
 eh	20000	8649	report
 gelc	1	143706646	verify
+
+# synscen4 first 3000 lines, fresh N=1 minus N=0 on r142 (5b11e8aee).
+unc3k	1	18127925996	verify
+ind3k	1	30758485615	verify
