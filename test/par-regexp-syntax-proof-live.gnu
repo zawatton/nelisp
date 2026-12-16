@@ -1,0 +1,6 @@
+(compatible 2 (1 2))
+(raw-cons nil nil)
+(raw-table nil nil)
+(category nil nil)
+(category-raw-cons nil nil)
+(explicit-nil nil nil)

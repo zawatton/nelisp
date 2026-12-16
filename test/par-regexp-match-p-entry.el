@@ -1,0 +1,21 @@
+;;; par-regexp-match-p-entry.el --- direct non-publishing entry parity -*- lexical-binding: t; -*-
+(let ((case-fold-search nil)
+      (saved '(10 20)))
+  (set-match-data saved)
+  (prin1 (list 'hit (string-match-p "\\([a-z]+\\)-\\([0-9]+\\)\\'" "name-42")
+               (match-data t)))
+  (terpri)
+  (prin1 (list 'start (string-match-p "bc" "abc" 1)
+               'negative (string-match-p "bc" "abc" -2)
+               'miss (string-match-p "z" "abc")
+               (match-data t)))
+  (terpri))
+
+(dolist (args '((42 "abc") ("a" 42) ("a" "abc" 1.5) ("a" "abc" 4)))
+  (condition-case err
+      (apply #'string-match-p args)
+    (error (prin1 (list 'error (car err))))
+    (quit (prin1 '(error quit)))
+    (:success (prin1 '(unexpected-success)))
+    (t (prin1 (list 'error (car err)))))
+  (terpri))
