@@ -25590,7 +25590,10 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; every argument slot in SLOTS, and OUT-SLOT are borrowed full Sexp
       ;; slots that the caller keeps live across this call. The function and
       ;; arguments go into a WORD frame on the root stack before anything is
-      ;; invoked (the input frame itself need not be a GC root), and the call
+      ;; invoked (the input frame itself need not be a GC root). The physical
+      ;; apply provider owns status and OUT-SLOT; no WORD result is tested for
+      ;; zero or decline here. This remains a v1 physical-view compatibility
+      ;; border until the WORD provider is admitted. The call
       ;; is the apply path's, which keeps its argument list in its activation.
       ;; Binding depth, handlers, and unwind state stay owned by the caller.
       ;; Returns 0 after OUT-SLOT receives a normal value, 1 with the existing
@@ -25601,7 +25604,7 @@ bytes are written into a fresh 8-byte buffer instead."
                (roots (nl_root_frame env (+ argc 1))))
           (if (= roots 0)
               (seq (nl_root_release env mark) (wf_bytecode_root_exhausted))
-            (let* ((i 0) (rc 0) (w 0))
+            (let* ((i 0) (rc 0))
               (seq
                (nl_val_clone_into function-slot roots)
                (while (< i argc)
@@ -25610,28 +25613,17 @@ bytes are written into a fresh 8-byte buffer instead."
                       (setq i (+ i 1))))
                (let* ((function (heap-read-u64 roots 0))
                       (ftag (nl_val_tag function))
-                      (fcell (if (= ftag 4)
-                                 (nelisp_env_lookup_function_w (+ env 0) (+ env 64) function 0)
-                               2))
+                      (fcell-slot (frame-alloc-or-heap 8 :word))
+                      (fcell-rc (if (= ftag 4)
+                                    (nelisp_env_lookup_function_s (+ env 0) (+ env 64) function fcell-slot)
+                                  2))
+                      (fcell (if (= fcell-rc 0) (ptr-read-u64 fcell-slot 0) 3))
                       (builtin-throw (if (if (= ftag 4) (= (symbol-name-eq function "throw") 1) 0)
-                                         (if (= fcell 2) 1 (if (= (nl_val_tag fcell) 1) 1 0))
-                                       0))
-                      (flat-os (if (= argc 3)
-                                   (if (= fcell 2) 0 (wf_bytecode_flat_path_int_cell fcell))
-                                 0)))
-                 (if (= flat-os 1)
-                     ;; The negative pointer is an internal evaluator ABI,
-                     ;; never a Lisp value: its published header is argc,
-                     ;; with the owned contiguous arguments just before it.
-                     (let* ((blk (alloc-bytes (* (+ argc 1) 32) 8)) (j 0))
-                       (seq
-                        (while (< j argc)
-                          (seq (wf_bytecode_copy (+ blk (* j 32))
-                                                 (wf_bytecode_slot slots (+ arg-first j)))
-                               (setq j (+ j 1))))
-                        (wf_write_int (+ blk (* argc 32)) argc)
-                        (setq w (nl_apply_function_w fcell (- 0 (+ blk (* argc 32))) env 0))
-                        (setq rc (if (= w 0) 1 0))))
+                                         (if (= fcell-rc 2) 1 (if (= (nl_val_tag fcell) 1) 1 0))
+                                       0)))
+                 ;; Named apply consumes a proper argument list, including
+                 ;; syscall calls. A flat provider here crosses the proven
+                 ;; evaluator boundary and exposes driver-only OS helpers.
                    (if (= builtin-throw 1)
                        (setq rc (if (= argc 2)
                                     (nl_ct_throw_words env (heap-read-u64 (+ roots 8) 0)
@@ -25646,9 +25638,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                      (wf_bytecode_w_cons2
                                       (heap-read-u64 (+ roots (* k 8)) 0) arglist))
                                (setq k (- k 1))))
-                        (setq w (nl_apply_function_w function arglist env 0))
-                        (setq rc (if (= w 0) 1 0)))))))
-               (if (if (= rc 0) (/= w 0) 0) (wf_bytecode_w_load out-slot w) 0)
+                        (setq rc (nl_apply_function function arglist env out-slot))))))
                (nl_root_release env mark)
                rc))))))
     ;; Evaluator entry (minimal-native clause 2). All words are authenticated
