@@ -234,3 +234,7 @@ rxcj	20000	44689	verify
 rxla	20000	17779	verify
 rxsb	20	19454193	verify
 rxpy	3	403713899	verify
+pf-insert	2000	81833	verify
+pf-delete	2000	171661	verify
+pf-eol	2000	5527	verify
+pf-markers	2000	110770	verify
