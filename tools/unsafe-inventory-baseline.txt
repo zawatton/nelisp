@@ -756,3 +756,8 @@ pinned-kernel-call lisp/nelisp-value-layout.el 1
 pinned-kernel-call lisp/nelisp-write-tracker.el 52
 pinned-kernel-call lisp/nelisp-signal-compiler.el 3
 pinned-kernel-call lisp/nelisp-pagemap-scan.el 29
+# Doc 256: raw GC-provider compiler input; fd/mmap lifecycle, checked UAPI
+# buffers, raw page bits and independent snapshot copies (clause 3).
+# Backquoted DSL is counted as 133 unquoted forms by the inventory.
+# Aggregate baselines are unchanged; this is submitted for landing review.
+pinned-kernel-call lisp/nelisp-image-dirty-source.el 133

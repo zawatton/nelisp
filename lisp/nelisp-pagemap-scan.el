@@ -2,6 +2,7 @@
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;; Linux x86-64 UAPI, no C shim or new reader native. See design/255.
 (require 'nelisp-dirty-pages)
+(require 'nelisp-pagemap-uapi)
 (declare-function syscall-direct "nelisp-runtime" (nr a b c d e f))
 (declare-function ptr-read-u64 "nelisp-runtime" (address offset))
 (declare-function ptr-write-u64 "nelisp-runtime" (address offset value))
@@ -39,25 +40,25 @@ The bounded 256-region vector is reused, resuming at walk_end until complete."
          (base (plist-get handle :start)) (end (+ base (plist-get handle :bytes)))
          (walk base) (bits (plist-get handle :bits)))
     (dotimes (i 12) (ptr-write-u64 arg (* i 8) 0))
-    (ptr-write-u64 arg 0 96)       ; sizeof(pm_scan_arg)
-    (ptr-write-u64 arg 8 3)        ; WP_MATCHING | CHECK_WPASYNC
-    (ptr-write-u64 arg 24 end)
+    (ptr-write-u64 arg (nelisp-pagemap-uapi-field size) nelisp-pagemap-uapi-arg-bytes)
+    (ptr-write-u64 arg (nelisp-pagemap-uapi-field flags) 3) ; WP_MATCHING | CHECK_WPASYNC
+    (ptr-write-u64 arg (nelisp-pagemap-uapi-field end) end)
     (unless initial
-      (ptr-write-u64 arg 40 vec) (ptr-write-u64 arg 48 256)
-      (ptr-write-u64 arg 72 2) (ptr-write-u64 arg 88 2)) ; PAGE_IS_WRITTEN
+      (ptr-write-u64 arg (nelisp-pagemap-uapi-field vector) vec)
+      (ptr-write-u64 arg (nelisp-pagemap-uapi-field vector-length) nelisp-pagemap-uapi-region-capacity)
+      (ptr-write-u64 arg (nelisp-pagemap-uapi-field category-mask) 2)
+      (ptr-write-u64 arg (nelisp-pagemap-uapi-field return-mask) 2)) ; PAGE_IS_WRITTEN
     (while (< walk end)
-      (ptr-write-u64 arg 16 walk)
+      (ptr-write-u64 arg (nelisp-pagemap-uapi-field start) walk)
       (let* ((count (nelisp-pagemap-scan--sys
-                     16 (plist-get handle :pagemap) #xc0606610 arg 0 0 0))
-             (next (ptr-read-u64 arg 32)))
-        (unless (and (> next walk) (<= next end) (= (logand next 4095) 0)
-                     (<= count (if initial 0 256)))
+                     16 (plist-get handle :pagemap) nelisp-pagemap-uapi-scan arg 0 0 0))
+             (next (ptr-read-u64 arg (nelisp-pagemap-uapi-field walk-end))))
+        (unless (nelisp-pagemap-uapi-walk-valid-p walk next end count initial)
           (error "pagemap-scan invalid walk result"))
         (dotimes (i count)
           (let ((lo (ptr-read-u64 vec (* i 24)))
                 (hi (ptr-read-u64 vec (+ (* i 24) 8))))
-            (unless (and (<= walk lo) (< lo hi) (<= hi next)
-                         (= (logand lo 4095) 0) (= (logand hi 4095) 0))
+            (unless (nelisp-pagemap-uapi-region-valid-p walk lo hi next)
               (error "pagemap-scan invalid region"))
             (while (< lo hi)
               (aset bits (/ (- lo base) 4096) t)

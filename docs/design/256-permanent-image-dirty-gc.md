@@ -72,6 +72,43 @@ image-mark fraction is a ceiling, not a promise of an equivalent saving.
 
 ## Cache layout and size
 
+### Collector provider adapter (prerequisite only)
+
+`lisp/nelisp-image-dirty-source.el` supplies raw-i64 DSL functions for the
+general native compiler, using existing clause-3 OS/memory primitives. It
+installs no reader native or GC hook and is not loaded on default startup.
+The caller owns a zeroed, aligned 128-byte unmanaged control block, disjoint
+from the tracked extent. Its exact layout is documented alongside the source.
+Only setup uses mmap; epoch, snapshot and iterator operations make no Lisp
+allocations. Open/close owns descriptors and auxiliary mappings, never the
+tracked image mapping. Shared `nelisp-pagemap-uapi.el` macros keep validation
+and layout identical to the public allocating provider.
+
+With every writer parked, `id_pm_rotate(pm,snapshot,capacity)` ends the epoch,
+copies the bitmap into independent unmanaged storage, then begins the next
+epoch before returning. Snapshot storage must not overlap the tracked extent,
+control, bitmap or ioctl mapping. Negative status requires full tracing;
+return 1 means all-dirty fallback and supplies an all-ones snapshot. Collector
+writes after return belong to the new epoch. Fork discards inherited descriptor
+copies and selects all-dirty without querying the parent's pagemap. Foreign
+TIDs are refused before touching resources.
+
+The unsafe inventory counts 133 primitive forms in this backquoted compiler
+input as unquoted calls. This new raw-memory owner is classified and pinned
+for landing review, without raising aggregate baselines. Clause 3 justifies
+the fd/mapping lifecycle syscalls, owner pid/tid queries, UFFD ioctl setup and
+result loads, bitmap updates/iteration and raw snapshot copying. These require
+OS buffers and unmanaged memory; they introduce no new reader primitives.
+
+Run `python3 test/nelisp-image-dirty-adapter-test.py --cpu 1`. This separately
+compiles the worker and exercises actual raw/native/bulk/kernel stores, 600
+fragmented regions, rotation, bounds, fork, foreign-TID refusal, scan failure
+and cleanup. With `--negative-control`, dropped real dirty bits must cause
+nonzero exit on the same raw snapshot assertion. Evidence stays in `.lane-tmp`.
+This acceptance is not Stage 3 GC verification: reached-owner state replay,
+frozen roots, independent full-marker comparison and the switches below are
+not installed by the adapter.
+
 Keep collector caches, replay state and collector-side control outside the
 managed heap and image. They must not be found by ordinary precise or
 conservative root walks, serialized, or counted as independently rooted Lisp

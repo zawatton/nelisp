@@ -504,3 +504,11 @@ pinned-kernel-touch lisp/nelisp-signal-compiler.el
 # owner/fork identity. Lazily required only by the selected provider entry.
 lisp/nelisp-pagemap-scan.el
 pinned-kernel-touch lisp/nelisp-pagemap-scan.el
+
+# Doc 256 collector-provider prerequisite, native-surface clause 3.
+# Backquoted compiler input: descriptor/mapping ownership, pid/tid checks,
+# UFFD ioctls, validated result-buffer loads, raw bitmaps and independent
+# epoch snapshots. No reader builtin, managed allocation or collector hook.
+# All 133 primitive call forms remain inventoried; see the exact per-file pin.
+lisp/nelisp-image-dirty-source.el
+pinned-kernel-touch lisp/nelisp-image-dirty-source.el

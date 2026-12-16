@@ -247,6 +247,7 @@ def main():
                     dump_sha256=hashlib.sha256((ROOT/'build/nemacs-runtime.dump').read_bytes()).hexdigest(),
                     source_sha256={str(p): hashlib.sha256((ROOT/p).read_bytes()).hexdigest()
                                    for p in ('lisp/nelisp-dirty-pages.el', 'lisp/nelisp-pagemap-scan.el',
+                                             'lisp/nelisp-pagemap-uapi.el',
                                              'test/nelisp-pagemap-scan-test.py')},
                     negative_control=args.negative_control)
     (work / 'results.json').write_text(json.dumps(evidence, indent=2))
