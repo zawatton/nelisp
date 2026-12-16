@@ -234,3 +234,7 @@ rxcj	20000	44689	verify
 rxla	20000	17779	verify
 rxsb	20	19454193	verify
 rxpy	3	403713899	verify
+# Byte-compiled primitive callers: fresh r146 pin, hardware counter.
+bci	3000	82227	verify
+bclep	3000	5540	verify
+bcgtp	3000	3247	verify

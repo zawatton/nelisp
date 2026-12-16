@@ -852,6 +852,13 @@ Ordinary FXIR call-outs already reach bytecode in these members.")
     ("src/emacs-process.el"
      ;; Image preload installs this cell as call-process via its alias table.
      emacs-process-call-process)
+    ("src/files-standalone-buffer.el"
+     ;; current-column aliases this private provider.  The public FXIR
+     ;; owner name does not protect the provider from byte compilation.
+     files--current-column
+     ;; The byte-compiled truename dispatcher calls this by name.  Keep
+     ;; its FX body: bytecode raised ftr from 130k to 138k Ir/call.
+     files--truename-existing-local)
     ("src/emacs-cc-print-1.el"
      ;; GNU compiles the recursive cl-labels walker through make-closure.
      ;; The standalone byte-code path cannot realize that closure.

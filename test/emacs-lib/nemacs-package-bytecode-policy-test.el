@@ -1,0 +1,55 @@
+;;; nemacs-package-bytecode-policy-test.el --- Preserve hot provider bodies -*- lexical-binding: t; -*-
+
+(require 'ert)
+(require 'cl-lib)
+
+(defconst nemacs-package-bytecode-policy--root
+  (expand-file-name "../.." (file-name-directory
+                            (or load-file-name buffer-file-name))))
+(dolist (dir '("scripts" "src"))
+  (add-to-list 'load-path (expand-file-name dir nemacs-package-bytecode-policy--root)))
+(require 'build-nelisp-bootstrap)
+
+(defun nemacs-package-bytecode-policy--assert-source-provider (name)
+  "Compile and load NAME's real provider without demoting its FX body."
+  (let* ((old (and (fboundp name) (symbol-function name)))
+         (other 'nemacs-package-bytecode-policy--other)
+         (file (make-temp-file "package-provider-" nil ".el"))
+         (elc (concat file "c"))
+         (owners (cons (make-hash-table :test #'eq) (make-hash-table :test #'eq)))
+         (byte-compile-dest-file-function (lambda (_) elc)))
+    (unwind-protect
+        (progn
+          (with-temp-file file
+            (insert ";;; -*- lexical-binding: t; -*-\n")
+            (let ((body (with-temp-buffer
+                          (insert-file-contents
+                           (expand-file-name "packages/emacs-lib-core/src/files-standalone-buffer.el"
+                                             nemacs-package-bytecode-policy--root))
+                          (re-search-forward (concat "^(defun " (regexp-quote (symbol-name name)) " "))
+                          (goto-char (match-beginning 0))
+                          (read (current-buffer)))))
+              (prin1 body (current-buffer)))
+            (insert "\n(defun nemacs-package-bytecode-policy--other () 9)\n"))
+          (should (nelisp-bootstrap--compile-package
+                   file "src/files-standalone-buffer.el" owners))
+          (load elc nil t t)
+          (should-not (byte-code-function-p (symbol-function name)))
+          (should (byte-code-function-p (symbol-function other)))
+          (when (eq name 'files--current-column)
+            (with-temp-buffer
+              (insert "alpha beta\n")
+              (goto-char 9)
+              (should (= (files--current-column) 8)))))
+      (if old (fset name old) (fmakunbound name))
+      (fmakunbound other)
+      (delete-file file)
+      (when (file-exists-p elc) (delete-file elc)))))
+
+(ert-deftest nemacs-package-bytecode-policy/column-provider-keeps-source ()
+  (nemacs-package-bytecode-policy--assert-source-provider 'files--current-column))
+
+(ert-deftest nemacs-package-bytecode-policy/truename-provider-keeps-source ()
+  (nemacs-package-bytecode-policy--assert-source-provider 'files--truename-existing-local))
+
+(provide 'nemacs-package-bytecode-policy-test)
