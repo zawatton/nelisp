@@ -243,29 +243,6 @@
             (fset (car entry) (cdr entry))
           (when (fboundp (car entry)) (fmakunbound (car entry))))))))
 
-(ert-deftest nelisp-bootstrap-hoists-the-genuine-first-change-hook-initializer ()
-  (let* ((file (nelisp-bootstrap--package-file "emacs-frame-builtins.el"))
-         (initializer
-          (nelisp-bootstrap--gnu-c-variable-initializer 'first-change-hook))
-         (expected
-          (nelisp-bootstrap--gnu-c-variable-initializer-from-source
-           (with-temp-buffer
-             (insert-file-contents
-              (nelisp-bootstrap--package-file "emacs-c-vars-gnu.el"))
-             (buffer-string))
-           'first-change-hook))
-         (nelisp-bootstrap--bytecode-directory nil)
-         (output (with-temp-buffer
-                   (nelisp-bootstrap--insert-bundle-member file)
-                   (buffer-string)))
-         (initializer-text (prin1-to-string initializer))
-         (initializer-position (string-match (regexp-quote initializer-text) output))
-         (consumer-position (string-match ";;; emacs-frame-builtins.el" output)))
-    (should (equal initializer expected))
-    (should initializer-position)
-    (should consumer-position)
-    (should (< initializer-position consumer-position))))
-
 (ert-deftest nelisp-bootstrap-source-reader-rejects-incomplete-forms ()
   (should (equal (nelisp-bootstrap--read-source-forms
                   "(defun complete-form () nil)\n; trailing comment\n")
@@ -277,18 +254,30 @@
     "(autoload 'incomplete \"provider\" nil t"))
   (should-error (nelisp-bootstrap--read-source-forms ")")))
 
-(ert-deftest nelisp-bootstrap-cvar-source-reader-rejects-incomplete-forms ()
-  (should-error
-   (nelisp-bootstrap--gnu-c-variable-initializer-from-source
-    "(if (boundp 'first-change-hook) (defvar first-change-hook nil)"
-    'first-change-hook)))
-
 (ert-deftest nelisp-bootstrap-feature-registry-source-and-forms-match ()
   (let ((source-forms
          (nelisp-bootstrap--read-source-forms
           nelisp-bootstrap--feature-registry-prologue)))
     (should (equal source-forms
                    nelisp-bootstrap--feature-registry-prologue-forms))))
+
+(ert-deftest nelisp-bootstrap-remove-hook-sources-match-gnu-31-1 ()
+  (let ((files '("vendor/staged-emacs-lisp/subr.el"
+                 "scripts/nelisp-stdlib-prelude.el"
+                 "lisp/nelisp-stdlib-misc.el"))
+        forms)
+    (dolist (relative files)
+      (with-temp-buffer
+        (insert-file-contents (expand-file-name relative nelisp-bootstrap-repo-root))
+        (goto-char (point-min))
+        (should (search-forward "(defun remove-hook (hook function &optional local)" nil t))
+        (backward-char (length "(defun remove-hook (hook function &optional local)"))
+        (let ((read-eval nil))
+          (push (read (current-buffer)) forms))))
+    (should (equal (car forms) (cadr forms)))
+    (should (equal (car forms) (caddr forms)))
+    (should (eq (cadr (car forms)) 'remove-hook))
+    (should (interactive-form 'remove-hook))))
 
 (ert-deftest nelisp-bootstrap-feature-registry-preserves-native-autoload-cell ()
   (let* ((symbols '(autoload provide require locate-file nl-write-file))

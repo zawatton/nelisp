@@ -161,16 +161,16 @@
          (matched (cl-remove-if-not
                    (lambda (name) (memq name emacs-stub-bulk-stale-stubs-test--names))
                    selected)))
-    (should (= (length matched) 5))
+    (should (= (length matched) 4))
     (should (equal (secure-hash 'sha256
                                 (mapconcat #'symbol-name matched "\n"))
-                   "9ae4dc0cf1d5e1ec0aa7b9d48dd33835a764aa16c09d349cc159d2cd22dbca19"))
+                   "5b81fb4b39f48e30819bcad9d214b1c1a874424b40c482c70939c3389e21958f"))
     (dolist (form '("(defalias 'backward-delete-char #'delete-backward-char)"
                     "(defalias 'mkdir #'make-directory)"
                     "(autoload 'make-directory-autoloads \"autoload\" nil t)"
-                    "(autoload 'update-directory-autoloads \"autoload\" nil t)"
-                    "(defun remove-hook (hook function &optional local)"))
-      (should (string-match-p (regexp-quote form) source)))))
+                    "(autoload 'update-directory-autoloads \"autoload\" nil t)"))
+      (should (string-match-p (regexp-quote form) source)))
+    (should-not (string-match-p "(defun remove-hook" source))))
 
 (provide 'emacs-stub-bulk-stale-stubs-test)
 ;;; emacs-stub-bulk-stale-stubs-test.el ends here
