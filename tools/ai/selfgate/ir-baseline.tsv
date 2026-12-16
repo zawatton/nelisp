@@ -78,11 +78,11 @@ tadd	2000	81282
 tsub	2000	79222
 cpt	10	26078089
 cpl	10	18837116
-cic	1	9385062
+cic	1	9385062	window
 cob	1	378125050
 rmj	1	23956993
 rmj4	1	95756167
-rcj	1	5858341
+rcj	10	5858341
 pps	4	18309290
 ppc	4	41054121
 dvr	20000	18659
@@ -117,18 +117,18 @@ ld1	50	861332
 rqtr	1	1479184899
 ldsw	40	1066451	verify
 ldn1	1	3568015154	report
-ncfib	3	165816696
-nclst	3	2711696
+ncfib	30	165816696
+nclst	300	2711696
 gcf	1	517422562	verify
 gct	1	126222297	verify
 sbr	20	3888260
-nas	10	132822
+nas	1000	132822
 prl	1	184188385	verify
 maw2	20	47408185	verified
 cmw	20	218980125	verified
 acw	2	77223180	verified
 acf	10	9004396	verified
-rxb	200	8321	verify
+rxb	20000	8321	verify
 rxc	200	173846	verify
 rxf	20000	45457	verify
 rxk	20000	11618	verify
@@ -141,7 +141,7 @@ rcjs	2000	59061	verify
 smd	2000	17032	verify
 gmd	2000	20521	verify
 rfc	360	1491149	verify
-rcjb	1	6605397	verify
+rcjb	10	6605397	verify
 eth	4000	77049
 etn	4000	239199
 fth	1000	265738
@@ -150,7 +150,7 @@ fta	1000	127316
 # lfj has no warm-up. lfs warms Japanese and English outside the measured switches.
 lfj	1	236418199	verify
 lfs	1000	1365622	verify
-nccc	30	309207	verify
+nccc	3000	309207	verify
 ram	1	538201017	verify
 rjp	1	42609594	verify
 acp	2	162828053	verify
@@ -174,7 +174,7 @@ stpa	2000	201561	window
 md	2000	6264	verify
 ctw	10000	2716	verify
 oep	1	601329993	window
-mle-enc	1000	7308	verify
+mle-enc	20000	7308	verify
 prw	1	218106106	verify
 bcom	24	1632743
 # Org startup overview and three global visibility states, r122 (203a1d2e6).

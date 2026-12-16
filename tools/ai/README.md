@@ -206,3 +206,97 @@ Reports and STATUS live under `target/` — untracked and per machine, so
 that a snapshot can never drift away from the tree it describes.  That
 drift is the failure this tooling was built to end; committing its output
 would recreate it.
+
+## Lane self-gate instruction counter
+
+`lane-selfgate.sh` uses `SELFGATE_IR_BACKEND=pmc` by default on Linux x86_64. It
+compiles `selfgate/pmcrun.c` with `gcc -O2` into its private work directory,
+then runs with ASLR disabled, on the first `SELFGATE_CPUS` CPU, with an
+8 GiB virtual-memory limit. A usable Linux user-instruction perf event is
+required; an unavailable or multiplexed counter fails the row. There is
+no automatic availability fallback. VC directory status (vcd) and process-wait (prw) explicitly retain
+Callgrind: native VC polling exceeded 0.1% spread at the required cold N=1;
+prw's fixed 40 ms delay changes the polling work under native execution. `SELFGATE_IR_BACKEND=callgrind` selects the previous
+Valgrind commands and client-request windows.
+
+Ordinary rows still subtract fresh N=0 from N=iterations processes. Custom
+rows use the same counter through `bench/custom-rows/run.sh`; bcm and ldsw
+keep their existing preparation and completion checks.
+
+Window rows use two complete executions with the **same** N and fixture.
+The event is initially disabled in both. The measured execution enables it
+at the existing PCF start marker and disables it at the end marker. The
+control enables then immediately disables it at the start marker, counting
+zero body iterations while still executing the body and all postconditions.
+Their difference, divided by N, removes fixed counter-control overhead.
+Preparation and cleanup are never counted: subtracting two huge setup totals
+was unstable on gcl (over 1% spread against a 0.1% limit).
+
+Both executions must produce the original completion markers, plus exactly
+one balanced PMC-window marker. The zero-counted-window control is deliberate:
+changing SELFGATE_N to zero would change stpa's preparation, skip expensive
+postconditions, or change Org's input size instead of its iteration count.
+No fixture definitions or checks are bypassed. The Japanese Org scaling
+check uses this same path. The three Dired rows exclude
+descendants, matching the old parser's parent Callgrind summary across execs.
+Other rows include descendants.
+
+The extracted `ir_once` and `ir_window` definitions remain self-contained
+entry points: each sources `tools/ai/selfgate/pmc-ir.sh` as needed. Intake
+must retain the tree's `pmc-ir.sh`, `pmcrun.c`, and `pmc-window.el` alongside
+the row files, including in a control-build mirror. Its existing window
+`a=0; b=$(ir_once ... window); per=(b-a)/n` calculation stays unchanged,
+because `ir_window` performs the paired subtraction internally. For PMC,
+refresh should use the same environment as the gate rather than selecting
+a minimum across artificial `PADLAYOUT` values. Keep that workaround only
+for the legacy Callgrind backend.
+
+For refresh-par's greedy cost model, PMC ordinary rows launch two native
+processes; PMC windows launch two processes and execute the window body
+twice. Thus use `(2 if window else 1) * N * Ir + 2 * startup_cost` for PMC,
+while retaining the old Callgrind model for that backend. Measured per-row
+wall times are a better scheduling weight for windows with heavy uncounted
+preparation. These are scheduler weights, not measurement corrections.
+
+Run the counter's black-box contract checks with
+`SELFGATE_CPUS=12 bash test/lane-selfgate-pmc-test.sh` (choose an allowed CPU).
+They exercise inherited exec work, a masked control window, nonzero exits,
+signals, and rejection of duplicate readings without rebuilding NeLisp.
+
+To reproduce all Ir measurements without the unrelated gates, run:
+
+```sh
+SELFGATE_CPUS=12 SELFGATE_DDSKK=/path/to/staged/ddskk \
+  tools/ai/selfgate/measure-ir.sh 3 > measurements.tsv
+```
+
+This runs the gate's actual fixture/scaling block and extracted functions,
+prints three independent values per row, and reports wall times on stderr.
+It retains the raw control/measured totals so spread calculations need not
+mistake integer truncation for counter noise. Set `SELFGATE_IR_KEEP_WORK=1`
+to retain its private logs. The work directory and TMPDIR match the gate's
+`.lane-tmp/selfgate.XXXXXX` layout. Refresh must use this same TMPDIR layout:
+file-name workloads charge for the length and depth of their fixture paths.
+
+Use the complete pinned artifacts, including the GUI `.elc` sidecars for
+gelc. `measure-ir.sh` refuses a missing/older GUI sidecar instead of silently
+refreshing a source-load baseline. Copying the pin's sidecars with fresh
+mtimes is sufficient; no runtime build is needed.
+
+Hardware retired-instruction counts and Callgrind Ir are not identical for
+all x86 instructions. A controlled one-megabyte `rep movsb` added 501 retired
+instructions on this host, versus 1,000,014 Callgrind references. Rows with
+bulk copies can therefore move even with an unchanged binary. Keep the
+stored-baseline comparison separate from same-environment backend controls;
+path-dependent rows also move when changing TMPDIR from a short system path
+to the required lane-local directory. Do not hide either effect with a
+per-row scale factor.
+
+An optional row list after the repeat count targets a fresh-process probe,
+for example `measure-ir.sh 3 ncfib rcjb`. Fixture/scaling checks still run;
+unknown names fail before measurement. The r142 comparison/raw/validation
+TSVs in `bench/selfgate/` record all row values, unrounded repeat spreads,
+legacy-row exceptions, and negative controls. Eight trip counts were raised
+to reduce differences of large setup totals and small measured workloads.
+The old full-pass wall-time reference (40–100 minutes) was supplied with the
+task, not freshly measured; matched legacy controls were run in this tree.
