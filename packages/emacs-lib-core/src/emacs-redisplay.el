@@ -3574,7 +3574,15 @@ identification, help echo and mouse maps).")
         text))
      ((eq char ?c) (number-to-string (emacs-redisplay--ml-column buffer)))
      ((eq char ?C) (number-to-string (1+ (emacs-redisplay--ml-column buffer))))
-     ((memq char '(?p ?P)) (emacs-redisplay--ml-percent buffer))
+     ((memq char '(?p ?P))
+      (let ((text (emacs-redisplay--ml-percent buffer)))
+        ;; Tag a fresh copy: the percent text can be a shared constant.
+        (when (and emacs-redisplay--ml-record-line-number-field
+                   (> (length text) 0))
+          (setq text (copy-sequence text))
+          (add-text-properties
+           0 (length text) '(emacs-redisplay--ml-percent-field t) text))
+        text))
      ((eq char ?n) (if (emacs-redisplay--ml-narrowed-p buffer) " Narrow" ""))
      ((eq char ?m) (emacs-redisplay--ml-local 'mode-name buffer "Fundamental"))
      ((memq char '(?i ?I)) (number-to-string (length (emacs-redisplay--buffer-string buffer))))
@@ -3823,29 +3831,27 @@ every index is -1."
                       (or (>= length 0) (<= (+ used (emacs-redisplay--char-width (aref s i))) limit)))
             (setq piece (concat piece (string (aref s i)))
                   used (+ used (emacs-redisplay--char-width (aref s i))) i (1+ i))))
-        ;; Internal line-span snapshots need the `%l' locator to survive
-        ;; GNU's fixed-width mode-line-position wrapper.  Preserve just this
-        ;; private marker; all other properties remain stripped as before.
+        ;; Internal line-span snapshots need the `%l' and `%p' locators to
+        ;; survive GNU's fixed-width mode-line-position wrapper.  Preserve
+        ;; just these private markers; all other properties remain stripped.
         (when (and emacs-redisplay--ml-record-line-number-field
                    (not emacs-redisplay--ml-public)
                    (> (length piece) 0))
-          (let ((offset 0) (piece-length (length piece)))
-            (while (< offset (min piece-length (length s)))
-              (if (eq (get-text-property
-                       offset 'emacs-redisplay--ml-line-number-field s)
-                      t)
-                  (let ((next (next-single-property-change
-                               offset 'emacs-redisplay--ml-line-number-field
-                               s (length s))))
-                    (add-text-properties
-                     offset (min piece-length (or next (length s)))
-                     '(emacs-redisplay--ml-line-number-field t) piece)
-                    (setq offset (or next (length s))))
-                (setq offset
-                      (or (next-single-property-change
-                           offset 'emacs-redisplay--ml-line-number-field
-                           s (length s))
-                          (length s)))))))
+          (dolist (marker '(emacs-redisplay--ml-line-number-field
+                            emacs-redisplay--ml-percent-field))
+            (let ((offset 0) (piece-length (length piece)))
+              (while (< offset (min piece-length (length s)))
+                (if (eq (get-text-property offset marker s) t)
+                    (let ((next (next-single-property-change
+                                 offset marker s (length s))))
+                      (add-text-properties
+                       offset (min piece-length (or next (length s)))
+                       (list marker t) piece)
+                      (setq offset (or next (length s))))
+                  (setq offset
+                        (or (next-single-property-change
+                             offset marker s (length s))
+                            (length s))))))))
         (when (and emacs-redisplay--ml-public (cdr span) (> (length piece) 0)
                    (not (emacs-redisplay--ml-uniform-property-p
                          piece 'face (cdr span))))
@@ -6984,7 +6990,10 @@ the cached location cannot safely represent the new text."
           (list new-spans (cadr old-spans)
                 (mapconcat #'car new-spans "") (nth 3 old-spans)
                 (nth 4 old-spans) (nth 5 old-spans) new-locators damage
-                (nth 8 old-spans) new-point))))))
+                (nth 8 old-spans) new-point
+                ;; `%p' locators stay valid while the span list keeps its shape.
+                (and (= (length new-spans) (length spans))
+                     (nth 10 old-spans))))))))
 
 (defun emacs-redisplay--mode-line-point-values-equal-p
     (window buffer old-point new-point width)
@@ -7427,6 +7436,156 @@ the rendered field, and any fixed-width wrapper padding."
         (setq span-index (1+ span-index))))
     (nreverse locators)))
 
+(defun emacs-redisplay--mode-line-percent-field-locators (spans window)
+  "Return rendered `%p' locations in SPANS for WINDOW.
+Each vector records its span index, character offset, current text, and the
+mode-line/face generations that validated the rendered field."
+  (let ((span-index 0) locators)
+    (dolist (span spans)
+      (let* ((text (car span)) (size (length text)) (offset 0))
+        (while (< offset size)
+          (let ((next (or (next-single-property-change
+                           offset 'emacs-redisplay--ml-percent-field text size)
+                          size)))
+            (when (eq (get-text-property
+                       offset 'emacs-redisplay--ml-percent-field text)
+                      t)
+              (push (vector span-index offset
+                            (substring-no-properties text offset next)
+                            (and window
+                                 (emacs-window-window-parameter
+                                  window 'emacs-redisplay-mode-line-generation))
+                            emacs-redisplay--line-face-generation)
+                    locators))
+            (setq offset next))))
+      (setq span-index (1+ span-index)))
+    (nreverse locators)))
+
+(defun emacs-redisplay--ml-standard-keys-differ-in-position-p (old new)
+  "Whether standard mode-line keys OLD and NEW differ only in point fields.
+Slot 10 holds the `%l' number and slot 17 the point-dependent field values."
+  (and (vectorp old) (vectorp new)
+       (= (length old) (length new)) (= (length old) 21)
+       (eq (aref old 0) :standard) (eq (aref new 0) :standard)
+       (let ((index 1) (same t))
+         (while (and same (< index 21))
+           (unless (memq index '(10 17))
+             (setq same
+                   (if (= index 16)
+                       (emacs-redisplay--ml-cache-value-list-equal-p
+                        (aref old index) (aref new index))
+                     (equal (aref old index) (aref new index)))))
+           (setq index (1+ index)))
+         same)))
+
+(defun emacs-redisplay--position-patched-line-spans
+    (window old-spans mode-key header-key new-point)
+  "Patch OLD-SPANS when only the `%p' and `%l' fields of the line changed.
+Return new spans keyed by MODE-KEY and HEADER-KEY, or nil when any other
+input changed or a cached field location no longer matches its text."
+  (let ((old-key (nth 4 old-spans)))
+    (when (and (emacs-redisplay--ml-standard-keys-differ-in-position-p
+                old-key mode-key)
+               (emacs-redisplay--ml-cache-key-equal-p
+                header-key (nth 5 old-spans)))
+      ;; Decide from the displayed field text, not from OLD-KEY: a cursor-only
+      ;; `%l' patch keeps the previous key while the row shows the new line.
+      (let ((old-values (aref old-key 17)) (new-values (aref mode-key 17))
+            (valid t) percent-code line-code old-percent new-percent old-l new-l)
+        (setq valid (and (listp old-values) (listp new-values)
+                         (= (length old-values) (length new-values))))
+        (while (and valid old-values)
+          (let ((old-entry (car old-values)) (new-entry (car new-values)))
+            (setq valid (and (consp old-entry) (consp new-entry)
+                             (eq (car old-entry) (car new-entry))))
+            (when valid
+              (cond
+               ((memq (car old-entry) '(?p ?P))
+                (if (and percent-code
+                         (not (equal new-percent (cdr new-entry))))
+                    (setq valid nil)
+                  (setq percent-code t
+                        old-percent (cdr old-entry)
+                        new-percent (cdr new-entry))))
+               ((eq (car old-entry) ?l)
+                (setq line-code t old-l (cdr old-entry) new-l (cdr new-entry)))
+               (t (setq valid (equal (cdr old-entry) (cdr new-entry)))))))
+          (setq old-values (cdr old-values)
+                new-values (cdr new-values)))
+        (when valid
+          (let* ((spans (mapcar (lambda (span) (cons (car span) (cdr span)))
+                                (car old-spans)))
+                 (generation (and window
+                                  (emacs-window-window-parameter
+                                   window 'emacs-redisplay-mode-line-generation)))
+                 (locators (nth 10 old-spans))
+                 (new-locators nil)
+                 (shown-line (and (nth 6 old-spans)
+                                  (emacs-redisplay--cursor-only-cached-line-number
+                                   old-spans)))
+                 (new-line (and (stringp new-l)
+                                (string-match-p "\\`[0-9]+\\'" new-l)
+                                (string-to-number new-l)))
+                 (patch-line nil))
+            (cond
+             ((nth 6 old-spans)
+              (if (and line-code shown-line new-line)
+                  (setq patch-line (/= shown-line new-line))
+                (setq valid nil)))
+             ((and line-code (not (equal old-l new-l))) (setq valid nil)))
+            (when (and valid percent-code)
+              (if (null locators)
+                  (setq valid (equal old-percent new-percent))
+                (setq valid (stringp new-percent))
+                (dolist (locator locators)
+                  (when valid
+                    (let* ((span (nth (aref locator 0) spans))
+                           (text (car-safe span))
+                           (shown (aref locator 2))
+                           (offset (aref locator 1))
+                           (end (and (stringp shown) (+ offset (length shown)))))
+                      (setq valid (and (stringp text) (stringp shown)
+                                       (= (length shown) (length new-percent))
+                                       (equal (aref locator 3) generation)
+                                       (eql (aref locator 4)
+                                            emacs-redisplay--line-face-generation)
+                                       (<= end (length text))
+                                       (equal shown
+                                              (substring-no-properties
+                                               text offset end))))
+                      (when (and valid (not (equal shown new-percent)))
+                        ;; Keep the field's properties; change only its characters.
+                        (let ((replacement (substring text offset end)))
+                          (dotimes (index (length new-percent))
+                            (aset replacement index (aref new-percent index)))
+                          (setcar span (concat (substring text 0 offset)
+                                               replacement
+                                               (substring text end)))))
+                      (when valid
+                        (let ((new-locator (copy-sequence locator)))
+                          (aset new-locator 2 new-percent)
+                          (push new-locator new-locators))))))
+                (setq locators (nreverse new-locators))))
+            (when valid
+              (let ((result
+                     (list spans (cadr old-spans)
+                           (mapconcat #'car spans "") (nth 3 old-spans)
+                           mode-key header-key (nth 6 old-spans) nil
+                           (nth 8 old-spans) new-point locators)))
+                (if (not patch-line)
+                    result
+                  (let ((patched
+                         (emacs-redisplay--cursor-only-mode-line-number-spans
+                          window result shown-line new-line new-point)))
+                    (when patched
+                      ;; Like a full evaluation, carry no field damage: the
+                      ;; row is rebuilt from the patched spans.
+                      (list (nth 0 patched) (nth 1 patched) (nth 2 patched)
+                            (nth 3 patched) mode-key header-key (nth 6 patched)
+                            nil (nth 8 patched) new-point
+                            (and (= (length (car patched)) (length spans))
+                                 locators)))))))))))))
+
 (defun emacs-redisplay--clear-frame-line-span-cache ()
   "Discard evaluated mode/header spans after the GUI frame has been painted."
   (setq emacs-redisplay--frame-line-span-cache nil))
@@ -7486,39 +7645,48 @@ OLD-SPANS stores the rendered strings and their lightweight format keys."
          (mode-face (if (and window
                              (eq window (emacs-window-selected-window)))
                         'mode-line 'mode-line-inactive))
+         (frame-key
+          (and emacs-redisplay--xcb-window-p
+               (emacs-redisplay--frame-line-span-key
+                window buffer width mode-format header-format mode-face
+                line-point)))
+         ;; Spans already evaluated in this paint frame need no format keys.
+         (cached (and frame-key
+                      (emacs-redisplay--frame-line-span-cache-get
+                       window frame-key)))
          (mode-key
           (let ((started (and emacs-redisplay--trace-enabled (float-time))))
-            (prog1 (emacs-redisplay--mode-line-cache-key
-                    mode-format buffer width mode-face)
+            (prog1 (and (not cached)
+                        (emacs-redisplay--mode-line-cache-key
+                         mode-format buffer width mode-face))
               (when started
                 (setq emacs-redisplay--trace-mode-key-ms
                       (+ emacs-redisplay--trace-mode-key-ms
                          (* 1000.0 (- (float-time) started))))))))
          (header-key
           (let ((started (and emacs-redisplay--trace-enabled (float-time))))
-            (prog1 (emacs-redisplay--mode-line-cache-key
-                    header-format buffer width 'header-line)
+            (prog1 (and (not cached)
+                        (emacs-redisplay--mode-line-cache-key
+                         header-format buffer width 'header-line))
               (when started
                 (setq emacs-redisplay--trace-header-key-ms
                       (+ emacs-redisplay--trace-header-key-ms
-                         (* 1000.0 (- (float-time) started))))))))
-         (frame-key
-          (and emacs-redisplay--xcb-window-p
-               (emacs-redisplay--frame-line-span-key
-                window buffer width mode-format header-format mode-face
-                line-point))))
-    (let ((cached (and frame-key
-                       (emacs-redisplay--frame-line-span-cache-get
-                        window frame-key))))
+                         (* 1000.0 (- (float-time) started)))))))))
+    (let ((patched nil))
       (if cached
           (emacs-redisplay--line-spans-set-point cached rendered-point)
         (let ((result
-               (if (and old-spans
+               (if (or (and old-spans
              (not (eq mode-key emacs-redisplay--mode-line-cache-dynamic))
              (not (eq header-key emacs-redisplay--mode-line-cache-dynamic))
              (emacs-redisplay--ml-cache-key-equal-p mode-key (nth 4 old-spans))
              (emacs-redisplay--ml-cache-key-equal-p header-key (nth 5 old-spans)))
-        old-spans
+                       (and old-spans
+                            (setq patched
+                                  (emacs-redisplay--position-patched-line-spans
+                                   window old-spans mode-key header-key
+                                   rendered-point))))
+        (or patched old-spans)
       (let* ((mode-fallback nil) (header-fallback nil)
              ;; format-mode-line selects WINDOW internally.  Calling it from
              ;; redisplay can re-enter window selection, so use the existing
@@ -7584,6 +7752,9 @@ OLD-SPANS stores the rendered strings and their lightweight format keys."
                    header-text 'header-line)))))
         (let* ((line-number-locators
                 (emacs-redisplay--mode-line-number-field-locators
+                 mode-spans window))
+               (percent-locators
+                (emacs-redisplay--mode-line-percent-field-locators
                  mode-spans window)))
           ;; The locator is cache metadata, not a display property.  Remove
           ;; the temporary marker after recording it so glyph rows and their
@@ -7595,17 +7766,19 @@ OLD-SPANS stores the rendered strings and their lightweight format keys."
                  0 (length text)
                  '(emacs-redisplay--ml-line-number-field nil
                    emacs-redisplay--ml-line-number-field-padding nil
-                   emacs-redisplay--ml-line-number-padding nil)
+                   emacs-redisplay--ml-line-number-padding nil
+                   emacs-redisplay--ml-percent-field nil)
                  text))))
           (when (> (length mode-text) 0)
             (remove-text-properties
              0 (length mode-text)
              '(emacs-redisplay--ml-line-number-field nil
                emacs-redisplay--ml-line-number-field-padding nil
-               emacs-redisplay--ml-line-number-padding nil)
+               emacs-redisplay--ml-line-number-padding nil
+               emacs-redisplay--ml-percent-field nil)
              mode-text))
           (list mode-spans header-spans mode-text header-text mode-key header-key
-                line-number-locators nil buffer))))))
+                line-number-locators nil buffer nil percent-locators))))))
           (setq result
                 (emacs-redisplay--line-spans-set-point result rendered-point))
           (when frame-key
