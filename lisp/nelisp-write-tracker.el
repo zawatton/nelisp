@@ -274,6 +274,19 @@ writable set. ENOMEM leaves all pages dirty and the tracker disarmed."
     (plist-put tracker :released nil)))
 
 ;;;###autoload
+(defun nelisp-write-tracker-after-fork-child (tracker)
+  "Close inherited TRACKER before any Lisp work in a fork child.
+Call immediately after fork, before exec or child-side writes. The parent
+must be single-threaded and quiescent at fork; this is an explicit hook,
+not a modification of the runtime fork primitive. Never call in the parent."
+  (unless (and tracker (eq tracker nelisp-write-tracker--current)
+               (/= (syscall-direct 39 0 0 0 0 0 0)
+                   (ptr-read-u64 (plist-get tracker :state) 0)))
+    (error "write-tracker fork hook requires child process"))
+  (ptr-write-u64 (plist-get tracker :state) 0 (syscall-direct 186 0 0 0 0 0 0))
+  (nelisp-write-tracker-close tracker))
+
+;;;###autoload
 (defun nelisp-write-tracker-close (tracker)
   "Restore writable pages, old action and altstack; free side mappings.
 If a restoring syscall fails, retain mappings and TRACKER for explicit retry."

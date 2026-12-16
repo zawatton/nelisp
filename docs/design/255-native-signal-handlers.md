@@ -314,3 +314,21 @@ before any read-style syscall, or use `nelisp-write-tracker-read`. The helper
 pre-dirties and unprotects the intersection of the requested destination with
 the registered range. Bits remain conservative on EFAULT and short reads;
 untracked invalid destinations retain the kernel's raw error behavior.
+
+## Thread and fork contract
+
+Register on a single-threaded process. Setup, epoch begin/end, bitmap API,
+protection changes and close remain OWNER-THREAD operations with all writers
+quiescent. This does not make the Lisp runtime or GC thread-safe. Native
+foreign-thread stores may fault: the raw handler atomically ORs bitmap bits
+via inline LOCK CMPXCHG and unprotects the page. The entry counter uses LOCK
+XADD. Only the owner uses the recursion diagnostic and registered altstack;
+foreign threads need sufficient native stack. Async signals will be masked
+in the handler. A CAS retry is the sole internally generated loop; arbitrary
+user loops remain rejected by the signal compiler. No reader native added.
+
+Fork only while single-threaded and quiescent; immediately call
+`nelisp-write-tracker-after-fork-child` in the child. It releases the range,
+restores the inherited action/altstack and frees the child's side mappings.
+The parent retains its tracker and bits. The runtime's fork/thread primitives
+are unchanged; callers must apply this hook explicitly.

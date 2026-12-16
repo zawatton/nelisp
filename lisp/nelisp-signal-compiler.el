@@ -40,7 +40,7 @@ LOCALS is the lexical scope.  No macro expansion or general Lisp call is legal."
                                  (logand . 2) (logior . 2) (shl . 2) (sar . 2)
                                  (= . 2) (< . 2) (>= . 2)
                                  (ptr-read-u64 . 2) (ptr-read-u32 . 2)
-                                 (ptr-write-u64 . 3))))))
+                                 (ptr-write-u64 . 3) (atomic-or-u64 . 2) (atomic-fetch-add . 2))))))
       (cond
        ((eq op 'seq) (unless args (error "Empty signal seq")))
        ((eq op 'syscall-direct)
@@ -51,6 +51,19 @@ LOCALS is the lexical scope.  No macro expansion or general Lisp call is legal."
        ((not (and arity (= (length args) arity)))
         (error "Signal form outside allowlist: %S" op)))
       (dolist (arg args) (nelisp-signal-compiler--check arg locals))))))
+
+(defun nelisp-signal-compiler--lower (form)
+  "Lower the one signal-only atomic OR to an inline CAS retry loop.
+This introduces no reader primitive and admits no caller-supplied loop."
+  (if (not (consp form)) form
+    (if (eq (car form) 'atomic-or-u64)
+        (let ((ptr (make-symbol "ptr")) (bits (make-symbol "bits"))
+              (old (make-symbol "old")) (done (make-symbol "done")))
+          `(let* ((,ptr ,(cadr form)) (,bits ,(caddr form)) (,old 0) (,done 0))
+             (seq (while (= ,done 0)
+                    (seq (setq ,old (ptr-read-u64 ,ptr 0))
+                         (setq ,done (atomic-compare-exchange ,ptr ,old (logior ,old ,bits))))) 0)))
+      (mapcar #'nelisp-signal-compiler--lower form))))
 
 (defun nelisp-signal-compile (params body)
   "Compile a closed BODY to a SysV x86-64 integer leaf entry.
@@ -63,7 +76,7 @@ none of its allocations occur in the emitted handler.  No reader native added."
   (nelisp-signal-compiler--check body params)
   (let* ((nelisp-aot-compiler--runtime-entry-params nil)
          (unit (nelisp-aot-compile-to-link-unit
-                `(defun nl_signal_entry ,params ,body) :arch 'x86_64 :format 'elf))
+                `(defun nl_signal_entry ,params ,(nelisp-signal-compiler--lower body)) :arch 'x86_64 :format 'elf))
          (definition (car (plist-get unit :defuns))))
     ;; Metadata rodata is not referenced by text. No relocation/import or writable
     ;; data is permitted, even if a future general compiler starts adding one.

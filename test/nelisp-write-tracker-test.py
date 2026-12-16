@@ -112,7 +112,7 @@ SIGNAL_PRE_SETUP
 (defun nelisp-write-tracker--map (size)
   (if signal-test-first-map
       (progn (setq signal-test-first-map nil)
-             (syscall-direct 9 0 size 3 1 SIGNAL_STATE_FD 0))
+             (syscall-direct 9 0 size 3 SIGNAL_STATE_FLAGS SIGNAL_STATE_FD 0))
     (funcall signal-test-real-map size)))
 (setq action-check (syscall-direct 9 0 4096 3 34 -1 0))
 (signal-test-assert (= (syscall-direct 13 11 0 action-check 8 0 0) 0))
@@ -302,7 +302,49 @@ CASES["kernel-write"] = r'''
 (syscall-direct 3 read-fd 0 0 0 0 0)
 '''
 
-EXPECTED_ENTRIES = {"kernel-write": 0, "vma-stress": 196608, "enomem": 1, "sparse-epochs": 34, "gc-write-api": 0, "chain-previous": 1, "native": 2, "raw": 1, "bulk": 2, "outside": 1,
+CASES["fork-hook"] = r'''
+(nelisp-write-tracker-protect track)
+(setq child-pid (syscall-direct 57 0 0 0 0 0 0))
+(signal-test-assert (>= child-pid 0))
+(if (= child-pid 0)
+ (progn (nelisp-write-tracker-after-fork-child track)
+        (ptr-write-u64 p 0 234)
+        (signal-test-assert (not nelisp-write-tracker--current))
+        (syscall-direct 60 0 0 0 0 0 0))
+ (progn (setq status-ptr (alloc-bytes 8 8))
+        (signal-test-assert (= (syscall-direct 61 child-pid status-ptr 0 0 0 0) child-pid))
+        (signal-test-assert (= (ptr-read-u32 status-ptr 0) 0))
+        (signal-test-assert (= (ptr-read-u64 state 88) 0))
+        (ptr-write-u64 p 0 345)
+        (signal-test-assert (= (ptr-read-u64 state 88) 1))
+        (signal-test-assert (nelisp-write-tracker-dirty-p track 0))))
+'''
+CASES["foreign-tid"] = r'''
+(nelisp-write-tracker-protect track)
+;; Naked clone trampoline: parent returns; child stores, atomically publishes
+;; completion and exits only itself. No Lisp or allocator runs in the child.
+(setq clone-code (signal-test-code
+ '(65 84 65 85 73 137 252 73 137 213
+   191 0 15 1 0 49 210 69 49 210 69 49 192 184 56 0 0 0 15 5
+   72 133 192 116 5 65 93 65 92 195
+   73 199 4 36 9 3 0 0 240 73 255 69 0 49 255 184 60 0 0 0 15 5 15 11)))
+(setq threads 0)
+(while (< threads 16)
+ (setq thread-stack (syscall-direct 9 0 131072 3 34 -1 0))
+ (signal-test-assert (> (ptr-call clone-code (+ p (* threads 4096))
+                                  (+ thread-stack 131072) (+ state 120) 0 0 0) 0))
+ (setq threads (1+ threads)))
+(while (< (ptr-read-u64 state 120) 16) (syscall-direct 24 0 0 0 0 0 0))
+(while (> (length (directory-files "/proc/self/task" nil "^[0-9]+$")) 1)
+ (syscall-direct 24 0 0 0 0 0 0))
+(setq threads 0)
+(while (< threads 16)
+ (signal-test-assert (= (ptr-read-u64 p (* threads 4096)) 777))
+ (signal-test-assert (nelisp-write-tracker-dirty-p track threads))
+ (setq threads (1+ threads)))
+'''
+
+EXPECTED_ENTRIES = {"fork-hook": 0, "foreign-tid": 16, "kernel-write": 0, "vma-stress": 196608, "enomem": 1, "sparse-epochs": 34, "gc-write-api": 0, "chain-previous": 1, "native": 2, "raw": 1, "bulk": 2, "outside": 1,
                     "recursive": 2, "read-efault": 1, "epochs": 2}
 
 
@@ -312,6 +354,7 @@ def run_child(work, name, body, cpu, negative=False, size=65 * 4096, timeout=15)
         file.truncate(4096)
         observer = mmap.mmap(file.fileno(), 4096)
         common = COMMON.replace("SIGNAL_STATE_FD", str(file.fileno()))
+        common = common.replace("SIGNAL_STATE_FLAGS", "2" if name == "fork-hook" else "1")
         common = common.replace("SIGNAL_RANGE_SIZE", str(size))
         common = common.replace("SIGNAL_MAPPING_SIZE", str(max(size, 67108864)))
         common = common.replace("SIGNAL_PRE_SETUP", CHAIN_SETUP if name == "chain-previous" else "")
@@ -333,7 +376,7 @@ def run_child(work, name, body, cpu, negative=False, size=65 * 4096, timeout=15)
         start = time.monotonic()
         try:
             child = subprocess.run(
-                ["taskset", "-c", str(cpu), str(ROOT / "target/nelisp"),
+                ["taskset", "-c", (f"{cpu},{(cpu+2)%4}" if name == "foreign-tid" else str(cpu)), str(ROOT / "target/nelisp"),
                  "--cold-load-from", str(ROOT / "build/nemacs-runtime.dump"),
                  "--load", str(script)], cwd=ROOT,
                 env=dict(os.environ, NELISP_HOME=str(ROOT)), preexec_fn=limits,
