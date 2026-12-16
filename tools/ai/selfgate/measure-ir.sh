@@ -144,6 +144,13 @@ ir_window() {
   ' "$prefix".*
 }
 ir_once() {
+  # PMC's cold-load subtraction produced a +0.65% ldsw outlier while
+  # alternating three-run medians and Callgrind both showed an improvement.
+  # Keep the same workload and budget, using the deterministic legacy counter.
+  if [ "$1" = ldsw ] && [ "${SELFGATE_IR_BACKEND:-pmc}" = pmc ]; then
+    SELFGATE_IR_BACKEND=callgrind ir_once "$@"
+    return
+  fi
   # A fixed 40 ms child delay changes how much polling executes natively.
   # Keep the legacy timing-dependent workload instead of moving its budget.
   if [ "$1" = prw ] && [ "${SELFGATE_IR_BACKEND:-pmc}" = pmc ]; then
@@ -245,8 +252,9 @@ for index in range(300):
     extension = "el" if index % 2 == 0 else "elc"
     (directory / f"file-{index:03d}.{extension}").touch()
 PY
-if grep -q $'^ldsw\t' tools/ai/selfgate/ir-baseline.tsv; then
-  export SELFGATE_LDSWDIR=$work/ldsw
+export SELFGATE_LDSWDIR=$work/ldsw
+if { [ -z "$selected" ] || [[ " $selected " == *" ldsw "* ]]; } &&
+   grep -q $'^ldsw\t' tools/ai/selfgate/ir-baseline.tsv; then
   mkdir -p "$SELFGATE_LDSWDIR" "$work/ldsw-home" "$work/ldsw-tmp"
   ( ulimit -v 8388608
     env -i "PATH=$PATH" "HOME=$work/ldsw-home" "TMPDIR=$work/ldsw-tmp" \

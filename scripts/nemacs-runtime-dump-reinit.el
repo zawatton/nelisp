@@ -197,6 +197,8 @@ the Lisp watcher registry."
     ;; compiler's allocation history while preparing this dump.
     nl-ffi-memory--supported-p nl-ffi-memory--map nl-ffi-memory--unmap
     nl-ffi-memory-allocate nl-ffi-memory-release
+    ;; Artifact hashing must not depend on the dump build's cache-hit history.
+    nelisp--secure-hash-helper
     easy-mmode-pretty-mode-name eldoc--supported-p
     emacs-keymap-builtins--description-events emacs-keymap-keymap-prompt
     emacs-load--artifact-source-char-at

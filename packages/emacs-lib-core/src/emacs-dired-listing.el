@@ -43,7 +43,7 @@
           emacs-buffer-builtins--interval-insert-in-front-hooks nil))
   ;; The plans only add listing-owned keys; untouched headers/suffixes
   ;; retain their old fields. A known negative therefore remains valid.
-  (nelisp--tp-set-intervals nelisp--current-buffer root t)
+  (setf (nelisp-buffer-text-properties nelisp--current-buffer) root)
   (emacs-buffer--native-property-mutation-committed nelisp--current-buffer t count))
 
 (defun emacs-dired-listing--put-offsets (beg end)

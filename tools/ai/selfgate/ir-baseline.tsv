@@ -1,4 +1,4 @@
-# These 14 older limits are refreshed from untouched r147 9f9da2714, measured 2026-12-17 (CPU21, pmc; vcd Callgrind).
+# These 14 older limits are refreshed from untouched r147 9f9da2714, measured 2026-12-17 (CPU21, pmc; vcd/ldsw Callgrind).
 # row	iterations	baseline Ir per call on origin/lane/speed-base-r58 (r58 binary, rows loaded from source).
 # Repeat runs agree within 1 Ir.  Small rows use 20000 iterations so the per-call noise stays under 0.1%.
 mapc	2000	78187
@@ -116,7 +116,7 @@ mle	100	7466028
 ld400	1	23316016
 ld1	50	857627
 rqtr	1	1452452121
-ldsw	40	1092988	verify
+ldsw	40	1088191	verify
 ldn1	1	3472051842	report
 ncfib	30	165834831
 nclst	300	2712026

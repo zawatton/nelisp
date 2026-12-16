@@ -1793,8 +1793,12 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   (let ((i 0) (start 0) (n (length s)) (plain nil) chunks)
     (while (< i n)
       (let ((ch (aref s i)))
-        (when (or (eq ch ?.) (eq ch ?*) (eq ch ?+) (eq ch ??)
-                  (eq ch ?\[) (eq ch ?^) (eq ch ?$) (eq ch ?\\))
+        (when (or (eq ch ?.) (eq ch ?*)
+                  (if (< ch 91)
+                      (and (<= ch 63)
+                           (or (eq ch ?+) (eq ch ??) (eq ch ?$)))
+                    ;; In [91,94], only closing bracket is literal.
+                    (and (<= ch 94) (not (eq ch ?\])))))
           (unless plain
             (setq plain
                   (if (and (boundp 'nelisp--tp-string-properties)
@@ -14667,20 +14671,18 @@ intervals with properties unless ALL."
       (gethash object nelisp--tp-string-properties)
     (aref (or object nelisp--current-buffer) 9)))
 
-(defun nelisp--tp-set-intervals (object new &optional preserve-field-state)
+(defun nelisp--tp-set-intervals (object new)
   "Store NEW as OBJECT's intervals (nil = current buffer).
-PRESERVE-FIELD-STATE is for mutations whose payload was checked already."
+Buffer callers with an already checked payload publish their slot directly."
   (if (stringp object)
       (if new
           (progn (puthash object new nelisp--tp-string-properties)
                  (nelisp--string-mark-intervals object t))
         (remhash object nelisp--tp-string-properties)
         (nelisp--string-mark-intervals object nil))
-    (let ((buffer (or object nelisp--current-buffer)))
-      (aset buffer 9 new)
-      (unless preserve-field-state
-        (setf (nelisp-buffer-tp-tail buffer) nil))
-      new)))
+    (aset (or object nelisp--current-buffer) 9 new)
+    (setf (nelisp-buffer-tp-tail (or object nelisp--current-buffer)) nil)
+    new))
 
 (defun nelisp--tp-lo (object)
   "Return OBJECT's lowest valid position (0 for a string, `point-min' for a buffer)."
@@ -14772,10 +14774,12 @@ Each receives RESULT, SOURCE, FROM and TO.")
 [FROM, TO) onto RESULT (built in one pass, see `nelisp--tp-cat-props')."
   (when (stringp source)
     (let* ((sroot (gethash source nelisp--tp-string-properties))
-           (n (length source)) (start (or from 0)) (end (or to n))
+           (n nil) (start (or from 0)) (end (or to (setq n (length source))))
            (pos 0) (nodes nil))
-      (when (< start 0) (setq start (+ n start)))
-      (when (< end 0) (setq end (+ n end)))
+      (when (< start 0)
+        (setq start (+ (or n (setq n (length source))) start)))
+      (when (< end 0)
+        (setq end (+ (or n (length source)) end)))
       (when (and sroot (< start end))
         (nelisp--tp-do-span (nd st sroot start end stop)
           (when (aref nd 3)
@@ -14787,7 +14791,9 @@ Each receives RESULT, SOURCE, FROM and TO.")
               (setq pos e))))
         (when nodes
           (when (< pos (- end start)) (push (nelisp--tp-node (- (- end start) pos) nil) nodes))
-          (nelisp--tp-set-intervals result (nelisp--tp-build (nreverse nodes))))))
+          ;; A single copied interval is already in source order.
+          (nelisp--tp-set-intervals
+           result (nelisp--tp-build (if (cdr nodes) (nreverse nodes) nodes))))))
     (when nelisp--tp-sub-props-hook
       (run-hook-with-args 'nelisp--tp-sub-props-hook result source from to)))
   result)
@@ -22889,11 +22895,12 @@ Keep the change result for `put' too; public callers mask its return value."
   ;; Only field/category keys or a whole-plist replacement can change
   ;; physical field presence. Other attributes preserve either cached state.
   ;; Ordinary single-property writes need only compare their key. Inspect the
-  ;; buffer cache only for bulk mutations; nil is already invalid.
-  (when (and (if (eq operation 'put)
+  ;; buffer cache only for bulk mutations; nil is already invalid. Strings
+  ;; never carry this buffer cache, so keep their original short path first.
+  (when (and (not (stringp object))
+             (if (eq operation 'put)
                  (or (eq payload 'field) (eq payload 'category))
-               (and (not (stringp object))
-                    (nelisp-buffer-tp-tail (or object nelisp--current-buffer))
+               (and (nelisp-buffer-tp-tail (or object nelisp--current-buffer))
                     (or (and (eq operation 'set)
                              (not (eq (nelisp-buffer-tp-tail (or object nelisp--current-buffer))
                                       'plain)))
@@ -22905,20 +22912,20 @@ Keep the change result for `put' too; public callers mask its return value."
                                     (eq (car keys) 'category))
                                 (setq found t)
                               (setq keys (if plistp (cdr-safe (cdr keys)) (cdr keys)))))
-                          found))))
-             (not (stringp object)))
+                          found)))))
     (setf (nelisp-buffer-tp-tail (or object nelisp--current-buffer)) nil))
   (cond
    ((eq operation 'set)
     (when (or root payload)
-      (if (and (stringp object) (null payload)
-               (= start 0) (= end (length object)))
-          (nelisp--tp-set-intervals object nil t)
-        (nelisp--tp-set-intervals
-         object (nelisp--tp-set (or root (nelisp--tp-node
-                                         (if (stringp object) (length object)
-                                           (nelisp--tp-blen object)) nil))
-                               start end payload) t))
+      (let ((new (unless (and (stringp object) (null payload)
+                              (= start 0) (= end (length object)))
+                   (nelisp--tp-set (or root (nelisp--tp-node
+                                            (if (stringp object) (length object)
+                                              (nelisp--tp-blen object)) nil))
+                                   start end payload))))
+        (if (stringp object)
+            (nelisp--tp-set-intervals object new)
+          (aset (or object nelisp--current-buffer) 9 new)))
       t))
    (t
     (let ((remove-p (memq operation '(remove remove-list))))
@@ -22931,7 +22938,9 @@ Keep the change result for `put' too; public callers mask its return value."
                          (nelisp--tp-add tree start end
                                          (if (eq operation 'put) (list payload value) payload)))))
           (unless (eq (car result) root)
-            (nelisp--tp-set-intervals object (car result) t))
+            (if (stringp object)
+                (nelisp--tp-set-intervals object (car result))
+              (aset (or object nelisp--current-buffer) 9 (car result))))
           (cdr result)))))))
 
 (defun nelisp--tp-mutate (operation start end payload value object)
@@ -22959,12 +22968,13 @@ Keep the change result for `put' too; public callers mask its return value."
             (when (and (stringp object)
                        (fboundp 'emacs-buffer-builtins--mirror-string-mutation))
               (emacs-buffer-builtins--mirror-string-mutation operation object lo hi payload value))
-            (and (not (eq operation 'put)) result)))))))
+            result))))))
 
 (unless (fboundp 'put-text-property)
   (defun put-text-property (start end property value &optional object)
     "Set PROPERTY to VALUE over START..END in OBJECT."
-    (nelisp--tp-mutate 'put start end property value object)))
+    (nelisp--tp-mutate 'put start end property value object)
+    nil))
 
 (unless (fboundp 'add-text-properties)
   (defun add-text-properties (start end properties &optional object)

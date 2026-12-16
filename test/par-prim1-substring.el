@@ -15,3 +15,11 @@
                    (buffer-substring-no-properties (make-marker) (point-max))
                  (error (car err)))))
   (terpri))
+
+(let ((source (propertize "abcdef" 'face 'bold)))
+  (prin1
+   (mapcar (lambda (bounds)
+             (let ((piece (apply #'substring source bounds)))
+               (list piece (get-text-property 0 'face piece))))
+           '((1 3) (-4 -1) (nil nil) (0 -1) (-2 nil) (2 2))))
+  (terpri))
