@@ -969,9 +969,11 @@ nesting, escapes and continuation states use the raw syntax flag bits."
     prop))
 
 (defsubst emacs-syntax-table--backward-comment-char (cursor pos)
-  (setq pos (- pos (aref cursor 1))
-        cursor (aref cursor 0))
-  (if (stringp cursor) (aref cursor pos) (nelisp--gb-char cursor pos)))
+  ;; Keep the string arm a single expression, avoiding two argument writes
+  ;; on every interpreted cursor read.
+  (if (stringp (aref cursor 0))
+      (aref (aref cursor 0) (- pos (aref cursor 1)))
+    (nelisp--gb-char (aref cursor 0) (- pos (aref cursor 1)))))
 
 (defsubst emacs-syntax-table--backward-comment-code (cursor pos)
   (let* ((ch (emacs-syntax-table--backward-comment-char cursor pos))
@@ -1410,8 +1412,14 @@ vector is shared and must not be modified."
             ;; Share a current snapshot with the following regexp search.
             ;; An edit invalidates it: read the gap instead of rebuilding it.
             (memo (and buffer (nelisp-buffer-tcache buffer)))
-            (text (and memo (= (car memo) (nelisp-buffer-tick buffer))
-                       (cdr memo)))
+            (text (cond ((and memo (= (car memo) (nelisp-buffer-tick buffer)))
+                         (cdr memo))
+                        ;; A single-byte store with its gap at the end is
+                        ;; already directly indexable. Repeated unedited
+                        ;; scans need neither a snapshot nor a gap lookup.
+                        ((and buffer (= (aref buffer 14) (aref buffer 18))
+                              (= (aref buffer 17) (aref buffer 18)))
+                         (aref buffer 2))))
             (plsp (and (boundp 'parse-sexp-lookup-properties)
                        parse-sexp-lookup-properties
                        (or (not buffer)
