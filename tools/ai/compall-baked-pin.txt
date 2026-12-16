@@ -225,3 +225,4 @@ emacs-cc-search-1--line-beginning-position
 emacs-cc-search-1--line-end-position
 emacs-cc-search-1--beginning-of-line
 emacs-cc-search-1--end-of-line
+emacs-cc-search-1--text-fields-p

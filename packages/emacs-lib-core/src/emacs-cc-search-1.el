@@ -66,47 +66,54 @@ A snapshot contains the modification tick, accessible bounds and positions.")
                         (not cache-long-scans))))
        (emacs-cc-search-1--note-line-motion))))
 
-(defvar emacs-cc-search-1--field-cache nil
-  "Last [BUFFER ROOT MODIFIED-TICK MAY-HAVE-FIELDS] interval query.")
-
 (defun emacs-cc-search-1--text-fields-p (root)
-  "Return non-nil if ROOT can supply a field in the current buffer.
-Cache only unexposed interval plists.  Category properties remain a
-conservative positive because their symbol plists can change separately."
-  (if (or (assq 'field char-property-alias-alist)
-          (plist-get default-text-properties 'field))
-      t
-    (let* ((buffer nelisp--current-buffer)
-           (tick (buffer-modified-tick))
-           (cache emacs-cc-search-1--field-cache)
-           (exposed (and nelisp--syntax-exposed-buffers
-                         (gethash (or (buffer-base-buffer) buffer)
-                                  nelisp--syntax-exposed-buffers))))
-      (if (and (not exposed) cache (eq buffer (aref cache 0))
-               (eq root (aref cache 1)) (= tick (aref cache 2)))
-          (aref cache 3)
-        (let ((low 0) (high (aref root 4)) found)
-          (nelisp--tp-do-span (node start root low high stop)
-            (let ((plist (aref node 3)))
-              (when (or (plist-get plist 'field) (plist-get plist 'category))
-                (setq found t stop t))))
-          (unless exposed
-            (setq emacs-cc-search-1--field-cache (vector buffer root tick found)))
-          found)))))
+  "Return non-nil when fields can affect the current buffer.
+The legacy tp-tail slot holds the buffer's lazy presence flag: nil means
+unexamined, plain means no fields, and fields is a conservative positive.
+Relevant mutations invalidate it; position queries never revalidate it.
+Categories and exposed interval plists remain conservative positives."
+  (let* ((buffer nelisp--current-buffer)
+         (state (nelisp-buffer-tp-tail buffer)))
+    (cond
+     ((or (assq 'field char-property-alias-alist)
+          (plist-get default-text-properties 'field)) t)
+     ((eq state 'plain) nil)
+     ((eq state 'fields) t)
+     (t
+      (let ((tree (nelisp-buffer-overlays buffer))
+            (found (and nelisp--syntax-exposed-buffers
+                        (gethash (or (buffer-base-buffer) buffer)
+                                 nelisp--syntax-exposed-buffers))))
+        (when (and root (not found))
+          (let ((low 0) (high (aref root 4)))
+            (nelisp--tp-do-span (node start root low high stop)
+              (let ((plist (aref node 3)))
+                (when (or (plist-get plist 'field) (plist-get plist 'category))
+                  (setq found t stop t))))))
+        (when (and (not found) tree
+                   (not (= 0 (logand (nelisp-itree-flags tree) 8))))
+          ;; Tree flags are monotone. After a removal, inspect the surviving
+          ;; plists once so ordinary face overlays can regain a negative.
+          (let ((iterator (nelisp-itree--iter-start tree -1 most-positive-fixnum 3))
+                node)
+            (while (and (not found) (setq node (nelisp-itree--iter-next iterator)))
+              (let ((plist (nelisp-ov--plist (nelisp-itn-ov node))))
+                (when (or (plist-get plist 'field) (plist-get plist 'category))
+                  (setq found t))))))
+        (setf (nelisp-buffer-tp-tail buffer) (if found 'fields 'plain))
+        found)))))
 
 (defmacro emacs-cc-search-1--line-position (scan n escape)
   "Run SCAN with N, consulting fields only when they can affect motion."
   `(let ((position (,scan ,n)))
-     ;; Faces and Org visibility overlays alone cannot constrain line motion.
-     ;; Overlay flags are monotone while the tree exists; bit 8 includes
-     ;; fields and categories, including overlays moved from another buffer.
      (if (and (not inhibit-field-text-motion)
-              (or (let ((root (nelisp-buffer-text-properties nelisp--current-buffer)))
-                    (and root (emacs-cc-search-1--text-fields-p root)))
-                  (let ((tree (nelisp-buffer-overlays nelisp--current-buffer)))
-                    (and tree
-                         (or (not (= 0 (logand (nelisp-itree-flags tree) 8)))
-                             (assq 'field char-property-alias-alist))))))
+              (or (not (eq (nelisp-buffer-tp-tail nelisp--current-buffer) 'plain))
+                  (and char-property-alias-alist
+                       (assq 'field char-property-alias-alist))
+                  (and default-text-properties
+                       (plist-get default-text-properties 'field)))
+              (emacs-cc-search-1--text-fields-p
+               (nelisp-buffer-text-properties nelisp--current-buffer)))
          (constrain-to-field position (point) ,escape t)
        position)))
 

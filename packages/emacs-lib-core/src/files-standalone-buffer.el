@@ -1954,14 +1954,20 @@ which broke `fill-region-as-paragraph' under narrowing."
           (let ((c (char-after bol)))
             (setq col (if (eq c ?\t)
                           (* (1+ (/ col tw)) tw)
-                        (+ col (if (and (or (<= #x3fff80 c #x3fffff)
+                        (+ col (if (or (and (<= #x2e80 c #xa4cf))
+                                        (and (<= #xac00 c #xd7a3))
+                                        (and (<= #xf900 c #xfaff))
+                                        (and (<= #xff01 c #xff60))
+                                        (and (<= #xffe0 c #xffe6)))
+                                   2
+                                 (if (and (or (<= #x3fff80 c #x3fffff)
                                             (and (not enable-multibyte-characters)
                                                  (<= 128 c 255)))
                                         (display-graphic-p)
                                         (not (vectorp (nelisp--display-table-glyphs
                                                        (nelisp--active-display-table) c))))
                                    4
-                                 (char-width c))))
+                                   (char-width c)))))
                   bol (1+ bol))))
         col)
   (let* ((content (files--buffer-string-value))

@@ -208,3 +208,90 @@
                    (list (current-column) (line-end-position) (buffer-string))))))
      (list 'bytecode (funcall step) (nreverse par-primitive-events)))))
 (terpri)
+
+;; Warm a negative field-presence result before changing each property store.
+(prin1
+ (with-temp-buffer
+   (insert "abcdef")
+   (put-text-property 1 7 'face 'bold)
+   (goto-char 4)
+   (let ((plain (list (line-beginning-position) (line-end-position))))
+     (put-text-property 3 5 'field 'editable)
+     (let ((field (list (line-beginning-position) (line-end-position))))
+       (remove-text-properties 1 7 '(field nil))
+       (let ((cleared (list (line-beginning-position) (line-end-position))))
+         (overlay-put (make-overlay 3 5) 'field 'overlay)
+         (list 'field-presence plain field cleared
+               (list (line-beginning-position) (line-end-position))
+               (let ((inhibit-field-text-motion t))
+                 (list (line-beginning-position) (line-end-position)))))))))
+(terpri)
+
+(prin1
+ (with-temp-buffer
+   (insert "abcdef")
+   (goto-char 4)
+   (let ((category (make-symbol "line-field-category")))
+     (put-text-property 3 5 'category category)
+     (let ((plain (list (line-beginning-position) (line-end-position))))
+       (put category 'field 'editable)
+       (list 'field-category plain
+             (line-beginning-position) (line-end-position))))))
+(terpri)
+
+;; Field presence cache mutation and fallback coverage.
+(prin1
+ (with-temp-buffer
+   (insert "abcdef") (goto-char 4)
+   (put-text-property 1 7 'face 'bold)
+   (put-text-property 3 5 'field nil)
+   (let ((live (text-properties-at 3)) (plain (list (line-beginning-position) (line-end-position))))
+     (setcar (cdr (memq 'field live)) 'editable)
+     (list 'field-live-plist plain (list (line-beginning-position) (line-end-position)))))) (terpri)
+(prin1
+ (with-temp-buffer
+   (insert "abcdef") (goto-char 4)
+   (let ((other (generate-new-buffer " *par-primitive-overlay-source*")))
+     (unwind-protect
+         (let ((plain (list (line-beginning-position) (line-end-position))) ov)
+           (with-current-buffer other
+             (insert "abcdef")
+             (setq ov (make-overlay 3 5))
+             (overlay-put ov 'field 'editable))
+           (move-overlay ov 3 5 (current-buffer))
+           (list 'field-moved-overlay plain (list (line-beginning-position) (line-end-position))))
+       (kill-buffer other))))) (terpri)
+(prin1
+ (with-temp-buffer
+   (insert "abcdef") (goto-char 4)
+   (let ((plain (list (line-beginning-position) (line-end-position))))
+     (goto-char 3) (insert (propertize "xy" 'field 'editable)) (goto-char 4)
+     (list 'field-string-graft plain (list (line-beginning-position) (line-end-position)))))) (terpri)
+(prin1
+ (with-temp-buffer
+   (insert "abcdef") (goto-char 4)
+   (put-text-property 3 5 'par-field-alias 'editable)
+   (let ((plain (list (line-beginning-position) (line-end-position))) (char-property-alias-alist '((field par-field-alias))))
+     (list 'field-property-alias plain (list (line-beginning-position) (line-end-position)))))) (terpri)
+;; Exposing a child's live plist invalidates every sibling's negative.
+(prin1
+ (with-temp-buffer
+   (insert "abcdef")
+   (put-text-property 1 7 'face 'bold)
+   (put-text-property 3 5 'field nil)
+   (goto-char 4)
+   (let ((child (make-indirect-buffer (current-buffer) " *par-primitive-field-live-child*")))
+     (unwind-protect
+         (let ((base-plain (list (line-beginning-position) (line-end-position)))
+               (child-plain (with-current-buffer child
+                              (goto-char 4)
+                              (list (line-beginning-position) (line-end-position)))))
+           (with-current-buffer child
+             (let ((live (text-properties-at 3)))
+               (setcar (cdr (memq 'field live)) 'editable)))
+           (list 'field-indirect-live base-plain child-plain
+                 (list (line-beginning-position) (line-end-position))
+                 (with-current-buffer child
+                   (list (line-beginning-position) (line-end-position)))))
+       (kill-buffer child)))))
+(terpri)

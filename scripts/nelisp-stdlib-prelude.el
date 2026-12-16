@@ -5909,7 +5909,19 @@ INITIAL crosses literal text and substituted match groups."
   (let ((owner (or (buffer-base-buffer buffer) buffer)))
     (unless nelisp--syntax-exposed-buffers
       (setq nelisp--syntax-exposed-buffers (make-hash-table :test 'eq :weakness 'key)))
-    (puthash owner t nelisp--syntax-exposed-buffers)))
+    (unless (gethash owner nelisp--syntax-exposed-buffers)
+      (puthash owner t nelisp--syntax-exposed-buffers)
+      ;; A caller can add a field by mutating this plist without a buffer API.
+      ;; Every indirect sibling shares it and must lose any cached negative.
+      (when (nelisp-buffer-p buffer)
+        (setf (nelisp-buffer-tp-tail buffer) 'fields))
+      (when (nelisp-buffer-p owner)
+        (setf (nelisp-buffer-tp-tail owner) 'fields)
+        (when (fboundp 'emacs-buffer-builtins--indirect-family)
+          (dolist (peer (emacs-buffer-builtins--indirect-family owner))
+            (when (nelisp-buffer-p peer)
+              (setf (nelisp-buffer-tp-tail peer) 'fields))))))
+    t))
 
 (defun nelisp-syntax-table-properties-p (&optional include-overlays from to)
   "Return non-nil if accessible text in FROM..TO may have syntax properties.
@@ -11337,7 +11349,7 @@ headless runtime cannot answer Emacs's own confirmation prompt."
   (narrow-start nil)
   (narrow-end nil)
   (text-properties nil)        ; list of (START END PROP-PLIST) intervals
-  (tp-tail nil)                ; (HEAD . LAST): the last cons of that list, see `nelisp-buffer--tp-last'
+  (tp-tail nil)                ; legacy slot: lazy field presence (nil, plain, fields)
   (tick 0)                     ; text-change counter (formerly the `nelisp-buffer--tick' table)
   (pend nil)                   ; pending `goto-char' target, or nil (formerly `nelisp-buffer--pending-point')
   (blen 0)                     ; characters before the gap (the gap start), exact at all times
@@ -12123,7 +12135,8 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
         (eq prop 'insert-behind-hooks))
     1)
    ((eq prop 'evaporate) 4)
-   ((eq prop 'category) 5)
+   ((eq prop 'field) 8)
+   ((eq prop 'category) 13)
    (t 0)))
 
 (defun nelisp-ov--plist-flags (plist)
@@ -12162,6 +12175,8 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
     (let ((fl (logior (if (nelisp-itn-front-advance (nelisp-ov--node ov)) 2 0)
                       (nelisp-ov--plist-flags (nelisp-ov--plist ov)))))
       (unless (= fl 0)
+        (unless (= 0 (logand fl 8))
+          (setf (nelisp-buffer-tp-tail b) 'fields))
         (setf (nelisp-itree-flags tree) (logior (nelisp-itree-flags tree) fl))))))
 
 (defun nelisp-ov--detach (b ov)
@@ -12174,6 +12189,8 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
       (nelisp-itree--validate ends end-node)
       (nelisp-itree-remove ends end-node))
     (setf (nelisp-ov--buffer ov) nil)
+    (unless (eq (nelisp-buffer-tp-tail b) 'plain)
+      (setf (nelisp-buffer-tp-tail b) nil))
     (when (= (nelisp-itree-size tree) 0)
       (setf (nelisp-buffer-overlays b) nil))))
 
@@ -12189,7 +12206,9 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
           (setf (nelisp-itn-parent node) nil)
           (setf (nelisp-itn-left node) nil)
           (setf (nelisp-itn-right node) nil)))
-      (setf (nelisp-buffer-overlays b) nil))))
+      (setf (nelisp-buffer-overlays b) nil)
+      (unless (eq (nelisp-buffer-tp-tail b) 'plain)
+        (setf (nelisp-buffer-tp-tail b) nil)))))
 
 (defmacro nelisp-ov--get (overlay property)
   "Read PROPERTY from OVERLAY, inlining the first plist entry."
@@ -12282,6 +12301,10 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
 (defun nelisp-ov--put (ov prop value)
   "Foverlay_put."
   (nelisp-ov--check ov)
+  (when (memq prop '(field category))
+    (let ((buffer (nelisp-ov--buffer ov)))
+      (when buffer
+        (setf (nelisp-buffer-tp-tail buffer) (if value 'fields nil)))))
   (let ((tail (nelisp-ov--plist ov))
         (found nil))
     (while (and (consp tail) (consp (cdr tail)) (not found))
@@ -12699,6 +12722,8 @@ constructor if they ever disagree."
                 (nelisp-buffer--new-fast name)
               (nelisp-buffer--make :name name)))))
     ;; Initialize only actual allocations; the fast-layout self-check stays pure.
+    ;; A fresh buffer has no intervals or overlays, so no presence scan is needed.
+    (setf (nelisp-buffer-tp-tail buffer) 'plain)
     ;; The registry is absent only during bootstrap before local cells exist.
     (when (boundp 'nelisp-buffer-local--owned)
       (nelisp-buffer-local--initialize-undo-cell
@@ -13051,12 +13076,13 @@ in between, plus one when the region does not end at a line start (`count-lines'
 (unless (fboundp 'nelisp--gb-count-lines)
   (fset 'nelisp--gb-count-lines (symbol-function 'nelisp--gb-count-lines-reference)))
 (defun nelisp--gb-column-reference (b width)
-  "The column of the point of B: characters since the line start, a tab advancing to the next
-multiple of WIDTH."
+  "The display column of the point of B, with tabs advancing to WIDTH."
   (let* ((pos (or (nelisp-buffer-pend b) (1+ (nelisp-buffer-blen b))))
          (bol (nelisp--motion-bol pos b)) (col 0) (i (1- bol)))
     (while (< i (1- pos))
-      (setq col (if (eq (nelisp--gb-char b i) 9) (* width (1+ (/ col width))) (1+ col)))
+      (setq col (if (eq (nelisp--gb-char b i) 9)
+                    (* width (1+ (/ col width)))
+                  (+ col (char-width (nelisp--gb-char b i)))))
       (setq i (1+ i)))
     col))
 (unless (fboundp 'nelisp--gb-column)
@@ -13387,8 +13413,11 @@ inheriting by stickiness (GNU offset_intervals)."
 adjust_intervals_for_deletion)."
   (let ((root (nelisp-buffer-text-properties buf)))
     (when root
-      (setf (nelisp-buffer-text-properties buf)
-            (nelisp--tp-delete root (1- start) (1- end))))))
+      (prog1
+          (setf (nelisp-buffer-text-properties buf)
+                (nelisp--tp-delete root (1- start) (1- end)))
+        (unless (eq (nelisp-buffer-tp-tail buf) 'plain)
+          (setf (nelisp-buffer-tp-tail buf) nil))))))
 
 (defun nelisp-goto-char (pos &optional buf)
   "Move point to POS in BUF.  POS is clamped into [point-min,
@@ -13424,7 +13453,8 @@ not inherit, `insert-and-inherit' does."
                         (nelisp--tp-insert-nil root pos n))))
           (src (setq root (nelisp--tp-node size nil))))
     (when (and root src)
-      (setq root (nelisp--tp-graft root pos src n inherit)))
+      (setq root (nelisp--tp-graft root pos src n inherit))
+      (setf (nelisp-buffer-tp-tail b) nil))
     (setf (nelisp-buffer-text-properties b) root)))
 
 (unless (fboundp 'insert-and-inherit)
@@ -13576,6 +13606,9 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
     (setf (nelisp-buffer-pend b) nil)
     (nelisp-buffer--do-markers (m b)
       (aset m 2 1))
+    ;; Erasing the interval root cannot introduce fields. Keep a cached
+    ;; positive conservatively; nil remains unexamined and `plain' stays a
+    ;; valid negative. This avoids a redundant store on the common erase path.
     (setf (nelisp-buffer-text-properties b) nil)
     (when (and ovt (> oldlen 0))
       (nelisp-ov--adjust-delete b 1 oldlen)
@@ -14552,15 +14585,20 @@ intervals with properties unless ALL."
       (gethash object nelisp--tp-string-properties)
     (aref (or object nelisp--current-buffer) 9)))
 
-(defun nelisp--tp-set-intervals (object new)
-  "Store the tree NEW as OBJECT's intervals (nil = current buffer)."
+(defun nelisp--tp-set-intervals (object new &optional preserve-field-state)
+  "Store NEW as OBJECT's intervals (nil = current buffer).
+PRESERVE-FIELD-STATE is for mutations whose payload was checked already."
   (if (stringp object)
       (if new
           (progn (puthash object new nelisp--tp-string-properties)
                  (nelisp--string-mark-intervals object t))
         (remhash object nelisp--tp-string-properties)
         (nelisp--string-mark-intervals object nil))
-    (aset (or object nelisp--current-buffer) 9 new)))
+    (let ((buffer (or object nelisp--current-buffer)))
+      (aset buffer 9 new)
+      (unless preserve-field-state
+        (setf (nelisp-buffer-tp-tail buffer) nil))
+      new)))
 
 (defun nelisp--tp-lo (object)
   "Return OBJECT's lowest valid position (0 for a string, `point-min' for a buffer)."
@@ -22733,17 +22771,34 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
 
 (defun nelisp--tp-apply-mutation (operation object root start end payload value)
   "Apply OPERATION over validated offsets START..END in OBJECT."
+  ;; Only field/category keys or a whole-plist replacement can change
+  ;; physical field presence. Other attributes preserve either cached state.
+  (when (and (not (stringp object))
+             (or (and (eq operation 'set)
+                      (not (eq (nelisp-buffer-tp-tail (or object nelisp--current-buffer))
+                               'plain)))
+                 (if (eq operation 'put)
+                     (memq payload '(field category))
+                   (let ((keys payload)
+                         (plistp (not (eq operation 'remove-list)))
+                         found)
+                     (while (and (consp keys) (not found))
+                       (if (memq (car keys) '(field category))
+                           (setq found t)
+                         (setq keys (if plistp (cdr-safe (cdr keys)) (cdr keys)))))
+                     found))))
+    (setf (nelisp-buffer-tp-tail (or object nelisp--current-buffer)) nil))
   (cond
    ((eq operation 'set)
     (when (or root payload)
       (if (and (stringp object) (null payload)
                (= start 0) (= end (length object)))
-          (nelisp--tp-set-intervals object nil)
+          (nelisp--tp-set-intervals object nil t)
         (nelisp--tp-set-intervals
          object (nelisp--tp-set (or root (nelisp--tp-node
                                          (if (stringp object) (length object)
                                            (nelisp--tp-blen object)) nil))
-                               start end payload)))
+                               start end payload) t))
       t))
    (t
     (let ((remove-p (memq operation '(remove remove-list))))
@@ -22756,7 +22811,7 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
                          (nelisp--tp-add tree start end
                                          (if (eq operation 'put) (list payload value) payload)))))
           (unless (eq (car result) root)
-            (nelisp--tp-set-intervals object (car result)))
+            (nelisp--tp-set-intervals object (car result) t))
           (and (not (eq operation 'put)) (cdr result))))))))
 
 (defun nelisp--tp-mutate (operation start end payload value object)

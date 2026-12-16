@@ -270,7 +270,8 @@ adjusts those positions before calling this function."
               (ext (emacs-buffer--ensure-text-property-ext buffer)))
           (nelisp-buffer--copy-text buffer source)
           (setf (nelisp-buffer-text-properties buffer)
-                (nelisp-buffer-text-properties source))
+                (nelisp-buffer-text-properties source)
+                (nelisp-buffer-tp-tail buffer) nil)
           (setf (nelisp-buffer-modified buffer) (nelisp-buffer-modified source))
           (if (emacs-buffer--native-buffer-p source)
               (when (emacs-buffer--ext-text-props ext)
@@ -294,6 +295,7 @@ mutation, so do not copy the buffer text."
     (dolist (buffer family)
       (when (and (not (eq buffer source)) (buffer-live-p buffer))
         (setf (nelisp-buffer-text-properties buffer) properties
+              (nelisp-buffer-tp-tail buffer) nil
               (nelisp-buffer-modified buffer) modified
               (nelisp-buffer-tick buffer) tick
               (nelisp-buffer-tcache buffer) nil
@@ -1360,12 +1362,8 @@ The native deletion updates the native intervals but not the sidecar that
         (symbol-function 'insert-before-markers)))
     (defun emacs-buffer-builtins--insert-before-markers-wrapper (&rest args)
       "Insert at point, advancing every marker there."
-      (let ((first (car args)))
-        (if (and (null (cdr args)) (stringp first) (> (length first) 0)
-                 (emacs-buffer-builtins--plain-edit-p))
-            (emacs-buffer-builtins--unshared-insert-before-markers first)
-          (emacs-buffer-builtins--public-insert-before-markers
-           #'emacs-buffer-builtins--insert-before-markers-next args))))
+      (emacs-buffer-builtins--public-insert-before-markers
+       #'emacs-buffer-builtins--insert-before-markers-next args))
     (defalias 'insert-before-markers
       #'emacs-buffer-builtins--insert-before-markers-wrapper))
   (when (fboundp 'delete-region)
@@ -1374,13 +1372,8 @@ The native deletion updates the native intervals but not the sidecar that
         (symbol-function 'delete-region)))
     (defun emacs-buffer-builtins--delete-region-wrapper (start end)
       "`delete-region' running the change hooks."
-      (if (and (emacs-buffer-builtins--plain-edit-p)
-               (fixnump start) (fixnump end)
-               (> start 0) (> end 0)
-               (<= (abs (- end start)) 1))
-          (emacs-buffer--native-delete-region start end)
-        (emacs-buffer-builtins--public-delete-region
-         #'emacs-buffer-builtins--delete-region-next start end)))
+      (emacs-buffer-builtins--public-delete-region
+       #'emacs-buffer-builtins--delete-region-next start end))
     (defalias 'delete-region
       (symbol-function 'emacs-buffer-builtins--delete-region-wrapper)))
   (when (fboundp 'erase-buffer)
@@ -1398,11 +1391,8 @@ The native deletion updates the native intervals but not the sidecar that
         (symbol-function 'insert-char)))
     (defun emacs-buffer-builtins--insert-char-wrapper (char &optional count inherit)
       "`insert-char' running the change hooks."
-      (if (and (emacs-buffer-builtins--plain-edit-p)
-               (characterp char) (or (null count) (fixnump count)))
-          (emacs-buffer-builtins--insert-char-next char count nil)
-        (emacs-buffer-builtins--public-insert-char
-         #'emacs-buffer-builtins--insert-char-next char count inherit)))
+      (emacs-buffer-builtins--public-insert-char
+       #'emacs-buffer-builtins--insert-char-next char count inherit))
     (defalias 'insert-char
       (symbol-function 'emacs-buffer-builtins--insert-char-wrapper)))
   (when (fboundp 'delete-char)
@@ -1468,7 +1458,8 @@ buffer creation and killing hooks in the new buffer."
           (nelisp-buffer--copy-text buffer base)
           (setf (nelisp-buffer-narrow-start buffer) (nelisp-buffer-narrow-start root))
           (setf (nelisp-buffer-narrow-end buffer) (nelisp-buffer-narrow-end root))
-          (setf (nelisp-buffer-text-properties buffer) (nelisp-buffer-text-properties base))
+          (setf (nelisp-buffer-text-properties buffer) (nelisp-buffer-text-properties base)
+                (nelisp-buffer-tp-tail buffer) nil)
           (setf (nelisp-buffer-modified buffer) (nelisp-buffer-modified base))
           (setf (nelisp-buffer-tick buffer) (nelisp-buffer-tick base))
           (nelisp-goto-char (nelisp-point root) buffer)
@@ -3600,11 +3591,9 @@ Ignores narrowing (hashes the whole buffer)."
     position))
 (defun emacs-buffer-builtins-buffer-substring-no-properties (start end)
   "Return native text between integer or marker bounds START and END."
-  (if (and (fixnump start) (fixnump end))
-      (funcall emacs-buffer-builtins--native-substring-no-properties start end)
-    (funcall emacs-buffer-builtins--native-substring-no-properties
-             (emacs-buffer-builtins--marker-position-argument start)
-             (emacs-buffer-builtins--marker-position-argument end))))
+  (funcall emacs-buffer-builtins--native-substring-no-properties
+           (emacs-buffer-builtins--marker-position-argument start)
+           (emacs-buffer-builtins--marker-position-argument end)))
 (when (and (emacs-buffer-builtins--standalone-p)
            (fboundp 'buffer-substring-no-properties))
   (unless emacs-buffer-builtins--native-substring-no-properties

@@ -945,8 +945,8 @@
                                             (ptr-write-u64 resw 0 3)
                                             0)))))))))))))))))))))
     ;; The column of the point of record R (its store state already validated): characters from the
-    ;; line start, a tab advancing to the next multiple of WIDTH (current_column without wide
-    ;; characters or invisible text).  The fixnum word, or 0 when the point is not a fixnum.
+    ;; line start, a tab advancing to the next multiple of WIDTH. UTF-8 CJK
+    ;; lead bytes count as two display columns. The fixnum word, or 0 when point is not a fixnum.
     (defun nl_gb_column (r d len width)
       (let* ((pend (ptr-read-u64 r 104)) (ns (ptr-read-u64 r 64))
              (blen (sar (ptr-read-u64 r 112) 2))
@@ -965,7 +965,10 @@
                    (let* ((x (ptr-read-u8 d (if (< i gb) i (+ i gapb)))))
                      (seq (if (= x 9)
                               (setq col (* width (+ 1 (/ col width))))
-                            (if (= (logand x 192) 128) 0 (setq col (+ col 1))))
+                            (if (= (logand x 192) 128) 0
+                              (setq col (+ col (if (or (<= 226 x 234)
+                                                       (= x 237) (= x 239)
+                                                       (<= 240 x 243)) 2 1)))))
                           (setq i (+ i 1)))))
                  (+ (shl col 2) 1))))))))
     ;; The record word V when it is a record of the 20 slots of `nelisp-buffer', else 0.
