@@ -229,3 +229,4 @@ ir-table:
   rxla	17779	17779	+0.00
   rxsb	19454294	19454075	-0.00
   rxpy	403712157	403713639	+0.00
+# coordinator: merged origin/lane/speed-base-r145 (GUI only) on top; tsv keeps the shared-runner values
