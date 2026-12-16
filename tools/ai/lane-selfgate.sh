@@ -35,11 +35,13 @@
 # not PASS.  Exit status: 0 on PASS, 1 on FAIL, 2 on usage errors.
 #
 # No user configuration is used.  Set SELFGATE_CPUS to pin the runs (default
-# 0-3), SELFGATE_EMACS for the GNU oracle (default emacs-31.1, then emacs),
+# 0-3), SELFGATE_IR_BACKEND=pmc (default) or callgrind, and SELFGATE_EMACS
+# for the GNU oracle (default emacs-31.1, then emacs),
 # and SELFGATE_SKIP_PAR=1 only for a quick local pre-check (the receipt then
 # says SKIPPED and intake rejects it).
 
 set -u
+ulimit -v 8388608 || exit 2
 export LC_ALL=C
 base=${1:-}
 [ -n "$base" ] || { echo "usage: $0 BASE_REF [TARGET_ROW...]" >&2; exit 2; }
@@ -54,7 +56,9 @@ ls vendor/emacs-lisp/emacs-lisp/*.elc >/dev/null 2>&1 || { echo "vendor .elc fil
 
 cpus=${SELFGATE_CPUS:-0-3}
 emacs=${SELFGATE_EMACS:-$(command -v emacs-31.1 || command -v emacs)}
-work=$(mktemp -d "${TMPDIR:-/tmp}/selfgate.XXXXXX")
+mkdir -p .lane-tmp
+work=$(mktemp -d "$PWD/.lane-tmp/selfgate.XXXXXX")
+export TMPDIR=$work
 mkdir -p bench/selfgate
 receipt=bench/selfgate/receipt.txt
 status=PASS
@@ -145,6 +149,7 @@ elif [ "$ufiles" -gt "$bunsafe" ]; then fail "unsafe: $ufiles files outside the 
 else note "ok unsafe ($ufiles <= base $bunsafe)"; fi
 
 # --- ir -------------------------------------------------------------------
+note "ir backend: ${SELFGATE_IR_BACKEND:-pmc} (vcd/prw retain Callgrind)"
 case " $targets " in
   *" spp "*)
     if taskset -c "${cpus%%[,-]*}" target/nelisp --cold-load-from build/nemacs-runtime.dump \
@@ -159,6 +164,44 @@ case " $targets " in
 esac
 printf '(selfgate-run)\n' > "$work/ir-window.el"
 ir_window() {
+  # Native VC polling can add one accept-process-output pass (0.172% spread
+  # at the required cold N=1). Keep its deterministic legacy window.
+  if [ "$1" = vcd ] && [ "${SELFGATE_IR_BACKEND:-pmc}" = pmc ]; then
+    SELFGATE_IR_BACKEND=callgrind ir_window "$@"
+    return
+  fi
+  if [ "${SELFGATE_IR_BACKEND:-pmc}" = pmc ]; then
+    source tools/ai/selfgate/pmc-ir.sh
+    selfgate_pmc_prepare || return
+    local row=$1 n=$2 control prefix a b
+    # Count N window trips minus zero counted trips. Both processes execute
+    # identical setup, work and postconditions, but the event is enabled only
+    # inside the marked window (immediately stopped in the zero control).
+    # Never subtract huge, variable setup totals from gcl's small GC window.
+    # N may also be a fixture size (Org), rather than an iteration count.
+    for control in 1 0; do
+      prefix=$work/pmc-window-$row-$n-$control
+      ( ulimit -v 8388608
+        unset PCF_CLIENT SELFGATE_PMC_PARENT_ONLY
+        export SELFGATE_ROW="$row" SELFGATE_N="$n"
+        export SELFGATE_PMC_CONTROL="$control" SELFGATE_PMC_WINDOW=1
+        export PCF_SETUP="$PWD/tools/ai/selfgate/ir-$row-row.el"
+        export PCF_INTERVALS="$PWD/tools/ai/selfgate/pmc-window.el"
+        taskset -c "${cpus%%[,-]*}" timeout 3600 setarch "$(uname -m)" -R "$work/pmcrun" target/nelisp \
+          --cold-load-from build/nemacs-runtime.dump \
+          --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t) (load \"$PWD/tools/ai/word-heap-frames-ir-probe.el\" nil t t))" </dev/null
+      ) > "$prefix.log" 2>&1 || return 1
+      grep -Fxq 'PCF-IR-DONE 11' "$prefix.log" &&
+        grep -Fxq 'IR-ROW-COMPLETE' "$prefix.log" || return 1
+      grep -Fxq "PMC-WINDOW-COMPLETE $n" "$prefix.log" || return 1
+      b=$(selfgate_pmc_refs "$prefix.log") || return
+      [ "$control" = 1 ] && a=$b
+    done
+    [ "$b" -gt "$a" ] || return 1
+    echo "$((b - a))"
+    return
+  fi
+  [ "${SELFGATE_IR_BACKEND:-pmc}" = callgrind ] || return 2
   local row=$1 n=$2 prefix=$work/window-$1-$2 deadline=900
   case "$row" in orgjp|orgen) deadline=3600;; esac
   (
@@ -183,6 +226,12 @@ ir_window() {
   ' "$prefix".*
 }
 ir_once() {
+  # A fixed 40 ms child delay changes how much polling executes natively.
+  # Keep the legacy timing-dependent workload instead of moving its budget.
+  if [ "$1" = prw ] && [ "${SELFGATE_IR_BACKEND:-pmc}" = pmc ]; then
+    SELFGATE_IR_BACKEND=callgrind ir_once "$@"
+    return
+  fi
   if [ "${3:-}" = window ]; then
     ir_window "$1" "$2"
     return
@@ -190,10 +239,30 @@ ir_once() {
   case "$1" in
     cdv|cdr|cdf|cdl)
       local output
-      output=$(SELFGATE_EMACS="$emacs" CUSTOM_ROWS_CPU="${cpus%%[,-]*}" \
+      if [ "${SELFGATE_IR_BACKEND:-pmc}" = pmc ]; then
+        source tools/ai/selfgate/pmc-ir.sh
+        selfgate_pmc_prepare || return
+      fi
+      output=$(SELFGATE_IR_BACKEND="${SELFGATE_IR_BACKEND:-pmc}" SELFGATE_PMCRUN="$work/pmcrun" \
+        SELFGATE_EMACS="$emacs" CUSTOM_ROWS_CPU="${cpus%%[,-]*}" \
         CUSTOM_ROWS_IR_DIR="$work/custom" bench/custom-rows/run.sh nelisp "$1" "$2" 2>&1) || return
-      printf '%s\n' "$output" | awk '/I   refs:/ {gsub(",", "", $NF); print $NF}'
+      printf '%s\n' "$output" | awk '/^instr=[0-9]+ rc=0$/ { sub(/^instr=/, "", $1); print $1 }
+        /I   refs:/ {gsub(",", "", $NF); print $NF}'
       return ;;
+  esac
+  local runner=(valgrind --tool=callgrind --vgdb=no --callgrind-out-file=/dev/null)
+  case "${SELFGATE_IR_BACKEND:-pmc}" in
+    pmc)
+      source tools/ai/selfgate/pmc-ir.sh
+      selfgate_pmc_prepare || return
+      runner=(setarch "$(uname -m)" -R "$work/pmcrun")
+      # The old parser returned only the parent Callgrind summary. Preserve
+      # that scope for rows whose measured work launches external programs.
+      case "$1" in drd|dired-500|dired-first-change-500)
+        runner=(env SELFGATE_PMC_PARENT_ONLY=1 "${runner[@]}") ;;
+      esac ;;
+    callgrind) ;;
+    *) echo "unknown SELFGATE_IR_BACKEND" >&2; return 2 ;;
   esac
   local extra=
   # Loading more fixture definitions changes FX registration and disturbs
@@ -214,12 +283,13 @@ ir_once() {
     cmdp) extra=" (load \"$PWD/tools/ai/selfgate/ir-commandp-row.el\" nil t t)" ;;
   esac
   ( ulimit -v 8388608; SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
-      timeout 900 valgrind --tool=callgrind --vgdb=no --callgrind-out-file=/dev/null target/nelisp \
+      timeout 900 "${runner[@]}" target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$extra (selfgate-run))" \
       </dev/null 2>&1 ) | awk -v row="$1" -v policy="${3:-}" '
       /^ELD-COMPLETE$/ { complete = 1 }
       /^IR-ROW-COMPLETE$/ { verified = 1 }
+      /^instr=[0-9]+ rc=0$/ { sub(/^instr=/, "", $1); refs = $1 }
       /refs:/ { gsub(",", "", $NF); refs = $NF }
       END { if ((row != "eld" || complete) && (policy == "" || verified)) print refs }'
 }
@@ -255,7 +325,8 @@ PY
 if grep -q $'^ldsw\t' tools/ai/selfgate/ir-baseline.tsv; then
   export SELFGATE_LDSWDIR=$work/ldsw
   mkdir -p "$SELFGATE_LDSWDIR" "$work/ldsw-home" "$work/ldsw-tmp"
-  ( HOME="$work/ldsw-home" TMPDIR="$work/ldsw-tmp" taskset -c "${cpus%%[,-]*}" \
+  ( ulimit -v 8388608
+    HOME="$work/ldsw-home" TMPDIR="$work/ldsw-tmp" taskset -c "${cpus%%[,-]*}" \
       target/nelisp --cold-load-from build/nemacs-runtime.dump \
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-ldsw-row.el\" nil t t) (selfgate-ldsw-prepare) (princ \"LDSW-READY\\n\"))" \
       </dev/null > "$work/ldsw.log" 2>&1 )
@@ -280,8 +351,8 @@ fi
 irtab=$work/ir.tsv; : > "$irtab"
 while IFS=$'\t' read -r row n baseline policy; do
   case "$row" in ''|'#'*) continue;; esac
-  # Windowed rows start Callgrind after preparation, so there is no setup
-  # to subtract. Keep the client-request and loop overhead in the count.
+  # ir_window returns the window total: PMC subtracts its control run
+  # internally; the retained Callgrind path counts the client interval.
   if [ "$policy" = window ]; then
     a=0
   else
