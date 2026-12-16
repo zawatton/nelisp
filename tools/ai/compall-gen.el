@@ -244,6 +244,29 @@ representations are admitted (never byte code or malformed objects)."
           (ignore-errors (nelisp--fx-register-fn name fn t))
           (setq rec (gethash body nelisp--fx-table)))
         rec))))
+(defun compall-gen--refresh-compiler-macro-record (name fn rec compiled)
+  "Refresh REC only for a proven late compiler-macro transition.
+GNU bytecomp installs compiler macros after some image functions have
+already acquired FX records.  Accept that transition only when recompiling
+the same live body without compiler macros reproduces REC exactly; keep
+rejecting any other record or source mismatch."
+  (when (and (vectorp rec) compiled (nth 2 compiled)
+             (not (nelisp-nc--code-same-p (car compiled) (aref rec 0))))
+    (let* ((earlier (let ((macroexp-inhibit-compiler-macros t))
+                      (ignore-errors (nelisp-fxir-recompile fn))))
+           (body (plist-get (nelisp-function--source-parts fn) :body)))
+      (when (and body earlier
+                 (nelisp-nc--code-same-p (car earlier) (aref rec 0)))
+        (remhash body nelisp--fx-table)
+        (ignore-errors (nelisp--fx-register-fn name fn t))
+        (let ((fresh (gethash body nelisp--fx-table)))
+          (if (and (vectorp fresh)
+                   (nelisp-nc--code-same-p (car compiled) (aref fresh 0)))
+              (progn
+                (princ (format "compall-gen: refreshed late compiler macros %s\n" name))
+                fresh)
+            (puthash body rec nelisp--fx-table)
+            nil))))))
 (defun compall-gen--gensym-p (x)
   (and (symbolp x) x (not (eq (intern-soft (symbol-name x)) x))))
 (defun compall-gen--same-p (a b)
@@ -450,6 +473,9 @@ This bypasses bytecode or already-prepared FX lambdas in the seed image.")
            (rec (and fn (compall-gen--fx-record (or probe name) fn)))
            (c (and (vectorp rec) (not (memq (aref rec 1) '(-1 -2)))
                    (ignore-errors (nelisp-fxir-recompile fn))))
+           (refreshed (and baked
+                           (compall-gen--refresh-compiler-macro-record name fn rec c)))
+           (rec (or refreshed rec))
            (irlen (and c (nth 2 c) (length (prin1-to-string (nth 2 c)))))
            (reason
             (cond ((gethash name exclude) (gethash name exclude))

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import time
 
 p = argparse.ArgumentParser()
 p.add_argument('--tag')
@@ -13,6 +14,8 @@ p.add_argument('--binary', type=Path)
 p.add_argument('--dump', type=Path)
 p.add_argument('--tests-root', type=Path)
 p.add_argument('--gnu', action='store_true')
+p.add_argument('--row', action='append', default=[],
+               help='run one named row; repeat to select several (default: all)')
 p.add_argument('--evidence', type=Path)
 p.add_argument('--list-excluded', action='store_true',
                help='print excluded row names without running tests')
@@ -33,6 +36,13 @@ if a.list_excluded:
         if excluded(test):
             print(test.stem)
     raise SystemExit(0)
+if a.row:
+    selected = set(a.row)
+    eligible = {test.stem for test in files if not excluded(test)}
+    unknown = selected - eligible
+    if unknown:
+        p.error('unknown or excluded row(s): ' + ', '.join(sorted(unknown)))
+    files = [test for test in files if test.stem in selected]
 if any(arg is None for arg in (a.tag, a.binary, a.evidence)):
     p.error('--tag, --binary and --evidence are required to run tests')
 binary = a.binary.resolve()
@@ -67,10 +77,16 @@ for test in files:
         cmd = [str(binary), '--cold-load-from', str(dump), '--eval', form]
     stdout_path = outdir / (name + '.out')
     stderr_path = outdir / (name + '.err')
+    # This row allows 180 seconds for its jobs, after setup and timer checks.
+    # The outer watchdog must also allow that setup and cleanup; the row's
+    # own 50 ms responsiveness and 180 s completion assertions remain strict.
+    deadline = 300 if name == 'par-native-comp-async-responsive' else 180
+    started = time.monotonic()
     with stdout_path.open('wb') as stdout, stderr_path.open('wb') as stderr:
-        proc = subprocess.run(['timeout', '--kill-after=5', '180s', 'taskset', '-c', os.environ.get('SELFGATE_CPUS', '0-3'), *cmd],
+        proc = subprocess.run(['timeout', '--kill-after=5', f'{deadline}s', 'taskset', '-c', os.environ.get('SELFGATE_CPUS', '0-3'), *cmd],
                               cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                               stdout=stdout, stderr=stderr)
+    elapsed = time.monotonic() - started
     out_lines = stdout_path.read_bytes().splitlines()
     gold_lines = fixture.read_bytes().splitlines()
     if any(l.startswith(b'(') for l in gold_lines):
@@ -88,11 +104,13 @@ for test in files:
             expected = expected[:-1]
     completed = b'NEMLSPAR-END' in stdout_path.read_bytes().splitlines()
     results[name] = {'exit': proc.returncode, 'completed': completed,
+                     'elapsed_seconds': elapsed, 'timeout_seconds': deadline,
                      'matches_gnu': actual == expected,
                      'actual_rows': len(actual), 'expected_rows': len(expected),
                      'actual': [x.decode('utf-8', 'replace') for x in actual],
                      'expected': [x.decode('utf-8', 'replace') for x in expected]}
     print(f'{name}: exit={proc.returncode} complete={completed} '
-          f"rows={len(actual)}/{len(expected)} match={actual == expected}", flush=True)
+          f"rows={len(actual)}/{len(expected)} match={actual == expected} "
+          f'elapsed={elapsed:.2f}s', flush=True)
 (outdir / 'summary.json').write_text(json.dumps(results, ensure_ascii=False, indent=2) + '\n')
 print(f'ROWS={len(results)} MATCH={sum(x["matches_gnu"] and x["exit"] == 0 and x["completed"] for x in results.values())}')
