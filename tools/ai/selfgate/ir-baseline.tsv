@@ -217,3 +217,16 @@ mark1-del	2000	113567	verify
 mark1-gc	2000	82002	verify
 eh	20000	8649	report
 gelc	1	143706646	verify
+org300	1	3879821850	verify
+prim1-column	5000	105029	verify
+prim1-decode	5000	131325	verify
+prim1-eol	5000	58750	verify
+prim1-gp	5000	37110	verify
+prim1-marker	5000	33732	verify
+prim1-regexp-miss	500	556752	verify
+prim1-regexp-quote	5000	53104	verify
+prim1-silent	5000	263840	verify
+prim1-skip	5000	65167	verify
+prim1-substring	5000	34220	verify
+prim1-syntax	5000	41563	verify
+prim1-word	5000	329982	verify

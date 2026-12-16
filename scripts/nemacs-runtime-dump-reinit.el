@@ -187,6 +187,8 @@ the Lisp watcher registry."
     cl-generic--method-qualifier-p cl-ldiff cl-member cl-position
     cl-slot-descriptor-p custom-add-link custom-declare-face easy-menu-binding
     easy-menu-define-key easy-menu-get-map easy-menu-name-match
+    ;; Line motion no longer warms this provider; syntax scans still need it.
+    buffer-base-buffer
     easy-mmode-pretty-mode-name eldoc--supported-p
     emacs-keymap-builtins--description-events emacs-keymap-keymap-prompt
     emacs-load--artifact-source-char-at

@@ -2793,6 +2793,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 (defconst nlre--nat-inf 4294967295)
 (defconst nlre--nat-header 37)
 (defconst nlre--nat-max-words 6000)
+(defvar nlre--nat-spare-code nil
+  "Reusable assembly vector for a native regexp compilation.")
 
 (defun nlre--nat-decline () (throw 'nlre--nat-decline nil))
 
@@ -3328,7 +3330,10 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
                (parsed (nlre--parse-tree pat search-spaces-regexp))
                (ast (aref parsed 4))
                (nlre--nat-ng (aref parsed 5))
-               (nlre--nat-code (make-vector nlre--nat-max-words 0))
+               (nlre--nat-code
+                (prog1 (or nlre--nat-spare-code
+                           (make-vector nlre--nat-max-words 0))
+                  (setq nlre--nat-spare-code nil)))
                (nlre--nat-pc nlre--nat-header)
                (nlre--nat-nloops 0)
                (nlre--nat-fold fold)
@@ -3379,11 +3384,15 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
                         (push (nlre--nat-words-string (nreverse words)) spans)
                         (setq words nil))
                       (push word spans)
+                      (aset nlre--nat-code j nil)
                       (setq j (+ j nlre--nat-bitmap-words)))
                   (push word words)
                   (setq j (1+ j)))))
             (when words (push (nlre--nat-words-string (nreverse words)) spans))
-            (apply #'concat header fm (nreverse spans)))))))))
+            ;; A declined compilation can leave objects in the vector.
+            ;; Only reuse it after successfully serializing and clearing it.
+            (prog1 (apply #'concat header fm (nreverse spans))
+              (setq nlre--nat-spare-code nlre--nat-code)))))))))
 
 
 ;; ---- native matcher: cache and entry points ----
