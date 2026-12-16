@@ -309,6 +309,13 @@ SGR-ready attribute alist consumable by `emacs-tui-backend' (= Phase
   (pixel-size   nil)        ;; realized Pango pixel size for a remapped face
   (pixel-height nil))       ;; realized Pango row height for a remapped face
 
+;; The checked struct readers call `type-of' on every access, which costs
+;; several times the read itself in this runtime.  Loops that visit every
+;; glyph of a row read the slots of their known glyph records directly.
+(defmacro emacs-redisplay--glyph-slot (glyph slot)
+  "Read SLOT of GLYPH, a known `emacs-redisplay-glyph', without a type check."
+  `(aref ,glyph ,(cl-struct-slot-offset 'emacs-redisplay-glyph slot)))
+
 (cl-defstruct (emacs-redisplay-glyph-row
                (:constructor emacs-redisplay--make-glyph-row)
                (:copier      nil))
@@ -945,7 +952,7 @@ attributes and should take precedence over that stale upstream cascade."
             (dotimes (column used)
               (let ((glyph (aref glyphs column)))
                 (when glyph
-                  (let ((spec (or (emacs-redisplay-glyph-face glyph)
+                  (let ((spec (or (emacs-redisplay--glyph-slot glyph face)
                                   'default)))
                     (unless (or (eq spec previous) (gethash spec seen-specs))
                       (puthash spec t seen-specs)
@@ -1882,11 +1889,12 @@ other callers continue to hash every cell. Position changes stay excluded."
          (style-hash 0))
     (while (< i limit)
       (let* ((g (aref row-vec i))
-             (c (if g (emacs-redisplay-glyph-char g) 0))
-             (face (if g (or (emacs-redisplay-glyph-realized-face g)
-                             (emacs-redisplay-glyph-face g)) nil))
-             (advance (and g (emacs-redisplay-glyph-pixel-advance g)))
-             (family (and advance (emacs-redisplay-glyph-pixel-family g))))
+             (c (if g (emacs-redisplay--glyph-slot g char) 0))
+             (face (if g (or (emacs-redisplay--glyph-slot g realized-face)
+                             (emacs-redisplay--glyph-slot g face))
+                     nil))
+             (advance (and g (emacs-redisplay--glyph-slot g pixel-advance)))
+             (family (and advance (emacs-redisplay--glyph-slot g pixel-family))))
         ;; Neighbouring glyphs nearly always share one face object, advance
         ;; and family; reuse the previous style hash when all are `eq'.
         (unless (and style-valid (eq face last-face) (eql advance last-advance)
@@ -1907,11 +1915,12 @@ other callers continue to hash every cell. Position changes stay excluded."
         (style-hash 0))
     (while (< i limit)
       (let* ((g (aref row-vec i))
-             (c (if g (emacs-redisplay-glyph-char g) 0))
-             (face (if g (or (emacs-redisplay-glyph-realized-face g)
-                             (emacs-redisplay-glyph-face g)) nil))
-             (advance (and g (emacs-redisplay-glyph-pixel-advance g)))
-             (family (and advance (emacs-redisplay-glyph-pixel-family g))))
+             (c (if g (emacs-redisplay--glyph-slot g char) 0))
+             (face (if g (or (emacs-redisplay--glyph-slot g realized-face)
+                             (emacs-redisplay--glyph-slot g face))
+                     nil))
+             (advance (and g (emacs-redisplay--glyph-slot g pixel-advance)))
+             (family (and advance (emacs-redisplay--glyph-slot g pixel-family))))
         ;; Neighbouring glyphs nearly always share one face object, advance
         ;; and family; reuse the previous style hash when all are `eq'.
         (unless (and style-valid (eq face last-face) (eql advance last-advance)
@@ -6019,12 +6028,12 @@ Honor `truncate-partial-width-windows' with GNU's nil/t/integer rules."
          (glyph-capacity
           (if pixel-row-p
               (cl-loop for glyph in glyphs
-                       sum (max 1 (emacs-redisplay-glyph-width glyph)))
+                       sum (max 1 (emacs-redisplay--glyph-slot glyph width)))
             width))
          (vec (make-vector (max width glyph-capacity) nil))
          (col 0) (marker-added nil))
     (dolist (g glyphs)
-      (let ((w (emacs-redisplay-glyph-width g)))
+      (let ((w (emacs-redisplay--glyph-slot g width)))
         (when (<= (+ col w) (length vec))
           (aset vec col g)
           (setq col (+ col w)))))
@@ -6156,12 +6165,12 @@ full text width and leave the continuation decoration to their fringe."
                      (max 1 (- pixel-capacity (or truncation-reserve 0)))))))
        (truncated nil)
        (t
-        (let* ((advance (emacs-redisplay-glyph-width token))
+        (let* ((advance (emacs-redisplay--glyph-slot token width))
               (pixel-advance
                (and pixel-capacity
-                    (or (emacs-redisplay-glyph-pixel-advance token)
+                    (or (emacs-redisplay--glyph-slot token pixel-advance)
                         (* advance emacs-redisplay--pixel-cell-width))))
-              (pos (or (emacs-redisplay-glyph-buf-pos token) row-start)))
+              (pos (or (emacs-redisplay--glyph-slot token buf-pos) row-start)))
           (when (if row-pixel-capacity
                     (> (+ pixel-col pixel-advance) row-pixel-capacity)
                   (> (+ col advance) capacity))
@@ -11905,13 +11914,45 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
       (let* ((rows (emacs-redisplay--source-entries-build
                     window text start end width buffer overlays))
              (lines (emacs-window-window-parameter
-                     window 'emacs-redisplay-source-cache)))
+                     window 'emacs-redisplay-source-cache))
+             ;; A recenter builds the old start, the rows above point and
+             ;; the new start in turn.  Keep the earlier lines so the later
+             ;; builds reuse them instead of tokenizing them again.
+             (lines (if plain
+                        (emacs-redisplay--source-lines-union
+                         lines (and saved (plist-get saved :lines)))
+                      lines)))
         (emacs-window-set-window-parameter
          window 'emacs-redisplay-source-cache
          (list :r26-source-cache t :text text :start start :end end
                :width width :style style :properties properties
                :rows rows :lines lines))
         rows)))))
+
+(defconst emacs-redisplay--source-lines-spare-limit 96
+  "Most cached source lines kept beyond those of the latest build.")
+
+(defun emacs-redisplay--source-lines-union (lines spare)
+  "Return LINES followed by entries of SPARE that LINES did not reuse.
+Line entries are keyed by their text and layout inputs and carry lazily
+rebased positions, so an entry from another viewport of the same buffer
+state stays valid.  At most `emacs-redisplay--source-lines-spare-limit'
+spare entries are kept."
+  (if (null spare)
+      lines
+    (let ((seen (make-hash-table :test 'eq))
+          (out (reverse lines))
+          (room emacs-redisplay--source-lines-spare-limit))
+      (dolist (entry lines)
+        (puthash (cdr entry) t seen))
+      (while (and spare (> room 0))
+        (let ((entry (car spare)))
+          (when (and (consp entry) (not (gethash (cdr entry) seen)))
+            (puthash (cdr entry) t seen)
+            (push entry out)
+            (setq room (1- room))))
+        (setq spare (cdr spare)))
+      (nreverse out))))
 
 (defun emacs-redisplay--position-at-line-start-p (buffer position)
   "Whether POSITION begins a physical line in BUFFER."
