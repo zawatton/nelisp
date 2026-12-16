@@ -3519,31 +3519,16 @@ assertions."
         (aref last 2)
       (nlre--nat-cache-entry re table fold nil t nil))))
 
-(defvar nlre--nat-syn-context nil
-  "Buffer and generation stamps for the currently loaded assertion map.")
-
 (defun nlre--nat-syn-ensure ()
-  "Refresh the native assertion map after a syntax context changes."
-  (let ((context nlre--nat-syn-context)
-        (epoch (nlre--ct-epoch))
-        (functions (and nlre--have-function-epoch (nelisp--function-epoch))))
-    (unless (and functions context
-                 (eq nelisp--current-buffer (aref context 0))
-                 (eq nlre--syntax-cache-generation (aref context 1))
-                 (eq epoch (aref context 2))
-                 (eq functions (aref context 3))
-                 (eq nlre--syntax-table-reader (aref context 4))
-                 (eq nlre--nat-syn-gen nlre--syntax-cache-generation))
-      (nlre--install-syntax-cache-hook)
-      (let ((key (nlre--nat-syntax-key)))
-        (unless (and (eq key nlre--nat-syn-key)
-                     (eq nlre--syntax-cache-generation nlre--nat-syn-gen))
-          (nlre--nat-maps-fill key)))
-      (setq nlre--nat-syn-context
-            (when (fboundp 'emacs-syntax-table-current)
-              (vector nelisp--current-buffer nlre--syntax-cache-generation
-                      epoch (and nlre--have-function-epoch (nelisp--function-epoch))
-                      nlre--syntax-table-reader))))))
+  "Fill the syntax map after the selected syntax table changes.
+Slot 204+C holds 1 for a word constituent, 2 for a symbol constituent, else
+0, read through the predicates of the Lisp matcher.  The map is reused while
+the table object and `nlre--syntax-cache-generation' are unchanged."
+  (nlre--install-syntax-cache-hook)
+  (let ((key (nlre--nat-syntax-key)))
+    (unless (and (eq key nlre--nat-syn-key)
+                 (= nlre--syntax-cache-generation nlre--nat-syn-gen))
+      (nlre--nat-maps-fill key))))
 
 ;; The class map (caps slots 332..459) feeds SYNCLS.  Same cache contract as
 ;; the word/symbol map: reused while the table object and
@@ -3610,8 +3595,7 @@ KEY is the current syntax table object.  One read of each ASCII entry feeds
 both maps: class code 2 (word) gives 1 and 3 (symbol) gives 2 in the assertion
 map, any other code gives 0, and code 16 (no answer) asks the predicates.
 The ASCII values come from one bulk read when the table has one."
-  (setq nlre--syntax-table nil
-        nlre--nat-syn-context nil)
+  (setq nlre--syntax-table nil)
   (let* ((table (nlre--setup-syntax-table))
          (vals (and (not (symbolp table))
                     (fboundp 'emacs-char-table-ascii-values)
