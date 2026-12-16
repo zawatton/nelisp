@@ -641,11 +641,20 @@ runtime."
 ;; F420: a row is wanted when its CURRENT closure has no native record, whatever
 ;; `nelisp-nc--converted' says (the bootstrap re-emits stdlib functions, so a name
 ;; can stay listed as converted while its new closure runs on the word VM).
+(defun nemacs-runtime-image-preload--row-closure (name)
+  "Return NAME's source closure, including a macro or advised original.
+Advice retains the original callable outside the public function cell.  Its
+FX countdown must be settled before dumping, just like an unwrapped row."
+  (let ((fn (symbol-function name)))
+    (when (eq (car-safe fn) 'macro) (setq fn (cdr fn)))
+    (when (fboundp 'advice--cd*r) (setq fn (advice--cd*r fn)))
+    (nelisp--closure-cons fn)))
+
 (defun nemacs-runtime-image-preload--row-needs-convert-p (name)
   "Non-nil when NAME's current closure lacks a native record.
 Record slot 1 <= -16 is native; any other slot 1 or a missing or non-vector
 record is not.  A function that is not a closure is left alone (nil)."
-  (let ((cell (ignore-errors (nelisp--closure-cons (symbol-function name)))))
+  (let ((cell (ignore-errors (nemacs-runtime-image-preload--row-closure name))))
     (when (eq (car-safe cell) 'closure)
       (let ((rec (gethash (nthcdr 3 cell) nelisp--fx-table)))
         (not (and (vectorp rec) (integerp (aref rec 1)) (<= (aref rec 1) -16)))))))
@@ -692,7 +701,7 @@ record is not.  A function that is not a closure is left alone (nil)."
 The record NAME had (fx table, pending entry, converted membership) is
 restored when the new registration fails or leaves a non-vector record, so a
 failed attempt never demotes a row that was fine before."
-  (let* ((cell (nelisp--closure-cons (symbol-function name))))
+  (let* ((cell (nemacs-runtime-image-preload--row-closure name)))
     (when (eq (car-safe cell) 'closure)
       (let* ((body (nthcdr 3 cell))
              (absent (make-symbol "absent"))
@@ -710,14 +719,15 @@ failed attempt never demotes a row that was fine before."
           (setq nelisp-nc--converted (delq name nelisp-nc--converted)))
         (condition-case nil
             (progn
-              (nelisp--fx-register name)
-              ;; The install-tail wrapper converts on registration; convert
-              ;; here too in case it is not installed.
-              (unless (memq name nelisp-nc--converted)
-                (nelisp-nc--convert name (symbol-function name)))
-              (setq ok (and (memq name nelisp-nc--converted)
-                            (vectorp (gethash body nelisp--fx-table))
-                            t)))
+              ;; Register the actual original: NAME's public cell may be
+              ;; advice, while its retained source body owns this FX row.
+              (nelisp--fx-register-fn name cell)
+              (nelisp-nc--convert name cell)
+              (let ((record (gethash body nelisp--fx-table)))
+                (setq ok (and (memq name nelisp-nc--converted)
+                              (vectorp record) (integerp (aref record 1))
+                              (<= (aref record 1) -16)
+                              t))))
           (error nil))
         (unless ok
           (if (eq old absent)
@@ -748,7 +758,7 @@ was.  Answer the number of rows converted, or nil off the NeLisp runtime."
   (when (and (boundp 'nelisp-nc--table) nelisp-nc--table
              (boundp 'nelisp-nc--converted)
              (fboundp 'nelisp-nc--convert)
-             (fboundp 'nelisp--fx-register)
+             (fboundp 'nelisp--fx-register-fn)
              (fboundp 'nelisp--closure-cons)
              (boundp 'nelisp--fx-table)
              (hash-table-p nelisp--fx-table))
@@ -770,7 +780,7 @@ was.  Answer the number of rows converted, or nil off the NeLisp runtime."
                        (fboundp name) (memq name nelisp-nc--converted)
                        (not (memq name fixed)))
               (condition-case nil
-                  (let ((cell (nelisp--closure-cons (symbol-function name))))
+                  (let ((cell (nemacs-runtime-image-preload--row-closure name)))
                     (when (and (eq (car-safe cell) 'closure)
                                (nemacs-runtime-image-preload--tree-mentions-p
                                 (nthcdr 3 cell) fixed))

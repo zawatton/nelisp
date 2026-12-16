@@ -11524,10 +11524,8 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
 ;; Node slots: 0 the handle, 1 parent, 2 left, 3 right, 4 begin, 5 end,
 ;; 6 limit, 7 offset, 8 otick, 9 red, 10 front-advance, 11 rear-advance.
 ;; Tree slots: 0 root, 1 otick (the offset tick), 2 size, 3 flags,
-;; 4 the secondary tree ordered by overlay end.  A maximum-end summary
-;; on the primary tree cannot answer a successor query on arbitrary ends.
-;; The secondary tree stores point intervals, so gaps shift their keys
-;; with the same endpoint advancement rules as the primary tree.
+;; 4 remains reserved for compatibility with older overlay trees. Boundary
+;; queries traverse the start-key tree and narrow the iterator like GNU.
 ;; FLAGS records that some overlay of the tree has had a front-advance start (2),
 ;; one of the three modification hook properties (1) or `evaporate' (4); a
 ;; `category' property sets 1 and 4.  Without them the corresponding scans below
@@ -11540,7 +11538,7 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
   (buffer nil)                  ; the owning buffer, or nil when detached
   (plist nil)
   (id 0)                        ; allocation order, the tie-break GNU takes from the address
-  (end-node nil))               ; a point interval in the tree ordered by end
+  (end-node nil))               ; reserved for compatibility with older images
 
 (defmacro nelisp-itn-ov (n) `(aref ,n 0))
 (defmacro nelisp-itn-parent (n) `(aref ,n 1))
@@ -12190,36 +12188,26 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
   "add_buffer_overlay."
   (let* ((tree (nelisp-buffer-overlays b))
          (node (nelisp-ov--node ov))
-         (rear (nelisp-itn-rear-advance node))
-         (end-node (or (nelisp-ov--end-node ov)
-                       (vector nil nil nil nil -1 -1 0 0 0 nil rear rear))))
+         (fl (logior (if (nelisp-itn-front-advance node) 2 0)
+                     (nelisp-ov--plist-flags (nelisp-ov--plist ov)))))
     (unless tree
       (setq tree (nelisp-itree--make))
-      (setf (nelisp-itree-ends tree) (nelisp-itree--make))
       (setf (nelisp-buffer-overlays b) tree))
-    (setf (nelisp-ov--end-node ov) end-node)
+    ;; Preserve the record slot, but avoid allocating a second tree node.
+    (setf (nelisp-ov--end-node ov) nil)
     (setf (nelisp-ov--buffer ov) b)
     (nelisp-itree-insert tree node begin end)
-    (let ((ends (nelisp-itree-ends tree)))
-      (when rear
-        (setf (nelisp-itree-flags ends) 2))
-      (nelisp-itree-insert ends end-node end end))
-    (let ((fl (logior (if (nelisp-itn-front-advance (nelisp-ov--node ov)) 2 0)
-                      (nelisp-ov--plist-flags (nelisp-ov--plist ov)))))
-      (unless (= fl 0)
-        (unless (= 0 (logand fl 8))
-          (setf (nelisp-buffer-tp-tail b) 'fields))
-        (setf (nelisp-itree-flags tree) (logior (nelisp-itree-flags tree) fl))))))
+    (unless (= fl 0)
+      (unless (= 0 (logand fl 8))
+        (setf (nelisp-buffer-tp-tail b) 'fields))
+      (setf (nelisp-itree-flags tree) (logior (nelisp-itree-flags tree) fl)))))
 
 (defun nelisp-ov--detach (b ov)
   "remove_buffer_overlay: OV must be attached to B."
   (let ((tree (nelisp-buffer-overlays b)))
     (nelisp-itree--validate tree (nelisp-ov--node ov))
     (nelisp-itree-remove tree (nelisp-ov--node ov))
-    (let ((ends (nelisp-itree-ends tree))
-          (end-node (nelisp-ov--end-node ov)))
-      (nelisp-itree--validate ends end-node)
-      (nelisp-itree-remove ends end-node))
+    (setf (nelisp-ov--end-node ov) nil)
     (setf (nelisp-ov--buffer ov) nil)
     (unless (eq (nelisp-buffer-tp-tail b) 'plain)
       (setf (nelisp-buffer-tp-tail b) nil))
@@ -12323,9 +12311,7 @@ for a killed buffer: `marker-buffer' of such a marker answers nil)."
               (when obuffer (nelisp-ov--detach obuffer ov))
               (nelisp-ov--add buffer ov n-beg n-end))
           (let ((tree (nelisp-buffer-overlays buffer)))
-            (nelisp-itree-set-region tree (nelisp-ov--node ov) n-beg n-end)
-            (nelisp-itree-set-region (nelisp-itree-ends tree)
-                                    (nelisp-ov--end-node ov) n-end n-end)))
+            (nelisp-itree-set-region tree (nelisp-ov--node ov) n-beg n-end)))
         (when (and (= n-beg n-end) (nelisp-ov--get ov 'evaporate))
           (nelisp-ov--delete ov))
         ov))))
@@ -12500,36 +12486,90 @@ The caller can bind these slots before its first native call."
           (setq acc (cons (nelisp-itn-ov node) acc)))))
     (if (cdr acc) (nreverse acc) acc)))
 
-(defun nelisp-ov--next-boundary (node pos next)
-  "Lower NEXT to the least key of NODE's tree strictly above POS."
-  (let ((offset 0) (nearest (1+ pos)) begin)
-    (while (and node (> next nearest))
-      (setq offset (+ offset (nelisp-itn-offset node))
-            begin (+ offset (nelisp-itn-begin node)))
-      (if (> begin pos)
-          (setq next (min next begin) node (nelisp-itn-left node))
-        (setq node (nelisp-itn-right node)))))
-  next)
+(defun nelisp-ov--next-boundary (tree pos next)
+  "Lower NEXT to the least overlay boundary in TREE strictly above POS."
+  (let ((node (nelisp-itree-root tree))
+        (otick (nelisp-itree-otick tree))
+        (cursor nil) (done nil))
+    ;; Locate the first in-order node whose subtree may extend past POS.
+    ;; Keep traversal state in locals: the general iterator allocates a vector.
+    (when node (nelisp-itree--inherit otick node))
+    (while (and node
+                (setq cursor (nelisp-itn-left node))
+                (progn (nelisp-itree--inherit otick cursor)
+                       (>= (nelisp-itn-limit cursor) pos)))
+      (setq node cursor))
+    (when (and node (> (nelisp-itn-begin node) next))
+      (setq node nil))
+    (while (and node (not done))
+      (let ((begin (nelisp-itn-begin node))
+            (end (nelisp-itn-end node)))
+        (if (> begin next)
+            (setq node nil)
+          (when (or (and (< pos end) (< begin next))
+                    (and (= begin end) (= pos begin)))
+            (if (> begin pos)
+                (setq next begin done t)
+              (when (and (< begin end) (< end next))
+                (setq next end))))))
+      (when (and node (not done))
+        (setq cursor (nelisp-itn-right node))
+        (if cursor
+            (progn
+              (setq node cursor)
+              (nelisp-itree--inherit otick node)
+              (while (and (setq cursor (nelisp-itn-left node))
+                          (progn (nelisp-itree--inherit otick cursor)
+                                 (>= (nelisp-itn-limit cursor) pos)))
+                (setq node cursor)))
+          (while (and (setq cursor (nelisp-itn-parent node))
+                      (eq (nelisp-itn-right cursor) node))
+            (setq node cursor))
+          (setq node cursor))))
+  next))
 
-(defun nelisp-ov--previous-boundary (node pos prev)
-  "Raise PREV to the greatest key of NODE's tree strictly below POS."
-  (let ((offset 0) (nearest (1- pos)) begin)
-    (while (and node (< prev nearest))
-      (setq offset (+ offset (nelisp-itn-offset node))
-            begin (+ offset (nelisp-itn-begin node)))
-      (if (< begin pos)
-          (setq prev (max prev begin) node (nelisp-itn-right node))
-        (setq node (nelisp-itn-left node)))))
-  prev)
+(defun nelisp-ov--previous-boundary (tree pos prev)
+  "Raise PREV to the greatest overlay boundary in TREE strictly below POS."
+  (let ((node (nelisp-itree-root tree))
+        (otick (nelisp-itree-otick tree))
+        (cursor nil))
+    (when (and node
+               (progn (nelisp-itree--inherit otick node)
+                      (>= (nelisp-itn-limit node) prev)))
+      (while (and (<= (nelisp-itn-begin node) pos)
+                  (setq cursor (nelisp-itn-right node)))
+        (nelisp-itree--inherit otick cursor)
+        (setq node cursor))
+      (while node
+        (let ((begin (nelisp-itn-begin node))
+              (end (nelisp-itn-end node)))
+          (when (or (and (< prev end) (< begin pos))
+                    (and (= begin end) (= prev begin)))
+            (if (< end pos)
+                (setq prev end)
+              (setq prev (max prev begin)))))
+        (setq cursor (nelisp-itn-left node))
+        (if (and cursor
+                 (progn (nelisp-itree--inherit otick cursor)
+                        (>= (nelisp-itn-limit cursor) prev)))
+            (progn
+              (setq node cursor)
+              (while (and (<= (nelisp-itn-begin node) pos)
+                          (setq cursor (nelisp-itn-right node)))
+                (nelisp-itree--inherit otick cursor)
+                (setq node cursor)))
+          (while (and (setq cursor (nelisp-itn-parent node))
+                      (eq (nelisp-itn-left cursor) node))
+            (setq node cursor))
+          (setq node cursor))))
+  prev))
 
 (defun nelisp-ov--next-change (b pos)
   "Return B's first overlay boundary above POS, bounded by the upper limit."
   (let ((tree (nelisp-buffer-overlays b))
         (next (or (nelisp-buffer-narrow-end b) (1+ (nelisp-buffer-len b)))))
     (when (and tree (< pos next))
-      (setq next (nelisp-ov--next-boundary (nelisp-itree-root tree) pos next)
-            next (nelisp-ov--next-boundary
-                  (nelisp-itree-root (nelisp-itree-ends tree)) pos next)))
+      (setq next (nelisp-ov--next-boundary tree pos next)))
     next))
 
 (defun nelisp-ov--previous-change (b pos)
@@ -12537,9 +12577,7 @@ The caller can bind these slots before its first native call."
   (let ((tree (nelisp-buffer-overlays b))
         (prev (or (nelisp-buffer-narrow-start b) 1)))
     (when (and tree (< prev pos))
-      (setq prev (nelisp-ov--previous-boundary (nelisp-itree-root tree) pos prev)
-            prev (nelisp-ov--previous-boundary
-                  (nelisp-itree-root (nelisp-itree-ends tree)) pos prev)))
+      (setq prev (nelisp-ov--previous-boundary tree pos prev)))
     prev))
 
 ;; Buffer edits.  `nelisp-ov--inhibit-adjust' is bound by the callers that
@@ -12552,8 +12590,7 @@ The caller can bind these slots before its first native call."
   (unless nelisp-ov--inhibit-adjust
     (let ((tree (nelisp-buffer-overlays b)))
       (when tree
-        (nelisp-itree-insert-gap tree pos length before-markers)
-        (nelisp-itree-insert-gap (nelisp-itree-ends tree) pos length before-markers)))))
+        (nelisp-itree-insert-gap tree pos length before-markers)))))
 
 (defun nelisp-ov--adjust-delete (b pos length)
   "adjust_overlays_for_delete: close the gap, then drop the empty `evaporate' overlays at POS."
@@ -12561,7 +12598,6 @@ The caller can bind these slots before its first native call."
     (let ((tree (nelisp-buffer-overlays b)))
       (when tree
         (nelisp-itree-delete-gap tree pos length)
-        (nelisp-itree-delete-gap (nelisp-itree-ends tree) pos length)
         (setq tree (nelisp-buffer-overlays b))
         (when (and tree (nelisp-ov--scan-p b 4))
           (let ((hit nil)
@@ -27636,9 +27672,9 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
 (unless (fboundp 'decode-time)
   (fset 'decode-time #[768 "\300\211\211\3\301=\203\37\0\302\6\6!\211@\262\2\211A\262\3\303\2\4\"\262\4\210\202(\0\304\6\6!\262\3\305\262\2\306\3\307\6\7!\"\310\18\3\305=\203>\0\311\28\202K\0\3\311\38_\312\4\6\6\"\\\4B\313\38\314\48\315\58\5A@\6\6@\316\6\108\314\\\310\246\211\317W\203m\0\211\310\\\262\1\6\7A@\6\10@\257\11\207" [nil t nelisp--tf-spec nelisp--tf-fdiv nelisp--tf-seconds 1 nelisp--tf-localtime nelisp--tf-zone 7 6 nelisp--tf-fmod 5 4 2 3 0] 17 "Decode a timestamp into (SEC MIN HOUR DAY MON YEAR DOW DST UTCOFF).\n\n(fn &optional SPECIFIED-TIME ZONE FORM)"]))
 (fset 'nelisp--tf-isdst-differ #[514 "\1\300U\1\300U=?\205\24\0\1\300Y\205\24\0\211\300Y\207" [0] 5 "\n\n(fn A B)"])
-(fset 'nelisp--tf-mktime #[2056 "\3S\3\1\302\245\2\302\246\303W\203\17\0S\\\1\302\246\211\303W\203\36\0\211\302\\\262\1T\303\304\305\4\4\306#\307_\6\nS\307_\6\f\310_\6\16\311_\6\20%\262\1\312\1!\210\5\10=\203E\0\207\211\11\\\211\1\211\313\302\313\211\303\2\204\340\0\314\6\17\6\11\"\262\2\6\11\6\10\3@\\Z\262\1\211\303U\203r\0\315\262\3\202P\0\316\6\10\6\10\"\203\272\0\316\6\10\6\7\"\204\272\0\6\15\317=\203\243\0\4\203\223\0\306\202\224\0\303\2A@\203\236\0\306\202\237\0\303X\202\261\0\6\15\303U?\2A@\205\257\0\320=?\203\272\0\321\262\3\202P\0\3S\262\4\3\303U\203\307\0\322 \210\5\262\7\6\7\262\6\6\7\1\\\262\10\1A@\205\333\0\320\262\5\202P\0\2\315=\203o\1\323\6\16\3A@\203\363\0\306\202\364\0\303\"\203o\1\324\313\6\17\303U\203\5\1\306\202\6\1\303\4A@\203\20\1\303\202\21\1\306Z\1\204a\1\2\325W\203a\1\317\2\204X\1\211\306X\203X\1\6\13\4\2_\\\314\6\24\2\"\323\6\24\2A@\203?\1\306\202@\1\303\"\204N\1\6\17\1@Z\262\16\320\262\5\266\2\211\326\\\262\1\202\35\1\210\2\324\\\262\3\202\22\1\1\204m\1\6\n\1\310_\\\262\13\266\3\6\7\6\nZ\21\266\7\207" [nelisp--tf-utc-zone nelisp--tf-mk-offset 12 0 + nelisp--tf-days-from-civil 1 86400 3600 60 nelisp--tf-check-secs nil nelisp--tf-info match eql -1 t oscillate nelisp--tf-overflow nelisp--tf-isdst-differ 601200 268828200 2] 30 "Port of gnulib __mktime_internal.  MON1 is 1-based.  Return UTC seconds.\n\n(fn SEC MIN HOUR MDAY MON1 YEAR ZONE ISDST)"])
+(fset 'nelisp--tf-mktime #[2056 "\3\302Y\205\11\0\3\303X\211\203\21\0\3\202(\0\3\5S\211\303\245\1\303\246\304W\203%\0\266\201S\202'\0\266\201\\\1\2030\0\5\202@\0\5S\303\246\211\304W\203?\0\211\303\\\262\1T\304\305\306\4\4\302#\307_\6\nS\307_\6\f\310_\6\16\311_\6\20%\262\1\312\1!\210\5\10=\203f\0\207\211\11\\\211\1\211\313\303\313\211\304\2\204\1\1\314\6\17\6\11\"\262\2\6\11\6\10\3@\\Z\262\1\211\304U\203\223\0\315\262\3\202q\0\316\6\10\6\10\"\203\333\0\316\6\10\6\7\"\204\333\0\6\15\317=\203\304\0\4\203\264\0\302\202\265\0\304\2A@\203\277\0\302\202\300\0\304X\202\322\0\6\15\304U?\2A@\205\320\0\320=?\203\333\0\321\262\3\202q\0\3S\262\4\3\304U\203\350\0\322 \210\5\262\7\6\7\262\6\6\7\1\\\262\10\1A@\205\374\0\320\262\5\202q\0\2\315=\203\220\1\323\6\16\3A@\203\24\1\302\202\25\1\304\"\203\220\1\324\313\6\17\304U\203&\1\302\202'\1\304\4A@\2031\1\304\2022\1\302Z\1\204\202\1\2\325W\203\202\1\317\2\204y\1\211\302X\203y\1\6\13\4\2_\\\314\6\24\2\"\323\6\24\2A@\203`\1\302\202a\1\304\"\204o\1\6\17\1@Z\262\16\320\262\5\266\2\211\326\\\262\1\202>\1\210\2\324\\\262\3\2023\1\1\204\216\1\6\n\1\310_\\\262\13\266\3\6\7\6\nZ\21\266\7\207" [nelisp--tf-utc-zone nelisp--tf-mk-offset 1 12 0 + nelisp--tf-days-from-civil 86400 3600 60 nelisp--tf-check-secs nil nelisp--tf-info match eql -1 t oscillate nelisp--tf-overflow nelisp--tf-isdst-differ 601200 268828200 2] 30 "Port of gnulib __mktime_internal.  MON1 is 1-based.  Return UTC seconds.\n\n(fn SEC MIN HOUR MDAY MON1 YEAR ZONE ISDST)"])
 (unless (fboundp 'encode-time)
-  (fset 'encode-time #[385 "\301\302\301\211\211\211\211\211\6\10GT\211\303U\203\334\0\6\n\304\211\305W\203/\0\1:\204'\0\306\307\310\4D\"\210\1A\262\2T\202\25\0\266\2\6\n@\262\7\6\nA\262\13\6\n@\262\6\6\nA\262\13\6\n@\262\5\6\nA\262\13\6\n@\262\4\6\nA\262\13\6\n@\262\3\6\nA\262\13\6\n@\262\2\6\nA\262\13\6\n\203\32\1\6\n:\204\200\0\306\307\310\6\15D\"\210\6\nA\262\13\6\n:\204\223\0\306\307\310\6\15D\"\210\6\n@\6\13A\262\f\6\13:\204\251\0\306\307\310\6\16D\"\210\6\13@\262\n\2119\203\330\0\6\11\250\203\307\0\6\11\311X\203\307\0\6\11\312Y\204\330\0\6\11:\204\330\0\211\203\325\0\303\202\326\0\304\262\11\210\202\32\1\211\305W\203\354\0\306\313\314\3D\"\210\202\32\1\211\305V\203\371\0\315\6\n!@\262\11\6\n\262\7\6\11@\262\6\6\11A@\262\5\316\6\n8\262\4\317\6\n8\262\3\320\6\n8\262\2\321\6\7!\211A\301\211\2\303=\2030\1\266\2\1@\304\202?\1\322\4@\4\"\262\2\3@\2\4_Z\262\1\1\6\n\6\n\6\n\6\n\6\n\257\6\211\203~\1\211@\211\250\203c\1\211\311X\203c\1\211\312Y\204j\1\306\307\323\3D\"\210\211\324V\204v\1\211\325W\203y\1\326 \210\210A\202L\1\210\327\6\15!\330\3\6\f\6\f\6\f\6\f\6\f\6\7\6\24&\10\4\303=\203\274\1\10\203\273\1\211\331\245\1\331\246\304W\203\253\1S\1\331\246\211\304W\203\271\1\211\331\\\262\1D\207\207\211\5_\3\\\5B\207" [current-time-list nil -1 1 0 6 signal wrong-type-argument consp 2305843009213693951 -2305843009213693952 wrong-number-of-arguments encode-time last 2 3 4 nelisp--tf-spec nelisp--tf-fdiv fixnump 2147483647 -2147483648 nelisp--tf-overflow nelisp--tf-zone nelisp--tf-mktime 65536] 25 "Convert TIME to a timestamp.\n\n(fn TIME &rest OBSOLESCENT-ARGUMENTS)"]))
+  (fset 'encode-time #[385 "\301\302\301\211\211\211\211\211\6\10GT\211\303U\203\362\0\6\n\211:\204!\0\304\305\306\6\16D\"\210\6\13@\262\10\210\6\nA\211:\2046\0\304\305\306\3D\"\210\211@\262\7A\211:\204G\0\304\305\306\3D\"\210\211@\262\6A\211:\204X\0\304\305\306\3D\"\210\211@\262\5A\211:\204i\0\304\305\306\3D\"\210\211@\262\4A\211:\204z\0\304\305\306\3D\"\210\211@\262\3\211A\262\f\210\6\n\2030\1\6\n:\204\226\0\304\305\306\6\15D\"\210\6\nA\262\13\6\n:\204\251\0\304\305\306\6\15D\"\210\6\n@\6\13A\262\f\6\13:\204\277\0\304\305\306\6\16D\"\210\6\13@\262\n\2119\203\356\0\6\11\250\203\335\0\6\11\307X\203\335\0\6\11\310Y\204\356\0\6\11:\204\356\0\211\203\353\0\303\202\354\0\311\262\11\210\2020\1\211\312W\203\2\1\304\313\314\3D\"\210\2020\1\211\312V\203\17\1\315\6\n!@\262\11\6\n\262\7\6\11@\262\6\6\11A@\262\5\316\6\n8\262\4\317\6\n8\262\3\320\6\n8\262\2\301\211\211\6\11\250\203B\1\266\3\303\6\7\311\202g\1\321\6\n!\211@\1A\262\5\4\303=\203X\1\266\203\311\202g\1\322\1\6\6\"\262\4\211\4\6\6_Z\266\203\1\250\203x\1\1\307X\203x\1\1\310Y\204\177\1\304\305\323\4D\"\210\1\324V\204\213\1\1\325W\203\216\1\326 \210\6\10\250\203\242\1\6\10\307X\203\242\1\6\10\310Y\204\252\1\304\305\323\6\13D\"\210\6\10\324V\204\270\1\6\10\325W\203\273\1\326 \210\6\7\250\203\317\1\6\7\307X\203\317\1\6\7\310Y\204\327\1\304\305\323\6\nD\"\210\6\7\324V\204\345\1\6\7\325W\203\350\1\326 \210\6\6\250\203\374\1\6\6\307X\203\374\1\6\6\310Y\204\4\2\304\305\323\6\11D\"\210\6\6\324V\204\22\2\6\6\325W\203\25\2\326 \210\5\250\203&\2\5\307X\203&\2\5\310Y\204.\2\304\305\323\6\10D\"\210\5\324V\204:\2\5\325W\203=\2\326 \210\4\250\203N\2\4\307X\203N\2\4\310Y\204V\2\304\305\323\6\7D\"\210\4\324V\204b\2\4\325W\203e\2\326 \210\327\6\f!\330\3\6\13\6\13\6\13\6\13\6\13\6\7\6\23&\10\4\303=\203\242\2\10\203\241\2\211\331\245\1\331\246\311W\203\221\2S\1\331\246\211\311W\203\237\2\211\331\\\262\1D\207\207\211\5_\3\\\5B\207" [current-time-list nil -1 1 signal wrong-type-argument consp 2305843009213693951 -2305843009213693952 0 6 wrong-number-of-arguments encode-time last 2 3 4 nelisp--tf-spec nelisp--tf-fdiv fixnump 2147483647 -2147483648 nelisp--tf-overflow nelisp--tf-zone nelisp--tf-mktime 65536] 24 "Convert TIME to a timestamp.\n\n(fn TIME &rest OBSOLESCENT-ARGUMENTS)"]))
 (fset 'nelisp--tf-num #[1798 "\2\203\21\0\6\6\300W\203\21\0\6\6[\202\23\0\6\6\301\1!\2\203!\0\302\1\4\"\202\"\0\211\6\7\303=\203-\0\304\202/\0\6\7\6\7\300W\203;\0\6\11\202=\0\6\7\6\7\203F\0\305\202P\0\6\6\203O\0\306\202P\0\307\3G\2\2GZ\1Z\4\310=\204d\0\211\300X\203h\0\300\202i\0\211\211\300U\203t\0\3\6\7P\207\5\311=\203\203\0\312\1\313\"\4\6\10Q\207\3\312\2\304\"\6\10Q\207" [0 number-to-string nelisp--tf-colonize 122 48 "-" "+" "" 45 95 make-string 32] 20 "Format V (|V| when NEG) like strftime's do_number_body.\nPAD is ?0 (zero), ?_ (space), ?- (none), ?+ (sign) or ?z (default ZERO_PAD).\n\n(fn V DIGITS PAD WIDTH NEG ALWAYS-SIGN &optional COLONS)"])
 (fset 'nelisp--tf-colonize #[514 "\300\301\3G\1\1W\204\20\0\3\301U\204A\0\302\4\303\"\301U\204\36\0\304\3B\262\3\305\4\306\"\262\4\1\1W\2035\0\307\5\2\4ZSH!\2026\0\310\3B\262\3\1T\262\2\202\4\0\311\312\4\"\207" [nil 0 logand 1 ":" ash -1 string "0" apply concat] 9 "Insert ':' into digit string BODY per MASK (bit i = before i-th digit from right).\n\n(fn BODY MASK)"])
 (fset 'nelisp--tf-text #[1285 "\1\203\10\0\4\226\262\5\211\203\20\0\4\227\262\5\3\300=\204\34\0\2\301W\203 \0\301\202!\0\2\5G\211\2W\203>\0\302\2\2Z\6\7\303>\2038\0\304\2029\0\305\"\6\7P\207\6\6\207" [45 0 make-string (48 43) 48 32] 11 "Emit text S with strftime width/pad semantics.\n\n(fn S PAD WIDTH UP LOW)"])
