@@ -47,6 +47,16 @@
 ;; Shim audit 2026-09-29: intentionally shadows native NeLisp definitions -- buffer/point/insert/print-stream primitives must operate on the ec-buffer layer.
 ;;; Code:
 
+;; Several buffer fast-path macros below expand macros owned by
+;; `files-standalone-buffer'.  Load that owner while byte-compiling this
+;; file so callers contain the expansion rather than runtime macro calls.
+;; Source discovery also loads this file; requiring the owner there perturbs
+;; load-history and baked-provider capture, so require only during compilation.
+(eval-when-compile
+  (when (and (boundp 'byte-compile-current-file)
+             byte-compile-current-file)
+    (require 'files-standalone-buffer)))
+
 (require 'cl-lib)
 (require 'nelisp-emacs-compat)
 
@@ -433,6 +443,23 @@ the standalone VM runs such a function several times slower."
 (defvar emacs-buffer-builtins--after-change-buffer nil
   "Target of GNU's single deferred notification queue.
 The aggregate itself is stored in that buffer's event side table.")
+
+(defmacro emacs-buffer-builtins--first-change-p ()
+  "Non-nil when an uninhibited change needs to run `first-change-hook'."
+  '(and first-change-hook
+        (not (files--current-native-buffer-modified-p))))
+
+(defmacro emacs-buffer-builtins--public-quiet-p ()
+  "Non-nil when an edit now has nothing to notify and nothing to verify.
+First-change and change hooks must be inactive or inhibited.  There
+must be no overlays, text property intervals or pending insert hooks."
+  '(and (or inhibit-modification-hooks
+            (and (null before-change-functions) (null after-change-functions)
+                 (not (emacs-buffer-builtins--first-change-p))
+                 (null emacs-buffer-builtins--interval-insert-behind-hooks)
+                 (null emacs-buffer-builtins--interval-insert-in-front-hooks)
+                 (null (nelisp-buffer-overlays nelisp--current-buffer))))
+        (null (nelisp-buffer-text-properties nelisp--current-buffer))))
 
 (defun emacs-buffer-builtins--run-edit (operation original args public)
   "Perform the edit; PUBLIC edits call ORIGINAL directly."
@@ -852,11 +879,6 @@ collected ones with (OVERLAY t START END LENDEL)."
               (funcall (car list) ov nil start end))
             (setq list (cdr list))))))))
 
-(defmacro emacs-buffer-builtins--first-change-p ()
-  "Non-nil when an uninhibited change needs to run `first-change-hook'."
-  '(and first-change-hook
-        (not (files--current-native-buffer-modified-p))))
-
 (defun emacs-buffer-builtins--public-change (beg end new-length thunk &optional property-change)
   "Run THUNK, one primitive change of BEG..END inserting NEW-LENGTH chars,
 with GNU's modification notifications in GNU's order.  THUNK runs with
@@ -928,18 +950,6 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
                 (when (= old-length 0)
                   (emacs-buffer-builtins--report-interval-modification
                    beg (+ beg new-length)))))))))))
-
-(defmacro emacs-buffer-builtins--public-quiet-p ()
-  "Non-nil when an edit now has nothing to notify and nothing to verify.
-First-change and change hooks must be inactive or inhibited.  There
-must be no overlays, text property intervals or pending insert hooks."
-  '(and (or inhibit-modification-hooks
-            (and (null before-change-functions) (null after-change-functions)
-                 (not (emacs-buffer-builtins--first-change-p))
-                 (null emacs-buffer-builtins--interval-insert-behind-hooks)
-                 (null emacs-buffer-builtins--interval-insert-in-front-hooks)
-                 (null (nelisp-buffer-overlays nelisp--current-buffer))))
-        (null (nelisp-buffer-text-properties nelisp--current-buffer))))
 
 (defun emacs-buffer-builtins--insert-arg-length (arg)
   (if (stringp arg) (length arg) 1))
@@ -1150,6 +1160,8 @@ insdel.c insert_from_string_before_markers records undo like `insert'."
         (funcall orig start end)
       (emacs-buffer-builtins--deletion-recording
        beg finish (lambda () (funcall orig start end)) t))))
+
+(defvar nelisp--delete-marker-undo)
 
 (defun emacs-buffer-builtins--deletion-recording (beg end thunk &optional shift-records)
   "Run THUNK, the primitive deletion of BEG..END, and record it for undo.
@@ -1893,48 +1905,22 @@ the compatibility path, which preserves its GNU error data and sidecar rules."
              (and (>= position (point-min)) (<= position (point-max)))))
          target)))
 
-(defun emacs-buffer-builtins--get-text-property-around (orig pos prop &optional object)
-  "Read sidecar properties while preserving native `get-text-property'."
-  (if (stringp object)
-      (if (and (boundp 'emacs-buffer--string-state)
-               (gethash object emacs-buffer--string-state))
-          (progn
-            ;; The underlying reader supplies GNU's position validation.
-            (funcall orig pos prop object)
-            (emacs-buffer-string-text-property
-             'get object (emacs-buffer-builtins--position pos) prop))
-        (funcall orig pos prop object))
-    (let* ((native-value (funcall orig pos prop object))
-           (native-buffer (or object (current-buffer))))
-      ;; As above, native-buffer intervals are authoritative.  ORIG already
-      ;; performed GNU's argument and range validation, so return it directly
-      ;; without resolving the same current buffer through the sidecar bridge.
-      (if (and (fboundp 'nelisp-buffer-p)
-               (nelisp-buffer-p native-buffer))
-          native-value
-	(let* ((target
-		(if (and (fboundp 'nelisp-buffer-p)
-			 (or (null object)
-                             (and (bufferp object) (buffer-live-p object)))
-			 (nelisp-buffer-p (or object (current-buffer))))
-                    ;; A native buffer's intervals are authoritative: every
-                    ;; mutation runs the native operation first and only
-                    ;; mirrors it into the sidecar.  Reading the sidecar's
-                    ;; flat interval list cost O(intervals) per call, about
-                    ;; 50 us in a fontified 24k-line Org buffer.
-                    :native
-                  (emacs-buffer-builtins--text-property-object object)))
-               (managed
-		(cond
-		 ((eq target :native) nil)
-		 ((and target (not (eq target :string-or-unsupported)))
-                  (gethash target emacs-buffer--state)))))
-          ;; The native call above already signalled for an invalid POS.
-          (if (not managed)
-              native-value
-            (emacs-buffer-builtins--call-emacs-buffer
-             'emacs-buffer-get-text-property
-             (list (emacs-buffer-builtins--position pos) prop target))))))))
+(defun emacs-buffer-builtins--get-text-property-around (pos prop object)
+  "Read property PROP at POS in a string OBJECT with compatibility runs."
+  ;; Use the general lookup to validate POS before consulting the sidecar.
+  (nelisp--tp-read-property pos prop object)
+  (emacs-buffer-string-text-property
+   'get object (emacs-buffer-builtins--position pos) prop))
+
+;; Retained as baked compatibility entry points for older call sites.  These
+;; helpers do not replace or alias the GNU public function cells.
+(defun emacs-buffer-builtins--get-text-property
+    (position prop &optional object &rest more)
+  "Compatibility entry point for `get-text-property'."
+  (when more
+    (signal 'wrong-number-of-arguments
+            (list 'get-text-property (+ 3 (length more)))))
+  (get-text-property position prop object))
 
 (defun emacs-buffer-builtins--whole-buffer-size (&optional buffer)
   "Return BUFFER's total character count, independent of narrowing."
@@ -1947,29 +1933,6 @@ the compatibility path, which preserves its GNU error data and sidecar rules."
 
 (when (fboundp 'nelisp--repr)
   (defalias 'buffer-size #'emacs-buffer-builtins--whole-buffer-size))
-
-;; `get-text-property' and `text-properties-at' are wrapped by named
-;; functions installed in place of the natives rather than by :around advice,
-;; whose generic dispatch cost about 5 us a call.  Each native is captured
-;; once, so loading this file again does not wrap the wrapper.  Arguments past
-;; the native arity signal the error GNU gives a direct call.
-(defun emacs-buffer-builtins--get-text-property
-    (position prop &optional object &rest more)
-  "Native `get-text-property' that answers managed sidecar properties."
-  (if more
-      (signal 'wrong-number-of-arguments
-              (list 'get-text-property (+ 3 (length more))))
-    (emacs-buffer-builtins--get-text-property-around
-     #'emacs-buffer-builtins--native-get-text-property
-     position prop object)))
-
-(when (and (fboundp 'nelisp--buffer-multibyte-p)
-           (fboundp 'get-text-property))
-  (unless (fboundp 'emacs-buffer-builtins--native-get-text-property)
-    (defalias 'emacs-buffer-builtins--native-get-text-property
-      (symbol-function 'get-text-property)))
-  (defalias 'get-text-property
-    (symbol-function 'emacs-buffer-builtins--get-text-property)))
 
 (defun emacs-buffer-builtins--text-properties-at-around (orig pos &optional object)
   "Read complete managed sidecar plists before native text properties."
@@ -3564,22 +3527,17 @@ Ignores narrowing (hashes the whole buffer)."
 
 (defvar emacs-buffer-builtins--native-substring-no-properties nil)
 (defun emacs-buffer-builtins--marker-position-argument (position)
-  "Resolve marker POSITION and retain the native validation of other types."
+  "Resolve marker POSITION while leaving other validation to the native."
   (if (markerp position)
       (or (marker-position position) (error "Marker does not point anywhere"))
     position))
 (defun emacs-buffer-builtins-buffer-substring-no-properties (start end)
-  "Return native text between integer or marker bounds START and END."
-  (funcall emacs-buffer-builtins--native-substring-no-properties
-           (emacs-buffer-builtins--marker-position-argument start)
-           (emacs-buffer-builtins--marker-position-argument end)))
-(when (and (emacs-buffer-builtins--standalone-p)
-           (fboundp 'buffer-substring-no-properties))
-  (unless emacs-buffer-builtins--native-substring-no-properties
-    (setq emacs-buffer-builtins--native-substring-no-properties
-          (symbol-function 'buffer-substring-no-properties)))
-  (defalias 'buffer-substring-no-properties
-    #'emacs-buffer-builtins-buffer-substring-no-properties))
+  "Compatibility entry point for a substring with marker bounds."
+  (let ((native (or emacs-buffer-builtins--native-substring-no-properties
+                    (symbol-function 'buffer-substring-no-properties))))
+    (funcall native
+             (emacs-buffer-builtins--marker-position-argument start)
+             (emacs-buffer-builtins--marker-position-argument end))))
 
 (defvar emacs-buffer-builtins--native-goto-char nil)
 (defun emacs-buffer-builtins-goto-char (position)

@@ -19,8 +19,9 @@
 ;;     COMPALL_PIN=tools/ai/compall-baked-pin.txt COMPALL_SELECT=/dev/null timeout 420 \
 ;;     target/nelisp-dynamic --cold-load-from build/nemacs-runtime.dump --eval \
 ;;     '(progn (nemacs-runtime-dump-reinit) (load (expand-file-name "tools/ai/compall-gen.el") nil t t))')
-;;   COMPALL2_META_CEILING=2261797 emacs-31.1 -Q --batch -L lisp -L src -L scripts \
-;;     -l tools/ai/compall2-unit.el
+;;   # Owner decision (2026-12-14): 195,000 more metadata bytes.
+;;   NELISP_READER_DYNAMIC=1 COMPALL2_META_CEILING=2456797 \
+;;     emacs-31.1 -Q --batch -L lisp -L src -L scripts -l tools/ai/compall2-unit.el
 ;; Require META-FIT yes, then:
 ;;   make standalone-reader-dynamic
 ;;   make -f mk/emacs-lib.mk bake-runtime-dump bake-terminal-runtime-dump NELISP_ROOT=. \
@@ -49,8 +50,8 @@
 ;;   - it fits the metadata budget COMPALL_META_BUDGET (candidates in order, pinned
 ;;     ones free, each costing `compall-gen--meta-cost'): the rows' unit
 ;;     (fxir-native.o) adds symbols and relocations to the build's active-unit metadata,
-;;     bounded at 4 MiB for all units (tools/ai/compall2-unit.el checks the bound
-;;     offline before a build).
+;;     checked against the lane's FXIR metadata budget and the prelink readers'
+;;     32 MiB serialized unit limit by tools/ai/compall2-unit.el before a build.
 ;; A byte-code function of the image (adopted by the build's byte-code pass) is compiled
 ;; from its source definition when it has exactly one (defined under a probe name); its
 ;; row makes the byte-code pass keep it as source (scripts/nelisp-prelude-bytecode.el),
@@ -94,8 +95,7 @@ lisp/nelisp-fxir-native-corpus-data.el) and the ids lanes harvested by hand.")
   "Most rows generated.")
 (defconst compall-gen-meta-budget 675000
   "Estimated active-unit metadata bytes the selected (not pinned) rows may add.
-The late-binding rows share runtime calls inside fxir-native.o, so the
-estimate can spend more of the unit's 1,213,221-byte allowance. Validate
+The late-binding rows share runtime calls inside fxir-native.o. Validate
 the actual metadata with tools/ai/compall2-unit.el.")
 (defun compall-gen--meta-cost (row)
   "Estimated metadata bytes of ROW: a symbol and its fixed relocations (about 600
@@ -159,6 +159,8 @@ Used in the closure source check and to reconstruct the providers in
                            (directory-files "vendor/staged-emacs-lisp" t "\\.el\\'"))
                          '("vendor/emacs-lisp/emacs-lisp/regexp-opt.el"
                            "vendor/emacs-lisp/emacs-lisp/rx.el"
+                           "vendor/emacs-lisp/emacs-lisp/bytecomp.el"
+                           "vendor/emacs-lisp/emacs-lisp/byte-opt.el"
                            "vendor/emacs-lisp/env.el")))
       (setq file (expand-file-name file))
       (dolist (form (condition-case nil (compall-gen--read-forms file) (error nil)))
@@ -357,7 +359,9 @@ macros. A source defun found elsewhere therefore cannot make them eligible."
   "Non-nil gives byte-code functions rows (compiled from their source definition).")
 
 (defconst compall-gen--vendor-source-probes
-  '(macroexpand--all-toplevel cl--loop-handle-accum rx--generate-alt)
+  '(macroexpand--all-toplevel cl--loop-handle-accum rx--generate-alt
+    byte-compile-fdefinition byte-optimize-let-form
+    byte-compile-variable-ref byte-compile-out)
   "GNU providers harvested by compiling a fresh closure from source.
 This bypasses bytecode or already-prepared FX lambdas in the seed image.")
 

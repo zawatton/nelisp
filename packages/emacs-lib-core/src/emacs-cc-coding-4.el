@@ -315,8 +315,14 @@ DOS enables the decoder's lookahead after a source CR byte."
 
 (when (and (fboundp 'nelisp--repr) (fboundp 'decode-coding-string))
   (unless (fboundp 'emacs-cc-coding-4--decode-next)
-    (defalias 'emacs-cc-coding-4--decode-next
-      (symbol-function 'decode-coding-string))
+    (let ((next (symbol-function 'decode-coding-string)))
+      ;; The Japanese provider already retains the Latin-1 fallback.
+      ;; Capturing its outer advice too would repeat that dispatch.
+      (when (and (fboundp 'advice--p) (advice--p next)
+                 (eq (advice--car next) 'emacs-stub--decode-latin-1)
+                 (eq (advice--cdr next) 'emacs-cc-coding-3--decode-coding-string))
+        (setq next (advice--cdr next)))
+      (defalias 'emacs-cc-coding-4--decode-next next))
     (defalias 'emacs-cc-coding-4--encode-next
       (symbol-function 'encode-coding-string)))
   (defun emacs-cc-coding-4--decode-coding-string (string coding-system &rest rest)

@@ -17,16 +17,17 @@
   (defconst emacs-cc-charset--attrs
     '((id . 0) (name . 1) (plist . 2) (map . 3) (decoder . 4) (encoder . 5)
       (subset . 6) (superset . 7) (unify-map . 8) (deunifier . 9))
-    "Slot indices of the charset attribute vector."))
+    "Slot indices of the charset attribute vector.")
 
-(defmacro emacs-cc-charset--cs (cs slot)
-  (list 'aref cs (cdr (assq slot emacs-cc-charset--slots))))
-(defmacro emacs-cc-charset--cs-set (cs slot val)
-  (list 'aset cs (cdr (assq slot emacs-cc-charset--slots)) val))
-(defmacro emacs-cc-charset--at (attrs slot)
-  (list 'aref attrs (cdr (assq slot emacs-cc-charset--attrs))))
-(defmacro emacs-cc-charset--at-set (attrs slot val)
-  (list 'aset attrs (cdr (assq slot emacs-cc-charset--attrs)) val))
+  ;; The subsequent charset shards expand these accessors in bundle order.
+  (defmacro emacs-cc-charset--cs (cs slot)
+    (list 'aref cs (cdr (assq slot emacs-cc-charset--slots))))
+  (defmacro emacs-cc-charset--cs-set (cs slot val)
+    (list 'aset cs (cdr (assq slot emacs-cc-charset--slots)) val))
+  (defmacro emacs-cc-charset--at (attrs slot)
+    (list 'aref attrs (cdr (assq slot emacs-cc-charset--attrs))))
+  (defmacro emacs-cc-charset--at-set (attrs slot val)
+    (list 'aset attrs (cdr (assq slot emacs-cc-charset--attrs)) val)))
 
 (defconst emacs-cc-charset--max-char #x3FFFFF)
 (defconst emacs-cc-charset--max-unicode #x10FFFF)

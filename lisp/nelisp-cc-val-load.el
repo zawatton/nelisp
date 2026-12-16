@@ -85,8 +85,11 @@
 
 ;;; Code:
 
+(require 'nelisp-value-layout)
+
 (defconst nelisp-cc-val-load--source
-  '(seq
+  (append
+   `(seq
     ;; effect-sequencer: evaluate both args (so a void effect can precede
     ;; a value), return the 2nd.  Same idiom as nl_sci_prog2.
     (defun nl_vl_prog2 (_eff val) val)
@@ -99,8 +102,8 @@
     ;; Doc 216: only a legacy 000 WORD is itself a view; immediates, direct
     ;; conses (010) and vectorlikes (110) materialise into SCRATCH32.
     (defun nl_val_load (word scratch32)
-      (if (= (logand word 7) 0) word
-        (extern-call nl_sexp_clone_into word scratch32)))
+      ,(nelisp-value-layout-load-view 'word 'scratch32)))
+   '(
 
     ;; Boxed/string construction path: clone the 32B-slot child SRC into a
     ;; FRESH 32-byte box (alloc-bytes 32 8 -> 8-aligned, low bit 0), then
@@ -289,7 +292,7 @@
                 ;; Reuse the canonical header recovered from the view.
                 (let ((word (+ header 4)))
                   (seq (ptr-write-u64 dst_word_ptr 0 word) word)))))
-           (t (nl_val_clone_legacy src_slot dst_word_ptr)))))))
+           (t (nl_val_clone_legacy src_slot dst_word_ptr))))))))
   "AOT source for the Doc 147 Phase 0 word<->slot keystone helpers.
 
 Six-entry `(seq DEFUN ...)' manifest:

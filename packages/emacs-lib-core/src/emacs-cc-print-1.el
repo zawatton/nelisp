@@ -485,6 +485,8 @@ slower even when it takes the other branch."
 (defvar emacs-cc-print-1--function-stream nil
   "Non-nil while rendering unquoted data for a character callback.")
 
+(defvar nelisp--prn-stdout)
+
 (defun emacs-cc-print-1--stream-text (object buffer noescape newlines)
   "Render OBJECT for BUFFER, or for a function when BUFFER is nil."
   (let* ((multibyte (and buffer (nelisp--buffer-multibyte-p buffer)))

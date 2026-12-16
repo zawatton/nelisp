@@ -585,6 +585,7 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (add-hook 'text-mode-hook
               #'emacs-font-lock-builtins--enable-text-syntax-shortcut))
   (add-hook 'org-mode-hook #'emacs-font-lock-builtins--enable-org-syntax-cache)
+  (nemacs-runtime-image-preload--install-bytecomp-rows repo-root)
   (nemacs-runtime-image-preload--reassert-process-bridge)
   (emacs-command-loop-builtins--register-command-specs)
   ;; Reinit preparation requires bytecomp too. Load it before reconverting
@@ -633,11 +634,10 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; bounded pass (itself at most 4 rounds) repairs those.
   (when (nemacs-runtime-image-preload--reconvert-native-rows)
     (nemacs-runtime-image-preload--retry-stale-fx))
-  ;; The string-property facades capture the prelude readers under private
-  ;; names. The native rows are keyed by the original GNU names.
+  ;; The text-properties-at facade captures the prelude reader under a
+  ;; private name. Its native row is keyed by the original GNU name.
   (when (boundp 'nelisp-nc--table)
-    (dolist (pair '((get-text-property . emacs-buffer-builtins--native-get-text-property)
-                    (text-properties-at . emacs-buffer-builtins--native-text-properties-at)))
+    (dolist (pair '((text-properties-at . emacs-buffer-builtins--native-text-properties-at)))
       (let ((name (car pair)) (provider (cdr pair)))
         (when (and (assq name nelisp-nc--table)
                    (fboundp provider)
@@ -743,21 +743,67 @@ runtime."
 ;; F420: a row is wanted when its CURRENT closure has no native record, whatever
 ;; `nelisp-nc--converted' says (the bootstrap re-emits stdlib functions, so a name
 ;; can stay listed as converted while its new closure runs on the word VM).
+(defun nemacs-runtime-image-preload--row-closure (name)
+  "Return NAME's source closure, including a macro or advised original.
+Advice retains the original callable outside the public function cell.  Its
+FX countdown must be settled before dumping, just like an unwrapped row."
+  (let ((fn (symbol-function name)))
+    (when (eq (car-safe fn) 'macro) (setq fn (cdr fn)))
+    (when (fboundp 'advice--cd*r) (setq fn (advice--cd*r fn)))
+    (nelisp--closure-cons fn)))
+
 (defun nemacs-runtime-image-preload--row-needs-convert-p (name)
   "Non-nil when NAME's current closure lacks a native record.
 Record slot 1 <= -16 is native; any other slot 1 or a missing or non-vector
 record is not.  A function that is not a closure is left alone (nil)."
-  (let ((cell (ignore-errors (nelisp--closure-cons (symbol-function name)))))
+  (let ((cell (ignore-errors (nemacs-runtime-image-preload--row-closure name))))
     (when (eq (car-safe cell) 'closure)
       (let ((rec (gethash (nthcdr 3 cell) nelisp--fx-table)))
         (not (and (vectorp rec) (integerp (aref rec 1)) (<= (aref rec 1) -16)))))))
+
+(defun nemacs-runtime-image-preload--install-bytecomp-rows (repo-root)
+  "Select matching native rows for the GNU byte compiler in the baked image."
+  (when (bound-and-true-p nelisp-nc--table)
+    (dolist (entry '((bytecomp "emacs-lisp/bytecomp.el"
+                               byte-compile-fdefinition byte-compile-variable-ref
+                               byte-compile-out)
+                     (byte-opt "emacs-lisp/byte-opt.el" byte-optimize-let-form)))
+      (let ((names (seq-filter (lambda (name) (assq name nelisp-nc--table))
+                               (cddr entry))))
+        (when names
+          (require (car entry))
+          (let ((source
+                 (with-temp-buffer
+                   (insert-file-contents
+                    (expand-file-name (concat "vendor/emacs-lisp/" (cadr entry)) repo-root))
+                   (buffer-string)))
+                (case-fold-search nil))
+            ;; Read only the selected definitions so unrelated names are not
+            ;; interned. String input also leaves the buffer reader's lazy FX
+            ;; countdown at its normal startup value.
+            (dolist (name names)
+              (let* ((pattern (concat "^(defun " (regexp-quote (symbol-name name))
+                                      "[ \t\n]+("))
+                     (start (string-match pattern source))
+                     (form (and start (car (read-from-string source start)))))
+                (when (and (eq (car-safe form) 'defun) (eq (cadr form) name))
+                  (let ((original (symbol-function name))
+                        (probe (make-symbol "bytecomp-source"))
+                        (installed nil))
+                    (eval (cons 'defun (cons probe (cddr form))) t)
+                    (unwind-protect
+                        (progn
+                          (fset name (symbol-function probe))
+                          (setq installed
+                                (nemacs-runtime-image-preload--reconvert-row name)))
+                      (unless installed (fset name original)))))))))))))
 
 (defun nemacs-runtime-image-preload--reconvert-row (name)
   "Compile NAME again from its closure and convert it; non-nil when converted.
 The record NAME had (fx table, pending entry, converted membership) is
 restored when the new registration fails or leaves a non-vector record, so a
 failed attempt never demotes a row that was fine before."
-  (let* ((cell (nelisp--closure-cons (symbol-function name))))
+  (let* ((cell (nemacs-runtime-image-preload--row-closure name)))
     (when (eq (car-safe cell) 'closure)
       (let* ((body (nthcdr 3 cell))
              (absent (make-symbol "absent"))
@@ -775,14 +821,15 @@ failed attempt never demotes a row that was fine before."
           (setq nelisp-nc--converted (delq name nelisp-nc--converted)))
         (condition-case nil
             (progn
-              (nelisp--fx-register name)
-              ;; The install-tail wrapper converts on registration; convert
-              ;; here too in case it is not installed.
-              (unless (memq name nelisp-nc--converted)
-                (nelisp-nc--convert name (symbol-function name)))
-              (setq ok (and (memq name nelisp-nc--converted)
-                            (vectorp (gethash body nelisp--fx-table))
-                            t)))
+              ;; Register the actual original: NAME's public cell may be
+              ;; advice, while its retained source body owns this FX row.
+              (nelisp--fx-register-fn name cell)
+              (nelisp-nc--convert name cell)
+              (let ((record (gethash body nelisp--fx-table)))
+                (setq ok (and (memq name nelisp-nc--converted)
+                              (vectorp record) (integerp (aref record 1))
+                              (<= (aref record 1) -16)
+                              t))))
           (error nil))
         (unless ok
           (if (eq old absent)
@@ -813,7 +860,7 @@ was.  Answer the number of rows converted, or nil off the NeLisp runtime."
   (when (and (boundp 'nelisp-nc--table) nelisp-nc--table
              (boundp 'nelisp-nc--converted)
              (fboundp 'nelisp-nc--convert)
-             (fboundp 'nelisp--fx-register)
+             (fboundp 'nelisp--fx-register-fn)
              (fboundp 'nelisp--closure-cons)
              (boundp 'nelisp--fx-table)
              (hash-table-p nelisp--fx-table))
@@ -835,7 +882,7 @@ was.  Answer the number of rows converted, or nil off the NeLisp runtime."
                        (fboundp name) (memq name nelisp-nc--converted)
                        (not (memq name fixed)))
               (condition-case nil
-                  (let ((cell (nelisp--closure-cons (symbol-function name))))
+                  (let ((cell (nemacs-runtime-image-preload--row-closure name)))
                     (when (and (eq (car-safe cell) 'closure)
                                (nemacs-runtime-image-preload--tree-mentions-p
                                 (nthcdr 3 cell) fixed))

@@ -137,7 +137,28 @@ When POSITION is omitted, use point."
                   (max candidate
                        (min maximum (if (> boundary candidate)
                                         boundary (1+ candidate))))))))
+      (when (and (> direction 0) (integerp candidate)
+                 (< candidate maximum)
+                 (eq (char-after candidate) ?\n)
+                 (emacs-cc-indent-1--invisible-position-p (1- candidate)))
+        (setq candidate (1+ candidate)))
       candidate)))
+
+(defun emacs-cc-indent-1--invisible-motion-near-p (position)
+  "Whether a display-line motion from POSITION can cross hidden text."
+  (or (emacs-cc-indent-1--invisible-position-p position)
+      (save-excursion
+        (goto-char position)
+        (forward-line 1)
+        (emacs-cc-indent-1--invisible-position-p (point)))))
+
+(defun emacs-cc-indent-1--invisible-overlay-in-range-p (start end)
+  "Whether [START, END) contains an invisible overlay."
+  (let ((overlays (overlays-in start end)) found)
+    (while (and overlays (not found))
+      (setq found (overlay-get (car overlays) 'invisible)
+            overlays (cdr overlays)))
+    found))
 
 (defun emacs-cc-indent-1--vertical-motion (lines &optional cur-col window)
   "Move point by LINES displayed lines and return the number traversed.
@@ -152,6 +173,11 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
          (column (or cols cur-col (current-column)))
          (display-moved
           (and (not noninteractive)
+               (not (and (bound-and-true-p line-move-ignore-invisible)
+                         (or (emacs-cc-indent-1--invisible-motion-near-p (point))
+                             (and (> (abs n) 100)
+                                  (emacs-cc-indent-1--invisible-overlay-in-range-p
+                                   minimum maximum)))))
                (bound-and-true-p line-move-visual)
                (fboundp 'emacs-redisplay-move-point-vertically)
                (emacs-redisplay-move-point-vertically column n)))
@@ -175,7 +201,7 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
         (while (> remaining 0)
           (let ((next (emacs-cc-indent-1--visible-line-step
                        start direction minimum maximum)))
-            (if (or (null next) (= next start))
+            (if (or (null next) (= next start) (>= next maximum))
                 (setq start (if next next maximum)
                       remaining 0)
               (setq start next

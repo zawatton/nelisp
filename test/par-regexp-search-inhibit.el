@@ -1,0 +1,33 @@
+;;; par-regexp-search-inhibit.el --- Search with existing match registers -*- lexical-binding: t; -*-
+
+(with-temp-buffer
+  (insert "** Heading\n** Next\n")
+  (goto-char (point-min))
+  (re-search-forward "^\\*+")
+  (goto-char (point-min))
+  (re-search-forward "^\\*+")
+  (goto-char (point-min))
+  (string-match "\\(ee\\)" "seed")
+  (let ((inhibit-changing-match-data t))
+    (prin1 (list 'search (re-search-forward "^\\*+" nil t)
+                 (point) (match-data t)))
+    (terpri)
+    (prin1 (list 'search (re-search-forward "^\\*+" nil t)
+                 (point) (match-data t)))
+    (terpri)))
+
+(with-temp-buffer
+  (insert "a-b")
+  (let ((joined (copy-syntax-table emacs-lisp-mode-syntax-table))
+        (split (copy-syntax-table emacs-lisp-mode-syntax-table))
+        (regexp "\\_<[a-z]+\\_>"))
+    (modify-syntax-entry ?- "." split)
+    (dolist (table (list joined split joined))
+      (set-syntax-table table)
+      (goto-char (point-min))
+      (prin1 (list 'syntax-table (re-search-forward regexp nil t)))
+      (terpri))
+    (aset joined ?- (string-to-syntax "."))
+    (goto-char (point-min))
+    (prin1 (list 'syntax-write (re-search-forward regexp nil t)))
+    (terpri)))
