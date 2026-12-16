@@ -1008,11 +1008,13 @@ defcustom and defun evaluation."
 (when (let ((row (getenv "SELFGATE_ROW")))
         (and row (string-prefix-p "prim1-" row)))
   (defmacro selfgate-prim1-repeat (n expected &rest body)
-    "Warm BODY, then repeat N times and test its last result against EXPECTED."
+    "Warm BODY at its measured callsite, then count N further executions."
     (declare (indent 2))
     `(progn
-       (setq selfgate-sink (progn ,@body))
-       (dotimes (_ ,n)
+       ;; N=0 must execute the same site as N>0. A separate warm copy of
+       ;; BODY leaves the loop site cold and perturbs runtime cache layout.
+       ;; Both cohorts still execute BODY and write the sink N+1 times.
+       (dotimes (_ (1+ ,n))
          (setq selfgate-sink (progn ,@body)))
        (unless (equal selfgate-sink ,expected)
          (error "Unexpected primitive result: %S" selfgate-sink))

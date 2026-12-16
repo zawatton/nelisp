@@ -52,7 +52,7 @@ def profile(path, binary):
                 current, edge = key, False
         elif line.startswith('calls='):
             edge = True
-        elif current is not None and re.match(r'^(?:\d+|[+*-]\d*) ', line):
+        elif current is not None and re.match(r'^(?:0x[0-9a-fA-F]+|\d+|[+*-]\d*) ', line):
             fields = line.split()
             amount = int(fields[positions + ir_index])
             costs[current][1] += amount
