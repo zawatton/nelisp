@@ -1,4 +1,6 @@
 ;;; par-lookup-status-values.el --- Nil, zero and plain-cell exits -*- lexical-binding: t; -*-
+;; Keep error-message quoting identical under C and C.UTF-8 gate locales.
+(setq text-quoting-style 'curve)
 (defvar par-lookup-status-value)
 (defvar par-lookup-status-alias)
 (defvaralias 'par-lookup-status-alias 'par-lookup-status-value)
