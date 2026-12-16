@@ -2918,6 +2918,57 @@ Build the index on first use and after character edits or narrowing."
                 emacs-redisplay--ml-line-index-char-tick char-tick
                 emacs-redisplay--ml-line-index-min minimum))))))
 
+(defvar-local emacs-redisplay--edit-region-pending nil
+  "The edit region recorded by the current change, until its finalizer runs.")
+
+(defconst emacs-redisplay--edit-region-quiet-hooks
+  '(jit-lock-after-change org-element--cache-after-change
+                          syntax-ppss-flush-cache)
+  "After-change functions that change no rendered text property.
+`jit-lock-after-change' only resets `fontified' on the edited lines; the
+others update caches.")
+
+(defun emacs-redisplay--edit-region-quiet-segment-p ()
+  "Whether only quiet functions run between the edit recorder and finalizer.
+A global hook list in the segment must be quiet as well."
+  (catch 'done
+    (let ((inside nil))
+      (dolist (function after-change-functions)
+        (cond
+         ((eq function 'emacs-redisplay--ml-newline-after-change)
+          (setq inside t))
+         ((eq function 'emacs-redisplay--edit-region-after-quiet-hooks)
+          (throw 'done inside))
+         ((not inside))
+         ((memq function emacs-redisplay--edit-region-quiet-hooks))
+         ((eq function t)
+          (dolist (global (default-value 'after-change-functions))
+            (unless (memq global emacs-redisplay--edit-region-quiet-hooks)
+              (throw 'done nil))))
+         (t (throw 'done nil))))
+      nil)))
+
+(defun emacs-redisplay--edit-region-after-quiet-hooks (_beg _end _old-length)
+  "Carry quiet after-change property ticks into the recorded edit region.
+Runs directly after `jit-lock-after-change'.  The tick is carried only when
+no character changed since the recorder and every function in between is
+listed in `emacs-redisplay--edit-region-quiet-hooks'."
+  (let ((region emacs-redisplay--edit-region)
+        (pending emacs-redisplay--edit-region-pending)
+        (tick (buffer-modified-tick)))
+    (setq emacs-redisplay--edit-region-pending nil)
+    (when (and pending (eq pending region)
+               (= (length region) 14)
+               (not (aref region 11))
+               (integerp (aref region 6)) (integerp (aref region 8))
+               (< (aref region 6) tick)
+               (= (aref region 8)
+                  (if (fboundp 'buffer-chars-modified-tick)
+                      (buffer-chars-modified-tick)
+                    tick))
+               (emacs-redisplay--edit-region-quiet-segment-p))
+      (aset region 6 tick))))
+
 (defun emacs-redisplay--ml-install-newline-tracking (buffer)
   "Install the newline index hooks when redisplay needs them for BUFFER."
   (when (emacs-redisplay--standard-buffer-p buffer)
@@ -2925,11 +2976,20 @@ Build the index on first use and after character edits or narrowing."
       (unless emacs-redisplay--ml-newline-tracking-installed
         (add-hook 'before-change-functions
                   #'emacs-redisplay--ml-newline-before-change nil t)
-        ;; Run after other after-change functions such as
-        ;; `jit-lock-after-change', whose hook-inhibited `fontified' reset
-        ;; would otherwise leave the recorded edit tick one step behind.
+        ;; Record before any other after-change function, so a property
+        ;; change they make with hooks inhibited moves the tick past the
+        ;; region and keeps the conservative redisplay path.
         (add-hook 'after-change-functions
-                  #'emacs-redisplay--ml-newline-after-change 90 t)
+                  #'emacs-redisplay--ml-newline-after-change -90 t)
+        ;; JIT's `fontified' reset is the common harmless case; a finalizer
+        ;; directly after it carries that tick into the region.
+        (when (memq 'jit-lock-after-change after-change-functions)
+          (let (hooks)
+            (dolist (function after-change-functions)
+              (push function hooks)
+              (when (eq function 'jit-lock-after-change)
+                (push 'emacs-redisplay--edit-region-after-quiet-hooks hooks)))
+            (setq-local after-change-functions (nreverse hooks))))
         (setq emacs-redisplay--ml-newline-tracking-installed t)))))
 
 (defun emacs-redisplay--invisible-property-edge-in-range-p (beg end)
@@ -3079,6 +3139,7 @@ Build the index on first use and after character edits or narrowing."
          (new-newlines (and (integerp old-newlines)
                             (emacs-redisplay--ml-count-newlines beg end))))
     (emacs-redisplay--record-edit-region change beg end old-length)
+    (setq emacs-redisplay--edit-region-pending emacs-redisplay--edit-region)
     (if (and (integerp emacs-redisplay--ml-newline-total)
              change (= beg (car change)) (= old-length (cadr change))
              (integerp old-newlines))
