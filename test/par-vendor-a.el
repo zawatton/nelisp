@@ -2,13 +2,14 @@
 
 ;; The NeLisp side tests the existing image without loading any missing
 ;; library; otherwise the baseline could load the same source as the fix.
+;; CDL is deliberately deferred like GNU loadup and is tested after require.
 (unless (fboundp 'nemacs-runtime-dump-reinit)
   (dolist (feature '(hex-util range thunk regi mule-util lisp-mode
                     elisp-mode imenu compile vc help-mode idna-mapping
                     emoji-labels))
     (require feature))
-  (load "map-ynp" nil t)
-  (require 'cdl))
+  (load "map-ynp" nil t))
+(require 'cdl)
 
 (defun par-vendor-a-owner-p (file symbol &optional kind)
   (let ((owner (symbol-file symbol (or kind 'defun))))

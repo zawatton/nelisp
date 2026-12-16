@@ -573,6 +573,10 @@ Only already installed definitions are compiled; no deferred library loads."
                   custom-theme-set-variables defvar-local
                   emacs-syntax-table--comment-ending-at image-search-load-path
                   files--truename-existing-local
+                  nelisp--secure-hash-helper
+                  nl-ffi-memory--map nl-ffi-memory--supported-p
+                  nl-ffi-memory--unmap nl-ffi-memory-allocate
+                  nl-ffi-memory-release
                   nelisp--event-make-ctrl-char))
     (when (fboundp name)
       (let* ((fn (indirect-function name))
