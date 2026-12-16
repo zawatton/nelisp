@@ -22884,23 +22884,29 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
       new)))
 
 (defun nelisp--tp-apply-mutation (operation object root start end payload value)
-  "Apply OPERATION over validated offsets START..END in OBJECT."
+  "Apply OPERATION over validated offsets START..END in OBJECT.
+Keep the change result for `put' too; public callers mask its return value."
   ;; Only field/category keys or a whole-plist replacement can change
   ;; physical field presence. Other attributes preserve either cached state.
-  (when (and (not (stringp object))
-             (or (and (eq operation 'set)
-                      (not (eq (nelisp-buffer-tp-tail (or object nelisp--current-buffer))
-                               'plain)))
-                 (if (eq operation 'put)
-                     (memq payload '(field category))
-                   (let ((keys payload)
-                         (plistp (not (eq operation 'remove-list)))
-                         found)
-                     (while (and (consp keys) (not found))
-                       (if (memq (car keys) '(field category))
-                           (setq found t)
-                         (setq keys (if plistp (cdr-safe (cdr keys)) (cdr keys)))))
-                     found))))
+  ;; Ordinary single-property writes need only compare their key. Inspect the
+  ;; buffer cache only for bulk mutations; nil is already invalid.
+  (when (and (if (eq operation 'put)
+                 (or (eq payload 'field) (eq payload 'category))
+               (and (not (stringp object))
+                    (nelisp-buffer-tp-tail (or object nelisp--current-buffer))
+                    (or (and (eq operation 'set)
+                             (not (eq (nelisp-buffer-tp-tail (or object nelisp--current-buffer))
+                                      'plain)))
+                        (let ((keys payload)
+                              (plistp (not (eq operation 'remove-list)))
+                              found)
+                          (while (and (consp keys) (not found))
+                            (if (or (eq (car keys) 'field)
+                                    (eq (car keys) 'category))
+                                (setq found t)
+                              (setq keys (if plistp (cdr-safe (cdr keys)) (cdr keys)))))
+                          found))))
+             (not (stringp object)))
     (setf (nelisp-buffer-tp-tail (or object nelisp--current-buffer)) nil))
   (cond
    ((eq operation 'set)
@@ -22926,7 +22932,7 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
                                          (if (eq operation 'put) (list payload value) payload)))))
           (unless (eq (car result) root)
             (nelisp--tp-set-intervals object (car result) t))
-          (and (not (eq operation 'put)) (cdr result))))))))
+          (cdr result)))))))
 
 (defun nelisp--tp-mutate (operation start end payload value object)
   "Validate a public property mutation and apply its interval and buffer effects."
@@ -22953,7 +22959,7 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
             (when (and (stringp object)
                        (fboundp 'emacs-buffer-builtins--mirror-string-mutation))
               (emacs-buffer-builtins--mirror-string-mutation operation object lo hi payload value))
-            result))))))
+            (and (not (eq operation 'put)) result)))))))
 
 (unless (fboundp 'put-text-property)
   (defun put-text-property (start end property value &optional object)

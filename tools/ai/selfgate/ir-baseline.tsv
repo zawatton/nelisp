@@ -1,3 +1,4 @@
+# These 14 older limits are refreshed from untouched r147 9f9da2714, measured 2026-12-17 (CPU21, pmc; vcd Callgrind).
 # row	iterations	baseline Ir per call on origin/lane/speed-base-r58 (r58 binary, rows loaded from source).
 # Repeat runs agree within 1 Ir.  Small rows use 20000 iterations so the per-call noise stays under 0.1%.
 mapc	2000	78187
@@ -101,8 +102,8 @@ rhk	2000	190015
 efd	4000	27175
 # Standard Tramp, EPA and compression handlers on r103 (bbd674d48).
 efh	4000	31314
-ftr	1000	124405
-dfr	150	1021225
+ftr	1000	130450
+dfr	150	1026077
 sle	200	1342519
 eld	50	14505944
 cdr	4000	111081
@@ -113,10 +114,10 @@ fsx	1	407851287
 mle	100	7466028
 # Compiled load and Transient require, measured on untouched r101 (31513329d).
 ld400	1	23316016
-ld1	50	810971
+ld1	50	857627
 rqtr	1	1452452121
-ldsw	40	1051375	verify
-ldn1	1	3445959078	report
+ldsw	40	1092988	verify
+ldn1	1	3472051842	report
 ncfib	30	165834831
 nclst	300	2712026
 gcf	1	440464154	verify
@@ -142,10 +143,10 @@ smd	2000	17114	verify
 gmd	2000	20601	verify
 rfc	360	1480132	verify
 rcjb	10	6216519	verify
-eth	4000	48997
-etn	4000	215500
-fth	1000	239528
-fta	1000	142668
+eth	4000	49265
+etn	4000	217394
+fth	1000	246896
+fta	1000	148487
 # Japanese language setup on r107, paired fresh processes under Callgrind 3.24.0.
 # lfj has no warm-up. lfs warms Japanese and English outside the measured switches.
 lfj	1	174515114	verify
@@ -158,7 +159,7 @@ gcl	1	400956725	window
 acpr	2	17895230	verify
 rcjl	1	179726809	verify
 tpf	1	248830635	verify
-drd	1	356907592	verify
+drd	1	363120952	verify
 tpo	1	441683922	verify
 cts	2000	39317	verify
 kbm	4	316833465	verify
@@ -179,7 +180,7 @@ prw	1	24471475	verify
 bcom	24	694853
 # Org startup overview and three global visibility states, r122 (203a1d2e6).
 ogc	1	961779628	window
-ofv	1	463325613	window
+ofv	1	470834252	window
 crgn	1	129496349	verify
 kbmi	1	727600976	verify
 mle-dec	1000	35020	verify
@@ -189,9 +190,9 @@ jpl	1	1065682639	verify
 jpt	1	5471455	verify
 ucl	1	2318694493	verify
 skn	1	197409779	window
-vcd	1	339114457	window
+vcd	1	341979050	window
 fcp	1	218216559	window
-dired-500	4	145513856	verify
+dired-500	4	147875883	verify
 describe-variable	8	90683418	verify
 skjs	1	200464295	window
 r4r	30	13726651	verify
@@ -207,7 +208,7 @@ jlt	1	5616371	window
 jlo	1	792509878	window
 indreg	1	2767030798	verify
 indreg2x	1	4694112728	verify
-dired-first-change-500	1	136529443	verify
+dired-first-change-500	1	139202318	verify
 evalx-small	20000	13981	verify
 evalx-macro	500	452149	verify
 evalx-expand	500	955931	verify

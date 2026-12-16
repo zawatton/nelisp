@@ -191,6 +191,12 @@ the Lisp watcher registry."
     buffer-base-buffer
     ;; Prepare deletion's field-cache invalidation before the first help edit.
     nelisp-buffer--shift-text-properties-on-delete
+    ;; Global Org folding removes overlays through this source provider.
+    nelisp-ov--detach
+    ;; Retain the external-memory providers independently of the lazy FX
+    ;; compiler's allocation history while preparing this dump.
+    nl-ffi-memory--supported-p nl-ffi-memory--map nl-ffi-memory--unmap
+    nl-ffi-memory-allocate nl-ffi-memory-release
     easy-mmode-pretty-mode-name eldoc--supported-p
     emacs-keymap-builtins--description-events emacs-keymap-keymap-prompt
     emacs-load--artifact-source-char-at

@@ -16,6 +16,40 @@
              (list (line-beginning-position) (line-end-position)))))))
 (terpri)
 
+;; The quiet path still marks a real property change without hooks or undo.
+(prin1
+ (with-temp-buffer
+   (insert "abc")
+   (let ((inhibit-read-only t) (inhibit-modification-hooks t) (buffer-undo-list t))
+     (set-buffer-modified-p nil)
+     (let ((changed (list (put-text-property 1 3 'fontified t)
+                          (buffer-modified-p))))
+       (set-buffer-modified-p nil)
+       (list 'quiet-property-put changed
+             (list (put-text-property 1 3 'fontified t) (buffer-modified-p)))))))
+(terpri)
+
+;; Keeping the single-property key must preserve public returns and notifications.
+(prin1
+ (with-temp-buffer
+   (insert "abc")
+   (set-buffer-modified-p nil)
+   (let* ((events nil)
+          (after-change-functions
+           (list (lambda (beg end old) (push (list beg end old) events))))
+          (changed (list (put-text-property 1 3 'face 'bold)
+                         (buffer-modified-p) (nreverse events))))
+     (setq events nil)
+     (set-buffer-modified-p nil)
+     (list 'property-put-contract changed
+           (list (put-text-property 1 3 'face 'bold)
+                 (buffer-modified-p) events)
+           (let ((text (copy-sequence "abc")))
+             (list (put-text-property 0 3 'face 'bold text)
+                   (put-text-property 1 2 'field 'editable text)
+                   (get-text-property 1 'field text)))))))
+(terpri)
+
 ;; A child created after base exposure sees direct live-plist mutation.
 (prin1
  (with-temp-buffer

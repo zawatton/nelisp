@@ -1,3 +1,5 @@
 (field-republished (3 5) (3 5))
+(quiet-property-put (nil t) (nil nil))
+(property-put-contract (nil t ((1 3 2))) (nil nil nil) (nil nil editable))
 (field-indirect-late (3 5) (3 5))
 (erase-field-overlays (1 1) (1 7))
