@@ -256,6 +256,7 @@ know the shared frame records this bridge resolves frames to."
 ;; Load screen-row scanning on demand.
 (autoload 'emacs-window-builtins--batch-scroll "scroll/emacs-window-batch-scroll")
 (autoload 'emacs-window-builtins--batch-motion-scan "scroll/emacs-window-batch-scroll")
+(autoload 'emacs-window-builtins--batch-screen-row "scroll/emacs-window-batch-scroll")
 (autoload 'emacs-window-builtins--batch-scroll-width "scroll/emacs-window-batch-scroll")
 
 (autoload 'emacs-window-builtins--line-scroll-height "scroll/emacs-window-batch-scroll")
@@ -271,6 +272,42 @@ know the shared frame records this bridge resolves frames to."
   (and (not noninteractive) (bound-and-true-p word-wrap)
        (not (display-graphic-p (window-frame window)))))
 
+(defun emacs-window-builtins--scroll-with-margin (window amount height margin preserve)
+  "Scroll WINDOW by AMOUNT rows, keeping point inside MARGIN."
+  (let* ((width (emacs-window-builtins--batch-scroll-width window))
+         (old-start (max (point-min) (min (point-max) (emacs-window-start window))))
+         (previous (point))
+         (row (emacs-window-builtins--batch-screen-row old-start previous width height))
+         (start (if (and (<= old-start previous) (< row height))
+                    old-start
+                  (car (emacs-window-builtins--batch-motion-scan
+                        previous (- (/ height 2)) width))))
+         (new-start (car (emacs-window-builtins--batch-motion-scan start amount width)))
+         (bottom-row (- height margin 1)))
+    (emacs-window--check-scroll-edge start new-start amount (point-max))
+    (cond
+     (preserve
+      (let ((column (- (current-column)
+                       (save-excursion
+                         (goto-char (car (emacs-window-builtins--batch-motion-scan
+                                          previous 0 width)))
+                         (current-column)))))
+        (goto-char (car (emacs-window-builtins--batch-motion-scan
+                         new-start (max margin (min row bottom-row)) width)))
+        (move-to-column (+ (current-column) column))))
+     ((> amount 0)
+      (let ((top (car (emacs-window-builtins--batch-motion-scan new-start margin width))))
+        (when (< previous top) (goto-char top))))
+     ((< amount 0)
+      (let* ((limit (1+ bottom-row))
+             (bottom (emacs-window-builtins--batch-motion-scan new-start limit width)))
+        (when (and (= (cdr bottom) limit) (>= previous (car bottom)))
+          (goto-char (car (emacs-window-builtins--batch-motion-scan
+                           (car bottom) -1 width)))))))
+    (setf (emacs-window-start window) new-start
+          (emacs-window-point window) (point))
+    nil))
+
 (defun emacs-window-builtins--scroll-current (window arg direction)
   "Scroll WINDOW, which displays the current buffer."
   (let* ((emacs-window-builtins--terminal-word-wrap
@@ -279,23 +316,39 @@ know the shared frame records this bridge resolves frames to."
          (height (if line-scroll
                      (emacs-window-builtins--line-scroll-height window)
                    (window-body-height window)))
+         (margin (if (and (not line-scroll)
+                          (bound-and-true-p scroll-margin)
+                          (display-graphic-p (window-frame window)))
+                     (emacs-window-builtins--line-scroll-margin height)
+                   0))
          (whole (or (null arg) (eq arg '-)))
          (amount (if whole
                      (* (if arg (- direction) direction)
                         (emacs-window--scroll-page-lines height))
                    (* direction (prefix-numeric-value arg)))))
-    (if line-scroll
-        (emacs-window-builtins--batch-scroll window amount height whole)
+    (cond
+     (line-scroll
+      (emacs-window-builtins--batch-scroll window amount height whole))
+     ((and (> margin 0) (/= amount 0))
+      (emacs-window-builtins--scroll-with-margin
+       window amount height margin
+       (and scroll-preserve-screen-position
+            (or whole (not (eq scroll-preserve-screen-position t))))))
+     (t
       (let* ((start (max (point-min) (min (point-max) (emacs-window-start window))))
-             (new-start (save-excursion
-                          (goto-char start)
-                          (forward-line amount)
-                          (point))))
+             (new-start
+              (if (emacs-window--margins window)
+                  (car (emacs-window-builtins--batch-motion-scan
+                        start amount (emacs-window-builtins--batch-scroll-width window)))
+                (save-excursion
+                  (goto-char start)
+                  (forward-line amount)
+                  (point)))))
         (emacs-window--check-scroll-edge start new-start amount (point-max))
         (setf (emacs-window-start window) new-start)
         (when (< (point) new-start) (goto-char new-start))
         (setf (emacs-window-point window) (point))
-        nil))))
+        nil)))))
 
 (defun emacs-window-builtins--scroll (arg direction)
   "Scroll the selected window by ARG lines in DIRECTION."
@@ -451,7 +504,8 @@ know the shared frame records this bridge resolves frames to."
     "Return live WINDOW's body height in lines or pixels."
     (let* ((w (emacs-window-builtins--window window))
            (height (max 1 (- (emacs-window-total-lines w)
-                             (if (eq w (minibuffer-window)) 0 1)))))
+                             (if (eq w (minibuffer-window)) 0 1)
+                             (emacs-window--tab-line-rows w)))))
       (if (and pixelwise (not (eq pixelwise 'remap)))
           (* height (frame-char-height (window-frame w)))
         height))))
@@ -545,6 +599,7 @@ Batch windows have an initial end distance of zero from the buffer end."
             (setf (emacs-window-buffer w) buffer
                   (emacs-window-point w) (with-current-buffer buffer (point))
                   (emacs-window-start w) (with-current-buffer buffer (point-min)))))
+        (unless keep-margins (emacs-window--apply-buffer-margins w buffer))
         nil))))
 
 (when (emacs-window-builtins--install-function-p 'set-window-point)
@@ -646,7 +701,7 @@ Batch windows have an initial end distance of zero from the buffer end."
     "Split live WINDOW, respecting the Emacs minimum window dimensions."
     (let* ((w (emacs-window-builtins--window window))
            (horizontal (memq side '(left right)))
-           (total (if horizontal (window-width w) (window-height w)))
+           (total (if horizontal (emacs-window-total-cols w) (window-height w)))
            (minimum (if horizontal
                         (if (boundp 'window-min-width) window-min-width 10)
                       (if (boundp 'window-min-height) window-min-height 4))))
@@ -846,7 +901,9 @@ simplification.)"
                  (height (if line-scroll
                              (emacs-window-builtins--line-scroll-height w)
                            (window-body-height w)))
-                 (margin (if line-scroll
+                 (margin (if (or line-scroll
+                                 (and (bound-and-true-p scroll-margin)
+                                      (display-graphic-p (window-frame w))))
                              (emacs-window-builtins--line-scroll-margin height)
                            0))
                  (line (if (integerp arg) arg (/ height 2)))
@@ -854,7 +911,7 @@ simplification.)"
                                   (if (< line 0) (+ height line) line)))))
             (setf (emacs-window-point w) (point)
                   (emacs-window-start w)
-                  (if line-scroll
+                  (if (or line-scroll (> margin 0) (emacs-window--margins w))
                       (car (emacs-window-builtins--batch-motion-scan
                             (point) (- row) (emacs-window-builtins--batch-scroll-width w)))
                     (save-excursion (forward-line (- row)) (point))))))))

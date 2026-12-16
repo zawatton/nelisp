@@ -159,6 +159,37 @@ load evaluates them.")
     (dotimes (_ n)
       (setq selfgate-sink (parse-partial-sexp (point-min) (point-max))))))
 
+(when (member (getenv "SELFGATE_ROW") '("indreg" "indreg2x"))
+  (defun selfgate--indreg (n lines expected)
+    "Reindent the first LINES of GNU subr.el N times and check EXPECTED MD5."
+    (let* ((fixture
+            (with-temp-buffer
+              (insert-file-contents "vendor/emacs-lisp/subr.el")
+              (goto-char (point-min))
+              (forward-line lines)
+              (cons (replace-regexp-in-string
+                     "^[ \t]+" "" (buffer-substring-no-properties (point-min) (point)))
+                    ;; Keep the backing buffer, as in the everyday-ops indent row.
+                    (buffer-substring-no-properties (point) (point-max)))))
+           (end (1+ (length (car fixture))))
+           (inhibit-message t))
+      (dotimes (_ n)
+        (with-temp-buffer
+          (insert (car fixture) (cdr fixture))
+          (emacs-lisp-mode)
+          (narrow-to-region (point-min) end)
+          (indent-region (point-min) (point-max))
+          ;; Check the edited text against GNU Emacs 31.1.
+          (unless (equal (md5 (current-buffer)) expected)
+            (error "Unexpected reindentation of subr.el"))))
+      (princ "IR-ROW-COMPLETE\n")))
+
+  (defun selfgate-indreg (n)
+    (selfgate--indreg n 400 "6d56a8e954a6c3ad9a353b5cbd18cc19"))
+
+  (defun selfgate-indreg2x (n)
+    (selfgate--indreg n 800 "37a316ebeedf37fb00147be1b3917dfc")))
+
 (defconst selfgate-pps-line
   "(defun syntax-sample (x) (list \"sample text\" (1+ (min x 9)))) ; trailing sample comment...\n")
 
@@ -901,6 +932,9 @@ defcustom and defun evaluation."
       (kill-buffer buffer)))
   (princ "IR-ROW-COMPLETE\n"))
 
+;; The windowed skjs row is loaded from ir-skjs-row.el. It runs one
+;; warmed 50-search batch per iteration and uses SELFGATE_DDSKK.
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
@@ -1039,6 +1073,37 @@ defcustom and defun evaluation."
           (error "Describe-variable produced no value")))
       (kill-buffer "*Help*")))
   (princ "IR-ROW-COMPLETE\n"))
+
+;; Install these definitions only for their rows so unrelated measurements
+;; keep the same FX registration state.
+(when (member (getenv "SELFGATE_ROW") '("evalx-small" "evalx-macro" "evalx-expand"))
+  (require 'cl-lib)
+  (defvar selfgate-evalx-form
+    '(let ((s 0))
+       (cl-loop for x in '(1 2 3) do (cl-incf s x))
+       (pcase s (6 (when t 'ok)) (_ 'no))))
+
+  (defun selfgate-evalx-small (n)
+    (dotimes (_ n)
+      (unless (eq (eval '(let ((a 1)) (+ a 2)) t) 3)
+        (error "Unexpected small eval result")))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evalx-macro (n)
+    (dotimes (_ n)
+      (unless (eq (eval selfgate-evalx-form t) 'ok)
+        (error "Unexpected macro eval result")))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evalx-expand (n)
+    (let ((form nil))
+      (dotimes (_ n)
+        (setq form (macroexpand-all selfgate-evalx-form)))
+      (when (> n 0)
+        (unless (and (not (equal form selfgate-evalx-form))
+                     (eq (eval form t) 'ok))
+          (error "Unexpected macro expansion result"))))
+    (princ "IR-ROW-COMPLETE\n")))
 
 (provide 'ir-rows)
 ;;; ir-rows.el ends here

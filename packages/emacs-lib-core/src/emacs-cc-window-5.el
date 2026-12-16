@@ -82,7 +82,10 @@
     "Return the height in pixels of WINDOW's tab-line."
     (let ((win (or window (selected-window))))
       (unless (window-live-p win) (signal 'wrong-type-argument (list 'window-live-p win)))
-      0)))
+      (if (zerop (emacs-window--tab-line-rows win))
+          0
+        (let ((frame (window-frame win)))
+          (if (display-graphic-p frame) (frame-char-height frame) 1))))))
 
 (provide 'emacs-cc-window-5)
 ;;; emacs-cc-window-5.el ends here

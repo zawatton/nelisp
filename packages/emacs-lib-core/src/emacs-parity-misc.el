@@ -380,7 +380,9 @@ Return a reordered plist."
 ;; checks one activation flag when no watcher exists. Buffer-local policy
 ;; supplies WHERE and inhibits internal context swaps.
 
-(defvar emacs-parity-misc--variable-watchers (make-hash-table :test 'eq)
+;; Unwatched dynamic writes probe this registry too. Leave headroom for the
+;; built-in watchers so changes in symbol intern order do not deepen those probes.
+(defvar emacs-parity-misc--variable-watchers (make-hash-table :test 'eq :size 128)
   "SYMBOL -> watch functions, most recently added first.")
 (defvar emacs-parity-misc--has-user-watchers nil
   "Non-nil when user callbacks require private local-cell name resolution.")

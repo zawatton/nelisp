@@ -2423,7 +2423,7 @@ root evidence are bounded.")
 
 (defconst nelisp-standalone--cold-inline-boundaries
   '(nl_abi_fail nl_alloc_bytes_slow nl_alloc_large_fast m5_fx_watch_address_slow
-    nl_str_checkpoint_invalidate)
+    m5_rx_exact nl_str_checkpoint_invalidate)
   "Cold helpers retained as calls by every inliner.
 Duplicating error and allocation slow paths enlarges their hot callers'
 frames and code without improving the successful small-request path.")
@@ -13913,8 +13913,8 @@ argument (reachability + in-arena bounds checks).")
     ;; rc for the current top-level form (see `nelisp_eval_call_recorded_
     ;; done', the sole caller).  `nl_gc_loop_ctx' depth@+0 at this exact
     ;; moment -- before THIS frame's own pop -- is the deepest, most
-    ;; complete view of the live call chain: the frame where the signal/
-    ;; throw actually originated is still recorded (its own push already
+    ;; complete view of the live call chain: the frame where the signal
+    ;; actually originated is still recorded (its own push already
     ;; happened, its own pop has not).  A shallower, re-propagating call to
     ;; this same function later in the unwind sees has-snapshot already 1
     ;; and skips, so the first (innermost) capture for that exit wins.
@@ -13950,9 +13950,11 @@ argument (reachability + in-arena bounds checks).")
          (nl_bt_capture_frames_from state start n 0)
          0)))
     (defun nl_bt_maybe_capture (env rc)
-      ;; A nonzero status is also used by internal fallback paths.  Only
-      ;; capture when an actual signal or throw is pending.
-      (if (or (= rc 0) (= (heap-read-u64 268435472 0) 0)) 0
+      ;; Kind 2 already has an active catch, as checked by nl_ct_throw_words.
+      ;; An unmatched throw raises a no-catch signal, which still gets a
+      ;; snapshot.  An unwind cleanup that replaces a throw with a signal
+      ;; likewise gets its own snapshot.
+      (if (or (= rc 0) (/= (heap-read-u64 268435472 0) 1)) 0
         (if (= (heap-read-u64 (data-addr nl_bt_snapshot) 0) 1) 0
           (nl_bt_capture_now env))))
     ;; Doc 180 Phase 2 item 3: render the captured snapshot.  A frame's own
@@ -26338,12 +26340,20 @@ bytes are written into a fresh 8-byte buffer instead."
                                   (setq nb (if (= (logand nw 7) 6) (+ nw 2) (+ (nl_word_payload nw) 8)))
                                   (setq kso (nl_so_p key))))
                          0)
+                       ;; A canonical symbol cannot equal an unequal word
+                       ;; unless it is a legacy view or a positioned symbol.
+                       ;; Keep both cases on the general comparison path.
                        (if (or (and (= (logand key 3) 1) (= (logand other 3) 1))
-                               (and (= kso 1) (= (nl_so_p other) 1)))
+                               (and (= kso 1)
+                                    (let ((kind (logand other 7)))
+                                      (if (= kind 6)
+                                          (/= (logand (ptr-read-u8 other -6) 63) 19)
+                                        (/= kind 0)))))
                            (setq i (sar (ptr-read-u64 nb (* 8 i)) 2))
                          (if (or (= (bf_eq2 key other) 1)
-                                 (and (= hash (sar (ptr-read-u64 hb (* 8 i)) 2))
-                                      (= (nl_ht_key_match key other mode) 1)))
+                                 (and (= mode 2)
+                                      (= hash (sar (ptr-read-u64 hb (* 8 i)) 2))
+                                      (= (bf_eql2 key other) 1)))
                              (setq entry (+ i 1))
                            (setq i (sar (ptr-read-u64 nb (* 8 i)) 2))))))))
                 entry))))
@@ -70211,7 +70221,10 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                   (nelisp_cons_construct alist args args))
            (nelisp_cons_construct args args args))
          (nelisp_cons_construct expr args args)
-         (nl_n4_eval_finish (nl_n3_eval_slow_w args env 0) env saved flags mark))))))
+         (nl_n4_eval_finish (nl_n3_eval_slow_w (wf_arg_word args 0)
+                                              (if (= dyn 0) (wf_arg_word args 1) 3)
+                                              env 0)
+                            env saved flags mark))))))
 (defun nl_apply_flat_builtin_frame_w (func header env _pad)
   (if (and (> header 4096) (= (sexp-tag header) 2)
            (= (heap-sexp-payload header) 3) (= (wf_bytecode_flat_path_int_cell func) 1))
@@ -70387,36 +70400,38 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
   (let* ((tag (nl_val_tag form)))
     (if (or (= tag 4) (= tag 16)) 2
       (if (= tag 7)
-          (let* ((name (nl_cons_car_word form)))
-            (if (if (= (logand name 1) 1) 0
-                  (or (= (sexp-name-eq name "+") 1) (= (sexp-name-eq name "-") 1)
-                      (= (sexp-name-eq name "*") 1) (= (sexp-name-eq name "/") 1)))
-                (let* ((args (nl_cons_cdr_word form)))
-                  (if (= (nl_n3_eval_literal_args (wf_word_view args)) 1)
-                      
-(let* ((function (nelisp_env_lookup_function_w env (+ env 64) name 0)))
-  (if (or (= function 0) (= function 2)) 2
-    (if (and (= (sexp-tag function) 7)
-             (= (let* ((fw (nl_cons_car_word function)))
-                  (if (= (logand fw 1) 1) 0
-                    (sexp-name-eq fw "builtin"))) 1)
-             (= (symbol-eq (wf_arg_word function 1) name) 1))
-        (nl_apply_function_w function (wf_word_view args) env 0) 2))) 2)) 2)) form))))
+          (let* ((name (nl_cons_car_word form))
+                 (args (nl_cons_cdr_word form)))
+            ;; Reject non-arithmetic heads before walking their operands.
+            (if (and (= (nl_val_tag name) 4)
+                     (= (nl_word_length name) 1)
+                     (or (= (sexp-name-eq name "+") 1) (= (sexp-name-eq name "-") 1)
+                         (= (sexp-name-eq name "*") 1) (= (sexp-name-eq name "/") 1))
+                     (= (nl_n3_eval_literal_args args) 1))
+                (let* ((function (nelisp_env_lookup_function_w env (+ env 64) name 0)))
+                  (if (or (= function 0) (= function 2)) 2
+                    (if (and (= (sexp-tag function) 7)
+                             (= (let* ((fw (nl_cons_car_word function)))
+                                  (if (= (logand fw 1) 1) 0
+                                    (sexp-name-eq fw "builtin"))) 1)
+                             (= (symbol-eq (wf_arg_word function 1) name) 1))
+                        (nl_apply_function_w function (wf_word_view args) env 0) 2)))
+              2))
+        form))))
 
-(defun nl_n3_eval_slow_w (args-list env _pad)
-  ;; `eval' of (FORM [LEXICAL]): the form's value waits in a one-slot WORD
-  ;; frame while the scope frame is popped.
-  (let* ((count (nl_apply_list_len args-list)) (mark (nl_root_mark env))
+(defun nl_n3_eval_slow_w (form lexw env _pad)
+  ;; Keep the result rooted while unwinding the isolated lexical scope.
+  (let* ((mark (nl_root_mark env))
          (vr (nl_root_words env 1))
-         (lexw (if (= count 2) (wf_arg_word args-list 1) 3))
+         (lex-tag (nl_val_tag lexw))
          (saved (logand (heap-read-u64 env 112) 2097152)))
     (seq
      (nelisp_frame_scope_push (+ env 32))
      (ptr-write-u64 env 112
        (logior (logand (heap-read-u64 env 112) -2097153)
-               (if (= (sexp-tag lexw) 0) 2097152 0)))
-     (nl_n3_eval_bind_pairs (wf_word_view lexw) (+ env 32))
-     (let* ((word (nelisp_eval_call_w (wf_arg_word args-list 0) env 0)))
+               (if (= lex-tag 0) 2097152 0)))
+     (if (= lex-tag 7) (nl_n3_eval_bind_pairs lexw (+ env 32)) 0)
+     (let* ((word (nelisp_eval_call_w form env 0)))
        (seq
         (if (/= word 0) (ptr-write-u64 vr 0 word) 0)
         (nl_env_pop_frame env)
@@ -70424,14 +70439,32 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
         (let* ((result (if (= word 0) 0 (heap-read-u64 vr 0))))
           (seq (nl_root_release env mark) result)))))))
 
-(defun nl_apply_do_eval_w (args env _pad)
+(defun nl_apply_eval_words_w (form lexw env _pad)
+  (let* ((fast (nl_n3_eval_fast_w form env 0)))
+    (if (= fast 2) (nl_n3_eval_slow_w form lexw env 0) fast)))
+
+(defun nl_apply_eval_list_w (args env _pad)
   (let* ((count (nl_apply_list_len args)))
     (if (or (< count 1) (> count 2))
         (let* ((buf (alloc-bytes 8 1)))
           (seq (ptr-write-u64 buf 0 1818326629)
                (bf_wrong_number_of_args (nl_alloc_symbol_w buf 4 0) count) 0))
-      (let* ((fast (nl_n3_eval_fast_w (wf_arg_word args 0) env 0)))
-        (if (= fast 2) (nl_n3_eval_slow_w args env 0) fast)))))
+      (nl_apply_eval_words_w (wf_arg_word args 0)
+                            (if (= count 2) (wf_arg_word args 1) 3)
+                            env 0))))
+
+(defun nl_apply_do_eval_w (args env _pad)
+  ;; Ordinary calls already supply a direct one- or two-element list.
+  ;; Leave the arity diagnostic and compatibility views to the list adapter.
+  (if (= (logand args 7) 2)
+      (let* ((tail (ptr-read-u64 args 6)))
+        (if (= tail 3)
+            (nl_apply_eval_words_w (ptr-read-u64 args -2) 3 env 0)
+          (if (and (= (logand tail 7) 2) (= (ptr-read-u64 tail 6) 3))
+              (nl_apply_eval_words_w (ptr-read-u64 args -2)
+                                    (ptr-read-u64 tail -2) env 0)
+            (nl_apply_eval_list_w args env 0))))
+    (nl_apply_eval_list_w args env 0)))
 
 
 ;; Generic raw-v2 activation. Native under clauses 1 and 2: tagged-object
@@ -80747,6 +80780,24 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                                         (setq pc (+ pc 4))))))))
                                                        (setq res -2))))))))))))))))))))))))
          res)))
+    ;; Exact wide literal on a multibyte snapshot. A valid leading byte
+    ;; cannot start inside another character, so compare the bytes directly.
+    ;; Its raw bytes start after the 37-word header and one opcode word.
+    (defun m5_rx_exact (pp plen tp start sb lb capw r data)
+      (let* ((bytes (- plen 152))
+             (found (if (<= bytes 0) -2
+                      (m5_string_search_bytes tp (+ pp 152) bytes sb (- lb bytes)))))
+        (if (< found 0) -1
+          (let* ((cs (if (= data 0) (+ start (nl_gb_leads tp sb found))
+                       (nl_gb_b2c r data found))))
+            (if (= capw 3) cs
+              (let* ((ce (+ cs (nl_gb_leads tp found (+ found bytes))))
+                     (header (nl_word_payload capw)))
+                (if (> ce 1073741823) -2
+                  (seq (wf_dirty_fx_vector_header (ptr-read-u64 header 0))
+                       (ptr-write-u64 header 8 (nl_imm_int cs))
+                       (ptr-write-u64 header 16 (nl_imm_int ce))
+                       (+ (* cs 2147483648) ce)))))))))
     ;; PROG hay START LIMIT FLAGS(1 = only at START) CAPVEC SCRATCH; see above.
     ;; Negative LIM encodes one less than the negated backward start bound.
     ;; START remains the upper limit on how far a match may consume.
@@ -80802,16 +80853,20 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                     (if (> lb hnb) -2
                                       (seq
                                        (if (= data 0) 0 (nl_gb_cache r start sb))
-                                       (if (if (= (logand pflags 1536) 0) 0
+                                       ;; Share the forward scan dispatch for bits 512, 1024 and 4096.
+                                       (if (if (= (logand pflags 5632) 0) 0
                                              (if (and (< lower 0) (= (logand flags 1) 0))
                                                  (if (/= (logand pflags 512) 0)
                                                      (let* ((first (m5_rx_next_high tp sb lb)))
                                                        ;; All skipped bytes are ASCII.
                                                        (seq (setq start (+ start (- first sb)))
                                                             (setq sb first) 0))
-                                                   (and (/= r 0) (>= (- lb sb) 32)))
+                                                   (if (/= (logand pflags 4096) 0) 1
+                                                     (and (/= r 0) (>= (- lb sb) 32))))
                                                0))
-                                           (m5_rx_scan_buffer pp tp hnb start sb lb flags capw sc r data huni)
+                                           (if (/= (logand pflags 4096) 0)
+                                               (m5_rx_exact pp (m5_strlen prog) tp start sb lb capw r data)
+                                             (m5_rx_scan_buffer pp tp hnb start sb lb flags capw sc r data huni))
                                          (m5_rx_scan pp tp hnb start sb
                                                      (if (>= lower 0) sb lb)
                                                      flags capw sc

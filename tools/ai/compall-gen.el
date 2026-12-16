@@ -42,9 +42,9 @@
 ;;     (nelisp--fx-*) and the byte-code JIT's dispatcher (lisp/nelisp-bytecode-jit.el),
 ;;     which the install pass and tools/ai/native-row-census.sh run while they convert
 ;;     or redefine a row's function;
-;;   - its current source definition (the census's: lisp/*.el, scripts/*.el, the defuns
-;;     scripts/nelisp-standalone-build.el embeds) compiles to the same code and fxir
-;;     (else: source-differs; a function with no source definition uses the image's);
+;;   - its source definition agrees with the image (else: source-differs).
+;;     For a baked closure, only the provider recorded in load-history is
+;;     checked. Without source for that provider, use the image's closure;
 ;;   - it is not listed in COMPALL_EXCLUDE;
 ;;   - it fits the metadata budget COMPALL_META_BUDGET (candidates in order, pinned
 ;;     ones free, each costing `compall-gen--meta-cost'): the rows' unit
@@ -78,6 +78,8 @@ wrapped list, so the generator does too."
                             (push s names))))
     names)
   "The image's closures and byte-code functions before this tool loads anything (the tool's own are not rows).")
+(defvar compall-gen--image-load-history load-history
+  "Provider history before the harvest tool loads its own dependencies.")
 (load (expand-file-name "test/nelisp-fxir-eval.el") nil t)
 ;; Shared function-information provider, resolved like the load above.
 (unless (fboundp 'nelisp-function--source-parts)
@@ -123,23 +125,23 @@ bytes) plus about 100 per call node (the call-out's relocations).  Fitted on a
       (while (setq form (condition-case nil (read (current-buffer)) (end-of-file nil)))
         (push form forms))
       (nreverse forms))))
-(defun compall-gen--defuns (form tbl)
+(defun compall-gen--defuns (form tbl file)
   (cond ((not (consp form)) nil)
         ((and (eq (car form) 'defun) (symbolp (nth 1 form)))
-         (puthash (nth 1 form) (cons form (gethash (nth 1 form) tbl)) tbl))
+         (puthash (nth 1 form) (cons (cons file form) (gethash (nth 1 form) tbl)) tbl))
         ((memq (car form) '(unless when progn eval-and-compile if))
-         (dolist (f (cdr form)) (compall-gen--defuns f tbl)))))
-(defun compall-gen--embedded (form tbl)
+         (dolist (f (cdr form)) (compall-gen--defuns f tbl file)))))
+(defun compall-gen--embedded (form tbl file)
   (when (consp form)
     (let ((l form) (run nil))
       (while (consp l)
         (let ((x (car l)))
           (cond ((stringp x) (push x run))
-                (t (compall-gen--embedded-flush run tbl) (setq run nil)
-                   (when (consp x) (compall-gen--embedded x tbl)))))
+                (t (compall-gen--embedded-flush run tbl file) (setq run nil)
+                   (when (consp x) (compall-gen--embedded x tbl file)))))
         (setq l (cdr l)))
-      (compall-gen--embedded-flush run tbl))))
-(defun compall-gen--embedded-flush (run tbl)
+      (compall-gen--embedded-flush run tbl file))))
+(defun compall-gen--embedded-flush (run tbl file)
   (when run
     (let ((text (apply #'concat (reverse run))) (pos 0))
       (while (string-match "(defun \\([^ \n()]+\\) " text pos)
@@ -147,36 +149,54 @@ bytes) plus about 100 per call node (the call-out's relocations).  Fitted on a
           (setq pos (match-end 0))
           (let ((form (condition-case nil (car (read-from-string text start)) (error nil))))
             (when (and (eq (car-safe form) 'defun) (symbolp (nth 1 form)))
-              (puthash (nth 1 form) (cons form (gethash (nth 1 form) tbl)) tbl))))))))
+              (puthash (nth 1 form) (cons (cons file form) (gethash (nth 1 form) tbl)) tbl))))))))
 (defun compall-gen--vendor-sources ()
-  "NAME -> defuns from staged GNU sources and the baked regexp-opt library.
-Used only as extra candidates of the closure source check, never to count
-a byte-code function's sources."
+  "NAME -> (FILE . DEFUN) entries from staged and selected baked GNU sources.
+Used in the closure source check and to reconstruct the providers in
+`compall-gen--vendor-source-probes'."
   (let ((tbl (make-hash-table :test 'eq)))
     (dolist (file (append (when (file-directory-p "vendor/staged-emacs-lisp")
                            (directory-files "vendor/staged-emacs-lisp" t "\\.el\\'"))
                          '("vendor/emacs-lisp/emacs-lisp/regexp-opt.el"
+                           "vendor/emacs-lisp/emacs-lisp/rx.el"
                            "vendor/emacs-lisp/env.el")))
+      (setq file (expand-file-name file))
       (dolist (form (condition-case nil (compall-gen--read-forms file) (error nil)))
         ;; `define-inline' (cl-macs.el's cl-struct-slot-value) installs the
         ;; defun its expansion holds.
         (when (and (eq (car-safe form) 'define-inline) (fboundp 'define-inline))
           (setq form (condition-case nil (macroexpand-1 form) (error nil))))
-        (compall-gen--defuns form tbl)))
+        (compall-gen--defuns form tbl file)))
     tbl))
 (defun compall-gen--sources ()
-  "NAME -> its source defuns, the last in file-name order first."
+  "NAME -> (FILE . DEFUN) entries, the last in file-name order first."
   (let ((tbl (make-hash-table :test 'eq)))
     (dolist (file (append (directory-files "lisp" t "\\.el\\'")
                          (directory-files "scripts" t "\\.el\\'")
-                         '("packages/emacs-lib-core/src/emacs-minibuffer-builtins.el"
+                         '("packages/emacs-lib-core/src/emacs-buffer-builtins.el"
+                           "packages/emacs-lib-core/src/emacs-cc-search-1.el"
+                           "packages/emacs-lib-core/src/emacs-char-table.el"
+                           "packages/emacs-lib-core/src/emacs-minibuffer-builtins.el"
+                           "packages/emacs-lib-core/src/emacs-stub.el"
                            "packages/emacs-lib-core/src/files-standalone-buffer.el")))
+      (setq file (expand-file-name file))
       (when (and (not (string-match-p "native-data\\|native-corpus" file))
                  (with-temp-buffer (insert-file-contents file) (search-forward "(defun " nil t)))
         (dolist (form (condition-case nil (compall-gen--read-forms file) (error nil)))
-          (compall-gen--defuns form tbl)
-          (when (string-match-p "standalone-build" file) (compall-gen--embedded form tbl)))))
+          (compall-gen--defuns form tbl file)
+          (when (string-match-p "standalone-build" file) (compall-gen--embedded form tbl file)))))
     tbl))
+(defun compall-gen--provider-forms (name entries)
+  "Return the source forms in ENTRIES from NAME's baked provider."
+  (let* ((load-history compall-gen--image-load-history)
+         (file (and entries (symbol-file name 'defun))))
+    (when file
+      (setq file (expand-file-name file))
+      (when (string-suffix-p ".elc" file)
+        (setq file (substring file 0 -1)))
+      (mapcar #'cdr (cl-remove-if-not (lambda (entry) (equal (car entry) file))
+                                      entries)))))
+
 (defun compall-gen--expand-setf (x)
   "X with every `setf' form macroexpanded, and nothing else.
 The image's boot definitions hold `setf' already expanded (gv's expansion,
@@ -188,20 +208,24 @@ probe defun of the raw source would compile `setf' differently."
         (t (let ((r nil) (c x))
              (while (consp c) (push (compall-gen--expand-setf (car c)) r) (setq c (cdr c)))
              (nconc (nreverse r) c)))))
-(defun compall-gen--closure-of (form &optional probe)
+(defun compall-gen--closure-of (form &optional probe expand-macros)
   "The closure source defun FORM defines, as `defun' installs it, under a probe
 name PROBE (the real name keeps its image definition); nil if not a closure.
+With EXPAND-MACROS, reconstruct a provider whose loader expanded its body.
 The function object is returned unchanged; only validated source
 representations are admitted (never byte code or malformed objects)."
   (let ((probe (or probe (make-symbol "compall-gen-probe"))))
     (condition-case nil
-        (progn (eval (cons 'defun (cons probe (compall-gen--expand-setf (nthcdr 2 form)))) t)
-               (let* ((fn (symbol-function probe))
-                      (parts (nelisp-function--source-parts fn)))
-                 (and parts
-                      (memq (plist-get parts :representation)
-                            '(legacy-closure interpreted-function))
-                      fn)))
+        (let* ((args (nth 2 form))
+               (body (compall-gen--expand-setf (nthcdr 3 form)))
+               (body (if expand-macros (mapcar #'macroexpand-all body) body)))
+          (eval (cons 'defun (cons probe (cons args body))) t)
+          (let* ((fn (symbol-function probe))
+                 (parts (nelisp-function--source-parts fn)))
+            (and parts
+                 (memq (plist-get parts :representation)
+                       '(legacy-closure interpreted-function))
+                 fn)))
       (error nil))))
 (defun compall-gen--fn-part (fn key)
   "KEY (:arglist or :body) of FN's validated source parts, or nil."
@@ -252,16 +276,22 @@ live one, also inside constant lambdas of the code vector."
                         (compall-gen--same-p x y))))
            (setq i (1+ i)))
          ok)))
-(defun compall-gen--source-same-p (forms ir code args)
-  "Non-nil when one of FORMS compiles to IR and CODE with arglist ARGS."
+(defun compall-gen--source-same-p (forms ir code args &optional expand-macros live)
+  "Non-nil when a source form with ARGS agrees with the image's IR and CODE.
+With LIVE, allow identical source bodies and IR even when code constants
+for nested lambdas carry different lists of load-time special variables."
   (let ((ok nil))
     (dolist (f forms)
       (unless ok
-        (let* ((fn (compall-gen--closure-of f))
+        (let* ((fn (compall-gen--closure-of f nil expand-macros))
                (c (and fn (equal (compall-gen--fn-part fn :arglist) args)
                        (ignore-errors (nelisp-fxir-recompile fn)))))
           (when (and c (compall-gen--same-p (nth 2 c) ir)
-                     (compall-gen--code-same-p (car c) code))
+                     (or (compall-gen--code-same-p (car c) code)
+                         (and live
+                              (compall-gen--same-p
+                               (compall-gen--fn-part fn :body)
+                               (compall-gen--fn-part live :body)))))
             (setq ok t)))))
     ok))
 
@@ -303,10 +333,13 @@ macros. A source defun found elsewhere therefore cannot make them eligible."
 (defvar compall-gen--bytecode t
   "Non-nil gives byte-code functions rows (compiled from their source definition).")
 
-(defconst compall-gen--vendor-expander-names
-  '(macroexpand--all-toplevel cl--loop-handle-accum)
-  "GNU byte-code expanders compiled from their staged source for native rows.
-Their boot provider keeps the verified native closure across GNU .elc replay.")
+(defconst compall-gen--vendor-source-probes
+  '(macroexpand--all-toplevel cl--loop-handle-accum rx--generate-alt)
+  "GNU providers harvested by compiling a fresh closure from source.
+This bypasses bytecode or already-prepared FX lambdas in the seed image.")
+
+(defconst compall-gen--expanded-source-owners '(nlre--nat-words-string)
+  "Owners whose baked body may contain load-time macro expansions.")
 
 (let* ((out (or (getenv "COMPALL_OUT") "lisp/nelisp-fxir-native-data.el"))
        (max-ir (if (getenv "COMPALL_MAX_IR") (string-to-number (getenv "COMPALL_MAX_IR"))
@@ -317,11 +350,12 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
                          (error "No names to refresh in %s" refresh-file))))
        (exclude (make-hash-table :test 'eq))
        (exclude-file (or (getenv "COMPALL_EXCLUDE") "tools/ai/compall2-exclude.txt"))
+       (baked (getenv "COMPALL_BASE_ROWS"))
        (names nil) (rows nil) (skipped 0) (src (compall-gen--sources)) (vsrc (compall-gen--vendor-sources))
        ;; The byte-code JIT's dispatcher, which every byte-code call goes through.
        (jit (let ((tbl (make-hash-table :test 'eq)))
               (dolist (f (compall-gen--read-forms "lisp/nelisp-bytecode-jit.el"))
-                (compall-gen--defuns f tbl))
+                (compall-gen--defuns f tbl nil))
               tbl)))
   (when (file-readable-p exclude-file)
     (with-temp-buffer
@@ -391,12 +425,21 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
     (setq compall-gen--pinned pin))
   (dolist (name names)
     (let* ((bc (byte-code-function-p (symbol-function name)))
-           (vendor (memq name compall-gen--vendor-expander-names))
-           (forms (or (gethash name src) (and vendor (gethash name vsrc))))
+           (vendor (memq name compall-gen--vendor-source-probes))
+           (local-sources (gethash name src))
+           (gnu-sources (gethash name vsrc))
+           (forms (mapcar #'cdr (or local-sources (and vendor gnu-sources))))
+           ;; Check reader source candidates only when the image holds
+           ;; their provider. GNU-only rows use their existing harvest path.
+           (sources (when local-sources
+                      (let ((entries (append local-sources gnu-sources)))
+                        (if baked
+                            (compall-gen--provider-forms name entries)
+                          (mapcar #'cdr entries)))))
            ;; A byte-code function (adopted by the build's byte-code pass) is compiled
            ;; from its one source definition: with a row the pass keeps it as source.
-           ;; GNU expander rows also use that source when the reader's staged
-           ;; closure already has load-time macro expansions in its body.
+           ;; Selected GNU rows also use that source when the seed image holds
+           ;; macro-expanded bodies or FX records with prepared lambdas.
            (probe (and (or bc vendor) compall-gen--bytecode
                        (= (length forms) 1) (make-symbol "compall-gen-probe")))
            ;; Lisp-backed primitives report as subrs to function-info. Use
@@ -423,10 +466,13 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
                   ;; the census run them while converting or checking rows.
                   ((string-prefix-p "nelisp--fx-" (symbol-name name)) "fx-compiler")
                   ((gethash name jit) "bytecode-jit")
-                  ((and (gethash name src) (not bc)
-                        (not (compall-gen--source-same-p
-                              (append (gethash name src) (gethash name vsrc))
-                              (nth 2 c) (car c) (compall-gen--fn-part fn :arglist))))
+                  ((and sources (not bc)
+                        (let ((args (compall-gen--fn-part fn :arglist)))
+                          (not (or (compall-gen--source-same-p sources (nth 2 c) (car c)
+                                                               args nil (and baked fn))
+                                   (and (or baked (memq name compall-gen--expanded-source-owners))
+                                        (compall-gen--source-same-p sources (nth 2 c) (car c)
+                                                                    args t (and baked fn)))))))
                    "source-differs"))))
       (if reason
           (progn (setq skipped (1+ skipped)) (princ (format "GEN %s skip %s\n" name reason)))
@@ -464,23 +510,22 @@ Their boot provider keeps the verified native closure across GNU .elc replay.")
             (push row kept)))))
     (setq rows (sort kept (lambda (a b) (string< (symbol-name (car a)) (symbol-name (car b))))))
     (princ (format "compall-gen: max-rows %d\n" max-rows)))
-  (let ((base (getenv "COMPALL_BASE_ROWS")))
-    (when base
-      ;; Require every requested baked provider before publishing any output.
-      ;; Prefer a freshly harvested baked body over a boot definition.
-      (let ((missing (delq nil (mapcar (lambda (name)
-                                        (unless (assq name rows) name))
-                                      compall-gen--pinned))))
-        (when missing
-          (princ (format "compall-gen: missing baked providers %S\n" missing))
-          (kill-emacs 1)))
-      (load (expand-file-name base) nil t t)
-      (dolist (row nelisp-fxir-native-data)
-        (unless (assq (car row) rows)
-          (push (copy-sequence row) rows)))
-      (setq rows (sort rows (lambda (a b)
-                              (string< (symbol-name (car a))
-                                       (symbol-name (car b))))))))
+  (when baked
+    ;; Require every requested baked provider before publishing any output.
+    ;; Prefer a freshly harvested baked body over a boot definition.
+    (let ((missing (delq nil (mapcar (lambda (name)
+                                      (unless (assq name rows) name))
+                                    compall-gen--pinned))))
+      (when missing
+        (princ (format "compall-gen: missing baked providers %S\n" missing))
+        (kill-emacs 1)))
+    (load (expand-file-name baked) nil t t)
+    (dolist (row nelisp-fxir-native-data)
+      (unless (assq (car row) rows)
+        (push (copy-sequence row) rows)))
+    (setq rows (sort rows (lambda (a b)
+                            (string< (symbol-name (car a))
+                                     (symbol-name (car b)))))))
   (when (and (equal (expand-file-name out)
                     (expand-file-name "lisp/nelisp-fxir-native-data.el"))
              (not (getenv "COMPALL_BASE_ROWS"))

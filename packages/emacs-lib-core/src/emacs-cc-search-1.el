@@ -52,7 +52,7 @@ A snapshot contains the modification tick, accessible bounds and positions.")
       (setq index (1+ index)))
     (vconcat (nreverse positions))))
 
-(defun emacs-cc-search-1--note-line-motion ()
+(defsubst emacs-cc-search-1--note-line-motion ()
   "Record newline-cache state after line motion; cheap when nothing changes."
   (unless (and emacs-cc-search-1--newline-cache cache-long-scans
                (not (buffer-base-buffer)))
@@ -66,11 +66,47 @@ A snapshot contains the modification tick, accessible bounds and positions.")
                         (not cache-long-scans))))
        (emacs-cc-search-1--note-line-motion))))
 
+(defvar emacs-cc-search-1--field-cache nil
+  "Last [BUFFER ROOT MODIFIED-TICK MAY-HAVE-FIELDS] interval query.")
+
+(defun emacs-cc-search-1--text-fields-p (root)
+  "Return non-nil if ROOT can supply a field in the current buffer.
+Cache only unexposed interval plists.  Category properties remain a
+conservative positive because their symbol plists can change separately."
+  (if (or (assq 'field char-property-alias-alist)
+          (plist-get default-text-properties 'field))
+      t
+    (let* ((buffer nelisp--current-buffer)
+           (tick (buffer-modified-tick))
+           (cache emacs-cc-search-1--field-cache)
+           (exposed (and nelisp--syntax-exposed-buffers
+                         (gethash (or (buffer-base-buffer) buffer)
+                                  nelisp--syntax-exposed-buffers))))
+      (if (and (not exposed) cache (eq buffer (aref cache 0))
+               (eq root (aref cache 1)) (= tick (aref cache 2)))
+          (aref cache 3)
+        (let ((low 0) (high (aref root 4)) found)
+          (nelisp--tp-do-span (node start root low high stop)
+            (let ((plist (aref node 3)))
+              (when (or (plist-get plist 'field) (plist-get plist 'category))
+                (setq found t stop t))))
+          (unless exposed
+            (setq emacs-cc-search-1--field-cache (vector buffer root tick found)))
+          found)))))
+
 (defmacro emacs-cc-search-1--line-position (scan n escape)
-  "Run SCAN with N, constraining its answer to the field at point."
+  "Run SCAN with N, consulting fields only when they can affect motion."
   `(let ((position (,scan ,n)))
-     (if (or (nelisp-buffer-text-properties nelisp--current-buffer)
-             (nelisp-buffer-overlays nelisp--current-buffer))
+     ;; Faces and Org visibility overlays alone cannot constrain line motion.
+     ;; Overlay flags are monotone while the tree exists; bit 8 includes
+     ;; fields and categories, including overlays moved from another buffer.
+     (if (and (not inhibit-field-text-motion)
+              (or (let ((root (nelisp-buffer-text-properties nelisp--current-buffer)))
+                    (and root (emacs-cc-search-1--text-fields-p root)))
+                  (let ((tree (nelisp-buffer-overlays nelisp--current-buffer)))
+                    (and tree
+                         (or (not (= 0 (logand (nelisp-itree-flags tree) 8)))
+                             (assq 'field char-property-alias-alist))))))
          (constrain-to-field position (point) ,escape t)
        position)))
 
@@ -83,33 +119,44 @@ A snapshot contains the modification tick, accessible bounds and positions.")
     (defalias 'emacs-cc-search-1--line-end-position-scan
       (symbol-function 'line-end-position))
     (defalias 'emacs-cc-search-1--beginning-of-line-scan (symbol-function 'beginning-of-line))
-    (defalias 'emacs-cc-search-1--end-of-line-scan (symbol-function 'end-of-line)))
-  (defun line-beginning-position (&optional n)
+    (defalias 'emacs-cc-search-1--end-of-line-scan (symbol-function 'end-of-line))
+    (defalias 'emacs-cc-search-1--original-line-beginning-position
+      (symbol-function 'emacs-cc-search-1--line-beginning-position-scan)))
+  ;; Public names must share the canonical pinned closures. Separate public
+  ;; definitions leave the native rows attached only to unused internal names.
+  (defun emacs-cc-search-1--line-beginning-position (&optional n)
     "Return the start of the Nth line from point, respecting fields."
     (emacs-cc-search-1--with-line-cache
      (emacs-cc-search-1--line-position
-      emacs-cc-search-1--line-beginning-position-scan n (/= (or n 1) 1))))
-  (defun line-end-position (&optional n)
+      emacs-cc-search-1--line-beginning-position-scan n (not (= (or n 1) 1)))))
+  (defun emacs-cc-search-1--line-end-position (&optional n)
     "Return the end of the Nth line from point, respecting fields."
     (emacs-cc-search-1--with-line-cache
      (emacs-cc-search-1--line-position
       emacs-cc-search-1--line-end-position-scan n nil)))
-  (defun forward-line (&optional n)
+  (defun emacs-cc-search-1--forward-line (&optional n)
     "Move forward N lines (default 1), returning the number left to move."
     (emacs-cc-search-1--with-line-cache
      (emacs-cc-search-1--forward-line-scan n)))
-  (defun beginning-of-line (&optional n)
+  (defun emacs-cc-search-1--beginning-of-line (&optional n)
     "Move to the beginning of the Nth line, counting from the current one."
     (interactive "^p")
     (emacs-cc-search-1--with-line-cache
      (emacs-cc-search-1--beginning-of-line-scan n)))
-  (defun end-of-line (&optional n)
+  (defun emacs-cc-search-1--end-of-line (&optional n)
     "Move to the end of the Nth line, counting from the current one."
     (interactive "^p")
     (emacs-cc-search-1--with-line-cache
      (emacs-cc-search-1--end-of-line-scan n)))
+  (dolist (entry '((forward-line . emacs-cc-search-1--forward-line)
+                   (line-beginning-position . emacs-cc-search-1--line-beginning-position)
+                   (line-end-position . emacs-cc-search-1--line-end-position)
+                   (beginning-of-line . emacs-cc-search-1--beginning-of-line)
+                   (end-of-line . emacs-cc-search-1--end-of-line)))
+    (fset (car entry) (symbol-function (cdr entry))))
   (put 'beginning-of-line 'interactive-form '(interactive "^p"))
   (put 'end-of-line 'interactive-form '(interactive "^p")))
+
 
 (unless (fboundp 'newline-cache-check)
   (defun newline-cache-check (&optional buffer)
