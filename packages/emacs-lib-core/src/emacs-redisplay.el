@@ -8278,7 +8278,8 @@ shape rejection after those preconditions pass."
            (buffer-local-value (intern "jit-lock-mode") buffer))))
 
 (defun emacs-redisplay--visible-insert-empty-tail-p (entry end)
-  "Whether ENTRY is the empty terminal row at END, ignoring number columns."
+  "Whether ENTRY is the empty terminal row at END, ignoring number columns.
+A `line-prefix' property at END leaves source-less prefix glyphs in it."
   (and entry
        (= (nth 1 entry) end)
        (= (nth 2 entry) end)
@@ -8286,13 +8287,35 @@ shape rejection after those preconditions pass."
               (column (or (nth 9 entry) 0))
               (empty t))
          (while (and empty (< column (length glyphs)))
-           (when (aref glyphs column) (setq empty nil))
+           (let ((glyph (aref glyphs column)))
+             (when (and glyph (emacs-redisplay-glyph-buf-pos glyph))
+               (setq empty nil)))
            (setq column (1+ column)))
          empty)))
+
+(defun emacs-redisplay--visible-insert-silent-region (buffer old-fp new-fp)
+  "Return BUFFER's edit record when a hook moved its tick past the insert.
+A hook such as an `org-indent-mode' prefix refresh can change text
+properties with modification hooks inhibited.  The buffer tick then passes
+the record of the one-character insert while every character change, and
+the edit bounds, are still recorded.  The caller must prove that no
+property outside the rebuilt row changed."
+  (let ((region (with-current-buffer buffer emacs-redisplay--edit-region)))
+    (and (vectorp region) (= (length region) 14)
+         (not (aref region 11)) (not (aref region 12)) (not (aref region 13))
+         (eql (aref region 4) 1)
+         (integerp (aref region 2)) (integerp (aref region 3))
+         (integerp (aref region 6)) (integerp (aref new-fp 5))
+         (< (aref region 6) (aref new-fp 5))
+         (eql (aref region 5) (aref old-fp 5))
+         (eql (aref region 7) (aref old-fp 39))
+         (eql (aref region 8) (aref new-fp 39))
+         region)))
 
 (defun emacs-redisplay--visible-row-insert-only-p
     (buffer window matrix old-fp new-fp width height)
   "Update one visible row after a printable single-character insertion."
+  (let ((silent nil))
   (when (and (emacs-redisplay--standard-buffer-p buffer)
              old-fp new-fp (> (length old-fp) 39)
              (= (length old-fp) (length new-fp))
@@ -8304,9 +8327,11 @@ shape rejection after those preconditions pass."
              (= 1 (- (aref new-fp 4) (aref old-fp 4)))
              (integerp (aref old-fp 5)) (integerp (aref new-fp 5))
              (integerp (aref old-fp 39)) (integerp (aref new-fp 39))
-             (emacs-redisplay--visible-insert-ticks-ok-p
-              buffer (- (aref new-fp 5) (aref old-fp 5))
-              (- (aref new-fp 39) (aref old-fp 39)))
+             (or (emacs-redisplay--visible-insert-ticks-ok-p
+                  buffer (- (aref new-fp 5) (aref old-fp 5))
+                  (- (aref new-fp 39) (aref old-fp 39)))
+                 (setq silent (emacs-redisplay--visible-insert-silent-region
+                               buffer old-fp new-fp)))
              (or (= 1 (- (aref new-fp 7) (aref old-fp 7)))
                  ;; The selected buffer point can advance before the window
                  ;; record is synchronized by the command loop.  Accept that
@@ -8349,7 +8374,20 @@ shape rejection after those preconditions pass."
                  row (integerp row-start) (integerp old-row-end)
                  (<= row-start old-point) (<= old-point old-row-end)
                  (eq (emacs-redisplay-glyph-row-direction row) 'left-to-right)
-                 simple-layout)
+                 ;; A truncated row is rejected below whatever the new
+                 ;; tokens are; test it before tokenizing a long line.
+                 (not (emacs-redisplay-glyph-row-left-truncated-p row))
+                 (not (emacs-redisplay-glyph-row-right-truncated-p row))
+                 simple-layout
+                 ;; A silent property change must stay inside the row that
+                 ;; is tokenized again below.
+                 (or (null silent)
+                     (and (>= (aref silent 2) row-start)
+                          (<= (aref silent 3) new-row-end)
+                          (emacs-redisplay--edit-properties-confined-p
+                           buffer matrix silent row-start new-row-end
+                           (emacs-window-window-parameter
+                            window 'emacs-redisplay-token-cache)))))
         (let* ((numbers
                 (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
                (margin (if numbers
@@ -8385,8 +8423,6 @@ shape rejection after those preconditions pass."
                           tail new-row-end)))))
           (when (and single-row-p
                      (not (nth 7 entry)) (not (nth 8 entry))
-                     (not (emacs-redisplay-glyph-row-left-truncated-p row))
-                     (not (emacs-redisplay-glyph-row-right-truncated-p row))
                      (not (emacs-redisplay--contains-rtl-strong-p text)))
             ;; A terminal newline emits an empty sentinel row; the previous
             ;; painted row remains the sole changed row.
@@ -8441,10 +8477,19 @@ shape rejection after those preconditions pass."
                 (emacs-redisplay--refresh-cursor-only-lines
                  matrix window buffer width height line-spans))
               (aset new-fp 23 line-spans)
+              (when silent
+                ;; Keep later cached lines at their new positions so the
+                ;; next silent insert can verify them again.
+                (emacs-window-set-window-parameter
+                 window 'emacs-redisplay-token-cache
+                 (emacs-redisplay--token-cache-outside-edit
+                  (emacs-window-window-parameter
+                   window 'emacs-redisplay-token-cache)
+                  old-point new-point 1)))
               (setf (emacs-redisplay-glyph-matrix-cursor matrix)
                     (emacs-redisplay--cursor-for-point matrix new-point)
                     (emacs-redisplay-glyph-matrix-fingerprint matrix) new-fp)
-              t)))))))
+              t))))))))
 
 (defun emacs-redisplay--point-hidden-p (buffer position)
   "Whether POSITION is hidden by text or overlay invisibility in BUFFER."
@@ -11093,8 +11138,8 @@ inhibited, such as an `org-indent-mode' prefix refresh after an
 insertion, advances the buffer tick past REGION without recording where.
 TOKEN-CACHE holds the spans of each source line at the last build, in
 positions before the edit.  Every row of MATRIX outside START..END must
-lie on a cached line whose spans, read at its shifted position, are
-unchanged."
+lie on a cached line whose text and spans, read at its shifted position,
+are unchanged."
   (let ((old-start (aref region 0))
         (old-end (aref region 1))
         (delta (aref region 4))
@@ -11114,26 +11159,42 @@ unchanged."
                (when shift
                  (let ((from (+ line-start shift)) (to (+ line-end shift)))
                    (when (or (<= to start) (>= from end))
-                     (unless (equal (nth 2 key)
-                                    (emacs-redisplay--source-property-spans
-                                     buffer from to))
+                     ;; A cache left behind by an earlier edit names stale
+                     ;; positions; its text then differs at the shifted place.
+                     (unless (and (with-current-buffer buffer
+                                    (and (<= (point-min) from) (<= to (point-max))
+                                         (string= text
+                                                  (buffer-substring-no-properties
+                                                   from to))))
+                                  (equal (nth 2 key)
+                                         (emacs-redisplay--source-property-spans
+                                          buffer from to)))
                        (throw 'changed nil))
                      (push (cons from to) verified))))))
-           (let ((rows (emacs-redisplay-glyph-matrix-rows matrix))
-                 (index 0))
-             (while (< index (length rows))
+           ;; Cache entries are in buffer order, so VERIFIED is descending.
+           ;; Rows ascend too; walk both once instead of rescanning VERIFIED
+           ;; for every row.  A row that moves backwards restarts the walk.
+           (let* ((rows (emacs-redisplay-glyph-matrix-rows matrix))
+                  (count (length rows))
+                  (lines (nreverse verified))
+                  (tail lines)
+                  (previous nil)
+                  (index 0))
+             (while (< index count)
                (let* ((row (aref rows index))
                       (row-start (and row (emacs-redisplay-glyph-row-start-pos row)))
                       (position (and (integerp row-start)
                                      (if (>= row-start old-end)
                                          (+ row-start delta)
                                        row-start))))
-                 (when (and position (or (< position start) (> position end))
-                            (not (cl-some (lambda (line)
-                                            (and (>= position (car line))
-                                                 (<= position (cdr line))))
-                                          verified)))
-                   (throw 'changed nil)))
+                 (when (and position (or (< position start) (> position end)))
+                   (when (and previous (< position previous))
+                     (setq tail lines))
+                   (setq previous position)
+                   (while (and tail (< (cdr (car tail)) position))
+                     (setq tail (cdr tail)))
+                   (unless (and tail (>= position (car (car tail))))
+                     (throw 'changed nil))))
                (setq index (1+ index))))
            t))))
 
