@@ -184,6 +184,9 @@
                       form))
                   '(nl_gc_index_bytes nl_gc_sweep_map nl_gc_index_fill
                     nl_gc_tail_cache_starts nl_gc_index_prefix_bits nl_gc_top_bit
+                    nl_gc_map_copy nl_gc_map_zero nl_gc_index_clear
+                    nl_gc_index_fill_extent nl_gc_index_fill_cached
+                    nl_gc_tail_cache_complete
                     nl_gc_tail_cache_valid nl_gc_tail_cache_add
                     nl_gc_tail_cache_discard nl_gc_tail_cache_release))))
     (push (cl-subst st '(data-addr nl_typed_alloc)
@@ -193,8 +196,8 @@
                 'nl_gc_index_fill_boot nelisp-standalone--gc-source)
                :test #'equal) :test #'equal) :test #'equal) forms)
     (when broken
-      (setq forms (cl-subst '(setq limit hdr)
-                           '(setq limit (+ hdr (- 0 span)))
+      (setq forms (cl-subst '(setq got 0)
+                           '(setq got (nl_gc_index_fill_extent entry hdr (+ hdr span)))
                            forms :test #'equal)))
     `(seq
       ,@forms
@@ -218,13 +221,14 @@
          (ptr-write-u64 ,ctx 32 ,(+ cache 1))
          (ptr-write-u64 ,st 208 ,heap)
          (ptr-write-u64 ,stats 24 1)
-         (ptr-write-u64 ,cache 0 ,heap) (ptr-write-u64 ,cache 8 ,heap)
+         (ptr-write-u64 ,cache 0 ,heap) (ptr-write-u64 ,cache 8 ,(+ heap 1))
          (ptr-write-u64 ,cache 16 ,(+ heap 12288))
          (ptr-write-u64 ,cache 24 4096) (ptr-write-u64 ,cache 40 1)
          (ptr-write-u64 ,cache 48 4) (ptr-write-u64 ,cache 56 2048)
          (nl_gc_tail_cache_add ,cache ,heap 4096)
          (nl_gc_tail_cache_add ,cache ,(+ heap 4096) -4096)
          (nl_gc_tail_cache_add ,cache ,(+ heap 8192) 4096)
+         (nl_gc_tail_cache_complete ,cache)
          ;; The fast path must not read these survivor headers again.
          (syscall-direct 10 ,heap 4096 0 0 0 0)
          (syscall-direct 10 ,(+ heap 8192) 4096 0 0 0 0)
@@ -239,6 +243,10 @@
              (setq i (+ i 8))))
          (if (/= (nl_gc_tail_cache_valid ,cache ,heap ,end ,heap) 1)
              (syscall-direct 60 53 0 0 0 0 0) 0)
+         (ptr-write-u64 ,cache 8 ,heap)
+         (if (/= (nl_gc_tail_cache_valid ,cache ,heap ,end ,heap) 0)
+             (syscall-direct 60 58 0 0 0 0 0) 0)
+         (ptr-write-u64 ,cache 8 ,(+ heap 1))
          (ptr-write-u64 ,stats 24 2)
          (if (/= (nl_gc_tail_cache_valid ,cache ,heap ,end ,heap) 0)
              (syscall-direct 60 54 0 0 0 0 0) 0)
@@ -336,6 +344,7 @@
           (cl-subst `(seq
                        (ptr-write-u64 #x39004000 16 0)
                        (ptr-write-u64 #x39004000 32 ,(+ cache 1))
+                       (ptr-write-u64 ,cache 0 #x38000000)
                        (ptr-write-u64 ,cache 8 #x38000000)
                        (ptr-write-u64 ,cache 16 #x38008018)
                        (ptr-write-u64 ,cache 24 4096)
@@ -343,16 +352,16 @@
                     '(ptr-write-u64 #x39004000 16 0) source :test #'equal))
     (setq source
           (cl-subst `(and (= (heap-read-u64 ,cache 32) 2)
-                          (= (heap-read-u64 ,cache 64) #x38000000)
-                          (= (heap-read-u64 ,cache 72) -16)
-                          (= (heap-read-u64 ,cache 80) #x38000020)
-                          (= (heap-read-u64 ,cache 88) -32736)
+                          (= (heap-read-u64 ,cache 96) #x38000000)
+                          (= (heap-read-u64 ,cache 104) -16)
+                          (= (heap-read-u64 ,cache 112) #x38000020)
+                          (= (heap-read-u64 ,cache 120) -32736)
                           (= (heap-read-u64 ,cache 48) 4)
                           (= (heap-read-u64 #x39005000 0) 2))
                     '(= (heap-read-u64 #x39005000 0) 2) source :test #'equal))
     (should (= (nelisp-gcmark-test--run source) 0))))
 
-(ert-deftest nelisp-gcmark-tail-cache-copies-marks-and-falls-back-on-oom ()
+(ert-deftest nelisp-gcmark-tail-cache-copies-all-marks-and-falls-back-on-oom ()
   (let* ((side #x39000000) (ctx (+ side 16384)) (stats (+ side 20480))
          (st (+ stats 256)) (cache (+ side 32768))
          (source (nelisp-gcmark-extent-test--source))
@@ -363,6 +372,7 @@
       (setq make (cl-subst (cdr pair) `(data-addr ,(car pair)) make :test #'equal)))
     (setq source
           `(seq ,make
+                ,(nelisp-gcmark-test--definition 'nl_gc_map_copy nelisp-standalone--gc-source)
                 (defun nl_gc_chunk_end (_chunk) #x38008018)
                 (defun nl_os_alloc_chunk (_bytes)
                   (if (= (heap-read-u64 ,stats 32) 1) 0 ,cache))
@@ -385,7 +395,7 @@
                  (syscall-direct 60 71 0 0 0 0 0) 0)
              (ptr-write-u64 ,stats 32 0)
              (if (/= (nl_gc_tail_cache_make) ,cache) (syscall-direct 60 72 0 0 0 0 0) 0)
-             (if (or (/= (heap-read-u64 ,cache 8) #x38000000)
+             (if (or (/= (heap-read-u64 ,cache 8) #x38000001)
                      (/= (heap-read-u64 ,cache 16) #x38008018)
                      (/= (heap-read-u64 ,cache 40) 1))
                  (syscall-direct 60 73 0 0 0 0 0) 0)
@@ -413,27 +423,33 @@
                        (setq form (cl-subst (cdr pair) `(data-addr ,(car pair))
                                             form :test #'equal)))
                      form))
-                 '(nl_gc_index_prepare nl_gc_index_end nl_gc_index_bytes
+                 '(nl_gc_index_prepare nl_gc_index_clear nl_gc_index_end nl_gc_index_bytes nl_gc_map_zero
                    nl_gc_index_fill nl_gc_sweep_map nl_gc_sweep_note nl_gc_index_test
                    nl_gc_tail_cache_discard nl_gc_tail_cache_release))))
     (when (eq broken 'eager-zero)
       (setq forms (cl-subst '(seq (nl_alloc_zero_fill entry 0 need)
                                   (ptr-write-u64 ctx 24 count))
                             '(ptr-write-u64 ctx 24 count) forms :test #'equal)))
+    (when (eq broken 'dirty-fallback)
+      (setq forms (cl-subst '(defun nl_gc_map_zero (_to _bytes) 0)
+                            (nelisp-gcmark-test--definition 'nl_gc_map_zero
+                                                          nelisp-standalone--gc-source)
+                            forms :test #'equal)))
     (when (eq broken 'free-old)
       (setq forms (cl-subst '(nl_os_free_chunk (heap-read-u64 ctx 0) need)
-                            '(nl_os_free_chunk mapping need) forms :test #'equal)))
+                            '(nl_os_free_chunk mapping capacity) forms :test #'equal)))
     `(seq
       ,@forms
       (defun nl_gc_clock_ns () 0)
       (defun nl_boot_build () 0)
       (defun nl_gc_index_fill_boot (_entry) 0)
+      (defun nl_gc_tail_cache_valid (_cache _start _end _hi) 0)
       (defun nl_gc_chunk_end (_chunk) ,(+ heap 32))
       (defun nl_align_up (n a) (logand (+ n (- a 1)) (- 0 a)))
       (defun nl_os_alloc_chunk (_size)
         (let ((mode (heap-read-u64 ,control 0)) (n (heap-read-u64 ,control 8)))
           (seq (ptr-write-u64 ,control 8 (+ n 1))
-               (if (= mode 1) 0 (if (= mode 2) ,mapa (if (= n 0) ,mapa ,mapb))))))
+               (if (= mode 1) 0 (if (= mode 2) ,mapb (if (= n 0) ,mapa ,mapb))))))
       (defun nl_os_commit_range (_p _old _new)
         (if (= (heap-read-u64 ,control 0) 2) 0 1))
       (defun nl_os_free_chunk (p _n)
@@ -460,38 +476,31 @@
              (syscall-direct 60 80 0 0 0 0 0) 0)
          (ptr-write-u64 ,ctx 32 ,mapa)
          (nl_gc_sweep_note ,(+ heap 8))
-         ;; Simulate coalescing. The obsolete interior start and old mark
-         ;; must not survive the next cycle's new anonymous mapping.
+         ;; Reuse capacity without an OS allocation; obsolete interior
+         ;; starts and old marks must still disappear before rebuilding.
          (ptr-write-u64 ,heap 0 32)
-         (if (or (/= (nl_gc_index_prepare) 1) (/= (heap-read-u64 ,ctx 0) ,mapb)
-                 (/= (heap-read-u64 ,control 24) 0)
-                 (/= (nl_gc_index_test ,mapb ,(+ heap 24)) 0)
-                 (/= (heap-read-u64 (nl_gc_sweep_map ,mapb) 0) 0)
-                 (/= (heap-read-u64 ,control 16) 1))
+         (if (or (/= (nl_gc_index_prepare) 1) (/= (heap-read-u64 ,ctx 0) ,mapa)
+                 (/= (heap-read-u64 ,control 8) 1)
+                 (/= (nl_gc_index_test ,mapa ,(+ heap 24)) 0)
+                 (/= (heap-read-u64 (nl_gc_sweep_map ,mapa) 0) 0)
+                 (/= (heap-read-u64 ,control 16) 0))
              (syscall-direct 60 81 0 0 0 0 0) 0)
-         (ptr-write-u64 ,ctx 32 ,mapb)
+         (ptr-write-u64 ,ctx 32 ,mapa)
          (nl_gc_sweep_note ,(+ heap 8))
          (ptr-write-u64 ,state 0 1) (nl_gc_index_end)
          (if (/= (heap-read-u64 ,state 0) 0) (syscall-direct 60 82 0 0 0 0 0) 0)
-         ;; mmap OOM: retain the old capacity, explicitly zero and rebuild.
-         (ptr-write-u64 ,control 0 1)
-         (if (or (/= (nl_gc_index_prepare) 1) (/= (heap-read-u64 ,ctx 0) ,mapb)
-                 (/= (heap-read-u64 ,control 24) 1)
-                 (/= (heap-read-u64 (nl_gc_sweep_map ,mapb) 0) 0))
-             (syscall-direct 60 83 0 0 0 0 0) 0)
-         ;; Commit OOM follows the same fallback and frees the candidate.
-         (ptr-write-u64 ,control 0 2)
-         (if (or (/= (nl_gc_index_prepare) 1) (/= (heap-read-u64 ,ctx 0) ,mapb)
-                 (/= (heap-read-u64 ,control 24) 2)
-                 (/= (heap-read-u64 ,control 32) ,mapa))
-             (syscall-direct 60 84 0 0 0 0 0) 0)
-         ;; Without sufficient old capacity, fail closed and leave inactive.
+         ;; Failed growth leaves the old mapping intact and inactive.
          (ptr-write-u64 ,control 0 1) (ptr-write-u64 ,ctx 8 0)
+         (if (or (/= (nl_gc_index_prepare) 0) (/= (heap-read-u64 ,ctx 16) 0)
+                 (/= (heap-read-u64 ,ctx 0) ,mapa))
+             (syscall-direct 60 83 0 0 0 0 0) 0)
+         (ptr-write-u64 ,control 0 2)
          (if (and (= (nl_gc_index_prepare) 0) (= (heap-read-u64 ,ctx 16) 0)
-                  (= (heap-read-u64 ,ctx 0) ,mapb)) 0 85)))
+                  (= (heap-read-u64 ,ctx 0) ,mapa)
+                  (= (heap-read-u64 ,control 32) ,mapb)) 0 84)))
       (exit (fresh_index_probe)))))
 
-(ert-deftest nelisp-gcmark-index-uses-os-zero-pages-with-oom-fallback ()
+(ert-deftest nelisp-gcmark-index-reuses-capacity-with-oom-invalidation ()
   (should (= (nelisp-gcmark-test--run (nelisp-gcmark-extent-test--fresh-index-source)) 0)))
 
 (ert-deftest nelisp-gcmark-index-eager-zero-is-red ()
@@ -505,5 +514,137 @@
 (ert-deftest nelisp-gcmark-index-commit-oom-freeing-old-map-is-red ()
   (should-not (equal (nelisp-gcmark-test--run
                       (nelisp-gcmark-extent-test--fresh-index-source 'free-old)) 0)))
+
+(ert-deftest nelisp-gcmark-tail-cache-reuses-image-holes ()
+  "The complete bitmap includes mutable holes below the image watermark."
+  (let* ((heap #x38000000) (side #x39000000) (st (+ side 20480))
+         (cache (+ side 28672)) (end (+ heap 12304))
+         (source (nelisp-gcmark-extent-test--cache-source)))
+    (dolist (pair `(((ptr-write-u64 ,st 208 ,heap) . (ptr-write-u64 ,st 208 ,(+ heap 8192)))
+                    ((ptr-write-u64 ,cache 8 ,(+ heap 1)) . (ptr-write-u64 ,cache 8 ,(+ heap 8193)))
+                    ((ptr-write-u64 ,cache 8 ,heap) . (ptr-write-u64 ,cache 8 ,(+ heap 8192)))
+                    ((nl_gc_tail_cache_valid ,cache ,heap ,end ,heap)
+                     . (nl_gc_tail_cache_valid ,cache ,heap ,end ,(+ heap 8192)))))
+      (setq source (cl-subst (cdr pair) (car pair) source :test #'equal)))
+    (should (= 0 (nelisp-gcmark-test--run source)))))
+
+(ert-deftest nelisp-gcmark-tail-cache-skips-unchanged-free-extents ()
+  "An unchanged coalesced extent does not enter the header fill helper."
+  (let* ((heap #x38000000)
+         (source (nelisp-gcmark-extent-test--cache-source))
+         (fill (nelisp-gcmark-test--definition 'nl_gc_index_fill_extent source)))
+    (setq source (cl-subst `(ptr-write-u64 ,(+ heap 4096) 0 4098)
+                           `(ptr-write-u64 ,(+ heap 4096) 0 16) source :test #'equal))
+    (setq source (cl-subst `(defun fill_extent_real ,@(cddr fill)) fill source :test #'equal))
+    (setq source `(seq
+                  (defun nl_gc_index_fill_extent (entry hdr limit)
+                    (if (= hdr ,(+ heap 4096)) (syscall-direct 60 86 0 0 0 0 0)
+                      (fill_extent_real entry hdr limit)))
+                  ,@(cdr source)))
+    (should (= 0 (nelisp-gcmark-test--run source)))))
+
+(ert-deftest nelisp-gcmark-tail-cache-clears-only-unreplayed-regions ()
+  "Dirty old marks and appended starts cannot survive selective clearing."
+  (let* ((side #x39000000) (entry side) (bits (+ side 4096))
+         (cache (+ side 28672))
+         (source (nelisp-gcmark-extent-test--cache-source))
+         (call `(seq
+                 (let ((i 0))
+                   (while (< i 448)
+                     (ptr-write-u64 ,bits i -1) (setq i (+ i 8))))
+                 (nl_gc_index_clear ,entry ,cache)
+                 (nl_gc_index_fill_boot ,entry))))
+    (setq source (cl-subst call `(nl_gc_index_fill_boot ,entry) source :test #'equal))
+    (should (= 0 (nelisp-gcmark-test--run source)))
+    (let ((broken (cl-subst '(defun nl_gc_index_clear (_entry _cache) 0)
+                           (nelisp-gcmark-test--definition 'nl_gc_index_clear source)
+                           source :test #'equal)))
+      (should-not (= 0 (nelisp-gcmark-test--run broken))))))
+
+(defun nelisp-gcmark-extent-test--cons-sweep-source (&optional broken)
+  "Sweep full, mixed, partial and reclaimable blocks with exact counters."
+  (let* ((p #x38000000) (side #x39000000) (stats (+ side 256))
+         (typed (+ side 512)) (n nelisp-standalone--cons-block-size)
+         (marks nelisp-standalone--cons-marks-offset)
+         (next nelisp-standalone--cons-next-offset)
+         (dead nelisp-standalone--cons-dead-word)
+         (forms (mapcar
+                 (lambda (name)
+                   (let ((f (nelisp-gcmark-test--definition name nelisp-standalone--gc-source)))
+                     (dolist (pair `((nl_typed_alloc . ,side) (nl_gc_stats . ,stats)
+                                    (nl_gc_typed_state . ,typed)))
+                       (setq f (cl-subst (cdr pair) `(data-addr ,(car pair)) f :test #'equal)))
+                     f)) '(nl_gc_top_bit nl_cons_block_unmarked_p nl_sweep_conses))))
+    (when broken
+      (setq forms (cl-subst '(setq dead_count 0) '(setq dead_count count) forms :test #'equal)))
+    `(seq
+      ,@forms
+      (defun nl_ablock_free (_st block)
+        (if (= block ,(+ p (* 3 32768)))
+            (ptr-write-u64 ,stats 0 (+ (heap-read-u64 ,stats 0) 1))
+          (syscall-direct 60 90 0 0 0 0 0)))
+      (defun cons_sweep_probe ()
+        (seq
+         (syscall-direct 9 ,p 131072 3 50 -1 0)
+         (syscall-direct 9 ,side 65536 3 50 -1 0)
+         (ptr-write-u64 ,side 8 ,p) (ptr-write-u64 ,side 16 137)
+         (ptr-write-u64 ,side 40 4) (ptr-write-u64 ,typed 0 1)
+         (ptr-write-u64 ,p ,next ,(+ p 32768))
+         (ptr-write-u64 ,(+ p 32768) ,next ,(+ p 65536))
+         (ptr-write-u64 ,(+ p 65536) ,next ,(+ p 98304))
+         (ptr-write-u64 ,p ,marks -1) (ptr-write-u64 ,p ,(+ marks 8) -1)
+         ;; Mixed block: alternating marks in word 0, full marks afterwards,
+         ;; including a final partial word. Dead blocks retain the reserve.
+         (ptr-write-u64 ,(+ p 32768) ,marks 6148914691236517205)
+         (let ((i 64))
+           (while (< i ,n)
+             (let ((wa (+ ,(+ p 32768) (+ ,marks (* (sar i 6) 8)))))
+               (ptr-write-u64 wa 0 (logior (heap-read-u64 wa 0) (shl 1 (logand i 63)))))
+             (setq i (+ i 1))))
+         ;; A live cell must not receive a free-list link or dead marker.
+         (ptr-write-u64 ,p 0 1001) (ptr-write-u64 ,p 8 2001)
+         (nl_sweep_conses)
+         (if (or (/= (heap-read-u64 ,side 24) ,(+ 128 (- n 32)))
+                 (/= (heap-read-u64 ,side 32) ,(+ 9 32 n))
+                 (/= (heap-read-u64 ,typed 32) ,(+ 128 (- n 32)))
+                 (/= (heap-read-u64 ,stats 16) ,(* (+ 128 (- n 32)) 16))
+                 (/= (heap-read-u64 ,side 40) 3)
+                 (/= (heap-read-u64 ,stats 0) 1)
+                 (/= (heap-read-u64 ,(+ p 65536) ,next) 0)
+                 (/= (heap-read-u64 ,p 0) 1001) (/= (heap-read-u64 ,p 8) 2001))
+             (syscall-direct 60 91 0 0 0 0 0) 0)
+         (let ((c (heap-read-u64 ,side 0)) (count 0))
+           (while (> c 0)
+             (if (or (/= (heap-read-u64 c 0) ,dead) (> count ,(+ 9 32 n)))
+                 (syscall-direct 60 92 0 0 0 0 0) 0)
+             (setq c (heap-read-u64 c 8)) (setq count (+ count 1)))
+           (if (/= count ,(+ 9 32 n)) (syscall-direct 60 93 0 0 0 0 0) 0))
+         (let ((b ,p) (ok 1))
+           (while (< b ,(+ p 98304))
+             (let ((i 0))
+               (while (< i ,nelisp-standalone--cons-marks-bytes)
+                 (if (/= (heap-read-u64 b (+ ,marks i)) 0) (setq ok 0) 0)
+                 (setq i (+ i 8))))
+             (setq b (+ b 32768)))
+           (if (= ok 1) 0 94))))
+      (exit (cons_sweep_probe)))))
+
+(ert-deftest nelisp-gcmark-cons-sweep-mixed-partial-and-dead-words ()
+  (should (= 0 (nelisp-gcmark-test--run (nelisp-gcmark-extent-test--cons-sweep-source)))))
+
+(ert-deftest nelisp-gcmark-cons-sweep-lost-dead-count-is-red ()
+  (should-not (= 0 (nelisp-gcmark-test--run (nelisp-gcmark-extent-test--cons-sweep-source t)))))
+
+(ert-deftest nelisp-gcmark-cons-sweep-contiguous-dead-runs ()
+  "Bulk linking must preserve the live half of either mixed word."
+  (dolist (mask '(-4294967296 4294967295))
+    (let ((source (cl-subst mask 6148914691236517205
+                            (nelisp-gcmark-extent-test--cons-sweep-source))))
+      (should (= 0 (nelisp-gcmark-test--run source)))
+      (let ((broken (cl-subst '(setq w 0)
+                             '(setq w (if (= count 64) 0 (sar w count)))
+                             source :test #'equal)))
+        (should-not (equal source broken))
+        (should-not (= 0 (nelisp-gcmark-test--run broken)))))))
 
 (provide 'nelisp-gcmark-extent-test)
