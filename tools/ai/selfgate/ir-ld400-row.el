@@ -3,7 +3,7 @@
 (defun selfgate-ld400 (n)
   "Load a fresh file of 400 compiled functions once per process."
   (unless (<= 0 n 1) (error "ld400 requires a fresh process per load"))
-  (let ((file (make-temp-file "selfgate-load-" nil ".elc"))
+  (let ((file (selfgate-fixture-path 'file "ld400" "selfgate-load-" ".elc"))
         (coding-system-for-write 'no-conversion))
     (unwind-protect
         (progn
