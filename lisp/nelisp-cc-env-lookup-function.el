@@ -97,7 +97,10 @@ The result is the raw function WORD, or 2 for the internal void marker."
           ((eq (car-safe form) 'if)
            ;; The two value tails share the unbound-marker predicate. Tiny
            ;; opaque payloads cannot be that marker; do not dereference them.
-           `(if ,(if (and (equal (nth 2 form) 2) (eq (nth 3 form) 'w))
+           `(if ,(if (and (equal (nth 2 form) 2) (eq (nth 3 form) 'w)
+                         ;; The direct-cell predicate already rejects tiny
+                         ;; words before its first dereference (>4095).
+                         (not (equal (cadr (cadr form)) '(= (logand w 7) 0))))
                      `(if (< w 8) 0 ,(cadr form)) (cadr form))
                 ,(tail (nth 2 form)) ,(tail (nth 3 form))))
           ((memq (car-safe form) '(let let*))

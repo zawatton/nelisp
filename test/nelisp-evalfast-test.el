@@ -18,7 +18,7 @@
 (defvar eft--evaluations nil)
 (defvar eft--scratch-next 90000)
 
-(defun eft--scratch (bytes)
+(defun eft--scratch (bytes &optional _word-annotation)
   (let ((address eft--scratch-next))
     (setq eft--scratch-next (+ address (* 8 (ceiling bytes 8))))
     address))

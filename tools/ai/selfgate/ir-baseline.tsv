@@ -123,13 +123,13 @@ nclst	300	2729775
 gcf	1	550686356	verify
 gct	1	126353758	verify
 sbr	20	4486541
-nas	10	137915
+nas	1000	137915
 prl	1	188063032	verify
 maw2	20	47344813	verified
 cmw	20	218895501	verified
 acw	2	77516865	verified
 acf	10	9003817	verified
-rxb	200	8722	verify
+rxb	10000	8722	verify
 rxc	200	174147	verify
 rxf	20000	45511	verify
 rxk	20000	11620	verify

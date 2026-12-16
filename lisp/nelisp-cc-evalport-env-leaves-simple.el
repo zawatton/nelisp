@@ -46,7 +46,7 @@
     ;; Doc 215 word ABI: the value WORD; 2 when NAME is unbound (not found,
     ;; or an entry holding only the env+64 unbound marker); 0 on a signal.
     (defun nl_env_lookup_val_w (name_ptr env _pad)
-      (let* ((outw (frame-alloc-or-heap 8))
+      (let* ((outw (frame-alloc-or-heap 8 :word))
              (rc (nl_env_lookup_val_s name_ptr env outw)))
         (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
     ;; 0 publishes a WORD, 1 is an exit, 2 is an unbound lookup.
