@@ -4741,8 +4741,29 @@ Fall back when the change affects window layout or any row outside the edit."
                         (bound-and-true-p nelisp-gui-tooltip--state)
                         (> (or (bound-and-true-p emacs-minibuffer--depth) 0) 0))))
       (let* ((buffer (aref old 0))
-             (new (emacs-redisplay-glyph-matrix-fingerprint matrix))
              (mode (aref old 16))
+             ;; The command loop paints before any redisplay has rebuilt the
+             ;; matrix for this edit.  Rebuild it here with the painter's
+             ;; pixel context, as the retained cursor path does; the dirty
+             ;; set then names the rows the edit changed.
+             (new (let ((current (emacs-redisplay-glyph-matrix-fingerprint
+                                  matrix)))
+                    (if (and (vectorp current) (> (length current) 2)
+                             (eql (aref current 2)
+                                  (with-current-buffer buffer (point))))
+                        current
+                      (let ((emacs-redisplay--xcb-paint-overlay-layer t)
+                            (emacs-redisplay--pixel-cell-width
+                             nelisp-gui-pango-cell-width)
+                            (emacs-redisplay--pixel-row-capacity (aref old 28))
+                            (emacs-redisplay--pixel-truncation-glyph (aref old 29))
+                            (emacs-redisplay--pixel-truncation-width (aref old 30))
+                            (emacs-redisplay--pixel-left-fringe-hidden (aref old 31))
+                            (emacs-redisplay--pixel-right-fringe-hidden (aref old 32))
+                            (emacs-redisplay--cursor-number-label-only
+                             (memq mode '(t relative))))
+                        (emacs-redisplay-redisplay-window handle window))
+                      (emacs-redisplay-glyph-matrix-fingerprint matrix))))
              (rows (emacs-redisplay-glyph-matrix-rows matrix))
              (inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
              (dirty (emacs-redisplay-glyph-matrix-dirty-set matrix))
@@ -4769,6 +4790,10 @@ Fall back when the change affects window layout or any row outside the edit."
                           buffer))))
              (text-row nil) (dirty-safe t))
         (when (and (emacs-redisplay--standard-buffer-p buffer)
+                   ;; Paint only a matrix that was rebuilt at point.
+                   (eq matrix (emacs-redisplay--get-matrix handle window))
+                   (vectorp new) (> (length new) 2)
+                   (eql (aref new 2) (with-current-buffer buffer (point)))
                    (not mode) stable-inputs single-window-p no-overlay-p
                    (= (length rows) (length inputs))
                    (or (null (aref old 48)) (null (aref new 48)))
