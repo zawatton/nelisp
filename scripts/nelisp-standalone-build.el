@@ -5633,20 +5633,51 @@ it shares with cons and symbol blocks.")
                   (let* ((wa (+ cblk (+ ,marks (* i 8))))
                          (w (heap-read-u64 wa 0)))
                     (seq
-                     (if (= w -1)
+                     (if (and (= w -1) (>= (- lim (* i 64)) 64))
                          (setq num_used (+ num_used 64))
                        (let* ((start (* i 64))
-                              (stop (+ start (if (< (- lim start) 64) (- lim start) 64)))
-                              (pos start))
-                         (while (< pos stop)
-                           (if (= (logand (sar w (- pos start)) 1) 0)
-                               (let ((c (+ cblk (* pos ,cell))))
-                                 (seq (setq this_free (+ this_free 1))
-                                      (ptr-write-u64 c 8 free)
-                                      (setq free c)
-                                      (ptr-write-u64 c 0 ,dead)))
-                             (setq num_used (+ num_used 1)))
-                           (setq pos (+ pos 1)))))
+                              (count (if (< (- lim start) 64) (- lim start) 64))
+                              (c (+ cblk (* start ,cell)))
+                              (stop (+ c (* count ,cell)))
+                              (dead_count 0))
+                         (seq
+                          ;; Empty words dominate partly occupied blocks.
+                          ;; Link four cells without per-cell bit tests or
+                          ;; repeated index arithmetic; retain exact order.
+                          (if (= w 0)
+                              (seq
+                               (while (<= (+ c (* 4 ,cell)) stop)
+                                 (ptr-write-u64 c 8 free) (ptr-write-u64 c 0 ,dead)
+                                 (ptr-write-u64 c 24 c) (ptr-write-u64 c 16 ,dead)
+                                 (ptr-write-u64 c 40 (+ c 16)) (ptr-write-u64 c 32 ,dead)
+                                 (ptr-write-u64 c 56 (+ c 32)) (ptr-write-u64 c 48 ,dead)
+                                 (setq free (+ c 48)) (setq c (+ c 64)))
+                               (while (< c stop)
+                                 (ptr-write-u64 c 8 free) (ptr-write-u64 c 0 ,dead)
+                                 (setq free c) (setq c (+ c ,cell)))
+                               (setq dead_count count))
+                            (while (< c stop)
+                              (if (= (logand w 1) 0)
+                                  (let* ((remaining (sar (- stop c) 4))
+                                         (zeros (if (= w 0) remaining
+                                                  (nl_gc_top_bit (logand w (- 0 w)))))
+                                         (count (if (< zeros remaining) zeros remaining))
+                                         (until (+ c (* count ,cell))))
+                                    (seq
+                                     (setq dead_count (+ dead_count count))
+                                     (setq w (if (= count 64) 0 (sar w count)))
+                                     (while (<= (+ c (* 4 ,cell)) until)
+                                       (ptr-write-u64 c 8 free) (ptr-write-u64 c 0 ,dead)
+                                       (ptr-write-u64 c 24 c) (ptr-write-u64 c 16 ,dead)
+                                       (ptr-write-u64 c 40 (+ c 16)) (ptr-write-u64 c 32 ,dead)
+                                       (ptr-write-u64 c 56 (+ c 32)) (ptr-write-u64 c 48 ,dead)
+                                       (setq free (+ c 48)) (setq c (+ c 64)))
+                                     (while (< c until)
+                                       (ptr-write-u64 c 8 free) (ptr-write-u64 c 0 ,dead)
+                                       (setq free c) (setq c (+ c ,cell)))))
+                                (seq (setq w (sar w 1)) (setq c (+ c ,cell))))))
+                          (setq this_free (+ this_free dead_count))
+                          (setq num_used (+ num_used (- count dead_count))))))
                      (ptr-write-u64 wa 0 0)))
                   (setq i (+ i 1)))
                 (setq lim ,n)
@@ -6581,7 +6612,8 @@ it shares with cons and symbol blocks.")
                (page 0) (boundary start) (previous 0) (ok 1) (r 0) (limit 0)
                (hdr 0) (bt 0) (raw 0) (obj 0) (rel 0) (byte 0) (allocated 0))
           (seq
-           (if (= valid 1) (setq allocated (nl_gc_tail_cache_starts entry cache hi)) 0)
+           (if (= valid 1) (nl_gc_index_fill_cached entry cache)
+             (seq
            (while (if (= ok 1) (<= r (+ nruns ncache)) 0)
              (seq
               (if (< r nruns)
@@ -6623,7 +6655,7 @@ it shares with cons and symbol blocks.")
              (seq (ptr-write-u64 prefix page previous) (setq page (+ page 8))))
            (if (= valid 1) (nl_gc_index_prefix_bits entry) 0)
            (ptr-write-u64 (+ (nl_gc_sweep_map entry) (nl_gc_index_bytes start end)) 0 allocated)
-           ok)))
+           ok)))))
       ;; Chunk 0 sweep with boot structures: the recorded hole runs and
       ;; [hi, end) only (GNU never sweeps the dump); boot objects count as live.
       (defun nl_gc_sweep_merge_chunk0_boot (chunk)
@@ -9634,11 +9666,13 @@ REPL-facing module it feeds."
           0)))
     ;; While the start index is inactive, an odd ctx+32 word owns this
     ;; external snapshot. During marking ctx+32 remains the cached entry.
-    ;; Snapshot: chunk data start, watermark, old end, mapping bytes,
+    ;; Snapshot: chunk data start, watermark|1 (format), old end, mapping bytes,
     ;; record count, expected completed-GC count, kept<<1 | overflow, bitmap offset.
-    ;; +56 holds the bitmap offset. Records {header, negative span} before
-    ;; that offset are free extents to rewalk after allocation; the bitmap
-    ;; holds survivor starts. Nothing is stored in images.
+    ;; +56 holds the bitmap offset; +64..+88 are a private entry descriptor
+    ;; and the final predecessor. Records {header, negative span} begin at
+    ;; +96; the bitmap and predecessor directory follow them. Format-tagging
+    ;; the aligned watermark rejects snapshots from an older native GC
+    ;; generation in either direction. Nothing is stored in images.
     (defun nl_gc_tail_cache_release (cache)
       (if (= cache 0) 0 (nl_os_free_chunk cache (heap-read-u64 cache 24))))
     (defun nl_gc_tail_cache_discard ()
@@ -9653,8 +9687,9 @@ REPL-facing module it feeds."
                (end (nl_gc_chunk_end (heap-read-u64 268436160 0)))
                (old-bytes (nl_gc_index_bytes start old-end))
                (allocated (heap-read-u64 (+ (nl_gc_sweep_map entry) old-bytes) 0))
-               (offset (+ 64 (* (+ allocated 1) 16)))
-               (want (+ offset (nl_gc_index_bytes start end)))
+               (offset (+ 96 (* (+ allocated 1) 16)))
+               (want (+ offset (+ (nl_gc_index_bytes start end)
+                                    (* (sar (+ (- end start) 4095) 12) 8))))
                (bytes (nl_align_up want 65536))
                (cache (if (> bytes 67108864) 0 (nl_os_alloc_chunk bytes)))
                (i 0) (marks (nl_gc_sweep_map entry)))
@@ -9663,54 +9698,146 @@ REPL-facing module it feeds."
                 (seq (nl_os_free_chunk cache bytes) 0)
               (seq
                (ptr-write-u64 cache 0 start)
-               (ptr-write-u64 cache 8 (heap-read-u64 (data-addr nl_typed_alloc) 208))
+               (ptr-write-u64 cache 8 (+ (heap-read-u64 (data-addr nl_typed_alloc) 208) 1))
                (ptr-write-u64 cache 16 end) (ptr-write-u64 cache 24 bytes)
                (ptr-write-u64 cache 32 0)
                (ptr-write-u64 cache 40 (+ (heap-read-u64 (data-addr nl_gc_stats) 24) 1))
                (ptr-write-u64 cache 48 0) (ptr-write-u64 cache 56 offset)
-               ;; Transfer the already completed mark bitmap, not a record
-               ;; per survivor. Sweep adds only coalesced free intervals.
-               (while (< i old-bytes)
-                 (ptr-write-u64 (+ cache offset) i (heap-read-u64 marks i))
-                 (setq i (+ i 8)))
+               ;; Reuse all mutable survivors, including image holes. The
+               ;; bitmap transfer is bounded and does not read their headers.
+               (nl_gc_map_copy (+ cache offset) marks old-bytes)
                cache))))))
     (defun nl_gc_tail_cache_add (cache hdr span)
       (if (= cache 0) 0
         (if (= (logand (heap-read-u64 cache 48) 1) 1) 0
-          (if (> span 0)
-              ;; Defensive post-index tail: ordinary marking allocates no
-              ;; managed object, but a presweep service may append one.
-              (let* ((g (sar (- (+ hdr 8) (heap-read-u64 cache 0)) 3))
-                     (byte (+ cache (+ (heap-read-u64 cache 56) (sar g 3)))))
-                (ptr-write-u8 byte 0 (logior (heap-read-u8 byte 0) (shl 1 (logand g 7)))))
-            (let* ((n (heap-read-u64 cache 32)) (off (+ 64 (* n 16))))
-              (if (> (+ off 16) (heap-read-u64 cache 56))
-                  (ptr-write-u64 cache 48 1)
-                (seq (ptr-write-u64 cache off hdr)
-                     (ptr-write-u64 cache (+ off 8) span)
-                     (ptr-write-u64 cache 32 (+ n 1)))))))))
+          (let* ((g (sar (- (+ hdr 8) (heap-read-u64 cache 0)) 3))
+                 (byte (+ cache (+ (heap-read-u64 cache 56) (sar g 3)))))
+            (seq
+             ;; Survivors are already present in the transferred mark map.
+             ;; Add only coalesced free heads and defensive post-index starts.
+             (ptr-write-u8 byte 0 (logior (heap-read-u8 byte 0) (shl 1 (logand g 7))))
+             (if (> span 0) 0
+               (let* ((n (heap-read-u64 cache 32)) (off (+ 96 (* n 16))))
+                 (if (> (+ off 16) (heap-read-u64 cache 56))
+                     (ptr-write-u64 cache 48 1)
+                   (seq (ptr-write-u64 cache off hdr)
+                        (ptr-write-u64 cache (+ off 8) span)
+                        (ptr-write-u64 cache 32 (+ n 1)))))))))))
+    (defun nl_gc_tail_cache_complete (cache)
+      (if (= cache 0) 0
+        (seq
+         ;; Private entry descriptor for deriving the predecessor directory
+         ;; from the bitmap. No surviving header is read a second time.
+         (ptr-write-u64 cache 64 (heap-read-u64 cache 0))
+         (ptr-write-u64 cache 72 (heap-read-u64 cache 16))
+         (ptr-write-u64 cache 80 (+ cache (heap-read-u64 cache 56)))
+         (ptr-write-u64 cache 88 (nl_gc_index_prefix_bits (+ cache 64))) 0)))
     (defun nl_gc_tail_cache_valid (cache start end hi)
       (if (= cache 0) 0
         (and (= (heap-read-u64 cache 0) start)
-             (= (heap-read-u64 cache 8) hi)
+             (= (heap-read-u64 cache 8) (+ hi 1))
              (<= (heap-read-u64 cache 16) end)
              (= (heap-read-u64 cache 40) (heap-read-u64 (data-addr nl_gc_stats) 24))
              (= (logand (heap-read-u64 cache 48) 1) 0))))
-    (defun nl_gc_tail_cache_starts (entry cache hi)
-      (let* ((start (heap-read-u64 entry 0))
-             (g0 (sar (- (+ hi 8) start) 3))
-             (g1 (sar (- (heap-read-u64 cache 16) start) 3))
-             (wi (sar g0 6)) (last (sar (+ g1 63) 6))
-             (from (+ cache (heap-read-u64 cache 56)))
-             (to (heap-read-u64 entry 16)) (word 0))
+    ;; Collector-private bulk loops; shared mutator zeroing is unchanged.
+    (defun nl_gc_map_copy (to from bytes)
+      (let ((i 0))
         (seq
-         (while (< wi last)
-           (setq word (heap-read-u64 from (* wi 8)))
-           (if (= wi (sar g0 6))
-               (setq word (logand word (shl -1 (logand g0 63)))) 0)
-           (ptr-write-u64 to (* wi 8) word)
-           (setq wi (+ wi 1)))
+         (while (< (+ i 63) bytes)
+           (ptr-write-u64 to i (heap-read-u64 from i))
+           (ptr-write-u64 to (+ i 8) (heap-read-u64 from (+ i 8)))
+           (ptr-write-u64 to (+ i 16) (heap-read-u64 from (+ i 16)))
+           (ptr-write-u64 to (+ i 24) (heap-read-u64 from (+ i 24)))
+           (ptr-write-u64 to (+ i 32) (heap-read-u64 from (+ i 32)))
+           (ptr-write-u64 to (+ i 40) (heap-read-u64 from (+ i 40)))
+           (ptr-write-u64 to (+ i 48) (heap-read-u64 from (+ i 48)))
+           (ptr-write-u64 to (+ i 56) (heap-read-u64 from (+ i 56)))
+           (setq i (+ i 64)))
+         (while (< i bytes)
+           (ptr-write-u64 to i (heap-read-u64 from i)) (setq i (+ i 8))) 0)))
+    (defun nl_gc_map_zero (to bytes)
+      (let ((i 0))
+        (seq
+         (while (< (+ i 63) bytes)
+           (ptr-write-u64 to i 0) (ptr-write-u64 to (+ i 8) 0)
+           (ptr-write-u64 to (+ i 16) 0) (ptr-write-u64 to (+ i 24) 0)
+           (ptr-write-u64 to (+ i 32) 0) (ptr-write-u64 to (+ i 40) 0)
+           (ptr-write-u64 to (+ i 48) 0) (ptr-write-u64 to (+ i 56) 0)
+           (setq i (+ i 64)))
+         (while (< i bytes) (ptr-write-u64 to i 0) (setq i (+ i 8))) 0)))
+    (defun nl_gc_tail_cache_starts (entry cache hi)
+      (let* ((start (heap-read-u64 entry 0)) (end (heap-read-u64 entry 8))
+             (old-end (heap-read-u64 cache 16))
+             (old-bytes (nl_gc_index_bytes start old-end))
+             (from (+ cache (heap-read-u64 cache 56)))
+             (to (heap-read-u64 entry 16))
+             (p (* (sar (+ (- old-end start) 4095) 12) 8))
+             (pages (* (sar (+ (- end start) 4095) 12) 8)))
+        (seq
+         (nl_gc_map_copy to from old-bytes)
+         (nl_gc_map_copy (+ to (nl_gc_index_bytes start end)) (+ from old-bytes)
+                         (* (sar (+ (- old-end start) 4095) 12) 8))
+         (while (< p pages)
+           (ptr-write-u64 (+ to (nl_gc_index_bytes start end)) p (heap-read-u64 cache 88))
+           (setq p (+ p 8)))
          (sar (heap-read-u64 cache 48) 1))))
+    ;; Patch only a formerly free extent that allocation split, or appended
+    ;; tail. A coalesced free extent retains its first header when split;
+    ;; no stale interior starts exist in the snapshot. Survivors are immutable
+    ;; until the next stopped sweep, so unchanged extents need no rebuild.
+    (defun nl_gc_index_fill_extent (entry hdr limit)
+      (let* ((start (heap-read-u64 entry 0)) (end (heap-read-u64 entry 8))
+             (bits (heap-read-u64 entry 16))
+             (prefix (+ bits (nl_gc_index_bytes start end)))
+             (prefix-end (+ prefix (* (sar (+ (- end start) 4095) 12) 8)))
+             (boundary (+ start (* (sar (+ (- (+ hdr 8) start) 4095) 12) 4096)))
+             (page (+ prefix (* (sar (- boundary start) 12) 8)))
+             (previous (+ hdr 8)) (obj 0) (raw 0) (bt 0) (byte 0)
+             (allocated 0) (ok 1))
+        (seq
+         (while (and (= ok 1) (< hdr limit))
+           (setq raw (heap-read-u64 hdr 0)) (setq bt (logand raw 4294967288))
+           (if (or (< bt 16) (> (+ hdr bt) limit)) (setq ok 0)
+             (seq
+              (if (= (logand raw 7) 2) 0
+                (setq allocated (+ allocated 1))
+                (if (= (logand raw 7) 0) 0
+                  (ptr-write-u64 (data-addr nl_gc_extent_state) 0 -1)))
+              (setq obj (+ hdr 8))
+              (while (and (< page prefix-end) (<= boundary obj))
+                ;; At an exact page boundary the predecessor excludes OBJ.
+                (if (= previous obj) 0 (ptr-write-u64 page 0 previous))
+                (setq page (+ page 8)) (setq boundary (+ boundary 4096)))
+              (setq previous obj)
+              (setq byte (+ bits (sar (- obj start) 6)))
+              (ptr-write-u8 byte 0 (logior (heap-read-u8 byte 0)
+                                          (shl 1 (logand (sar (- obj start) 3) 7))))
+              (setq hdr (+ hdr bt)))))
+         (while (and (= ok 1) (< page prefix-end) (<= boundary (+ limit 8)))
+           (ptr-write-u64 page 0 previous)
+           (setq page (+ page 8)) (setq boundary (+ boundary 4096)))
+         (if (= ok 1) allocated -1))))
+    (defun nl_gc_index_fill_cached (entry cache)
+      (let* ((n (heap-read-u64 cache 32)) (i 0) (ok 1)
+             (allocated (nl_gc_tail_cache_starts entry cache 0))
+             (hdr 0) (span 0) (got 0))
+        (seq
+         (while (and (= ok 1) (< i n))
+           (setq hdr (heap-read-u64 cache (+ 96 (* i 16))))
+           (setq span (- 0 (heap-read-u64 cache (+ 104 (* i 16)))))
+           ;; Ordinary allocation only subdivides former free extents.
+           (if (= (heap-read-u64 hdr 0) (+ span 2)) 0
+             (seq (setq got (nl_gc_index_fill_extent entry hdr (+ hdr span)))
+                  (if (< got 0) (setq ok 0) (setq allocated (+ allocated got)))))
+           (setq i (+ i 1)))
+         (if (and (= ok 1) (< (heap-read-u64 cache 16) (heap-read-u64 entry 8)))
+             (seq (setq got (nl_gc_index_fill_extent entry (heap-read-u64 cache 16)
+                                                     (heap-read-u64 entry 8)))
+                  (if (< got 0) (setq ok 0) (setq allocated (+ allocated got)))) 0)
+         (ptr-write-u64 (+ (nl_gc_sweep_map entry)
+                           (nl_gc_index_bytes (heap-read-u64 entry 0) (heap-read-u64 entry 8)))
+                        0 allocated)
+         ok)))
     (defun nl_gc_index_prefix_bits (entry)
       (let* ((start (heap-read-u64 entry 0)) (end (heap-read-u64 entry 8))
              (bits (heap-read-u64 entry 16))
@@ -9724,20 +9851,30 @@ REPL-facing module it feeds."
            ;; empty pages inspect at most eight, never a dead header.
            (setq wi (- (if (< (* (+ p 1) 64) bytes)
                            (* (+ p 1) 8) (sar bytes 3)) 1))
-           (setq stop (* p 8)) (setq word 0)
+           (setq stop (* p 8)) (setq word (heap-read-u64 bits (* wi 8)))
+           (if (= word 0)
+               (if (and (= (- wi stop) 7)
+                        (= (logior (heap-read-u64 bits (* stop 8))
+                           (logior (heap-read-u64 bits (+ (* stop 8) 8))
+                           (logior (heap-read-u64 bits (+ (* stop 8) 16))
+                           (logior (heap-read-u64 bits (+ (* stop 8) 24))
+                           (logior (heap-read-u64 bits (+ (* stop 8) 32))
+                           (logior (heap-read-u64 bits (+ (* stop 8) 40))
+                                   (heap-read-u64 bits (+ (* stop 8) 48)))))))) 0))
+                   (setq wi (- stop 1)) (setq wi (- wi 1))) 0)
            (while (and (>= wi stop) (= word 0))
              (setq word (heap-read-u64 bits (* wi 8)))
              (if (= word 0) (setq wi (- wi 1)) 0))
            (if (/= word 0)
                (setq previous (+ start (* (+ (* wi 64) (nl_gc_top_bit word)) 8))) 0)
            (setq p (+ p 1)))
-         0)))
+         previous)))
     ;; Eager sweep records survivor start bits and coalesced free ranges.
     ;; Until the next GC, allocation can split only free ranges or append to
     ;; the tail; survivor block sizes cannot change. The next index fill
     ;; therefore copies survivor starts from this snapshot and validates the
     ;; header chains only in former free ranges and the appended tail.
-    ;; No mutator barrier is required. Image holes still use their old walk.
+    ;; No mutator barrier is required. Image holes use the same cached starts.
     ;; The snapshot is consumed once, bounded to 64 MiB, and guarded by the
     ;; chunk base, watermark, end and completed-GC epoch. Cold restore drops
     ;; it before any arena replacement. OOM/overflow falls back to a full
@@ -9790,10 +9927,23 @@ REPL-facing module it feeds."
            (setq page (+ page 8)))
          (ptr-write-u64 (+ (nl_gc_sweep_map entry) (nl_gc_index_bytes start end)) 0 allocated)
          ok)))
+    (defun nl_gc_index_clear (entry cache)
+      (let* ((start (heap-read-u64 entry 0)) (end (heap-read-u64 entry 8))
+             (bits (heap-read-u64 entry 16)) (bytes (nl_gc_index_bytes start end))
+             (pages (* (sar (+ (- end start) 4095) 12) 8)))
+        (if (= (nl_gc_tail_cache_valid cache start end
+                    (heap-read-u64 (data-addr nl_typed_alloc) 208)) 1)
+            (seq
+             ;; Cached starts and predecessors overwrite the old region.
+             ;; Clear only marks/counters and newly appended start bits.
+             (nl_gc_map_zero (+ bits (+ bytes pages)) (+ bytes 16))
+             (let ((old (nl_gc_index_bytes start (heap-read-u64 cache 16))))
+               (nl_gc_map_zero (+ bits old) (- bytes old))))
+          (nl_gc_map_zero bits (+ (* bytes 2) (+ pages 16))))))
     (defun nl_gc_index_prepare ()
       (let* ((ctx (data-addr nl_gc_start_index))
              (chunk (heap-read-u64 268436160 0))
-             (count 0) (need 0) (ok 1) (minimum 0) (maximum 0)
+             (count 0) (need 0) (ok 1) (minimum 0) (maximum 0) (reused 0)
              (tag (heap-read-u64 ctx 32))
              (cache (if (= (logand tag 1) 1) (- tag 1) 0)))
         (seq
@@ -9817,18 +9967,21 @@ REPL-facing module it feeds."
             (setq count (+ count 1))
             (setq chunk (heap-read-u64 chunk 48))))
          (setq need (nl_align_up (+ need 16) 65536))
-         ;; A new committed anonymous mapping is zero on every target.
-         ;; Let the OS supply sparse zero pages instead of touching both
-         ;; whole-heap bitmaps with a scalar zero loop each collection.
-         ;; Allocate/commit first, so failure keeps the old mapping usable.
-         (let ((mapping (nl_os_alloc_chunk need)))
+         ;; Reuse sufficient capacity with a collector-private bulk clear. Reserve
+         ;; twice the requested mapping so a moderate appended tail does not
+         ;; force a costly unmap/re-fault of the previous index next cycle.
+         ;; New anonymous pages are zero; allocate/commit before releasing
+         ;; an old mapping, so OOM leaves its ownership intact.
+         (if (>= (heap-read-u64 ctx 8) need)
+             (setq reused 1)
+           (let* ((capacity (* need 2)) (mapping (nl_os_alloc_chunk capacity)))
            (if (= mapping 0)
                (if (>= (heap-read-u64 ctx 8) need)
                    (nl_alloc_zero_fill (heap-read-u64 ctx 0) 0 need)
                  (setq ok 0))
-             (if (= (nl_os_commit_range mapping 0 need) 0)
+             (if (= (nl_os_commit_range mapping 0 capacity) 0)
                  (seq
-                  (nl_os_free_chunk mapping need)
+                  (nl_os_free_chunk mapping capacity)
                   (if (>= (heap-read-u64 ctx 8) need)
                       (nl_alloc_zero_fill (heap-read-u64 ctx 0) 0 need)
                     (setq ok 0)))
@@ -9836,7 +9989,7 @@ REPL-facing module it feeds."
                 (if (= (heap-read-u64 ctx 0) 0) 0
                   (nl_os_free_chunk (heap-read-u64 ctx 0) (heap-read-u64 ctx 8)))
                 (ptr-write-u64 ctx 0 mapping)
-                (ptr-write-u64 ctx 8 need)))))
+                (ptr-write-u64 ctx 8 capacity))))))
          (if (= ok 0) (seq (nl_gc_tail_cache_discard) 0)
            (let* ((entry (heap-read-u64 ctx 0))
                   (bits (+ entry (+ (* count 24) 16))))
@@ -9863,6 +10016,7 @@ REPL-facing module it feeds."
                  (ptr-write-u64 entry 0 (heap-read-u64 chunk 24))
                  (ptr-write-u64 entry 8 (nl_gc_chunk_end chunk))
                  (ptr-write-u64 entry 16 bits)
+                 (if (= reused 1) (nl_gc_index_clear entry cache) 0)
                  (setq ok (if (if (= chunk (heap-read-u64 268436160 0))
                                   (> (heap-read-u64 (+ (data-addr nl_typed_alloc) 208) 0) 0) 0)
                               (nl_gc_index_fill_boot entry)
@@ -10398,59 +10552,65 @@ REPL-facing module it feeds."
                (>= word image_start) (< word image_end))
           0
         (nl_gc_weak_mark_word word)))
-    ;; GC-local ephemeron work, outside the managed heap: base/capacity/used/
-    ;; allocation-failed at +0/+8/+16/+24. Nodes are four raw words:
-    ;; table box, entry index, predecessor link address, weakness mode.
-    ;; No mutator barrier or persistent image/dump state is required.
-    (defun nl_gc_weak_pending_add (work box mode i link)
+    ;; GC-local ephemeron work outside the managed heap. +0/+8/+16/+24
+    ;; are base/capacity/used/OOM; +32/+40 hold general/string-key heads.
+    ;; Nodes retain insertion order for safe reverse unlinking, with a
+    ;; separate +32 next index (encoded as index+1) for fixed-point work.
+    ;; String-key ephemerons are revisited only after the small general
+    ;; frontier converges. A newly activated string key restarts convergence;
+    ;; arbitrarily long cross-table/cross-frontier chains remain supported.
+    (defun nl_gc_weak_pending_add (work box mode i link key)
       (if (= (heap-read-u64 work 24) -1) 0
         (let* ((n (heap-read-u64 work 16)) (cap (heap-read-u64 work 8)))
           (seq
            (if (< n cap) 0
              (let* ((nc (if (= cap 0) 2048 (* cap 2)))
-                    (nb (nl_os_alloc_chunk (* nc 32))) (j 0)
+                    (nb (nl_os_alloc_chunk (* nc 40)))
                     (old (heap-read-u64 work 0)))
                (if (= nb 0) (ptr-write-u64 work 24 -1)
-                 (seq (nl_os_commit_range nb 0 (* nc 32))
-                      (while (< j (* n 4))
-                        (seq (ptr-write-u64 nb (* j 8) (heap-read-u64 old (* j 8)))
-                             (setq j (+ j 1))))
-                      (if (= old 0) 0 (nl_os_free_chunk old (* cap 32)))
-                      (ptr-write-u64 work 0 nb) (ptr-write-u64 work 8 nc)))))
+                 (if (= (nl_os_commit_range nb 0 (* nc 40)) 0)
+                     (seq (nl_os_free_chunk nb (* nc 40)) (ptr-write-u64 work 24 -1))
+                   (seq (nl_gc_map_copy nb old (* n 40))
+                        (if (= old 0) 0 (nl_os_free_chunk old (* cap 40)))
+                        (ptr-write-u64 work 0 nb) (ptr-write-u64 work 8 nc))))))
            (if (= (heap-read-u64 work 24) -1) 0
-             (let ((node (+ (heap-read-u64 work 0) (* n 32))))
+             (let* ((node (+ (heap-read-u64 work 0) (* n 40)))
+                    (head (if (and (= mode 1) (= (logand key 7) 4)) 40 32)))
                (seq (ptr-write-u64 node 0 box) (ptr-write-u64 node 8 i)
                     (ptr-write-u64 node 16 link) (ptr-write-u64 node 24 mode)
+                    (ptr-write-u64 node 32 (heap-read-u64 work head))
+                    (ptr-write-u64 work head (+ n 1))
                     (ptr-write-u64 work 16 (+ n 1))))) 0))))
-    (defun nl_gc_weak_pending_scan (work)
-      (let* ((base (heap-read-u64 work 0)) (n (heap-read-u64 work 16))
+    (defun nl_gc_weak_pending_scan (work cold)
+      (let* ((base (heap-read-u64 work 0))
              (lo (heap-read-u64 (data-addr nl_typed_alloc) 200))
              (hi (heap-read-u64 (data-addr nl_typed_alloc) 208))
-             (j 0) (out 0) (changed 0) (last-box 0) (last-meta 0) (last-pairs 0))
+             (link (+ work (if (= cold 1) 40 32)))
+             (j (heap-read-u64 link 0)) (changed 0))
         (seq
-         (while (< j n)
-           (let* ((node (+ base (* j 32))) (box (heap-read-u64 node 0))
-                  (i (heap-read-u64 node 8))
-                  (m (if (= box last-box) last-meta (nl_word_payload (heap-read-u64 box 0))))
-                  (pairs (if (= box last-box) last-pairs
-                           (+ (nl_word_payload (heap-read-u64 m 96)) 8)))
+         (while (> j 0)
+           (let* ((node (+ base (* (- j 1) 40))) (box (heap-read-u64 node 0))
+                  (i (heap-read-u64 node 8)) (mode (heap-read-u64 node 24))
+                  (m (nl_word_payload (heap-read-u64 box 0)))
+                  (pairs (+ (nl_word_payload (heap-read-u64 m 96)) 8))
                   (key (heap-read-u64 pairs (* i 16)))
                   (value (heap-read-u64 (+ pairs 8) (* i 16)))
-                  (kl (nl_gc_weak_survives key)) (vl (nl_gc_weak_survives value)))
-             (setq last-box box) (setq last-meta m) (setq last-pairs pairs)
-             (if (= (nl_gc_weak_keep (heap-read-u64 node 24) kl vl) 1)
-                 (seq (if (= (nl_gc_weak_mark_endpoint key kl lo hi) 1) (setq changed 1) 0)
-                      (if (= (nl_gc_weak_mark_endpoint value vl lo hi) 1) (setq changed 1) 0))
-               ;; Compact in insertion order. New tables are only noted by
-               ;; marking; their nodes are appended by the next table pass.
-               (seq (if (= j out) 0
-                      (let ((dst (+ base (* out 32))))
-                        (seq (ptr-write-u64 dst 0 box) (ptr-write-u64 dst 8 i)
-                             (ptr-write-u64 dst 16 (heap-read-u64 node 16))
-                             (ptr-write-u64 dst 24 (heap-read-u64 node 24)))))
-                    (setq out (+ out 1)))))
-           (setq j (+ j 1)))
-         (ptr-write-u64 work 16 out) changed)))
+                  ;; Weak-key/value modes depend on only one endpoint.
+                  ;; Do not classify the other (often a large heap object)
+                  ;; until the dependent endpoint is actually alive.
+                  (kl (if (= mode 2) 0 (nl_gc_weak_survives key)))
+                  (vl (if (and (= mode 1) (= kl 0)) 0 (nl_gc_weak_survives value))))
+             (if (= (nl_gc_weak_keep mode kl vl) 1)
+                 (seq
+                  (if (= mode 2) (setq kl (nl_gc_weak_survives key)) 0)
+                  (if (= (nl_gc_weak_mark_endpoint key kl lo hi) 1) (setq changed 1) 0)
+                  (if (= (nl_gc_weak_mark_endpoint value vl lo hi) 1) (setq changed 1) 0)
+                  (ptr-write-u64 link 0 (heap-read-u64 node 32))
+                  ;; Reverse removal skips nodes already activated.
+                  (ptr-write-u64 node 0 0))
+               (setq link (+ node 32)))
+             (setq j (heap-read-u64 link 0))))
+         changed)))
     (defun nl_gc_weak_pending_remove (work)
       (let ((base (heap-read-u64 work 0)) (j (- (heap-read-u64 work 16) 1)))
         (seq
@@ -10458,19 +10618,20 @@ REPL-facing module it feeds."
          ;; predecessor link may belong to another pending entry, so read
          ;; the current successor and unlink before recycling that slot.
          (while (>= j 0)
-           (let* ((node (+ base (* j 32))) (box (heap-read-u64 node 0))
+           (let* ((node (+ base (* j 40))) (box (heap-read-u64 node 0))
                   (i (heap-read-u64 node 8))
-                  (m (nl_word_payload (heap-read-u64 box 0)))
-                  (pairs (+ (nl_word_payload (heap-read-u64 m 96)) 8))
-                  (hash (+ (nl_word_payload (heap-read-u64 m 104)) 8))
-                  (next (+ (nl_word_payload (heap-read-u64 m 120)) 8)))
-             (seq (ptr-write-u64 (heap-read-u64 node 16) 0 (heap-read-u64 next (* i 8)))
+                  (m (if (= box 0) 0 (nl_word_payload (heap-read-u64 box 0))))
+                  (pairs (if (= box 0) 0 (+ (nl_word_payload (heap-read-u64 m 96)) 8)))
+                  (hash (if (= box 0) 0 (+ (nl_word_payload (heap-read-u64 m 104)) 8)))
+                  (next (if (= box 0) 0 (+ (nl_word_payload (heap-read-u64 m 120)) 8))))
+             (if (= box 0) 0
+               (seq (ptr-write-u64 (heap-read-u64 node 16) 0 (heap-read-u64 next (* i 8)))
                   (ptr-write-u64 next (* i 8) (heap-read-u64 m 112))
                   (ptr-write-u64 m 112 (+ (* i 4) 1))
                   (ptr-write-u64 pairs (* i 16) 3)
                   (ptr-write-u64 (+ pairs 8) (* i 16) 3)
                   (ptr-write-u64 hash (* i 8) -3)
-                  (ptr-write-u64 m 16 (- (heap-read-u64 m 16) 4))))
+                  (ptr-write-u64 m 16 (- (heap-read-u64 m 16) 4)))))
            (setq j (- j 1))) 0)))
     (defun nl_gc_weak_visit (box remove work)
   ;; GNU sweep_weak_table holds raw vector data pointers throughout its
@@ -10492,13 +10653,15 @@ REPL-facing module it feeds."
                   (after (sar next_word 2))
                   (key (heap-read-u64 pairs_data (* i 16)))
                   (value (heap-read-u64 (+ pairs_data 8) (* i 16)))
-                  (key_live (nl_gc_weak_survives key))
-                  (value_live (nl_gc_weak_survives value))
+                  (key_live (if (= mode 2) 0 (nl_gc_weak_survives key)))
+                  (value_live (if (and (= mode 1) (= key_live 0)) 0
+                                  (nl_gc_weak_survives value)))
                   (keep (nl_gc_weak_keep mode key_live value_live)))
              (seq
               (if (= keep 1)
                   (seq (if (= remove 0)
                            (seq
+                            (if (= mode 2) (setq key_live (nl_gc_weak_survives key)) 0)
                             (if (= (nl_gc_weak_mark_endpoint key key_live image_start image_end) 1)
                                 (setq changed 1) 0)
                             (if (= (nl_gc_weak_mark_endpoint value value_live image_start image_end) 1)
@@ -10508,7 +10671,7 @@ REPL-facing module it feeds."
                     (seq (if (= work 0) 0
                            (nl_gc_weak_pending_add work box mode i
                              (if (< prev 0) (+ index_data (* bucket 8))
-                               (+ next_data (* prev 8)))))
+                               (+ next_data (* prev 8))) key))
                          (setq prev i))
                   (seq
                    (if (< prev 0) (ptr-write-u64 index_data (* bucket 8) next_word)
@@ -10545,11 +10708,13 @@ REPL-facing module it feeds."
     (defun nl_gc_weak_finish ()
       (let ((work (nl_os_alloc_chunk 4096)))
         (if (= work 0) (nl_gc_weak_finish_full)
+          (if (= (nl_os_commit_range work 0 4096) 0)
+              (seq (nl_os_free_chunk work 4096) (nl_gc_weak_finish_full))
           (let ((changed 1) (box 0) (head 0))
             (seq
-             (nl_os_commit_range work 0 4096)
              (ptr-write-u64 work 0 0) (ptr-write-u64 work 8 0)
              (ptr-write-u64 work 16 0) (ptr-write-u64 work 24 0)
+             (ptr-write-u64 work 32 0) (ptr-write-u64 work 40 0)
              (while (and (= changed 1) (= (heap-read-u64 work 24) 0))
                (seq
                 (setq changed 0 head (heap-read-u64 (data-addr nl_gc_weak_head) 0) box head)
@@ -10563,9 +10728,15 @@ REPL-facing module it feeds."
                               (if (= (nl_gc_weak_visit box 0 work) 1) (setq changed 1) 0)) 0)
                      (setq box (sar (heap-read-u64 link 0) 2)))))
                 (if (= (heap-read-u64 work 24) -1) 0
-                  (if (= (nl_gc_weak_pending_scan work) 1) (setq changed 1) 0))
+                  (if (= (nl_gc_weak_pending_scan work 0) 1) (setq changed 1) 0))
                 ;; Marking an endpoint can discover another weak table,
                 ;; including while scanning the pending entries.
+                (if (/= head (heap-read-u64 (data-addr nl_gc_weak_head) 0))
+                    (setq changed 1) 0)
+                ;; The common dead string-key frontier is scanned only once
+                ;; after general ephemerons stop exposing further marks.
+                (if (and (= changed 0) (= (heap-read-u64 work 24) 0))
+                    (if (= (nl_gc_weak_pending_scan work 1) 1) (setq changed 1) 0) 0)
                 (if (/= head (heap-read-u64 (data-addr nl_gc_weak_head) 0))
                     (setq changed 1) 0)))
              (if (= (heap-read-u64 work 24) -1)
@@ -10581,17 +10752,18 @@ REPL-facing module it feeds."
                     (seq (ptr-write-u64 link 0 1) (setq box next))))
                 (ptr-write-u64 (data-addr nl_gc_weak_head) 0 0)))
              (if (= (heap-read-u64 work 0) 0) 0
-               (nl_os_free_chunk (heap-read-u64 work 0) (* (heap-read-u64 work 8) 32)))
-             (nl_os_free_chunk work 4096) 0)))))
+               (nl_os_free_chunk (heap-read-u64 work 0) (* (heap-read-u64 work 8) 40)))
+             (nl_os_free_chunk work 4096) 0))))))
     ;; SP is a cons view or a direct cons WORD (payload | 2, Doc 216).  The
     ;; cdr chain is followed iteratively in both representations.
     (defun nl_gc_weak_note_table (box)
       ;; The cons BOX of a weak hash table: chain it (nl_gc_weak_head) for the weak pass at the end of
       ;; the mark phase and keep its storage alive, as nl_gc_mark_cons_view does for a heap table.
       (let ((meta (heap-read-u64 box 0)) (index (heap-read-u64 box 8)))
-        (seq (ptr-write-u64 (nl_gc_weak_meta_slot meta 10) 0
-                            (+ (* (heap-read-u64 (data-addr nl_gc_weak_head) 0) 4) 1))
-             (ptr-write-u64 (data-addr nl_gc_weak_head) 0 box)
+        (seq (if (> (heap-read-u64 (nl_word_payload meta) 16) 1)
+                 (seq (ptr-write-u64 (nl_gc_weak_meta_slot meta 10) 0
+                                     (+ (* (heap-read-u64 (data-addr nl_gc_weak_head) 0) 4) 1))
+                      (ptr-write-u64 (data-addr nl_gc_weak_head) 0 box)) 0)
              (nl_gc_weak_preserve_meta meta)
              (extern-call nl_gc_mark_block (nl_word_payload index)) 0)))
     (defun nl_gc_mark_cons (sp)
@@ -10699,12 +10871,7 @@ REPL-facing module it feeds."
                           0))
                     0)
                 (if (> (nl_gc_weak_table_mode box) 0)
-                    (let ((meta (heap-read-u64 box 0)) (index (heap-read-u64 box 8)))
-                      (seq (ptr-write-u64 (nl_gc_weak_meta_slot meta 10) 0
-                                          (+ (* (heap-read-u64 (data-addr nl_gc_weak_head) 0) 4) 1))
-                           (ptr-write-u64 (data-addr nl_gc_weak_head) 0 box)
-                           (nl_gc_weak_preserve_meta meta)
-                           (extern-call nl_gc_mark_block (nl_word_payload index)) 0))
+                    (nl_gc_weak_note_table box)
                 (seq (nl_gc_mark_word (heap-read-u64 box 0))
                   (let ((dw (heap-read-u64 box 8)))
                     (if (= (logand dw 1) 1) (nl_gc_pin_imm_word dw)
@@ -11831,8 +11998,8 @@ REPL-facing module it feeds."
              (cache (if (= (logand tag 1) 1) (- tag 1) 0)))
         (seq
          (if (= cache 0) 0
-           (if (and (= start (heap-read-u64 cache 8))
-                    (= limit (heap-read-u64 cache 16))) 0 (setq cache 0)))
+           (if (and (>= start (heap-read-u64 cache 0))
+                    (<= limit (heap-read-u64 cache 16))) 0 (setq cache 0)))
          (while (and (< i (heap-read-u64 ctx 24))
                      (or (< start (heap-read-u64 entry 0))
                          (> start (heap-read-u64 entry 8))))
@@ -11897,7 +12064,7 @@ REPL-facing module it feeds."
                          (nl_gc_tail_cache_add cache run (- run limit))) 0))) 0)
          (if (= cache 0) 0
            (if (= (logand (heap-read-u64 cache 48) 1) 1) 0
-             (ptr-write-u64 cache 48 (* kept 2))))
+             (ptr-write-u64 cache 48 (+ (heap-read-u64 cache 48) (* kept 2)))))
          (let* ((meta (+ (nl_gc_sweep_map entry)
                          (nl_gc_index_bytes (heap-read-u64 entry 0) (heap-read-u64 entry 8)))))
            (seq (ptr-write-u64 meta 0 (+ (heap-read-u64 meta 0) extra))
@@ -12055,7 +12222,8 @@ REPL-facing module it feeds."
                              (nl_gc_sweep_dead_count))) 0)
        (let ((tag (heap-read-u64 (data-addr nl_gc_start_index) 32)))
          (if (= (logand tag 1) 0) 0
-           (if (= (logand (heap-read-u64 (- tag 1) 48) 1) 1) (nl_gc_tail_cache_discard) 0)))
+           (if (= (logand (heap-read-u64 (- tag 1) 48) 1) 1)
+               (nl_gc_tail_cache_discard) (nl_gc_tail_cache_complete (- tag 1)))))
        (ptr-write-u64 (data-addr nl_gc_extent_state) 0 0)
        ;; Doc 223: sweep_conses (alloc.c:6814) for cons-block cells and
        ;; sweep_symbols (alloc.c:6997, Doc 226 D9) for symbol-block cells,

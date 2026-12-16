@@ -35329,6 +35329,7 @@ boot starts with the prelude already on the VM."
     nl-ffi-libffi-u16 nl-ffi-libffi-u32 nl-ffi-library-handle
     nl-ffi-loader-handle-p nl-ffi-memory-address nl-ffi-memory-allocate
     nl-ffi-memory-cstring nl-ffi-memory-release nl-ffi-memory--supported-p
+    nl-ffi-memory--map nl-ffi-memory--unmap
     nl-ffi-memory--valid-owner-p nl-ffi--ptr-call-invoke
     nl-ffi--ptr-call-typed-sig nl-ffi--resolve-via-dlsym
     nl-ffi--retry-cstring-releases nl-ffi--signature-types
@@ -35338,9 +35339,10 @@ boot starts with the prelude already on the VM."
     terminal-raw-mode--release-bufs text-buffer-insert text-buffer-length
     text-buffer-substring text-quoting-style timerp tooltip-hide undo-boundary)
   "Functions a dumped image compiles ahead of their first call.
-The 479 functions first called by a GUI session (bin/nemacs-xcb --init=-Q,
+Based on 479 functions first called by a GUI session (bin/nemacs-xcb --init=-Q,
 startup and S5.0c's 20 keys) traced with NELISP_FX_TRACE on 441166d9d; the
-list is tools/ai/fx-warm-gui-profile.txt.  Names an image does not define
+list is tools/ai/fx-warm-gui-profile.txt. External mapping callees are also
+warmed to preserve their installed FX tier. Names an image does not define
 are skipped.")
 
 (defun nelisp--fx-profile-names ()
@@ -35365,7 +35367,11 @@ are skipped.")
       (dolist (n (nelisp--fx-profile-names))
         (let ((fn (and (symbolp n) (fboundp n) (nelisp--closure-cons (symbol-function n)))))
           (when (and (eq (car-safe fn) 'closure)
-                     (null (gethash (nthcdr 3 fn) nelisp--fx-table)))
+                     (let ((state (gethash (nthcdr 3 fn) nelisp--fx-table)))
+                       ;; A profile promises admission before the first call.
+                       ;; Ordinary first-call counters must not block it.
+                       (or (null state) (integerp state))))
+            (remhash (nthcdr 3 fn) nelisp--fx-table)
             (remhash (nthcdr 3 fn) nelisp--fx-pending)
             (nelisp--fx-register n)))))
     (- (nelisp--fx-count) before)))

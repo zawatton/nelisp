@@ -452,7 +452,9 @@ nl-ffi-memory-address
 nl-ffi-memory-allocate
 nl-ffi-memory-cstring
 nl-ffi-memory-release
+nl-ffi-memory--map
 nl-ffi-memory--supported-p
+nl-ffi-memory--unmap
 nl-ffi-memory--valid-owner-p
 nl-ffi--ptr-call-invoke
 nl-ffi--ptr-call-typed-sig
