@@ -35368,9 +35368,15 @@ are skipped.")
         (let ((fn (and (symbolp n) (fboundp n) (nelisp--closure-cons (symbol-function n)))))
           (when (and (eq (car-safe fn) 'closure)
                      (let ((state (gethash (nthcdr 3 fn) nelisp--fx-table)))
-                       ;; A profile promises admission before the first call.
-                       ;; Ordinary first-call counters must not block it.
-                       (or (null state) (integerp state))))
+                       ;; Keep first-call profiling unchanged except for
+                       ;; providers whose existing FX tier is pinned.
+                       (or (null state)
+                           (and (integerp state)
+                                (memq n '(nl-ffi-memory--map
+                                          nl-ffi-memory--supported-p
+                                          nl-ffi-memory--unmap
+                                          nl-ffi-memory-allocate
+                                          nl-ffi-memory-release))))))
             (remhash (nthcdr 3 fn) nelisp--fx-table)
             (remhash (nthcdr 3 fn) nelisp--fx-pending)
             (nelisp--fx-register n)))))

@@ -22861,6 +22861,15 @@ eval applyfn.")
                                             0)))))
                         (if (= r 2)
                             (cond
+                             ;; Identity tables have synchronized hashes:
+                             ;; eq/eql keys cannot match a different hash.
+                             ;; Reject collisions before materializing views
+                             ;; in bf_eq2. Equal tables retain the identity
+                             ;; check before the hash (mutable key aliases).
+                             ;; The identical-WORD hit above does no extra work.
+                             ((and (/= mode 0)
+                                   (/= hash (sar (ptr-read-u64 hb (* 8 i)) 2)))
+                              (setq r 0))
                              ;; Two different symbol objects cannot be equal
                              ;; in a built-in test. Views and positioned
                              ;; symbols still need the full comparison.
