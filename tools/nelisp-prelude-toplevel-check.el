@@ -42,6 +42,8 @@
     ;; -syntax-table/-abbrev-table plus the mode's own `defun' -- same
     ;; shape as `cl-defstruct' above, a definition rather than a call.
     define-derived-mode
+    ;; This prelude macro expands solely to a defalias of a primitive cell.
+    nelisp--define-primitive-alias
     ;; the prelude installs some names by calling its own registrars
     nelisp--error-register
     ;; a key binding mirroring GNU's preloaded bindings.el, e.g.

@@ -112,6 +112,37 @@ class Fixture(unittest.TestCase):
         return log.read_text().split() if log.exists() else []
 
 
+class CompiledInputs(Fixture):
+    def test_gate_clean_restores_inputs_before_status_and_next_row(self):
+        root = self.build([row("emacs-parity", "lisp/rb.el"),
+                           row("okred", "lisp/okred.el")])
+        originals = {"vendor/pinned.elc": b"pinned bytecode",
+                     "target/toolchain-elc/cache.elc": b"cached compiler"}
+        for name, content in originals.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        make = (root / "Makefile").read_text()
+        make = make.replace('@echo emacs-parity >>',
+                            '@find . -name "*.elc" -delete; '
+                            'echo generated > vendor/new.elc; echo emacs-parity >>')
+        make = make.replace('@echo s >> status.log;',
+                            '@echo s >> status.log; '
+                            'if [ ! -f vendor/pinned.elc ] || '
+                            '[ -f vendor/new.elc ]; then echo stale; exit 1; fi;')
+        make = make.replace('@echo okred >>',
+                            '@test -f vendor/pinned.elc || exit 0; echo okred >>')
+        (root / "Makefile").write_text(make)
+        result = self.run_harness()
+        self.assertEqual(result.returncode, 0, self.out)
+        self.assertNotIn("RESTORE-BY-COPY NOT CONFIRMED", self.out)
+        self.assertEqual(self.builds(), 2, self.out)
+        for name, content in originals.items():
+            self.assertEqual((root / name).read_bytes(), content, name)
+        self.assertFalse((root / "vendor/new.elc").exists())
+        self.assertEqual(self.gates_run(), ["emacs-parity", "okred"])
+
+
 class RowTimeout(Fixture):
     def test_hanging_gate_is_a_named_failure_and_sweep_continues(self):
         self.build([row("hang", "lisp/hang.el"), row("okred", "lisp/okred.el")])
