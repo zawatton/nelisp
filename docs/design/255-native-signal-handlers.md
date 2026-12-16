@@ -50,7 +50,7 @@ Use raw Linux syscall numbers, not libc struct layouts. x86-64 rt_sigaction
 (number 13) takes an 8-byte signal-set size. Its 32-byte action is handler,
 flags, restorer, mask (four u64 words). Install SIGSEGV with SA_SIGINFO (4),
 SA_ONSTACK (0x08000000), SA_RESTORER (0x04000000), and SA_NODEFER
-(0x40000000); mask is empty. SA_NODEFER is deliberate: a synchronous fault in
+(0x40000000); mask blocks every blockable signal except SIGSEGV. SA_NODEFER is deliberate: a synchronous fault in
 the handler must enter its recursion guard rather than depend on the behavior
 of a blocked synchronous SIGSEGV. Save the complete previous action.
 
@@ -65,22 +65,14 @@ control data are process-local and must not be serialized into a heap image.
 
 ## Thread and recursion contract
 
-A synchronous protection fault runs the handler on the thread executing the
-faulting store. This first implementation supports one installing thread and
-one active range.
-The control block records gettid (186), and its in-handler word belongs to that
-thread. Every entry obtains the current tid before accessing that flag. A signal
-on a different thread fails closed to SIG_DFL; no foreign thread uses the owner's
-alternate stack or state. Registration, protection, clearing and teardown must
-run on the owner thread, while no other thread can access the range. This is a
-restricted experimental API, not a multithreaded GC barrier. Installation must
-be rejected when the process already has multiple threads. A later thread must
-not be created while tracking is active. Supporting threads requires per-thread
-sigaltstack setup, per-thread recursion flags, coordinated registration and
-stop-the-world protection/clear epochs; merely adding atomic bitmap writes is
-insufficient. fork while active is unsupported: a child would need to restore inherited
-state before creating a fresh tracker. The public owner check deliberately
-rejects inherited use because tid changes; no fork hook is added here.
+A synchronous protection fault runs the handler on the faulting thread.
+There is one owner and one active range. Control/epoch/bitmap APIs require
+owner-thread execution with quiescent writers. Native foreign-thread stores
+use atomic bit recording; this does not make Lisp or GC thread-safe. Only
+the owner uses the recursion flag and installed altstack. Foreign threads
+need sufficient native stack and may not enter Lisp. Register and fork only
+from a single-threaded process. The explicit child hook closes inherited
+tracking before child-side Lisp work. See the detailed contract below.
 
 An external control word at offset 88 counts entries for subprocess checks
 (the test maps the control page MAP_SHARED to let the parent read it after
@@ -122,9 +114,9 @@ proof consumer; unsupported extra ranges fail explicitly. Registration never
 assumes ownership of or unmaps caller memory. Before publishing a registration,
 all side data is allocated/zeroed; publication and protection happen on the owner
 thread with no concurrent writers. Dirty query is valid between stores. Clear
-and re-protect are one owner-thread epoch operation: first remove protection,
-clear the bitmap, then protect the complete range read-only. No signal can run
-for this range while side metadata is being cleared on that same thread. Close
+and re-protect are one owner-thread epoch operation: protect dirty/released
+runs, then clear bits after protection succeeds. Clean spans stay protected.
+All writers must be quiescent during this operation. Close
 makes the range writable before restoring disposition/stack and releasing any
 mapping. On setup failure unwind installed state before releasing referenced
 memory. Preserve mappings if a restoring syscall fails rather than leave the
@@ -191,12 +183,16 @@ All offsets below are bytes, and all fields except the ABI structs are u64.
 | 64 | reserved |
 | 72 | diagnostic fault address (zero unless an explicit test sets it) |
 | 80 | pointer to the SIGSEGV unblock mask |
-| 88 | diagnostic handler entry counter |
+| 88 | atomic diagnostic handler entry counter |
+| 96 | protected-page ownership bitmap pointer |
+| 104 | test-only ENOMEM injection (zero in production) |
+| 112 | logical all-dirty flag following ENOMEM |
+| 120 | reserved; subprocess test completion counter |
 | 128, 160, 192 | saved, default, installed 32-byte kernel actions |
 | 224, 256 | saved and installed 24-byte stack_t |
 | 288, 296 | SIGSEGV bit mask, queried initial thread mask |
 
-The 4096-byte control mapping, page-rounded bitmap, 139264-byte guarded
+The 4096-byte control mapping, two page-rounded bitmaps, 139264-byte guarded
 stack mapping, and 4096-byte code mapping are separate allocations. The
 compiled code is 16-byte aligned internally by the AOT compiler, but the
 adapter's fall-through entry needs no code alignment for correctness.
@@ -207,11 +203,17 @@ The synthetic fourth argument never changes the platform's three-argument ABI.
 Before installation reject a blocked SIGSEGV, unsupported platform, duplicate
 tracker, non-page alignment, zero size, end >= 2^47, multiple existing threads,
 and overlap with any newly allocated control mapping. The caller must provide
-an owned writable anonymous range; registration does not acquire ownership.
-There is no permission-preservation abstraction for arbitrary executable or
-file-backed mappings. Starting a new thread or dumping the heap while active
-is forbidden by this experimental API contract and is not wired into global
-runtime thread/dump operations in this lane.
+an owned anonymous range; registration does not acquire ownership. The first
+protect snapshots writable mapping spans from /proc/self/maps and skips guards
+and pre-existing read-only mappings. Only pages successfully protected by the
+tracker have ownership bits. Changing mappings or permissions externally while
+armed is forbidden; close before installing a new guard. The handler cannot
+query the VMA tree asynchronously to detect external mprotect races. Explicit
+writer and kernel-write helpers preserve excluded guard spans. Close/disarm
+intentionally releases the whole registered range, as required by its lifetime
+contract; callers needing guards beyond close should keep them outside it.
+No arbitrary executable/file-backed mapping permission abstraction is provided.
+Dumping the heap while active remains forbidden.
 
 ## Public use example
 
@@ -323,7 +325,7 @@ quiescent. This does not make the Lisp runtime or GC thread-safe. Native
 foreign-thread stores may fault: the raw handler atomically ORs bitmap bits
 via inline LOCK CMPXCHG and unprotects the page. The entry counter uses LOCK
 XADD. Only the owner uses the recursion diagnostic and registered altstack;
-foreign threads need sufficient native stack. Async signals will be masked
+foreign threads need sufficient native stack. Async signals are masked
 in the handler. A CAS retry is the sole internally generated loop; arbitrary
 user loops remain rejected by the signal compiler. No reader native added.
 

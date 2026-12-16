@@ -29,6 +29,10 @@ Offsets are documented in docs/design/255-native-signal-handlers.md."
                                 (setq index (sar (- page (ptr-read-u64 state 16)) 12))
                                 (setq word (+ (ptr-read-u64 state 32) (* (sar index 6) 8)))
                                 (setq bit (shl 1 (logand index 63)))
+                                (if (= (logand (ptr-read-u64 (+ (ptr-read-u64 state 96)
+                                                               (* (sar index 6) 8)) 0) bit) 0)
+                                    (setq action (ptr-read-u64 state 40))
+                                  (seq
                                 (atomic-or-u64 word bit)
                                 ;; Test-only ENOMEM injection, zero in production.
                                 (setq rc (if (= (ptr-read-u64 state 104) 0)
@@ -41,7 +45,7 @@ Offsets are documented in docs/design/255-native-signal-handlers.md."
                                                                    (- (ptr-read-u64 state 24)
                                                                       (ptr-read-u64 state 16)) 3 0 0 0) 0)
                                                0 (setq action (ptr-read-u64 state 48))))
-                                    (setq action (ptr-read-u64 state 48)))))
+                                    (setq action (ptr-read-u64 state 48)))))))
                              (setq action (ptr-read-u64 state 40)))
                          (setq action (ptr-read-u64 state 40)))
                      (setq action (ptr-read-u64 state 40)))

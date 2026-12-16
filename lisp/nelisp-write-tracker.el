@@ -7,6 +7,7 @@
 (declare-function ptr-write-u64 "nelisp-runtime" (address offset value))
 (declare-function ptr-read-u64 "nelisp-runtime" (address offset))
 (declare-function ptr-write-u8 "nelisp-runtime" (address offset value))
+(declare-function ptr-read-u8 "nelisp-runtime" (address offset))
 
 (defvar nelisp-write-tracker--current nil
   "The one active tracker. Never save an image while it is non-nil.")
@@ -53,13 +54,13 @@ Call `nelisp-write-tracker-close' explicitly; GC must not finalize this object."
     (unwind-protect
         (progn
           (setq state (nelisp-write-tracker--map 4096)
-                bitmap (nelisp-write-tracker--map bitmap-size)
+                bitmap (nelisp-write-tracker--map (* 2 bitmap-size))
                 stack (nelisp-write-tracker--map 139264)
                 code (nelisp-write-tracker--map 4096))
           (when (> (+ 10 (length nelisp-write-tracker--handler-code)
                       (length nelisp-write-tracker--restorer-code)) 4096)
             (error "write-tracker code exceeds one page"))
-          (dolist (mapping (list (cons state 4096) (cons bitmap bitmap-size)
+          (dolist (mapping (list (cons state 4096) (cons bitmap (* 2 bitmap-size))
                                  (cons stack 139264) (cons code 4096)))
             (when (and (< start (+ (car mapping) (cdr mapping)))
                        (< (car mapping) (+ start bytes)))
@@ -78,6 +79,7 @@ Call `nelisp-write-tracker-close' explicitly; GC must not finalize this object."
           (ptr-write-u64 state 48 (+ state 160))
           (ptr-write-u64 state 56 1)
           (ptr-write-u64 state 80 (+ state 288))
+          (ptr-write-u64 state 96 (+ bitmap bitmap-size))
           (ptr-write-u64 state 288 1024)
           (nelisp-write-tracker--sys 14 0 0 (+ state 296) 8 0 0)
           (unless (= (logand (ptr-read-u64 state 296) 1024) 0)
@@ -95,6 +97,9 @@ Call `nelisp-write-tracker-close' explicitly; GC must not finalize this object."
           (ptr-write-u64 state 192 code)
           (ptr-write-u64 state 200 #x4c000004)
           (ptr-write-u64 state 208 (+ code 10 (length nelisp-write-tracker--handler-code)))
+          ;; Block async handlers while this raw leaf runs. Keep SIGSEGV
+          ;; unblocked with SA_NODEFER so genuine recursion remains diagnosable.
+          (ptr-write-u64 state 216 -1025)
           (ptr-write-u64 state 256 (+ stack 4096))
           (ptr-write-u64 state 272 131072)
           (nelisp-write-tracker--sys 131 (+ state 256) (+ state 224) 0 0 0 0)
@@ -103,8 +108,8 @@ Call `nelisp-write-tracker-close' explicitly; GC must not finalize this object."
           (setq action-set t)
           (setq nelisp-write-tracker--current
                 (list :state state :start start :bytes bytes :bitmap bitmap
-                      :bitmap-size bitmap-size :stack stack :code code
-                      :started nil :released nil))
+                      :bitmap-size bitmap-size :protected (+ bitmap bitmap-size)
+                      :stack stack :code code :started nil :released nil :eligible nil))
           (setq done t)
           nelisp-write-tracker--current)
       (unless done
@@ -116,13 +121,44 @@ Call `nelisp-write-tracker-close' explicitly; GC must not finalize this object."
           (nelisp-write-tracker--sys 131 (+ state 224) 0 0 0 0 0))
         (when code (nelisp-write-tracker--sys 11 code 4096 0 0 0 0))
         (when stack (nelisp-write-tracker--sys 11 stack 139264 0 0 0 0))
-        (when bitmap (nelisp-write-tracker--sys 11 bitmap bitmap-size 0 0 0 0))
+        (when bitmap (nelisp-write-tracker--sys 11 bitmap (* 2 bitmap-size) 0 0 0 0))
         (when state (nelisp-write-tracker--sys 11 state 4096 0 0 0 0))))))
+
+(defun nelisp-write-tracker--rw-spans (tracker)
+  "Snapshot writable mappings intersecting TRACKER, preserving caller guards.
+The owner must not change mappings or their permissions while tracking."
+  (let ((start (plist-get tracker :start))
+        (end (+ (plist-get tracker :start) (plist-get tracker :bytes))) (spans nil))
+    (with-temp-buffer
+      (insert-file-contents "/proc/self/maps")
+      (goto-char (point-min))
+      (while (re-search-forward "^\\([0-9a-f]+\\)-\\([0-9a-f]+\\) rw" nil t)
+        (let ((a (max start (string-to-number (match-string 1) 16)))
+              (b (min end (string-to-number (match-string 2) 16))))
+          (when (< a b) (push (cons a b) spans)))))
+    (nreverse spans)))
+
+(defun nelisp-write-tracker--mark-bitmap (bitmap first end)
+  "Set bitmap bits in the half-open page interval FIRST/END, quiescent only.
+Use full words for aligned runs and bytes at edges, keeping tagged writes
+within the standalone ptr-write value domain (no positive u64 bignums)."
+  (while (< first end)
+    (if (and (= (% first 64) 0) (>= (- end first) 64))
+        (progn (ptr-write-u64 bitmap (* (/ first 64) 8) -1)
+               (setq first (+ first 64)))
+      (let ((offset (/ first 8)))
+        (ptr-write-u8 bitmap offset
+                      (logior (ptr-read-u8 bitmap offset) (ash 1 (% first 8)))))
+      (setq first (1+ first)))))
 
 (defun nelisp-write-tracker--protect-span (tracker start bytes)
   "Protect one writable span; on ENOMEM conservatively disable tracking."
   (let ((rc (syscall-direct 10 start bytes 1 0 0 0)))
-    (cond ((= rc 0) t)
+    (cond ((= rc 0)
+           (nelisp-write-tracker--mark-bitmap (plist-get tracker :protected)
+             (/ (- start (plist-get tracker :start)) 4096)
+             (/ (- (+ start bytes) (plist-get tracker :start)) 4096))
+           t)
           ((= rc -12)
            (ptr-write-u64 (plist-get tracker :state) 112 1)
            (nelisp-write-tracker--writable tracker)
@@ -136,10 +172,20 @@ Call `nelisp-write-tracker-close' explicitly; GC must not finalize this object."
   (nelisp-write-tracker--owner tracker)
   (unless (= (ptr-read-u64 (plist-get tracker :state) 56) 1)
     (error "write-tracker disarmed"))
-  (when (nelisp-write-tracker--protect-span tracker (plist-get tracker :start)
-                                          (plist-get tracker :bytes))
-    (plist-put tracker :started t)
-    (plist-put tracker :released nil)))
+  (unless (plist-get tracker :started)
+    (plist-put tracker :eligible (nelisp-write-tracker--rw-spans tracker)))
+  (dolist (span (plist-get tracker :eligible))
+    (when (= (ptr-read-u64 (plist-get tracker :state) 56) 1)
+      (nelisp-write-tracker--protect-span tracker (car span) (- (cdr span) (car span)))))
+  (plist-put tracker :started t)
+  (plist-put tracker :released nil))
+
+(defun nelisp-write-tracker--reprotect-owned (tracker start bytes)
+  "Protect intersections with the initial writable mappings only."
+  (dolist (span (plist-get tracker :eligible))
+    (let ((a (max start (car span))) (b (min (+ start bytes) (cdr span))))
+      (when (and (< a b) (= (ptr-read-u64 (plist-get tracker :state) 56) 1))
+        (nelisp-write-tracker--protect-span tracker a (- b a))))))
 
 ;;;###autoload
 (defun nelisp-write-tracker-dirty-p (tracker page-index)
@@ -168,12 +214,8 @@ Call `nelisp-write-tracker-close' explicitly; GC must not finalize this object."
   "Conservatively mark pages intersecting START/BYTES, without changing protection.
 Owner thread only; all writers must be quiescent during bitmap API operations."
   (let* ((range (nelisp-write-tracker--range tracker start bytes))
-         (index (car range)) (bitmap (plist-get tracker :bitmap)))
-    (while (< index (cdr range))
-      (let ((offset (* (/ index 64) 8)))
-        (ptr-write-u64 bitmap offset
-                       (logior (ptr-read-u64 bitmap offset) (ash 1 (% index 64)))))
-      (setq index (1+ index)))))
+         (bitmap (plist-get tracker :bitmap)))
+    (nelisp-write-tracker--mark-bitmap bitmap (car range) (cdr range))))
 
 ;;;###autoload
 (defun nelisp-write-tracker-mark-all-dirty (tracker)
@@ -211,11 +253,16 @@ Read whole bitmap words to skip clean spans; never return padding bits."
 Use mark-dirty BEFORE writes that must be tracked. For GC-private writes,
 keep mark/forwarding state outside the tracked image. Re-protect before
 resuming mutators; bitmap operations and protection changes require quiescence."
-  (let ((range (nelisp-write-tracker--range tracker start bytes)))
-    (when (< (car range) (cdr range))
-      (nelisp-write-tracker--sys 10 (+ (plist-get tracker :start) (* (car range) 4096))
-                                (* (- (cdr range) (car range)) 4096) 3 0 0 0)
-      (plist-put tracker :released (cons range (plist-get tracker :released))))))
+  (let* ((range (nelisp-write-tracker--range tracker start bytes))
+         (base (plist-get tracker :start))
+         (low (+ base (* (car range) 4096))) (high (+ base (* (cdr range) 4096))))
+    (dolist (span (plist-get tracker :eligible))
+      (let ((a (max low (car span))) (b (min high (cdr span))))
+        (when (< a b)
+          (nelisp-write-tracker--sys 10 a (- b a) 3 0 0 0)
+          (plist-put tracker :released
+             (cons (cons (/ (- a base) 4096) (/ (- b base) 4096))
+                   (plist-get tracker :released))))))))
 
 ;;;###autoload
 (defun nelisp-write-tracker-prepare-kernel-write (tracker destination bytes)
@@ -256,14 +303,14 @@ writable set. ENOMEM leaves all pages dirty and the tracker disarmed."
                (next (nelisp-write-tracker-find-next-set tracker end)))
           (while (and next (= next end))
             (setq end (1+ end) next (nelisp-write-tracker-find-next-set tracker end)))
-          (nelisp-write-tracker--protect-span tracker
+          (nelisp-write-tracker--reprotect-owned tracker
              (+ (plist-get tracker :start) (* first 4096)) (* (- end first) 4096))
           (setq index next))))
     ;; A GC-private writer can release a clean page while retaining the bits.
     ;; Its explicitly released spans must also be protected before mutators run.
     (dolist (range (plist-get tracker :released))
       (when (= (ptr-read-u64 (plist-get tracker :state) 56) 1)
-        (nelisp-write-tracker--protect-span tracker
+        (nelisp-write-tracker--reprotect-owned tracker
           (+ (plist-get tracker :start) (* (car range) 4096))
           (* (- (cdr range) (car range)) 4096)))))
   (when (= (ptr-read-u64 (plist-get tracker :state) 56) 1)
@@ -301,7 +348,7 @@ If a restoring syscall fails, retain mappings and TRACKER for explicit retry."
     (nelisp-write-tracker--sys 11 (plist-get tracker :code) 4096 0 0 0 0)
     (nelisp-write-tracker--sys 11 (plist-get tracker :stack) 139264 0 0 0 0)
     (nelisp-write-tracker--sys 11 (plist-get tracker :bitmap)
-                              (plist-get tracker :bitmap-size) 0 0 0 0)
+                              (* 2 (plist-get tracker :bitmap-size)) 0 0 0 0)
     (nelisp-write-tracker--sys 11 state 4096 0 0 0 0)
     (setq nelisp-write-tracker--current nil)))
 

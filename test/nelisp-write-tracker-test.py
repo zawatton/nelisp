@@ -344,7 +344,31 @@ CASES["foreign-tid"] = r'''
  (setq threads (1+ threads)))
 '''
 
-EXPECTED_ENTRIES = {"fork-hook": 0, "foreign-tid": 16, "kernel-write": 0, "vma-stress": 196608, "enomem": 1, "sparse-epochs": 34, "gc-write-api": 0, "chain-previous": 1, "native": 2, "raw": 1, "bulk": 2, "outside": 1,
+CASES["guard-write"] = r'''
+(signal-test-assert (= (syscall-direct 10 (+ p 4096) 4096 0 0 0 0) 0))
+(nelisp-write-tracker-protect track)
+(ptr-write-u64 p 4096 99)
+(error "guard write survived")
+'''
+CASES["read-fault"] = r'''
+(signal-test-assert (= (syscall-direct 10 (+ p 4096) 4096 0 0 0 0) 0))
+(nelisp-write-tracker-protect track)
+(ptr-read-u64 p 4096)
+(error "guard read survived")
+'''
+CASES["fetch-fault"] = r'''
+(ptr-write-u8 p 0 195)
+(nelisp-write-tracker-protect track)
+(ptr-call p 0 0 0 0 0 0)
+(error "NX fetch survived")
+'''
+CASES["signal-mask"] = r'''
+(signal-test-assert (= (logand (ptr-read-u64 state 216) 1024) 0))
+(signal-test-assert (/= (logand (ptr-read-u64 state 216) 512) 0))
+(signal-test-assert (/= (logand (ptr-read-u64 state 216) 8192) 0))
+'''
+
+EXPECTED_ENTRIES = {"guard-write": 1, "read-fault": 1, "fetch-fault": 1, "signal-mask": 0, "fork-hook": 0, "foreign-tid": 16, "kernel-write": 0, "vma-stress": 196608, "enomem": 1, "sparse-epochs": 34, "gc-write-api": 0, "chain-previous": 1, "native": 2, "raw": 1, "bulk": 2, "outside": 1,
                     "recursive": 2, "read-efault": 1, "epochs": 2}
 
 
@@ -417,7 +441,7 @@ def main():
         result = run_child(work, name, body, args.cpu, args.negative_control,
                            size=536870912 if name == "vma-stress" else 65 * 4096,
                            timeout=180 if name == "vma-stress" else 15)
-        expected_rc = -signal.SIGSEGV if name in ("outside", "recursive") else 0
+        expected_rc = -signal.SIGSEGV if name in ("outside", "recursive", "guard-write", "read-fault", "fetch-fault") else 0
         result["pass"] = (result["exit"] == expected_rc and
                           result["entries"] == EXPECTED_ENTRIES[name] and
                           (expected_rc != 0 or "PASS signal-test\n" in result["stdout"]) and
