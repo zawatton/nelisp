@@ -4697,6 +4697,21 @@ window, whose resize predicate is false."
 
 (defvar nelisp-gui-pango--retained-edit-count 0)
 
+(defun nelisp-gui-pango--retained-edit-overlays-moved-p (old new)
+  "Whether fingerprints OLD and NEW hold the same layout overlays.
+Their bounds may differ only as the one-character edit between OLD's
+point and NEW's point moves them, as when typing at a folded heading."
+  (let ((before (aref old 49)) (after (aref new 49))
+        (from (aref old 2)) (to (aref new 2)))
+    (or (equal before after)
+        (and (integerp from) (integerp to)
+             (cond ((= to (1+ from))
+                    (emacs-redisplay--overlay-fingerprint-shifted-p
+                     before after from from 1))
+                   ((= to (1- from))
+                    (emacs-redisplay--overlay-fingerprint-shifted-p
+                     before after to from -1)))))))
+
 (defun nelisp-gui-pango--paint-retained-edit (r handle)
   "Paint a single-line printable insertion using the retained row cache.
 Fall back when the change affects window layout or any row outside the edit."
@@ -4774,20 +4789,27 @@ Fall back when the change affects window layout or any row outside the edit."
              (header-spans-changed
               (not (equal (cadr old-spans) (cadr new-spans))))
              (stable-inputs
-              (emacs-redisplay--fingerprints-equal-except-indices
-               old new '(1 2 4 5 7 23 39 51)))
+              (and (emacs-redisplay--fingerprints-equal-except-indices
+                    old new '(1 2 4 5 7 23 39 49 51))
+                   (nelisp-gui-pango--retained-edit-overlays-moved-p old new)))
              (single-window-p
               (= 1 (cl-count buffer
                              (mapcar #'emacs-window-window-buffer
                                      (emacs-window-window-list)))))
+             ;; A layout overlay snapshot holds every overlay in the window,
+             ;; all of them rendered into the rebuilt matrix rows, and
+             ;; STABLE-INPUTS proves the edit only moved them.  Without one,
+             ;; paint-only overlays would be drawn after layout, which this
+             ;; path does not do, so the window must have none.
              (no-overlay-p
-              (and (null (aref old 49)) (null (aref new 49))
-                   (null (emacs-redisplay--overlays-in
-                          (aref old 6)
-                          (or (emacs-window-window-parameter
-                               window 'emacs-redisplay-window-end)
-                              (aref new 4))
-                          buffer))))
+              (or (and (aref old 49) (aref new 49))
+                  (and (null (aref old 49)) (null (aref new 49))
+                       (null (emacs-redisplay--overlays-in
+                              (aref old 6)
+                              (or (emacs-window-window-parameter
+                                   window 'emacs-redisplay-window-end)
+                                  (aref new 4))
+                              buffer)))))
              (text-row nil) (dirty-safe t))
         (when (and (emacs-redisplay--standard-buffer-p buffer)
                    ;; Paint only a matrix that was rebuilt at point.
