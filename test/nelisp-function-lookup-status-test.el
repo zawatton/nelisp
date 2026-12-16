@@ -69,12 +69,13 @@ int main(void){
  "#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-static uint64_t fallback,generic_calls,marker_identity=123456;
+static uint64_t fallback,generic_calls,identity_calls,marker_identity=123456;
 uint64_t nl_string_read64(uint64_t p,uint64_t o){uint64_t v;memcpy(&v,(void*)(p+o),8);return v;}
 uint64_t nl_string_read8(uint64_t p,uint64_t o){return *(uint8_t*)(p+o);}
 uint64_t wf_word_view(uint64_t w){return w;}
 uint64_t nelisp_env_lookup_function_raw_w(uint64_t e,uint64_t u,uint64_t n,uint64_t pad){return fallback;}
 uint64_t nl_uninterned_symbol_equal(uint64_t w,uint64_t marker){
+ identity_calls++;
  if(w<8 || (w&1))return 0;
  uint64_t low=w&7,p=w-(low==6?6:0);
  if(low!=0 && low!=6)return 0;
@@ -96,10 +97,12 @@ int main(void){
  }
  const uint64_t kinds[]={4,8,11,16,17,18,20};
  for(unsigned i=0;i<7;i++)for(unsigned direct=0;direct<2;direct++){
+  uint64_t old_calls=identity_calls;
   obj[0]=kinds[i];obj[1]=987654;
   sym[3]=fallback=(uint64_t)obj+(direct?6:0);
   CHECK(bf_function_cell_w(name,(uint64_t)env)==fallback);
   CHECK(bf_function_cell_w(7,(uint64_t)env)==fallback);
+  if(kinds[i]!=16)CHECK(identity_calls==old_calls);
   if(kinds[i]==16){
    obj[1]=marker_identity;
    CHECK(bf_function_cell_w(name,(uint64_t)env)==3);

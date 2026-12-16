@@ -9893,8 +9893,27 @@ REPL-facing module it feeds."
                   ;; heap table. Mark its storage without tracing its pairs.
                   (if (> (nl_gc_weak_table_mode (+ box 8)) 0)
                       (nl_gc_weak_note_table (+ box 8))
-                    (nl_gc_mark_slots box 1 2))
+                    (seq (nl_gc_mark_hash_meta (heap-read-u64 box 8))
+                         (nl_gc_mark_slots box 2 1)))
                 (if (= kind 9) (nl_gc_mark_char_table_children box) 0))))))))
+    (defun nl_gc_mark_hash_meta (meta)
+      ;; Slot 7 is the non-owning address cache used by identity_sync.
+      ;; A restored cache can alias a later allocation. Do not pin that
+      ;; allocation merely because the cache is represented as an integer.
+      (let* ((box (nl_word_payload meta)) (n (vector-len meta))
+             (mr (nl_gc_mark_block box)))
+        (if (/= mr 0)
+            (seq
+                 ;; Keep the ordinary heap-vector census/counters. Image
+                 ;; vectors return 1 and are excluded, as in the image walk.
+                 (if (= mr 2)
+                     (let ((mode (heap-read-u64 (data-addr nl_gc_typed_state) 0)))
+                       (if (or (= mode 1) (= mode 4))
+                           (nl_gc_typed_vectorlike box 8 n mr) 0))
+                   0)
+                 (nl_gc_mark_slots box 1 (if (< n 7) n 7))
+                 (if (> n 8) (nl_gc_mark_slots box 9 (- n 8)) 0))
+          0)))
     (defun nl_gc_mark_slots (owner offset n)
       ;; A contiguous precise range shares one image envelope and bitmap.
       ;; Do not repeat the generic dispatch/owner classification for the
@@ -9981,7 +10000,8 @@ REPL-facing module it feeds."
                 ;; read as a cons's car and cdr) for the end-of-mark weak pass.
                 (if (> (nl_gc_weak_table_mode (+ box 8)) 0)
                     (nl_gc_weak_note_table (+ box 8))
-                  (nl_gc_mark_inline_words box 1 2))
+                  (seq (nl_gc_mark_hash_meta (heap-read-u64 box 8))
+                       (nl_gc_mark_inline_words box 2 1)))
             (if (or (= kind 12) (= kind 17) (= kind 18) (= kind 24))
                 (nl_gc_mark_inline_words box 1 (+ n 1))
               (if (= kind 9) (nl_gc_mark_char_table_children box) 0))))))))))
@@ -10138,9 +10158,10 @@ REPL-facing module it feeds."
       (let* ((n (vector-len meta)) (i 0))
         (seq (extern-call nl_gc_mark_block (nl_word_payload meta))
              (while (< i n)
-               (seq (if (= i 11)
-                        (nl_gc_weak_preserve_vector_storage (nl_vector_slot_word meta i))
-                      (nl_gc_weak_mark_word (nl_vector_slot_word meta i)))
+               (seq (if (= i 7) 0
+                      (if (= i 11)
+                          (nl_gc_weak_preserve_vector_storage (nl_vector_slot_word meta i))
+                        (nl_gc_weak_mark_word (nl_vector_slot_word meta i))))
                     (setq i (+ i 1)))) 0)))
     (defun nl_gc_weak_preserve_table (box)
       (let ((meta (heap-read-u64 box 0)) (index (heap-read-u64 box 8)))
@@ -41959,10 +41980,9 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= w 0) 3
           (if (= w 2) 3
             (if (if (= (logand w 7) 6) (= (logand (ptr-read-u8 (- w 6) 0) 63) 16)
-                  (= (logand w 7) 0))
-                ;; The WORD is already a symbol object or a legacy view,
-                ;; and the tiny sentinels were handled above. Compare the
-                ;; marker directly instead of classifying it a second time.
+                  (if (= (logand w 7) 0) (= (ptr-read-u8 w 0) 16) 0))
+                ;; Both representations are known uninterned symbols here.
+                ;; Compare the marker directly instead of classifying again.
                 (if (= (nl_uninterned_symbol_equal w (+ env 64)) 1) 3 w)
               w)))))
     ;; Clause 1: inspect the live function cell and function object layout.
