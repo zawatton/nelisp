@@ -2918,6 +2918,57 @@ Build the index on first use and after character edits or narrowing."
                 emacs-redisplay--ml-line-index-char-tick char-tick
                 emacs-redisplay--ml-line-index-min minimum))))))
 
+(defvar-local emacs-redisplay--edit-region-pending nil
+  "The edit region recorded by the current change, until its finalizer runs.")
+
+(defconst emacs-redisplay--edit-region-quiet-hooks
+  '(jit-lock-after-change org-element--cache-after-change
+                          syntax-ppss-flush-cache)
+  "After-change functions that change no rendered text property.
+`jit-lock-after-change' only resets `fontified' on the edited lines; the
+others update caches.")
+
+(defun emacs-redisplay--edit-region-quiet-segment-p ()
+  "Whether only quiet functions run between the edit recorder and finalizer.
+A global hook list in the segment must be quiet as well."
+  (catch 'done
+    (let ((inside nil))
+      (dolist (function after-change-functions)
+        (cond
+         ((eq function 'emacs-redisplay--ml-newline-after-change)
+          (setq inside t))
+         ((eq function 'emacs-redisplay--edit-region-after-quiet-hooks)
+          (throw 'done inside))
+         ((not inside))
+         ((memq function emacs-redisplay--edit-region-quiet-hooks))
+         ((eq function t)
+          (dolist (global (default-value 'after-change-functions))
+            (unless (memq global emacs-redisplay--edit-region-quiet-hooks)
+              (throw 'done nil))))
+         (t (throw 'done nil))))
+      nil)))
+
+(defun emacs-redisplay--edit-region-after-quiet-hooks (_beg _end _old-length)
+  "Carry quiet after-change property ticks into the recorded edit region.
+Runs directly after `jit-lock-after-change'.  The tick is carried only when
+no character changed since the recorder and every function in between is
+listed in `emacs-redisplay--edit-region-quiet-hooks'."
+  (let ((region emacs-redisplay--edit-region)
+        (pending emacs-redisplay--edit-region-pending)
+        (tick (buffer-modified-tick)))
+    (setq emacs-redisplay--edit-region-pending nil)
+    (when (and pending (eq pending region)
+               (= (length region) 14)
+               (not (aref region 11))
+               (integerp (aref region 6)) (integerp (aref region 8))
+               (< (aref region 6) tick)
+               (= (aref region 8)
+                  (if (fboundp 'buffer-chars-modified-tick)
+                      (buffer-chars-modified-tick)
+                    tick))
+               (emacs-redisplay--edit-region-quiet-segment-p))
+      (aset region 6 tick))))
+
 (defun emacs-redisplay--ml-install-newline-tracking (buffer)
   "Install the newline index hooks when redisplay needs them for BUFFER."
   (when (emacs-redisplay--standard-buffer-p buffer)
@@ -2925,8 +2976,20 @@ Build the index on first use and after character edits or narrowing."
       (unless emacs-redisplay--ml-newline-tracking-installed
         (add-hook 'before-change-functions
                   #'emacs-redisplay--ml-newline-before-change nil t)
+        ;; Record before any other after-change function, so a property
+        ;; change they make with hooks inhibited moves the tick past the
+        ;; region and keeps the conservative redisplay path.
         (add-hook 'after-change-functions
-                  #'emacs-redisplay--ml-newline-after-change nil t)
+                  #'emacs-redisplay--ml-newline-after-change -90 t)
+        ;; JIT's `fontified' reset is the common harmless case; a finalizer
+        ;; directly after it carries that tick into the region.
+        (when (memq 'jit-lock-after-change after-change-functions)
+          (let (hooks)
+            (dolist (function after-change-functions)
+              (push function hooks)
+              (when (eq function 'jit-lock-after-change)
+                (push 'emacs-redisplay--edit-region-after-quiet-hooks hooks)))
+            (setq-local after-change-functions (nreverse hooks))))
         (setq emacs-redisplay--ml-newline-tracking-installed t)))))
 
 (defun emacs-redisplay--invisible-property-edge-in-range-p (beg end)
@@ -3076,6 +3139,7 @@ Build the index on first use and after character edits or narrowing."
          (new-newlines (and (integerp old-newlines)
                             (emacs-redisplay--ml-count-newlines beg end))))
     (emacs-redisplay--record-edit-region change beg end old-length)
+    (setq emacs-redisplay--edit-region-pending emacs-redisplay--edit-region)
     (if (and (integerp emacs-redisplay--ml-newline-total)
              change (= beg (car change)) (= old-length (cadr change))
              (integerp old-newlines))
@@ -3307,18 +3371,22 @@ Build the index on first use and after character edits or narrowing."
 
 (defun emacs-redisplay--ml-local (sym buffer default)
   "Return BUFFER's buffer-local value of SYM, or DEFAULT."
-  (if (emacs-redisplay--standard-buffer-p buffer)
-      (if (eq (current-buffer) buffer)
-          (if (boundp sym) (symbol-value sym) default)
-        (if (with-current-buffer buffer (boundp sym))
-            (buffer-local-value sym buffer) default))
+  (cond
+   ;; The current buffer is always a standard buffer; skip the type
+   ;; dispatch on this hot path (mode-line and fingerprint lookups).
+   ((eq (current-buffer) buffer)
+    (if (boundp sym) (symbol-value sym) default))
+   ((emacs-redisplay--standard-buffer-p buffer)
+    (if (with-current-buffer buffer (boundp sym))
+        (buffer-local-value sym buffer) default))
+   (t
     (if (and (fboundp 'emacs-buffer-local-variable-p)
              (emacs-buffer-local-variable-p sym buffer))
         (emacs-buffer-buffer-local-value sym buffer)
       ;; A buffer without an explicit local value inherits the default cell,
       ;; not nil.  This also resolves symbols in the default mode-line format
       ;; while formatting a buffer other than the current one.
-      (if (boundp sym) (default-value sym) default))))
+      (if (boundp sym) (default-value sym) default)))))
 
 (defvar emacs-redisplay--mode-line-window nil
   "Window whose mode/header line is being formatted.")
@@ -6571,10 +6639,12 @@ state so movement and property changes can invalidate retained rows."
       (if (memq format seen)
           nil
         (let ((value (emacs-redisplay--ml-local format buffer nil)))
+          ;; Keep the live value: an unchanged variable then compares `eq'
+          ;; instead of walking a copied keymap-laden tree on every key.
           (when (and dependency-cell
                      (not (assq format (car dependency-cell))))
             (setcar dependency-cell
-                    (cons (cons format (copy-tree value))
+                    (cons (cons format value)
                           (car dependency-cell))))
           (if (or (null value) (eq value format)) nil
             (emacs-redisplay--mode-line-point-codes
@@ -6598,7 +6668,7 @@ state so movement and property changes can invalidate retained rows."
           (when (and dependency-cell
                      (not (assq (car format) (car dependency-cell))))
             (setcar dependency-cell
-                    (cons (cons (car format) (copy-tree value))
+                    (cons (cons (car format) value)
                           (car dependency-cell))))
           (when arm
             (emacs-redisplay--mode-line-point-codes
@@ -6620,20 +6690,37 @@ state so movement and property changes can invalidate retained rows."
 
 (defun emacs-redisplay--mode-line-point-codes-cached (format buffer)
   "Return FORMAT's point codes, reusing analysis while its inputs are stable."
+  (if (null format)
+      ;; No mode or header line: nothing can depend on point.
+      nil
   (with-current-buffer buffer
     (let* ((entry
-            (cl-find-if (lambda (candidate)
-                          (equal (car candidate) format))
-                        emacs-redisplay--mode-line-point-code-cache))
+            (let ((entries emacs-redisplay--mode-line-point-code-cache)
+                  (found nil))
+              (while (and entries (not found))
+                (when (equal (car (car entries)) format)
+                  (setq found (car entries)))
+                (setq entries (cdr entries)))
+              found))
            (dependencies (and entry (nth 2 entry)))
+           ;; BUFFER is current here, so a standard buffer's value is its
+           ;; symbol value; avoid a per-variable buffer-type dispatch.
+           (standard (emacs-redisplay--standard-buffer-p buffer))
            (valid
             (and entry
-                 (cl-every
-                  (lambda (dependency)
-                    (equal (emacs-redisplay--ml-local
-                            (car dependency) buffer nil)
-                           (cdr dependency)))
-                  dependencies)))
+                 (let ((rest dependencies) (same t))
+                   (while (and same rest)
+                     (let* ((dependency (car rest))
+                            (symbol (car dependency)))
+                       (unless (equal (if standard
+                                          (and (boundp symbol)
+                                               (symbol-value symbol))
+                                        (emacs-redisplay--ml-local
+                                         symbol buffer nil))
+                                      (cdr dependency))
+                         (setq same nil)))
+                     (setq rest (cdr rest)))
+                   same)))
            (cache-hit-p valid))
       (if cache-hit-p
           (progn
@@ -6649,14 +6736,16 @@ state so movement and property changes can invalidate retained rows."
           ;; `:dynamic' describes the format's structure, not its evaluated
           ;; result. Cache that analysis too; the actual :eval form still runs
           ;; when line spans are refreshed after point moves.
-          (push (list (copy-tree format) codes
+          ;; Key on the live format, as the redisplay fingerprint does, so
+          ;; the usual unchanged format matches by `eq'.
+          (push (list format codes
                       (nreverse (car dependency-cell)))
                 emacs-redisplay--mode-line-point-code-cache)
           ;; The default mode line alone caches seven sub-formats; four
           ;; entries evicted each before its next use.
           (when (> (length emacs-redisplay--mode-line-point-code-cache) 16)
             (setcdr (nthcdr 15 emacs-redisplay--mode-line-point-code-cache) nil))
-          codes)))))
+          codes))))))
 
 (defun emacs-redisplay--mode-line-point-values
     (format buffer point end width &optional codes)
@@ -7669,11 +7758,17 @@ re-reads the overlays of the rows it rebuilds."
            (integerp (aref region 0)) (integerp (aref region 1))
            (integerp (aref region 4)))
       (and (emacs-redisplay--fingerprints-equal-except-indices
-            old-fp new-fp '(1 2 4 5 7 23 39 49))
+            old-fp new-fp '(1 2 4 5 7 23 39 49 51))
            (let ((old (aref old-fp 49)) (new (aref new-fp 49)))
              (or (equal old new)
                  (emacs-redisplay--overlay-fingerprint-shifted-p
-                  old new (aref region 0) (aref region 1) (aref region 4)))))
+                  old new (aref region 0) (aref region 1) (aref region 4))))
+           ;; The first edit after a save flips only the modified flag; the
+           ;; rebuild re-evaluates the mode line spans.
+           (or (<= (length old-fp) 51)
+               (equal (aref old-fp 51) (aref new-fp 51))
+               (emacs-redisplay--buffer-state-modified-only-p
+                (aref old-fp 51) (aref new-fp 51))))
     (emacs-redisplay--fingerprints-equal-except-indices
      old-fp new-fp '(1 2 4 5 7 23 39))))
 
@@ -7685,6 +7780,31 @@ re-evaluated by the caller."
        (not (equal (nth 4 old) (nth 4 new)))
        (equal (butlast old 3) (butlast new 3))
        (equal (nthcdr 5 old) (nthcdr 5 new))))
+
+(defun emacs-redisplay--modified-state-only-p
+    (buffer window matrix new-fp width height)
+  "Refresh WINDOW's status lines when only BUFFER's modified flag changed.
+Saving or `set-buffer-modified-p' changes the mode line but no text row.
+Return non-nil after installing NEW-FP in MATRIX."
+  (let ((old-fp (emacs-redisplay-glyph-matrix-fingerprint matrix)))
+    (when (and (vectorp old-fp) (vectorp new-fp)
+               (> (length old-fp) 51) (= (length old-fp) (length new-fp))
+               (eq (aref old-fp 0) buffer)
+               (consp (aref old-fp 23))
+               (emacs-redisplay--buffer-state-modified-only-p
+                (aref old-fp 51) (aref new-fp 51))
+               (emacs-redisplay--fingerprints-equal-except-indices
+                old-fp new-fp '(23 51)))
+      (let ((spans (emacs-redisplay--snapshot-line-spans
+                    window buffer width (aref old-fp 23))))
+        (unless (emacs-redisplay--cursor-only-line-spans-unchanged-p
+                 (aref old-fp 23) spans)
+          (emacs-redisplay--refresh-cursor-only-lines
+           matrix window buffer width height spans)
+          (setq emacs-redisplay--frame-title-update-needed t))
+        (aset new-fp 23 spans)
+        (setf (emacs-redisplay-glyph-matrix-fingerprint matrix) new-fp)
+        t))))
 
 (defun emacs-redisplay--insert-fingerprints-equal-p (old-fp new-fp)
   "Whether OLD-FP and NEW-FP differ only as one insertion at point moves them.
@@ -9528,6 +9648,14 @@ face registry) must invoke
             (cursor-only-p
              (setq trace-branch 'cursor)
              (emacs-redisplay--log "redisplay-window handle=%S w=%S cursor-only"
+                                   (emacs-redisplay-handle-id handle)
+                                   (emacs-redisplay--cache-key window))
+             matrix)
+            ((and (not fresh-matrix-p) (eq matrix old-matrix)
+                  (emacs-redisplay--modified-state-only-p
+                   buffer window matrix new-fp width height))
+             (setq trace-branch 'status)
+             (emacs-redisplay--log "redisplay-window handle=%S w=%S status-only"
                                    (emacs-redisplay-handle-id handle)
                                    (emacs-redisplay--cache-key window))
              matrix)

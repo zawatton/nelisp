@@ -3,7 +3,8 @@
 (defun selfgate-dired-first-change-500 (n)
   "Open a 500-file Dired listing N times after warming, with a change hook."
   (require 'dired)
-  (let ((directory (make-temp-file "selfgate-dired-hook-" t))
+  (let ((directory (selfgate-fixture-path 'directory "dired-first-change-500"
+                                          "selfgate-dired-hook-"))
         (dired-listing-switches "-alh")
         (dired-use-ls-dired t)
         (coding-system-for-read 'utf-8-unix)

@@ -1,0 +1,6 @@
+(search 3 3 (1 3 1 3))
+(search 14 14 (1 3 1 3))
+(syntax-table nil)
+(syntax-table 2)
+(syntax-table nil)
+(syntax-write 2)

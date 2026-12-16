@@ -54,9 +54,16 @@ A snapshot contains the modification tick, accessible bounds and positions.")
 
 (defsubst emacs-cc-search-1--note-line-motion ()
   "Record newline-cache state after line motion; cheap when nothing changes."
-  (unless (and emacs-cc-search-1--newline-cache cache-long-scans
-               (not (buffer-base-buffer)))
-    (emacs-cc-search-1--start-newline-scan)))
+  (if (or emacs-buffer-builtins--indirect-made
+          (> (hash-table-count emacs-buffer--indirect-base-by-name) 0))
+      (emacs-cc-search-1--start-newline-scan)
+    ;; The buffer-local cache belongs to this buffer. No lookup or buffer
+    ;; switch is needed in the absence of indirect buffers.
+    (if cache-long-scans
+        (unless emacs-cc-search-1--newline-cache
+          (setq emacs-cc-search-1--newline-cache t))
+      (when emacs-cc-search-1--newline-cache
+        (setq emacs-cc-search-1--newline-cache nil)))))
 
 (defun emacs-cc-search-1--forward-line (&optional n)
   (prog1 (emacs-cc-search-1--original-forward-line n)

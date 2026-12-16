@@ -14,6 +14,26 @@
 (defvar selfgate-alist (let (r) (dotimes (i 300) (push (cons i i) r)) r))
 (defvar selfgate-dir "/usr")
 
+;; Only the rows with setup files use these helpers. Stable names under the
+;; private measurement root remove PID-width-dependent setup paths while
+;; preserving the normal make-temp-file behavior outside the shared runner.
+(when (member (getenv "SELFGATE_ROW")
+              '("ftr" "eth" "etn" "fth" "fta" "ld1" "ld400"
+                "eld" "drd" "dired-first-change-500"))
+  (defun selfgate-fixture-path (kind name fallback-prefix &optional suffix)
+    (let ((root (getenv "SELFGATE_FIXTURE_ROOT")))
+      (if root
+          (let ((path (expand-file-name (concat name (or suffix "")) root)))
+            (if (eq kind 'directory)
+                (progn
+                  (make-directory path)
+                  (set-file-modes path #o700))
+              (progn
+                (write-region "" nil path nil 'silent)
+                (set-file-modes path #o600)))
+            path)
+        (make-temp-file fallback-prefix (eq kind 'directory) suffix)))))
+
 (defun selfgate-vp (n)
   "vectorp on a vector."
   (let ((v (vector 1 2)) r) (dotimes (_ n) (setq r (vectorp v))) (setq selfgate-sink r)))
@@ -657,13 +677,6 @@ defcustom and defun evaluation."
     (dotimes (_ n)
       (setq selfgate-sink (all-completions "foo-al" table)))))
 
-(defun selfgate-cic (n)
-  "Collect case-insensitive command-name completions in the initial obarray."
-  (let ((completion-ignore-case t))
-    (dotimes (_ n)
-      (setq selfgate-sink
-            (and (member "forward-word" (all-completions "forward-wo" obarray)) t)))))
-
 (defun selfgate-cob (n)
   "Complete against a 5,000-symbol private obarray in both case settings."
   (let ((table (obarray-make)))
@@ -836,7 +849,7 @@ defcustom and defun evaluation."
     (require 'epa-file)
     (epa-file-enable)
     (auto-compression-mode 1)
-    (let* ((root (make-temp-file "selfgate-ftr-" t))
+    (let* ((root (selfgate-fixture-path 'directory "ftr" "selfgate-ftr-"))
            (directory (concat root "/a/b/c/d/e"))
            (file (concat directory "/file.el")))
       (unwind-protect
@@ -854,7 +867,7 @@ defcustom and defun evaluation."
   (defun selfgate--tramp-home (n workload)
     "Run WORKLOAD with the stock Tramp pair and a synthetic HOME."
     (require 'tramp)
-    (let* ((root (make-temp-file "selfgate-tilde-" t))
+    (let* ((root (selfgate-fixture-path 'directory "tramp-home" "selfgate-tilde-"))
            (project (concat root "/proj/"))
            (file (concat root "/x"))
            (process-environment (copy-sequence process-environment))
@@ -1018,6 +1031,114 @@ defcustom and defun evaluation."
 
 (defun selfgate-mark1-gc (n)
   (selfgate-mark1--edit n 'insert t))
+
+(when (let ((row (getenv "SELFGATE_ROW")))
+        (and row (string-prefix-p "prim1-" row)))
+  (defmacro selfgate-prim1-repeat (n expected &rest body)
+    "Warm BODY, then repeat N times and test its last result against EXPECTED."
+    (declare (indent 2))
+    `(progn
+       (setq selfgate-sink (progn ,@body))
+       (dotimes (_ ,n)
+         (setq selfgate-sink (progn ,@body)))
+       (unless (equal selfgate-sink ,expected)
+         (error "Unexpected primitive result: %S" selfgate-sink))
+       (princ "IR-ROW-COMPLETE\n")))
+
+  (defun selfgate-prim1-gp (n)
+    "Read repeatedly from one interval in a propertized buffer."
+    (with-temp-buffer
+      (insert "alpha beta\nsecond\n")
+      (put-text-property 1 5 'face 'bold)
+      (selfgate-prim1-repeat n 'bold
+        (get-text-property 2 'face))))
+
+  (defun selfgate-prim1-marker (n)
+    "Keep an attached marker in its current buffer."
+    (with-temp-buffer
+      (insert "alpha 日本語\n")
+      (let ((marker (copy-marker 2)))
+        (selfgate-prim1-repeat n 3
+          (marker-position (set-marker marker 3))))))
+
+  (defun selfgate-prim1-substring (n)
+    "Copy a range containing multibyte text without intervals."
+    (with-temp-buffer
+      (insert (propertize "abc 日本語" 'face 'bold))
+      (selfgate-prim1-repeat n "bc 日本"
+        (buffer-substring-no-properties 2 7))))
+
+  (defun selfgate-prim1-eol (n)
+    "Find the current line end in a multiline buffer."
+    (with-temp-buffer
+      (insert "alpha beta\nsecond\n")
+      (goto-char 9)
+      (selfgate-prim1-repeat n 11
+        (line-end-position))))
+
+  (defun selfgate-prim1-decode (n)
+    "Decode mixed ASCII and Japanese UTF-8 bytes."
+    (let ((bytes (unibyte-string 97 98 99 32 230 151 165 230 156 172 232 170 158)))
+      (selfgate-prim1-repeat n "abc 日本語"
+        (decode-coding-string bytes 'utf-8))))
+
+  (defun selfgate-prim1-word (n)
+    "Move forward over a word in a propertized buffer."
+    (with-temp-buffer
+      (insert "alpha beta\nsecond\n")
+      (put-text-property 1 5 'face 'bold)
+      (selfgate-prim1-repeat n '(t 6)
+        (goto-char 1)
+        (list (forward-word 1) (point)))))
+
+  (defun selfgate-prim1-column (n)
+    "Find point's column on an ASCII line."
+    (with-temp-buffer
+      (insert "alpha beta\nsecond\n")
+      (goto-char 9)
+      (selfgate-prim1-repeat n 8
+        (current-column))))
+
+  (defun selfgate-prim1-skip (n)
+    "Skip word syntax backward in a propertized buffer."
+    (with-temp-buffer
+      (insert "alpha beta\nsecond\n")
+      (put-text-property 1 5 'face 'bold)
+      (selfgate-prim1-repeat n '(-5 1)
+        (goto-char 6)
+        (list (skip-syntax-backward "w") (point)))))
+
+  (defun selfgate-prim1-syntax (n)
+    "Resolve a one-character syntax descriptor."
+    (selfgate-prim1-repeat n '(2)
+      (string-to-syntax "w")))
+
+  (defun selfgate-prim1-silent (n)
+    "Enter and leave a clean buffer's silent modification scope."
+    (with-temp-buffer
+      (insert "alpha 日本語\n")
+      (set-buffer-modified-p nil)
+      (selfgate-prim1-repeat n nil
+        (with-silent-modifications nil))
+      (when (buffer-modified-p)
+        (error "Silent modification left the buffer modified"))))
+
+  (defun selfgate-prim1-regexp-miss (n)
+    "Compile and match N distinct non-literal regexps."
+    (let ((suffixes (mapcar #'number-to-string (number-sequence 1 1000)))
+          (case-fold-search nil))
+      (dotimes (_ n)
+        (let* ((suffix (pop suffixes))
+               (re (concat "a[bc]+" (string 92 124) suffix)))
+          (setq selfgate-sink (string-match re " xx abcb zz"))))
+      (unless (or (= n 0) (equal selfgate-sink 4))
+        (error "Unexpected regexp match"))
+      (princ "IR-ROW-COMPLETE\n")))
+
+  (defun selfgate-prim1-regexp-quote (n)
+    "Quote metacharacters in a plain string."
+    (selfgate-prim1-repeat n "a\\.b\\[cd]\\?"
+      (regexp-quote "a.b[cd]?"))))
 
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."

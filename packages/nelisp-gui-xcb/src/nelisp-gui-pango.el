@@ -1546,6 +1546,21 @@ argument mappings and encoding four doubles for every row/cursor rectangle."
     (nelisp-gui-xcb-call "cairo_line_to" [:void :pointer :double :double] cr left bottom)
     (nelisp-gui-xcb-call "cairo_close_path" [:void :pointer] cr)))
 
+(defun nelisp-gui-pango--frame-rect (r x y width height)
+  "Append a one-pixel frame around the WIDTH by HEIGHT cell at X, Y.
+The outer rectangle runs clockwise and the inner one counter-clockwise, so
+Cairo's default nonzero fill leaves the inside empty.  This covers the same
+pixels as four edge strips with half the scalar calls."
+  (nelisp-gui-pango--rect r x y width height)
+  (when (and (> width 2) (> height 2))
+    (let ((cr (aref r 1)) (left (float (1+ x))) (top (float (1+ y)))
+          (right (float (+ x width -1))) (bottom (float (+ y height -1))))
+      (nelisp-gui-xcb-call "cairo_move_to" [:void :pointer :double :double] cr left top)
+      (nelisp-gui-xcb-call "cairo_line_to" [:void :pointer :double :double] cr left bottom)
+      (nelisp-gui-xcb-call "cairo_line_to" [:void :pointer :double :double] cr right bottom)
+      (nelisp-gui-xcb-call "cairo_line_to" [:void :pointer :double :double] cr right top)
+      (nelisp-gui-xcb-call "cairo_close_path" [:void :pointer] cr))))
+
 (defconst nelisp-gui-pango--right-curly-bitmap
   [#x3c #x3e #x03 #x27 #x3f #x3e #x3c #x3e]
   "GNU Emacs 31.1's 8 by 8 right-curly-arrow bitmap.")
@@ -4423,15 +4438,9 @@ window, whose resize predicate is false."
     (pcase mode
       ('box
        ;; Keep the glyph readable under a focused block cursor.
-       (nelisp-gui-pango--rect r x y cell-width 1)
-       (nelisp-gui-pango--rect r x (+ y (1- cell-height)) cell-width 1)
-       (nelisp-gui-pango--rect r x y 1 cell-height)
-       (nelisp-gui-pango--rect r (+ x (1- cell-width)) y 1 cell-height))
+       (nelisp-gui-pango--frame-rect r x y cell-width cell-height))
       ('hollow
-       (nelisp-gui-pango--rect r x y cell-width 1)
-       (nelisp-gui-pango--rect r x (+ y (1- cell-height)) cell-width 1)
-       (nelisp-gui-pango--rect r x y 1 cell-height)
-       (nelisp-gui-pango--rect r (+ x (1- cell-width)) y 1 cell-height))
+       (nelisp-gui-pango--frame-rect r x y cell-width cell-height))
       ('bar
        (nelisp-gui-pango--rect r x y (min cell-width thickness) cell-height))
       ('hbar

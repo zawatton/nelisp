@@ -3906,7 +3906,12 @@ EOL is 0, 1, 2 or `detect'; DECODE selects the direction."
 
 (defun emacs-stub--decode-latin-1 (original &rest arguments)
   "Handle Latin-1 ARGUMENTS, preserving ORIGINAL for other coding systems."
-  (let ((eol (emacs-stub--latin-1-eol-type (nth 1 arguments))))
+  (let* ((coding (nth 1 arguments))
+         (base (and (memq coding '(utf-8 utf-8-unix utf-8-dos utf-8-mac))
+                    (get coding 'coding-system-base)))
+         (eol (unless (and (memq coding '(utf-8 utf-8-unix utf-8-dos utf-8-mac))
+                           (or (null base) (eq base coding)))
+                (emacs-stub--latin-1-eol-type coding))))
     (if (and eol (>= (length arguments) 2) (<= (length arguments) 3))
         (emacs-stub--latin-1-convert (car arguments) eol t)
       (apply original arguments))))

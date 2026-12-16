@@ -2871,8 +2871,8 @@ Return an edit plist.  A zero-width range returns a no-op plist with
   (defvar open-paren-in-column-0-is-defun-start t
     "Non-nil means an open paren in column 0 denotes the start of a defun."))
 
-(defun emacs-edit--word-constituent-p (position)
-  "Return whether POSITION has word syntax in the current buffer."
+(defun emacs-edit--word-constituent-p (position &optional char)
+  "Return whether POSITION has word syntax, reusing CHAR when supplied."
   (let* ((entry (and (fboundp 'syntax-after)
                      ;; Without syntax-table text properties the entry is the
                      ;; table's, which `char-syntax' reads more cheaply.
@@ -2881,7 +2881,7 @@ Return an edit plist.  A zero-width range returns a no-op plist with
                      (syntax-after position)))
          (syntax (if (consp entry)
                      (aref " .w_()'\"$\\/<>@!|" (logand (car entry) 255))
-                   (char-syntax (char-after position)))))
+                   (char-syntax (or char (char-after position))))))
     (or (eq syntax ?w)
         (and (boundp 'words-include-escapes) words-include-escapes
              (memq syntax '(?\\ ?/))))))
@@ -2966,11 +2966,6 @@ categories apply across scripts."
             (emacs-edit--word-category-match-p left right word-separating-categories)
           (not (emacs-edit--word-category-match-p left right word-combining-categories))))))))
 
-(defun emacs-edit--word-boundary-p (position)
-  "Return whether adjacent word characters separate at POSITION."
-  (emacs-edit--word-boundary-between-p (char-before position)
-                                       (char-after position)))
-
 (defun emacs-edit--word-no-fields-p ()
   "Return non-nil when the current buffer cannot have fields.
 A buffer whose property sidecar holds neither text properties nor overlays
@@ -2992,10 +2987,9 @@ has no `field' property, so field constraints leave motion unchanged."
        (or (not (fboundp 'nelisp-buffer-overlays))
            (null (nelisp-buffer-overlays nelisp--current-buffer)))))
 
-(defun emacs-edit--word-field-at (position)
-  "Return the field property at POSITION, including overlays when available."
-  (if (and (fboundp 'get-char-property)
-           (not (get 'get-char-property 'emacs-stub-bulk)))
+(defun emacs-edit--word-field-at (position overlays)
+  "Return the field at POSITION, checking OVERLAYS when needed."
+  (if overlays
       (get-char-property position 'field)
     (get-text-property position 'field)))
 
@@ -3005,27 +2999,31 @@ has no `field' property, so field constraints leave motion unchanged."
       position
     (let* ((low (point-min))
            (high (point-max))
-           (at (emacs-edit--word-field-at start))
+           (overlays (and (fboundp 'get-char-property)
+                          (not (get 'get-char-property 'emacs-stub-bulk))
+                          (or (not (fboundp 'nelisp--repr))
+                              (nelisp-buffer-overlays nelisp--current-buffer))))
+           (at (emacs-edit--word-field-at start overlays))
            (before (and (> start low)
-                        (emacs-edit--word-field-at (1- start))))
+                        (emacs-edit--word-field-at (1- start) overlays)))
            ;; At an edge, motion belongs to the field before point.
            (field (if (> start low) before at))
            (edge start))
       ;; GNU checks the endpoint properties before searching for an edge.
       ;; Equal fields at both endpoints can span an intervening field.
       (if (and (eq at before)
-               (eq at (emacs-edit--word-field-at position))
+               (eq at (emacs-edit--word-field-at position overlays))
                (eq at (and (> position low)
-                           (emacs-edit--word-field-at (1- position)))))
+                           (emacs-edit--word-field-at (1- position) overlays))))
           position
         (if (> position start)
             (progn
               (while (and (< edge high)
-                          (eq (emacs-edit--word-field-at edge) field))
+                          (eq (emacs-edit--word-field-at edge overlays) field))
                 (setq edge (1+ edge)))
               (min position edge))
           (while (and (> edge low)
-                      (eq (emacs-edit--word-field-at (1- edge)) field))
+                      (eq (emacs-edit--word-field-at (1- edge) overlays) field))
             (setq edge (1- edge)))
           (max position edge))))))
 
@@ -3077,18 +3075,62 @@ if all requested words were traversed, nil at a buffer or field edge."
                                        (and (>= end low) (<= end first))))
                                 end
                               (if forward (1+ first) first)))))
-                (setq position (+ position (if forward 1 -1)))
-                (while (and (if forward (< position high) (> position low))
-                            (emacs-edit--word-constituent-p
-                             (if forward position (1- position)))
-                            (not (emacs-edit--word-boundary-p position)))
-                  (setq position (+ position (if forward 1 -1)))))
+                (let ((previous (char-after first))
+                      (step (if forward 1 -1)) char)
+                  (setq position (+ position step))
+                  (while
+                      (and (if forward (< position high) (> position low))
+                           (let ((at (if forward position (1- position))))
+                             (setq char (char-after at))
+                             (and (emacs-edit--word-constituent-p at char)
+                                  (not (if forward
+                                           (emacs-edit--word-boundary-between-p previous char)
+                                         (emacs-edit--word-boundary-between-p char previous))))))
+                    (setq previous char position (+ position step)))))
               (setq remaining (1- remaining)))))
         (let ((constrained (if (emacs-edit--word-no-fields-p)
                                position
                              (emacs-edit--word-field-position position start))))
           (goto-char constrained)
           (and complete (= constrained position)))))))
+
+(defvar emacs-edit--forward-word-native)
+(defvar emacs-buffer--char-props-seen)
+(defvar inhibit-field-text-motion)
+(defvar emacs-edit--word-retrying-native nil
+  "Non-nil while retrying an ASCII word scan with fields handled in Lisp.")
+
+(defun emacs-edit--forward-word-reference (&optional arg)
+  "Scan ARG words, retrying native ASCII motion when only fields need Lisp."
+  (let* ((buffer nelisp--current-buffer)
+         (ext (and buffer (gethash buffer emacs-buffer--state))))
+    (if (and (bound-and-true-p emacs-edit--forward-word-native)
+             (not emacs-edit--word-retrying-native)
+             (bound-and-true-p emacs-buffer--char-props-seen)
+             buffer (nelisp-buffer-text-properties buffer)
+             (or (null ext) (null (emacs-buffer--ext-text-props ext)))
+             (null (nelisp-buffer-overlays buffer))
+             (not words-include-escapes)
+             (not parse-sexp-lookup-properties)
+             (not (bound-and-true-p find-word-boundary-function-table))
+             (not (nelisp-buffer-unibyte buffer))
+             (= (nelisp-buffer-zbyte buffer) (nelisp-buffer-len buffer)))
+        ;; Syntax properties and callbacks are absent. Scan independently
+        ;; of fields, then constrain the result once from the original point.
+        (let* ((start (nelisp-point buffer))
+               (complete
+                (let ((emacs-edit--word-retrying-native t)
+                      (emacs-buffer--char-props-seen nil)
+                      (inhibit-field-text-motion t))
+                  (funcall emacs-edit--forward-word-native arg)))
+               (end (nelisp-point buffer)))
+          (if (or (= start end) (bound-and-true-p inhibit-field-text-motion))
+              complete
+            (nelisp-goto-char start buffer)
+            (let ((position (emacs-edit--word-field-position end start)))
+              (nelisp-goto-char position buffer)
+              (and complete (= position end)))))
+      (emacs-edit--forward-word-lisp arg))))
 
 ;; Standalone NeLisp answers `forward-word' natively (explicit user instruction;
 ;; GNU implements it in C, syntax.c Fforward_word/scan_words) and declines to
@@ -3101,7 +3143,7 @@ if all requested words were traversed, nil at a buffer or field edge."
             (eq (symbol-function 'forward-word)
                 (symbol-function 'nelisp--forward-word-reference)))))
   (when (fboundp 'nelisp--forward-word-reference)
-    (fset 'nelisp--forward-word-reference #'emacs-edit--forward-word-lisp))
+    (fset 'nelisp--forward-word-reference #'emacs-edit--forward-word-reference))
   (when (or prelude-owned
             (and (not (fboundp 'nelisp--forward-word-reference))
                  (or (emacs-edit-builtins--install-function-p 'forward-word)
