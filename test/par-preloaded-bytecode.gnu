@@ -1,0 +1,7 @@
+(before 0 nil)
+(implicit 1 t t t)
+(explicit 11)
+(changed 111)
+(relocated 211 t)
+(failed-load-consumed 212)
+(external-doc t)
