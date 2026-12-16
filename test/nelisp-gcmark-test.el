@@ -121,6 +121,63 @@
     (should-not (equal source broken))
     (should-not (= (nelisp-gcmark-test--run broken) 0))))
 
+(defun nelisp-gcmark-test--heap-spine-source ()
+  "Trace a typed spine across blocks, with a cycle and counted classifiers."
+  (let* ((page #x38000000) (other (+ page 32768))
+         (state (+ page 65536)) (counts (+ state 4096))
+         (a (+ page 16)) (b (+ page 32)) (c (+ page 48))
+         (d (+ other 16))
+         (walker (nelisp-gcmark-test--definition
+                  'nl_gc_mark_cons_view nelisp-standalone--gc-source)))
+    (dolist (name '(nl_typed_alloc nl_gc_typed_state nl_gc_weak_head))
+      (setq walker (cl-subst state `(data-addr ,name) walker :test #'equal)))
+    `(seq
+      ,walker
+      ,(cl-find-if (lambda (f) (eq (cadr f) 'nl_cons_mark_cell))
+                    (nelisp-standalone--typed-gc-forms))
+      (defun nl_gc_mark_cons_payload (box)
+        (seq (ptr-write-u64 ,counts 0 (+ (heap-read-u64 ,counts 0) 1))
+             (nl_cons_mark_cell box)))
+      (defun nl_gc_weak_table_mode (_box) 0)
+      (defun nl_gc_weak_meta_slot (_meta _i) 0)
+      (defun nl_gc_weak_preserve_meta (_meta) 0)
+      (defun nl_word_payload (w) (logand w -8))
+      (defun nl_gc_mark_block (_box) 0)
+      (defun nl_gc_mark_slot (_box) 0)
+      (defun nl_gc_mark_word (_word) 0)
+      (defun nl_gc_pin_imm_word (_word) 0)
+      (defun nl_gc_typed_slot (_sp _tag) 0)
+      (defun nl_val_tag (_sp) 7)
+      (defun probe_heap_spine ()
+        (seq
+         (syscall-direct 9 ,page 131072 3 50 -1 0)
+         ;; All four cells lie outside the image.
+         (ptr-write-u64 ,state 200 ,(+ page 98304))
+         (ptr-write-u64 ,state 208 ,(+ page 106496))
+         (ptr-write-u64 ,a 0 3) (ptr-write-u64 ,a 8 ,(+ b 2))
+         (ptr-write-u64 ,b 0 3) (ptr-write-u64 ,b 8 ,(+ c 2))
+         (ptr-write-u64 ,c 0 3) (ptr-write-u64 ,c 8 ,(+ d 2))
+         (ptr-write-u64 ,d 0 3) (ptr-write-u64 ,d 8 ,(+ d 2))
+         (nl_gc_mark_cons_view ,(+ a 2))
+         ;; One classification on entry to each block, including a marked
+         ;; cycle terminator in the second block. Every live cell is marked.
+         (if (/= (heap-read-u64 ,counts 0) 2) 41
+           (if (/= (heap-read-u64 ,page ,nelisp-standalone--cons-marks-offset) 14) 42
+             (if (/= (heap-read-u64 ,other ,nelisp-standalone--cons-marks-offset) 2) 43 0)))))
+      (exit (probe_heap_spine)))))
+
+(ert-deftest nelisp-gcmark-heap-spine-caches-block ()
+  "A precise cdr spine needs one owner lookup per typed block."
+  (should (= (nelisp-gcmark-test--run (nelisp-gcmark-test--heap-spine-source)) 0)))
+
+(ert-deftest nelisp-gcmark-heap-spine-no-cache-is-red ()
+  "The counted probe rejects the old per-cell classification."
+  (let* ((source (nelisp-gcmark-test--heap-spine-source))
+         (broken (cl-subst 0 '(= (logand box -32768) cons-block)
+                           source :test #'equal)))
+    (should-not (equal source broken))
+    (should-not (= (nelisp-gcmark-test--run broken) 0))))
+
 (defun nelisp-gcmark-test--ablock-source ()
   "Check that returning a block discards only its payload pages."
   (let ((page #x38000000) (st #x38010000) (entry #x38011000)

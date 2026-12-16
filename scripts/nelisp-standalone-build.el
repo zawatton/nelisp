@@ -10336,6 +10336,7 @@ REPL-facing module it feeds."
           (let* ((start (+ (heap-read-u64 (data-addr nl_typed_alloc) 200) 2))
                  (end (+ (heap-read-u64 (data-addr nl_typed_alloc) 208) 2))
                  (marks (heap-read-u64 (data-addr nl_typed_alloc) 216))
+                 (vlo (+ start 4)) (vhi (+ end 4))
                  (word sp))
             (seq
              (while (and (= (logand word 7) 2) (>= word start) (< word end))
@@ -10349,28 +10350,23 @@ REPL-facing module it feeds."
                             (seq
                              (ptr-write-u8 wa 0 (logior bits bit))
                              (let ((car-word (heap-read-u64 word -2)))
-                               ;; The legacy weak table layout is a cons
-                               ;; whose car is its metadata vector.
-                               (if (and (= (logand car-word 7) 6)
-                                        (>= car-word 4096)
-                                        (= (logand (ptr-read-u8 (- car-word 6) 0) 63) 8)
-                                        (> (nl_gc_weak_table_mode (- word 2)) 0))
-                                   (seq (nl_gc_weak_note_table (- word 2)) 3)
-                                 (seq
-                                      ;; A precise image car uses the same stable
-                                      ;; image bounds and mark bitmap as the cdr
-                                      ;; spine. Most symbol/vector cars are shared:
-                                      ;; test their bit before entering the generic
-                                      ;; WORD dispatcher. The weak-table test above
-                                      ;; must still precede this shortcut.
-                                      (if (and (= (logand car-word 7) 6)
-                                               (>= car-word (+ start 4))
-                                               (< car-word (+ end 4)))
+                               ;; Dispatch the car tag once. Only a vectorlike
+                               ;; can be weak metadata; its classification must
+                               ;; precede even an already-marked image shortcut.
+                               (if (= (logand car-word 7) 6)
+                                   (if (and (>= car-word 4096)
+                                            (= (logand (ptr-read-u8 (- car-word 6) 0) 63) 8)
+                                            (> (nl_gc_weak_table_mode (- word 2)) 0))
+                                       (seq (nl_gc_weak_note_table (- word 2)) 3)
+                                     (seq
+                                      (if (and (>= car-word vlo) (< car-word vhi))
                                           (let* ((cg (sar (- car-word start) 3))
                                                  (cb (heap-read-u8 (+ marks (sar cg 3)) 0)))
                                             (if (= (logand cb (shl 1 (logand cg 7))) 0)
                                                 (nl_gc_mark_vl_img (- car-word 6)) 0))
                                         (nl_gc_mark_word car-word))
+                                      (heap-read-u64 word 6)))
+                                 (seq (nl_gc_mark_word car-word)
                                       (heap-read-u64 word 6)))))
                           3)))))
              ;; A marked or weak cons ends the spine with nil. Preserve the
@@ -10391,7 +10387,7 @@ REPL-facing module it feeds."
       ;; car is expanded and the cdr continues the loop.  A cons WORD inside the image is the
       ;; pdumper case, one bit in the mark bitmap (pdumper_marked_p, pdumper_set_marked); it
       ;; names a cons start, so neither the start bitmap nor a typed-block lookup is consulted.
-      (let ((go 1))
+      (let ((go 1) (cons-block -1))
         (seq (while (= go 1)
           (seq (setq go 0)
             (let* ((box (if (= (logand sp 7) 2) (- sp 2) (heap-read-u64 sp 8)))
@@ -10405,12 +10401,25 @@ REPL-facing module it feeds."
                                 (if (= (logand m bit) 0)
                                     (seq (ptr-write-u64 wa 0 (logior m bit)) 1)
                                   0))
-                            (nl_gc_mark_cons_payload box))
+                            (if (= (logand box -32768) cons-block)
+                                (nl_cons_mark_cell box)
+                              (nl_gc_mark_cons_payload box)))
                         (seq (if (= (logand (heap-read-u64 (data-addr nl_gc_typed_state) 0) 3) 0) 0
                                  (nl_gc_typed_slot sp 7))
-                             (nl_gc_mark_cons_payload box)))))
+                             (if (= (logand box -32768) cons-block)
+                                 (nl_cons_mark_cell box)
+                               (nl_gc_mark_cons_payload box))))))
               (if (= r 0) 0
                 (seq
+                  ;; A newly marked non-image payload with R=1 is a typed
+                  ;; cons cell (general heap blocks return 2). During this
+                  ;; stopped-heap walk, every precise cdr in the same 32 KiB
+                  ;; block can use the side bitmap without another registry
+                  ;; lookup. Crossing a block retains the full classifier.
+                  (if (= r 1)
+                      (if (or (< box (heap-read-u64 (data-addr nl_typed_alloc) 200))
+                              (>= box (heap-read-u64 (data-addr nl_typed_alloc) 208)))
+                          (setq cons-block (logand box -32768)) 0) 0)
                   ;; A legacy heap cons marked for the first time (a cons-block cell is counted
                   ;; by sweep_conses, an image cons never).
                   (if (= r 2)
