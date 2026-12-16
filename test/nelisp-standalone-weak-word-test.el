@@ -46,7 +46,7 @@
         ('and (if (cl-every (lambda (x) (/= (nelisp-weak-word-test--eval x env) 0)) args) 1 0))
         ('or (if (cl-some (lambda (x) (/= (nelisp-weak-word-test--eval x env) 0)) args) 1 0))
         ('extern-call (nelisp-weak-word-test--eval args env))
-        ('data-addr (pcase (car args) ('nl_typed_alloc #x1000) ('nl_strings_state #x2000)))
+        ('data-addr (pcase (car args) ('nl_typed_alloc #x1000) ('nl_strings_state #x2000) ('nl_gc_start_index #x3000)))
         (_
          (let ((values (mapcar (lambda (x) (nelisp-weak-word-test--eval x env)) args)))
            (cond
@@ -104,7 +104,7 @@
                  (,(+ #x1000 200) . #x300000) (,(+ #x1000 208) . #x301000)
                  (,(+ #x1000 216) . #x1800)
                  (,(+ #x2000 160) . #x600000) (,(+ #x2000 168) . #x601000)
-                 (#x1800 . 0) (#x210030 . 16) (#x400000 . 40)
+                 (#x3010 . 0) (#x1800 . 0) (#x210030 . 16) (#x400000 . 40)
                  (#x500000 . 5) (#x500008 . 5) (#x500010 . 0) (#x600000 . 5)))
     (puthash (car pair) (cdr pair) nelisp-weak-word-test--memory))
   (puthash (+ #x200000 nelisp-standalone--cons-marks-offset) 0 nelisp-weak-word-test--memory))
@@ -224,6 +224,20 @@
       (should (= (nth (1+ state) row)
                  (nelisp-weak-word-test--call
                   'nl_gc_weak_keep (car row) (/ state 2) (% state 2)))))))
+
+
+(ert-deftest nelisp-weak-word-indexed-owner-preserves-marks ()
+  (nelisp-weak-word-test--fixture)
+  (puthash #x3010 1 nelisp-weak-word-test--memory)
+  (puthash #x3020 #x7000 nelisp-weak-word-test--memory)
+  (puthash #x7000 #x400000 nelisp-weak-word-test--memory)
+  (puthash #x7008 #x410000 nelisp-weak-word-test--memory)
+  ;; The range memo must avoid the typed registry and chunk walker. Give
+  ;; those helpers no usable fixture memory on this fast path.
+  (dolist (mark '(0 1 2 4))
+    (puthash #x400000 (+ 40 mark) nelisp-weak-word-test--memory)
+    (should (= (if (memq mark '(1 4)) 1 0)
+               (nelisp-weak-word-test--call 'nl_gc_weak_owner_live #x400008)))))
 
 (provide 'nelisp-standalone-weak-word-test)
 ;;; nelisp-standalone-weak-word-test.el ends here

@@ -121,6 +121,32 @@
     (should-not (equal source broken))
     (should-not (= (nelisp-gcmark-test--run broken) 0))))
 
+(ert-deftest nelisp-gcmark-immediate-pin-call-boundary-native ()
+  "Skip scalar pin calls while keeping the first possible raw address."
+  (let ((page #x38000000))
+    (should
+     (= 0 (nelisp-gcmark-test--run
+           `(seq
+             ,(nelisp-gcmark-test--definition
+               'nl_gc_pin_imm_word nelisp-standalone--gc-source)
+             (defun nl_gc_pin_int_addr (address)
+               (seq (ptr-write-u64 ,page 0 (+ (heap-read-u64 ,page 0) 1))
+                    (ptr-write-u64 ,page 8 address) 0))
+             (defun probe ()
+               (seq
+                (syscall-direct 9 ,page 4096 3 50 -1 0)
+                (nl_gc_pin_imm_word -3)
+                (nl_gc_pin_imm_word 1)
+                (nl_gc_pin_imm_word 3)
+                (nl_gc_pin_imm_word 7)
+                (nl_gc_pin_imm_word 262141)
+                (nl_gc_pin_imm_word 262147)
+                (if (/= (heap-read-u64 ,page 0) 0) 1
+                  (seq (nl_gc_pin_imm_word 262145)
+                       (if (/= (heap-read-u64 ,page 0) 1) 2
+                         (if (/= (heap-read-u64 ,page 8) 65536) 3 0))))))
+             (exit (probe))))))))
+
 (defun nelisp-gcmark-test--heap-spine-source ()
   "Trace a typed spine across blocks, with a cycle and counted classifiers."
   (let* ((page #x38000000) (other (+ page 32768))

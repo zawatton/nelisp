@@ -425,6 +425,44 @@
           (seq (ptr-write-u64 s 0 (logior (heap-read-u64 s 0) -9223372036854775808))
                (if (/= (heap-read-u64 s 16) 0)
                    (nl_gc_mark_word (heap-read-u64 s 16)) 0) 1)))))
+    ;; GC-local fixup pages, outside the managed heap. Each page holds a
+    ;; next-page link, used count, and 510 legacy view addresses. Marking
+    ;; must not split free blocks or grow the heap after the start index is
+    ;; frozen. OOM pins sdata for this cycle, so no missing fixup can leave
+    ;; a stale data pointer after compaction.
+    (defun nl_string_note_fixup (sp header)
+      (let* ((st (data-addr nl_strings_state)) (page (heap-read-u64 st 64))
+             (n (if (= page 0) 510 (heap-read-u64 page 8))))
+        (seq
+         (if (< n 510) 0
+           (let ((next (nl_string_alloc_mapping 4096)))
+             (if (= next 0)
+                 (seq (ptr-write-u64 st 56 1)
+                      (ptr-write-u64 sp 16 (heap-read-u64 header 24))
+                      (setq page 0))
+               (seq (ptr-write-u64 next 0 page) (ptr-write-u64 next 8 0)
+                    (ptr-write-u64 st 64 next) (setq page next) (setq n 0)))))
+         (if (= page 0) 0
+           (seq (ptr-write-u64 page (+ 16 (* n 8)) sp)
+                (ptr-write-u64 page 8 (+ n 1))))
+         0)))
+    (defun nl_string_finish_fixups (repair)
+      (let* ((st (data-addr nl_strings_state)) (page (heap-read-u64 st 64)))
+        (seq
+         (ptr-write-u64 st 64 0)
+         (while (/= page 0)
+           (let* ((next (heap-read-u64 page 0)) (n (heap-read-u64 page 8))
+                  (i 0) (sp 0) (s 0))
+             (seq
+              (if (= repair 0) 0
+                (while (< i n)
+                  (seq (setq sp (heap-read-u64 page (+ 16 (* i 8))))
+                       (setq s (nl_string_view_header sp))
+                       (if (= s 0) 0 (ptr-write-u64 sp 16 (heap-read-u64 s 24)))
+                       (setq i (+ i 1)))))
+              (nl_os_free_chunk page 4096)
+              (setq page next))))
+         0)))
     (defun nl_string_unmark ()
       (let* ((st (data-addr nl_strings_state)) (b (heap-read-u64 st 0)))
         (while (/= b 0)
@@ -435,7 +473,8 @@
                     (ptr-write-u64 s 0 (logand (heap-read-u64 s 0) 9223372036854775807)) 0))
               (setq i (+ i 1))))
           (setq b (heap-read-u64 b 32744)))
-        (ptr-write-u64 st 56 0) (ptr-write-u64 st 248 0) (ptr-write-u64 st 64 0) 0))
+        (nl_string_finish_fixups 0)
+        (ptr-write-u64 st 56 0) (ptr-write-u64 st 248 0) 0))
     ;; Small-string block pins.  A conservative word that lands in a sblock records that block's base here, so the
     ;; compaction pass can keep it and still free every empty block that is not pinned.  +240 holds a lazily mapped
     ;; 4 KiB array of up to 500 bases, +248 the count; 1000000 means overflow (or a failed mapping), and then
@@ -574,11 +613,7 @@
         (ptr-write-u64 st 32 kept)
         (nl_compact_small_strings)
         (nl_string_reap_page_tables)
-        (let* ((fix (heap-read-u64 st 64)))
-          (while (/= fix 0)
-            (let* ((sp (heap-read-u64 fix 0)) (s (nl_string_view_header sp)))
-              (if (/= s 0) (ptr-write-u64 sp 16 (heap-read-u64 s 24)) 0))
-            (setq fix (heap-read-u64 fix 8))))
+        (nl_string_finish_fixups 1)
         (ptr-write-u64 st 64 0) (ptr-write-u64 st 56 0) (ptr-write-u64 st 248 0)
         (ptr-write-u64 st 40 count) (ptr-write-u64 st 48 bytes)
         (ptr-write-u64 st 72 (+ (heap-read-u64 st 72) 1))

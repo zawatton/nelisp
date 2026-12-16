@@ -47,6 +47,7 @@ standalone reader's arena.")
       ;; This older probe isolates the raw high-half guard.  The exact-start
       ;; tests below exercise the production membership implementation.
       (defun nl_gc_object_start_p (_obj) 1)
+      (defun nl_gc_sweep_note (_obj) 0)
       (defun nl_hdr_mark (hdr)
         (logand (ptr-read-u64 hdr 0) 7))
       (defun nl_hdr_set_mark (hdr m)
@@ -721,17 +722,19 @@ can use a scratch page while still observing the real mask transitions."
            '(nl_align_up nl_hdr_bt nl_hdr_mark nl_hdr_set_mark
              nl_alloc_zero_fill nl_gc_bt_ok nl_gc_chunk_cursor nl_gc_chunk_end
              nl_gc_chunk_contains nl_gc_in_arena nl_boot_hole_p nl_gc_is_boot nl_gc_index_end
-             nl_gc_index_bytes nl_gc_index_fill nl_gc_index_prepare
+             nl_gc_sweep_map nl_gc_index_bytes nl_gc_index_fill nl_gc_index_prepare
              nl_gc_index_contains nl_gc_index_test nl_gc_object_start_p
-             nl_gc_mark_block))))
+             nl_gc_sweep_note nl_gc_mark_block))))
     (cl-subst
      ctx '(data-addr nl_gc_start_index)
      `(seq
        (defun nl_seq2 (_a b) b)
        ;; Only the OS boundary is doubled; all header walks and bit tests
        ;; below are the actual compiled production bodies.
-       (defun nl_os_alloc_chunk (_size)
-         (if (= (ptr-read-u64 ,ctx 48) 1) 0 ,(+ base 8192)))
+       (defun nl_os_alloc_chunk (size)
+         (if (= (ptr-read-u64 ,ctx 48) 1) 0
+           ;; The real anonymous OS mapping is fresh and zero-filled.
+           (seq (nl_alloc_zero_fill ,(+ base 8192) 0 size) ,(+ base 8192))))
        (defun nl_os_commit_range (_base _old _new)
          (if (= (ptr-read-u64 ,ctx 48) 2) 0 1))
        (defun nl_os_free_chunk (mapping _size)
@@ -874,9 +877,10 @@ the heap and all mark decisions remain native production code."
                   nl_alloc_zero_fill
                   nl_gc_bt_ok nl_gc_chunk_cursor nl_gc_chunk_end
                   nl_gc_chunk_contains nl_gc_in_arena nl_boot_hole_p nl_gc_is_boot
-                  nl_gc_index_end nl_gc_index_bytes nl_gc_index_fill
-                  nl_gc_index_prepare nl_gc_index_contains nl_gc_index_test
-                  nl_gc_object_start_p nl_gc_mark_block nl_gc_mark_buf
+                  nl_gc_index_end nl_gc_sweep_map nl_gc_index_bytes nl_gc_index_fill
+                  nl_gc_index_prepare nl_gc_tail_cache_discard nl_gc_tail_cache_release
+                  nl_gc_index_contains nl_gc_index_test
+                  nl_gc_object_start_p nl_gc_sweep_note nl_gc_mark_block nl_gc_mark_buf
                   nl_gc_symname_mark_one nl_gc_block_elem_cap nl_gc_mark_vec_slots
                   nl_gc_typed_probe nl_gc_typed_grow nl_gc_typed_add nl_gc_typed_slot
                   nl_gc_mark_char_table_word
@@ -917,6 +921,8 @@ the heap and all mark decisions remain native production code."
                (setq form
                      (cl-subst (+ test-flag 128) '(data-addr nl_gc_typed_state)
                                form :test #'equal))
+               (setq form (cl-subst (+ test-flag 256) '(data-addr nl_gc_extent_state)
+                                    form :test #'equal))
                form))
            names)))
     `(seq
@@ -925,15 +931,21 @@ the heap and all mark decisions remain native production code."
       ;; the smaller request.  A test flag at state+56 forces queue allocation
       ;; failure after the heap/index have been prepared.
       (defun nl_os_alloc_chunk (size)
-        (if (and (= size 65536)
-                 (= (ptr-read-u64 ,test-flag 0) 2))
-            ,queue-grow-map
-          (if (and (< size 65536)
-                 (= (ptr-read-u64 ,conserv-state 56) 1))
-              0
-            (if (> size 65536)
-                (syscall-direct 9 0 size 3 34 -1 0)
-              (if (= size 65536) ,index-map ,queue-map)))))
+        (let ((mapping (if (and (= size 65536)
+				(= (ptr-read-u64 ,test-flag 0) 2))
+			   ,queue-grow-map
+			 (if (and (< size 65536)
+				  (= (ptr-read-u64 ,conserv-state 56) 1))
+			     0
+			   (if (> size 65536)
+			       (syscall-direct 9 0 size 3 34 -1 0)
+			     (if (= size 65536) ,index-map ,queue-map))))))
+          (seq
+           ;; Fixed-address doubles must provide the OS zero-page contract
+           ;; even when the next index cycle asks for the same capacity.
+           (if (and (> mapping 0) (<= size 65536))
+               (nl_alloc_zero_fill mapping 0 size) 0)
+           mapping)))
       (defun nl_os_commit_range (_base _old _new) 1)
       (defun nl_os_free_chunk (base _size)
         (if (and (= (ptr-read-u64 ,test-flag 0) 2)
@@ -1312,7 +1324,7 @@ the heap and all mark decisions remain native production code."
          (descriptor #x10000300)
          (names '(nl_align_up nl_hdr_bt nl_alloc_zero_fill nl_gc_bt_ok nl_gc_chunk_cursor
                   nl_gc_chunk_end nl_gc_chunk_contains nl_gc_index_end
-                  nl_gc_index_bytes nl_gc_index_fill nl_gc_index_prepare
+                  nl_gc_sweep_map nl_gc_index_bytes nl_gc_index_fill nl_gc_index_prepare
                   nl_gc_index_contains nl_gc_index_test nl_gc_object_start_p
                   nl_gc_conserv_owner_slow nl_gc_conserv_owner_indexed))
          (forms
@@ -1323,7 +1335,8 @@ the heap and all mark decisions remain native production code."
          (source
           `(seq
             (defun nl_seq2 (_a b) b)
-            (defun nl_os_alloc_chunk (_size) ,mapping)
+            (defun nl_os_alloc_chunk (size)
+              (seq (nl_alloc_zero_fill ,mapping 0 size) ,mapping))
             (defun nl_os_commit_range (_base _old _new) 1)
             (defun nl_os_free_chunk (_base _size) 1)
             (defun gc_predecessor_read_u8 (address offset)
@@ -1404,7 +1417,7 @@ the heap and all mark decisions remain native production code."
          (mapping #x35100000) (counter (+ ctx 1024)) (desc #x10000400)
          (names '(nl_align_up nl_hdr_bt nl_alloc_zero_fill nl_gc_bt_ok
                   nl_gc_chunk_cursor nl_gc_chunk_end nl_gc_chunk_contains
-                  nl_gc_in_arena nl_gc_index_end nl_gc_index_bytes
+                  nl_gc_in_arena nl_gc_index_end nl_gc_sweep_map nl_gc_index_bytes
                   nl_gc_index_fill nl_gc_index_prepare nl_gc_index_contains
                   nl_gc_index_test nl_gc_object_start_p nl_gc_conserv_owner_slow
                   nl_gc_conserv_owner_indexed nl_gc_conserv_resolve))
@@ -1416,7 +1429,8 @@ the heap and all mark decisions remain native production code."
          (source
           `(seq
             (defun nl_seq2 (_a b) b)
-            (defun nl_os_alloc_chunk (_size) ,mapping)
+            (defun nl_os_alloc_chunk (size)
+              (seq (nl_alloc_zero_fill ,mapping 0 size) ,mapping))
             (defun nl_os_commit_range (_base _old _new) 1)
             (defun nl_os_free_chunk (_base _size) 1)
             (defun gc_bounds_read (address offset)
@@ -1616,7 +1630,9 @@ stub count matches the Elisp oracle."
                   blocks (eq mode 'markonly) desync plain))
          (end (plist-get oracle :end))
          (forms nil) (setup nil) (checks nil) (code 0))
-    (dolist (name '(nl_gc_sweep_merge_chunk nl_gc_sweep_merge_range
+    (dolist (name '(nl_gc_sweep_entry nl_gc_sweep_bitmap_range nl_gc_sweep_map nl_gc_index_bytes
+                    nl_gc_index_contains nl_gc_top_bit
+                    nl_gc_sweep_merge_chunk nl_gc_sweep_merge_range
                     nl_gc_sweep_link_run
                     nl_gc_sweep_free_dead nl_gc_relink_free_one
                     nl_gc_discard_free_block nl_gc_bt_ok nl_hdr_bt nl_hdr_mark

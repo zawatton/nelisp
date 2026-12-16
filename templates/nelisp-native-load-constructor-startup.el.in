@@ -148,7 +148,7 @@
 	addr))
     (defun nelisp-native-load-raw-v2-artifact
 	(path &optional name expected-binary-sha256 origin)
-      "Map v2 raw runtime artifact PATH and return its handle.\n\nFunction imports receive the usual absolute jump stub.  Shared data imports\nreceive a `movabs rax, ADDRESS; ret' getter, so the mapped text never embeds\na private copy of runtime BSS.  The GC contract table is allocated beside the\ncode and retained by the handle; its first two words are the count and magic,\nfollowed by the 24 contract entry addresses in ABI order."
+      "Map v2 raw runtime artifact PATH and return its handle.\n\nFunction imports receive the usual absolute jump stub.  Shared data imports\nreceive a `movabs rax, ADDRESS; ret' getter, so the mapped text never embeds\na private copy of runtime BSS.  The GC contract table is allocated beside the\ncode and retained by the handle; its first two words are the count and magic,\nfollowed by the contract entry addresses in ABI order."
       (let*
 	  ((manifest
 	    (if (stringp path) (nelisp-native-load-manifest path)
