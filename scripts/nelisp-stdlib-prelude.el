@@ -1790,23 +1790,21 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   ;; result preserves the byte representation and drops text properties.
   ;; Strip properties only from strings that have them. Unpropertized
   ;; inputs can be sliced directly, without allocating another whole string.
-  (let ((i 0) (start 0) (n (length s)) (plain nil) chunks)
+  (let ((i 0) (start 0) (n (length s)) chunks)
     (while (< i n)
       (let ((ch (aref s i)))
         (when (or (eq ch ?.) (eq ch ?*) (eq ch ?+) (eq ch ??)
                   (eq ch ?\[) (eq ch ?^) (eq ch ?$) (eq ch ?\\))
-          (unless plain
-            (setq plain
-                  (if (and (boundp 'nelisp--tp-string-properties)
-                           (gethash s nelisp--tp-string-properties))
-                      (substring-no-properties s)
-                    s)))
-          (push (substring plain start i) chunks)
+          (unless chunks
+            (when (and (boundp 'nelisp--tp-string-properties)
+                       (gethash s nelisp--tp-string-properties))
+              (setq s (substring-no-properties s))))
+          (push (substring s start i) chunks)
           (push "\\" chunks)
           (setq start i)))
       (setq i (1+ i)))
     (if chunks
-        (apply #'concat (nreverse (cons (substring plain start) chunks)))
+        (apply #'concat (nreverse (cons (substring s start) chunks)))
       s)))
 
 ;; Doc 143 (pure, no-helper primitives): high-frequency, dependency-free.

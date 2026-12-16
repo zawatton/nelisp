@@ -280,3 +280,12 @@ byte-compile-variable-ref
 byte-compile-out
 nlre--nat-syntax-masks
 nlre--nat-syntax-proof-intervals
+nlre-match-data
+nlre--nat-string-properties-safe-p
+nlre--nat-cache-entry
+nlre--nat-sm-cls
+nlre--nat-sm-assertions
+nlre--nat-reuse-syntax-program
+nlre--nat-bounded-ast-width
+nlre--nat-bounded-window-width
+nlre--nat-sm-cls-window
