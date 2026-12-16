@@ -243,6 +243,29 @@
             (fset (car entry) (cdr entry))
           (when (fboundp (car entry)) (fmakunbound (car entry))))))))
 
+(ert-deftest nelisp-bootstrap-hoists-the-genuine-first-change-hook-initializer ()
+  (let* ((file (nelisp-bootstrap--package-file "emacs-frame-builtins.el"))
+         (initializer
+          (nelisp-bootstrap--gnu-c-variable-initializer 'first-change-hook))
+         (expected
+          (nelisp-bootstrap--gnu-c-variable-initializer-from-source
+           (with-temp-buffer
+             (insert-file-contents
+              (nelisp-bootstrap--package-file "emacs-c-vars-gnu.el"))
+             (buffer-string))
+           'first-change-hook))
+         (nelisp-bootstrap--bytecode-directory nil)
+         (output (with-temp-buffer
+                   (nelisp-bootstrap--insert-bundle-member file)
+                   (buffer-string)))
+         (initializer-text (prin1-to-string initializer))
+         (initializer-position (string-match (regexp-quote initializer-text) output))
+         (consumer-position (string-match ";;; emacs-frame-builtins.el" output)))
+    (should (equal initializer expected))
+    (should initializer-position)
+    (should consumer-position)
+    (should (< initializer-position consumer-position))))
+
 (ert-deftest nelisp-bootstrap-source-reader-rejects-incomplete-forms ()
   (should (equal (nelisp-bootstrap--read-source-forms
                   "(defun complete-form () nil)\n; trailing comment\n")
@@ -253,6 +276,12 @@
    (nelisp-bootstrap--loaddefs-registration-forms
     "(autoload 'incomplete \"provider\" nil t"))
   (should-error (nelisp-bootstrap--read-source-forms ")")))
+
+(ert-deftest nelisp-bootstrap-cvar-source-reader-rejects-incomplete-forms ()
+  (should-error
+   (nelisp-bootstrap--gnu-c-variable-initializer-from-source
+    "(if (boundp 'first-change-hook) (defvar first-change-hook nil)"
+    'first-change-hook)))
 
 (ert-deftest nelisp-bootstrap-feature-registry-source-and-forms-match ()
   (let ((source-forms

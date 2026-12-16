@@ -2751,7 +2751,6 @@ pinned-collision ns-collision-divergent	regexp-quote	lisp/nelisp-stdlib-plist-st
 pinned-collision ns-collision-divergent	regexp-unmatchable	packages/emacs-lib-core/src/emacs-string.el scripts/nelisp-stdlib-prelude.el	c0391561f778
 pinned-collision ns-collision-divergent	remhash	lisp/nelisp-stdlib-hash.el packages/emacs-lib-core/src/emacs-hash.el	846882acd2c7
 pinned-collision ns-collision-divergent	remove	packages/emacs-lib-core/src/emacs-list.el scripts/nelisp-stdlib-prelude.el	5feec63cb660
-pinned-collision ns-collision-divergent	remove-hook	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el scripts/nelisp-stdlib-prelude.el	7f728e8c7be6
 pinned-collision ns-collision-divergent	remove-list-of-text-properties	packages/emacs-lib-core/src/emacs-cc-census-buffer-w301.el scripts/nelisp-stdlib-prelude.el	3f488673f699
 pinned-collision ns-collision-divergent	remove-pos-from-symbol	packages/emacs-lib-core/src/emacs-cc-census-other-w302.el scripts/nelisp-stdlib-prelude.el	bac4c3d9bebd
 pinned-collision ns-collision-divergent	remove-text-properties	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	248f7635feb1

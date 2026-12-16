@@ -191,7 +191,7 @@ Forwarder to `forward-char' with negated count."
        '(abbreviate-file-name abbrev-mode abort-recursive-edit abs add-text-properties advice-add advice-member-p advice-remove
     all-completions append apply aref arrayp aset ash assoc
     assq atom auto-fill-mode autoload autoload-do-load auto-save-mode backtrace backtrace-frame--internal
-    backward-delete-char backward-sexp backward-word beep beginning-of-line bobp bolp bool-vector
+    backward-sexp backward-word beep beginning-of-line bobp bolp bool-vector
     bool-vector-p boundp bounds-of-thing-at-point buffer-file-name buffer-list buffer-live-p buffer-local-value buffer-modified-p
     buffer-name bufferp buffer-size buffer-string buffer-substring buffer-substring-no-properties byte-code byte-compile byte-compile-disable-warning byte-compile-enable-warning byte-compile-warning-enabled-p byte-compile-warn-obsolete byte-run--set-speed cancel-timer 
     car car-less-than-car car-safe cdr cdr-safe char-after
@@ -230,13 +230,13 @@ Forwarder to `forward-char' with negated count."
     loadhist-unload-element load-library load-with-code-conversion local-variable-p locate-file locate-user-emacs-file
     log logand logb logior lognot logxor looking-at lookup-key
     macroexpand macroexpand-all macroexp-compiling-p macroexp-const-p macroexp-copyable-p macroexp--fgrep macroexp--funcall-if-compiled macroexp-progn
-    macroexp--warn-and-return macroexp-warn-and-return mail make-char-table make-directory make-directory-autoloads make-frame-invisible make-frame-visible
+    macroexp--warn-and-return macroexp-warn-and-return mail make-char-table make-directory make-frame-invisible make-frame-visible
     make-hash-table make-keymap make-list make-local-variable make-obsolete make-obsolete-variable make-overlay make-sparse-keymap
     make-string make-symbol make-text-button make-variable-buffer-local make-vector mapatoms mapbacktrace mapc
     mapcar mapconcat maphash map-keymap mark markerp marker-position
     mark-marker match-beginning match-data match-end max member memq
     message min minibufferp minibuffer-prompt minibuffer-prompt-end 
-    mkdir mod modify-frame-parameters
+    mod modify-frame-parameters
     move-marker move-to-column narrow-to-region 
     native-comp-function-p natnump nconc newline next-property-change next-single-property-change
     next-window nlistp normal-mode nreverse nth nthcdr null number-at-point
@@ -267,7 +267,7 @@ Forwarder to `forward-char' with negated count."
     symbol-name symbolp symbol-plist symbol-value syntax-ppss-flush-cache syntax-propertize syntax-table take
     temp-buffer-resize-mode temporary-file-directory terminal-parameter terpri text-properties-at time-convert time-less-p truncate
     tty-top-frame type-of undo-amalgamate-change-group undo-auto-amalgamate undo-more unhandled-file-name-directory unintern upcase
-    update-directory-autoloads use-global-map use-local-map user-login-name user-original-login-name variable-at-point
+    use-global-map use-local-map user-login-name user-original-login-name variable-at-point
     vconcat vector vectorp view-mode walk-windows warn wholenump
     widen window-buffer window-end window-font-height
     window-font-width window-frame window-height window-live-p windowp window-parameter window-point

@@ -1973,6 +1973,8 @@ strings or comments, and calls with any non-literal argument, are kept."
   '(;; Full subr.el installs the global keymap using the C-side
     ;; use-global-map entry point, published later in this bundle.
     ("vendor/staged-emacs-lisp/subr.el"
+     backward-delete-char make-directory-autoloads mkdir
+     remove-hook update-directory-autoloads
      delete-consecutive-dups rassq-delete-all macrop
      replace-buffer-contents subregexp-context-p
      definition-prefixes register-definition-prefixes
@@ -2306,6 +2308,33 @@ the target runtime must not synthesize feature or library availability."
       (insert (format "(if (fboundp 'do-after-load-evaluation) (do-after-load-evaluation %S))\n"
                       file)))))
 
+(defun nelisp-bootstrap--contains-defvar-form-p (form name)
+  "Return non-nil when FORM contains a `defvar' for NAME."
+  (or (and (eq (car-safe form) 'defvar)
+           (eq (cadr form) name))
+      (and (consp form)
+           (or (nelisp-bootstrap--contains-defvar-form-p (car form) name)
+               (nelisp-bootstrap--contains-defvar-form-p (cdr form) name)))))
+
+(defun nelisp-bootstrap--gnu-c-variable-initializer-from-source (source name)
+  "Return NAME's initializer in GNU C-variable SOURCE."
+  (let (found)
+    (dolist (form (nelisp-bootstrap--read-source-forms source))
+      (when (and (not found)
+                 (nelisp-bootstrap--contains-defvar-form-p form name))
+        (setq found form)))
+    (or found
+        (error "GNU C-variable initializer missing for %s" name))))
+
+(defun nelisp-bootstrap--gnu-c-variable-initializer (name)
+  "Return GNU's generated C-variable initializer form for NAME."
+  (let ((file (nelisp-bootstrap--package-file "emacs-c-vars-gnu.el")))
+    (nelisp-bootstrap--gnu-c-variable-initializer-from-source
+     (with-temp-buffer
+       (insert-file-contents file)
+       (buffer-string))
+     name)))
+
 (defun nelisp-bootstrap--insert-bundle-member (file)
   "Emit FILE at its existing position, using its bytecode when present."
   (let* ((relative (nelisp-bootstrap--logical-name file))
@@ -2315,6 +2344,13 @@ the target runtime must not synthesize feature or library availability."
                     file relative nelisp-bootstrap--bytecode-directory))
               (nelisp-bootstrap--vendor-byte-code-file file relative))))
     (insert "\n;;; >>> " relative "\n")
+    ;; frame-builtins' eager macroexpansion needs the hook variable bound;
+    ;; retain GNU's own generated initializer here and in its C-vars unit.
+    (when (equal relative "src/emacs-frame-builtins.el")
+      (insert (prin1-to-string
+               (nelisp-bootstrap--gnu-c-variable-initializer
+                'first-change-hook))
+              "\n"))
     (if (and compiled (file-regular-p compiled) (file-readable-p compiled))
         (progn
           ;; The loader owns history and callbacks for this file.  Close the

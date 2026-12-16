@@ -282,14 +282,6 @@ Supports :test/:key.  Keeps the LAST occurrence, matching cl-lib's default."
           (set hook new)
           new)))))
 
-(unless (fboundp 'remove-hook)
-  (defun remove-hook (hook function &optional _local)
-    "Remove FUNCTION from the hook variable HOOK."
-    (when (boundp hook)
-      (let ((current (symbol-value hook)))
-        (when (listp current)
-          (set hook (delete function current)))))))
-
 ;; `eval-after-load' / `with-eval-after-load': run BODY when FILE is loaded.
 ;; This runtime has no deferred-load machinery and `featurep' does not round-trip
 ;; (`provide' does not make `featurep' true), so deferring would mean BODY never

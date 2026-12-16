@@ -1677,12 +1677,6 @@ resolved to its canonical (obsolete-alias aware) variable first."
     "Add FUNCTION to HOOK."
     (emacs-stub--add-hook hook function depth local)))
 
-(unless (fboundp 'remove-hook)
-  (defun remove-hook (hook function &optional local)
-    "Remove FUNCTION from HOOK."
-    (emacs-stub--remove-hook hook function local)))
-
-
 ;;;; --- regex/menu load-time helpers --------------------------------------
 
 ;; Unconditional: an earlier no-op bulk stub may claim `regexp-opt' first
