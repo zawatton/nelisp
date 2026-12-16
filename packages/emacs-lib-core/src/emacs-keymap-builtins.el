@@ -1571,7 +1571,10 @@ interactive command because no GUI menu adapter is active here."
           (lambda (&optional _event)
             (:documentation doc)
             (interactive)
-            nil)))
+            nil))
+        ;; GNU keeps menu commands out of M-x completion while preserving
+        ;; their command identity for key bindings and direct invocation.
+        (function-put symbol 'completion-predicate #'ignore))
       (dolist (map (if (keymapp maps) (list maps) maps))
         (define-key map
           (vector 'menu-bar (if (symbolp (car menu))

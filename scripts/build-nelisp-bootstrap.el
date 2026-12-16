@@ -2007,13 +2007,217 @@ strings or comments, and calls with any non-literal argument, are kept."
      cvs-dired-action cvs-dired-use-hook cvs-dired-noselect))
   "Definitions read verbatim from GNU files before the editor substrate.")
 
+(defun nelisp-bootstrap--read-source-forms (source)
+  "Read every top-level Elisp form in SOURCE, propagating malformed input."
+  (with-temp-buffer
+    (insert source)
+    (goto-char (point-min))
+    (let ((read-eval nil) forms)
+      (with-syntax-table emacs-lisp-mode-syntax-table
+        (while (progn
+                 (forward-comment (point-max))
+                 (not (eobp)))
+          (push (read (current-buffer)) forms)))
+      (nreverse forms))))
+
+(defun nelisp-bootstrap--loaddefs-registration-name (form)
+  "Return the literal registered function name in loaddefs FORM, or nil."
+  (let* ((head (car-safe form))
+         (name-form (if (memq head '(autoload defalias function-put))
+                        (cadr form)
+                      (car-safe (cdr-safe form)))))
+    (when (memq head '(autoload defalias define-obsolete-function-alias
+                       function-put))
+      (cond
+       ((eq (car-safe name-form) 'quote) (cadr name-form))
+       ((and (eq (car-safe name-form) 'intern)
+             (stringp (cadr name-form)))
+        (intern (cadr name-form)))))))
+
+(defun nelisp-bootstrap--loaddefs-literal-value (form)
+  "Return `(:literal . VALUE)' for safe literal autoload argument FORM."
+  (cond
+   ((or (null form) (eq form t) (numberp form) (stringp form)
+        (vectorp form) (and (keywordp form) (symbolp form)))
+    (cons :literal form))
+   ((and (consp form) (eq (car form) 'quote) (= (length form) 2))
+    (cons :literal (cadr form)))
+   (t nil)))
+
+(defun nelisp-bootstrap--literal-autoload-registration (form name)
+  "Return GNU-equivalent FORM for literal autoload registration NAME.
+The raw `autoload' primitive does not update an existing autoload object in
+this runtime.  For literal GNU declarations, update only a raw autoload cell
+with its equivalent descriptor; preserve the native call for unbound NAME and
+leave other existing function-cell kinds untouched."
+  (when (and (eq (car-safe form) 'autoload)
+             (<= 3 (length form) 6)
+             (stringp (nth 2 form))
+             (<= (length (nthcdr 3 form)) 3))
+    (let* ((option-forms (nthcdr 3 form))
+           (padded-options
+            (append option-forms
+                    (make-list (- 3 (length option-forms)) nil)))
+           (literal-values
+            (mapcar #'nelisp-bootstrap--loaddefs-literal-value
+                    (cons (nth 2 form) padded-options))))
+      (when (and name (symbolp name)
+                 (cl-every (lambda (item) (eq (car-safe item) :literal))
+                           literal-values))
+        (let ((descriptor-values (mapcar #'cdr literal-values)))
+          `(if (not (fboundp ',name))
+               ,form
+             (let ((old (symbol-function ',name)))
+               (when (and (consp old) (eq (car old) 'autoload))
+                 (defalias ',name
+                   (list 'autoload
+                         ,@(mapcar (lambda (value) (list 'quote value))
+                                   descriptor-values)))))))))))
+
+(defun nelisp-bootstrap--guard-loaddefs-registrations (form)
+  "Return FORM with function-cell registrations guarded, or nil if absent."
+  (let ((name (nelisp-bootstrap--loaddefs-registration-name form)))
+    (cond
+     ((eq (car-safe form) 'function-put) form)
+     ((and name (symbolp name))
+      (if (eq (car-safe form) 'autoload)
+          (or (nelisp-bootstrap--literal-autoload-registration form name)
+              `(unless (fboundp ',name) ,form))
+        `(unless (fboundp ',name) ,form)))
+     ((and (consp form)
+           (not (memq (car form) '(quote function lambda defun defmacro))))
+      (let* ((changed nil)
+             (parts (mapcar
+                    (lambda (part)
+                      (let ((replacement
+                             (nelisp-bootstrap--guard-loaddefs-registrations
+                              part)))
+                        (when replacement (setq changed t))
+                        (or replacement part)))
+                    form)))
+        (and changed parts)))
+     (t nil))))
+
+(defun nelisp-bootstrap--loaddefs-build-capability (condition)
+  "Resolve only literal GNU build-capability CONDITIONs, else return :unknown.
+This deliberately evaluates no source forms.  It recognizes literal
+`featurep' and `locate-library' queries and boolean composition only."
+  (cond
+   ((eq condition t) t)
+   ((null condition) nil)
+   ((and (consp condition)
+         (eq (car condition) 'featurep)
+         (= (length condition) 2)
+         (consp (cadr condition))
+         (eq (caadr condition) 'quote)
+         (symbolp (cadadr condition)))
+    (and (featurep (cadadr condition)) t))
+   ((and (consp condition)
+         (eq (car condition) 'locate-library)
+         (stringp (cadr condition))
+         (null (cddr condition)))
+    (and (locate-library (cadr condition)) t))
+   ((and (consp condition) (eq (car condition) 'not)
+         (= (length condition) 2))
+    (let ((value (nelisp-bootstrap--loaddefs-build-capability
+                  (cadr condition))))
+      (if (eq value :unknown) :unknown (not value))))
+   ((and (consp condition) (memq (car condition) '(and or)))
+    (let* ((operator (car condition))
+           (values (mapcar #'nelisp-bootstrap--loaddefs-build-capability
+                           (cdr condition))))
+      (cond
+       ((memq :unknown values) :unknown)
+       ((and (eq operator 'and) (memq nil values)) nil)
+       ((and (eq operator 'or) (memq t values)) t)
+       ((eq operator 'and) t)
+       (t nil))))
+   (t :unknown)))
+
+(defun nelisp-bootstrap--loaddefs-sequence-form (forms)
+  "Return FORMS as one expression while preserving their order."
+  (cond ((null forms) nil)
+        ((null (cdr forms)) (car forms))
+        (t (cons 'progn forms))))
+
+(defun nelisp-bootstrap--fold-loaddefs-build-guards (form)
+  "Fold literal GNU build-capability guards inside loaddefs FORM.
+The result is source selected on the GNU31 build host.  Only literal
+`featurep' / `locate-library' conditions and their boolean combinations are
+folded; unknown conditions stay as runtime guards."
+  (let ((head (car-safe form)))
+    (cond
+     ((memq head '(when unless))
+      (let* ((condition (cadr form))
+             (value (nelisp-bootstrap--loaddefs-build-capability condition))
+             (body (apply #'append
+                          (mapcar #'nelisp-bootstrap--fold-loaddefs-build-guards
+                                  (cddr form)))))
+        (cond
+         ((eq value :unknown)
+          (list (cons head (cons condition body))))
+         ((if (eq head 'unless) (not value) value) body)
+         (t nil))))
+     ((eq head 'if)
+      (let* ((condition (cadr form))
+             (value (nelisp-bootstrap--loaddefs-build-capability condition)))
+        (if (eq value :unknown)
+            (let* ((then-forms
+                    (nelisp-bootstrap--fold-loaddefs-build-guards (nth 2 form)))
+                   (else-forms
+                    (apply #'append
+                           (mapcar #'nelisp-bootstrap--fold-loaddefs-build-guards
+                                   (nthcdr 3 form)))))
+              (list `(if ,condition
+                         ,(nelisp-bootstrap--loaddefs-sequence-form then-forms)
+                         ,(nelisp-bootstrap--loaddefs-sequence-form else-forms))))
+          (let ((selected (if value (nth 2 form) (nthcdr 3 form))))
+            (if value
+                (nelisp-bootstrap--fold-loaddefs-build-guards selected)
+              (apply #'append
+                     (mapcar #'nelisp-bootstrap--fold-loaddefs-build-guards
+                             selected)))))))
+     ((eq head 'progn)
+      (list (cons 'progn
+                  (apply #'append
+                         (mapcar #'nelisp-bootstrap--fold-loaddefs-build-guards
+                                 (cdr form))))))
+     (t (list form)))))
+
+(defun nelisp-bootstrap--loaddefs-registration-forms (source)
+  "Extract GNU loaddefs function registrations from SOURCE in source order.
+Keep autoloads, aliases, and obsolete aliases under literal GNU build guards.
+Unknown guards stay at runtime.  A registration runs only when its name is
+still unbound, so a loaded genuine definition is not replaced by a loaddefs
+alias.  GNU build-capability decisions are made on the GNU31 generator host;
+the target runtime must not synthesize feature or library availability."
+  (let (registrations)
+    (dolist (form (nelisp-bootstrap--read-source-forms source))
+      (let ((registration
+             (nelisp-bootstrap--guard-loaddefs-registrations form)))
+        (when registration (push registration registrations))))
+    (apply #'append
+           (mapcar #'nelisp-bootstrap--fold-loaddefs-build-guards
+                   (nreverse registrations)))))
+
 (defun nelisp-bootstrap--early-gnu-source (file relative-file)
   "Return the GNU source subset from FILE pinned as RELATIVE-FILE."
   (require 'nelisp-vendor-source)
-  (nelisp-vendor-source-forms
-   relative-file
-   (cdr (assoc relative-file nelisp-bootstrap--early-gnu-definitions))
-   file))
+  (let ((selected
+         (nelisp-vendor-source-forms
+          relative-file
+          (cdr (assoc relative-file nelisp-bootstrap--early-gnu-definitions))
+          file)))
+    (if (equal relative-file "vendor/emacs-lisp/loaddefs.el")
+        (concat selected
+                (mapconcat #'prin1-to-string
+                           (nelisp-bootstrap--loaddefs-registration-forms
+                            (with-temp-buffer
+                              (insert-file-contents file)
+                              (buffer-string)))
+                           "\n")
+                "\n")
+      selected)))
 
 (defun nelisp-bootstrap--insert-bundle-file-body (file rel)
   "Insert FILE's bundle body text for relative name REL at point."

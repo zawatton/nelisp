@@ -376,6 +376,47 @@ P2 can verify the command-surface keymap behavior directly."
     (should (keymapp (nth 2 (emacs-keymap-lookup-key
                              map (vector (easy-menu-intern "Agenda"))))))))
 
+(ert-deftest emacs-keymap-builtins-test/easy-menu-do-define-registers-completion-predicate ()
+  "The standalone easy-menu owner preserves GNU's M-x filtering metadata."
+  (require 'easymenu)
+  (let* ((file (locate-library "emacs-keymap-builtins"))
+         (file (if (and file (string-match-p "\\.elc\\'" file))
+                   (substring file 0 -1)
+                 file))
+         (previous (and (fboundp 'easy-menu-do-define)
+                        (symbol-function 'easy-menu-do-define)))
+         definition)
+    (with-temp-buffer
+      (insert-file-contents file)
+      (goto-char (point-min))
+      (let ((read-eval nil))
+        (condition-case nil
+            (while t
+              (let ((form (read (current-buffer))))
+                (when (and (eq (car-safe form) 'when)
+                           (eq (car-safe (nth 2 form)) 'defun)
+                           (eq (cadr (nth 2 form)) 'easy-menu-do-define))
+                  (setq definition (nth 2 form)))))
+          (end-of-file nil))))
+    (should definition)
+    (unwind-protect
+        (progn
+          (eval definition t)
+          (dolist (name '(dbus-handle-event dired-mode-immediate-menu
+                          dired-mode-mark-menu dired-mode-operate-menu
+                          dired-mode-regexp-menu dired-mode-subdir-menu
+                          emacs-lisp-mode-menu isearch-menu-bar-map
+                          lisp-interaction-mode-menu lisp-mode-menu
+                          occur-menu-map text-mode-menu))
+            (let ((menu-name (make-symbol (symbol-name name))))
+              (easy-menu-do-define menu-name nil "test" '("Test"))
+              (should (eq #'ignore
+                          (function-get menu-name 'completion-predicate)))))
+          (should-not (easy-menu-do-define nil nil "test" '("Anonymous"))))
+      (if previous
+          (fset 'easy-menu-do-define previous)
+        (fmakunbound 'easy-menu-do-define)))))
+
 (ert-deftest emacs-keymap-builtins-test/easy-menu-convert-item-cache-returns-fresh-conses ()
   (let* ((file (locate-library "emacs-keymap-builtins"))
          (file (if (and file (string-match-p "\\.elc\\'" file))
