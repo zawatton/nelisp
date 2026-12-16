@@ -380,3 +380,5 @@ nelisp--rd-skip-ws
 nelisp--prn-labelled
 nlre--nat-bsearch-lines
 nlre--nat-bsearch-deferred
+# Compile the cached window dispatcher through the general FXIR compiler.
+nlre--nat-bsearch-window

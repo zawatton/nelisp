@@ -279,3 +279,5 @@ byte-optimize-let-form
 byte-compile-variable-ref
 byte-compile-out
 emacs-syntax-table--parse-subject
+# Compile the cached window dispatcher through the general FXIR compiler.
+nlre--nat-bsearch-window

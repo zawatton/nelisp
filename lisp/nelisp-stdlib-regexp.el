@@ -3944,7 +3944,7 @@ EAGER permits a first-search snapshot."
           (setq nlre--nat-window-width-memo (cons program answer))
           answer)))))
 
-(defun nlre--nat-bsearch-window (entry buffer point limit regexp noerror &optional literal)
+(defun nlre--nat-bsearch-fixed-window (entry buffer point limit regexp noerror &optional literal)
   "Search deferred buffer text through the existing fixed-width window route.
 LITERAL keeps unsupported literal programs on their original fallback;
 other programs may use bounded regexp windows."
@@ -3974,6 +3974,16 @@ other programs may use bounded regexp windows."
            ((null noerror) (signal 'search-failed (list regexp)))
            ((eq noerror t) nil)
            (t (aset buffer 12 (unless (= limit (1+ (aref buffer 13))) limit)) nil)))))))
+
+(defun nlre--nat-bsearch-window (entry buffer point limit regexp noerror &optional literal)
+  "Dispatch deferred text using the cached width of ENTRY.
+The general compiler handles this small hot entry. Initial width analysis
+and fixed-width loops remain in the ordinary Lisp provider."
+  (if (and (eq (car entry) (car nlre--nat-window-width-memo))
+           (null (cdr nlre--nat-window-width-memo)))
+      (if literal t
+        (nlre--nat-bsearch-deferred entry buffer point limit regexp noerror))
+    (nlre--nat-bsearch-fixed-window entry buffer point limit regexp noerror literal)))
 
 (defun nlre--nat-line-local-node-p (node)
   "Prove NODE cannot consume a newline or observe absolute string bounds."
@@ -4054,39 +4064,70 @@ its starts, including greedy alternatives. Never copy a long whole line."
             ((eq noerror t) nil)
             (t (aset buffer 12 (unless (= limit (1+ (aref buffer 13))) limit)) nil)))))
 
+(defvar nlre--nat-window-bounds-cache (make-hash-table :test 'eq)
+  "Absolute-boundary checks, computed only for deferred short windows.")
+
 (defun nlre--nat-bsearch-deferred (entry buffer point limit regexp noerror)
   "Search a deferred regexp using bounded text, or return t to decline.
 Only the memo-free window entry calls this function, keeping its guards
 and dependencies out of the shared current-memo entry."
-  (if (or (> point limit) (> (logand (aref (car entry) 8) 48) 0)
-          (and case-fold-search (nlre--current-translate-table)))
-      t
-    (cond
-     ((and (<= (- limit point) (* nlre--window-first nlre--window-growth))
-           (not (string-search "\\`" regexp))
-           (not (string-search "\\'" regexp)))
-      (let* ((base (max 1 (1- point)))
-             (context (min (1+ (aref buffer 14)) (1+ limit)))
-             (view (nelisp--gb-substring buffer (1- base) (1- context)))
-             (result (nlre--nat-run entry view (- point base) (- limit base)
-                                   nil (- context base))))
+  ;; Bind native temporaries before calls so their reads stay lexical.
+  (let (program cached safe base context view result next gap store size)
+    (if (or (> point limit) (> (logand (aref (car entry) 8) 48) 0)
+            (and case-fold-search (nlre--current-translate-table)))
+        t
+      (cond
+       ((and (<= (- limit point) (* nlre--window-first nlre--window-growth))
+             (progn
+               (setq program (car entry)
+                     cached (gethash program nlre--nat-window-bounds-cache 'unknown))
+               (if (eq cached 'unknown)
+                   (progn
+                     (setq safe (and (not (string-search "\\`" regexp))
+                                     (not (string-search "\\'" regexp))))
+                     (when (>= (hash-table-count nlre--nat-window-bounds-cache) 2000)
+                       (clrhash nlre--nat-window-bounds-cache))
+                     (puthash program safe nlre--nat-window-bounds-cache)
+                     safe)
+                 cached)))
+        (setq base (max 1 (1- point))
+              context (min (1+ (aref buffer 14)) (1+ limit)))
+        (when (= (aref buffer 14) (aref buffer 18))
+          (setq gap (1+ (aref buffer 13)))
+          (cond
+           ((<= context gap) (setq base 1 view (aref buffer 2)))
+           ((>= base (1- gap))
+            (setq store (aref buffer 2)
+                  size (- (length store) (aref buffer 18)))
+            ;; Native matching calls no Lisp. Borrow the last unused gap
+            ;; byte for its one-character context without changing text/tick.
+            (when (and (> size 0) (or (< base gap) (= gap 1)))
+              (aset store (+ (- gap 2) size)
+                    ;; Absolute and syntax-sensitive assertions declined
+                    ;; above; newline also supplies BOL at logical start.
+                    (if (= gap 1) ?\n (aref store (- gap 2)))))
+            (setq base (- 1 size) view store))))
+        (unless view
+          (setq view (nelisp--gb-substring buffer (1- base) (1- context))))
+        (setq result (nlre--nat-run entry view (- point base) (- limit base)
+                                    nil (- context base)))
         (cond
          ((eq result t) t)
          (result
-          (let ((next (+ base (aref nlre--nat-caps 1))))
-            (unless inhibit-changing-match-data
-              (if (and (= (cdr entry) 1) (< next #x40000000))
-                  (setq nlre--last-caps (+ result (* base #x80000001)))
-                (nlre--nat-publish (cdr entry) base))
-              (setq nlre--last-buffer buffer))
-            (aset buffer 12 (unless (= next (1+ (aref buffer 13))) next))
-            next))
+          (setq next (+ base (aref nlre--nat-caps 1)))
+          (unless inhibit-changing-match-data
+            (if (and (= (cdr entry) 1) (< next #x40000000))
+                (setq nlre--last-caps (+ result (* base #x80000001)))
+              (nlre--nat-publish (cdr entry) base))
+            (setq nlre--last-buffer buffer))
+          (aset buffer 12 (unless (= next (1+ (aref buffer 13))) next))
+          next)
          ((null noerror) (signal 'search-failed (list regexp)))
          ((eq noerror t) nil)
-         (t (aset buffer 12 (unless (= limit (1+ (aref buffer 13))) limit)) nil))))
-     ((nlre--nat-line-local-program-p entry regexp)
-      (nlre--nat-bsearch-lines entry buffer point limit regexp noerror))
-     (t t))))
+         (t (aset buffer 12 (unless (= limit (1+ (aref buffer 13))) limit)) nil)))
+       ((nlre--nat-line-local-program-p entry regexp)
+        (nlre--nat-bsearch-lines entry buffer point limit regexp noerror))
+       (t t)))))
 
 (defun nlre--nat-bsearch (regexp bound noerror literal)
   "Native forward search from point.  Return t when declined."

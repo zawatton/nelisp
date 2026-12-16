@@ -144,3 +144,35 @@
       (prin1 (list 'line-window-zero-width end registers
                    (re-search-forward "^" nil t) (point)))
       (terpri))))
+
+;; A deferred short window may borrow either contiguous side of the gap.
+;; Check captures and line context before, after, and across every boundary.
+(dolist (gap '(0 1 2 3 5 8 10 12 15))
+  (with-temp-buffer
+    (insert "x\nabbb 123\nlast\n")
+    (goto-char (1+ gap)) (insert "!") (delete-char -1)
+    (let ((case-fold-search nil)
+          (tick (buffer-chars-modified-tick)))
+      (goto-char 3)
+      (let ((first (re-search-forward "\\(ab+\\)\\|\\([0-9]+\\)$" 11 t))
+            (captures (match-data t)))
+        (goto-char 7)
+        (prin1 (list 'contiguous-gap gap first captures
+                     (re-search-forward "\\([0-9]+\\)$" 11 t) (match-data t)))
+        (terpri)
+        (unless (= tick (buffer-chars-modified-tick))
+          (error "Borrowed context changed the text tick"))
+        (goto-char 2) (insert "!") (delete-char -1)
+        (unless (equal (buffer-substring-no-properties 1 (point-max))
+                       "x\nabbb 123\nlast\n")
+          (error "Borrowed context changed logical buffer text"))))))
+
+;; A gap at logical buffer start has no preceding character. The borrowed
+;; byte must give line/symbol assertions the same context as string start.
+(with-temp-buffer
+  (insert "abbb\nend\n")
+  (goto-char 1) (insert "!") (delete-char -1)
+  (let ((case-fold-search nil))
+    (prin1 (list 'gap-at-buffer-start
+                 (re-search-forward "x\\|^\\(ab+\\)" nil t) (match-data t)))
+    (terpri)))

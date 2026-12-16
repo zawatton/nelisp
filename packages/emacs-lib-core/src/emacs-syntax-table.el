@@ -586,7 +586,18 @@ Large subjects retain direct reads. Never copy text on an edit tick."
 
 (defun emacs-syntax-table--parse-subject (buffer position limit)
   "Callable live segment view, also used by a bootstrap reader's older rows."
-  (emacs-syntax-table--parse-subject-inline buffer position limit))
+  (let ((memo (and (<= (aref buffer 14) 32768) (aref buffer 15))))
+    (cond
+     ((and memo (= (car memo) (aref buffer 11)))
+      (vector (cdr memo) 1 limit))
+     ((= (aref buffer 14) (aref buffer 18))
+      (let* ((store (aref buffer 2))
+             (gap (1+ (aref buffer 13)))
+             (size (- (length store) (aref buffer 18))))
+        (if (< position gap)
+            (vector store 1 (min limit gap))
+          (vector store (- 1 size) limit))))
+     (t (vector buffer 1 limit)))))
 
 (defun emacs-syntax-table--parse-interval
     (region ascii tbl syntax-property offset end n scan
@@ -1020,73 +1031,80 @@ or mixed quote styles require a forward parse, as in GNU back_comment."
       (while (> pos lo)
         (setq pos (1- pos))
         (let* ((raw (emacs-syntax-table--backward-comment-code cursor pos))
-               (code (logand raw 255))
-               (pair-start (and (/= (logand raw 65536) 0)
-                                (/= (logand right 131072) 0)
-                                (eq (emacs-syntax-table--parse-comment-style right raw)
-                                    style)
-                                (eq (/= (logand (logior raw right) 4194304) 0)
-                                    nested)))
-               (pair-end (and (/= (logand raw 262144) 0)
-                              (/= (logand right 524288) 0))))
-          (when (and (> pos lo) (or pair-end pair-start (= code 11)))
-            (let ((left (emacs-syntax-table--backward-comment-code cursor (1- pos))))
-              (when (or (and (or pair-start (= code 11) nested)
-                             (/= (logand raw 524288) 0)
-                             (/= (logand left 262144) 0))
-                        (and (or pair-end nested)
-                             (/= (logand raw 131072) 0)
-                             (/= (logand left 65536) 0)
-                             (eq (emacs-syntax-table--parse-comment-style raw right)
-                                 style)))
-                (throw 'start
-                       (emacs-syntax-table--backward-comment-parse
-                        lo end style nested)))))
-          (when (and pair-start (not candidate))
-            (setq pair-end nil))
-          (cond (pair-end (setq code 12))
-                (pair-start (setq code 11)))
-          (unless (or (and (= code 11) (not pair-start)
-                          (or (not (eq (emacs-syntax-table--parse-comment-style raw 0)
-                                       style))
-                              (not (eq (/= (logand raw 4194304) 0) nested))))
-                      (and (or (/= code 12)
-                               (bound-and-true-p comment-end-can-be-escaped))
-                           (emacs-syntax-table--backward-comment-quoted-p cursor pos)))
-            (cond
-             ((memq code '(7 14 15))
-              (let ((delimiter (pcase code
-                                 (7 (emacs-syntax-table--backward-comment-char cursor pos))
-                                 (14 'comment-fence)
-                                 (15 'string-fence))))
-                (cond ((null quote) (setq quote delimiter))
-                      ((eq quote delimiter) (setq quote nil))
-                      (t (setq mixed-quotes t)))))
-             ((= code 11)
-              (when (or quote mixed-quotes mixed-comments)
-                (throw 'start
-                       (emacs-syntax-table--backward-comment-parse
-                        lo end style nested)))
-              (if nested
-                  (progn
-                    (setq depth (1- depth))
-                    (when (= depth 0) (throw 'start pos)))
-                (setq candidate pos)))
-             ((= code 12)
-              (if (and (eq (emacs-syntax-table--parse-comment-style raw 0) style)
-                       (eq (/= (logand (logior raw (if pair-end right 0)) 4194304) 0)
-                           nested))
-                  (if nested (setq depth (1+ depth)) (throw 'start candidate))
-                (unless (and (null candidate)
-                             (= (emacs-syntax-table--backward-comment-char cursor pos)
-                                ?\n))
-                  (setq mixed-comments t))))
-             ((and (= code 4) (bound-and-true-p open-paren-in-column-0-is-defun-start)
-                   (not (bound-and-true-p comment-use-syntax-ppss))
-                   (or (= pos lo)
-                       (= (emacs-syntax-table--backward-comment-char cursor (1- pos))
-                          ?\n)))
-              (throw 'start candidate))))
+               (code (logand raw 255)))
+          ;; Unflagged whitespace, punctuation, word and symbol classes only
+          ;; carry RAW to the next iteration; they cannot change this state.
+          (unless (and (<= 0 raw) (< raw 4))
+            (let* ((pair-start (and (/= (logand raw 65536) 0)
+                                    (/= (logand right 131072) 0)
+                                    (eq (emacs-syntax-table--parse-comment-style right raw)
+                                        style)
+                                    (eq (/= (logand (logior raw right) 4194304) 0)
+                                        nested)))
+                   (pair-end (and (/= (logand raw 262144) 0)
+                                  (/= (logand right 524288) 0))))
+              (when (and (> pos lo) (or pair-end pair-start (= code 11)))
+                (let ((left (emacs-syntax-table--backward-comment-code cursor (1- pos))))
+                  (when (or (and (or pair-start (= code 11) nested)
+                                 (/= (logand raw 524288) 0)
+                                 (/= (logand left 262144) 0))
+                            (and (or pair-end nested)
+                                 (/= (logand raw 131072) 0)
+                                 (/= (logand left 65536) 0)
+                                 (eq (emacs-syntax-table--parse-comment-style raw right)
+                                     style)))
+                    (throw 'start
+                           (emacs-syntax-table--backward-comment-parse
+                            lo end style nested)))))
+              (when (and pair-start (not candidate))
+                (setq pair-end nil))
+              (cond (pair-end (setq code 12))
+                    (pair-start (setq code 11)))
+              (unless (or (and (= code 11) (not pair-start)
+                               (or (not (eq (emacs-syntax-table--parse-comment-style raw 0)
+                                            style))
+                                   (not (eq (/= (logand raw 4194304) 0) nested))))
+                          ;; Ordinary word/punctuation characters cannot change
+                          ;; the backward comment state. Only test quoting for a
+                          ;; syntax class consumed by the cases below.
+                          (and (memq code '(4 7 11 12 14 15))
+                               (or (/= code 12)
+                                   (bound-and-true-p comment-end-can-be-escaped))
+                               (emacs-syntax-table--backward-comment-quoted-p cursor pos)))
+                (cond
+                 ((memq code '(7 14 15))
+                  (let ((delimiter (pcase code
+                                     (7 (emacs-syntax-table--backward-comment-char cursor pos))
+                                     (14 'comment-fence)
+                                     (15 'string-fence))))
+                    (cond ((null quote) (setq quote delimiter))
+                          ((eq quote delimiter) (setq quote nil))
+                          (t (setq mixed-quotes t)))))
+                 ((= code 11)
+                  (when (or quote mixed-quotes mixed-comments)
+                    (throw 'start
+                           (emacs-syntax-table--backward-comment-parse
+                            lo end style nested)))
+                  (if nested
+                      (progn
+                        (setq depth (1- depth))
+                        (when (= depth 0) (throw 'start pos)))
+                    (setq candidate pos)))
+                 ((= code 12)
+                  (if (and (eq (emacs-syntax-table--parse-comment-style raw 0) style)
+                           (eq (/= (logand (logior raw (if pair-end right 0)) 4194304) 0)
+                               nested))
+                      (if nested (setq depth (1+ depth)) (throw 'start candidate))
+                    (unless (and (null candidate)
+                                 (= (emacs-syntax-table--backward-comment-char cursor pos)
+                                    ?\n))
+                      (setq mixed-comments t))))
+                 ((and (= code 4) (bound-and-true-p open-paren-in-column-0-is-defun-start)
+                       (not (bound-and-true-p comment-use-syntax-ppss))
+                       (or (= pos lo)
+                           (= (emacs-syntax-table--backward-comment-char cursor (1- pos))
+                              ?\n)))
+                  (throw 'start candidate))))))
           (setq right raw)))
       candidate)))
 
@@ -1098,7 +1116,6 @@ When EXACT is non-nil, check for a comment ending immediately before POS."
       (let* ((at (1- pos))
              (raw (emacs-syntax-table--backward-comment-code cursor at))
              (code (logand raw 255))
-             (ch (emacs-syntax-table--backward-comment-char cursor at))
              (quoted (emacs-syntax-table--backward-comment-quoted-p cursor at))
              (left (and (> at lo) (/= (logand raw 524288) 0)
                         (emacs-syntax-table--backward-comment-code cursor (1- at))))
@@ -1127,7 +1144,8 @@ When EXACT is non-nil, check for a comment ending immediately before POS."
          (found (setq pos found done t))
          (exact (setq done t))
          ((and (not pair) (= code 0) (not quoted)) (setq pos at))
-         ((and (or pair (= code 12)) (= ch ?\n))
+         ((and (or pair (= code 12))
+               (= (emacs-syntax-table--backward-comment-char cursor at) ?\n))
           (setq pos (if pair (1- at) at)))
          (t (setq done t)))))
     (cons pos (and found t))))
@@ -1385,76 +1403,83 @@ vector is shared and must not be modified."
 
 (defun emacs-syntax-table--skip-syntaxes (forward syntax limit)
   "GNU `skip_syntaxes': skip classes in SYNTAX from point, return the distance."
-  (unless (stringp syntax)
-    (signal 'wrong-type-argument (list 'stringp syntax)))
-  (let* ((buffer (and (boundp 'nelisp--current-buffer) nelisp--current-buffer))
-         (lo (if buffer (nelisp-point-min buffer) (point-min)))
-         (hi (if buffer (nelisp-point-max buffer) (point-max)))
-         (start (if buffer (nelisp-point buffer) (point))))
-    (cond ((null limit) (setq limit (if forward hi lo)))
-          ((markerp limit)
-           (setq limit (or (marker-position limit)
-                           (signal 'error '("Marker does not point anywhere")))))
-          ((not (integerp limit))
-           (signal 'wrong-type-argument (list 'integer-or-marker-p limit))))
-    (setq limit (max lo (min hi limit)))
-    (if (if forward (>= start limit) (<= start limit))
-        0
-      (let* ((map (emacs-syntax-table--skip-fastmap syntax))
-            ;; Same result as `emacs-syntax-table-current' with the
-            ;; standalone no-buffer-local-table shortcut inlined.
-            (table (or emacs-syntax-table--current
-                       (if (and (fboundp 'nelisp--repr)
-                                (not (boundp emacs-syntax-table--local-key)))
-                           (or emacs-syntax-table--standard-char-table
-                               (emacs-syntax-table-standard))
-                         (emacs-syntax-table-current))))
-            ;; Share a current snapshot with the following regexp search.
-            ;; An edit invalidates it: read the gap instead of rebuilding it.
-            (memo (and buffer (nelisp-buffer-tcache buffer)))
-            (text (cond ((and memo (= (car memo) (nelisp-buffer-tick buffer)))
-                         (cdr memo))
-                        ;; A single-byte store with its gap at the end is
-                        ;; already directly indexable. Repeated unedited
-                        ;; scans need neither a snapshot nor a gap lookup.
-                        ((and buffer (= (aref buffer 14) (aref buffer 18))
-                              (= (aref buffer 17) (aref buffer 18)))
-                         (aref buffer 2))))
-            (plsp (and (boundp 'parse-sexp-lookup-properties)
-                       parse-sexp-lookup-properties
-                       (or (not buffer)
-                           (bound-and-true-p default-text-properties)
-                           (bound-and-true-p char-property-alias-alist)
-                           (not (fboundp 'nelisp-syntax-table-properties-p))
-                           (nelisp-syntax-table-properties-p t))))
-            (ascii (and (not plsp) (fboundp 'nelisp--syntax-scan-ascii)
-                        (nelisp--syntax-scan-ascii table)))
-            (pos start) (c nil) (e nil))
-        ;; A raw entry is (CODE . MATCHING-CHAR) with flags in CODE's high
-        ;; bits; anything else counts as class 0.
-        (if forward
-            (while (and (< pos limit)
-                        (progn
-                          (setq c (cond (text (aref text (1- pos)))
-                                        (buffer (nelisp--gb-char buffer (1- pos)))
-                                        (t (char-after pos))))
-                          (setq e (cond (plsp (emacs-syntax-table--skip-prop-entry table pos c))
+  ;; Bind the cursor origin before the first call, keeping loop reads lexical.
+  (let ((origin (if forward 1 2)))
+    (unless (stringp syntax)
+      (signal 'wrong-type-argument (list 'stringp syntax)))
+    (let* ((buffer (and (boundp 'nelisp--current-buffer) nelisp--current-buffer))
+           (lo (if buffer (nelisp-point-min buffer) (point-min)))
+           (hi (if buffer (nelisp-point-max buffer) (point-max)))
+           (start (if buffer (nelisp-point buffer) (point))))
+      (cond ((null limit) (setq limit (if forward hi lo)))
+            ((markerp limit)
+             (setq limit (or (marker-position limit)
+                             (signal 'error '("Marker does not point anywhere")))))
+            ((not (integerp limit))
+             (signal 'wrong-type-argument (list 'integer-or-marker-p limit))))
+      (setq limit (max lo (min hi limit)))
+      (if (if forward (>= start limit) (<= start limit))
+          0
+        (let* ((map (if (equal syntax emacs-syntax-table--skip-last-syntax)
+                        emacs-syntax-table--skip-last-map
+                      (emacs-syntax-table--skip-fastmap syntax)))
+               ;; Same result as `emacs-syntax-table-current' with the
+               ;; standalone no-buffer-local-table shortcut inlined.
+               (table (or emacs-syntax-table--current
+                          (if (and (fboundp 'nelisp--repr)
+                                   (not (boundp emacs-syntax-table--local-key)))
+                              (or emacs-syntax-table--standard-char-table
+                                  (emacs-syntax-table-standard))
+                            (emacs-syntax-table-current))))
+               ;; Reuse a current memo, or select the contiguous side of a
+               ;; single-byte gap once for the whole requested scan.
+               (memo (and buffer (aref buffer 15)))
+               (text (cond ((and memo (= (car memo) (aref buffer 11)))
+                            (cdr memo))
+                           ((and buffer (= (aref buffer 14) (aref buffer 18)))
+                            (let ((gap (1+ (aref buffer 13))))
+                              (cond
+                               ((= (aref buffer 17) (aref buffer 18)) (aref buffer 2))
+                               ((<= (if forward limit start) gap) (aref buffer 2))
+                               ((>= (if forward start limit) gap)
+                                (setq origin (- origin (- (length (aref buffer 2))
+                                                          (aref buffer 18))))
+                                (aref buffer 2)))))))
+               (plsp (and (boundp 'parse-sexp-lookup-properties)
+                          parse-sexp-lookup-properties
+                          (or (not buffer)
+                              (bound-and-true-p default-text-properties)
+                              (bound-and-true-p char-property-alias-alist)
+                              (not (fboundp 'nelisp-syntax-table-properties-p))
+                              (nelisp-syntax-table-properties-p t))))
+               (ascii (and (not plsp) (fboundp 'nelisp--syntax-scan-ascii)
+                           (nelisp--syntax-scan-ascii table)))
+               (pos start) (c nil) (e nil))
+          ;; A raw entry is (CODE . MATCHING-CHAR) with flags in CODE's high
+          ;; bits; anything else counts as class 0.
+          (if forward
+              (while (and (< pos limit)
+                          (progn
+                            (setq c (cond (text (aref text (- pos origin)))
+                                          (buffer (nelisp--gb-char buffer (1- pos)))
+                                          (t (char-after pos))))
+                            (setq e (cond (plsp (emacs-syntax-table--skip-prop-entry table pos c))
                                           ((and ascii (< c 128)) (aref ascii c))
                                           (t (aref table c))))
-                          (aref map (if (consp e) (logand (car e) 255) 0))))
-              (setq pos (1+ pos)))
-          (while (and (> pos limit)
-                      (progn
-                        (setq c (cond (text (aref text (- pos 2)))
-                                      (buffer (nelisp--gb-char buffer (- pos 2)))
-                                      (t (char-after (1- pos)))))
-                        (setq e (cond (plsp (emacs-syntax-table--skip-prop-entry table (1- pos) c))
+                            (aref map (if (consp e) (logand (car e) 255) 0))))
+                (setq pos (1+ pos)))
+            (while (and (> pos limit)
+                        (progn
+                          (setq c (cond (text (aref text (- pos origin)))
+                                        (buffer (nelisp--gb-char buffer (- pos 2)))
+                                        (t (char-after (1- pos)))))
+                          (setq e (cond (plsp (emacs-syntax-table--skip-prop-entry table (1- pos) c))
                                         ((and ascii (< c 128)) (aref ascii c))
                                         (t (aref table c))))
-                        (aref map (if (consp e) (logand (car e) 255) 0))))
-            (setq pos (1- pos))))
-        (goto-char pos)
-        (- pos start)))))
+                          (aref map (if (consp e) (logand (car e) 255) 0))))
+              (setq pos (1- pos))))
+          (goto-char pos)
+          (- pos start))))))
 
 (defun emacs-syntax-table--skip-prop-entry (table at c)
   "Raw syntax entry of char C at AT honouring `syntax-table' properties."
