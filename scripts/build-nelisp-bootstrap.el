@@ -776,6 +776,7 @@ preserves the boot budget without changing their source or feature code.")
     "vendor/emacs-lisp/loaddefs.el" ; Early Custom metadata, before custom-autoload.
     "vendor/emacs-lisp/emacs-lisp/cl-lib.el" ; Before custom-declare-variable.
     "vendor/emacs-lisp/emacs-lisp/cl-macs.el" ; Early macro substrate, before GNU Custom.
+    ;; Keep the class/eval/byte-compile paths on their source macro expander.
     "vendor/emacs-lisp/emacs-lisp/subr-x.el" ; FXIR rows bind to these source bodies.
     "vendor/emacs-lisp/emacs-lisp/rx.el" ; Keep the native regexp translator bodies.
     "vendor/emacs-lisp/jka-cmpr-hook.el" ; Early GNU byte code calls aref on funcall.
@@ -832,6 +833,9 @@ Ordinary FXIR call-outs already reach bytecode in these members.")
    ;; The compiled charset decoder can return strings with intervals but
    ;; without the flag that makes the native printer defer to Lisp.
    '("src/emacs-cc-coding-4.el")
+   ;; Byte-compiling this encoder raises emacs-mule conversion from 7.4k
+   ;; to 12.0k Ir/call; keep the coding core on source replay.
+   '("src/emacs-cc-coding-1.el")
    ;; The bootstrap validates the exact source bytes of this FFI chain.
    (mapcar (lambda (name) (concat "src/" name))
            nelisp-bootstrap--ffi-publication-chain))
