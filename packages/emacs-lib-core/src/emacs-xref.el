@@ -74,9 +74,6 @@ Searches the current buffer first, then FILES (default: the `.el'
 files in `default-directory').  On a hit, the current location is
 pushed onto the jump-back stack.  Returns the target (BUFFER . POS)
 or (FILE . POS), or signals when nothing is found."
-  (interactive
-   (list (or (emacs-xref--symbol-at-point)
-             (and (fboundp 'read-string) (read-string "Find definition: ")))))
   (let* ((name (if (symbolp name) (symbol-name name) name))
          (here-pos (emacs-xref--find-in-current-buffer name)))
     (cond
@@ -101,7 +98,6 @@ or (FILE . POS), or signals when nothing is found."
 
 (defun emacs-xref-pop-marker-stack ()
   "Return to the location before the last `emacs-xref-find-definitions' jump."
-  (interactive)
   (let ((loc (pop emacs-xref--marker-stack)))
     (unless loc
       (error "emacs-xref: jump-back stack is empty"))

@@ -213,16 +213,30 @@ not attempt real keymap lookup or face interpolation."
        (defalias ',name #'ignore))))
 
 (when (emacs-mode-builtins--install-function-p 'fundamental-mode)
-  (defalias 'fundamental-mode #'emacs-mode-fundamental-mode))
+  (defalias 'fundamental-mode
+    (lambda ()
+      "Switch to `fundamental-mode' (= the no-op default mode)."
+      (interactive)
+      (emacs-mode-fundamental-mode))))
 
 (when (emacs-mode-builtins--install-function-p 'text-mode)
-  (defalias 'text-mode #'emacs-mode-text-mode))
+  (defun text-mode ()
+    "Switch to `text-mode'."
+    (interactive)
+    (emacs-mode-text-mode)))
 
 (when (emacs-mode-builtins--install-function-p 'emacs-lisp-mode)
-  (defalias 'emacs-lisp-mode #'emacs-mode-emacs-lisp-mode))
+  (defalias 'emacs-lisp-mode
+    (lambda ()
+      "Switch to `emacs-lisp-mode'."
+      (interactive)
+      (emacs-mode-emacs-lisp-mode))))
 
 (when (emacs-mode-builtins--install-function-p 'lisp-interaction-mode)
-  (defalias 'lisp-interaction-mode #'emacs-mode-lisp-interaction-mode))
+  (defun lisp-interaction-mode ()
+    "Enter the shared Lisp Interaction mode used by the initial scratch buffer."
+    (interactive)
+    (emacs-mode-lisp-interaction-mode)))
 
 (when (emacs-mode-builtins--install-function-p 'run-mode-hooks)
   (defalias 'run-mode-hooks #'emacs-mode-run-mode-hooks))

@@ -104,7 +104,6 @@ Return the position, or signal an error when NAME is not indexed."
   "Jump to an Elisp definition in the current buffer.
 With NAME nil, prompt with completion over the indexed names.
 Returns the target position."
-  (interactive)
   (let* ((index (emacs-imenu-create-index))
          (names (emacs-imenu--names index)))
     (unless names

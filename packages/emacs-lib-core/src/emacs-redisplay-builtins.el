@@ -55,7 +55,10 @@
 (when (fboundp 'nl-ffi-call)
   (when (or (not (fboundp 'display-line-numbers-mode))
             (get 'display-line-numbers-mode 'emacs-stub-bulk))
-    (defalias 'display-line-numbers-mode #'emacs-redisplay-display-line-numbers-mode)
+    (defun display-line-numbers-mode (&optional arg)
+      "Toggle display of line numbers in the current buffer."
+      (interactive "P")
+      (emacs-redisplay-display-line-numbers-mode arg))
     (put 'display-line-numbers-mode 'emacs-stub-bulk nil)))
 
 ;;;; --- current-handle slot -------------------------------------------

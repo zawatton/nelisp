@@ -125,7 +125,6 @@ mode-tracking vars.  Returns nil."
 
 (defun emacs-mode-fundamental-mode ()
   "Switch to `fundamental-mode' (= the no-op default mode)."
-  (interactive)
   (emacs-mode-kill-all-local-variables)
   (emacs-mode-set-major-mode 'fundamental-mode "Fundamental")
   (emacs-mode-run-mode-hooks 'emacs-mode-fundamental-mode-hook
@@ -138,7 +137,6 @@ mode-tracking vars.  Returns nil."
 
 (defun emacs-mode-text-mode ()
   "Switch to `text-mode'."
-  (interactive)
   (emacs-mode-fundamental-mode)
   (emacs-mode-set-major-mode 'text-mode "Text")
   (emacs-mode-run-mode-hooks 'emacs-mode-text-mode-hook
@@ -151,7 +149,6 @@ mode-tracking vars.  Returns nil."
 
 (defun emacs-mode-emacs-lisp-mode ()
   "Switch to `emacs-lisp-mode'."
-  (interactive)
   (emacs-mode-fundamental-mode)
   (emacs-mode-set-major-mode 'emacs-lisp-mode "Emacs-Lisp")
   (emacs-mode-run-mode-hooks 'emacs-mode-emacs-lisp-mode-hook
@@ -163,7 +160,6 @@ mode-tracking vars.  Returns nil."
 
 (defun emacs-mode-lisp-interaction-mode ()
   "Enter the shared Lisp Interaction mode used by the initial scratch buffer."
-  (interactive)
   (emacs-mode-emacs-lisp-mode)
   (emacs-mode-set-major-mode 'lisp-interaction-mode "Lisp Interaction")
   (when (and (fboundp 'emacs-buffer-set-buffer-local-value)

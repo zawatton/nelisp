@@ -158,7 +158,6 @@ when no process substrate is available."
 (defun emacs-vc-diff (&optional file)
   "Show `git diff' for FILE (or the whole work-tree) in `*vc-diff*'.
 Returns the diff buffer."
-  (interactive)
   (let ((root (emacs-vc--git-root)))
     (unless root
       (error "emacs-vc-diff: not inside a git work-tree"))
@@ -170,7 +169,6 @@ Returns the diff buffer."
 (defun emacs-vc-print-log (&optional file)
   "Show `git log' (most recent first) in `*vc-change-log*'.
 With FILE, restrict the log to that path.  Returns the log buffer."
-  (interactive)
   (let ((root (emacs-vc--git-root)))
     (unless root
       (error "emacs-vc-print-log: not inside a git work-tree"))
@@ -192,7 +190,6 @@ With FILE, restrict the log to that path.  Returns the log buffer."
 (defun emacs-vc-dir (&optional _dir)
   "Show `git status' for the current work-tree in `*vc-dir*'.
 Returns the status buffer."
-  (interactive)
   (let ((root (emacs-vc--git-root)))
     (unless root
       (error "emacs-vc-dir: not inside a git work-tree"))
@@ -205,7 +202,6 @@ Returns the status buffer."
   "Show `git blame' (line annotations) for FILE in `*vc-annotate*'.
 FILE defaults to the visited file of the current buffer.  Returns the
 annotation buffer."
-  (interactive)
   (let ((root (emacs-vc--git-root))
         (target (or file (and (boundp 'buffer-file-name) buffer-file-name))))
     (unless root
@@ -218,7 +214,6 @@ annotation buffer."
 (defun emacs-vc-revision-diff (rev-a &optional rev-b file)
   "Show `git diff REV-A..REV-B' (or just REV-A when REV-B is nil).
 With FILE, restrict the diff to that path.  Returns the diff buffer."
-  (interactive "sOlder revision: \nsNewer revision (empty = working tree): ")
   (let ((root (emacs-vc--git-root)))
     (unless root
       (error "emacs-vc-revision-diff: not inside a git work-tree"))

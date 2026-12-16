@@ -8,6 +8,7 @@
 
 (require 'ert)
 (require 'emacs-ielm)
+(require 'ielm)
 
 (defmacro emacs-ielm-test--with-clean-ielm (&rest body)
   "Run BODY with a fresh `*emacs-ielm*' buffer and empty module state."
@@ -30,10 +31,71 @@
 
 (ert-deftest inferior-emacs-lisp-mode-map-is-canonical ()
   (should (keymapp emacs-ielm-mode-map))
-  (should (eq #'emacs-ielm-input-handler
-              (lookup-key emacs-ielm-mode-map (kbd "RET"))))
-  (should (eq #'emacs-ielm-clear-buffer
-              (lookup-key emacs-ielm-mode-map (kbd "C-c C-l")))))
+  (dolist (key '("RET" "M-p" "M-n" "C-c C-l"))
+    (let ((command (lookup-key emacs-ielm-mode-map (kbd key))))
+      (should (functionp command))
+      (should (commandp command))
+      (should-not (symbolp command)))))
+
+(ert-deftest emacs-ielm-test/loading-does-not-replace-gnu-commands-or-add-aliases ()
+  (let* ((source (locate-library "emacs-ielm"))
+         (public (mapcar (lambda (name) (cons name (symbol-function name)))
+                         '(ielm ielm-return)))
+         (private-public-names '(ielm-mode ielm-previous-input
+                                 ielm-next-input ielm-clear-buffer))
+         (old-private (mapcar (lambda (name)
+                                (cons name (and (fboundp name)
+                                                (symbol-function name))))
+                              private-public-names))
+         (old-repr (and (fboundp 'nelisp--repr)
+                        (symbol-function 'nelisp--repr))))
+    (unwind-protect
+        (progn
+          (fset 'nelisp--repr (lambda (&rest _) nil))
+          (load source nil 'nomessage)
+          (dolist (entry public)
+            (should (eq (cdr entry) (symbol-function (car entry)))))
+          (dolist (name private-public-names)
+            (should-not (fboundp name))))
+      (dolist (entry public)
+        (fset (car entry) (cdr entry)))
+      (dolist (entry old-private)
+        (if (cdr entry)
+            (fset (car entry) (cdr entry))
+          (when (fboundp (car entry)) (fmakunbound (car entry)))))
+      (if old-repr
+          (fset 'nelisp--repr old-repr)
+        (when (fboundp 'nelisp--repr) (fmakunbound 'nelisp--repr))))))
+
+(ert-deftest emacs-ielm-test/loading-leaves-non-gnu-command-names-unbound ()
+  (let* ((source (locate-library "emacs-ielm"))
+         (names '(ielm-mode ielm-previous-input ielm-next-input ielm-clear-buffer))
+         (saved (mapcar (lambda (name)
+                          (cons name (and (fboundp name) (symbol-function name))))
+                        names))
+         (old-repr (and (fboundp 'nelisp--repr)
+                        (symbol-function 'nelisp--repr))))
+    (unwind-protect
+        (progn
+          (dolist (name names) (when (fboundp name) (fmakunbound name)))
+          (fset 'nelisp--repr (lambda (&rest _) nil))
+          (load source nil 'nomessage)
+          (dolist (name names)
+            (should-not (fboundp name))))
+      (dolist (entry saved)
+        (if (cdr entry)
+            (fset (car entry) (cdr entry))
+          (when (fboundp (car entry)) (fmakunbound (car entry)))))
+      (if old-repr
+          (fset 'nelisp--repr old-repr)
+        (when (fboundp 'nelisp--repr) (fmakunbound 'nelisp--repr))))))
+
+(ert-deftest emacs-ielm-test/private-runtime-entries-are-not-commands ()
+  (dolist (name '(emacs-ielm emacs-ielm-mode emacs-ielm-input-handler
+                  emacs-ielm-previous-input emacs-ielm-next-input
+                  emacs-ielm-clear-buffer))
+    (should-not (interactive-form name))
+    (should-not (commandp name))))
 
 (ert-deftest ielm-creates-buffer-with-prompt ()
   (emacs-ielm-test--with-clean-ielm
@@ -102,6 +164,23 @@
       (should (equal "(+ 1 2)" (emacs-ielm-test--current-input)))
       (emacs-ielm-next-input)
       (should (equal "" (emacs-ielm-test--current-input))))))
+
+(ert-deftest emacs-ielm-test/anonymous-key-commands-evaluate-history-and-clear ()
+  (emacs-ielm-test--with-clean-ielm
+    (with-current-buffer (emacs-ielm)
+      (goto-char (point-max))
+      (insert "(+ 2 3)")
+      (call-interactively (lookup-key emacs-ielm-mode-map (kbd "RET")))
+      (should (string-match-p (regexp-quote "5\n")
+                              (emacs-ielm-test--buffer-string)))
+      (insert "(* 4 5)")
+      (call-interactively (lookup-key emacs-ielm-mode-map (kbd "M-p")))
+      (should (equal "(+ 2 3)" (emacs-ielm-test--current-input)))
+      (call-interactively (lookup-key emacs-ielm-mode-map (kbd "M-n")))
+      (should (equal "" (emacs-ielm-test--current-input)))
+      (call-interactively (lookup-key emacs-ielm-mode-map (kbd "C-c C-l")))
+      (should (equal emacs-ielm-prompt (emacs-ielm-test--buffer-string)))
+      (should-not (emacs-ielm--history)))))
 
 (provide 'emacs-ielm-test)
 

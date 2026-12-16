@@ -67,7 +67,6 @@ the line text (without its newline)."
 (defun emacs-occur (regexp &optional buffer)
   "Collect lines matching REGEXP into `*emacs-occur*'; return the match count.
 Stores the matches for `emacs-occur-goto' navigation."
-  (interactive "sList lines matching regexp: ")
   (let* ((src (or buffer (current-buffer)))
          (matches (emacs-occur-matches regexp src)))
     (setq emacs-occur--matches matches
@@ -234,7 +233,6 @@ number of replacements made."
 
 (defun emacs-query-replace (from-string to-string &optional decide buffer)
   "Query-replace literal FROM-STRING with TO-STRING.  Return the count."
-  (interactive "sQuery replace: \nsQuery replace %s with: ")
   (let ((count (emacs-query-replace-region
                 (regexp-quote from-string) to-string decide buffer)))
     (when (called-interactively-p 'interactive)
@@ -243,7 +241,6 @@ number of replacements made."
 
 (defun emacs-query-replace-regexp (regexp to-string &optional decide buffer)
   "Query-replace REGEXP with TO-STRING (backrefs honoured).  Return the count."
-  (interactive "sQuery replace regexp: \nsQuery replace regexp %s with: ")
   (emacs-query-replace-region regexp to-string decide buffer))
 
 ;;;; --- stateful query-replace session -------------------------------

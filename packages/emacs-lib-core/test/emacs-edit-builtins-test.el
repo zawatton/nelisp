@@ -14,6 +14,12 @@
 (require 'emacs-edit-builtins)
 (require 'cl-lib)
 
+(ert-deftest emacs-edit-builtins-test/internal-vertical-motion-helpers-are-not-commands ()
+  (should-not (interactive-form 'emacs-edit-next-line))
+  (should-not (interactive-form 'emacs-edit-previous-line))
+  (should-not (commandp 'emacs-edit-next-line))
+  (should-not (commandp 'emacs-edit-previous-line)))
+
 (defmacro emacs-edit-builtins-test--with-fresh-buffer (text &rest body)
   "Run BODY against a fresh nelisp-ec buffer pre-filled with TEXT.
 Also resets kill-ring + kill-ring-yank-pointer."

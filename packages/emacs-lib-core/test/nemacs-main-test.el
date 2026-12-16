@@ -1948,15 +1948,15 @@ Emacs's `-q'/`-Q' contract."
 ;;;; G. Track C — keymap + interactive entry
 
 (ert-deftest nemacs-main-test/init-keymap-binds-quit ()
-  "`nemacs-main--init-keymap' should produce a keymap with C-x C-c
-bound to `nemacs-main-kill'."
+  "`nemacs-main--init-keymap' binds quit keys to local interactive callbacks."
   (let ((nemacs-main--global-keymap nil))
     (let ((m (nemacs-main--init-keymap)))
       (should (keymapp m))
-      (should (eq 'nemacs-main-kill
-                  (lookup-key m (kbd "C-x C-c"))))
-      (should (eq 'nemacs-main-kill
-                  (lookup-key m (kbd "C-c C-q")))))))
+      (dolist (key '("C-x C-c" "C-c C-q"))
+        (let ((command (lookup-key m (kbd key))))
+          (should (functionp command))
+          (should (commandp command))
+          (should-not (symbolp command)))))))
 
 (ert-deftest nemacs-main-test/init-keymap-idempotent ()
   "Re-calling `nemacs-main--init-keymap' should return the same map."
@@ -2003,9 +2003,8 @@ bound to `nemacs-main-kill'."
     (nemacs-main--install-keymap-host)
     (should overriding-terminal-local-map)
     (should (keymapp overriding-terminal-local-map))
-    (should (eq 'nemacs-main-kill
-                (lookup-key overriding-terminal-local-map
-                            (kbd "C-x C-c"))))
+    (should (commandp (lookup-key overriding-terminal-local-map
+                                  (kbd "C-x C-c"))))
     (nemacs-main--uninstall-keymap-host)
     (should-not overriding-terminal-local-map)))
 
@@ -2245,8 +2244,8 @@ bindings must still resolve."
   (nemacs-main--init-keymap)
   ;; C-x C-c = vector with control bit on x and c.
   (let ((vec (kbd "C-x C-c")))
-    (should (eq 'nemacs-main-kill
-                (lookup-key nemacs-main--global-keymap vec)))))
+    (should (commandp (lookup-key nemacs-main--global-keymap vec)))
+    (should-not (symbolp (lookup-key nemacs-main--global-keymap vec)))))
 
 ;;;; M. Doc 51 Track B — motion + delete commands
 
@@ -2344,28 +2343,48 @@ regardless of which property name held the char."
 ;;;; N. Doc 51 Track C — find-file / save-buffer
 
 (ert-deftest nemacs-main-test/track-c-cx-prefix-keys-bound ()
-  "Common C-x daily-driver keys resolve to distinct commands.
+  "Common C-x daily-driver keys resolve to distinct local callbacks.
 Regression check: an earlier `?\\s' lex bug made `kbd' produce
 single-element vectors, collapsing all three onto whatever was
 last defined."
   (setq nemacs-main--global-keymap nil)
   (nemacs-main--init-keymap)
-  (should (eq 'nemacs-main-kill
-              (lookup-key nemacs-main--global-keymap (kbd "C-x C-c"))))
-  (should (eq 'nemacs-main-find-file-interactive
-              (lookup-key nemacs-main--global-keymap (kbd "C-x C-f"))))
-  (should (eq 'nemacs-main-save-buffer-interactive
-              (lookup-key nemacs-main--global-keymap (kbd "C-x C-s"))))
-  (should (eq 'nemacs-main-switch-to-buffer-interactive
-              (lookup-key nemacs-main--global-keymap (kbd "C-x b"))))
-  (should (eq 'nemacs-main-kill-buffer-interactive
-              (lookup-key nemacs-main--global-keymap (kbd "C-x k"))))
-  (should (eq 'nemacs-main-list-buffers-interactive
-              (lookup-key nemacs-main--global-keymap (kbd "C-x C-b"))))
-  (should (eq 'nemacs-main-execute-extended-command
-              (lookup-key nemacs-main--global-keymap
-                          (vector (logior nemacs-main--meta-modifier-mask
-                                          ?x))))))
+  (dolist (key '("C-x C-c" "C-x C-f" "C-x C-s" "C-x b"
+                 "C-x k" "C-x C-b"))
+    (let ((command (lookup-key nemacs-main--global-keymap (kbd key))))
+      (should (functionp command))
+      (should (commandp command))
+      (should-not (symbolp command))))
+  (dolist (key (list (vector (logior nemacs-main--meta-modifier-mask ?x))
+                     (vector (logior nemacs-main--meta-modifier-mask ?!))))
+    (let ((command (lookup-key nemacs-main--global-keymap key)))
+      (should (functionp command))
+      (should (commandp command))
+      (should-not (symbolp command)))))
+
+(ert-deftest nemacs-main-test/tui-implementation-callbacks-are-not-commands ()
+  (dolist (name '(nemacs-main-describe-key-interactive
+                  nemacs-main-dired-interactive
+                  nemacs-main-execute-extended-command
+                  nemacs-main-find-file-interactive
+                  nemacs-main-info-file-interactive
+                  nemacs-main-info-interactive
+                  nemacs-main-info-next-interactive
+                  nemacs-main-info-prev-interactive
+                  nemacs-main-info-up-interactive
+                  nemacs-main-kill
+                  nemacs-main-kill-buffer-interactive
+                  nemacs-main-list-buffers-interactive
+                  nemacs-main-query-replace-interactive
+                  nemacs-main-save-buffer-interactive
+                  nemacs-main-shell-command-interactive
+                  nemacs-main-switch-to-buffer-interactive))
+    (should-not (interactive-form name))
+    (should-not (commandp name)))
+  (dolist (name '(save-buffers-kill-terminal find-file save-buffer
+                  switch-to-buffer kill-buffer list-buffers
+                  execute-extended-command shell-command))
+    (should (commandp name))))
 
 (ert-deftest nemacs-main-test/track-c-find-file-interactive-defined ()
   (should (fboundp 'nemacs-main-find-file-interactive))
@@ -2553,17 +2572,74 @@ last defined."
   'mx-ran)
 
 (ert-deftest nemacs-main-test/track-c-mx-dispatches-meta-x-command ()
-  "ESC+x / M-x should prompt and run the named command."
+  "ESC+x / M-x binds the local interactive TUI callback."
+  (let ((nemacs-main--global-keymap nil)
+        (nemacs-main--prefix-keys []))
+    (nemacs-main--init-keymap)
+    (let ((command (lookup-key nemacs-main--global-keymap
+                              (vector (logior nemacs-main--meta-modifier-mask ?x)))))
+      (should (functionp command))
+      (should (commandp command))
+      (should-not (eq command (symbol-function 'execute-extended-command))))
+    (should (equal [] nemacs-main--prefix-keys))))
+
+(ert-deftest nemacs-main-test/standalone-load-preserves-gnu-execute-extended-command ()
+  (let* ((source (locate-library "nemacs-main"))
+         (function (symbol-function 'execute-extended-command))
+         (arguments (help-function-arglist 'execute-extended-command t))
+         (old-repr (and (fboundp 'nelisp--repr)
+                        (symbol-function 'nelisp--repr)))
+         (nemacs-main--tui-heap-prepared-p t))
+    (unwind-protect
+        (progn
+          (fset 'nelisp--repr (lambda (&rest _) nil))
+          (load source nil 'nomessage)
+          (should (eq function (symbol-function 'execute-extended-command)))
+          (should (equal arguments
+                         (help-function-arglist 'execute-extended-command t))))
+      (if old-repr
+          (fset 'nelisp--repr old-repr)
+        (when (fboundp 'nelisp--repr) (fmakunbound 'nelisp--repr))))))
+
+(ert-deftest nemacs-main-test/local-keymap-callbacks-follow-tui-dispatch-path ()
   (let ((nemacs-main--global-keymap nil)
         (nemacs-main--prefix-keys [])
-        (nemacs-main-test--mx-ran nil))
+        calls)
     (nemacs-main--init-keymap)
-    (cl-letf (((symbol-function 'nemacs-main--read-line-blocking)
-               (lambda (_prompt) "nemacs-main-test--mx-command")))
-      (nemacs-main--dispatch-key-event
-       (list :type 'key :name ?x :modifiers '(meta))))
-    (should nemacs-main-test--mx-ran)
-    (should (equal [] nemacs-main--prefix-keys))))
+    (cl-letf (((symbol-function 'nemacs-main-kill)
+               (lambda (&optional arg) (push (cons 'quit arg) calls)))
+              ((symbol-function 'nemacs-main-find-file-interactive)
+               (lambda () (push 'find-file calls)))
+              ((symbol-function 'nemacs-main-save-buffer-interactive)
+               (lambda () (push 'save-buffer calls)))
+              ((symbol-function 'nemacs-main-switch-to-buffer-interactive)
+               (lambda () (push 'switch-to-buffer calls)))
+              ((symbol-function 'nemacs-main-list-buffers-interactive)
+               (lambda () (push 'list-buffers calls)))
+              ((symbol-function 'nemacs-main-kill-buffer-interactive)
+               (lambda () (push 'kill-buffer calls)))
+              ((symbol-function 'nemacs-main-execute-extended-command)
+               (lambda (&optional prefixarg)
+                 (push (cons 'extended prefixarg) calls)))
+              ((symbol-function 'nemacs-main-shell-command-interactive)
+               (lambda () (push 'shell-command calls)))
+              ((symbol-function 'command-execute)
+               (lambda (command &rest _)
+                 (call-interactively command)))
+              ((symbol-function 'nemacs-main--sync-selected-window-buffer)
+               (lambda (&rest _) nil))
+              ((symbol-function 'nemacs-main--sync-selected-window-point)
+               (lambda (&rest _) nil)))
+      (dolist (key '("C-x C-f" "C-x C-s" "C-x b" "C-x C-b" "C-x k"
+                     "M-x" "M-!" "C-x C-c"))
+        (setq nemacs-main--prefix-keys [])
+        (dolist (event (append (kbd key) nil))
+          (nemacs-main--dispatch-key-code event)))
+      (should (equal '(find-file save-buffer switch-to-buffer list-buffers
+                                   kill-buffer (extended) shell-command
+                                   (quit . :interactive))
+                     (nreverse calls)))
+      (should (equal [] nemacs-main--prefix-keys)))))
 
 (ert-deftest nemacs-main-test/track-c-mx-dired-uses-tui-prompt ()
   "M-x dired should read its directory through the TUI prompt path."

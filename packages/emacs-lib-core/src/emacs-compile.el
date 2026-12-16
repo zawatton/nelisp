@@ -110,7 +110,6 @@ Resets next-error navigation.  Returns the compilation buffer."
 (defun emacs-compile-recompile ()
   "Re-run the most recent `emacs-compile-run' command.
 Signals an error when no command has been run yet."
-  (interactive)
   (unless emacs-compile--last-command
     (error "emacs-compile-recompile: no previous compile command"))
   (emacs-compile-run emacs-compile--last-command))
@@ -138,7 +137,6 @@ Signals an error when no command has been run yet."
 (defun emacs-compile-next-error (&optional n)
   "Advance N (default 1) diagnostics and visit the target.
 Returns the current error plist, or nil when there are none."
-  (interactive)
   (let ((n (or n 1))
         (len (length emacs-compile--errors)))
     (when (> len 0)
@@ -150,7 +148,6 @@ Returns the current error plist, or nil when there are none."
 
 (defun emacs-compile-previous-error (&optional n)
   "Move back N (default 1) diagnostics.  See `emacs-compile-next-error'."
-  (interactive)
   (emacs-compile-next-error (- (or n 1))))
 
 ;; GNU's own names (compile, recompile, grep, next-error, previous-error,

@@ -10254,7 +10254,6 @@ remaining glyphs and blank slots."
 
 (defun emacs-redisplay-display-line-numbers-mode (&optional arg)
   "Toggle a buffer's line-number gutter, or enable it according to ARG."
-  (interactive "P")
   (let ((enabled (if (null arg)
                      (not (emacs-redisplay--ml-local 'display-line-numbers (current-buffer) nil))
                    (> (prefix-numeric-value arg) 0))))

@@ -6,6 +6,16 @@
 (require 'cl-lib)
 (require 'emacs-help)
 
+(ert-deftest emacs-help-test/private-entrypoints-are-not-commands ()
+  (dolist (name '(emacs-help-go-back emacs-help-go-forward
+                  emacs-help-quit-window emacs-help-revert-buffer
+                  emacs-help-gui-apropos-command-prompt-command
+                  emacs-help-gui-apropos-documentation-prompt-command
+                  emacs-help-gui-describe-function-prompt-command
+                  emacs-help-gui-describe-variable-prompt-command))
+    (should-not (interactive-form name))
+    (should-not (commandp name))))
+
 (defvar emacs-help-test--sample-variable '(alpha beta)
   "Sample variable docstring for help tests.")
 

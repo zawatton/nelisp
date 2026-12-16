@@ -457,8 +457,6 @@ RSTART and REND specify the region.  Reversed bounds are normalized.  When
 RSTART is non-nil and REND is nil, search from RSTART to `point-max'.
 Matches do not overlap.  This follows `how-many' in GNU Emacs `replace.el',
 which is the implementation aliased by `count-matches'."
-  (interactive (list (read-regexp "How many matches for regexp")
-                     nil nil t))
   (save-excursion
     (if rstart
         (if rend
@@ -495,7 +493,14 @@ which is the implementation aliased by `count-matches'."
       count)))
 
 (unless (fboundp 'count-matches)
-  (defalias 'count-matches #'emacs-textmodes-count-matches))
+  (defalias 'count-matches
+    (lambda (regexp &optional rstart rend interactive)
+      "Print and return the number of matches for REGEXP following point.
+When called from Lisp, return the count without printing it.  INTERACTIVE
+selects the active region when one exists and reports the count."
+      (interactive (list (read-regexp "How many matches for regexp")
+                         nil nil t))
+      (emacs-textmodes-count-matches regexp rstart rend interactive))))
 
 (provide 'emacs-textmodes-stub)
 

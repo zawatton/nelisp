@@ -763,7 +763,6 @@ generator script regenerates the table file)."
   "Force rebuild of all JIS lookup hash-tables.
 Useful after the generator script regenerates `nelisp-coding-jis-tables.el'
 (=Phase 7.5 hot-reload entry point=)."
-  (interactive)
   (setq nelisp-coding--jis-tables-built nil)
   (nelisp-coding--jis-tables-build))
 

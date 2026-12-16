@@ -57,7 +57,6 @@
 
 (defun emacs-man-mode ()
   "Major mode for a manual-page buffer (read-only display)."
-  (interactive)
   (when (fboundp 'kill-all-local-variables)
     (kill-all-local-variables))
   (setq major-mode 'emacs-man-mode
@@ -67,7 +66,6 @@
 (defun emacs-man (topic)
   "Display the manual page for TOPIC in a `*emacs-man TOPIC*' buffer.
 Returns the buffer; signals an error when no page is found."
-  (interactive "sManual entry: ")
   (let ((text (emacs-man--fetch topic)))
     (unless text
       (error "No manual entry for %s" topic))

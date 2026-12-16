@@ -78,36 +78,69 @@ A snapshot contains the modification tick, accessible bounds and positions.")
     (emacs-cc-search-1--note-line-motion)))
 
 (defun emacs-cc-search-1--beginning-of-line (&optional n)
-  (interactive "^p")
   (prog1 (emacs-cc-search-1--original-beginning-of-line n)
     (emacs-cc-search-1--note-line-motion)))
 
 (defun emacs-cc-search-1--end-of-line (&optional n)
-  (interactive "^p")
   (prog1 (emacs-cc-search-1--original-end-of-line n)
     (emacs-cc-search-1--note-line-motion)))
+
+(defvar emacs-cc-search-1--original-forward-line-function nil)
+(defvar emacs-cc-search-1--original-beginning-of-line-function nil)
+(defvar emacs-cc-search-1--original-end-of-line-function nil)
+
+(defun emacs-cc-search-1--original-forward-line (&optional n)
+  (funcall emacs-cc-search-1--original-forward-line-function n))
+
+(defun emacs-cc-search-1--original-beginning-of-line (&optional n)
+  (funcall emacs-cc-search-1--original-beginning-of-line-function n))
+
+(defun emacs-cc-search-1--original-end-of-line (&optional n)
+  (funcall emacs-cc-search-1--original-end-of-line-function n))
 
 ;; The host keeps its C cache.  Standalone line primitives can be prebound,
 ;; so capture their entries after the buffer shims load.  Keep each facade
 ;; a named closure without lexical captures so it can install an FXIR row.
-(when (and (fboundp 'nelisp--repr)
-           (not (get 'forward-line 'emacs-cc-search-1--newline-wrapped)))
+(defun emacs-cc-search-1--install-newline-line-motion-wrappers ()
+  "Install the standalone newline-cache wrappers around line motion."
+  (unless (get 'forward-line 'emacs-cc-search-1--newline-wrapped)
   (dolist (entry '((forward-line emacs-cc-search-1--original-forward-line
+                    emacs-cc-search-1--original-forward-line-function
                     emacs-cc-search-1--forward-line)
-                   (line-beginning-position emacs-cc-search-1--original-line-beginning-position
-                    emacs-cc-search-1--line-beginning-position)
-                   (line-end-position emacs-cc-search-1--original-line-end-position
-                    emacs-cc-search-1--line-end-position)
+                   (line-beginning-position emacs-cc-search-1--original-line-beginning-position)
+                   (line-end-position emacs-cc-search-1--original-line-end-position)
                    (beginning-of-line emacs-cc-search-1--original-beginning-of-line
+                    emacs-cc-search-1--original-beginning-of-line-function
                     emacs-cc-search-1--beginning-of-line)
                    (end-of-line emacs-cc-search-1--original-end-of-line
+                    emacs-cc-search-1--original-end-of-line-function
                     emacs-cc-search-1--end-of-line)))
     (let ((function (car entry)))
-      (fset (cadr entry) (symbol-function function))
-      (fset function (symbol-function (nth 2 entry)))
-      (when (memq function '(beginning-of-line end-of-line))
-        (put function 'interactive-form '(interactive "^p")))))
-  (put 'forward-line 'emacs-cc-search-1--newline-wrapped t))
+      (if (= (length entry) 2)
+          ;; These position functions are not commands.  Preserve the old
+          ;; direct function-cell copy and avoid a wrapper on this hot path.
+          (fset (cadr entry) (symbol-function function))
+        (set (nth 2 entry) (symbol-function function))
+        (fset function (symbol-function (nth 3 entry))))))
+    ;; Public motion commands need their own interactive function objects:
+    ;; function-cell copies preserve command status, while an interactive-form
+    ;; symbol property does not.  Keep the bodies inline with the private
+    ;; helpers so motion does not pay for another funcall layer.
+    (fset 'beginning-of-line
+          (lambda (&optional n)
+            (interactive "^p")
+            (prog1 (emacs-cc-search-1--original-beginning-of-line n)
+              (emacs-cc-search-1--note-line-motion))))
+    (fset 'end-of-line
+          (lambda (&optional n)
+            (interactive "^p")
+            (prog1 (emacs-cc-search-1--original-end-of-line n)
+              (emacs-cc-search-1--note-line-motion))))
+    (put 'forward-line 'emacs-cc-search-1--newline-wrapped t)))
+
+(when (and (fboundp 'nelisp--repr)
+           (not (get 'forward-line 'emacs-cc-search-1--newline-wrapped)))
+  (emacs-cc-search-1--install-newline-line-motion-wrappers))
 
 (unless (fboundp 'newline-cache-check)
   (defun newline-cache-check (&optional buffer)

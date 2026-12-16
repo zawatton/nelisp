@@ -141,12 +141,10 @@ Positive N walks toward older entries (previous-input)."
 
 (defun emacs-comint-previous-input (n)
   "Replace the pending input with the Nth previous history entry."
-  (interactive "p")
   (emacs-comint--navigate (or n 1)))
 
 (defun emacs-comint-next-input (n)
   "Replace the pending input with the Nth next history entry."
-  (interactive "p")
   (emacs-comint--navigate (- (or n 1))))
 
 ;;;; --- send ---------------------------------------------------------
@@ -161,7 +159,6 @@ Positive N walks toward older entries (previous-input)."
 Returns the input string.  When a live process is attached, the input
 plus a newline is written to it; otherwise only the buffer/ring state
 advances (the reader's process substrate gap)."
-  (interactive)
   (let* ((mark (emacs-comint--mark))
          (input (buffer-substring-no-properties mark (point-max)))
          (proc (emacs-comint--get :process)))
@@ -178,7 +175,6 @@ advances (the reader's process substrate gap)."
 
 (defun emacs-comint-mode ()
   "Put the current buffer into a minimal comint mode (reset state)."
-  (interactive)
   (setq major-mode 'comint-mode
         mode-name "Comint")
   (puthash (emacs-comint--key (current-buffer))

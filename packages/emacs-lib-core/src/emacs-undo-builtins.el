@@ -40,7 +40,11 @@
       (not (fboundp symbol))))
 
 (when (emacs-undo-builtins--install-function-p 'undo)
-  (defalias 'undo #'emacs-undo-undo))
+  (defalias 'undo
+    (lambda (&optional arg)
+      "Undo one undo group on the current buffer."
+      (interactive "*P")
+      (emacs-undo-undo arg))))
 
 (when (emacs-undo-builtins--install-function-p 'undo-boundary)
   (defun undo-boundary ()

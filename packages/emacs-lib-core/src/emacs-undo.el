@@ -187,7 +187,6 @@ each call undoes exactly one group.
 Skips leading boundaries, then runs `primitive-undo' for one group
 and writes back the remaining tail with a fresh boundary on top so
 the next `undo' starts a clean group."
-  (interactive "*P")
   (ignore arg)
   (when (emacs-undo-disabled-p)
     (signal 'emacs-undo-error '(buffer-undo-list-disabled)))
