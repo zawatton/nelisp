@@ -556,7 +556,22 @@ core derived values: `width', `height', `pixel-width',
 
 (defun emacs-frame-frame-parameter (frame parameter)
   "Return the value of PARAMETER on FRAME, or nil if unset."
-  (cdr (assq parameter (emacs-frame-frame-parameters frame))))
+  ;; Same answer as `emacs-frame-frame-parameters' without copying the
+  ;; whole alist for one lookup: user parameters win over derived ones.
+  (let* ((f (emacs-frame--get frame))
+         (cell (assq parameter (emacs-frame-parameters f))))
+    (if cell
+        (cdr cell)
+      (cl-case parameter
+        (width (emacs-frame-width f))
+        (height (emacs-frame-height f))
+        (pixel-width (emacs-frame-pixel-width f))
+        (pixel-height (emacs-frame-pixel-height f))
+        (left (emacs-frame-left f))
+        (top (emacs-frame-top f))
+        (name (emacs-frame-name f))
+        (visibility (emacs-frame-visible f))
+        (tab-bar-lines 0)))))
 
 (defun emacs-frame-set-frame-parameter (frame parameter value)
   "Set PARAMETER on FRAME to VALUE.  Returns VALUE."

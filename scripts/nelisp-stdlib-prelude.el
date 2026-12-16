@@ -679,8 +679,12 @@ times, so `(exp -1.0e6)' took ~1.44e6 iterations and `(exp -1.0e9)' ~1.44e9
 ;; directly instead, the same way `buffer-substring' itself did before
 ;; Doc 210 taught that wrapper to also attach properties to its result.
 (defun nelisp--buffer-substring-no-properties-reference (start end)
-  (when (and (markerp start) (marker-position start)) (setq start (marker-position start)))
-  (when (and (markerp end) (marker-position end)) (setq end (marker-position end)))
+  (when (markerp start)
+    (setq start (or (marker-position start)
+                    (signal 'error '("Marker does not point anywhere")))))
+  (when (markerp end)
+    (setq end (or (marker-position end)
+                  (signal 'error '("Marker does not point anywhere")))))
   (unless (integerp start)
     (signal 'wrong-type-argument (list 'integer-or-marker-p start)))
   (unless (integerp end)
@@ -1784,15 +1788,19 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   (nelisp--check-string s)
   ;; search.c returns S itself if no escape is needed.  An escaped
   ;; result preserves the byte representation and drops text properties.
-  ;; Drop properties once, on the first escape, and slice the plain copy
-  ;; with `substring' (the per-slice `substring-no-properties' made this
-  ;; 1.7x slower than the m12 version on init.el's regexp-opt calls).
+  ;; Strip properties only from strings that have them. Unpropertized
+  ;; inputs can be sliced directly, without allocating another whole string.
   (let ((i 0) (start 0) (n (length s)) (plain nil) chunks)
     (while (< i n)
       (let ((ch (aref s i)))
         (when (or (eq ch ?.) (eq ch ?*) (eq ch ?+) (eq ch ??)
                   (eq ch ?\[) (eq ch ?^) (eq ch ?$) (eq ch ?\\))
-          (unless plain (setq plain (substring-no-properties s)))
+          (unless plain
+            (setq plain
+                  (if (and (boundp 'nelisp--tp-string-properties)
+                           (gethash s nelisp--tp-string-properties))
+                      (substring-no-properties s)
+                    s)))
           (push (substring plain start i) chunks)
           (push "\\" chunks)
           (setq start i)))
@@ -20151,9 +20159,11 @@ probed against Emacs 31.1."
     (when (and buffer
                (not (and (recordp buffer) (eq (aref buffer 0) 'nelisp-buffer))))
       (signal 'wrong-type-argument (list 'bufferp buffer)))
-    (let ((buf (or buffer nelisp--current-buffer)))
+    (let ((buf (or buffer nelisp--current-buffer))
+          (old (aref marker 1)))
       (if (and position buf
-               (eq buf (gethash (aref buf 1) nelisp-buffer--registry)))
+               (or (eq buf old)
+                   (eq buf (gethash (aref buf 1) nelisp-buffer--registry))))
           (progn
             (unless (fixnump position)
               (setq position (if (nelisp-marker-p position)
@@ -20161,8 +20171,7 @@ probed against Emacs 31.1."
                                (signal 'wrong-type-argument
                                        (list 'integer-or-marker-p position)))))
             (if position
-                (let ((old (aref marker 1))
-                      (limit (1+ (aref buf 14))))
+                (let ((limit (1+ (aref buf 14))))
                   (unless (eq old buf)
                     (when old (nelisp-buffer--unchain-marker old marker))
                     (nelisp-buffer--chain-marker buf marker)
@@ -22718,14 +22727,38 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
            (nelisp--tp-locate root vs n fs)
            (if (= vs (+ fs (aref n 2))) nil (aref n 3)))))))
 
+(defun nelisp--tp-read-property (position prop object)
+  "Validate the general argument forms for a property lookup."
+  (nelisp--tp-textget (nelisp--tp-at-form position object) prop))
+
 (unless (fboundp 'get-text-property)
   (defun get-text-property (position prop &optional object)
-    (if (and (stringp object) (fixnump position)
-             (<= 0 position) (<= position (length object)))
-        (let ((root (gethash object nelisp--tp-string-properties)))
-          (when (and root (< position (aref root 4)))
-            (nelisp--tp-textget (aref (nelisp--tp-find root position) 3) prop)))
-      (nelisp--tp-textget (nelisp--tp-at-form position object) prop))))
+    (let ((buffer nelisp--current-buffer))
+      (cond
+       ((and buffer (or (null object) (eq object buffer)) (fixnump position)
+             (<= (nelisp--tp-bmin buffer) position)
+             (< position (nelisp--tp-bmax buffer)))
+        (let ((root (nelisp--tp-broot buffer)))
+          (cond
+           ((null root) nil)
+           ((= (aref root 4) (nelisp--tp-blen buffer))
+            (let ((plist (aref (nelisp--tp-find root (1- position)) 3)))
+              (if (and (consp plist) (eq prop (car plist)))
+                  (car (cdr plist))
+                (nelisp--tp-textget plist prop))))
+           (t (nelisp--tp-read-property position prop object)))))
+       ((stringp object)
+        (cond
+         ((and (boundp 'emacs-buffer--string-state)
+               (gethash object emacs-buffer--string-state)
+               (fboundp 'emacs-buffer-builtins--get-text-property-around))
+          (emacs-buffer-builtins--get-text-property-around position prop object))
+         ((and (fixnump position) (<= 0 position) (<= position (length object)))
+          (let ((root (gethash object nelisp--tp-string-properties)))
+            (when (and root (< position (aref root 4)))
+              (nelisp--tp-textget (aref (nelisp--tp-find root position) 3) prop))))
+         (t (nelisp--tp-read-property position prop object))))
+       (t (nelisp--tp-read-property position prop object))))))
 
 (unless (fboundp 'text-properties-at)
   (defun text-properties-at (position &optional object)
