@@ -37,6 +37,9 @@ else
   mkdir -p .lane-tmp
   work=$(mktemp -d .lane-tmp/irref.XXXX)
 fi
+# Dired changes default-directory before creating a temporary stderr file.
+# A relative TMPDIR would then resolve inside the fixture directory twice.
+case "$work" in /*) ;; *) work="$PWD/$work" ;; esac
 export TMPDIR=$work
 export SELFGATE_FIXTURE_ROOT=$work
 unset PADLAYOUT SELFGATE_PMC_PARENT_ONLY PCF_CLIENT
@@ -192,16 +195,21 @@ ir_once() {
     dvr|dcn) extra=" (load \"$PWD/tools/ai/selfgate/ir-definer-rows.el\" nil t t)" ;;
     cmdp) extra=" (load \"$PWD/tools/ai/selfgate/ir-commandp-row.el\" nil t t)" ;;
   esac
-    ( ulimit -v 8388608; build_child_env; "${CHILD_ENV[@]}" SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
+  local log="$work/ir-$1-$2.log"
+  if ! ( ulimit -v 8388608; build_child_env; "${CHILD_ENV[@]}" SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
       timeout 900 "${runner[@]}" target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$extra (selfgate-run))" \
-      </dev/null 2>&1 ) | awk -v row="$1" -v policy="${3:-}" '
+      </dev/null ) > "$log" 2>&1; then
+    cat "$log" >&2
+    return 1
+  fi
+  awk -v row="$1" -v policy="${3:-}" '
       /^ELD-COMPLETE$/ { complete = 1 }
       /^IR-ROW-COMPLETE$/ { verified = 1 }
       /^instr=[0-9]+ rc=0$/ { sub(/^instr=/, "", $1); refs = $1 }
       /refs:/ { gsub(",", "", $NF); refs = $NF }
-      END { if ((row != "eld" || complete) && (policy == "" || verified)) print refs }'
+      END { if ((row != "eld" || complete) && (policy == "" || verified)) print refs }' "$log"
 }
 start=$SECONDS
 # Row sk loads generated sources; generate them outside the measured process.
