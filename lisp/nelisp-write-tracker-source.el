@@ -5,7 +5,7 @@
   "Return the closed NeLisp handler body; STATE is the stub's fourth argument.
 Offsets are documented in docs/design/255-native-signal-handlers.md."
   '(let* ((tid (syscall-direct 186 0 0 0 0 0 0))
-          (action 0) (addr 0) (page 0) (index 0) (word 0) (bit 0))
+          (action 0) (addr 0) (page 0) (index 0) (word 0) (bit 0) (rc 0))
      (seq
       (ptr-write-u64 state 88 (+ (ptr-read-u64 state 88) 1))
       (if (= tid (ptr-read-u64 state 0))
@@ -28,9 +28,22 @@ Offsets are documented in docs/design/255-native-signal-handlers.md."
                                     (setq word (+ (ptr-read-u64 state 32) (* (sar index 6) 8)))
                                     (setq bit (shl 1 (logand index 63)))
                                     (ptr-write-u64 word 0 (logior (ptr-read-u64 word 0) bit))
-                                    (if (= (syscall-direct 10 page 4096 3 0 0 0) 0)
-                                        (setq action 0)
-                                      (setq action (ptr-read-u64 state 48))))
+                                    ;; Offset 104 injects ENOMEM for deterministic failure tests.
+                                    (setq rc (if (= (ptr-read-u64 state 104) 0)
+                                                 (syscall-direct 10 page 4096 3 0 0 0) -12))
+                                    (if (= rc 0) (setq action 0)
+                                      (if (= rc -12)
+                                          (seq
+                                           ;; Logical all-dirty flag avoids a handler-time
+                                           ;; loop and includes all bitmap padding safely.
+                                           (ptr-write-u64 state 112 1)
+                                           (ptr-write-u64 state 56 0)
+                                           (if (= (syscall-direct 10 (ptr-read-u64 state 16)
+                                                                   (- (ptr-read-u64 state 24)
+                                                                      (ptr-read-u64 state 16)) 3 0 0 0) 0)
+                                               (setq action 0)
+                                             (setq action (ptr-read-u64 state 48))))
+                                        (setq action (ptr-read-u64 state 48)))))
                                  (setq action (ptr-read-u64 state 40)))
                              (setq action (ptr-read-u64 state 40)))
                          (setq action (ptr-read-u64 state 40)))

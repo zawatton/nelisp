@@ -57,6 +57,21 @@ def generate_helpers(work, mutation=None):
     (insert "\\n")
     (prin1 `(setq signal-test-loop ',(append loop nil)) (current-buffer))))
 """)
+    script.write_text(script.read_text() + r'''
+(let* ((unit (nelisp-aot-compile-to-link-unit
+              '(defun signal_test_scatter (dst count)
+                 (let* ((i 0))
+                   (seq (while (< i count)
+                          (seq (ptr-write-u64 dst (* i 8192) i) (setq i (+ i 1)))) 0)))
+              :arch 'x86_64 :format 'elf))
+       (def (car (plist-get unit :defuns)))
+       (bytes (substring (plist-get unit :text) (plist-get def :offset)
+                         (+ (plist-get def :offset) (plist-get def :size)))))
+  (when (or (plist-get unit :relocs) (plist-get unit :extern-symbols)) (error "scatter imports"))
+  (with-temp-buffer
+    (insert "\n") (prin1 `(setq signal-test-scatter ',(append bytes nil)) (current-buffer))
+    (write-region nil nil (getenv "SIGNAL_HELPERS") t 'silent)))
+''')
     if mutation:
         script.write_text(script.read_text() + r'''
 (require 'nelisp-write-tracker-source)
@@ -88,7 +103,7 @@ COMMON = r"""
   (let ((code (syscall-direct 9 0 4096 3 34 -1 0)) (i 0))
     (dolist (byte bytes) (ptr-write-u8 code i byte) (setq i (1+ i)))
     (signal-test-assert (= (syscall-direct 10 code 4096 5 0 0 0) 0)) code))
-(setq p (syscall-direct 9 0 67108864 3 34 -1 0))
+(setq p (syscall-direct 9 0 SIGNAL_MAPPING_SIZE 3 34 -1 0))
 (signal-test-assert (> p 4096))
 SIGNAL_PRE_SETUP
 ;; Observe recursion after child death without allocating in the handler.
@@ -222,7 +237,53 @@ CASES["gc-write-api"] = r'''
 (signal-test-assert (not (nelisp-write-tracker-find-next-set track 65)))
 '''
 
-EXPECTED_ENTRIES = {"gc-write-api": 0, "chain-previous": 1, "native": 2, "raw": 1, "bulk": 2, "outside": 1,
+CASES["enomem"] = r'''
+(nelisp-write-tracker-protect track)
+(ptr-write-u64 state 104 1)
+(ptr-write-u64 p 0 77)
+(signal-test-assert (= (ptr-read-u64 state 56) 0))
+(signal-test-assert (nelisp-write-tracker-dirty-p track 64))
+(ptr-write-u64 p 4096 88)
+(signal-test-assert (= (ptr-read-u64 p 4096) 88))
+'''
+CASES["sparse-epochs"] = r'''
+(nelisp-write-tracker-protect track)
+(setq page-index 0)
+(while (< page-index 65)
+ (ptr-write-u64 p (* page-index 4096) page-index)
+ (setq page-index (+ page-index 2)))
+;; Count protected bytes: a sparse epoch must not mprotect the whole range RW/RO.
+(setq real-sys (symbol-function 'nelisp-write-tracker--sys))
+(setq protected-bytes 0)
+(when (fboundp 'nelisp-write-tracker--protect-span)
+ (setq real-span (symbol-function 'nelisp-write-tracker--protect-span))
+ (defun nelisp-write-tracker--protect-span (tracker start bytes)
+  (setq protected-bytes (+ protected-bytes bytes)) (funcall real-span tracker start bytes)))
+(defun nelisp-write-tracker--sys (nr a b c d e f)
+ (when (and (= nr 10) (>= a p) (< a (+ p (* 65 4096))))
+  (signal-test-assert (= c 1)) (setq protected-bytes (+ protected-bytes b)))
+ (funcall real-sys nr a b c d e f))
+(nelisp-write-tracker-clear-reprotect track)
+(signal-test-assert (= protected-bytes (* 33 4096)))
+(ptr-write-u64 p 0 11)
+(when (boundp 'real-span) (fset 'nelisp-write-tracker--protect-span real-span))
+(fset 'nelisp-write-tracker--sys real-sys)
+'''
+
+CASES["vma-stress"] = r'''
+(setq scatter (signal-test-code signal-test-scatter))
+(nelisp-write-tracker-protect track)
+(setq epoch-index 0)
+(while (< epoch-index 3)
+ (ptr-call scatter p 65536 0 0 0 0)
+ (signal-test-assert (nelisp-write-tracker-dirty-p track 131070))
+ (signal-test-assert (not (nelisp-write-tracker-dirty-p track 131071)))
+ (nelisp-write-tracker-clear-reprotect track)
+ (signal-test-assert (not (nelisp-write-tracker-dirty-p track 0)))
+ (setq epoch-index (1+ epoch-index)))
+'''
+
+EXPECTED_ENTRIES = {"vma-stress": 196608, "enomem": 1, "sparse-epochs": 34, "gc-write-api": 0, "chain-previous": 1, "native": 2, "raw": 1, "bulk": 2, "outside": 1,
                     "recursive": 2, "read-efault": 1, "epochs": 2}
 
 
@@ -233,6 +294,7 @@ def run_child(work, name, body, cpu, negative=False, size=65 * 4096, timeout=15)
         observer = mmap.mmap(file.fileno(), 4096)
         common = COMMON.replace("SIGNAL_STATE_FD", str(file.fileno()))
         common = common.replace("SIGNAL_RANGE_SIZE", str(size))
+        common = common.replace("SIGNAL_MAPPING_SIZE", str(max(size, 67108864)))
         common = common.replace("SIGNAL_PRE_SETUP", CHAIN_SETUP if name == "chain-previous" else "")
         common = common.replace("SIGNAL_HELPERS_PATH", lisp_string(work / "helpers.el"))
         disable = ""
@@ -290,7 +352,9 @@ def main():
     for name, body in CASES.items():
         if args.case and name not in args.case:
             continue
-        result = run_child(work, name, body, args.cpu, args.negative_control)
+        result = run_child(work, name, body, args.cpu, args.negative_control,
+                           size=536870912 if name == "vma-stress" else 65 * 4096,
+                           timeout=180 if name == "vma-stress" else 15)
         expected_rc = -signal.SIGSEGV if name in ("outside", "recursive") else 0
         result["pass"] = (result["exit"] == expected_rc and
                           result["entries"] == EXPECTED_ENTRIES[name] and

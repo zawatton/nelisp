@@ -103,7 +103,8 @@ Call `nelisp-write-tracker-close' explicitly; GC must not finalize this object."
           (setq action-set t)
           (setq nelisp-write-tracker--current
                 (list :state state :start start :bytes bytes :bitmap bitmap
-                      :bitmap-size bitmap-size :stack stack :code code))
+                      :bitmap-size bitmap-size :stack stack :code code
+                      :started nil :released nil))
           (setq done t)
           nelisp-write-tracker--current)
       (unless done
@@ -118,14 +119,27 @@ Call `nelisp-write-tracker-close' explicitly; GC must not finalize this object."
         (when bitmap (nelisp-write-tracker--sys 11 bitmap bitmap-size 0 0 0 0))
         (when state (nelisp-write-tracker--sys 11 state 4096 0 0 0 0))))))
 
+(defun nelisp-write-tracker--protect-span (tracker start bytes)
+  "Protect one writable span; on ENOMEM conservatively disable tracking."
+  (let ((rc (syscall-direct 10 start bytes 1 0 0 0)))
+    (cond ((= rc 0) t)
+          ((= rc -12)
+           (ptr-write-u64 (plist-get tracker :state) 112 1)
+           (nelisp-write-tracker--writable tracker)
+           (ptr-write-u64 (plist-get tracker :state) 56 0)
+           nil)
+          (t (error "write-tracker mprotect: %d" rc)))))
+
 ;;;###autoload
 (defun nelisp-write-tracker-protect (tracker)
   "Protect TRACKER read-only, preserving the current dirty bits."
   (nelisp-write-tracker--owner tracker)
   (unless (= (ptr-read-u64 (plist-get tracker :state) 56) 1)
-    (error "write-tracker disarmed after chaining"))
-  (nelisp-write-tracker--sys 10 (plist-get tracker :start)
-                            (plist-get tracker :bytes) 1 0 0 0))
+    (error "write-tracker disarmed"))
+  (when (nelisp-write-tracker--protect-span tracker (plist-get tracker :start)
+                                          (plist-get tracker :bytes))
+    (plist-put tracker :started t)
+    (plist-put tracker :released nil)))
 
 ;;;###autoload
 (defun nelisp-write-tracker-dirty-p (tracker page-index)
@@ -134,8 +148,9 @@ Call `nelisp-write-tracker-close' explicitly; GC must not finalize this object."
   (unless (and (integerp page-index) (>= page-index 0)
                (< page-index (/ (plist-get tracker :bytes) 4096)))
     (error "write-tracker page index outside range"))
-  (/= (logand (ptr-read-u64 (plist-get tracker :bitmap) (* (/ page-index 64) 8))
-             (ash 1 (% page-index 64))) 0))
+  (or (= (ptr-read-u64 (plist-get tracker :state) 112) 1)
+      (/= (logand (ptr-read-u64 (plist-get tracker :bitmap) (* (/ page-index 64) 8))
+                 (ash 1 (% page-index 64))) 0)))
 
 (defun nelisp-write-tracker--range (tracker start bytes)
   "Validate byte range and return its half-open page-index interval."
@@ -177,6 +192,8 @@ Read whole bitmap words to skip clean spans; never return padding bits."
   (let ((pages (/ (plist-get tracker :bytes) 4096)) (index from) (found nil))
     (unless (and (integerp from) (>= from 0) (<= from pages))
       (error "write-tracker iterator outside range"))
+    (when (and (< from pages) (= (ptr-read-u64 (plist-get tracker :state) 112) 1))
+      (setq found from))
     (while (and (< index pages) (not found))
       (let* ((bit (% index 64))
              (word (logand (ptr-read-u64 (plist-get tracker :bitmap) (* (/ index 64) 8))
@@ -197,19 +214,40 @@ resuming mutators; bitmap operations and protection changes require quiescence."
   (let ((range (nelisp-write-tracker--range tracker start bytes)))
     (when (< (car range) (cdr range))
       (nelisp-write-tracker--sys 10 (+ (plist-get tracker :start) (* (car range) 4096))
-                                (* (- (cdr range) (car range)) 4096) 3 0 0 0))))
+                                (* (- (cdr range) (car range)) 4096) 3 0 0 0)
+      (plist-put tracker :released (cons range (plist-get tracker :released))))))
 
-;;;###autoload
 (defun nelisp-write-tracker-clear-reprotect (tracker)
-  "Clear dirty bits and begin a new read-only epoch on the owner thread.
-All writers must be quiescent for this operation."
+  "Re-protect released pages and clear bits for a new epoch, with quiescent writers.
+Clean protected spans are untouched, bounding VMA splitting to the current
+writable set. ENOMEM leaves all pages dirty and the tracker disarmed."
   (nelisp-write-tracker--owner tracker)
-  (nelisp-write-tracker--writable tracker)
-  (let ((offset 0) (bitmap (plist-get tracker :bitmap)))
-    (while (< offset (plist-get tracker :bitmap-size))
-      (ptr-write-u64 bitmap offset 0)
-      (setq offset (+ offset 8))))
-  (nelisp-write-tracker-protect tracker))
+  (unless (= (ptr-read-u64 (plist-get tracker :state) 56) 1)
+    (error "write-tracker disarmed"))
+  (if (not (plist-get tracker :started))
+      (nelisp-write-tracker-protect tracker)
+    (let ((index (nelisp-write-tracker-find-next-set tracker 0)))
+      (while (and index (= (ptr-read-u64 (plist-get tracker :state) 56) 1))
+        (let* ((first index) (end (1+ index))
+               (next (nelisp-write-tracker-find-next-set tracker end)))
+          (while (and next (= next end))
+            (setq end (1+ end) next (nelisp-write-tracker-find-next-set tracker end)))
+          (nelisp-write-tracker--protect-span tracker
+             (+ (plist-get tracker :start) (* first 4096)) (* (- end first) 4096))
+          (setq index next))))
+    ;; A GC-private writer can release a clean page while retaining the bits.
+    ;; Its explicitly released spans must also be protected before mutators run.
+    (dolist (range (plist-get tracker :released))
+      (when (= (ptr-read-u64 (plist-get tracker :state) 56) 1)
+        (nelisp-write-tracker--protect-span tracker
+          (+ (plist-get tracker :start) (* (car range) 4096))
+          (* (- (cdr range) (car range)) 4096)))))
+  (when (= (ptr-read-u64 (plist-get tracker :state) 56) 1)
+    (let ((offset 0))
+      (while (< offset (plist-get tracker :bitmap-size))
+        (ptr-write-u64 (plist-get tracker :bitmap) offset 0)
+        (setq offset (+ offset 8))))
+    (plist-put tracker :released nil)))
 
 ;;;###autoload
 (defun nelisp-write-tracker-close (tracker)
