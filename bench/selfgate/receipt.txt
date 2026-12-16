@@ -1,0 +1,334 @@
+selfgate-receipt v1
+binary-sha256: 74e43b126d8f043c8a6a290a0547e558d7072e5750d7714db03c433634f2c548
+dump-sha256: b7e84e9a4f6c733a6979e51d923cea73a582cd2977daf980dd28bb63422ea3ab
+worktree-diff-sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+evidence: /tmp/selfgate.XnmeAq
+status: FAIL
+tree: 767b418ab5b95d9b213040acb66ed5f231d9b8b1
+commit: 4d36f1698ac37b5ea10570336ee8f6cf33e3cefb
+base: 21c30a66b7626c68a99d9e71ab904934e0d4e765
+targets: none
+date: 2026-12-16T02:01Z
+elapsed-seconds: 10685
+ok vendor
+ok rust
+ok pins
+ok goldens (2 checked with GNU Emacs 31.1)
+ok par (ROWS=461 MATCH=458)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 12070151, base 12142181, delta -72030)
+ok unsafe (4 <= base 4)
+ok Japanese Org scaling (22148016653 to 81621755096 Ir, 4.4x limit)
+ok bcm fixture compiled with /workspace/devspeed-evidence/bin/emacs-native-oracle
+FAIL ir: fa +0.32% (134483 vs 134051 Ir), limit +0.3%
+FAIL ir: aca +22.01% (471274739 vs 386261642 Ir), limit +0.3%
+FAIL ir: apr +0.72% (10679981 vs 10603628 Ir), limit +0.3%
+FAIL ir: dcl +52.59% (2653513 vs 1739032 Ir), limit +0.3%
+FAIL ir: dcl-eval +85.35% (4388821 vs 2367906 Ir), limit +0.3%
+FAIL ir: dcl-elc +164.18% (235344030 vs 89083605 Ir), limit +0.3%
+FAIL ir: cic +1.00% (9477711 vs 9383998 Ir), limit +0.3%
+FAIL ir: tbi +1.01% (16083199 vs 15923050 Ir), limit +0.3%
+FAIL ir: maw +2.77% (48676986 vs 47364953 Ir), limit +0.3%
+FAIL ir: ld1 +0.45% (865765 vs 861920 Ir), limit +0.3%
+FAIL ir: rqtr +51.38% (2235567089 vs 1476761498 Ir), limit +0.3%
+FAIL ir: ldsw did not run
+FAIL ir: ldn1 did not run
+FAIL ir: gcf +89.23% (1042136993 vs 550720249 Ir), limit +0.3%
+FAIL ir: gct +24.10% (156798351 vs 126349137 Ir), limit +0.3%
+FAIL ir: maw2 +2.77% (48677805 vs 47365787 Ir), limit +0.3%
+FAIL ir: cmw +2.10% (223614208 vs 219013183 Ir), limit +0.3%
+FAIL ir: acf +1.46% (9136396 vs 9005105 Ir), limit +0.3%
+FAIL ir: rxb +0.44% (8750 vs 8712 Ir), limit +0.3%
+FAIL ir: acp +0.92% (164586852 vs 163092778 Ir), limit +0.3%
+FAIL ir: gcl +56.47% (822686160 vs 525788582 Ir), limit +0.3%
+FAIL ir: acpr +1.32% (28099872 vs 27733947 Ir), limit +0.3%
+FAIL ir: drd +35.05% (568567147 vs 421006730 Ir), limit +0.3%
+FAIL ir: kbm +0.58% (413668521 vs 411286385 Ir), limit +0.3%
+FAIL ir: oxh +441.19% (23373087645 vs 4318801721 Ir), limit +0.3%
+FAIL ir: oag +149.18% (966340880 vs 387803046 Ir), limit +0.3%
+FAIL ir: oep +105.84% (1214868692 vs 590211934 Ir), limit +0.3%
+FAIL ir: prw +4.42% (180152838 vs 172525907 Ir), limit +0.3%
+FAIL ir: ogc +70.84% (1884248044 vs 1102910037 Ir), limit +0.3%
+FAIL ir: ofv +58.40% (810461030 vs 511652179 Ir), limit +0.3%
+FAIL ir: kbmi +1.32% (1098110745 vs 1083828475 Ir), limit +0.3%
+FAIL ir: skn +247.79% (1175773010 vs 338066973 Ir), limit +0.3%
+FAIL ir: vcd +13.48% (693276428 vs 610906210 Ir), limit +0.3%
+FAIL ir: skjs +0.31% (203336471 vs 202709167 Ir), limit +0.3%
+FAIL ir: r4r +1.75% (14952483 vs 14695224 Ir), limit +0.3%
+FAIL ir: orgjp +55.51% (69981487 vs 45000646 Ir), limit +0.3%
+FAIL ir: orgen +83.73% (48869245 vs 26598101 Ir), limit +0.3%
+FAIL ir: org-ascii-300 +124.26% (12430138829 vs 5542716747 Ir), limit +0.3%
+FAIL ir: jlt +1.67% (17375323 vs 17089973 Ir), limit +0.3%
+FAIL ir: jlo +43.73% (1538301866 vs 1070295700 Ir), limit +0.3%
+FAIL ir: evalx-expand +1.34% (992356 vs 979228 Ir), limit +0.3%
+FAIL ir: bcf +31.22% (3634277728 vs 2769642318 Ir), limit +0.3%
+ir rows: mapc +0.01% la -0.01% vp +0.00% hp -0.08% sm +0.02% dv +0.01% fa +0.32% sl +0.00% pe -0.09% native-fx +0.00% df +0.01% rd -0.00% ri +0.00% sf -0.00% mc -0.00% bs -10.64% pp -1.20% fs -0.52% fl -0.47% jp +0.00% js +0.02% sk -0.40% cs +0.00% fw +0.02% bw -0.01% cap -0.06% wtb +0.00% blv +0.00% dfv +0.00% wlp +0.00% to +0.01% spp +0.01% cmps +0.02% csv +0.02% gcp +0.00% cup +0.00% ucj +0.00% pbs -0.02% pbb +0.02% ac +0.00% ap +0.05% cb +0.00% fx +0.03% sps -4.94% aca +22.01% apr +0.72% fne +0.00% smf -2.83% smg -1.74% dcl +52.59% dcl-eval +85.35% dcl-elc +164.18% tadd +0.00% tsub -0.00% cpt +0.00% cpl +0.07% cic +1.00% cob -0.00% rmj -0.00% rmj4 +0.00% rcj +0.06% pps -0.00% ppc +0.05% dvr -1.87% dcn -1.87% sfa -0.24% fss -0.08% fxw -15.53% tbi +1.01% fxi -6.96% ad -0.99% cdv -0.29% cdf -0.05% cdl -0.08% trl -2.71% rhk -0.18% efd +0.00% efh -0.71% ftr -11.33% dfr -3.81% sle -0.02% eld +0.01% cdr -0.31% md5l -0.00% maw +2.77% cmdp +0.05% fsx -0.01% mle +0.16% ld400 +0.02% ld1 +0.45% rqtr +51.38% ncfib +0.08% nclst -0.07% gcf +89.23% gct +24.10% sbr -0.02% nas -0.33% prl -0.06% maw2 +2.77% cmw +2.10% acw -2.87% acf +1.46% rxb +0.44% rxc -0.07% rxf +0.00% rxk +0.00% rxe +0.01% rxl +0.00% rxm -0.01% rxd -0.01% rsr -0.00% rcjs -0.00% smd -0.01% gmd +0.03% rfc +0.02% rcjb +0.02% eth -8.47% etn -3.01% fth -10.24% fta -12.13% lfj -0.07% lfs -0.15% nccc -0.07% ram +0.01% rjp +0.01% acp +0.92% gcl +56.47% acpr +1.32% rcjl +0.00% tpf -0.09% drd +35.05% tpo -2.81% cts -0.88% kbm +0.58% oxh +441.19% oag +149.18% bcm -0.05% blr +0.00% blr150 +0.20% blw +0.16% ncml -0.02% stpr +0.00% stpa +0.26% md +0.03% ctw -0.07% oep +105.84% mle-enc -4.89% prw +4.42% bcom -2.96% ogc +70.84% ofv +58.40% crgn +0.02% kbmi +1.32% mle-dec -1.04% fps +0.01% pp20 -0.94% jpl -1.47% jpt -3.93% ucl -0.04% skn +247.79% vcd +13.48% fcp -0.06% dired-500 -14.31% describe-variable -39.82% skjs +0.31% r4r +1.75% orgjp +55.51% orgen +83.73% org-ascii-300 +124.26% buffer-substring-ascii +0.00% plist-member +0.00% property-read +0.00% syntax-class +0.00% line-motion +0.00% jlt +1.67% jlo +43.73% indreg -0.54% indreg2x -0.48% dired-first-change-500 -13.44% evalx-small +0.00% evalx-macro +0.02% evalx-expand +1.34% bcf +31.22% mark1-ins +0.00% mark1-del +0.02% mark1-gc -0.01% 
+supplemental-validation: devspeed1; generated status, failures and stored thresholds retained
+iteration-gate-seconds: 895.694
+full-gate-seconds: 10685.051
+full-over-iteration: 11.929
+paired-par-sha256: 6f753bcb0f2c8b58582d8d049c30937761d7933e47ab3b47423cdcffa14dfe0c
+paired-artifacts: identical binary/dump/commit/tree/base; 461 identical actual par rows; 458 GNU matches and three recorded base failures
+iteration-command: tools/ai/lane-selfgate.sh origin/lane/speed-base-r140 --rows vp
+full-command: tools/ai/lane-selfgate.sh origin/lane/speed-base-r140
+gate-configuration: SELFGATE_CPUS=0-3; async completion timeout=600 seconds; full gate did not skip par or filter Ir rows
+final-full-build-seconds: 809.675; exit=0; source commit=6783ed8c9; subsequent 4d36f1698 changed only self-gate fixture preparation and error handling, tests, documentation
+final-full-build-steps-seconds: step1-reader=207.800, step2-boot-rows=15.616, step3-bootstrap-dump=154.887, step4-baked-rows=13.249, step5-metadata=10.489, step6a-final-reader=188.154, step6b-final-dumps=215.613
+final-metadata: META-FIT yes; 2249391 bytes; ceiling=2456797; native row data unchanged from base
+earlier-focused-attempt: final3 failed the unchanged par-process-adaptive wallclock assertion (control 120ms, adaptive 86ms); raw FAIL receipt retained; separate actual-base replays failed 2/20, candidate 1/5, GNU 0/5; final receipt uses subsequent complete runs without fixture or threshold changes
+broader-ai-check: earlier run retained 13 baseline inventory/ledger failures; 12 static scan counts matched requested base; focused mutation baseline 21 green/injected 10 findings red/restored 18 companions without fallback rebuild; evidence in devspeed1-validation.json
+unit-validation: 95 tooling tests passed, including failed benchmark process and nonpositive Ir delta rejection; GNU/bare/baked changed-pinned-function native-reuse outputs identical
+native-workload: exact concatenation of existing ir-native-comp-workload.el and nccc-fixture.el, compiled before measurement through existing SELFGATE_NC_WORKLOAD option; fresh-process three-function native probe passed; all three native rows measured by full gate
+native-workload-sha256: f551e83e674a5c3e266600a3c39a387936350f181402b96a91249c3dff64d389
+native-workload-source-sha256: {"tools/ai/selfgate/ir-native-comp-workload.el": "0ac5f07ad3ab1cd15c45c66091f70f05553c215fb19e04a43a1a1adeb7034ebe", "tools/ai/selfgate/nccc-fixture.el": "842a0ed201f1d7b1617b1e0b9e5dbf85aecff341ec5048d9de48ae3a64b89e3c"}
+ddskk-fixture: Debian ddskk 17.1+0.20221030-2, staged with existing stage-skn.sh; package-sha256=462cd97623470b2693d4e109913550eea3b170951f265f93a6baf9e2ac2e3b91
+base-control-build: origin/lane/speed-base-r140 in separate checkout; only canonical first-change-hook bootstrap ordering repair copied in; original Makefile bytecode prerequisites; runtime sources and native data unchanged
+gcl-paired-repeat: same LC_ALL=C and CPU4; base=819137901 candidate=819266548 Ir; candidate-vs-base=+0.01571%; both process exits and completion markers verified
+gcl-bytecode-control: requested base plus the same five GNU bytecode files measured 819151486 Ir (original-base repeat 819137901); compiled-provider files were restored; this control does not explain the larger original full-run count
+full-gate-timing-scope: observed wall time; independent actual-base diagnostics ran on CPUs3/4 during parts of the CPU0 Ir sweep; no concurrent product or source changes
+full-configuration-controls: same PCF_INTERVALS input path and fixture environment as the formal run; gcl base 819296768 versus formal 822686160; vcd base 692641708 versus formal 693276428; the matched vcd repeat was 692567493; process exits and both completion markers verified
+gcl-full-run-variation: official full row retained at 822686160 Ir, about +0.41% against the matching full-configuration actual base; paired repeat did not reproduce this delta; cause unassigned; no replacement of the formal measurement or failure
+rxb-control-repeats: three paired LC_ALL=C CPU4 repeats; base Ir/call=8752,8705,8759 (median 8752); candidate=8738,8745,8738 (median 8738); full sweep=8750; all process exits and completion markers verified
+base-control-scope: GC and VC-directory final controls use the full gate configuration; earlier diagnostic controls against the actual requested base, same row fixtures/counts and Valgrind 3.24.0; most initial controls CPUs3/4 and LC_ALL=C.UTF-8, full sweep CPU0 and LC_ALL=C; paired parser repeats use same CPU and LC_ALL=C; DDSKK controls CPU3; stored limits retained
+ir-coverage: all 188 rows attempted in full gate; 186 valid measurements; failed-process rows=ldsw,ldn1
+base-control-fa: stored=134051 actual-base=134483 candidate=134483 candidate-vs-actual-base=+0.00000%
+base-control-aca: stored=386261642 actual-base=471169877 candidate=471274739 candidate-vs-actual-base=+0.02226%
+base-control-apr: stored=10603628 actual-base=10680961 candidate=10679981 candidate-vs-actual-base=-0.00918%
+base-control-dcl: stored=1739032 actual-base=2653475 candidate=2653513 candidate-vs-actual-base=+0.00143%
+base-control-dcl-eval: stored=2367906 actual-base=4388631 candidate=4388821 candidate-vs-actual-base=+0.00433%
+base-control-dcl-elc: stored=89083605 actual-base=235331097 candidate=235344030 candidate-vs-actual-base=+0.00550%
+base-control-cic: stored=9383998 actual-base=9478747 candidate=9477711 candidate-vs-actual-base=-0.01093%
+base-control-tbi: stored=15923050 actual-base=16085527 candidate=16083199 candidate-vs-actual-base=-0.01447%
+base-control-maw: stored=47364953 actual-base=48695451 candidate=48676986 candidate-vs-actual-base=-0.03792%
+base-control-ld1: stored=861920 actual-base=867265 candidate=865765 candidate-vs-actual-base=-0.17296%
+base-control-rqtr: stored=1476761498 actual-base=2235245817 candidate=2235567089 candidate-vs-actual-base=+0.01437%
+base-control-gcf: stored=550720249 actual-base=1040217241 candidate=1042136993 candidate-vs-actual-base=+0.18455%
+base-control-gct: stored=126349137 actual-base=156827736 candidate=156798351 candidate-vs-actual-base=-0.01874%
+base-control-maw2: stored=47365787 actual-base=48696637 candidate=48677805 candidate-vs-actual-base=-0.03867%
+base-control-cmw: stored=219013183 actual-base=223695300 candidate=223614208 candidate-vs-actual-base=-0.03625%
+base-control-acf: stored=9005105 actual-base=9140968 candidate=9136396 candidate-vs-actual-base=-0.05002%
+base-control-rxb: stored=8712 actual-base=8752 candidate=8750 candidate-vs-actual-base=-0.02285%
+base-control-acp: stored=163092778 actual-base=164877382 candidate=164586852 candidate-vs-actual-base=-0.17621%
+base-control-gcl: stored=525788582 actual-base=819296768 candidate=822686160 candidate-vs-actual-base=+0.41370%
+base-control-acpr: stored=27733947 actual-base=28102154 candidate=28099872 candidate-vs-actual-base=-0.00812%
+base-control-drd: stored=421006730 actual-base=568252097 candidate=568567147 candidate-vs-actual-base=+0.05544%
+base-control-kbm: stored=411286385 actual-base=418659870 candidate=413668521 candidate-vs-actual-base=-1.19222%
+base-control-oxh: stored=4318801721 actual-base=23392387783 candidate=23373087645 candidate-vs-actual-base=-0.08251%
+base-control-oag: stored=387803046 actual-base=966517738 candidate=966340880 candidate-vs-actual-base=-0.01830%
+base-control-oep: stored=590211934 actual-base=1211537424 candidate=1214868692 candidate-vs-actual-base=+0.27496%
+base-control-prw: stored=172525907 actual-base=179795009 candidate=180152838 candidate-vs-actual-base=+0.19902%
+base-control-ogc: stored=1102910037 actual-base=1884355663 candidate=1884248044 candidate-vs-actual-base=-0.00571%
+base-control-ofv: stored=511652179 actual-base=808602847 candidate=810461030 candidate-vs-actual-base=+0.22980%
+base-control-kbmi: stored=1083828475 actual-base=1115974859 candidate=1098110745 candidate-vs-actual-base=-1.60076%
+base-control-skn: stored=338066973 actual-base=1175299364 candidate=1175773010 candidate-vs-actual-base=+0.04030%
+base-control-vcd: stored=610906210 actual-base=692641708 candidate=693276428 candidate-vs-actual-base=+0.09164%
+base-control-skjs: stored=202709167 actual-base=203330028 candidate=203336471 candidate-vs-actual-base=+0.00317%
+base-control-r4r: stored=14695224 actual-base=14957191 candidate=14952483 candidate-vs-actual-base=-0.03148%
+base-control-orgjp: stored=45000646 actual-base=69978658 candidate=69981487 candidate-vs-actual-base=+0.00404%
+base-control-orgen: stored=26598101 actual-base=48868605 candidate=48869245 candidate-vs-actual-base=+0.00131%
+base-control-org-ascii-300: stored=5542716747 actual-base=12430283569 candidate=12430138829 candidate-vs-actual-base=-0.00116%
+base-control-jlt: stored=17089973 actual-base=17378120 candidate=17375323 candidate-vs-actual-base=-0.01609%
+base-control-jlo: stored=1070295700 actual-base=1538268230 candidate=1538301866 candidate-vs-actual-base=+0.00219%
+base-control-evalx-expand: stored=979228 actual-base=992153 candidate=992356 candidate-vs-actual-base=+0.02046%
+base-control-bcf: stored=2769642318 actual-base=3632313604 candidate=3634277728 candidate-vs-actual-base=+0.05407%
+base-control-ldsw: fixture prepared successfully; actual base also exits1 with Unexpected ldsw load tier: nil; reference replay outside Valgrind
+base-control-ldn1: fixture prepared successfully; actual base also exits1 with Unexpected ldn1 load tier: nil; reference replay outside Valgrind
+failure-interpretation: listed stored Ir limits and native-load tier assertions also fail on actual base; full-run GCL also exceeds the actual-base comparison allowance, while a matched repeat is within 0.016%; no limits relaxed and no formal measurement replaced; generated receipt remains FAIL; intake still requires PASS
+build-sample-package: full 521.502 s; iteration 142.001 s; 3.673x; new baked function returned 141 under GNU and NeLisp
+build-sample-lisp: full 489.688 s; iteration 143.398 s; 3.415x; runtime-loaded new function returned 142 under GNU and NeLisp
+build-sample-script: iteration refused in 0.362 s; full 509.774 s; script changes require full
+build-sample-phase-order: step1,step2,step3,step4,step5,step6a,step6b; seconds below
+build-sample-package-phases: full 155.745,8.310,61.508,10.659,8.442,136.347,138.387; iteration reused,skipped,skipped,skipped,skipped,skipped,139.867
+build-sample-lisp-phases: full 141.943,7.919,58.365,8.944,7.818,124.715,137.454; iteration reused,skipped,skipped,skipped,skipped,skipped,141.158
+build-initial-phases: 532.923,8.810,79.909,9.635,6.804,139.274,148.729; step3 initially failed void-variable first-change-hook; steps3-6 use the repaired continuation, not an untouched-base successful build
+build-warm-seed-phases: 143.893,8.578,80.690,9.514,9.016,131.452,132.647; warm full wall 517.633 s; unchanged dynamic make content-stamp hit 0.680 s
+build-sample-scope: matched serial samples preceded private Org fixture isolation; build commands and classifications unchanged; both Lisp samples reuse reader; all 461 normalized actual par rows identical within each pair; changed-function behaviour identical; vp within 0.08%; native data unchanged
+dump-validation: fresh full/iteration dumps differ, so compare behaviour/par/Ir; no-op samples preserved both dump hashes in 6.993 and 6.809 s
+gnu-reference: GNU 31.1 bytecode vp median 299.9639 Ir/call; NeLisp 1268-1269 before/after, about 4.23x GNU instruction count; tooling does not claim runtime speedup
+ir-table:
+  mapc	78122	78127	+0.01
+  la	60610	60603	-0.01
+  vp	1269	1269	+0.00
+  hp	1297	1296	-0.08
+  sm	11035	11037	+0.02
+  dv	8243	8244	+0.01
+  fa	134051	134483	+0.32
+  sl	1889	1889	+0.00
+  pe	420901	420542	-0.09
+  native-fx	3336	3336	+0.00
+  df	567113	567156	+0.01
+  rd	28106394003	28106316821	-0.00
+  ri	1572080813	1572088044	+0.00
+  sf	633255222	633225064	-0.00
+  mc	362137039	362136122	-0.00
+  bs	11036503	9862290	-10.64
+  pp	10008004	9887918	-1.20
+  fs	163730412	162882067	-0.52
+  fl	878878851	874729410	-0.47
+  jp	147784415	147784938	+0.00
+  js	83276465	83289508	+0.02
+  sk	720706990	717790842	-0.40
+  cs	14332	14332	+0.00
+  fw	36517	36525	+0.02
+  bw	36845	36842	-0.01
+  cap	692907	692521	-0.06
+  wtb	1335814	1335871	+0.00
+  blv	14304	14304	+0.00
+  dfv	12281	12281	+0.00
+  wlp	12037	12037	+0.00
+  to	7278	7279	+0.01
+  spp	11182	11183	+0.01
+  cmps	27658	27663	+0.02
+  csv	116831	116860	+0.02
+  gcp	39224	39225	+0.00
+  cup	43918	43919	+0.00
+  ucj	7888	7888	+0.00
+  pbs	545221	545122	-0.02
+  pbb	11946148	11948666	+0.02
+  ac	6568	6568	+0.00
+  ap	2046	2047	+0.05
+  cb	676	676	+0.00
+  fx	3793	3794	+0.03
+  sps	44258	42072	-4.94
+  aca	386261642	471274739	+22.01
+  apr	10603628	10679981	+0.72
+  fne	78879	78881	+0.00
+  smf	12827	12464	-2.83
+  smg	20945	20581	-1.74
+  dcl	1739032	2653513	+52.59
+  dcl-eval	2367906	4388821	+85.35
+  dcl-elc	89083605	235344030	+164.18
+  tadd	81304	81305	+0.00
+  tsub	79243	79242	-0.00
+  cpt	26082430	26082674	+0.00
+  cpl	18841108	18853597	+0.07
+  cic	9383998	9477711	+1.00
+  cob	378055302	378036996	-0.00
+  rmj	30264699	30263997	-0.00
+  rmj4	120972781	120975316	+0.00
+  rcj	5988704	5992170	+0.06
+  pps	18307089	18306645	-0.00
+  ppc	41271547	41292403	+0.05
+  dvr	18660	18311	-1.87
+  dcn	18756	18406	-1.87
+  sfa	146834	146482	-0.24
+  fss	406645	406339	-0.08
+  fxw	12919672	10912618	-15.53
+  tbi	15923050	16083199	+1.01
+  fxi	144749585	134670070	-6.96
+  ad	35425	35075	-0.99
+  cdv	120626	120281	-0.29
+  cdf	512108	511835	-0.05
+  cdl	122744683	122641422	-0.08
+  trl	251416118	244594063	-2.71
+  rhk	189955	189608	-0.18
+  efd	27194	27195	+0.00
+  efh	31331	31110	-0.71
+  ftr	107243	95093	-11.33
+  dfr	1026222	987159	-3.81
+  sle	1427077	1426731	-0.02
+  eld	14568189	14569164	+0.01
+  cdr	112870	112519	-0.31
+  md5l	42577596	42576211	-0.00
+  maw	47364953	48676986	+2.77
+  cmdp	12621092	12627805	+0.05
+  fsx	409727484	409690606	-0.01
+  mle	7853879	7866401	+0.16
+  ld400	23407593	23411993	+0.02
+  ld1	861920	865765	+0.45
+  rqtr	1476761498	2235567089	+51.38
+  ncfib	165712809	165842191	+0.08
+  nclst	2712854	2710966	-0.07
+  gcf	550720249	1042136993	+89.23
+  gct	126349137	156798351	+24.10
+  sbr	4486101	4485242	-0.02
+  nas	136516	136069	-0.33
+  prl	188056507	187939205	-0.06
+  maw2	47365787	48677805	+2.77
+  cmw	219013183	223614208	+2.10
+  acw	77552152	75322777	-2.87
+  acf	9005105	9136396	+1.46
+  rxb	8712	8750	+0.44
+  rxc	174260	174139	-0.07
+  rxf	45510	45511	+0.00
+  rxk	11620	11620	+0.00
+  rxe	9680	9681	+0.01
+  rxl	24638	24638	+0.00
+  rxm	1061786	1061670	-0.01
+  rxd	11218791	11217977	-0.01
+  rsr	154713927	154710722	-0.00
+  rcjs	69062	69060	-0.00
+  smd	17048	17047	-0.01
+  gmd	20741	20748	+0.03
+  rfc	1502577	1502814	+0.02
+  rcjb	6602201	6603728	+0.02
+  eth	65332	59801	-8.47
+  etn	227596	220750	-3.01
+  fth	253418	227474	-10.24
+  fta	126982	111585	-12.13
+  lfj	236546647	236376630	-0.07
+  lfs	1368117	1366012	-0.15
+  nccc	311743	311528	-0.07
+  ram	544287455	544322928	+0.01
+  rjp	43110065	43113342	+0.01
+  acp	163092778	164586852	+0.92
+  gcl	525788582	822686160	+56.47
+  acpr	27733947	28099872	+1.32
+  rcjl	179676457	179680919	+0.00
+  tpf	267194499	266947726	-0.09
+  drd	421006730	568567147	+35.05
+  tpo	477713753	464270405	-2.81
+  cts	39253	38907	-0.88
+  kbm	411286385	413668521	+0.58
+  oxh	4318801721	23373087645	+441.19
+  oag	387803046	966340880	+149.18
+  bcm	3588591	3586822	-0.05
+  blr	495	495	+0.00
+  blr150	494	495	+0.20
+  blw	628	629	+0.16
+  ncml	16119388	16116466	-0.02
+  stpr	12700	12700	+0.00
+  stpa	54720	54864	+0.26
+  md	6273	6275	+0.03
+  ctw	2722	2720	-0.07
+  oep	590211934	1214868692	+105.84
+  mle-enc	7336	6977	-4.89
+  prw	172525907	180152838	+4.42
+  bcom	1636723	1588251	-2.96
+  ogc	1102910037	1884248044	+70.84
+  ofv	511652179	810461030	+58.40
+  crgn	133291276	133316848	+0.02
+  kbmi	1083828475	1098110745	+1.32
+  mle-dec	34815	34454	-1.04
+  fps	92566260	92572067	+0.01
+  pp20	1449009310	1435414248	-0.94
+  jpl	1118130925	1101707724	-1.47
+  jpt	23954586	23012802	-3.93
+  ucl	2649332288	2648399100	-0.04
+  skn	338066973	1175773010	+247.79
+  vcd	610906210	693276428	+13.48
+  fcp	218640795	218518117	-0.06
+  dired-500	158096762	135477556	-14.31
+  describe-variable	231743966	139453214	-39.82
+  skjs	202709167	203336471	+0.31
+  r4r	14695224	14952483	+1.75
+  orgjp	45000646	69981487	+55.51
+  orgen	26598101	48869245	+83.73
+  org-ascii-300	5542716747	12430138829	+124.26
+  buffer-substring-ascii	10643	10643	+0.00
+  plist-member	6678	6678	+0.00
+  property-read	33142	33142	+0.00
+  syntax-class	50714	50714	+0.00
+  line-motion	68680	68680	+0.00
+  jlt	17089973	17375323	+1.67
+  jlo	1070295700	1538301866	+43.73
+  indreg	3178351863	3161243890	-0.54
+  indreg2x	5320045182	5294688617	-0.48
+  dired-first-change-500	134468248	116393219	-13.44
+  evalx-small	13975	13975	+0.00
+  evalx-macro	486042	486151	+0.02
+  evalx-expand	979228	992356	+1.34
+  bcf	2769642318	3634277728	+31.22
+  mark1-ins	110679	110679	+0.00
+  mark1-del	113564	113589	+0.02
+  mark1-gc	82031	82020	-0.01
