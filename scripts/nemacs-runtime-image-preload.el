@@ -469,13 +469,25 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (when (interpreted-function-p (symbol-function 'eval-after-load))
       (byte-compile 'eval-after-load))
     ;; GNU's default command-completion predicate queries these definitions
-    ;; for every command. Keep the existing implementations in bytecode.
+    ;; for every command. Prefer a matching harvested row; the seed image
+    ;; still uses bytecode when the final row is not available yet.
     (when (interpreted-function-p (symbol-function 'command-modes))
       (let ((log (generate-new-buffer " *command-modes compiler log*")))
         (unwind-protect
             (let ((byte-compile-log-buffer (buffer-name log)))
               (byte-compile 'emacs-cc-command-modes-1--literal)
-              (byte-compile 'command-modes))
+              (unless (and (fboundp 'nelisp-nc-select)
+                           (let* ((fn (nelisp--closure-cons
+                                       (symbol-function 'command-modes)))
+                                  (body (and (consp fn) (nthcdr 3 fn)))
+                                  (state (and body (gethash body nelisp--fx-table))))
+                             ;; A few early calls may leave a countdown.
+                             ;; Registration needs a vacant slot, as in the
+                             ;; batch FX warmup below.
+                             (when (integerp state) (remhash body nelisp--fx-table))
+                             (nelisp--fx-register 'command-modes)
+                             (nelisp-nc-select 'command-modes 'native)))
+                (byte-compile 'command-modes)))
           (kill-buffer log)))))
   ;; GNU files.el supplies the full truename walk.  On Linux the local
   ;; fast path can verify an existing spelling with a path descriptor.
