@@ -5,6 +5,28 @@
           (funcall #'throw 'package-bytecode-check t))
   (error "The callable throw wrapper did not exit its catch"))
 
+;; A first public edit fires first-change-hook once, then only after the
+;; buffer is made unmodified again. Inhibited edits do not fire it.
+(let ((count 0))
+  (with-temp-buffer
+    (let ((first-change-hook (list (lambda () (setq count (1+ count))))))
+      (set-buffer-modified-p nil)
+      (insert "a")
+      (unless (= count 1)
+        (error "first-change-hook first edit count: %d" count))
+      (insert "b")
+      (unless (= count 1)
+        (error "first-change-hook repeated on modified buffer: %d" count))
+      (set-buffer-modified-p nil)
+      (insert "c")
+      (unless (= count 2)
+        (error "first-change-hook after reset count: %d" count))
+      (set-buffer-modified-p nil)
+      (let ((inhibit-modification-hooks t))
+        (insert "d"))
+      (unless (= count 2)
+        (error "first-change-hook ran during inhibited edit: %d" count)))))
+
 (defun par-package-bytecode--body (name)
   "Return NAME's callable body underneath any GNU advice."
   (let ((body (indirect-function name)))

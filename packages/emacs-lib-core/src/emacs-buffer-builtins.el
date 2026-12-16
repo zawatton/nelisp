@@ -47,6 +47,16 @@
 ;; Shim audit 2026-09-29: intentionally shadows native NeLisp definitions -- buffer/point/insert/print-stream primitives must operate on the ec-buffer layer.
 ;;; Code:
 
+;; Several buffer fast-path macros below expand macros owned by
+;; `files-standalone-buffer'.  Load that owner while byte-compiling this
+;; file so callers contain the expansion rather than runtime macro calls.
+;; Source discovery also loads this file; requiring the owner there perturbs
+;; load-history and baked-provider capture, so require only during compilation.
+(eval-when-compile
+  (when (and (boundp 'byte-compile-current-file)
+             byte-compile-current-file)
+    (require 'files-standalone-buffer)))
+
 (require 'cl-lib)
 (require 'nelisp-emacs-compat)
 

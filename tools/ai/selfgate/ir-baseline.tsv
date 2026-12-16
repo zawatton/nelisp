@@ -41,6 +41,13 @@ fw	1000	36481
 bw	1000	36810
 # cap repeat range 850278..850282.
 cap	1000	692463
+
+# Recovered on fresh saved-r144 base binary f54b848a4eb04665cbbecedef241ae7f9aba6ff29da14d4c13dfee28ecf47b46 (dump 6e03085cdeb131d33b196997f2af0ce524a28cb7171ede2922b37da143abe87c).
+# One fresh n0/n3000 pair per row; Ir=(n3000-n0)/3000. All runs returned 0 with completion markers.
+# bci n0=192403171 -> n3000=438920967; bclep n0=193990064 -> n3000=210451915; bcgtp n0=194235101 -> n3000=203814012.
+bci	3000	82172	verify
+bclep	3000	5487	verify
+bcgtp	3000	3192	verify
 # Buffer lifecycle and accessors on r67 (cd6e90d50), three Callgrind 3.24.0 pairs.
 # wtb range 2054483..2054486; each accessor's three runs agree exactly.
 wtb	2000	1335808

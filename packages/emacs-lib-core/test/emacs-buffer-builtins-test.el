@@ -22,6 +22,79 @@
          (nelisp-ec--match-data nil))
      ,@body))
 
+(ert-deftest emacs-buffer-builtins-test/compile-time-file-macro-dependency ()
+  "Byte-compiled edit callers inline the file-owned modification macros."
+  (let* ((source (or (getenv "NELISP_BUFFER_BUILTINS_COMPILE_SOURCE")
+                     (locate-library "emacs-buffer-builtins")))
+         (source (if (string-match-p "\\.elc\\'" source)
+                     (substring source 0 -1) source))
+         (compiled (make-temp-file "emacs-buffer-builtins-" nil ".elc"))
+         (load-path (cons (file-name-directory source) load-path))
+         (expression
+          (prin1-to-string
+           `(let ((load-path (append ',load-path load-path)))
+              (require 'bytecomp)
+              (let ((byte-compile-dest-file-function (lambda (_) ,compiled)))
+                (unless (byte-compile-file ,source)
+                  (error "Could not compile %s" ,source))
+                (load ,compiled nil t)
+                (dolist (caller
+                         '(emacs-buffer-builtins--change-edit
+                           emacs-buffer-builtins--public-insert-args
+                           emacs-buffer-builtins--public-erase-buffer
+                           emacs-buffer-builtins--insert-char-recording
+                           emacs-buffer-builtins--public-insert-char
+                           emacs-buffer-builtins--public-delete-char))
+                  (let ((function (symbol-function caller)))
+                    (unless (byte-code-function-p function)
+                      (error "Expected bytecode for %s" caller))
+                    (dolist (name
+                             '(emacs-buffer-builtins--public-quiet-p
+                               emacs-buffer-builtins--first-change-p
+                               files--current-native-buffer-modified-p))
+                      (when (memq name (append (aref function 2) nil))
+                        (error "Unexpanded macro %s in %s" name caller)))))))))
+         (output (get-buffer-create " *buffer-builtins-compile-test*")))
+    (unwind-protect
+        (let ((status
+               (call-process
+                (expand-file-name invocation-name invocation-directory)
+                nil output nil
+                "--batch" "-Q"
+                "-L" (file-name-directory source)
+                "--eval" expression)))
+          (unless (equal status 0)
+            (error "Compile child failed (%S):\n%s" status
+                   (with-current-buffer output (buffer-string)))))
+      (when (file-exists-p compiled)
+        (delete-file compiled))
+      (when (buffer-live-p output)
+        (kill-buffer output)))))
+
+(ert-deftest emacs-buffer-builtins-test/source-discovery-does-not-load-compile-macros ()
+  "Loading this source for discovery must not preload its compile-time owner."
+  (let* ((source (locate-library "emacs-buffer-builtins"))
+         (source (if (string-match-p "\\.elc\\'" source)
+                     (substring source 0 -1) source))
+         (output (get-buffer-create " *buffer-builtins-discovery-test*"))
+         (expression
+          (prin1-to-string
+           `(let ((load-path (append ',load-path load-path)))
+              (load ,source nil t)
+              (when (featurep 'files-standalone-buffer)
+                (error "Source discovery loaded files-standalone-buffer")))))
+         (status
+          (call-process
+           (expand-file-name invocation-name invocation-directory)
+           nil output nil "--batch" "-Q"
+           "-L" (file-name-directory source) "--eval" expression)))
+    (unwind-protect
+        (unless (equal status 0)
+          (error "Discovery child failed (%S):\n%s" status
+                 (with-current-buffer output (buffer-string))))
+      (when (buffer-live-p output)
+        (kill-buffer output)))))
+
 (defmacro emacs-buffer-builtins-test--with-temp-buffer-polyfill (&rest body)
   "Mirror the Phase 9 `with-temp-buffer' rewrite for macroexpand checks."
   (declare (indent 0) (debug (body)))
