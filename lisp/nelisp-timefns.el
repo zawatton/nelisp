@@ -319,6 +319,10 @@
 (defvar nelisp--tf-local-zone nil
   "Current local zone, or nil until initialized from the startup environment.")
 (defvar nelisp--tf-mk-offset 0 "gnulib mktime's localtime_offset heuristic.")
+(defvar nelisp--tf-local-mktime-cache nil
+  "Bounded memo table for repeated `encode-time' calls in the local zone.")
+(defvar nelisp--tf-local-mktime-cache-zone nil
+  "Zone identity owning `nelisp--tf-local-mktime-cache'.")
 
 ;;; -- calendar --------------------------------------------------------------
 (defconst nelisp--tf-cum-days
@@ -757,8 +761,24 @@ Like glibc compute_change, years <= 1970 are based on 1970-01-01."
   (and (not (eq (= a 0) (= b 0))) (>= a 0) (>= b 0)))
 
 (defun nelisp--tf-mktime (sec min hour mday mon1 year zone isdst)
-  "Port of gnulib __mktime_internal.  MON1 is 1-based.  Return UTC seconds."
-  (let* ((mon (1- mon1))
+  "Port gnulib mktime; memoize repeated local conversions with their seed."
+  (let* ((local (eq zone nelisp--tf-local-zone))
+         key cached)
+    (when local
+      (unless (hash-table-p nelisp--tf-local-mktime-cache)
+        (setq nelisp--tf-local-mktime-cache
+              (make-hash-table :test 'equal :size 128)))
+      (unless (eq zone nelisp--tf-local-mktime-cache-zone)
+        (setq nelisp--tf-local-mktime-cache-zone zone)
+        (clrhash nelisp--tf-local-mktime-cache))
+      (setq key (vector sec min hour mday mon1 year isdst nelisp--tf-mk-offset)
+            cached (gethash key nelisp--tf-local-mktime-cache)))
+    (if (and cached (eq (car cached) zone))
+        (progn
+          (setq nelisp--tf-mk-offset (cddr cached))
+          (cadr cached))
+      (let ((result
+             (let* ((mon (1- mon1))
          (y (+ year (nelisp--tf-fl mon 12)))
          (m (1+ (nelisp--tf-md mon 12)))
          (lsec 0))
@@ -797,8 +817,14 @@ Like glibc compute_change, years <= 1970 are based on 1970-01-01."
                   (setq dir (+ dir 2))))
               (setq delta (+ delta stride)))
             (unless done (setq tt (+ tt (* 3600 dstdiff))))))
-        (setq nelisp--tf-mk-offset (- tt lsec))
-        tt))))
+          (setq nelisp--tf-mk-offset (- tt lsec))
+          tt)))))
+        (when local
+          (when (>= (hash-table-count nelisp--tf-local-mktime-cache) 256)
+            (clrhash nelisp--tf-local-mktime-cache))
+          (puthash key (cons zone (cons result nelisp--tf-mk-offset))
+                   nelisp--tf-local-mktime-cache))
+        result))))
 
 (unless (fboundp 'encode-time)
   (defun encode-time (time &rest obsolescent-arguments)

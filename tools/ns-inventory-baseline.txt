@@ -1996,6 +1996,9 @@ pinned-collision ns-collision	nelisp--tf-d3	lisp/nelisp-timefns.el scripts/nelis
 pinned-collision ns-collision	nelisp--tf-dtab	lisp/nelisp-timefns.el scripts/nelisp-stdlib-prelude.el
 pinned-collision ns-collision	nelisp--tf-era400	lisp/nelisp-timefns.el scripts/nelisp-stdlib-prelude.el
 pinned-collision ns-collision	nelisp--tf-local-key	lisp/nelisp-timefns.el scripts/nelisp-stdlib-prelude.el
+# 2026-12-16: pin the two identical canonical/generated cache defvars; the generated prelude block is emitted from lisp/nelisp-timefns.el.
+pinned-collision ns-collision	nelisp--tf-local-mktime-cache	lisp/nelisp-timefns.el scripts/nelisp-stdlib-prelude.el
+pinned-collision ns-collision	nelisp--tf-local-mktime-cache-zone	lisp/nelisp-timefns.el scripts/nelisp-stdlib-prelude.el
 pinned-collision ns-collision	nelisp--tf-local-zone	lisp/nelisp-timefns.el scripts/nelisp-stdlib-prelude.el
 pinned-collision ns-collision	nelisp--tf-mk-offset	lisp/nelisp-timefns.el scripts/nelisp-stdlib-prelude.el
 pinned-collision ns-collision	nelisp--tf-mon-abbr	lisp/nelisp-timefns.el scripts/nelisp-stdlib-prelude.el
