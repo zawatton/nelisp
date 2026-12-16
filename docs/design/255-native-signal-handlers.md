@@ -363,9 +363,9 @@ build and again against the final source tree. No external code is downloaded.
 `nelisp-dirty-pages-register-provider`. Operations are epoch-begin/end,
 find-next-set (inclusive page index), mark-dirty (byte range), and close.
 Begin returns `tracking` or conservative `all-dirty`; end retains bits.
-The mprotect provider is the only implementation. Registration, epochs,
-iteration and explicit marks remain owner-thread/quiescent operations.
-No GC consumer or handler-free production provider has been added.
+The providers are mprotect, pagemap-scan and conservative all-dirty.
+Registration, epochs, iteration and explicit marks remain owner-thread/quiescent
+operations. No GC consumer has been added at imgdirty1 Stage 1.
 
 ## Unsafe inventory approval required at landing
 
@@ -443,7 +443,7 @@ The scan resumes at walk_end until the whole range is covered; this kernel
 can return early even with spare vector capacity. Writers are quiescent
 through collection. No signal handler is installed during these alternatives.
 
-Recommendation: investigate PAGEMAP_SCAN as the next Linux provider. It wins
+Historical c2 recommendation: investigate PAGEMAP_SCAN as the next Linux provider. It wins
 this scattered 1–10% workload and avoids a user-mode signal per dirty page.
 Its USER_MODE_ONLY benchmark is not evidence for kernel-origin writes: those
 need separate validation and an appropriate UFFD policy. Keep mprotect as the
@@ -478,3 +478,110 @@ mark-dirty. Reloading only --mark-bitmap, --range and mark-dirty returned
 usable, preserved state stayed 7, and dirty-p returned t/nil for pages 0/1.
 This proves by-name API publication only; installed native handler mappings
 are immutable for their lifetime and were not replaced in place.
+
+## imgdirty1 Stage 1: Linux PAGEMAP_SCAN provider
+
+Owner decision 2026-12-16 selects PAGEMAP_SCAN. Open with
+`(nelisp-dirty-pages-open 'auto start bytes)` to probe pagemap-scan, then
+mprotect, then all-dirty. Explicit provider names remain available for tests.
+Invalid ranges fail before probing. Probe errors remain in `:fallback-errors`.
+The provider is opt-in; this stage changes no collector or default GC policy.
+
+`nelisp-pagemap-scan.el` uses only existing syscall-direct and pointer primitives
+(native-surface clause 3, raw OS/memory access); it adds no reader native, C,
+Rust, handler, helper thread, or unsafe-inventory exemption.
+The unsafe inventory reports 29 active primitive call forms and one quoted
+form in this new provider file. This growth remains visible in the receipt;
+neither the inventory baseline nor the kernel allowlist is changed.
+Setup uses
+userfaultfd with O_CLOEXEC, O_NONBLOCK and UFFD_USER_MODE_ONLY; UFFDIO_API
+requests WP_ASYNC and WP_UNPOPULATED; registration uses MODE_WP. The successful
+API result is checked for both features. Initial PAGEMAP_SCAN protects the
+whole range with WP_MATCHING | CHECK_WPASYNC. Each end uses the same flags and
+PAGE_IS_WRITTEN for atomic collect/re-protect. A 256-entry region vector
+resumes from walk_end until the entire range has been processed. Any incomplete,
+invalid or failed scan closes the registration and permanently reports every
+page dirty. Partially successful open unwinds descriptors and metadata too.
+
+Metadata is a 12 KiB anonymous mapping (argument/path scratch and bounded output
+vector), a Lisp bool-vector with one bit per image page, and a small handle
+plist. At 64 MiB this is 12 KiB + 2 KiB plus Lisp headers. No cached image edge
+set exists yet. Control memory must never be dumped; close before image save.
+The caller keeps the tracked mapping private, mapped and at a fixed address.
+Remapping/restore requires closing and reopening, with a consumer-level full
+rescan; shared aliases are outside this provider's contract.
+
+Protection starts at open and each preceding end. Begin clears the returned
+bitmap but does not clear the kernel's current dirty set. Thus OS-observed
+writes after end (including GC housekeeping) survive into the next epoch.
+Explicit `mark-dirty` calls describe the current returned epoch; begin clears
+those marks. The mprotect provider still uses its original begin-time reset.
+A GC consumer copies the end result and begins its next epoch before any
+housekeeping writes, with writers stopped throughout that gap. That epoch
+then stays active through the collector and following mutator interval. It
+must not assume the two providers' reset points match.
+
+Mutator threads may write; control and iteration remain on the opener thread
+with all writers stopped. No EVENT_FORK is requested: on the first child
+control call, pid mismatch closes inherited descriptor copies and switches
+that child handle permanently to all-dirty. The inherited pagemap descriptor
+must never scan the parent's mm. Child COW writes before that call are safe;
+the parent keeps its own registration and exact set. A new child registration
+requires closing this conservative handle and opening a fresh one.
+
+`python3 test/nelisp-pagemap-scan-test.py --cpu 0` exercises compiled/raw/bulk
+stores, direct read(2) across a protected page boundary, epochs and collector
+writes, more than 256 dirty regions, fork isolation, sixteen native writer
+threads, userfaultfd denial, both backends unavailable, scan EIO and cleanup
+after failure between registration and pagemap open. The raw read(2) test uses
+no mprotect writer preparation and no user-mode repair store. It verifies the
+kernel resolves async WP and reports both destination pages. This removes the
+mprotect provider's EFAULT hazard on the tested Linux kernel; fallback users
+still need the existing mprotect writer protocol for kernel writes.
+
+The negative control suppresses scan output after reprotection:
+`--case raw --negative-control` must exit nonzero with a failed assertion.
+Focused `--case` selection keeps the feedback loop bounded. On the formal
+imgdirty1 artifact the 12 child runs took 0.880 s total versus 0.080 s for raw alone
+(12 launches to 1, excluding shared helper compilation). This measured saving
+is the accompanying development-efficiency improvement, without weakening the
+default full acceptance suite.
+
+The formal build and its control require the generated vendor `.elc` inputs,
+as well as the source, binary and dump. Copying only source and artifacts into
+a fresh worktree is insufficient: missing bytecode reproduced a seed-bake
+`first-change-hook` failure on both the candidate and the r147 control. Restoring
+matching-source generated inputs allowed seed bake, 877-row baked harvest,
+META-FIT (2,255,871 / 2,456,797 bytes) and both final dump targets to complete.
+Use `NELISP_KEEP_ELC=1` when running the common check in this retained build
+workspace, so its compile cleanup preserves generated inputs for later bakes.
+
+For paired Ir measurements, set the existing `NELISP_SCRATCH` option to the
+same absolute `.lane-tmp` directory on both sides. A relative `TMPDIR` makes
+the unchanged `drd` fixture fail after Dired changes `default-directory`:
+`insert-directory` tries to create its error file beneath a duplicated relative
+scratch path. Keeping the same binary and fixture and changing only `TMPDIR`
+to its absolute form changed exit 1 / file-missing to exit 0 /
+`IR-ROW-COMPLETE`, including the 200-file assertion. This fixes the runner
+input; it is not a collector performance result.
+The runner now normalizes its scratch root before exporting fixture paths.
+Its `skn` and `skjs` rows also preflight `SELFGATE_DDSKK`, prepared once with
+`tools/ai/selfgate/stage-skn.sh`. The generated autoload source deliberately
+has no-byte-compile set, so source or bytecode autoloads are accepted alongside
+`skk.elc`. Missing staging was rejected only after 2.916 s in a selected-row
+probe; the new preflight rejects it in 0.007 s, before fixture setup or a target
+launch. Both staged SKK rows and Dired's 200-file assertion pass. Selected
+unrelated rows and explicit allow-missing diagnostics retain their contracts.
+
+UAPI references: [Pagemap scan](https://docs.kernel.org/admin-guide/mm/pagemap.html#pagemap-scan-ioctl)
+and [async write protection](https://docs.kernel.org/admin-guide/mm/userfaultfd.html#write-protect-notifications).
+
+The r147 development REPL reproduced the old API's unknown-provider error,
+then published the new open definition at generation 1 (`ok`, `publish`).
+The preserved value and raw mapping still held 7, and the new provider reported
+page 0 dirty. Explicit registry access avoids an unbound module variable when
+only that definition is reloaded. This replay explicitly preloads the new
+provider module: the bare compiled require path cannot discover that additional
+feature by itself. It proves by-name definition replacement, not general bare
+lazy loading or replacement of native direct callers. The ordinary dumped
+runtime acceptance suite exercises the normal require/auto-selection path.
