@@ -10,3 +10,9 @@
                  (get-text-property 0 'face re)
                  (eq plain (regexp-quote plain))))
     (terpri)))
+
+(prin1 (mapcar (lambda (text) (string-to-list (regexp-quote text)))
+               (list "" ".*+?[^$\\" "plain"
+                     (string 0 31 127 128 255 256 #x10ffff)
+                     (apply #'string (number-sequence 0 127)))))
+(terpri)

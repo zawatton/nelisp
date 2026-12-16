@@ -280,7 +280,8 @@ adjusts those positions before calling this function."
               (ext (emacs-buffer--ensure-text-property-ext buffer)))
           (nelisp-buffer--copy-text buffer source)
           (setf (nelisp-buffer-text-properties buffer)
-                (nelisp-buffer-text-properties source))
+                (nelisp-buffer-text-properties source)
+                (nelisp-buffer-tp-tail buffer) nil)
           (setf (nelisp-buffer-modified buffer) (nelisp-buffer-modified source))
           (if (emacs-buffer--native-buffer-p source)
               (when (emacs-buffer--ext-text-props ext)
@@ -304,6 +305,7 @@ mutation, so do not copy the buffer text."
     (dolist (buffer family)
       (when (and (not (eq buffer source)) (buffer-live-p buffer))
         (setf (nelisp-buffer-text-properties buffer) properties
+              (nelisp-buffer-tp-tail buffer) nil
               (nelisp-buffer-modified buffer) modified
               (nelisp-buffer-tick buffer) tick
               (nelisp-buffer-tcache buffer) nil
@@ -951,6 +953,15 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
                   (emacs-buffer-builtins--report-interval-modification
                    beg (+ beg new-length)))))))))))
 
+(defmacro emacs-buffer-builtins--plain-edit-p ()
+  "Whether the current native buffer can be edited without the change protocol."
+  '(and (eq buffer-undo-list t)
+        (null buffer-read-only)
+        (null combine-after-change-calls)
+        (null emacs-buffer-builtins--after-change-buffer)
+        (null emacs-buffer-builtins--indirect-made)
+        (emacs-buffer-builtins--public-quiet-p)))
+
 (defun emacs-buffer-builtins--insert-arg-length (arg)
   (if (stringp arg) (length arg) 1))
 
@@ -1362,7 +1373,7 @@ The native deletion updates the native intervals but not the sidecar that
       (defalias 'emacs-buffer-builtins--insert-before-markers-next
         (symbol-function 'insert-before-markers)))
     (defun emacs-buffer-builtins--insert-before-markers-wrapper (&rest args)
-      "`insert-before-markers' running the change hooks."
+      "Insert at point, advancing every marker there."
       (emacs-buffer-builtins--public-insert-before-markers
        #'emacs-buffer-builtins--insert-before-markers-next args))
     (defalias 'insert-before-markers
@@ -1402,8 +1413,16 @@ The native deletion updates the native intervals but not the sidecar that
         (symbol-function 'delete-char)))
     (defun emacs-buffer-builtins--delete-char-wrapper (n &optional killflag)
       "`delete-char' running the change hooks."
-      (emacs-buffer-builtins--public-delete-char
-       #'emacs-buffer-builtins--delete-char-next n killflag))
+      (if (and (null killflag) (fixnump n)
+               (emacs-buffer-builtins--plain-edit-p))
+          (progn
+            ;; The command-loop bookkeeping can affect other buffers' undo
+            ;; histories even when the current buffer has undo disabled.
+            (when (and (< -2 n 2) (fboundp 'undo-auto-amalgamate))
+              (undo-auto-amalgamate))
+            (emacs-buffer-builtins--delete-char-next n))
+        (emacs-buffer-builtins--public-delete-char
+         #'emacs-buffer-builtins--delete-char-next n killflag)))
     (defalias 'delete-char
       (symbol-function 'emacs-buffer-builtins--delete-char-wrapper))))
 
@@ -1451,7 +1470,8 @@ buffer creation and killing hooks in the new buffer."
           (nelisp-buffer--copy-text buffer base)
           (setf (nelisp-buffer-narrow-start buffer) (nelisp-buffer-narrow-start root))
           (setf (nelisp-buffer-narrow-end buffer) (nelisp-buffer-narrow-end root))
-          (setf (nelisp-buffer-text-properties buffer) (nelisp-buffer-text-properties base))
+          (setf (nelisp-buffer-text-properties buffer) (nelisp-buffer-text-properties base)
+                (nelisp-buffer-tp-tail buffer) nil)
           (setf (nelisp-buffer-modified buffer) (nelisp-buffer-modified base))
           (setf (nelisp-buffer-tick buffer) (nelisp-buffer-tick base))
           (nelisp-goto-char (nelisp-point root) buffer)
@@ -1912,16 +1932,6 @@ the compatibility path, which preserves its GNU error data and sidecar rules."
   (emacs-buffer-string-text-property
    'get object (emacs-buffer-builtins--position pos) prop))
 
-;; Retained as baked compatibility entry points for older call sites.  These
-;; helpers do not replace or alias the GNU public function cells.
-(defun emacs-buffer-builtins--get-text-property
-    (position prop &optional object &rest more)
-  "Compatibility entry point for `get-text-property'."
-  (when more
-    (signal 'wrong-number-of-arguments
-            (list 'get-text-property (+ 3 (length more)))))
-  (get-text-property position prop object))
-
 (defun emacs-buffer-builtins--whole-buffer-size (&optional buffer)
   "Return BUFFER's total character count, independent of narrowing."
   (setq buffer (or buffer (current-buffer)))
@@ -1933,6 +1943,17 @@ the compatibility path, which preserves its GNU error data and sidecar rules."
 
 (when (fboundp 'nelisp--repr)
   (defalias 'buffer-size #'emacs-buffer-builtins--whole-buffer-size))
+
+;; Retained as a compatibility entry point for older call sites.  The public
+;; native `get-text-property' cell remains authoritative for its flattened
+;; FX fast path and calls the sidecar helper only for tracked strings.
+(defun emacs-buffer-builtins--get-text-property
+    (position prop &optional object &rest more)
+  "Compatibility entry point for `get-text-property'."
+  (when more
+    (signal 'wrong-number-of-arguments
+            (list 'get-text-property (+ 3 (length more)))))
+  (get-text-property position prop object))
 
 (defun emacs-buffer-builtins--text-properties-at-around (orig pos &optional object)
   "Read complete managed sidecar plists before native text properties."
@@ -2055,8 +2076,7 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
          (root (nelisp-buffer-text-properties buffer))
          (put-p (eq operation 'put))
          (result (nelisp--tp-apply-mutation
-                  (if put-p 'add operation) buffer root (1- start) (1- end)
-                  (if put-p (list payload value) payload) value)))
+                  operation buffer root (1- start) (1- end) payload value)))
     (when (or change-checked result)
       (when (and (not change-checked) root)
         (setq emacs-buffer-builtins--interval-insert-behind-hooks nil

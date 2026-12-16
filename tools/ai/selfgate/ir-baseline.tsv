@@ -242,3 +242,9 @@ orgcy	1	921848848	window
 orgel	1	2048408616	window
 orgag	1	16905636679	window
 lookup-status	2000	3893	verify
+# These 14 older limits are refreshed from untouched r147 9f9da2714, measured 2026-12-17 (CPU21, pmc; vcd/ldsw Callgrind).
+# Flattened buffer rows: measured on the untouched r147 binary and dumps.
+pf-insert	2000	72744	verify
+pf-delete	2000	122626	verify
+pf-eol	2000	5522	verify
+pf-markers	2000	101681	verify

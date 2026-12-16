@@ -195,6 +195,16 @@ The r147 external-memory cohort must not depend on incidental loader calls.")
     easy-menu-define-key easy-menu-get-map easy-menu-name-match
     ;; Line motion no longer warms this provider; syntax scans still need it.
     buffer-base-buffer
+    ;; Prepare deletion's field-cache invalidation before the first help edit.
+    nelisp-buffer--shift-text-properties-on-delete
+    ;; Global Org folding removes overlays through this source provider.
+    nelisp-ov--detach
+    ;; Retain the external-memory providers independently of the lazy FX
+    ;; compiler's allocation history while preparing this dump.
+    nl-ffi-memory--supported-p nl-ffi-memory--map nl-ffi-memory--unmap
+    nl-ffi-memory-allocate nl-ffi-memory-release
+    ;; Artifact hashing must not depend on the dump build's cache-hit history.
+    nelisp--secure-hash-helper
     easy-mmode-pretty-mode-name eldoc--supported-p
     emacs-keymap-builtins--description-events emacs-keymap-keymap-prompt
     emacs-load--artifact-source-char-at
@@ -299,9 +309,18 @@ charset, width-table and default-coding operations.")
                           (gethash body nelisp--fx-table))))
         (unless (or (member (symbol-name name) pinned)
                     (and (vectorp record) (<= (aref record 1) -16))
-                    (subrp fn) (byte-code-function-p fn)
-                    (byte-code-function-p (byte-compile name)))
-          (error "Failed to byte-compile runtime startup function %S" name))))
+                    (subrp fn) (byte-code-function-p fn))
+          (unless (byte-code-function-p (byte-compile name))
+            (error "Failed to byte-compile runtime startup function %S" name))
+          ;; Dired batches properties only while its captured providers are
+          ;; unchanged. Preserve that test across our own compilation, but
+          ;; keep an older mismatch (for example advice) intact.
+          (dolist (table '(emacs-dired-listing--file-functions
+                           emacs-dired-listing--dired-functions))
+            (when (boundp table)
+              (let ((entry (assq name (symbol-value table))))
+                (when (and entry (eq (cdr entry) fn))
+                  (setcdr entry (symbol-function name)))))))))
     ;; The byte compiler creates a log buffer even for a successful bake.
     ;; Drop its directory binding before killing it so that cold file tests
     ;; do not have to walk an extra buffer-local cell.

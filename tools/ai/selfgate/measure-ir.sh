@@ -14,6 +14,16 @@ for wanted in "$@"; do
     echo "measure-ir: unknown row $wanted" >&2; exit 2;
   }
 done
+for row in skn skjs; do
+  if { [ -z "$selected" ] || [[ " $selected " == *" $row "* ]]; } &&
+     awk -F '\t' -v row="$row" '$1==row {found=1} END {exit !found}' tools/ai/selfgate/ir-baseline.tsv; then
+    [ -n "${SELFGATE_DDSKK:-}" ] && [ -s "$SELFGATE_DDSKK/skk.elc" ] &&
+      [ -s "$SELFGATE_DDSKK/skk-autoloads.el" ] || {
+      echo "measure-ir: $row requires SELFGATE_DDSKK prepared by tools/ai/selfgate/stage-skn.sh" >&2
+      exit 2
+    }
+  fi
+done
 [[ $repeats =~ ^[1-9][0-9]*$ ]] || { echo "measure-ir: repeat-count must be a positive integer" >&2; exit 2; }
 cpus=${SELFGATE_CPUS:-0-3}
 taskset -pc "${cpus%%[,-]*}" "$BASHPID" >/dev/null
@@ -35,7 +45,7 @@ if [ -n "${NELISP_SCRATCH:-}" ]; then
   work=$(mktemp -d "${NELISP_SCRATCH%/}/irref.XXXX")
 else
   mkdir -p .lane-tmp
-  work=$(mktemp -d .lane-tmp/irref.XXXX)
+  work=$(mktemp -d "$PWD/.lane-tmp/irref.XXXX")
 fi
 # Dired changes default-directory before creating a temporary stderr file.
 # A relative TMPDIR would then resolve inside the fixture directory twice.
@@ -137,6 +147,13 @@ ir_window() {
   ' "$prefix".*
 }
 ir_once() {
+  # PMC's cold-load subtraction produced a +0.65% ldsw outlier while
+  # alternating three-run medians and Callgrind both showed an improvement.
+  # Keep the same workload and budget, using the deterministic legacy counter.
+  if [ "$1" = ldsw ] && [ "${SELFGATE_IR_BACKEND:-pmc}" = pmc ]; then
+    SELFGATE_IR_BACKEND=callgrind ir_once "$@"
+    return
+  fi
   # A fixed 40 ms child delay changes how much polling executes natively.
   # Keep the legacy timing-dependent workload instead of moving its budget.
   if [ "$1" = prw ] && [ "${SELFGATE_IR_BACKEND:-pmc}" = pmc ]; then
@@ -243,8 +260,9 @@ for index in range(300):
     extension = "el" if index % 2 == 0 else "elc"
     (directory / f"file-{index:03d}.{extension}").touch()
 PY
-if grep -q $'^ldsw\t' tools/ai/selfgate/ir-baseline.tsv; then
-  export SELFGATE_LDSWDIR=$work/ldsw
+export SELFGATE_LDSWDIR=$work/ldsw
+if { [ -z "$selected" ] || [[ " $selected " == *" ldsw "* ]]; } &&
+   grep -q $'^ldsw\t' tools/ai/selfgate/ir-baseline.tsv; then
   mkdir -p "$SELFGATE_LDSWDIR" "$work/ldsw-home" "$work/ldsw-tmp"
   ( ulimit -v 8388608
     env -i "PATH=$PATH" "HOME=$work/ldsw-home" "TMPDIR=$work/ldsw-tmp" \
