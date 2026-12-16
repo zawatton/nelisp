@@ -2,6 +2,8 @@
 
 ;;; Code:
 
+(defvar nelisp--command-implementation-specs)
+
 (defun emacs-cc-search-1--string-match (regexp string start inhibit)
   (let ((m (nelisp-rx-string-match regexp string (or start 0))))
     (when m
@@ -122,20 +124,16 @@ A snapshot contains the modification tick, accessible bounds and positions.")
           (fset (cadr entry) (symbol-function function))
         (set (nth 2 entry) (symbol-function function))
         (fset function (symbol-function (nth 3 entry))))))
-    ;; Public motion commands need their own interactive function objects:
-    ;; function-cell copies preserve command status, while an interactive-form
-    ;; symbol property does not.  Keep the bodies inline with the private
-    ;; helpers so motion does not pay for another funcall layer.
-    (fset 'beginning-of-line
-          (lambda (&optional n)
-            (interactive "^p")
-            (prog1 (emacs-cc-search-1--original-beginning-of-line n)
-              (emacs-cc-search-1--note-line-motion))))
-    (fset 'end-of-line
-          (lambda (&optional n)
-            (interactive "^p")
-            (prog1 (emacs-cc-search-1--original-end-of-line n)
-              (emacs-cc-search-1--note-line-motion))))
+    ;; Keep the named native bodies.  Command declarations belong to their
+    ;; installed function objects, scoped away from private helper names.
+    (unless nelisp--command-implementation-specs
+      (setq nelisp--command-implementation-specs (make-hash-table :test 'eq)))
+    (dolist (entry '((beginning-of-line emacs-cc-search-1--beginning-of-line)
+                     (end-of-line emacs-cc-search-1--end-of-line)))
+      (puthash (symbol-function (car entry))
+               (vector (list (cons (car entry) '(interactive "^p")))
+                       (cdr entry))
+               nelisp--command-implementation-specs))
     (put 'forward-line 'emacs-cc-search-1--newline-wrapped t)))
 
 (when (and (fboundp 'nelisp--repr)
