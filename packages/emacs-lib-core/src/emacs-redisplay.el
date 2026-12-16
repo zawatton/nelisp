@@ -316,6 +316,25 @@ SGR-ready attribute alist consumable by `emacs-tui-backend' (= Phase
   "Read SLOT of GLYPH, a known `emacs-redisplay-glyph', without a type check."
   `(aref ,glyph ,(cl-struct-slot-offset 'emacs-redisplay-glyph slot)))
 
+;; When a keyword argument of the struct constructor is not a simple form,
+;; its compiler macro falls back to a keyword-list parse that costs about
+;; five times the record allocation here.  Binding such arguments first,
+;; left to right, keeps every constructor call on the inlined record path.
+(defmacro emacs-redisplay--mint-glyph (&rest arguments)
+  "Make an `emacs-redisplay-glyph' from keyword ARGUMENTS.
+Each value is evaluated once, left to right, like a constructor call."
+  (let (bindings call)
+    (while arguments
+      (let ((key (car arguments)) (value (cadr arguments)))
+        (setq arguments (cddr arguments))
+        (if (or (symbolp value) (numberp value)
+                (and (consp value) (eq (car value) 'quote)))
+            (setq call (append call (list key value)))
+          (let ((name (make-symbol (substring (symbol-name key) 1))))
+            (push (list name value) bindings)
+            (setq call (append call (list key name)))))))
+    `(let* ,(nreverse bindings) (emacs-redisplay--make-glyph ,@call))))
+
 (cl-defstruct (emacs-redisplay-glyph-row
                (:constructor emacs-redisplay--make-glyph-row)
                (:copier      nil))
@@ -2222,7 +2241,7 @@ in the `buf-pos' slot.  HANDLE may be nil — only used for logging."
              (display (emacs-redisplay--text-property-at pos 'display buffer))
              (resolved (emacs-redisplay--resolve-face face)))
         (unless (emacs-redisplay--invisible-at-p pos buffer)
-          (push (emacs-redisplay--make-glyph
+          (push (emacs-redisplay--mint-glyph
                  :char (aref text i)
                  :face resolved
                  :realized-face (emacs-redisplay-realize-face face)
@@ -4585,7 +4604,7 @@ without allocating one glyph structure for each terminal cell."
         (while (and (< i limit) (< col width))
           (let ((w (max 1 (emacs-redisplay--char-width (aref s i)))))
             (when (<= (+ col w) width)
-              (aset vec col (emacs-redisplay--make-glyph
+              (aset vec col (emacs-redisplay--mint-glyph
                              :char (aref s i) :width w
                              :face (if (eq (cdr span) 'header-line) 'header-line f)
                              :realized-face rf
@@ -4596,7 +4615,7 @@ without allocating one glyph structure for each terminal cell."
                   i (1+ i))))
         (setq remaining (cdr remaining))))
     (while (< col width)
-      (aset vec col (emacs-redisplay--make-glyph
+      (aset vec col (emacs-redisplay--mint-glyph
                      :char ?\s :width 1
                      :face base :realized-face realized))
       (setq col (1+ col)))
@@ -4687,7 +4706,7 @@ after emission (= COL when WIDTH is exhausted before any char)."
          ((or (eq ch ?\n) (eq cw -1))
           (when (< col width)
             (let* ((face (emacs-redisplay--string-face-at str i ov-face))
-                   (g (emacs-redisplay--make-glyph
+                   (g (emacs-redisplay--mint-glyph
                        :char ?\s
                        :face (emacs-redisplay--resolve-face face)
                        :realized-face (emacs-redisplay-realize-face face)
@@ -4701,7 +4720,7 @@ after emission (= COL when WIDTH is exhausted before any char)."
             (setq overflow t))
            (t
             (let* ((face (emacs-redisplay--string-face-at str i ov-face))
-                   (g (emacs-redisplay--make-glyph
+                   (g (emacs-redisplay--mint-glyph
                        :char ch
                        :face (emacs-redisplay--resolve-face face)
                        :realized-face (emacs-redisplay-realize-face face)
@@ -4795,7 +4814,7 @@ text-property `mouse-face' by the same priority rule."
 (defun emacs-redisplay--glyph-run-face-state (buffer position face overlays)
   "Resolve face and mouse-face once for a stable run beginning at POSITION."
   (let* ((effective-face (emacs-redisplay--region-face buffer position face))
-         (glyph (emacs-redisplay--make-glyph
+         (glyph (emacs-redisplay--mint-glyph
                  :face (emacs-redisplay--resolve-face effective-face)
                  :realized-face (emacs-redisplay-realize-face effective-face)
                  :mouse-face (emacs-redisplay--text-property-at
@@ -4812,7 +4831,7 @@ text-property `mouse-face' by the same priority rule."
 (defun emacs-redisplay--make-text-glyph (char pos face display buffer overlays)
   "Make a rendering glyph at POS, honoring text and overlay FACE."
   (let* ((run-state emacs-redisplay--glyph-run-state)
-         (g (emacs-redisplay--make-glyph
+         (g (emacs-redisplay--mint-glyph
              :char char :buf-pos pos
              :face (if run-state (aref run-state 0)
                      (emacs-redisplay--resolve-face
@@ -5920,7 +5939,7 @@ changes.  Source positions remain absolute even when display text shrinks."
                    (cells (if (consp space) (car space) space))
                    (pixels (and (consp space) (cdr space))))
               (when (numberp cells)
-                (list (emacs-redisplay--make-glyph
+                (list (emacs-redisplay--mint-glyph
                        :char ?\s :width (max 1 cells) :buf-pos position
                        :display-spec value :pixel-advance pixels))))))))
     (when (and emacs-redisplay--xcb-window-p glyphs)
@@ -6044,7 +6063,7 @@ Honor `truncate-partial-width-windows' with GNU's nil/t/integer rules."
       ;; assigning it a buffer position or a hit-map cell.
       (let* ((metrics (emacs-redisplay--measure-pixel-font indicator 'default))
              (advance (or (car-safe metrics) emacs-redisplay--pixel-cell-width))
-             (marker (emacs-redisplay--make-glyph
+             (marker (emacs-redisplay--mint-glyph
                       :char indicator :width 1 :face 'default :synthetic t
                       :realized-face (emacs-redisplay-realize-face 'default)
                       :pixel-advance advance
@@ -6060,7 +6079,7 @@ Honor `truncate-partial-width-windows' with GNU's nil/t/integer rules."
                            (eq indicator ?$)))
                  indicator)
         (while (< col width)
-          (aset vec col (emacs-redisplay--make-glyph
+          (aset vec col (emacs-redisplay--mint-glyph
                          :char indicator :width 1 :face 'escape-glyph
                          :synthetic t
                          :realized-face (emacs-redisplay-realize-face 'escape-glyph)))
@@ -6139,7 +6158,7 @@ full text width and leave the continuation decoration to their fringe."
           (when (and face (not truncated) (< col width))
             (when (<= (length vec) col)
               (setq vec (vconcat vec (make-vector (1+ (- col (length vec))) nil))))
-            (aset vec col (emacs-redisplay--make-glyph
+            (aset vec col (emacs-redisplay--mint-glyph
                            :char ?\s :width 1 :buf-pos (1- next) :face face
                            :realized-face (emacs-redisplay-realize-face face))))
           (push (append (list vec row-start next continuation nil nil nil
@@ -7262,7 +7281,7 @@ Opaque values read by :eval forms are refreshed by `force-mode-line-update'."
       (let ((advance (max 1 (emacs-redisplay--char-width (aref text index)))))
         (when (<= (+ column advance) width)
           (aset vector column
-                (emacs-redisplay--make-glyph
+                (emacs-redisplay--mint-glyph
                  :char (aref text index) :width advance
                  :face (if (eq (cdr span) 'header-line) 'header-line resolved)
                  :realized-face realized
@@ -7312,7 +7331,7 @@ Opaque values read by :eval forms are refreshed by `force-mode-line-update'."
       (setq spans (cdr spans)))
     (while (< column width)
       (aset vector column
-            (emacs-redisplay--make-glyph
+            (emacs-redisplay--mint-glyph
              :char ?\s :width 1 :face base :realized-face realized))
       (setq column (1+ column)))
     vector))
@@ -8281,7 +8300,7 @@ shape rejection after those preconditions pass."
 
 (defun emacs-redisplay--copy-glyph-with-char (glyph char)
   "Copy GLYPH with CHAR, leaving any shared cached glyph unchanged."
-  (emacs-redisplay--make-glyph
+  (emacs-redisplay--mint-glyph
    :char char
    :face (emacs-redisplay-glyph-face glyph)
    :realized-face (emacs-redisplay-glyph-realized-face glyph)
@@ -8559,7 +8578,7 @@ Return non-nil when the glyph prefix changed."
                     (aset old 2 face)
                     (aset old 3 realized))
                 (aset glyphs column
-                      (emacs-redisplay--make-glyph
+                      (emacs-redisplay--mint-glyph
                        :char char :width 1 :face face
                        :realized-face realized :synthetic t))))
             (setq prefix-hash
@@ -8675,7 +8694,7 @@ Return non-nil when the glyph prefix changed."
                         (aset old 2 face)
                         (aset old 3 realized))
                     (aset glyphs column
-                          (emacs-redisplay--make-glyph
+                          (emacs-redisplay--mint-glyph
                            :char char :width 1 :face face
                            :realized-face realized :synthetic t)))
                   (setq prefix-hash
@@ -10500,7 +10519,7 @@ jumps use the sparse line index so folded regions do not need a full scan."
              (body (car entry)))
         (dotimes (i columns)
           (aset vec i
-                (emacs-redisplay--make-glyph
+                (emacs-redisplay--mint-glyph
                  :char (if (< i (length text)) (aref text i) ?\s)
                  :width 1 :face face
                  :realized-face realized
@@ -11225,7 +11244,7 @@ When DEFER-FULL is non-nil, return nil for a slice that needs that driver."
       (let ((ch (aref text i)) (pos (+ start i)))
         (push (if (= ch ?\n) (list 'newline (1+ pos) nil)
                 (let ((pixel-font (emacs-redisplay--measure-pixel-font ch 'default)))
-                  (emacs-redisplay--make-glyph
+                  (emacs-redisplay--mint-glyph
                    :char ch :buf-pos pos :width 1
                    :pixel-advance (car-safe pixel-font)
                    :pixel-family (cdr-safe pixel-font)))) out))
@@ -11434,7 +11453,7 @@ Wide characters and explicit newlines contribute their display widths."
         (push (if (= char ?\n)
                   (list 'newline (1+ pos) nil)
                 (let ((font (gethash char metrics)))
-                  (emacs-redisplay--make-glyph
+                  (emacs-redisplay--mint-glyph
                    :char char :buf-pos pos :width 1
                    :pixel-advance (car font)
                    :pixel-family (cdr font))))
@@ -13305,7 +13324,7 @@ replacement ranges render once, and overlay strings contribute to row width."
 	(let ((row (aref rows r)))
           (when divider
             (aset (emacs-redisplay-glyph-row-glyphs row) (1- width)
-                  (emacs-redisplay--make-glyph
+                  (emacs-redisplay--mint-glyph
                    :char ?| :width 1 :face 'vertical-border
                    :realized-face (emacs-redisplay-realize-face 'vertical-border)))
             (setf (emacs-redisplay-glyph-row-used row) width
