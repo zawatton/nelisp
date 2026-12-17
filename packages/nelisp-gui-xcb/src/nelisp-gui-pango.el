@@ -4847,9 +4847,17 @@ Fall back when the change affects window layout or any row outside the edit."
              ;; all of them rendered into the rebuilt matrix rows, and
              ;; STABLE-INPUTS proves the edit only moved them.  Without one,
              ;; paint-only overlays would be drawn after layout, which this
-             ;; path does not do, so the window must have none.
+             ;; path does not do, so the window must have none.  A snapshot
+             ;; of only hiding overlays leaves face-only overlays to paint.
              (no-overlay-p
-              (or (and (aref old 49) (aref new 49))
+              (or (and (aref old 49) (aref new 49)
+                       (or (not (emacs-redisplay--layout-overlays-hide-only-p
+                                 (aref new 49)))
+                           (null (nelisp-gui-pango--paint-spans
+                                  buffer (aref old 6)
+                                  (or (emacs-window-window-parameter
+                                       window 'emacs-redisplay-window-end)
+                                      (aref new 4))))))
                   (and (null (aref old 49)) (null (aref new 49))
                        (null (emacs-redisplay--overlays-in
                               (aref old 6)
@@ -5224,7 +5232,9 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                 (nelisp-gui-pango--cached-matrix-fingerprint
                  r (emacs-window-id w)))
                (window-overlays
-                (and matrix-fingerprint (null (aref matrix-fingerprint 49))
+                (and matrix-fingerprint
+                     (emacs-redisplay--layout-overlays-hide-only-p
+                      (aref matrix-fingerprint 49))
                      (nelisp-gui-pango--paint-spans
                       buffer (aref matrix-fingerprint 6)
                       (emacs-window-window-parameter w 'emacs-redisplay-window-end))))

@@ -1527,20 +1527,59 @@ backend reads them off the glyph's `display-spec' (Doc 06 E3)."
                             always (memq key '(:foreground :background :underline :extend))))
           attributes)))))
 
+(defun emacs-redisplay--hiding-only-props-p (props)
+  "Whether overlay property list PROPS only hides text.
+Such an overlay contributes no face or display text.  A `category' symbol
+could supply either, so its presence disqualifies the overlay."
+  (and (plist-get props 'invisible)
+       (not (or (plist-member props 'category)
+                (plist-get props 'face)
+                (plist-get props 'mouse-face)
+                (plist-get props 'display)
+                (plist-get props 'before-string)
+                (plist-get props 'after-string)
+                (plist-get props 'line-prefix)
+                (plist-get props 'wrap-prefix)
+                (plist-get props 'line-height)
+                (plist-get props 'line-spacing)))))
+
+(defun emacs-redisplay--layout-overlays-hide-only-p (snapshot)
+  "Whether layout overlay SNAPSHOT entries (START END PROPS) only hide text.
+Such a viewport can still carry paint-only overlays drawn after layout."
+  (cl-every (lambda (entry) (emacs-redisplay--hiding-only-props-p (nth 2 entry)))
+            snapshot))
+
 (defun emacs-redisplay--split-xcb-overlays (start end buffer)
   "Return (LAYOUT . PAINT) overlay data for BUFFER between START and END.
 A viewport containing a layout overlay keeps the existing merge and priority
-rules during tokenization."
+rules during tokenization.  Overlays that only hide text (folding) contribute
+no face, so face-only overlays beside them still paint after layout, unless
+one overlaps hidden text."
   (with-current-buffer buffer
     (let ((overlays (overlays-in (max (point-min) (min (point-max) start))
                                 (max (point-min) (min (point-max) end))))
-          paint)
+          paint hidden)
       (catch 'layout
         (dolist (overlay overlays)
           (let ((style (emacs-redisplay--paint-overlay-style overlay)))
-            (unless style (throw 'layout (cons overlays nil)))
-            (push (cons overlay style) paint)))
-        (cons nil
+            (cond
+             (style (push (cons overlay style) paint))
+             ((emacs-redisplay--hiding-only-props-p (overlay-properties overlay))
+              (push overlay hidden))
+             (t (throw 'layout (cons overlays nil))))))
+        (when hidden
+          (dolist (entry paint)
+            (let ((p-start (overlay-start (car entry)))
+                  (p-end (overlay-end (car entry))))
+              (dolist (overlay hidden)
+                (when (and (< p-start (overlay-end overlay))
+                           (< (overlay-start overlay) p-end))
+                  (throw 'layout (cons overlays nil)))))))
+        (cons (and hidden
+                   (let (layout)
+                     (dolist (overlay overlays)
+                       (when (memq overlay hidden) (push overlay layout)))
+                     (nreverse layout)))
               (mapcar (lambda (entry)
                         (let ((overlay (car entry)) (face (cdr entry)))
                           (list (overlay-start overlay) (overlay-end overlay)
@@ -5611,9 +5650,14 @@ strings, and empty-overlay after-strings, in the order redisplay emits them."
   "Return the overlays from OVERLAYS active at POSITION in BUFFER."
   (when overlays
     (if (emacs-redisplay--standard-buffer-p buffer)
-        (if (eq (current-buffer) buffer)
-            (overlays-at position)
-          (with-current-buffer buffer (overlays-at position)))
+        (let ((active (if (eq (current-buffer) buffer)
+                          (overlays-at position)
+                        (with-current-buffer buffer (overlays-at position)))))
+          ;; With a paint layer, OVERLAYS can omit face-only overlays that are
+          ;; drawn after layout; keep them out of the glyph faces.
+          (if emacs-redisplay--xcb-paint-overlay-layer
+              (cl-remove-if-not (lambda (overlay) (memq overlay overlays)) active)
+            active))
       (cl-loop for overlay in overlays
                for bounds = (emacs-redisplay--ovly-bounds overlay)
                when (and bounds (<= (car bounds) position)
