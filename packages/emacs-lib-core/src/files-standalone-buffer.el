@@ -1620,7 +1620,14 @@ collapsed as far as the reader's `expand-file-name' does."
   (or (and (null counter) (null prev-dirs)
            ;; The short path also bounds the recursive depth of the GNU walk.
            (stringp filename)
-           (< 2 (length filename) 198)
+           (or (< 2 (length filename) 198)
+               ;; Anchor a bare dot before GNU's walk: a damaged relative
+               ;; default-directory would otherwise recurse into itself.
+               ;; Use the existing short-name rejection so ordinary callers
+               ;; and recursive calls pay no extra predicate call.
+               (and (equal filename ".")
+                    (setq filename (expand-file-name filename))
+                    (< 2 (length filename) 198)))
            (eq (aref filename 0) ?/)
            (not (eq (aref filename 1) ?/))
            (not (eq (aref filename (1- (length filename))) ?/))

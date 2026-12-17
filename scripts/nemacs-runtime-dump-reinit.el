@@ -335,17 +335,19 @@ A nil BAKE resolves saved paths against the existing executable-relative ROOT."
       (when (boundp var) (set var nil)))
     (setq invocation-directory "./target/" invocation-name "nelisp"
           temporary-file-directory "./")
+    ;; A nil sentinel carries no bake cwd, like GNU buffer_defaults.directory.
+    ;; Reinit fills every retained buffer from the cold driver's startup cwd.
     (dolist (buffer (buffer-list))
-      (with-current-buffer buffer (setq default-directory "./")))
-    (set-default 'default-directory "./")
+      (with-current-buffer buffer (setq default-directory nil)))
+    (set-default 'default-directory nil)
     ;; The compatibility buffer API retains its own defaults/local cells.
     ;; Keep their cells and indexes coherent with the core buffer values.
     (when (fboundp 'emacs-buffer-set-default)
-      (emacs-buffer-set-default 'default-directory "./"))
+      (emacs-buffer-set-default 'default-directory nil))
     (when (boundp 'emacs-buffer--local-indexes)
       (maphash (lambda (_ entry)
                  (let ((cell (gethash 'default-directory (cdr entry))))
-                   (when cell (setcdr cell "./"))))
+                   (when cell (setcdr cell nil))))
                emacs-buffer--local-indexes))))
 
 (defvar nemacs-runtime-dump-reinit--path-warning nil
@@ -433,11 +435,26 @@ paths, so a bare executable cannot silently search the current directory."
                                      (list (expand-file-name entry))))))
             (setq load-path result)))))))
 
+(defun nemacs-runtime-dump-reinit--buffer-directories ()
+  "Restore process directories omitted from the relocatable image.
+The cold driver has already set the default to the absolute startup directory.
+GNU buffer.c initializes *scratch* from the working directory; startup.el
+copies it to *Messages*.  Also repair other buffers retained by our dump,
+without changing an already absolute buffer directory."
+  (let ((directory (file-name-as-directory
+                    (expand-file-name (default-value 'default-directory)))))
+    (dolist (buffer (buffer-list))
+      (with-current-buffer buffer
+        (unless (and (stringp default-directory)
+                     (file-name-absolute-p default-directory))
+          (setq default-directory directory))))))
+
 (defun nemacs-runtime-dump-reinit ()
   "Re-initialize per-process state that a saved heap froze.
 This includes the random seed (a string argument reseeds this runtime) and
 the evaluator's variable-watcher fast-path flag, which is not restored with
 the Lisp watcher registry."
+  (nemacs-runtime-dump-reinit--buffer-directories)
   (random (concat (number-to-string (emacs-pid)) "-"
                   (number-to-string (float-time))))
   (when (fboundp 'emacs-parity-misc--watcher-flag)
@@ -805,6 +822,7 @@ REQUIRED means the package policy selected this source over bytecode."
                     nemacs-runtime-dump-reinit--standard-search-p
                     nemacs-runtime-dump-reinit--normalize-path
                     nemacs-runtime-dump-reinit--relocate
+                    nemacs-runtime-dump-reinit--buffer-directories
                     nemacs-runtime-dump-reinit--relocate-tree
                     nemacs-runtime-dump-reinit--relocate-load-path
                     nemacs-runtime-dump-reinit--package-path
