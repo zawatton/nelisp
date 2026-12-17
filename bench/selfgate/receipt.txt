@@ -1,0 +1,996 @@
+selfgate-receipt v1
+status: FAIL
+tree: 46be8c626f37363dc74ba0120debed25cb53e0b4
+commit: 9383c11ff8bb18d391151ca527d2e072f54e0cdc
+base: 5b479da5a34c8e6d4de92d6ed0a4f2820d7dbb26
+targets: pe ucl
+date: 2026-12-17T20:39Z
+binary-sha256: 408bdb9904778d181ac39b29931e311ca5c3735a8463075476cc8a3e24ac136a
+dump-sha256: e87f3798de70ebc546b3db049d6c9dacaffd374ebe28fe7ff2d1141879c38982
+ok vendor
+ok rust
+ok pins
+tier: FAIL (see retained .lane-tmp/tier.* maps, check.log and stderr)
+ok goldens (1 checked with GNU Emacs 31.1)
+ok par (ROWS=498 MATCH=495)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 11900056, base 12142181, delta -242125)
+ok unsafe (4 <= base 4)
+ir backend: callgrind (vcd/prw/ldsw retain Callgrind)
+ir reference: historical ir-baseline.tsv
+ir rows use the shared measure-ir.sh runner
+ok Japanese Org scaling (13068342744 to 51609350456 Ir, 4.4x limit)
+ok bcm fixture compiled with /workspace/nelisp-toolchain/emacs-31.1/bin/emacs
+ir-wall repeat=1 seconds=7703 fixtures=704
+ir-total seconds=8407
+FAIL ir: dfr +2.03% (1041636 vs 1020896 Ir), limit +0.3%
+FAIL ir: cmdp +0.99% (12801683 vs 12676010 Ir), limit +0.3%
+FAIL ir: cmw +0.56% (214028466 vs 212831611 Ir), limit +0.3%
+FAIL ir: acw +2.56% (67401228 vs 65721188 Ir), limit +0.3%
+FAIL ir: acp +0.82% (158107427 vs 156822872 Ir), limit +0.3%
+FAIL ir: gcl +2.55% (399419783 vs 389480441 Ir), limit +0.3%
+FAIL ir: skn +266.43% (696626027 vs 190114208 Ir), limit +0.3%
+FAIL ir: skjs +0.53% (201180250 vs 200125732 Ir), limit +0.3%
+FAIL ir: indreg +2.77% (2323870290 vs 2261162117 Ir), limit +0.3%
+FAIL ir: indreg2x +1.69% (3930350857 vs 3864966823 Ir), limit +0.3%
+ir rows: mapc -0.15% la -0.23% vp -0.94% hp -0.84% sm -0.98% dv -1.40% fa +0.24% sl -0.58% pe -0.43% native-fx -0.36% df -0.03% rd +0.00% ri +0.00% sf +0.00% mc -0.01% bs -0.17% pp -0.03% fs -0.03% fl -0.09% jp -0.00% js -0.01% sk -0.36% cs -0.08% fw -0.84% bw -0.85% cap -0.04% wtb -0.00% blv -0.07% dfv -0.09% wlp -0.09% to -0.15% spp -0.11% cmps -0.39% csv -1.13% gcp -0.03% cup -0.03% ucj -0.14% pbs -0.12% pbb -0.32% ac -0.23% ap -0.54% cb -1.61% fx -0.32% sps +0.03% aca -0.02% apr -0.19% fne -0.08% smf -0.10% smg -0.05% dcl -0.07% dcl-eval -0.09% dcl-elc -0.09% tadd -0.14% tsub -0.15% cpt -0.08% cpl -0.13% cic +0.10% cob +0.01% rmj +0.03% rmj4 +0.00% rcj -1.76% pps -0.01% ppc -0.13% dvr -0.06% dcn -0.06% sfa -0.07% fss -0.04% fxw -0.02% tbi -0.01% fxi -0.04% ad -0.03% cdv -0.02% cdf -0.01% cdl -0.15% trl -0.22% rhk -0.06% efd -0.20% efh -0.19% ftr -13.12% dfr +2.03% sle -0.16% eld -0.46% cdr -0.00% md5l +0.00% maw -0.43% cmdp +0.99% fsx -0.01% mle -0.09% ld400 -0.23% ld1 -7.88% rqtr -0.21% ldsw -4.80% ldn1 -0.14% ncfib +0.03% nclst -0.02% gcf -0.04% gct -0.13% sbr -0.33% nas -0.15% prl -0.21% maw2 -0.44% cmw +0.56% acw +2.56% acf -0.27% rxb -0.13% rxc -1.01% rxf -0.63% rxk -0.10% rxe -0.12% rxl -0.05% rxm -0.11% rxd -0.11% rsr -0.28% rcjs -0.20% smd -0.67% gmd -0.55% rfc -0.07% rcjb -0.35% eth -2.93% etn -2.49% fth -8.67% fta -10.04% lfj -0.05% lfs -0.10% nccc -0.02% ram -0.02% rjp +0.00% acp +0.82% gcl +2.55% acpr +0.01% rcjl -0.00% tpf -0.06% drd -6.67% tpo -0.03% cts -0.28% kbm -0.05% oxh -0.24% oag -3.12% bcm -0.15% blr -2.22% blr150 -2.22% blw -1.75% ncml +0.01% stpr -1.09% stpa +0.04% md -1.81% ctw -0.88% oep -0.03% mle-enc -0.15% prw +0.04% bcom -1.72% ogc -0.04% ofv -1.65% crgn -0.01% kbmi -0.06% mle-dec -0.60% fps -0.01% pp20 -0.01% jpl -0.07% jpt -0.16% ucl -0.32% skn +266.43% vcd -1.88% fcp -0.02% dired-500 -17.65% describe-variable -0.07% skjs +0.53% r4r -0.05% orgjp -0.04% orgen +0.01% org-ascii-300 -0.03% buffer-substring-ascii +0.00% plist-member +0.01% property-read +0.00% syntax-class +0.00% line-motion +0.00% jlt -0.00% jlo -0.28% indreg +2.77% indreg2x +1.69% dired-first-change-500 -19.48% evalx-small -0.08% evalx-macro -0.41% evalx-expand -0.14% bcf -0.20% mark1-ins -0.71% mark1-del -0.32% mark1-gc -2.66% eh -0.13% gelc -10.38% org300 -0.11% prim1-column -0.34% prim1-decode -0.20% prim1-eol -0.60% prim1-gp -0.58% prim1-marker -0.56% prim1-regexp-miss -0.21% prim1-regexp-quote -0.41% prim1-silent -0.55% prim1-skip -0.29% prim1-substring -0.67% prim1-syntax -0.58% prim1-word -0.15% rxcj -0.03% rxla -0.06% rxsb -0.06% rxpy -0.06% bci -2.30% bclep -1.41% bcgtp -2.40% orgcy -0.03% orgel -0.05% orgag -0.27% lookup-status -2.98% pf-insert -1.17% pf-delete -0.50% pf-eol -2.28% pf-markers -0.31% unc3k -0.15% ind3k +0.23% 
+ir-table:
+  mapc	78183	78068	-0.15
+  la	49324	49209	-0.23
+  vp	1275	1263	-0.94
+  hp	1303	1292	-0.84
+  sm	10866	10759	-0.98
+  dv	8088	7975	-1.40
+  fa	133055	133376	+0.24
+  sl	1894	1883	-0.58
+  pe	389699	388026	-0.43
+  native-fx	3342	3330	-0.36
+  df	567118	566925	-0.03
+  rd	28123758713	28123762190	+0.00
+  ri	1576663297	1576666432	+0.00
+  sf	633164632	633175046	+0.00
+  mc	362152595	362126845	-0.01
+  bs	7585969	7572912	-0.17
+  pp	7538127	7535679	-0.03
+  fs	142798616	142762716	-0.03
+  fl	420501697	420126786	-0.09
+  jp	147768075	147765430	-0.00
+  js	83256540	83248677	-0.01
+  sk	686294329	683829755	-0.36
+  cs	13959	13948	-0.08
+  fw	26071	25851	-0.84
+  bw	26399	26174	-0.85
+  cap	534559	534336	-0.04
+  wtb	1204784	1204782	-0.00
+  blv	14207	14197	-0.07
+  dfv	12253	12242	-0.09
+  wlp	12017	12006	-0.09
+  to	7285	7274	-0.15
+  spp	11184	11172	-0.11
+  cmps	27715	27608	-0.39
+  csv	105622	104428	-1.13
+  gcp	36511	36499	-0.03
+  cup	39139	39128	-0.03
+  ucj	7900	7889	-0.14
+  pbs	428463	427935	-0.12
+  pbb	7219340	7196364	-0.32
+  ac	4692	4681	-0.23
+  ap	2053	2042	-0.54
+  cb	682	671	-1.61
+  fx	3795	3783	-0.32
+  sps	43006	43021	+0.03
+  aca	380755372	380670229	-0.02
+  apr	10552059	10531789	-0.19
+  fne	73848	73792	-0.08
+  smf	12613	12601	-0.10
+  smg	20725	20714	-0.05
+  dcl	1734143	1732918	-0.07
+  dcl-eval	2336781	2334590	-0.09
+  dcl-elc	88339641	88255836	-0.09
+  tadd	80314	80202	-0.14
+  tsub	78254	78137	-0.15
+  cpt	26080176	26058215	-0.08
+  cpl	18842554	18818325	-0.13
+  cic	8603536	8612287	+0.10
+  cob	47832645	47836569	+0.01
+  rmj	23754146	23760761	+0.03
+  rmj4	94948977	94953587	+0.00
+  rcj	1275042	1252598	-1.76
+  pps	16834496	16832461	-0.01
+  ppc	37211172	37162331	-0.13
+  dvr	18679	18668	-0.06
+  dcn	18774	18762	-0.06
+  sfa	146867	146757	-0.07
+  fss	406697	406540	-0.04
+  fxw	12634448	12631391	-0.02
+  tbi	15907128	15905100	-0.01
+  fxi	128822477	128775550	-0.04
+  ad	35287	35276	-0.03
+  cdv	118448	118429	-0.02
+  cdf	511978	511940	-0.01
+  cdl	100940578	100791914	-0.15
+  trl	241568950	241029370	-0.22
+  rhk	190343	190233	-0.06
+  efd	27109	27054	-0.20
+  efh	31248	31189	-0.19
+  ftr	124338	108022	-13.12
+  dfr	1020896	1041636	+2.03
+  sle	1341479	1339317	-0.16
+  eld	14497041	14430245	-0.46
+  cdr	110779	110775	-0.00
+  md5l	42578053	42580002	+0.00
+  maw	46497280	46295266	-0.43
+  cmdp	12676010	12801683	+0.99
+  fsx	397912159	397854137	-0.01
+  mle	7445774	7439033	-0.09
+  ld400	23302569	23248058	-0.23
+  ld1	806229	742734	-7.88
+  rqtr	1451019596	1447976507	-0.21
+  ldsw	1042794	992702	-4.80
+  ldn1	3403799385	3398900466	-0.14
+  ncfib	165724768	165771888	+0.03
+  nclst	2711790	2711224	-0.02
+  gcf	418182206	418005280	-0.04
+  gct	105470890	105336944	-0.13
+  sbr	3568474	3556875	-0.33
+  nas	148871	148641	-0.15
+  prl	135409939	135129775	-0.21
+  maw2	46498401	46295887	-0.44
+  cmw	212831611	214028466	+0.56
+  acw	65721188	67401228	+2.56
+  acf	8606028	8583212	-0.27
+  rxb	8530	8519	-0.13
+  rxc	161018	159384	-1.01
+  rxf	39291	39042	-0.63
+  rxk	11054	11043	-0.10
+  rxe	9465	9454	-0.12
+  rxl	23332	23320	-0.05
+  rxm	1060443	1059300	-0.11
+  rxd	10526718	10514915	-0.11
+  rsr	104755495	104465394	-0.28
+  rcjs	58028	57911	-0.20
+  smd	17111	16997	-0.67
+  gmd	20593	20479	-0.55
+  rfc	1480060	1479001	-0.07
+  rcjb	6167479	6145890	-0.35
+  eth	48864	47434	-2.93
+  etn	213255	207943	-2.49
+  fth	238944	218224	-8.67
+  fta	142504	128199	-10.04
+  lfj	174445722	174365979	-0.05
+  lfs	1303282	1301959	-0.10
+  nccc	315869	315792	-0.02
+  ram	532150207	532019055	-0.02
+  rjp	26727781	26728071	+0.00
+  acp	156822872	158107427	+0.82
+  gcl	389480441	399419783	+2.55
+  acpr	17844477	17846100	+0.01
+  rcjl	177897086	177893078	-0.00
+  tpf	176606636	176497552	-0.06
+  drd	331235074	309131404	-6.67
+  tpo	406757291	406617618	-0.03
+  cts	39268	39160	-0.28
+  kbm	314305062	314135072	-0.05
+  oxh	4006421844	3996959442	-0.24
+  oag	342117627	331441040	-3.12
+  bcm	3379913	3374991	-0.15
+  blr	496	485	-2.22
+  blr150	496	485	-2.22
+  blw	630	619	-1.75
+  ncml	15896691	15898884	+0.01
+  stpr	9921	9813	-1.09
+  stpa	54787	54811	+0.04
+  md	6353	6238	-1.81
+  ctw	2733	2709	-0.88
+  oep	545003550	544827049	-0.03
+  mle-enc	7450	7439	-0.15
+  prw	17385328	17393080	+0.04
+  bcom	576308	566401	-1.72
+  ogc	930010908	929679276	-0.04
+  ofv	459324136	451767642	-1.65
+  crgn	110911056	110898498	-0.01
+  kbmi	719544402	719108254	-0.06
+  mle-dec	34642	34434	-0.60
+  fps	85647515	85643022	-0.01
+  pp20	1078199675	1078083323	-0.01
+  jpl	875349839	874756947	-0.07
+  jpt	5456305	5447779	-0.16
+  ucl	1965364393	1959074690	-0.32
+  skn	190114208	696626027	+266.43
+  vcd	276874263	271679143	-1.88
+  fcp	218868935	218821173	-0.02
+  dired-500	134910933	111093649	-17.65
+  describe-variable	88558415	88499093	-0.07
+  skjs	200125732	201180250	+0.53
+  r4r	13746702	13740515	-0.05
+  orgjp	43211330	43195957	-0.04
+  orgen	25140985	25143067	+0.01
+  org-ascii-300	5106314341	5104898260	-0.03
+  buffer-substring-ascii	3029	3029	+0.00
+  plist-member	6677	6678	+0.01
+  property-read	27638	27639	+0.00
+  syntax-class	31420	31420	+0.00
+  line-motion	36877	36877	+0.00
+  jlt	5600661	5600477	-0.00
+  jlo	663575991	661721723	-0.28
+  indreg	2261162117	2323870290	+2.77
+  indreg2x	3864966823	3930350857	+1.69
+  dired-first-change-500	135472408	109083621	-19.48
+  evalx-small	13913	13902	-0.08
+  evalx-macro	450664	448807	-0.41
+  evalx-expand	954465	953095	-0.14
+  bcf	2437591752	2432727489	-0.20
+  mark1-ins	39094	38818	-0.71
+  mark1-del	35507	35392	-0.32
+  mark1-gc	10208	9936	-2.66
+  eh	8656	8645	-0.13
+  gelc	140138963	125591628	-10.38
+  org300	2864070451	2860914066	-0.11
+  prim1-column	48666	48501	-0.34
+  prim1-decode	87780	87607	-0.20
+  prim1-eol	27546	27380	-0.60
+  prim1-gp	28017	27854	-0.58
+  prim1-marker	29191	29028	-0.56
+  prim1-regexp-miss	480289	479291	-0.21
+  prim1-regexp-quote	39911	39747	-0.41
+  prim1-silent	203143	202016	-0.55
+  prim1-skip	57243	57079	-0.29
+  prim1-substring	24345	24181	-0.67
+  prim1-syntax	27995	27833	-0.58
+  prim1-word	107700	107537	-0.15
+  rxcj	43864	43852	-0.03
+  rxla	17817	17806	-0.06
+  rxsb	19321617	19310223	-0.06
+  rxpy	278898757	278734814	-0.06
+  bci	10162	9928	-2.30
+  bclep	4977	4907	-1.41
+  bcgtp	3252	3174	-2.40
+  orgcy	914796020	914496023	-0.03
+  orgel	2020580560	2019650261	-0.05
+  orgag	16657958436	16612307467	-0.27
+  lookup-status	3892	3776	-2.98
+  pf-insert	10008	9891	-1.17
+  pf-delete	21768	21659	-0.50
+  pf-eol	4963	4850	-2.28
+  pf-markers	38946	38825	-0.31
+  unc3k	11457719574	11440913997	-0.15
+  ind3k	23059531526	23113372061	+0.23
+
+vview-sym verification report
+Generated FAIL status above is retained. Every lane-selfgate case ran.
+One consumer: nl_n3_notify callback-name lookup. Reuse its existing aligned
+notification byte buffer as the view for the non-allocating environment
+lookup, after operation bytes have been interned. Consume it before the
+reentrant callback. Preserve per-call interning, WORD roots and status paths.
+Only the callback-name wrapper is removed; op/where consumers are unchanged.
+
+Environment and builds:
+Cloud x86_64 Intel Xeon Platinum 8573C; GNU Emacs 31.1;
+gcc (Debian 14.2.0-19) 14.2.0; Valgrind/Callgrind 3.24.0.
+The GNU 31.1 oracle was built without native compilation.
+perf_event_open retired instructions: EPERM, both sandboxed and direct probe.
+Backend=callgrind. Full cohorts CPU 0, exact same fixture pathname and HOME;
+target/GNU three-pair experiments CPU 4. Every runtime capped at 8 GiB AS.
+BASE_PIN=/workspace/nelisp/build/r149-control
+Control HEAD=5b479da5a34c8e6d4de92d6ed0a4f2820d7dbb26; source clean.
+Pristine control was built and retained before implementation edits. Initial
+static and first dynamic control artifacts were kept separately. To match
+the candidate build context, untouched source HEAD 5b479da5a was rebuilt
+at /workspace/nelisp with the normal candidate build command, before the
+candidate branch/source was restored. Its verified baseline artifacts were
+then retained under BASE_PIN. No candidate artifacts entered that pin.
+Both trees had identical generated package bytecode inputs (0 differences).
+The matched full census below authenticates this new untouched control.
+Vendor source files are unchanged;matching GNU bytecode build inputs are recorded in scratch manifest.
+Both builds: NELISP_FRONT=core-speed. Control: four standalone build jobs;
+final candidate: NELISP_STANDALONE_JOBS=3, taskset -c 1,3,4.
+Control and candidate: NELISP_READER_DYNAMIC=1 make standalone-reader
+Each: make -f mk/emacs-lib.mk bake-runtime-dump
+All commands used task-local HOME/XDG_CACHE_HOME and the installed toolchain.
+Gate: SELFGATE_BASE_PIN="$BASE_PIN" SELFGATE_IR_BACKEND=callgrind
+SELFGATE_CPUS=0 tools/ai/lane-selfgate.sh origin/lane/speed-base-r149 pe ucl
+Shared MEASURE_IR_WORK_DIR=/workspace/nelisp/.lane-tmp/full-work-dynamic
+Control binary SHA256: 475f786c953f46862b222f4e84ba188178c069a57d8599d914ec6592bfd83cf2
+Control dump SHA256: 33b9853afa37fd97ec15837d8dce900a91d9affc7235665bd9437e730e9d4f83
+Matched pristine-build provenance:
+{
+  "commit": "5b479da5a34c8e6d4de92d6ed0a4f2820d7dbb26",
+  "tree": "3f125f465c1e939530bdb6a659649dd5f8d1e85c",
+  "build_cwd": "/workspace/nelisp",
+  "binary_sha256": "475f786c953f46862b222f4e84ba188178c069a57d8599d914ec6592bfd83cf2",
+  "dump_sha256": "33b9853afa37fd97ec15837d8dce900a91d9affc7235665bd9437e730e9d4f83",
+  "command": "NELISP_FRONT=core-speed NELISP_READER_DYNAMIC=1 make standalone-reader; make -f mk/emacs-lib.mk bake-runtime-dump",
+  "toolchain": "GNU Emacs31.1 / gcc14.2.0 / dynamic loader",
+  "source_clean": true,
+  "different_generated_bytecode_inputs": 0
+}
+
+Three fresh N=0/N pair medians; subtraction precedes median.
+pe N=500; ucl N=1. Target and GNU pairs all pinned to CPU 4.
+All numbers below are Callgrind Ir/call; no PMU/Callgrind division.
+| row | GNU 31.1 | untouched r149 | candidate | change | base/GNU -> candidate/GNU |
+|---|---:|---:|---:|---:|---:|
+| pe | 79489.130 | 389270.194 | 388033.282 | -0.317752% | 4.897150x -> 4.881589x |
+| ucl | 93550407.000 | 1965356655.000 | 1959075994.000 | -0.319569% | 21.008531x -> 20.941395x |
+
+Exact function-entry census (separate from allocator request counts):
+nl_alloc_symbol_w: pe 10516 -> 5508; ucl 100354 -> 50177.
+Notification direct constructor entries: pe 0 -> 5008; ucl 0 -> 50177.
+No new allocation-request census or wall-clock speedup is claimed.
+
+Three-pair target raw counters:
+control-target-raw-begin
+# repeat	row	iterations	old	measured	seconds	a	b
+1	pe	500	389699	389269	17	160220030	354854591
+1	ucl	1	1965364393	1965042887	48	181512761	2146555648
+2	pe	500	389699	389274	16	160218663	354855969
+2	ucl	1	1965364393	1965356655	50	181515313	2146871968
+3	pe	500	389699	389270	16	160217274	354852371
+3	ucl	1	1965364393	1965369699	49	181510012	2146879711
+control-target-raw-end
+candidate-target-raw-begin
+# repeat	row	iterations	old	measured	seconds	a	b
+1	pe	500	389699	388033	17	150520141	344536782
+1	ucl	1	1965364393	1959389908	51	171813495	2131203403
+2	pe	500	389699	388041	18	150516060	344536865
+2	ucl	1	1965364393	1959075536	52	171815172	2130890708
+3	pe	500	389699	388025	17	150520141	344532787
+3	ucl	1	1965364393	1959075994	49	171813385	2130889379
+candidate-target-raw-end
+gnu-target-raw-begin
+{
+  "backend": "callgrind-3.24.0",
+  "cpu": 4,
+  "binary": "/workspace/nelisp-toolchain/emacs-31.1/bin/emacs-31.1",
+  "binary_sha256": "098f63a754c9b92e2b9682793820a1a03d3c71e1ee93dec7bdcd05121fbd6c67",
+  "records": [
+    {
+      "repeat": 1,
+      "row": "pe",
+      "n": 500,
+      "a": 121825312,
+      "b": 161569552,
+      "per": 79488.48
+    },
+    {
+      "repeat": 1,
+      "row": "ucl",
+      "n": 1,
+      "a": 123973350,
+      "b": 217523726,
+      "per": 93550376.0
+    },
+    {
+      "repeat": 2,
+      "row": "pe",
+      "n": 500,
+      "a": 121825357,
+      "b": 161569978,
+      "per": 79489.242
+    },
+    {
+      "repeat": 2,
+      "row": "ucl",
+      "n": 1,
+      "a": 123973295,
+      "b": 217523739,
+      "per": 93550444.0
+    },
+    {
+      "repeat": 3,
+      "row": "pe",
+      "n": 500,
+      "a": 121825347,
+      "b": 161569912,
+      "per": 79489.13
+    },
+    {
+      "repeat": 3,
+      "row": "ucl",
+      "n": 1,
+      "a": 123973330,
+      "b": 217523737,
+      "per": 93550407.0
+    }
+  ]
+}
+gnu-target-raw-end
+function-entry-census-begin
+{
+  "base": {
+    "pe": {
+      "notification_direct_constructor_calls": 0,
+      "symbol_wrapper_entry_calls": 10516,
+      "wrapper_callers": {
+        "bf_load_file_name_symbol_w": 500,
+        "nl_n3_notify": 10016
+      }
+    },
+    "ucl": {
+      "notification_direct_constructor_calls": 0,
+      "symbol_wrapper_entry_calls": 100354,
+      "wrapper_callers": {
+        "nl_n3_notify": 100354
+      }
+    }
+  },
+  "candidate": {
+    "pe": {
+      "notification_direct_constructor_calls": 5008,
+      "symbol_wrapper_entry_calls": 5508,
+      "wrapper_callers": {
+        "bf_load_file_name_symbol_w": 500,
+        "nl_n3_notify": 5008
+      }
+    },
+    "ucl": {
+      "notification_direct_constructor_calls": 50177,
+      "symbol_wrapper_entry_calls": 50177,
+      "wrapper_callers": {
+        "nl_n3_notify": 50177
+      }
+    }
+  }
+}
+function-entry-census-end
+
+Historical environment-skew table:
+Pinned values are the raw historical table entries (which include PMU rows).
+Untouched/candidate columns are full CPU 0 Callgrind cohorts. Only their
+same-backend candidate/control percentage is interpreted here; generated
+cross-backend historical percentages are not claimed as performance ratios.
+| row | pinned | untouched base | candidate | candidate/control |
+|---|---:|---:|---:|---:|
+| dfr | 1020896 | 1041999 | 1041636 | -0.034837% |
+| cmdp | 12676010 | 12803118 | 12801683 | -0.011208% |
+| cmw | 212831611 | 214020540 | 214028466 | +0.003703% |
+| acw | 65721188 | 67437446 | 67401228 | -0.053706% |
+| acp | 156822872 | 158109303 | 158107427 | -0.001187% |
+| gcl | 389480441 | 399661112 | 399419783 | -0.060383% |
+| skn | 190114208 | 696324565 | 696626027 | +0.043293% |
+| skjs | 200125732 | 201303293 | 201180250 | -0.061123% |
+| indreg | 2261162117 | 2326694323 | 2323870290 | -0.121375% |
+| indreg2x | 3864966823 | 3936307122 | 3930350857 | -0.151316% |
+
+Every historical failure above also fails on untouched r149. Every one
+of the 220 candidate rows is within +0.3% of the matched untouched control,
+including report-only rows. Both named target rows improve against control.
+This is an environment-skew FAIL receipt under the owner delivery rule;
+it has not been relabeled PASS and no waiver was applied.
+The untouched Cloud build reproduces the historical-limit failures under
+this toolchain, backend and dependency set. Their individual causes are not
+attributed to CPU hardware alone.
+
+Tier finding retained explicitly for owner review:
+DEMOTION files--truename-existing-local fx -> tree
+GATE-COUNT checked=20970 findings=1 promotions=0 allowed=0
+Promotions: none. The tool result remains FAIL.
+Both loaded/reinitialized dumps begin with this helper at tree. The live
+definitions are byte-identical (1382 bytes), SHA256:
+d4bfee128a053b887cdddcfef8cc288c7e572f9afdab3676e163467e31bbfb16
+The tool warms file-truename(default-directory). The deeper base directory
+/workspace/nelisp/build/r149-control/ warms the lazy helper to FX, while
+/workspace/nelisp/ does not. Swapping only those default-directory inputs
+flips the finding: base on short path remains tree; candidate on deep path
+becomes FX. A common deep-path warm-up gives FX on both. This demonstrates
+path-dependent bounded warm-up rather than loss of the compiler/provider.
+No tier tool, map, allowlist, source or artifact was changed for this probe.
+tier-path-probes-begin
+tier-one-base.out
+(loaded "/workspace/nelisp/build/r149-control/" nil tree)
+(reinit "/workspace/nelisp/build/r149-control/" nil tree)
+(standard-warm "/workspace/nelisp/build/r149-control/" files--truename-existing-local fx)
+(common-path-warm "/workspace/nelisp/build/r149-control/" files--truename-existing-local fx)
+tier-one-candidate.out
+(loaded "/workspace/nelisp/" nil tree)
+(reinit "/workspace/nelisp/" nil tree)
+(standard-warm "/workspace/nelisp/" nil tree)
+(common-path-warm "/workspace/nelisp/" files--truename-existing-local fx)
+tier-swap-base-short.out
+(loaded "/workspace/nelisp/build/r149-control/" nil tree)
+(reinit "/workspace/nelisp/build/r149-control/" nil tree)
+(standard-warm "/workspace/nelisp/" nil tree)
+(common-path-warm "/workspace/nelisp/" files--truename-existing-local fx)
+tier-swap-candidate-deep.out
+(loaded "/workspace/nelisp/" nil tree)
+(reinit "/workspace/nelisp/" nil tree)
+(standard-warm "/workspace/nelisp/build/r149-control/" files--truename-existing-local fx)
+(common-path-warm "/workspace/nelisp/build/r149-control/" files--truename-existing-local fx)
+tier-path-probes-end
+
+Focused verification:
+Nested watcher GC and pending signal/throw test matches GNU output exactly
+in normal mode and with conservative stack scanning disabled.
+Parens check: 1428 checked, 0 findings. Full lane gate ran every case.
+An earlier gate attempt was stopped before its instruction census after
+par-process-adaptive hit a 10 ms process-output deadline. Matched focused
+probes of the earlier implementation draft reproduced the identical "Mode t did not reset adaptive defer: nil /
+a" failure on untouched r149 (2/12) and candidate (3/12). The final formal
+full parity run passed without a test/known-failure edit or skip.
+Broader isolated nelisp-ai check: FAIL (14 problems).
+It tested the identical implementation source. Its additional mutation
+sweep was stopped after 31/128 completed rows once the full lane gate
+finished; it was already red on compile/inventory/checker issues. The
+mutation phase is incomplete / FAIL and is not counted as PASS. Its
+cleanup restored the isolated source; all remaining check steps ran.
+Compile and partial-inventory failures were reproduced on untouched r149;
+the other broad-check failures are not represented as independently
+baseline-verified. Fresh details follow from final-source-check.log.
+sourcecheck-summary-begin
+{
+  "status": "FAIL",
+  "problems": 14,
+  "mutation": {
+    "status": "incomplete / FAIL",
+    "completed_rows": 31,
+    "declared_rows": 128,
+    "signal": "SIGTERM",
+    "pid": 31645,
+    "reason": "Stopped additional mutation testing after the full required lane selfgate completed. The broader check was already red on compile/inventory/checker issues; no PASS is claimed for the incomplete mutation phase."
+  },
+  "source_sha256": "617be1aa5da813f3ca3845f429696cc1a8f2a7faf3fbace5877602ac97b5b8d6",
+  "reports": [
+    {
+      "name": "compile",
+      "status": "fail",
+      "ran": 156,
+      "failed": 1,
+      "skipped": 0,
+      "reason": ""
+    },
+    {
+      "name": "parens-check",
+      "status": "pass",
+      "ran": 1428,
+      "failed": 0,
+      "skipped": 0,
+      "reason": ""
+    },
+    {
+      "name": "generated-source-parse",
+      "status": "pass",
+      "ran": 5,
+      "failed": 0,
+      "skipped": 0,
+      "reason": ""
+    },
+    {
+      "name": "doc200-census",
+      "status": "fail",
+      "ran": 4393,
+      "failed": 1,
+      "skipped": 0,
+      "reason": "exit 2 with 741 finding(s)"
+    },
+    {
+      "name": "prelude-toplevel-check",
+      "status": "fail",
+      "ran": 2506,
+      "failed": 1,
+      "skipped": 0,
+      "reason": "prelude-toplevel: FAIL (3 top-level form(s) are calls, not definitions -- an argument check added to a ONE-LINE defun lands after its closing paren and becomes one of these; it then runs during the pr"
+    },
+    {
+      "name": "partial-inventory",
+      "status": "fail",
+      "ran": 72,
+      "failed": 1,
+      "skipped": 0,
+      "reason": "partial-inventory: FAIL (1 accepted entr(ies) describe nothing -- drop them so the file describes the tree)"
+    },
+    {
+      "name": "gate-selfcheck",
+      "status": "fail",
+      "ran": 11,
+      "failed": 1,
+      "skipped": 0,
+      "reason": "gate-selfcheck: FAIL (1 gate(s) looked at an unexpected amount -- a scan that stops finding its inputs still prints PASS, which is the case this catches)"
+    },
+    {
+      "name": "version-consistency",
+      "status": "pass",
+      "ran": 9,
+      "failed": 0,
+      "skipped": 0,
+      "reason": ""
+    },
+    {
+      "name": "gate-mutation",
+      "status": "fail",
+      "ran": 0,
+      "failed": 1,
+      "skipped": 0,
+      "reason": "no GATE-COUNT line; the command did not report what it checked (exit 2)"
+    },
+    {
+      "name": "ns-gate",
+      "status": "fail",
+      "ran": 9705,
+      "failed": 1,
+      "skipped": 0,
+      "reason": "exit 2 with 799 finding(s)"
+    },
+    {
+      "name": "nl-check-gate",
+      "status": "pass",
+      "ran": 3,
+      "failed": 0,
+      "skipped": 0,
+      "reason": ""
+    },
+    {
+      "name": "fallback-inventory-selftest",
+      "status": "pass",
+      "ran": 4,
+      "failed": 0,
+      "skipped": 0,
+      "reason": ""
+    },
+    {
+      "name": "fallback-inventory",
+      "status": "fail",
+      "ran": 676,
+      "failed": 1,
+      "skipped": 0,
+      "reason": "fallback-inventory: FAIL (102 site(s) exceed their `pinned-site' count -- a per-kind count can miss one handler disappearing while a different one appears, net unchanged; each of these is new or grew)"
+    },
+    {
+      "name": "bootstrap-contract",
+      "status": "pass",
+      "ran": 8,
+      "failed": 0,
+      "skipped": 0,
+      "reason": ""
+    },
+    {
+      "name": "wasm-dtw-skeleton-smoke",
+      "status": "pass",
+      "ran": 1,
+      "failed": 0,
+      "skipped": 0,
+      "reason": ""
+    },
+    {
+      "name": "unsafe-inventory",
+      "status": "fail",
+      "ran": 615,
+      "failed": 1,
+      "skipped": 0,
+      "reason": "unsafe-inventory: FAIL (4 file(s) outside the kernel call an unsafe primitive -- move the code into a kernel file, or add the file to tools/unsafe-kernel.txt and say there what it does with raw memory"
+    },
+    {
+      "name": "ns-inventory",
+      "status": "fail",
+      "ran": 1110,
+      "failed": 1,
+      "skipped": 0,
+      "reason": "ns-inventory: FAIL (597 collision(s) not in `pinned-collision' -- a per-kind count can miss one collision resolving while a different one appears, net unchanged; each of these is new):"
+    },
+    {
+      "name": "reader-surface-audit",
+      "status": "pass",
+      "ran": 416,
+      "failed": 0,
+      "skipped": 0,
+      "reason": ""
+    },
+    {
+      "name": "pkg-graph",
+      "status": "pass",
+      "ran": 53,
+      "failed": 0,
+      "skipped": 0,
+      "reason": ""
+    },
+    {
+      "name": "pkg-load-lists",
+      "status": "fail",
+      "ran": 123,
+      "failed": 1,
+      "skipped": 0,
+      "reason": "pkg-load-lists: FAIL (2 broken list(s))"
+    },
+    {
+      "name": "parity-coverage",
+      "status": "pass",
+      "ran": 3227,
+      "failed": 0,
+      "skipped": 0,
+      "reason": ""
+    },
+    {
+      "name": "substrate-presence-corpus-check",
+      "status": "fail",
+      "ran": 1,
+      "failed": 1,
+      "skipped": 0,
+      "reason": "[substrate-presence-corpus-check] FAIL: /workspace/nelisp/build/vview-source-check/tools/nelisp-substrate-presence-corpus.el is stale (2094 names in the tree now)"
+    },
+    {
+      "name": "vendor-shadow-gate",
+      "status": "fail",
+      "ran": 43570,
+      "failed": 1,
+      "skipped": 0,
+      "reason": "vendor-shadow-gate: FAIL (delete the stub and let `require' of the vendored feature provide it, or add a reasoned line to the accepted file -- wrapping it in (unless (fboundp ...)) is NOT a fix: a ven"
+    },
+    {
+      "name": "doc-claims",
+      "status": "pass",
+      "ran": 28,
+      "failed": 0,
+      "skipped": 0,
+      "reason": ""
+    },
+    {
+      "name": "divergence-ledger",
+      "status": "fail",
+      "ran": 1925,
+      "failed": 1,
+      "skipped": 0,
+      "reason": "exit 2 with 1 finding(s)"
+    }
+  ],
+  "verification": "GATE                                   STATUS        RAN  FAILED  SKIPPED  AGE(h)\n----------------------------------------------------------------------------------\ncompile                                fail          156       1        0     5.0\nparens-check                           pass         1428       0        0     5.0\ngenerated-source-parse                 pass            5       0        0     4.9\ndoc200-census                          fail         4393       1        0     4.9\n                                          exit 2 with 741 finding(s)\nprelude-toplevel-check                 fail         2506       1        0     4.9\n                                          prelude-toplevel: FAIL (3 top-level form(s) are calls, not definitions -- an argument check added to a ONE-LINE defun lands after its closing paren and becomes one of these; it then runs during the pr\npartial-inventory                      fail           72       1        0     4.9\n                                          partial-inventory: FAIL (1 accepted entr(ies) describe nothing -- drop them so the file describes the tree)\ngate-selfcheck                         fail           11       1        0     4.9\n                                          gate-selfcheck: FAIL (1 gate(s) looked at an unexpected amount -- a scan that stops finding its inputs still prints PASS, which is the case this catches)\nversion-consistency                    pass            9       0        0     4.9\ngate-mutation                          fail            0       1        0     0.1\n                                          no GATE-COUNT line; the command did not report what it checked (exit 2)\nns-gate                                fail         9705       1        0     0.1\n                                          exit 2 with 799 finding(s)\nnl-check-gate                          pass            3       0        0     0.1\nfallback-inventory-selftest            pass            4       0        0     0.1\nfallback-inventory                     fail          676       1        0     0.1\n                                          fallback-inventory: FAIL (102 site(s) exceed their `pinned-site' count -- a per-kind count can miss one handler disappearing while a different one appears, net unchanged; each of these is new or grew)\nbootstrap-contract                     pass            8       0        0     0.0\nwasm-dtw-skeleton-smoke                pass            1       0        0     0.0\nunsafe-inventory                       fail          615       1        0     0.0\n                                          unsafe-inventory: FAIL (4 file(s) outside the kernel call an unsafe primitive -- move the code into a kernel file, or add the file to tools/unsafe-kernel.txt and say there what it does with raw memory\nns-inventory                           fail         1110       1        0     0.0\n                                          ns-inventory: FAIL (597 collision(s) not in `pinned-collision' -- a per-kind count can miss one collision resolving while a different one appears, net unchanged; each of these is new):\nreader-surface-audit                   pass          416       0        0     0.0\npkg-graph                              pass           53       0        0     0.0\npkg-load-lists                         fail          123       1        0     0.0\n                                          pkg-load-lists: FAIL (2 broken list(s))\nparity-coverage                        pass         3227       0        0     0.0\nsubstrate-presence-corpus-check        fail            1       1        0     0.0\n                                          [substrate-presence-corpus-check] FAIL: /workspace/nelisp/build/vview-source-check/tools/nelisp-substrate-presence-corpus.el is stale (2094 names in the tree now)\nvendor-shadow-gate                     fail        43570       1        0     0.0\n                                          vendor-shadow-gate: FAIL (delete the stub and let `require' of the vendored feature provide it, or add a reasoned line to the accepted file -- wrapping it in (unless (fboundp ...)) is NOT a fix: a ven\ndoc-claims                             pass           28       0        0     0.0\ndivergence-ledger                      fail         1925       1        0     0.0\n                                          exit 2 with 1 finding(s)\nns-recipes                             pass            5       0        0     0.0\n\nVERDICT: FAIL (14 problem(s))\n  - compile: fail ()\n  - doc200-census: fail (exit 2 with 741 finding(s))\n  - prelude-toplevel-check: fail (prelude-toplevel: FAIL (3 top-level form(s) are calls, not definitions -- an argument check added to a ONE-LINE defun lands after its closing paren and becomes one of these; it then runs during the pr)\n  - partial-inventory: fail (partial-inventory: FAIL (1 accepted entr(ies) describe nothing -- drop them so the file describes the tree))\n  - gate-selfcheck: fail (gate-selfcheck: FAIL (1 gate(s) looked at an unexpected amount -- a scan that stops finding its inputs still prints PASS, which is the case this catches))\n  - gate-mutation: fail (no GATE-COUNT line; the command did not report what it checked (exit 2))\n  - ns-gate: fail (exit 2 with 799 finding(s))\n  - fallback-inventory: fail (fallback-inventory: FAIL (102 site(s) exceed their `pinned-site' count -- a per-kind count can miss one handler disappearing while a different one appears, net unchanged; each of these is new or grew))\n  - unsafe-inventory: fail (unsafe-inventory: FAIL (4 file(s) outside the kernel call an unsafe primitive -- move the code into a kernel file, or add the file to tools/unsafe-kernel.txt and say there what it does with raw memory)\n  - ns-inventory: fail (ns-inventory: FAIL (597 collision(s) not in `pinned-collision' -- a per-kind count can miss one collision resolving while a different one appears, net unchanged; each of these is new):)\n  - pkg-load-lists: fail (pkg-load-lists: FAIL (2 broken list(s)))\n  - substrate-presence-corpus-check: fail ([substrate-presence-corpus-check] FAIL: /workspace/nelisp/build/vview-source-check/tools/nelisp-substrate-presence-corpus.el is stale (2094 names in the tree now))\n  - vendor-shadow-gate: fail (vendor-shadow-gate: FAIL (delete the stub and let `require' of the vendored feature provide it, or add a reasoned line to the accepted file -- wrapping it in (unless (fboundp ...)) is NOT a fix: a ven)\n  - divergence-ledger: fail (exit 2 with 1 finding(s))"
+}
+sourcecheck-summary-end
+
+Authenticated full control manifest follows (not used to relabel gate):
+control-manifest-sha256: acfd21afaadd79cb8212bbc96a0898c3309ddc2b61d3df3103801cd531dad8be
+control-manifest-begin
+{
+  "format": "selfgate-ir-control-v1",
+  "complete": true,
+  "runtime": {
+    "root": "/workspace/nelisp/build/r149-control",
+    "commit": "5b479da5a34c8e6d4de92d6ed0a4f2820d7dbb26",
+    "tree": "3f125f465c1e939530bdb6a659649dd5f8d1e85c",
+    "binary_path": "/workspace/nelisp/build/r149-control/target/nelisp",
+    "dump_path": "/workspace/nelisp/build/r149-control/build/nemacs-runtime.dump",
+    "binary_sha256": "475f786c953f46862b222f4e84ba188178c069a57d8599d914ec6592bfd83cf2",
+    "dump_sha256": "33b9853afa37fd97ec15837d8dce900a91d9affc7235665bd9437e730e9d4f83"
+  },
+  "harness_sha256": "041598a9b61531a83043a1153d9c1a8c31bb30c9ce0efe4d20528c7351b13834",
+  "configuration": {
+    "work_dir": "/workspace/nelisp/.lane-tmp/full-work-dynamic",
+    "backend": "callgrind",
+    "cpus": "0",
+    "home": "/workspace/nelisp/.lane-tmp/home",
+    "path_sha256": "2e3ae4744ffe3984be6b21d0d5cb428792010aa4739385416fa18bc3e97803fa",
+    "ddskk": "/workspace/nelisp/.lane-tmp/ddskk",
+    "ddskk_realpath": "/workspace/nelisp/.lane-tmp/ddskk",
+    "ddskk_sha256": "5a7781cd6d276c02a3ceb3afa1e032d1ae6514f310242b5c1d7533d0d93bf22c",
+    "ldsw_mode": null,
+    "ncml_disable_jit": null,
+    "nc_workload": null,
+    "nc_tier": null
+  },
+  "date": "2026-12-17T18:12:20.512127+00:00",
+  "raw_tsv": "# repeat\trow\titerations\told\tmeasured\tseconds\ta\tb\n1\tmapc\t2000\t78183\t78070\t13\t158639143\t314780112\n1\tla\t2000\t49324\t49204\t15\t167032150\t265441645\n1\tvp\t20000\t1275\t1263\t13\t159664709\t184939328\n1\thp\t20000\t1303\t1291\t13\t159561451\t185396344\n1\tsm\t2000\t10866\t10758\t14\t158545131\t180061956\n1\tdv\t2000\t8088\t7980\t13\t159939268\t175900585\n1\tfa\t2000\t133055\t133371\t16\t158992116\t425734843\n1\tsl\t20000\t1894\t1883\t12\t158701259\t196362020\n1\tpe\t500\t389699\t389262\t15\t160218694\t354849833\n1\tnative-fx\t20000\t3342\t3331\t15\t171503407\t238123807\n1\tdf\t1000\t567118\t566926\t16\t160498069\t727424699\n1\trd\t1\t28123758713\t28123764820\t192\t205280102\t28329044922\n1\tri\t3\t1576663297\t1576666219\t51\t385402479\t5115401136\n1\tsf\t3\t633164632\t633172400\t27\t385429557\t2284946757\n1\tmc\t10\t362152595\t362127589\t38\t385432608\t4006708506\n1\tbs\t1\t7585969\t7562810\t14\t180386543\t187949353\n1\tpp\t8\t7538127\t7537656\t15\t180437234\t240738487\n1\tfs\t1\t142798616\t142808484\t16\t182269145\t325077629\n1\tfl\t1\t420501697\t420489871\t21\t181737282\t602227153\n1\tjp\t3\t147768075\t147772189\t16\t173398203\t616714770\n1\tjs\t3\t83256540\t83249233\t13\t174783115\t424530816\n1\tsk\t1\t686294329\t684350729\t17\t161650540\t846001269\n1\tcs\t20000\t13959\t13947\t15\t159741977\t438701493\n1\tfw\t1000\t26071\t25847\t13\t165193168\t191040841\n1\tbw\t1000\t26399\t26169\t12\t165784674\t191954461\n1\tcap\t1000\t534559\t534492\t15\t161088532\t695580753\n1\twtb\t2000\t1204784\t1204962\t39\t161468654\t2571392871\n1\tblv\t20000\t14207\t14196\t15\t168667915\t452595296\n1\tdfv\t20000\t12253\t12242\t15\t158519903\t403367917\n1\twlp\t20000\t12017\t12006\t13\t158611208\t398736327\n1\tto\t20000\t7285\t7273\t12\t159258158\t304726781\n1\tspp\t20000\t11184\t11173\t14\t158536942\t381997684\n1\tcmps\t2000\t27715\t27603\t13\t158799984\t214007439\n1\tcsv\t200\t105622\t104482\t34\t629162375\t650058861\n1\tgcp\t20000\t36511\t36499\t20\t161801275\t891796304\n1\tcup\t20000\t39139\t39128\t24\t161075151\t943642870\n1\tucj\t20000\t7900\t7889\t13\t160684444\t318469607\n1\tpbs\t1000\t428463\t428172\t16\t164021042\t592193826\n1\tpbb\t10\t7219340\t7196642\t13\t164771501\t236737925\n1\tac\t20000\t4692\t4680\t14\t159839606\t253458372\n1\tap\t20000\t2053\t2041\t14\t160076999\t200916241\n1\tcb\t20000\t682\t670\t13\t159662371\t173079195\n1\tfx\t20000\t3795\t3784\t14\t161847270\t237528232\n1\tsps\t2000\t43006\t43121\t15\t166502702\t252745273\n1\taca\t1\t380755372\t380460769\t18\t163506714\t543967483\n1\tapr\t10\t10552059\t10531872\t44\t988514818\t1093833542\n1\tfne\t4000\t73848\t73827\t16\t158495597\t453806675\n1\tsmf\t20000\t12613\t12601\t17\t165259347\t417289440\n1\tsmg\t20000\t20725\t20714\t20\t166197514\t580477871\n1\tdcl\t200\t1734143\t1733047\t24\t254076121\t600685536\n1\tdcl-eval\t200\t2336781\t2335529\t25\t245969688\t713075501\n1\tdcl-elc\t1\t88339641\t88285573\t41\t754367854\t842653427\n1\ttadd\t2000\t80314\t80203\t13\t160443192\t320849365\n1\ttsub\t2000\t78254\t78143\t14\t160438603\t316726282\n1\tcpt\t10\t26080176\t26057186\t17\t349884431\t610456294\n1\tcpl\t10\t18842554\t18818361\t18\t349882236\t538065848\n1\tcic\t1\t8603536\t8611525\t2\t0\t8611525\n1\tcob\t1\t47832645\t47838314\t59\t2564326424\t2612164738\n1\trmj\t1\t23754146\t23753070\t25\t339502001\t363255071\n1\trmj4\t1\t94948977\t94947149\t22\t388160869\t483108018\n1\trcj\t10\t1275042\t1253834\t18\t177748765\t190287113\n1\tpps\t4\t16834496\t16832414\t26\t216616597\t283946255\n1\tppc\t4\t37211172\t37215801\t25\t233764363\t382627567\n1\tdvr\t20000\t18679\t18668\t21\t165604808\t538974111\n1\tdcn\t20000\t18774\t18762\t20\t165752965\t541002321\n1\tsfa\t2000\t146867\t146754\t17\t163732611\t457240964\n1\tfss\t2000\t406697\t406538\t30\t163339613\t976417440\n1\tfxw\t1\t12634448\t12613903\t22\t165203227\t177817130\n1\ttbi\t100\t15907128\t15905097\t53\t184557203\t1775066954\n1\tfxi\t1\t128822477\t128802803\t26\t169729616\t298532419\n1\tad\t20000\t35287\t35276\t21\t163826571\t869358406\n1\tcdv\t300\t118448\t118518\t14\t91340936\t126896444\n1\tcdf\t300\t511978\t511992\t14\t91102675\t244700467\n1\tcdl\t20\t100940578\t100818559\t53\t91857113\t2108228309\n1\ttrl\t5\t241568950\t241086393\t61\t993211913\t2198643882\n1\trhk\t2000\t190343\t190229\t24\t218133722\t598591877\n1\tefd\t4000\t27109\t27052\t15\t159789624\t267999151\n1\tefh\t4000\t31248\t31189\t53\t1131015303\t1255774013\n1\tftr\t1000\t124338\t108115\t56\t1159448145\t1267563179\n1\tdfr\t150\t1020896\t1041999\t15\t160873076\t317173030\n1\tsle\t200\t1341479\t1339784\t28\t344203434\t612160366\n1\teld\t50\t14497041\t14431957\t55\t1221172363\t1942770262\n1\tcdr\t4000\t110779\t110775\t20\t92551834\t535652573\n1\tmd5l\t3\t42578053\t42581404\t14\t196941883\t324686096\n1\tmaw\t20\t46497280\t46295375\t22\t167014069\t1092921587\n1\tcmdp\t10\t12676010\t12803118\t18\t216881948\t344913134\n1\tfsx\t1\t397912159\t397919549\t30\t602200918\t1000120467\n1\tmle\t100\t7445774\t7442357\t28\t251770231\t996006022\n1\tld400\t1\t23302569\t23246581\t20\t215755683\t239002264\n1\tld1\t50\t806229\t743893\t16\t168523500\t205718195\n1\trqtr\t1\t1451019596\t1448534961\t37\t158807944\t1607342905\n1\tldsw\t40\t1042794\t995870\t83\t3569120577\t3608955378\n1\tldn1\t1\t3403799385\t3398499311\t47\t160134650\t3558633961\n1\tncfib\t30\t165724768\t165734477\t335\t13383364391\t18355398720\n1\tnclst\t300\t2711790\t2711377\t299\t13242358215\t14055771373\n1\tgcf\t1\t418182206\t418429726\t212\t7391785446\t7810215172\n1\tgct\t1\t105470890\t105422919\t25\t503678985\t609101904\n1\tsbr\t20\t3568474\t3556854\t18\t178236811\t249373907\n1\tnas\t1000\t148871\t148636\t15\t172157297\t320793411\n1\tprl\t1\t135409939\t135408363\t19\t184236974\t319645337\n1\tmaw2\t20\t46498401\t46296205\t22\t167862178\t1093786281\n1\tcmw\t20\t212831611\t214020540\t59\t168892473\t4449303278\n1\tacw\t2\t65721188\t67437446\t21\t166900711\t301775603\n1\tacf\t10\t8606028\t8586457\t18\t166872108\t252736685\n1\trxb\t20000\t8530\t8519\t18\t213552594\t383946238\n1\trxc\t200\t161018\t159879\t17\t182962115\t214938099\n1\trxf\t20000\t39291\t39280\t27\t183360532\t968979018\n1\trxk\t20000\t11054\t11043\t16\t182230581\t403099169\n1\trxe\t20000\t9465\t9454\t17\t182353926\t371446970\n1\trxl\t20000\t23332\t23320\t21\t191344303\t657764292\n1\trxm\t200\t1060443\t1059356\t16\t192563261\t404434513\n1\trxd\t20\t10526718\t10514832\t18\t204029909\t414326553\n1\trsr\t3\t104755495\t104750819\t25\t311034264\t625286721\n1\trcjs\t2000\t58028\t57910\t19\t184396643\t300217111\n1\tsmd\t2000\t17111\t17000\t15\t184609373\t218609937\n1\tgmd\t2000\t20593\t20482\t19\t184915450\t225880809\n1\trfc\t360\t1480060\t1479405\t23\t221015146\t753601154\n1\trcjb\t10\t6167479\t6145596\t15\t174706757\t236162725\n1\teth\t4000\t48864\t47550\t49\t1007400224\t1197603444\n1\tetn\t4000\t213255\t208060\t60\t1007240078\t1839481488\n1\tfth\t1000\t238944\t218572\t45\t1008664547\t1227237257\n1\tfta\t1000\t142504\t128310\t44\t1008658156\t1136968943\n1\tlfj\t1\t174445722\t174356054\t14\t159469687\t333825741\n1\tlfs\t1000\t1303282\t1302544\t31\t342956399\t1645500542\n1\tnccc\t3000\t315869\t315794\t234\t12913519147\t13860901313\n1\tram\t1\t532150207\t532136498\t20\t188470642\t720607140\n1\trjp\t1\t26727781\t26719717\t15\t181505639\t208225356\n1\tacp\t2\t156822872\t158109303\t17\t169903585\t486122192\n1\tgcl\t1\t389480441\t399661112\t372\t0\t399661112\n1\tacpr\t2\t17844477\t17842991\t16\t169913934\t205599916\n1\trcjl\t1\t177897086\t177888713\t18\t184277182\t362165895\n1\ttpf\t1\t176606636\t176604280\t24\t186324982\t362929262\n1\tdrd\t1\t331235074\t309306055\t35\t427614264\t736920319\n1\ttpo\t1\t406757291\t407339549\t25\t222366945\t629706494\n1\tcts\t2000\t39268\t39158\t14\t167828262\t246145913\n1\tkbm\t4\t314305062\t314262394\t31\t183165769\t1440215347\n1\toxh\t1\t4006421844\t3999560857\t159\t2889547563\t6889108420\n1\toag\t1\t342117627\t331418972\t200\t5464536364\t5795955336\n1\tbcm\t1000\t3379913\t3375020\t67\t174532229\t3549553016\n1\tblr\t20000\t496\t485\t14\t175181731\t184887292\n1\tblr150\t20000\t496\t485\t18\t206250133\t215957451\n1\tblw\t20000\t630\t619\t16\t174730862\t187112252\n1\tncml\t1000\t15896691\t15899220\t151\t0\t15899220004\n1\tstpr\t2000\t9921\t9810\t15\t168008619\t187628804\n1\tstpa\t2000\t54787\t54817\t5\t0\t109634439\n1\tmd\t2000\t6353\t6238\t14\t166568946\t179045999\n1\tctw\t10000\t2733\t2709\t14\t166913604\t194009811\n1\toep\t1\t545003550\t545178825\t22\t0\t545178825\n1\tmle-enc\t20000\t7450\t7440\t23\t441264365\t590072382\n1\tprw\t1\t17385328\t17395419\t14\t173487973\t190883392\n1\tbcom\t24\t576308\t566700\t17\t181630292\t195231099\n1\togc\t1\t930010908\t929967313\t23\t0\t929967313\n1\tofv\t1\t459324136\t451823401\t24\t0\t451823401\n1\tcrgn\t1\t110911056\t110899745\t18\t179555444\t290455189\n1\tkbmi\t1\t719544402\t719489588\t23\t166962771\t886452359\n1\tmle-dec\t1000\t34642\t34483\t23\t486982215\t521465575\n1\tfps\t1\t85647515\t85646870\t16\t191809796\t277456666\n1\tpp20\t1\t1078199675\t1078197895\t26\t187391332\t1265589227\n1\tjpl\t1\t875349839\t875312654\t34\t190578770\t1065891424\n1\tjpt\t1\t5456305\t5461799\t15\t180533356\t185995155\n1\tucl\t1\t1965364393\t1965056286\t57\t181506024\t2146562310\n1\tskn\t1\t190114208\t696324565\t26\t0\t696324565\n1\tvcd\t1\t276874263\t271771894\t20\t0\t271771894\n1\tfcp\t1\t218868935\t218797801\t8\t0\t218797801\n1\tdired-500\t4\t134910933\t111118929\t47\t551846038\t996321757\n1\tdescribe-variable\t8\t88558415\t88520998\t55\t496872615\t1205040605\n1\tskjs\t1\t200125732\t201303293\t11\t0\t201303293\n1\tr4r\t30\t13746702\t13739747\t35\t848244201\t1260436633\n1\torgjp\t600\t43211330\t43208290\t320\t0\t25924974275\n1\torgen\t600\t25140985\t25149938\t212\t0\t15089963192\n1\torg-ascii-300\t1\t5106314341\t5107926223\t78\t0\t5107926223\n1\tbuffer-substring-ascii\t20000\t3029\t3030\t4\t0\t60605194\n1\tplist-member\t20000\t6677\t6678\t3\t0\t133561616\n1\tproperty-read\t20000\t27638\t27639\t9\t0\t552782142\n1\tsyntax-class\t20000\t31420\t31420\t8\t0\t628411638\n1\tline-motion\t20000\t36877\t36877\t10\t0\t737550093\n1\tjlt\t1\t5600661\t5612320\t4\t0\t5612320\n1\tjlo\t1\t663575991\t661881545\t22\t0\t661881545\n1\tindreg\t1\t2261162117\t2326694323\t47\t206411260\t2533105583\n1\tindreg2x\t1\t3864966823\t3936307122\t67\t236310951\t4172618073\n1\tdired-first-change-500\t1\t135472408\t109124146\t44\t554553648\t663677794\n1\tevalx-small\t20000\t13913\t13902\t16\t161070462\t439119379\n1\tevalx-macro\t500\t450664\t450211\t17\t161028082\t386133836\n1\tevalx-expand\t500\t954465\t953988\t19\t163056727\t640050925\n1\tbcf\t1\t2437591752\t2433602184\t116\t2851494915\t5285097099\n1\tmark1-ins\t2000\t39094\t38832\t16\t195104936\t272769326\n1\tmark1-del\t2000\t35507\t35393\t17\t195273300\t266059622\n1\tmark1-gc\t2000\t10208\t9940\t22\t747004586\t766886179\n1\teh\t20000\t8656\t8645\t16\t163918368\t336821439\n1\tgelc\t1\t140138963\t125823669\t16\t194575552\t320399221\n1\torg300\t1\t2864070451\t2862071554\t170\t3787577266\t6649648820\n1\tprim1-column\t5000\t48666\t48619\t17\t167558837\t410658204\n1\tprim1-decode\t5000\t87780\t87725\t20\t159513685\t598140913\n1\tprim1-eol\t5000\t27546\t27500\t18\t161109390\t298612814\n1\tprim1-gp\t5000\t28017\t27973\t17\t161158085\t301026892\n1\tprim1-marker\t5000\t29191\t29145\t17\t161092972\t306818984\n1\tprim1-regexp-miss\t500\t480289\t479758\t18\t172448231\t412327384\n1\tprim1-regexp-quote\t5000\t39911\t39863\t18\t159358371\t358676880\n1\tprim1-silent\t5000\t203143\t203087\t29\t161331015\t1176767781\n1\tprim1-skip\t5000\t57243\t57198\t19\t161505300\t447498797\n1\tprim1-substring\t5000\t24345\t24299\t15\t161319266\t282817834\n1\tprim1-syntax\t5000\t27995\t27951\t16\t159339080\t299098525\n1\tprim1-word\t5000\t107700\t107656\t22\t161313765\t699596001\n1\trxcj\t20000\t43864\t43852\t27\t171740196\t1048792405\n1\trxla\t20000\t17817\t17805\t21\t174582701\t530699009\n1\trxsb\t20\t19321617\t19310149\t22\t199666465\t585869452\n1\trxpy\t3\t278898757\t278886140\t55\t899885491\t1736543913\n1\tbci\t3000\t10162\t9930\t15\t169372637\t199163004\n1\tbclep\t3000\t4977\t4905\t16\t170508963\t185225415\n1\tbcgtp\t3000\t3252\t3173\t16\t170754222\t180273222\n1\torgcy\t1\t914796020\t914781406\t27\t0\t914781406\n1\torgel\t1\t2020580560\t2021149133\t83\t0\t2021149133\n1\torgag\t1\t16657958436\t16620119769\t240\t0\t16620119769\n1\tlookup-status\t2000\t3892\t3777\t18\t161739165\t169294115\n1\tpf-insert\t2000\t10008\t9889\t17\t176495475\t196274560\n1\tpf-delete\t2000\t21768\t21820\t23\t176818147\t220459799\n1\tpf-eol\t2000\t4963\t4851\t17\t177188458\t186890700\n1\tpf-markers\t2000\t38946\t38829\t19\t189320931\t266979613\n1\tunc3k\t1\t11457719574\t11457687053\t151\t239233629\t11696920682\n1\tind3k\t1\t23059531526\t23136968137\t245\t235892360\t23372860497\n"
+}
+control-manifest-end
+
+Complete candidate raw counters (repeat,row,N,pinned,per,seconds,a,b):
+candidate-raw-begin
+# repeat	row	iterations	old	measured	seconds	a	b
+1	mapc	2000	78183	78068	12	148945022	305081347
+1	la	2000	49324	49209	13	157336727	255755623
+1	vp	20000	1275	1263	12	149966386	175241440
+1	hp	20000	1303	1292	11	149865641	175706067
+1	sm	2000	10866	10759	11	148845360	170363895
+1	dv	2000	8088	7975	12	150252917	166204326
+1	fa	2000	133055	133376	14	149286903	416040864
+1	sl	20000	1894	1883	13	148999533	186661878
+1	pe	500	389699	388026	14	150525251	344538561
+1	native-fx	20000	3342	3330	12	161803822	228414250
+1	df	1000	567118	566925	16	150803046	717728081
+1	rd	1	28123758713	28123762190	183	195579747	28319341937
+1	ri	3	1576663297	1576666432	51	375709088	5105708385
+1	sf	3	633164632	633175046	27	375720923	2275246062
+1	mc	10	362152595	362126845	39	375733286	3997001745
+1	bs	1	7585969	7572912	13	170687707	178260619
+1	pp	8	7538127	7535679	14	170744079	231029518
+1	fs	1	142798616	142762716	15	172580491	315343207
+1	fl	1	420501697	420126786	22	172037849	592164635
+1	jp	3	147768075	147765430	17	163697611	606993903
+1	js	3	83256540	83248677	14	165085307	414831339
+1	sk	1	686294329	683829755	17	151953369	835783124
+1	cs	20000	13959	13948	14	150043317	429014202
+1	fw	1000	26071	25851	11	155494961	181346445
+1	bw	1000	26399	26174	12	156077251	182251647
+1	cap	1000	534559	534336	17	151388929	685725072
+1	wtb	2000	1204784	1204782	43	151764671	2561328721
+1	blv	20000	14207	14197	15	158960855	442902165
+1	dfv	20000	12253	12242	17	148823658	393673991
+1	wlp	20000	12017	12006	16	148913391	389035592
+1	to	20000	7285	7274	19	149544969	295037259
+1	spp	20000	11184	11172	15	148842210	372299911
+1	cmps	2000	27715	27608	12	149100358	204316631
+1	csv	200	105622	104428	41	619294359	640180085
+1	gcp	20000	36511	36499	21	152108778	882104615
+1	cup	20000	39139	39128	22	151376763	933944018
+1	ucj	20000	7900	7889	13	150987523	308770425
+1	pbs	1000	428463	427935	20	154317766	582253229
+1	pbb	10	7219340	7196364	13	155073876	227037525
+1	ac	20000	4692	4681	14	150132226	243764966
+1	ap	20000	2053	2042	13	150385726	191229362
+1	cb	20000	682	671	14	149966553	163386870
+1	fx	20000	3795	3783	13	152148254	227825090
+1	sps	2000	43006	43021	17	156811061	242854698
+1	aca	1	380755372	380670229	22	153810602	534480831
+1	apr	10	10552059	10531789	56	978375573	1083693463
+1	fne	4000	73848	73792	18	148798749	443970674
+1	smf	20000	12613	12601	18	155553386	407593174
+1	smg	20000	20725	20714	21	156496867	570786076
+1	dcl	200	1734143	1732918	26	244319005	590902774
+1	dcl-eval	200	2336781	2334590	25	236203988	703122040
+1	dcl-elc	1	88339641	88255836	44	744353210	832609046
+1	tadd	2000	80314	80202	15	150751675	311156896
+1	tsub	2000	78254	78137	14	150748649	307023794
+1	cpt	10	26080176	26058215	20	340178313	600760467
+1	cpl	10	18842554	18818325	19	340181968	528365225
+1	cic	1	8603536	8612287	3	0	8612287
+1	cob	1	47832645	47836569	63	2554636717	2602473286
+1	rmj	1	23754146	23760761	18	329748188	353508949
+1	rmj4	1	94948977	94953587	22	378263777	473217364
+1	rcj	10	1275042	1252598	15	168039764	180565747
+1	pps	4	16834496	16832461	23	206878352	274208196
+1	ppc	4	37211172	37162331	22	224003433	372652758
+1	dvr	20000	18679	18668	19	155899050	529271471
+1	dcn	20000	18774	18762	22	156047476	531299432
+1	sfa	2000	146867	146757	18	154032462	447547251
+1	fss	2000	406697	406540	23	153637339	966719114
+1	fxw	1	12634448	12631391	14	155504131	168135522
+1	tbi	100	15907128	15905100	35	174871886	1765381924
+1	fxi	1	128822477	128775550	16	160027542	288803092
+1	ad	20000	35287	35276	20	154134866	859660275
+1	cdv	300	118448	118429	13	81733414	117262400
+1	cdf	300	511978	511940	13	81482868	235065020
+1	cdl	20	100940578	100791914	36	82246785	2098085070
+1	trl	5	241568950	241029370	54	983053749	2188200601
+1	rhk	2000	190343	190233	16	208387837	588854581
+1	efd	4000	27109	27054	12	150090352	258307697
+1	efh	4000	31248	31189	46	1120786584	1245545934
+1	ftr	1000	124338	108022	47	1149179276	1257201771
+1	dfr	150	1020896	1041636	13	151181919	307427466
+1	sle	200	1341479	1339317	22	334501829	602365358
+1	eld	50	14497041	14430245	50	1210757092	1932269365
+1	cdr	4000	110779	110775	19	82933876	526037263
+1	md5l	3	42578053	42580002	14	187251127	314991135
+1	maw	20	46497280	46295266	19	157311584	1083216904
+1	cmdp	10	12676010	12801683	15	207185005	335201839
+1	fsx	1	397912159	397854137	26	592392060	990246197
+1	mle	100	7445774	7439033	25	242052977	985956311
+1	ld400	1	23302569	23248058	15	205962973	229211031
+1	ld1	50	806229	742734	14	158831906	195968634
+1	rqtr	1	1451019596	1447976507	32	149104251	1597080758
+1	ldsw	40	1042794	992702	70	3559863259	3599571346
+1	ldn1	1	3403799385	3398900466	41	150444381	3549344847
+1	ncfib	30	165724768	165771888	253	13372468208	18345624871
+1	nclst	300	2711790	2711224	232	13231793319	14045160560
+1	gcf	1	418182206	418005280	163	7377333341	7795338621
+1	gct	1	105470890	105336944	18	493727419	599064363
+1	sbr	20	3568474	3556875	13	168539637	239677140
+1	nas	1000	148871	148641	12	162469018	311110691
+1	prl	1	135409939	135129775	16	174532106	309661881
+1	maw2	20	46498401	46295887	17	158158414	1084076156
+1	cmw	20	212831611	214028466	48	159180063	4439749400
+1	acw	2	65721188	67401228	14	157205251	292007708
+1	acf	10	8606028	8583212	12	157179668	243011796
+1	rxb	20000	8530	8519	15	203846439	374238918
+1	rxc	200	161018	159384	15	173259211	205136024
+1	rxf	20000	39291	39042	26	173654769	954510450
+1	rxk	20000	11054	11043	15	172519459	393397938
+1	rxe	20000	9465	9454	18	172647064	361734848
+1	rxl	20000	23332	23320	22	181634634	648047898
+1	rxm	200	1060443	1059300	17	182851319	394711328
+1	rxd	20	10526718	10514915	19	194309913	404608215
+1	rsr	3	104755495	104465394	25	301033834	614430017
+1	rcjs	2000	58028	57911	16	174686408	290509790
+1	smd	2000	17111	16997	15	174898665	208894319
+1	gmd	2000	20593	20479	15	175209821	216168794
+1	rfc	360	1480060	1479001	21	211287752	743728195
+1	rcjb	10	6167479	6145890	16	165016536	226475439
+1	eth	4000	48864	47434	48	997242672	1186979023
+1	etn	4000	213255	207943	59	997094182	1828869753
+1	fth	1000	238944	218224	52	998505201	1216729373
+1	fta	1000	142504	128199	46	998503189	1126702407
+1	lfj	1	174445722	174365979	16	149773409	324139388
+1	lfs	1000	1303282	1301959	36	333279375	1635238486
+1	nccc	3000	315869	315792	261	12903429194	13850806923
+1	ram	1	532150207	532019055	20	178764804	710783859
+1	rjp	1	26727781	26728071	17	171793855	198521926
+1	acp	2	156822872	158107427	19	160210503	476425357
+1	gcl	1	389480441	399419783	386	0	399419783
+1	acpr	2	17844477	17846100	12	160204881	195897081
+1	rcjl	1	177897086	177893078	15	174578387	352471465
+1	tpf	1	176606636	176497552	20	176624497	353122049
+1	drd	1	331235074	309131404	29	417602100	726733504
+1	tpo	1	406757291	406617618	20	212674160	619291778
+1	cts	2000	39268	39160	14	158126531	236447015
+1	kbm	4	314305062	314135072	26	173463835	1430004123
+1	oxh	1	4006421844	3996959442	138	2877757558	6874717000
+1	oag	1	342117627	331441040	169	5453078112	5784519152
+1	bcm	1000	3379913	3374991	56	164837256	3539828708
+1	blr	20000	496	485	12	165472778	175177901
+1	blr150	20000	496	485	12	196522964	206231317
+1	blw	20000	630	619	12	165032912	177414905
+1	ncml	1000	15896691	15898884	147	0	15898884740
+1	stpr	2000	9921	9813	14	158299776	177925809
+1	stpa	2000	54787	54811	4	0	109622576
+1	md	2000	6353	6238	13	156865137	169342947
+1	ctw	10000	2733	2709	13	157205228	184304440
+1	oep	1	545003550	544827049	22	0	544827049
+1	mle-enc	20000	7450	7439	22	431564244	580356748
+1	prw	1	17385328	17393080	12	163783192	181176272
+1	bcom	24	576308	566401	15	171924716	185518350
+1	ogc	1	930010908	929679276	24	0	929679276
+1	ofv	1	459324136	451767642	24	0	451767642
+1	crgn	1	110911056	110898498	17	169850369	280748867
+1	kbmi	1	719544402	719108254	21	157263831	876372085
+1	mle-dec	1000	34642	34434	22	477273654	511707999
+1	fps	1	85647515	85643022	17	182122436	267765458
+1	pp20	1	1078199675	1078083323	23	177690111	1255773434
+1	jpl	1	875349839	874756947	30	180885054	1055642001
+1	jpt	1	5456305	5447779	15	170832957	176280736
+1	ucl	1	1965364393	1959074690	41	171811866	2130886556
+1	skn	1	190114208	696626027	22	0	696626027
+1	vcd	1	276874263	271679143	16	0	271679143
+1	fcp	1	218868935	218821173	7	0	218821173
+1	dired-500	4	134910933	111093649	44	541460925	985835521
+1	describe-variable	8	88558415	88499093	45	487053693	1195046439
+1	skjs	1	200125732	201180250	10	0	201180250
+1	r4r	30	13746702	13740515	31	838559154	1250774611
+1	orgjp	600	43211330	43195957	273	0	25917574506
+1	orgen	600	25140985	25143067	158	0	15085840528
+1	org-ascii-300	1	5106314341	5104898260	69	0	5104898260
+1	buffer-substring-ascii	20000	3029	3029	3	0	60594224
+1	plist-member	20000	6677	6678	2	0	133561616
+1	property-read	20000	27638	27639	9	0	552782142
+1	syntax-class	20000	31420	31420	8	0	628411928
+1	line-motion	20000	36877	36877	9	0	737549224
+1	jlt	1	5600661	5600477	4	0	5600477
+1	jlo	1	663575991	661721723	19	0	661721723
+1	indreg	1	2261162117	2323870290	42	196717651	2520587941
+1	indreg2x	1	3864966823	3930350857	59	226610625	4156961482
+1	dired-first-change-500	1	135472408	109083621	33	544165569	653249190
+1	evalx-small	20000	13913	13902	13	151369770	429424034
+1	evalx-macro	500	450664	448807	14	151331934	375735736
+1	evalx-expand	500	954465	953095	16	153354465	629902108
+1	bcf	1	2437591752	2432727489	95	2840723165	5273450654
+1	mark1-ins	2000	39094	38818	13	185397788	263034866
+1	mark1-del	2000	35507	35392	17	185568256	256353052
+1	mark1-gc	2000	10208	9936	25	736976961	756849531
+1	eh	20000	8656	8645	14	154226067	327126656
+1	gelc	1	140138963	125591628	17	185043802	310635430
+1	org300	1	2864070451	2860914066	169	3776366373	6637280439
+1	prim1-column	5000	48666	48501	16	157853903	400360576
+1	prim1-decode	5000	87780	87607	18	149811020	587847354
+1	prim1-eol	5000	27546	27380	15	151408023	288311114
+1	prim1-gp	5000	28017	27854	15	151457426	290729609
+1	prim1-marker	5000	29191	29028	14	151386925	296529714
+1	prim1-regexp-miss	500	480289	479291	15	162750869	402396455
+1	prim1-regexp-quote	5000	39911	39747	14	149659709	348396263
+1	prim1-silent	5000	203143	202016	25	151626870	1161711075
+1	prim1-skip	5000	57243	57079	22	151803902	437200866
+1	prim1-substring	5000	24345	24181	22	151617446	272525375
+1	prim1-syntax	5000	27995	27833	18	149638948	288804973
+1	prim1-word	5000	107700	107537	23	151610057	689297718
+1	rxcj	20000	43864	43852	33	162037281	1039085684
+1	rxla	20000	17817	17806	20	164872085	520996691
+1	rxsb	20	19321617	19310223	23	189965386	576169865
+1	rxpy	3	278898757	278734814	53	889926945	1726131387
+1	bci	3000	10162	9928	16	159668972	189455506
+1	bclep	3000	4977	4907	15	160806942	175528002
+1	bcgtp	3000	3252	3174	17	161052563	170576822
+1	orgcy	1	914796020	914496023	28	0	914496023
+1	orgel	1	2020580560	2019650261	83	0	2019650261
+1	orgag	1	16657958436	16612307467	238	0	16612307467
+1	lookup-status	2000	3892	3776	14	152043829	159597075
+1	pf-insert	2000	10008	9891	15	166787633	186569737
+1	pf-delete	2000	21768	21659	14	167117109	210435285
+1	pf-eol	2000	4963	4850	14	167484718	177185474
+1	pf-markers	2000	38946	38825	15	179624294	257275219
+1	unc3k	1	11457719574	11440913997	149	229513192	11670427189
+1	ind3k	1	23059531526	23113372061	252	226180069	23339552130
+candidate-raw-end
