@@ -24091,14 +24091,17 @@ eval applyfn.")
     ;; Call the Lisp function named by the packed bytes W0..W3 (LEN chars) with the
     ;; argument list ARGLIST: the delegation of the `assoc-string' family.
     (defun wf_slow_named_w (arglist env w0 w1 w2 w3 len)
-      (let* ((buf (alloc-bytes 32 1)) (sym_slot (alloc-bytes 32 8)))
+      ;; The symbol view is written into the same aligned block as its name.
+      ;; nl_alloc_symbol consumes all input bytes before writing the view, so
+      ;; the separate 32-byte symbol scratch is redundant.
+      (let* ((buf (alloc-bytes 32 8)))
         (seq (ptr-write-u64 buf 0 w0) (ptr-write-u64 (+ buf 8) 0 w1)
              (ptr-write-u64 (+ buf 16) 0 w2) (ptr-write-u64 (+ buf 24) 0 w3)
-             (nl_alloc_symbol buf len sym_slot)
-             (let* ((function-word (nl_lookup_fn_autoload_w (+ env 0) (+ env 64) sym_slot 0)))
+             (nl_alloc_symbol buf len buf)
+             (let* ((function-word (nl_lookup_fn_autoload_w (+ env 0) (+ env 64) buf 0)))
                (if (and (/= function-word 0) (/= function-word 2))
                    (nl_apply_function_w function-word arglist env 0)
-                 (nl_abi_fail (nl_cons_stash_void_function env sym_slot) 0))))))
+                 (nl_abi_fail (nl_cons_stash_void_function env buf) 0))))))
     ;; Fcompare_strings (GNU fns.c): validate each pair of bounds in
     ;; argument order, then compare characters without allocating a range.
     (defun bf_compare_strings_bound (word len endp)
@@ -25031,23 +25034,126 @@ baked build's own `<'/`>'/`=' arms need it too.")
   "`nelisp-standalone--applyfn-bytecode-helpers' for the current target.
 Readonly data blobs exist only in Linux x86-64 objects (see
 `nelisp-standalone--copy-lit-u64-defuns'); elsewhere the \"equal\" name
-bytes are written into a fresh 8-byte buffer instead."
+bytes are written into a fresh 8-byte buffer instead. Other targets also
+materialize the \"builtin\" name at its use site instead of retaining its
+Linux-only readonly blob."
   (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
       nelisp-standalone--applyfn-bytecode-helpers
-    (cons '(defun wf_bytecode_name_equal_addr ()
-             (let* ((b (alloc-bytes 8 8)))
-               ;; \"equal\" as a little-endian u64.
-               (seq (ptr-write-u64 b 0 465491554661) b)))
-          (cl-remove-if (lambda (f) (memq (cadr f) '(wf_bytecode_name_equal_bytes
-                                                     wf_bytecode_name_equal_addr)))
-                        nelisp-standalone--applyfn-bytecode-helpers))))
+    (let* ((without-name-data
+            (cl-remove-if
+             (lambda (f)
+               (memq (cadr f) '(wf_bytecode_name_equal_bytes
+                                wf_bytecode_builtin_name_bytes
+                                wf_bytecode_name_equal_addr)))
+             nelisp-standalone--applyfn-bytecode-helpers))
+           (helpers
+            (mapcar
+             (lambda (form)
+               (cl-subst
+                '(let* ((builtin-name-bytes (alloc-bytes 8 8)))
+                   (seq (ptr-write-u64 builtin-name-bytes 0 31078196194145634)
+                        builtin-name-bytes))
+                '(data-addr wf_bytecode_builtin_name_bytes)
+                form :test #'equal))
+             without-name-data)))
+      (cons '(defun wf_bytecode_name_equal_addr ()
+               (let* ((b (alloc-bytes 8 8)))
+                 ;; \"equal\" as a little-endian u64.
+                 (seq (ptr-write-u64 b 0 465491554661) b)))
+            helpers))))
 
 (defconst nelisp-standalone--callpath-disabled
   (equal (getenv "NELISP_CALLPATH_DISABLE") "1")
   "Build the reference call paths for the call-path benchmark.")
 
+(defun nelisp-standalone--rewrite-bytecode-legacy-tree (tree names)
+  "Rewrite scratch gateway calls and storage in TREE for legacy NAMES."
+  (cond
+   ((equal tree '(if (= curfp 0)
+                     (alloc-bytes (if (= lisp_provider 1) 32 64) 8)
+                   (wf_bytecode_scratch curfp)))
+    '(alloc-bytes 32 8))
+   ((equal tree '(sym scratch)) '(sym (alloc-bytes 32 8)))
+   ((equal tree '(data-addr wf_bytecode_builtin_name_bytes)) '(alloc-bytes 8 8))
+   ((equal tree '(+ scratch 32)) '(alloc-bytes 32 8))
+   ((equal tree '(nl_alloc_symbol_cached builtin-name 7 builtin-sym))
+    '(seq (ptr-write-u64 builtin-name 0 31078196194145634)
+          (nl_alloc_symbol_cached builtin-name 7 builtin-sym)))
+   ((and (eq (car-safe tree) 'let*) (consp (cadr tree)))
+    (let ((bindings (mapcar (lambda (x)
+                              (nelisp-standalone--rewrite-bytecode-legacy-tree x names))
+                            (cadr tree))))
+      (cons 'let*
+            (cons (cl-remove-if (lambda (binding)
+                                  (eq (car-safe binding) 'scratch))
+                                bindings)
+                  (mapcar (lambda (x)
+                            (nelisp-standalone--rewrite-bytecode-legacy-tree x names))
+                          (cddr tree))))))
+   ((consp tree)
+    (let* ((mapped (assq (car tree) names))
+           (target (or (cdr mapped) (car tree)))
+           (items (if (and mapped (eq (car (last tree)) 'curfp))
+                      (butlast (cdr tree)) (cdr tree))))
+      (cons target
+            (mapcar (lambda (x)
+                      (nelisp-standalone--rewrite-bytecode-legacy-tree x names))
+                    items))))
+   (t tree)))
+
+(defun nelisp-standalone--bytecode-legacy-gateway-form (scratch-form)
+  "Generate the direct legacy entry from SCRATCH-FORM at build time.
+The VM calls the scratch form with CURFP. Other generated callers retain the
+same body and arity they used before the VM scratch path was added."
+  (let* ((names '((wf_bytecode_call_named_value_scratch . wf_bytecode_call_named_value)
+                  (wf_bytecode_call_arith_named_scratch . wf_bytecode_call_arith_named)
+                  (wf_bytecode_call_primitive_slow_scratch . wf_bytecode_call_primitive_slow)
+                  (wf_bytecode_call_named_scratch . wf_bytecode_call_named)
+                  (wf_bytecode_call_primitive_scratch . wf_bytecode_call_primitive)
+                  (wf_bytecode_buffer_u4a . wf_bytecode_buffer_u4a_legacy)
+                  (wf_bytecode_buffer_u4c . wf_bytecode_buffer_u4c_legacy)))
+         (name (cadr scratch-form))
+         (legacy-name (cdr (assq name names)))
+         (args (nth 2 scratch-form)))
+    (unless (and legacy-name (eq (car-safe args) 'env)
+                 (eq (car (last args)) 'curfp))
+      (error "Unexpected bytecode scratch gateway form: %S" name))
+    (if (eq name 'wf_bytecode_call_named_value_scratch)
+        ;; Keep the public non-VM path byte-for-byte equivalent in its lowered
+        ;; body. The VM-only symbol lifetime guard must add no checks or aliases
+        ;; to callers that have no activation scratch.
+        '(defun wf_bytecode_call_named_value
+             (env mem sp argc name name_len lisp_provider)
+           (let* ((first (- sp argc)) (arglist 3) (k argc)
+                  (sym (alloc-bytes 32 8)) (func 0) (rw 0))
+             (seq
+              (while (> k 0)
+                (seq (setq arglist
+                           (wf_bytecode_w_cons2
+                            (heap-read-u64 (+ mem (* (+ first (- k 1)) 8)) 0)
+                            arglist))
+                     (setq k (- k 1))))
+              (nl_alloc_symbol_cached name name_len sym)
+              (if (= lisp_provider 1)
+                  (setq func sym)
+                (let ((builtin-name (alloc-bytes 8 8))
+                      (builtin-sym (alloc-bytes 32 8)))
+                  (seq (ptr-write-u64 builtin-name 0 31078196194145634)
+                       (nl_alloc_symbol_cached builtin-name 7 builtin-sym)
+                       (setq func (wf_bytecode_w_cons2 builtin-sym
+                                                       (wf_bytecode_w_cons2 sym 3))))))
+              (setq rw (nl_apply_function_w func arglist env 0))
+              (if (/= rw 0)
+                  (seq (ptr-write-u64 (+ mem (* first 8)) 0 rw) 0)
+                1))))
+      `(defun ,legacy-name ,(butlast args)
+         ,@(mapcar (lambda (x)
+                     (nelisp-standalone--rewrite-bytecode-legacy-tree x names))
+                   (cdddr scratch-form))))))
+
 (defconst nelisp-standalone--applyfn-bytecode-helpers
   `((data-blob wf_bytecode_name_equal_bytes "equal" rodata)
+    (data-blob wf_bytecode_builtin_name_bytes "builtin" rodata)
     (defun wf_bytecode_name_equal_addr () (data-addr wf_bytecode_name_equal_bytes))
     (defun wf_bytecode_set_positioned_value (env symbol value scratch)
       (let* ((original (wf_bytecode_w_view symbol scratch))
@@ -25152,7 +25258,22 @@ bytes are written into a fresh 8-byte buffer instead."
             (seq (bf_wrong_type_consp (wf_bytecode_w_view first scratch)) 1)))))
     (defun wf_bytecode_call_named (env mem sp argc name name_len)
       (wf_bytecode_call_named_value env mem sp argc name name_len 0))
-    (defun wf_bytecode_call_named_value (env mem sp argc name name_len lisp_provider)
+    (defun wf_bytecode_call_named_scratch (env mem sp argc name name_len curfp)
+      (wf_bytecode_call_named_value_scratch env mem sp argc name name_len 0 curfp))
+    (defun wf_bytecode_stable_symbol_w (env view)
+      ;; A cached VIEW can alias the activation scratch. Prefer the canonical
+      ;; symbol WORD, create its mirror when available, and otherwise return an
+      ;; independently owned clone so later calls cannot overwrite an escaped
+      ;; function name or backtrace frame.
+      (let* ((word (nl_word_canon view)))
+        (if (/= word view) word
+          (let* ((mirror (nl_symobj_of view)))
+            (if (/= mirror view) mirror
+              (let* ((clone (alloc-bytes 32 8)))
+                (if (= clone 0) (nl_abi_fail (bf_signal_memory_full) 0)
+                  (seq (nl_sexp_clone_into view clone) clone))))))))
+    (defun wf_bytecode_call_named_value_scratch
+        (env mem sp argc name name_len lisp_provider curfp)
       ;; Bytecode opcodes that correspond directly to built-in primitives
       ;; resolve and call the native function through the same core path as
       ;; ordinary bytecode calls (GNU's Bcall of a subr).  The argument list
@@ -25160,34 +25281,48 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; path keeps them in its activation.  The result replaces the first
       ;; operand word.
       (let* ((first (- sp argc))
-             (arglist 3) (k argc) (sym (alloc-bytes 32 8)) (func 0) (rw 0))
+             (arglist 3) (k argc)
+             (scratch (if (= curfp 0)
+                         (alloc-bytes (if (= lisp_provider 1) 32 64) 8)
+                        (wf_bytecode_scratch curfp)))
+             (sym scratch) (sym-view scratch)
+             (func 0) (rw 0))
         (seq
          (while (> k 0)
            (seq (setq arglist
                       (wf_bytecode_w_cons2
                        (heap-read-u64 (+ mem (* (+ first (- k 1)) 8)) 0) arglist))
                 (setq k (- k 1))))
-         ;; The callee has no constant in a constants vector here (an opcode
-         ;; names a primitive), so its interned name is remembered instead of
-         ;; re-hashed on every call (`nl_alloc_symbol_cached').
+         ;; Keep the symbol-name front cache and its identity semantics. The
+         ;; result views live in this activation's GC-visible scratch slots.
          (nl_alloc_symbol_cached name name_len sym)
-         ;; Apply a source-owned Lisp provider only when the opcode table
-         ;; explicitly requests one; ordinary names use builtin tokens.
-         (if (= lisp_provider 1)
-             (setq func sym)
-           (let ((builtin-name (alloc-bytes 8 8))
-                 (builtin-sym (alloc-bytes 32 8)))
-             (seq
-              (ptr-write-u64 builtin-name 0 31078196194145634)
-              (nl_alloc_symbol_cached builtin-name 7 builtin-sym)
-              (setq func (wf_bytecode_w_cons2 builtin-sym (wf_bytecode_w_cons2 sym 3))))))
-         ;; Use the same evaluator boundary as the generic native gateway.
-         ;; Core symbol-cell operations (FSET and SYMBOL-FUNCTION, including
-         ;; nil/t) are not fully represented by the reader-only dispatcher.
-         (setq rw (nl_apply_function_w func arglist env 0))
-         (if (/= rw 0)
-             (seq (ptr-write-u64 (+ mem (* first 8)) 0 rw) 0)
-           1))))
+         (setq sym (wf_bytecode_stable_symbol_w env sym-view))
+         (if (= sym 0) 1
+           ;; Apply a source-owned Lisp provider only when the opcode table
+           ;; explicitly requests one; ordinary names use builtin tokens.
+           (if (= lisp_provider 1)
+               (seq (setq func sym)
+                    (setq rw (nl_apply_function_w func arglist env 0))
+                    (if (/= rw 0)
+                        (seq (ptr-write-u64 (+ mem (* first 8)) 0 rw) 0)
+                      1))
+             (let* ((builtin-name (data-addr wf_bytecode_builtin_name_bytes))
+                    (builtin-sym (+ scratch 32))
+                    (builtin-view (+ scratch 32)))
+               (seq
+                (nl_alloc_symbol_cached builtin-name 7 builtin-sym)
+                (setq builtin-sym (wf_bytecode_stable_symbol_w env builtin-view))
+                (if (= builtin-sym 0) 1
+                  (seq
+                   ;; The stable name is already held in SYM before this
+                   ;; possible allocation; both words can now enter the call.
+                   (setq func (wf_bytecode_w_cons2 builtin-sym
+                                                   (wf_bytecode_w_cons2 sym 3)))
+                   ;; Use the same evaluator boundary as the generic gateway.
+                   (setq rw (nl_apply_function_w func arglist env 0))
+                   (if (/= rw 0)
+                       (seq (ptr-write-u64 (+ mem (* first 8)) 0 rw) 0)
+                     1))))))))))
     ;; Existing evaluator/tagged-vector access (minimal-native clauses 1/2).
     ;; The VM operands already occupy precise root-stack slots. Retain the
     ;; checked primitive's mutation, persistence, and result-copy operations;
@@ -25344,6 +25479,10 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (= (wf_bytecode_small_arithmetic mem sp opcode) 0)
           0
         (wf_bytecode_call_primitive_slow env mem sp opcode)))
+    (defun wf_bytecode_call_primitive_scratch (env mem sp opcode curfp)
+      (if (= (wf_bytecode_small_arithmetic mem sp opcode) 0)
+          0
+        (wf_bytecode_call_primitive_slow_scratch env mem sp opcode curfp)))
     ;; The arithmetic and comparison opcodes (83-95, 165, 166) compute on numbers
     ;; here.  An operand that is not a number -- a marker, an object a library
     ;; owns, a wrong-type value -- goes through the opcode's symbol instead, i.e.
@@ -25361,11 +25500,12 @@ bytes are written into a fresh 8-byte buffer instead."
                         (setq bad 1) 0)
                     (setq i (+ i 1))))
              bad)))
-    (defun wf_bytecode_call_arith_named (env mem sp argc name name_len)
+    (defun wf_bytecode_call_arith_named_scratch (env mem sp argc name name_len curfp)
       ;; A by-name call of an arithmetic opcode's function: the builtin token
       ;; while the operands are numbers, the symbol's function cell otherwise.
-      (wf_bytecode_call_named_value env mem sp argc name name_len
-                                    (wf_bytecode_w_nonnumber_p mem sp argc)))
+      (wf_bytecode_call_named_value_scratch
+       env mem sp argc name name_len
+       (wf_bytecode_w_nonnumber_p mem sp argc) curfp))
     (defun wf_bytecode_arith_cell_op (opcode)
       ;; Arithmetic opcodes for which nonnumbers use the function cell.
       (if (if (>= opcode 85) (<= opcode 90) 0) 1
@@ -25431,71 +25571,71 @@ bytes are written into a fresh 8-byte buffer instead."
                                       (> value 2305843009213693951))
                                   2
                                 (seq (wf_write_int result value) 0)))))))))))))))
-    (defun wf_bytecode_call_primitive_slow (env mem sp opcode)
+    (defun wf_bytecode_call_primitive_slow_scratch (env mem sp opcode curfp)
       (let* ((name (alloc-bytes 32 1)))
         (if (= opcode 147)
             (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 115) (ptr-write-u8 name 18 101) (ptr-write-u8 name 19 116) (ptr-write-u8 name 20 45) (ptr-write-u8 name 21 109) (ptr-write-u8 name 22 97) (ptr-write-u8 name 23 114) (ptr-write-u8 name 24 107) (ptr-write-u8 name 25 101) (ptr-write-u8 name 26 114)
-                 (wf_bytecode_call_named_value env mem sp 3 name 27 1))
+                 (wf_bytecode_call_named_value_scratch env mem sp 3 name 27 1 curfp))
         (if (= opcode 148)
             (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 109) (ptr-write-u8 name 18 97) (ptr-write-u8 name 19 116) (ptr-write-u8 name 20 99) (ptr-write-u8 name 21 104) (ptr-write-u8 name 22 45) (ptr-write-u8 name 23 98) (ptr-write-u8 name 24 101) (ptr-write-u8 name 25 103) (ptr-write-u8 name 26 105) (ptr-write-u8 name 27 110) (ptr-write-u8 name 28 110) (ptr-write-u8 name 29 105) (ptr-write-u8 name 30 110) (ptr-write-u8 name 31 103)
-                 (wf_bytecode_call_named_value env mem sp 1 name 32 1))
+                 (wf_bytecode_call_named_value_scratch env mem sp 1 name 32 1 curfp))
         (if (= opcode 149)
             (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 109) (ptr-write-u8 name 18 97) (ptr-write-u8 name 19 116) (ptr-write-u8 name 20 99) (ptr-write-u8 name 21 104) (ptr-write-u8 name 22 45) (ptr-write-u8 name 23 101) (ptr-write-u8 name 24 110) (ptr-write-u8 name 25 100)
-                 (wf_bytecode_call_named_value env mem sp 1 name 26 1))
+                 (wf_bytecode_call_named_value_scratch env mem sp 1 name 26 1 curfp))
         (if (= opcode 150)
             (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 117) (ptr-write-u8 name 18 112) (ptr-write-u8 name 19 99) (ptr-write-u8 name 20 97) (ptr-write-u8 name 21 115) (ptr-write-u8 name 22 101)
-                 (wf_bytecode_call_named_value env mem sp 1 name 23 1))
+                 (wf_bytecode_call_named_value_scratch env mem sp 1 name 23 1 curfp))
         (if (= opcode 151)
             (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 100) (ptr-write-u8 name 18 111) (ptr-write-u8 name 19 119) (ptr-write-u8 name 20 110) (ptr-write-u8 name 21 99) (ptr-write-u8 name 22 97) (ptr-write-u8 name 23 115) (ptr-write-u8 name 24 101)
-                 (wf_bytecode_call_named_value env mem sp 1 name 25 1))
+                 (wf_bytecode_call_named_value_scratch env mem sp 1 name 25 1 curfp))
         (if (= opcode 156)
             (seq (ptr-write-u8 name 0 101) (ptr-write-u8 name 1 108) (ptr-write-u8 name 2 116)
-                 (wf_bytecode_call_named env mem sp 2 name 3))
+                 (wf_bytecode_call_named_scratch env mem sp 2 name 3 curfp))
         (if (= opcode 84)
             (seq (ptr-write-u8 name 0 49) (ptr-write-u8 name 1 43)
-                 (wf_bytecode_call_arith_named env mem sp 1 name 2))
+                 (wf_bytecode_call_arith_named_scratch env mem sp 1 name 2 curfp))
           (if (= opcode 83)
             (seq (ptr-write-u8 name 0 49) (ptr-write-u8 name 1 45)
-                 (wf_bytecode_call_arith_named env mem sp 1 name 2))
+                 (wf_bytecode_call_arith_named_scratch env mem sp 1 name 2 curfp))
           (if (= opcode 92)
             (seq (ptr-write-u8 name 0 43)
-                 (wf_bytecode_call_arith_named env mem sp 2 name 1))
+                 (wf_bytecode_call_arith_named_scratch env mem sp 2 name 1 curfp))
           (if (= opcode 95)
               (seq (ptr-write-u8 name 0 42)
-                   (wf_bytecode_call_arith_named env mem sp 2 name 1))
+                   (wf_bytecode_call_arith_named_scratch env mem sp 2 name 1 curfp))
         (if (= opcode 152)
             (seq (ptr-write-u8 name 0 115) (ptr-write-u8 name 1 116)
                  (ptr-write-u8 name 2 114) (ptr-write-u8 name 3 105)
                  (ptr-write-u8 name 4 110) (ptr-write-u8 name 5 103)
                  (ptr-write-u8 name 6 61)
-                 (wf_bytecode_call_named env mem sp 2 name 7))
+                 (wf_bytecode_call_named_scratch env mem sp 2 name 7 curfp))
           (if (= opcode 153)
               (seq (ptr-write-u8 name 0 115) (ptr-write-u8 name 1 116)
                    (ptr-write-u8 name 2 114) (ptr-write-u8 name 3 105)
                    (ptr-write-u8 name 4 110) (ptr-write-u8 name 5 103)
                    (ptr-write-u8 name 6 60)
-                   (wf_bytecode_call_named env mem sp 2 name 7))
+                   (wf_bytecode_call_named_scratch env mem sp 2 name 7 curfp))
           (if (= opcode 79)
             (seq (ptr-write-u8 name 0 115) (ptr-write-u8 name 1 117)
                  (ptr-write-u8 name 2 98) (ptr-write-u8 name 3 115)
                  (ptr-write-u8 name 4 116) (ptr-write-u8 name 5 114)
                  (ptr-write-u8 name 6 105) (ptr-write-u8 name 7 110)
                  (ptr-write-u8 name 8 103)
-                 (wf_bytecode_call_named env mem sp 3 name 9))
+                 (wf_bytecode_call_named_scratch env mem sp 3 name 9 curfp))
           (if (= opcode 158)
               (seq (ptr-write-u8 name 0 97) (ptr-write-u8 name 1 115)
                    (ptr-write-u8 name 2 115) (ptr-write-u8 name 3 113)
-                   (wf_bytecode_call_named env mem sp 2 name 4))
+                 (wf_bytecode_call_named_scratch env mem sp 2 name 4 curfp))
             (if (= opcode 73)
                 (seq (ptr-write-u8 name 0 97) (ptr-write-u8 name 1 115)
                      (ptr-write-u8 name 2 101) (ptr-write-u8 name 3 116)
-                     (wf_bytecode_call_named env mem sp 3 name 4))
+                     (wf_bytecode_call_named_scratch env mem sp 3 name 4 curfp))
               (if (= opcode 77)
                   ;; Bfset shares the existing frozen evaluator primitive;
                   ;; consume symbol/value and retain its returned definition.
                   (seq (ptr-write-u8 name 0 102) (ptr-write-u8 name 1 115)
                        (ptr-write-u8 name 2 101) (ptr-write-u8 name 3 116)
-                       (wf_bytecode_call_named env mem sp 2 name 4))
+                       (wf_bytecode_call_named_scratch env mem sp 2 name 4 curfp))
                 (if (= opcode 75)
                   ;; "symbol-function": (builtin symbol-function) reads
                   ;; ARGUMENT's raw function-cell value directly (nil if
@@ -25514,75 +25654,75 @@ bytes are written into a fresh 8-byte buffer instead."
                        (ptr-write-u8 name 10 99) (ptr-write-u8 name 11 116)
                        (ptr-write-u8 name 12 105) (ptr-write-u8 name 13 111)
                        (ptr-write-u8 name 14 110)
-                       (wf_bytecode_call_named env mem sp 1 name 15))
+                       (wf_bytecode_call_named_scratch env mem sp 1 name 15 curfp))
                 (seq (ptr-write-u8 name 0 97) (ptr-write-u8 name 1 114)
                      (ptr-write-u8 name 2 101) (ptr-write-u8 name 3 102)
-                     (wf_bytecode_call_named env mem sp 2 name 4)))))))))))))))))))))
-    (defun wf_bytecode_buffer_u4a (env mem sp opcode)
+                     (wf_bytecode_call_named_scratch env mem sp 2 name 4 curfp)))))))))))))))))))))
+    (defun wf_bytecode_buffer_u4a (env mem sp opcode curfp)
       ;; Invoke the prelude's frozen Lisp provider; no new native builtin.
       (let* ((name (alloc-bytes 32 1)))
         (cond
           ((= opcode 96) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 112) (ptr-write-u8 name 18 111) (ptr-write-u8 name 19 105) (ptr-write-u8 name 20 110) (ptr-write-u8 name 21 116)
-             (wf_bytecode_call_named_value env mem sp 0 name 22 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 0 name 22 1 curfp)))
           ((= opcode 98) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 103) (ptr-write-u8 name 18 111) (ptr-write-u8 name 19 116) (ptr-write-u8 name 20 111) (ptr-write-u8 name 21 45) (ptr-write-u8 name 22 99) (ptr-write-u8 name 23 104) (ptr-write-u8 name 24 97) (ptr-write-u8 name 25 114)
-             (wf_bytecode_call_named_value env mem sp 1 name 26 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 1 name 26 1 curfp)))
           ((= opcode 99) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 105) (ptr-write-u8 name 18 110) (ptr-write-u8 name 19 115) (ptr-write-u8 name 20 101) (ptr-write-u8 name 21 114) (ptr-write-u8 name 22 116)
-             (wf_bytecode_call_named_value env mem sp 1 name 23 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 1 name 23 1 curfp)))
           ((= opcode 100) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 112) (ptr-write-u8 name 18 111) (ptr-write-u8 name 19 105) (ptr-write-u8 name 20 110) (ptr-write-u8 name 21 116) (ptr-write-u8 name 22 45) (ptr-write-u8 name 23 109) (ptr-write-u8 name 24 97) (ptr-write-u8 name 25 120)
-             (wf_bytecode_call_named_value env mem sp 0 name 26 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 0 name 26 1 curfp)))
           ((= opcode 101) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 112) (ptr-write-u8 name 18 111) (ptr-write-u8 name 19 105) (ptr-write-u8 name 20 110) (ptr-write-u8 name 21 116) (ptr-write-u8 name 22 45) (ptr-write-u8 name 23 109) (ptr-write-u8 name 24 105) (ptr-write-u8 name 25 110)
-             (wf_bytecode_call_named_value env mem sp 0 name 26 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 0 name 26 1 curfp)))
           ((= opcode 102) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 99) (ptr-write-u8 name 18 104) (ptr-write-u8 name 19 97) (ptr-write-u8 name 20 114) (ptr-write-u8 name 21 45) (ptr-write-u8 name 22 97) (ptr-write-u8 name 23 102) (ptr-write-u8 name 24 116) (ptr-write-u8 name 25 101) (ptr-write-u8 name 26 114)
-             (wf_bytecode_call_named_value env mem sp 1 name 27 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 1 name 27 1 curfp)))
           ((= opcode 103) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 102) (ptr-write-u8 name 18 111) (ptr-write-u8 name 19 108) (ptr-write-u8 name 20 108) (ptr-write-u8 name 21 111) (ptr-write-u8 name 22 119) (ptr-write-u8 name 23 105) (ptr-write-u8 name 24 110) (ptr-write-u8 name 25 103) (ptr-write-u8 name 26 45) (ptr-write-u8 name 27 99) (ptr-write-u8 name 28 104) (ptr-write-u8 name 29 97) (ptr-write-u8 name 30 114)
-             (wf_bytecode_call_named_value env mem sp 0 name 31 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 0 name 31 1 curfp)))
           ((= opcode 104) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 112) (ptr-write-u8 name 18 114) (ptr-write-u8 name 19 101) (ptr-write-u8 name 20 118) (ptr-write-u8 name 21 105) (ptr-write-u8 name 22 111) (ptr-write-u8 name 23 117) (ptr-write-u8 name 24 115) (ptr-write-u8 name 25 45) (ptr-write-u8 name 26 99) (ptr-write-u8 name 27 104) (ptr-write-u8 name 28 97) (ptr-write-u8 name 29 114)
-             (wf_bytecode_call_named_value env mem sp 0 name 30 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 0 name 30 1 curfp)))
           ((= opcode 105) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 99) (ptr-write-u8 name 18 117) (ptr-write-u8 name 19 114) (ptr-write-u8 name 20 114) (ptr-write-u8 name 21 101) (ptr-write-u8 name 22 110) (ptr-write-u8 name 23 116) (ptr-write-u8 name 24 45) (ptr-write-u8 name 25 99) (ptr-write-u8 name 26 111) (ptr-write-u8 name 27 108) (ptr-write-u8 name 28 117) (ptr-write-u8 name 29 109) (ptr-write-u8 name 30 110)
-             (wf_bytecode_call_named_value env mem sp 0 name 31 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 0 name 31 1 curfp)))
           ((= opcode 106) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 105) (ptr-write-u8 name 18 110) (ptr-write-u8 name 19 100) (ptr-write-u8 name 20 101) (ptr-write-u8 name 21 110) (ptr-write-u8 name 22 116) (ptr-write-u8 name 23 45) (ptr-write-u8 name 24 116) (ptr-write-u8 name 25 111)
-             (wf_bytecode_call_named_value env mem sp 2 name 26 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 2 name 26 1 curfp)))
           ((= opcode 108) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 101) (ptr-write-u8 name 18 111) (ptr-write-u8 name 19 108) (ptr-write-u8 name 20 112)
-             (wf_bytecode_call_named_value env mem sp 0 name 21 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 0 name 21 1 curfp)))
           ((= opcode 109) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 101) (ptr-write-u8 name 18 111) (ptr-write-u8 name 19 98) (ptr-write-u8 name 20 112)
-             (wf_bytecode_call_named_value env mem sp 0 name 21 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 0 name 21 1 curfp)))
           ((= opcode 110) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 98) (ptr-write-u8 name 18 111) (ptr-write-u8 name 19 108) (ptr-write-u8 name 20 112)
-             (wf_bytecode_call_named_value env mem sp 0 name 21 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 0 name 21 1 curfp)))
           ((= opcode 111) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 98) (ptr-write-u8 name 18 111) (ptr-write-u8 name 19 98) (ptr-write-u8 name 20 112)
-             (wf_bytecode_call_named_value env mem sp 0 name 21 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 0 name 21 1 curfp)))
           ((= opcode 112) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 99) (ptr-write-u8 name 18 117) (ptr-write-u8 name 19 114) (ptr-write-u8 name 20 114) (ptr-write-u8 name 21 101) (ptr-write-u8 name 22 110) (ptr-write-u8 name 23 116) (ptr-write-u8 name 24 45) (ptr-write-u8 name 25 98) (ptr-write-u8 name 26 117) (ptr-write-u8 name 27 102) (ptr-write-u8 name 28 102) (ptr-write-u8 name 29 101) (ptr-write-u8 name 30 114)
-             (wf_bytecode_call_named_value env mem sp 0 name 31 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 0 name 31 1 curfp)))
           ((= opcode 113) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 115) (ptr-write-u8 name 18 101) (ptr-write-u8 name 19 116) (ptr-write-u8 name 20 45) (ptr-write-u8 name 21 98) (ptr-write-u8 name 22 117) (ptr-write-u8 name 23 102) (ptr-write-u8 name 24 102) (ptr-write-u8 name 25 101) (ptr-write-u8 name 26 114)
-             (wf_bytecode_call_named_value env mem sp 1 name 27 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 1 name 27 1 curfp)))
           ((= opcode 116) (seq (ptr-write-u8 name 0 105) (ptr-write-u8 name 1 110) (ptr-write-u8 name 2 116) (ptr-write-u8 name 3 101) (ptr-write-u8 name 4 114) (ptr-write-u8 name 5 97) (ptr-write-u8 name 6 99) (ptr-write-u8 name 7 116) (ptr-write-u8 name 8 105) (ptr-write-u8 name 9 118) (ptr-write-u8 name 10 101) (ptr-write-u8 name 11 45) (ptr-write-u8 name 12 112)
-             (wf_bytecode_call_named_value env mem sp 0 name 13 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 0 name 13 1 curfp)))
           ((= opcode 117) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 102) (ptr-write-u8 name 18 111) (ptr-write-u8 name 19 114) (ptr-write-u8 name 20 119) (ptr-write-u8 name 21 97) (ptr-write-u8 name 22 114) (ptr-write-u8 name 23 100) (ptr-write-u8 name 24 45) (ptr-write-u8 name 25 99) (ptr-write-u8 name 26 104) (ptr-write-u8 name 27 97) (ptr-write-u8 name 28 114)
-             (wf_bytecode_call_named_value env mem sp 1 name 29 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 1 name 29 1 curfp)))
           ((= opcode 118) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 102) (ptr-write-u8 name 18 111) (ptr-write-u8 name 19 114) (ptr-write-u8 name 20 119) (ptr-write-u8 name 21 97) (ptr-write-u8 name 22 114) (ptr-write-u8 name 23 100) (ptr-write-u8 name 24 45) (ptr-write-u8 name 25 119) (ptr-write-u8 name 26 111) (ptr-write-u8 name 27 114) (ptr-write-u8 name 28 100)
-             (wf_bytecode_call_named_value env mem sp 1 name 29 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 1 name 29 1 curfp)))
           (t 1))))
-    (defun wf_bytecode_buffer_u4c (env mem sp opcode)
+    (defun wf_bytecode_buffer_u4c (env mem sp opcode curfp)
       ;; Existing Lisp-owned VM operations share the evaluator call boundary.
       (let* ((name (alloc-bytes 40 8)))
         (cond
           ((= opcode 119) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 115) (ptr-write-u8 name 18 107) (ptr-write-u8 name 19 105) (ptr-write-u8 name 20 112) (ptr-write-u8 name 21 45) (ptr-write-u8 name 22 99) (ptr-write-u8 name 23 104) (ptr-write-u8 name 24 97) (ptr-write-u8 name 25 114) (ptr-write-u8 name 26 115) (ptr-write-u8 name 27 45) (ptr-write-u8 name 28 102) (ptr-write-u8 name 29 111) (ptr-write-u8 name 30 114) (ptr-write-u8 name 31 119) (ptr-write-u8 name 32 97) (ptr-write-u8 name 33 114) (ptr-write-u8 name 34 100)
-             (wf_bytecode_call_named_value env mem sp 2 name 35 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 2 name 35 1 curfp)))
           ((= opcode 120) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 115) (ptr-write-u8 name 18 107) (ptr-write-u8 name 19 105) (ptr-write-u8 name 20 112) (ptr-write-u8 name 21 45) (ptr-write-u8 name 22 99) (ptr-write-u8 name 23 104) (ptr-write-u8 name 24 97) (ptr-write-u8 name 25 114) (ptr-write-u8 name 26 115) (ptr-write-u8 name 27 45) (ptr-write-u8 name 28 98) (ptr-write-u8 name 29 97) (ptr-write-u8 name 30 99) (ptr-write-u8 name 31 107) (ptr-write-u8 name 32 119) (ptr-write-u8 name 33 97) (ptr-write-u8 name 34 114) (ptr-write-u8 name 35 100)
-             (wf_bytecode_call_named_value env mem sp 2 name 36 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 2 name 36 1 curfp)))
           ((= opcode 121) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 102) (ptr-write-u8 name 18 111) (ptr-write-u8 name 19 114) (ptr-write-u8 name 20 119) (ptr-write-u8 name 21 97) (ptr-write-u8 name 22 114) (ptr-write-u8 name 23 100) (ptr-write-u8 name 24 45) (ptr-write-u8 name 25 108) (ptr-write-u8 name 26 105) (ptr-write-u8 name 27 110) (ptr-write-u8 name 28 101)
-             (wf_bytecode_call_named_value env mem sp 1 name 29 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 1 name 29 1 curfp)))
           ((= opcode 122) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 99) (ptr-write-u8 name 18 104) (ptr-write-u8 name 19 97) (ptr-write-u8 name 20 114) (ptr-write-u8 name 21 45) (ptr-write-u8 name 22 115) (ptr-write-u8 name 23 121) (ptr-write-u8 name 24 110) (ptr-write-u8 name 25 116) (ptr-write-u8 name 26 97) (ptr-write-u8 name 27 120)
-             (wf_bytecode_call_named_value env mem sp 1 name 28 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 1 name 28 1 curfp)))
           ((= opcode 123) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 98) (ptr-write-u8 name 18 117) (ptr-write-u8 name 19 102) (ptr-write-u8 name 20 102) (ptr-write-u8 name 21 101) (ptr-write-u8 name 22 114) (ptr-write-u8 name 23 45) (ptr-write-u8 name 24 115) (ptr-write-u8 name 25 117) (ptr-write-u8 name 26 98) (ptr-write-u8 name 27 115) (ptr-write-u8 name 28 116) (ptr-write-u8 name 29 114) (ptr-write-u8 name 30 105) (ptr-write-u8 name 31 110) (ptr-write-u8 name 32 103)
-             (wf_bytecode_call_named_value env mem sp 2 name 33 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 2 name 33 1 curfp)))
           ((= opcode 124) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 100) (ptr-write-u8 name 18 101) (ptr-write-u8 name 19 108) (ptr-write-u8 name 20 101) (ptr-write-u8 name 21 116) (ptr-write-u8 name 22 101) (ptr-write-u8 name 23 45) (ptr-write-u8 name 24 114) (ptr-write-u8 name 25 101) (ptr-write-u8 name 26 103) (ptr-write-u8 name 27 105) (ptr-write-u8 name 28 111) (ptr-write-u8 name 29 110)
-             (wf_bytecode_call_named_value env mem sp 2 name 30 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 2 name 30 1 curfp)))
           ((= opcode 125) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 110) (ptr-write-u8 name 18 97) (ptr-write-u8 name 19 114) (ptr-write-u8 name 20 114) (ptr-write-u8 name 21 111) (ptr-write-u8 name 22 119) (ptr-write-u8 name 23 45) (ptr-write-u8 name 24 116) (ptr-write-u8 name 25 111) (ptr-write-u8 name 26 45) (ptr-write-u8 name 27 114) (ptr-write-u8 name 28 101) (ptr-write-u8 name 29 103) (ptr-write-u8 name 30 105) (ptr-write-u8 name 31 111) (ptr-write-u8 name 32 110)
-             (wf_bytecode_call_named_value env mem sp 2 name 33 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 2 name 33 1 curfp)))
           ((= opcode 126) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 119) (ptr-write-u8 name 18 105) (ptr-write-u8 name 19 100) (ptr-write-u8 name 20 101) (ptr-write-u8 name 21 110)
-             (wf_bytecode_call_named_value env mem sp 0 name 22 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 0 name 22 1 curfp)))
           ((= opcode 127) (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 101) (ptr-write-u8 name 18 110) (ptr-write-u8 name 19 100) (ptr-write-u8 name 20 45) (ptr-write-u8 name 21 111) (ptr-write-u8 name 22 102) (ptr-write-u8 name 23 45) (ptr-write-u8 name 24 108) (ptr-write-u8 name 25 105) (ptr-write-u8 name 26 110) (ptr-write-u8 name 27 101)
-             (wf_bytecode_call_named_value env mem sp 1 name 28 1)))
+             (wf_bytecode_call_named_value_scratch env mem sp 1 name 28 1 curfp)))
           (t 1))))
     (defun wf_bytecode_call_root_frame (env argc)
       ;; Reserve function + argc operands + argument list + result + function
@@ -30831,12 +30971,12 @@ bytes are written into a fresh 8-byte buffer instead."
                                          (if (= raw 106)
                                              (ptr-write-u64 (+ mem (* sp 8)) 0 3) 0)
                                          (if (= raw 124)
-                                             (if (= (wf_bytecode_buffer_u4c env mem sp raw) 0)
+                                             (if (= (wf_bytecode_buffer_u4c_legacy env mem sp raw) 0)
                                                  (seq (setq sp (- sp 1))
                                                       (setq pc (+ pc 1)))
                                                (seq (setq failed 1)
                                                     (setq go 0)))
-                                           (if (= (wf_bytecode_buffer_u4a
+                                           (if (= (wf_bytecode_buffer_u4a_legacy
                                                    env mem (+ sp (if (= raw 106) 1 0)) raw) 0)
                                                (seq (setq pc (+ pc 1)))
                                              (seq (setq failed 1)
@@ -31851,10 +31991,10 @@ bytes are written into a fresh 8-byte buffer instead."
                           (if (= (wf_bytecode_small_arithmetic mem sp base) 0)
                               (if (= unary 1) 0 (setq sp (- sp 1)))
                           (if (= unary 1)
-                              (if (= (wf_bytecode_call_primitive env mem sp base) 0)
+                              (if (= (wf_bytecode_call_primitive_scratch env mem sp base curfp) 0)
                                   0 (setq done 4))
                             (if (= base 92)
-                                (if (= (wf_bytecode_call_primitive env mem sp base) 0)
+                                (if (= (wf_bytecode_call_primitive_scratch env mem sp base curfp) 0)
                                     (setq sp (- sp 1)) (setq done 4))
                               (if (< sp 2)
                                   (seq (setq bad-op raw) (setq done 2))
@@ -31929,10 +32069,10 @@ bytes are written into a fresh 8-byte buffer instead."
                            (= (wf_bytecode_small_arithmetic mem sp base) 0))
                       (if (or (= base 83) (= base 84)) 0 (setq sp (- sp 1))))
                      ((or (= base 83) (= base 84))
-                      (if (= (wf_bytecode_call_primitive env mem sp base) 0)
+                      (if (= (wf_bytecode_call_primitive_scratch env mem sp base curfp) 0)
                           0 (setq done 4)))
                      ((or (= base 92) (= base 95))
-                      (if (= (wf_bytecode_call_primitive env mem sp base) 0)
+                      (if (= (wf_bytecode_call_primitive_scratch env mem sp base curfp) 0)
                           (setq sp (- sp 1))
                         (setq done 4)))
                      ((= base 66)
@@ -31965,7 +32105,7 @@ bytes are written into a fresh 8-byte buffer instead."
                      ((or (= base 72) (= base 73))
                       (let ((rc (wf_bytecode_vector_primitive mem sp base env)))
                         (if (= rc 2)
-                            (setq rc (wf_bytecode_call_primitive env mem sp base)) 0)
+                            (setq rc (wf_bytecode_call_primitive_scratch env mem sp base curfp)) 0)
                         (if (= rc 0)
                             (setq sp (- sp (if (= base 73) 2 1)))
                           (setq done 4))))
@@ -32098,7 +32238,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                           ((= base 79) 3)
                                           ((= base 75) 1)
                                           (t 2))))
-                        (if (= (wf_bytecode_call_primitive env mem sp base) 0)
+                        (if (= (wf_bytecode_call_primitive_scratch env mem sp base curfp) 0)
                             (setq sp (- sp (- argc 1)))
                           (setq done 4))))
                      ((and (>= base 119) (<= base 127))
@@ -32108,7 +32248,7 @@ bytes are written into a fresh 8-byte buffer instead."
                             (seq (setq bad-op raw) (setq done 2))
                           (if (or (and (= base 119)
                                        (= (nl_buf_leaf_run 68 mem sp 2 (+ mem (* (- sp 2) 8)) env) 0))
-                                  (= (wf_bytecode_buffer_u4c env mem sp base) 0))
+                                  (= (wf_bytecode_buffer_u4c env mem sp base curfp) 0))
                               (setq sp (+ sp (- 1 argc)))
                             (setq done 4)))))
                      ((or (= base 96) (and (>= base 98) (<= base 106))
@@ -32130,7 +32270,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                             mem sp argc (+ mem (* (- sp argc) 8)) env)
                                            0))
                                    (= (wf_bytecode_buffer_u4a env mem
-                                       (+ sp (if (= base 106) 1 0)) base) 0))
+                                       (+ sp (if (= base 106) 1 0)) base curfp) 0))
                                (setq sp (+ sp (- 1 argc)))
                              (setq done 4))))))
                      ((or (= base 139) (= base 141) (= base 143)
@@ -32193,8 +32333,8 @@ bytes are written into a fresh 8-byte buffer instead."
                          (ptr-write-u64 name 0 3255381746650998126)
                          (ptr-write-u64 name 8 7306086968196364642)
                          (ptr-write-u64 name 16 32776877352315181)
-                         (if (= (wf_bytecode_call_named_value
-                                 env mem sp operand name 23 1) 0)
+                         (if (= (wf_bytecode_call_named_value_scratch
+                                 env mem sp operand name 23 1 curfp) 0)
                              (setq sp (- sp (- operand 1)))
                            (setq done 4)))))
                      ((= base 40)
@@ -32231,7 +32371,7 @@ bytes are written into a fresh 8-byte buffer instead."
                           (seq (setq bad-op raw) (setq done 2))
                         (let* ((name (alloc-bytes 8 8)))
                           (seq (ptr-write-u8 name 0 47)
-                               (if (= (wf_bytecode_call_arith_named env mem sp 2 name 1) 0)
+                               (if (= (wf_bytecode_call_arith_named_scratch env mem sp 2 name 1 curfp) 0)
                                    (setq sp (- sp 1))
                                  (setq done 4))))))
                      ((= base 91)
@@ -32239,7 +32379,7 @@ bytes are written into a fresh 8-byte buffer instead."
                           (seq (setq bad-op raw) (setq done 2))
                         (let* ((name (alloc-bytes 8 8)))
                           (seq (ptr-write-u8 name 0 45)
-                               (if (= (wf_bytecode_call_arith_named env mem sp 1 name 1) 0)
+                               (if (= (wf_bytecode_call_arith_named_scratch env mem sp 1 name 1 curfp) 0)
                                    0 (setq done 4))))))
                      ((= base 78)
                       (if (< sp 2)
@@ -32283,8 +32423,8 @@ bytes are written into a fresh 8-byte buffer instead."
                       ;; The precise WORD stack keeps both operands live. Mode0
                       ;; uses builtin equal's private structural provider; the
                       ;; gateway stores its result before this successful pop.
-                      (if (= (wf_bytecode_call_named
-                              env mem sp 2 (wf_bytecode_name_equal_addr) 5) 0)
+                      (if (= (wf_bytecode_call_named_scratch
+                              env mem sp 2 (wf_bytecode_name_equal_addr) 5 curfp) 0)
                           (setq sp (- sp 1))
                         (setq done 4)))
                      (t (seq (setq bad-op raw) (setq done 2))))))))))))) 0))
@@ -32371,6 +32511,23 @@ bytes are written into a fresh 8-byte buffer instead."
                  (seq (nl_root_release env mark) 1))))))))))
   )
   "P1 byte-code VM: rooted general path plus the fixnum loop fast path.")
+
+;; Keep legacy generated callers on direct lowered bodies. The interpreter
+;; uses the *_scratch forms; these compile-time specializations restore the
+;; original public arities without a runtime forwarding call.
+    (dolist (name '(wf_bytecode_call_named_value_scratch
+                wf_bytecode_call_arith_named_scratch
+                wf_bytecode_call_primitive_slow_scratch
+                wf_bytecode_buffer_u4a
+                wf_bytecode_buffer_u4c))
+  (let ((form (cl-find-if (lambda (item)
+                            (and (eq (car-safe item) 'defun)
+                                 (eq (cadr item) name)))
+                          nelisp-standalone--applyfn-bytecode-helpers)))
+    (unless form (error "Missing scratch gateway form: %S" name))
+    (setq nelisp-standalone--applyfn-bytecode-helpers
+          (append nelisp-standalone--applyfn-bytecode-helpers
+                  (list (nelisp-standalone--bytecode-legacy-gateway-form form))))))
 
 ;; M5 string + format helpers.  Reader-only: mut-str / str-len / str-byte-at ops
 ;; lower to extern calls present only in the reader manifest.

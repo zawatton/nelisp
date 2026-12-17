@@ -777,6 +777,20 @@
             (if (and (equal (nreverse events) '((2 6 0) (6 7 0)))
                      (equal (buffer-string) "abcdef"))
                 1 0))))
+    ;; Stock GNU 31.1 generated and round-tripped this byte-code constructor;
+    ;; decoded boundaries are equal (154), insert (99), equal (154).
+    ;; Keep both observations and final text in the same activation.
+    (86 shared
+        (with-temp-buffer
+          (let* ((probe (make-byte-code
+                         514
+                         (unibyte-string 192 32 2 154 133 14 0 193 99 136
+                                         192 32 1 154 135)
+                         [buffer-string "x"] 4))
+                 (before "a") (after "ax")
+                 (result (progn (insert before) (funcall probe before after))))
+            (if (and (byte-code-function-p probe) (eq result t)
+                     (equal (buffer-string) after)) 1 0))))
     ))
 
 (provide 'nelisp-substrate-parity-corpus)
