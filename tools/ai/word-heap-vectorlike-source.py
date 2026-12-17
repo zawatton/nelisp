@@ -109,6 +109,7 @@ def source_rows(root):
 
 
 def run_raw(directory, name, command, *, env=None, timeout=180):
+    env = dict(os.environ if env is None else env, NELISP_NO_RUNTIME_DUMP="1")
     before = time.monotonic()
     try:
         run = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, timeout=timeout)

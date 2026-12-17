@@ -778,6 +778,34 @@ memory must be available before the first Lisp form or heap restoration."
                           (let ((digits (nl_boot_image_decimal (+ pinned 14) image)))
                             (ptr-write-u8 pinned (+ 14 digits) 0))
                           pinned))))))))))
+        ;; Bootstrap OS access (minimal native surface clauses 3/4). Like
+        ;; the substrate companion, resolve from the executable, never cwd.
+        (defun nl_boot_runtime_at (installed)
+          (let ((scratch (nl_os_alloc_chunk 8192)))
+            (if (= scratch 0) 0
+              (let ((path (+ scratch 32)))
+                (seq
+                 ,@(nelisp-standalone--byte-write-forms 'scratch "/proc/self/exe")
+                 (ptr-write-u8 scratch 14 0)
+                 (let ((n (nl_os_readlink_path scratch path 4000)))
+                   (if (or (<= n 0) (>= n 4000))
+                       (seq (nl_os_free_chunk scratch 8192) 0)
+                     (seq
+                      (while (and (> n 0) (/= (heap-read-u8 path (- n 1)) 47))
+                        (setq n (- n 1)))
+                      (if (= installed 0)
+                          (seq
+                           ,@(nelisp-standalone--byte-write-forms
+                              '(+ path n) "../build/nemacs-runtime.dump")
+                           (ptr-write-u8 (+ path n) 28 0))
+                        (seq
+                         ,@(nelisp-standalone--byte-write-forms
+                            '(+ path n) "../lib/nelisp/nemacs-runtime.dump")
+                         (ptr-write-u8 (+ path n) 33 0)))
+                      (nl_boot_image_pin scratch path)))))))))
+        (defun nl_boot_runtime_companion ()
+          (let ((image (nl_boot_runtime_at 0)))
+            (if (= image 0) (nl_boot_runtime_at 1) image)))
         (defun nl_boot_image_companion ()
           (let* ((scratch (nl_os_alloc_chunk 8192)))
             (if (= scratch 0) 0
@@ -862,13 +890,14 @@ memory must be available before the first Lisp form or heap restoration."
             (let ((scratch (- path 4672)))
               (seq (nl_os_close_handle (heap-read-u64 scratch 4640))
                    (nl_os_free_chunk scratch 8192))))))))
-   (t '((defun nl_boot_image_companion () 0)
+   (t '((defun nl_boot_runtime_companion () 0)
+        (defun nl_boot_image_companion () 0)
         (defun nl_boot_artifact_companion () 0)
         (defun nl_boot_image_release (_path) 0)))))
 
 (defun nelisp-boot-image--windows-native-forms ()
   "Return pre-heap Win32 discovery and handle-pinned cold input helpers."
-  '((defun nl_boot_image_windows_valid (scratch executable image)
+  `((defun nl_boot_image_windows_valid (scratch executable image)
       ;; Match Linux's same-owner policy using the owner SID, not the current
       ;; token (an installed executable may belong to an administrator).
       ;; READ_CONTROL failure rejects discovery. FILE_SHARE_READ alone denies
@@ -892,8 +921,12 @@ memory must be available before the first Lisp form or heap restoration."
             0
           (extern-call EqualSid (heap-read-u64 exe_owner 0)
                        (heap-read-u64 image_owner 0)))))
+    (defun nl_boot_runtime_companion ()
+      (let ((image (nl_boot_windows_companion 1)))
+        (if (= image 0) (nl_boot_windows_companion 2) image)))
     (defun nl_boot_artifact_companion () 0) ; no artifact boot image on Windows
-    (defun nl_boot_image_companion ()
+    (defun nl_boot_image_companion () (nl_boot_windows_companion 0))
+    (defun nl_boot_windows_companion (runtime)
       ;; 32768 UTF-16 units plus metadata. This mapping must survive arena
       ;; restoration; no pathname or handle is allocated inside the heap.
       (let ((scratch (nl_os_alloc_chunk 73728)))
@@ -908,12 +941,30 @@ memory must be available before the first Lisp form or heap restoration."
                 (if (< executable 0)
                     (seq (nl_os_free_chunk scratch 73728) 0)
                   (seq
-                   (ptr-write-u16 scratch (* n 2) 46)
-                   (ptr-write-u16 scratch (* (+ n 1) 2) 99)
-                   (ptr-write-u16 scratch (* (+ n 2) 2) 111)
-                   (ptr-write-u16 scratch (* (+ n 3) 2) 108)
-                   (ptr-write-u16 scratch (* (+ n 4) 2) 100)
-                   (ptr-write-u16 scratch (* (+ n 5) 2) 0)
+                   (if (= runtime 0)
+                       (seq
+                         (ptr-write-u16 scratch (* n 2) 46)
+                         (ptr-write-u16 scratch (* (+ n 1) 2) 99)
+                         (ptr-write-u16 scratch (* (+ n 2) 2) 111)
+                         (ptr-write-u16 scratch (* (+ n 3) 2) 108)
+                         (ptr-write-u16 scratch (* (+ n 4) 2) 100)
+                         (ptr-write-u16 scratch (* (+ n 5) 2) 0))
+                     (seq
+                      (while (and (> n 0)
+                                  (/= (heap-read-u16 scratch (* (- n 1) 2)) 47)
+                                  (/= (heap-read-u16 scratch (* (- n 1) 2)) 92))
+                        (setq n (- n 1)))
+                      (if (= runtime 1)
+                          (seq
+                           ,@(cl-loop for c across "../build/nemacs-runtime.dump"
+                                      for i from 0 collect
+                                      `(ptr-write-u16 scratch (* (+ n ,i) 2) ,c))
+                           (ptr-write-u16 scratch (* (+ n 28) 2) 0))
+                        (seq
+                         ,@(cl-loop for c across "../lib/nelisp/nemacs-runtime.dump"
+                                    for i from 0 collect
+                                    `(ptr-write-u16 scratch (* (+ n ,i) 2) ,c))
+                         (ptr-write-u16 scratch (* (+ n 33) 2) 0)))))
                    (let* ((image (extern-call CreateFileW scratch 2147614720 1 0 3 2097280 0))
                           (valid (if (< image 0) 0
                                    (nl_boot_image_windows_valid scratch executable image))))

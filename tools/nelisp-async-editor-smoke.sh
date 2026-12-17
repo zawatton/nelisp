@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness exercises the bootstrap substrate.
 # nelisp-async-editor-smoke.sh -- the async editor edits a nelisp-buffer from
 # real stdin keystrokes, driven entirely by nelisp-async-run-tty.
 #

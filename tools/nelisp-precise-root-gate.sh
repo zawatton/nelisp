@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness exercises the bootstrap substrate.
 # Precise root coverage for the mid-form collector.
 #
 # WHY THIS EXISTS.  `nl_gc_collect_recorded_mark_sweep' marks from two

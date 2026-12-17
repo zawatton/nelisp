@@ -39,6 +39,7 @@
 # No user configuration is used.  Set SELFGATE_CPUS to pin the runs (default
 # 0-3), SELFGATE_IR_BACKEND=pmc (default) or callgrind, and SELFGATE_EMACS
 # for the GNU oracle (default emacs-31.1, then emacs),
+# SELFGATE_TIER_CPUS for the tier tool's separately permitted CPU set,
 # and SELFGATE_SKIP_PAR=1 only for a quick local pre-check (the receipt then
 # says SKIPPED and intake rejects it).
 # SELFGATE_BASE_PIN must name the built base pin directory (target/nelisp
@@ -107,7 +108,7 @@ else note "ok pins"; fi
 if [ -z "${SELFGATE_BASE_PIN:-}" ] || [ ! -d "${SELFGATE_BASE_PIN:-}" ]; then
   status=FAIL
   note "tier: FAIL (SELFGATE_BASE_PIN must name the built base pin directory)"
-elif SELFGATE_CPUS="$cpus" tools/ai/selfgate/tier-check.sh "$SELFGATE_BASE_PIN" "$PWD" \
+elif SELFGATE_CPUS="${SELFGATE_TIER_CPUS:-$cpus}" tools/ai/selfgate/tier-check.sh "$SELFGATE_BASE_PIN" "$PWD" \
     > "$work/tier.log" 2>&1; then
   note "tier: PASS ($(awk '/^GATE-COUNT / {print}' "$work/tier.log"))"
   note "tier base artifacts: $(sha256sum "$SELFGATE_BASE_PIN/target/nelisp" "$SELFGATE_BASE_PIN/build/nemacs-runtime.dump" | awk '{printf "%s ", $1}')"

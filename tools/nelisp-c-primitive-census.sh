@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness owns its bootstrap/image selection.
 # Which functions does GNU Emacs implement in C, and what does the standalone
 # do with each of them?
 #

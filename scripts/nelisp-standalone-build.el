@@ -65958,6 +65958,7 @@ correctly."
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_dash_Q "-Q")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_dash_q "-q")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_batch "--batch")
+    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_no_runtime_dump "--no-runtime-dump")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_no_site_file "--no-site-file")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_no_init_file "--no-init-file")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_no_splash "--no-splash")
@@ -66095,7 +66096,7 @@ correctly."
       'nl_cli_version_text (nelisp-standalone--version-line))
     ,(nelisp-standalone--copy-lit-defun
       'nl_cli_help_text
-	      "Usage: nelisp [-L DIR]... [-Q|-q|--batch|--no-site-file|--no-init-file|--no-splash]... [--help|--version] [--repl [--no-prompt] [--no-print]] [(--eval EXPR|--load FILE|-l FILE|-f FUNCTION)... [-- ARG...]] [--neln-selftest] [FILE]\nArguments:\n  -L DIR, --directory DIR        Prepend DIR to load-path (repeatable); must precede any action\n  -Q -q --batch --no-site-file --no-init-file --no-splash\n                                 Accepted and ignored (always batch, no init files)\n  --help                         Show this argument list\n  --version                      Print runtime version and exit\n  --eval EXPR                    Evaluate EXPR; prints the value only when it is the sole action\n  --load FILE, -l FILE           Load FILE; prints the last value only when it is the sole action\n  -f FUNCTION                    Call (funcall (intern FUNCTION)); no value printed\n                                 --eval/--load/-l/-f may repeat and run in argv order (no auto-print once more than one action is given); -- ends actions, rest is command-line-args-left\n  --neln-selftest                Run the embedded native exec self-test\n  --repl [--no-prompt] [--no-print]\n                                 Start the REPL\n  FILE                           Load FILE as a source file\nCommands:\n  dump-runtime-image FILE [--load SRC]... FORM...\n  extend-runtime-image IMAGE OUT [--load SRC]... FORM...\n  eval-runtime-image IMAGE FORM...\n  exec-runtime-image IMAGE FORM...\n  compile-runtime-image --kind nelc|neln|auto --input FILE.nlri --output FILE\n  compile-elisp-artifact --kind nelc|neln|elc --input FILE.el --output FILE\n  compile-elisp-artifacts --kind nelc|neln|auto FILE.el|DIR...\n  audit-elisp-artifacts [--required] FILE.el|FILE.neln|DIR...\n  exec-elisp-artifact FILE.nelc|FILE.neln|FILE.elc FORM...\n  eval-elisp-artifact FILE.nelc|FILE.neln|FILE.elc FORM...\n  load-elisp-source [--auto-compile] [--kind nelc|neln] FILE.el\n  eval-elisp-source [--auto-compile] [--kind nelc|neln] FILE.el FORM...\n  native-exec-elisp-artifact FILE.neln SYMBOL ARG...\n  inspect-elisp-artifact FILE.nelc|FILE.neln|FILE.elc\n")
+	      "Usage: nelisp [-L DIR]... [-Q|-q|--batch|--no-site-file|--no-init-file|--no-splash]... [--help|--version] [--repl [--no-prompt] [--no-print]] [(--eval EXPR|--load FILE|-l FILE|-f FUNCTION)... [-- ARG...]] [--neln-selftest] [FILE]\nArguments:\n  -L DIR, --directory DIR        Prepend DIR to load-path (repeatable); must precede any action\n  -Q -q --batch --no-site-file --no-init-file --no-splash\n                                 No init files; --batch suppresses return-value printing\n  --no-runtime-dump              Bootstrap without the editor runtime dump (also NELISP_NO_RUNTIME_DUMP=1)\n  --help                         Show this argument list\n  --version                      Print runtime version and exit\n  --eval EXPR                    Evaluate EXPR; prints the value only when it is the sole action\n  --load FILE, -l FILE           Load FILE; prints the last value only when it is the sole action\n  -f FUNCTION                    Call (funcall (intern FUNCTION)); no value printed\n                                 --eval/--load/-l/-f may repeat and run in argv order (no auto-print once more than one action is given); -- ends actions, rest is command-line-args-left\n  --neln-selftest                Run the embedded native exec self-test\n  --repl [--no-prompt] [--no-print]\n                                 Start the REPL\n  FILE                           Load FILE as a source file\nCommands:\n  dump-runtime-image FILE [--load SRC]... FORM...\n  extend-runtime-image IMAGE OUT [--load SRC]... FORM...\n  eval-runtime-image IMAGE FORM...\n  exec-runtime-image IMAGE FORM...\n  compile-runtime-image --kind nelc|neln|auto --input FILE.nlri --output FILE\n  compile-elisp-artifact --kind nelc|neln|elc --input FILE.el --output FILE\n  compile-elisp-artifacts --kind nelc|neln|auto FILE.el|DIR...\n  audit-elisp-artifacts [--required] FILE.el|FILE.neln|DIR...\n  exec-elisp-artifact FILE.nelc|FILE.neln|FILE.elc FORM...\n  eval-elisp-artifact FILE.nelc|FILE.neln|FILE.elc FORM...\n  load-elisp-source [--auto-compile] [--kind nelc|neln] FILE.el\n  eval-elisp-source [--auto-compile] [--kind nelc|neln] FILE.el FORM...\n  native-exec-elisp-artifact FILE.neln SYMBOL ARG...\n  inspect-elisp-artifact FILE.nelc|FILE.neln|FILE.elc\n")
     ,(nelisp-standalone--copy-lit-defun
       'nl_repl_eval_prefix
       "(let ((v (nelisp--repl-input (progn\n")
@@ -66229,7 +66230,27 @@ correctly."
           (if (= (nl_cstr_eq_batch ptr) 1) 1
             (if (= (nl_cstr_eq_no_site_file ptr) 1) 1
               (if (= (nl_cstr_eq_no_init_file ptr) 1) 1
-                (nl_cstr_eq_no_splash ptr)))))))
+                (if (= (nl_cstr_eq_no_runtime_dump ptr) 1) 1
+                  (nl_cstr_eq_no_splash ptr))))))))
+    ;; Scan leading options only; an action's operand is never an option.
+    (defun nl_cli_leading_option_p (sp0 idx limit option)
+      (if (>= idx limit) 0
+        (let ((word (nl_argv_word sp0 idx)))
+          (if (= (if (= option 0) (nl_cstr_eq_no_runtime_dump word)
+                   (nl_cstr_eq_batch word)) 1) 1
+            (nl_cli_leading_option_p sp0
+              (+ idx (if (= (nl_cli_ldir_flag_p word) 1) 2 1)) limit option)))))
+    (defun nl_cli_no_runtime_dump_env_p (sp0 argc)
+      (let ((ep (+ sp0 (* (+ argc 2) 8))) (i 0) (hit 0))
+        (seq
+         (if (= sp0 0) 0
+           (while (and (= hit 0) (/= (heap-read-u64 ep (* i 8)) 0))
+             (let ((p (heap-read-u64 ep (* i 8))))
+               (seq
+                (if ,(nelisp-standalone--cold-cstr-equal-form
+                      'p "NELISP_NO_RUNTIME_DUMP=1") (setq hit 1) 0)
+                (setq i (+ i 1))))))
+         hit)))
     (defun nl_cli_ldir_index (sp0 argc idx)
       (if (>= idx argc)
           idx
@@ -66962,11 +66983,12 @@ correctly."
     ;; Only those five are omitted; `-L'/`--directory' and every action
     ;; flag/argument are left untouched, verbatim, in argv order.
     (defun nl_cli_cla_omit_p (ptr)
+      (if (= (nl_cstr_eq_no_runtime_dump ptr) 1) 1
       (if (= (nl_cstr_eq_dash_Q ptr) 1) 1
         (if (= (nl_cstr_eq_dash_q ptr) 1) 1
           (if (= (nl_cstr_eq_batch ptr) 1) 1
             (if (= (nl_cstr_eq_no_site_file ptr) 1) 1
-              (nl_cstr_eq_no_init_file ptr))))))
+              (nl_cstr_eq_no_init_file ptr)))))))
     (defun nl_cla_list_from (argc sp i out)
       (if (= i argc)
           (wf_write_nil out)
@@ -67261,9 +67283,15 @@ correctly."
                        '(if (/= cold_override 0) 0
                           (if (= path 0) 0 (nl_artifact_boot_image_p path sp0 argc)))
                      0))
+            (runtime_image 0)
             (cold_image
              (if (/= cold_override 0) cold_override
-               (if (= path 0) (nl_boot_image_companion)
+               (if (= path 0)
+                   (seq
+                    (if (or (= (nl_cli_leading_option_p sp0 base_idx eff_idx 0) 1)
+                            (= (nl_cli_no_runtime_dump_env_p sp0 argc) 1)) 0
+                      (setq runtime_image (nl_boot_runtime_companion)))
+                    (if (= runtime_image 0) (nl_boot_image_companion) runtime_image))
                  (if (= _abi 1) (nl_boot_artifact_companion)
                  (if (or (= (nl_cli_help_command_p path) 1)
                          (= (nl_cstr_eq_embedded path) 1)
@@ -67279,7 +67307,12 @@ correctly."
                                  (= (nl_runtime_image_command_p path) 1))
                             '(= (nl_runtime_image_command_p path) 1))
                          (= (nl_artifact_command_p path) 1))
-                     0 (nl_boot_image_companion))))))
+                     0
+                   (seq
+                    (if (or (= (nl_cli_leading_option_p sp0 base_idx eff_idx 0) 1)
+                            (= (nl_cli_no_runtime_dump_env_p sp0 argc) 1)) 0
+                      (setq runtime_image (nl_boot_runtime_companion)))
+                    (if (= runtime_image 0) (nl_boot_image_companion) runtime_image)))))))
             ;; flat-arena cold loader: BEFORE any boot alloc, if the marker image
             ;; exists (or `--cold-load-from PATH' named an image), load it into
             ;; the arena + bump the cursor past it so every following alloc
@@ -67682,6 +67715,23 @@ correctly."
            (ptr-write-u64 268435560 0 (+ (heap-read-u64 268436184 0) 16777216))
            ,@(nelisp-standalone--reader-cold-reinit-forms
               'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym)
+           ;; The runtime dump has additional editor state. Explicit image
+           ;; users retain their existing reinit policy and timing.
+           (if (= runtime_image 0) 0
+             (seq
+              (sexp-write-str-lit
+               src ,(prin1-to-string
+                     '(progn
+                        (let ((exe (file-symlink-p "/proc/self/exe")))
+                          (when exe
+                            (setq invocation-directory (file-name-directory exe)
+                                  invocation-name (file-name-nondirectory exe))))
+                        (nemacs-runtime-dump-reinit)
+                        ;; The editor shim records warnings in a buffer. Batch
+                        ;; checkers need GNU's file/line/column stderr stream.
+                        (when (member "--batch" nelisp-standalone-argv)
+                          (load "warnings" nil t)))))
+              (nl_eval_source_all src cursor result pool out ctx builtin_sym 0 0 0)))
            ;; Doc 235 BOOT_REINIT_COMPLETE (cold image path).
            (nl_boot_phase_mark 2 0)))
         (ptr-write-u64 (data-addr nl_gc_stats) 0 0)
@@ -67705,6 +67755,8 @@ correctly."
              (ptr-write-u64 sp0 16 slot0))
           0)
         (cond
+         ((and (= path 0)
+               (= (nl_cli_leading_option_p sp0 base_idx eff_idx 1) 1)) 0)
          ((= path 0)
           (if (= (nl_repl_usage_error_p cmd_argc arg2 arg3) 1)
               (seq (nl_cli_write_help fbuf) 2)
@@ -67732,6 +67784,9 @@ correctly."
           (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value fbuf src
                                    cursor result pool out ctx builtin_sym _cl))
          ((= (nl_cstr_eq_dash_f path) 1)
+          (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value fbuf src
+                                   cursor result pool out ctx builtin_sym _cl))
+         ((= (nl_cli_leading_option_p sp0 base_idx eff_idx 1) 1)
           (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value fbuf src
                                    cursor result pool out ctx builtin_sym _cl))
          ((= (nl_cli_eval_command_p path) 1)
@@ -77407,7 +77462,8 @@ The Wine prefix selects the coordinator's target OS and is never dumped."
              (root (funcall value "SystemRoot")))
         (unless root (error "Windows cold dump requires SystemRoot"))
         (append
-         (list (concat "PATH=" root "/System32;" root)
+         (list "NELISP_NO_RUNTIME_DUMP=1"
+               (concat "PATH=" root "/System32;" root)
                (concat "SystemRoot=" root))
          (delq nil (mapcar (lambda (name)
                             (let ((v (funcall value name)))
@@ -77416,7 +77472,7 @@ The Wine prefix selects the coordinator's target OS and is never dumped."
          (when wine
            (list "WINEDEBUG=-all"
                  (concat "WINEPREFIX=" (nelisp-standalone--cold-wine-prefix))))))
-    (list "PATH=/usr/bin:/bin" "LANG=C.UTF-8" "HOME=/nonexistent")))
+    (list "NELISP_NO_RUNTIME_DUMP=1" "PATH=/usr/bin:/bin" "LANG=C.UTF-8" "HOME=/nonexistent")))
 
 (defun nelisp-standalone--build-cold-image (binary)
   "Dump BINARY's post-prelude heap to `nelisp-standalone--cold-image-path'.

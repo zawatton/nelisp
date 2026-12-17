@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness owns its bootstrap/image selection.
 # Run the standalone-reader smoke targets, several at a time.
 #
 # Why parallel.  Measured on the ubuntu/30.1 lane of run 32931012524,

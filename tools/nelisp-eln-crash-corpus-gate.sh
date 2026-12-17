@@ -1,4 +1,5 @@
 #!/bin/sh
+export NELISP_NO_RUNTIME_DUMP=1 # This harness owns its bootstrap/image selection.
 # S7.7 slice 4: corpus-wide, non-per-fixture crash gate.
 #
 # test/nelisp-eln-crash-general-smoke.sh (S7.7 slice 1) exercises

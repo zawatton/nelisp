@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness exercises the bootstrap substrate.
 # Substrate-parity smoke: one probe corpus, every NeLisp entry point, diffed
 # against the bare-file baseline and (its shared part) against host Emacs.
 #
