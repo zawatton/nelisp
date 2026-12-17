@@ -363,8 +363,6 @@ emacs-buffer-builtins--native-nelisp-delete-region
 emacs-buffer-builtins--deletion-recording
 emacs-buffer-builtins--verify-read-only-text
 emacs-buffer-builtins--run-edit
-nlre--parse-tree
-nlre--parse-seq
 nlre--nat-first-atom
 nlre--ascii-set-plan
 nlre--nat-set-bytes
