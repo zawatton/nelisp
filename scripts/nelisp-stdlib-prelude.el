@@ -1791,14 +1791,13 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   ;; Strip properties only from strings that have them. Unpropertized
   ;; inputs can be sliced directly, without allocating another whole string.
   (let ((i 0) (start 0) (n (length s)) chunks)
+    ;; Split the two metacharacter ranges before testing individual characters.
     (while (< i n)
       (let ((ch (aref s i)))
-        (when (or (eq ch ?.) (eq ch ?*)
-                  (if (< ch 91)
-                      (and (<= ch 63)
-                           (or (eq ch ?+) (eq ch ??) (eq ch ?$)))
-                    ;; In [91,94], only closing bracket is literal.
-                    (and (<= ch 94) (not (eq ch ?\])))))
+        (when (if (<= ch ??)
+                  (or (eq ch ?.) (eq ch ?*) (eq ch ?+)
+                      (eq ch ??) (eq ch ?$))
+                (and (<= ch ?^) (>= ch ?\[) (not (eq ch ?\]))))
           (unless chunks
             (when (and (boundp 'nelisp--tp-string-properties)
                        (gethash s nelisp--tp-string-properties))

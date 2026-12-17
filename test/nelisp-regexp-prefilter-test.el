@@ -12,6 +12,17 @@
          (expand-file-name "../lisp/nelisp-stdlib-regexp.el"
                            (file-name-directory (or load-file-name buffer-file-name))))
 
+(ert-deftest nelisp-regexp-prefix-after-assertions ()
+  "Cold font-lock candidates retain a literal scan through assertions."
+  (should (equal (nlre--leading-literal-text
+                  '((:symedge nil) (:lit 58) (:plus (:word nil)))) ":"))
+  (should (equal (nlre--leading-literal-text
+                  '((:bol) (:wordedge nil) (:lit 115) (:lit 114) (:lit 99)))
+                 "src"))
+  (should (equal (nlre--leading-literal-text '((:lit 40) (:group 1 (:lit 97)))) "("))
+  (should-not (nlre--leading-literal-text '((:opt (:lit 97)) (:lit 98))))
+  (should-not (nlre--leading-literal-text '((:symedge nil)))))
+
 (defconst nlre-prefilter--patterns
   '("\\`tramp-compat-" "\\`[[:alnum:]]" "\\`[[:alpha:]]" "\\`[[:digit:]]"
     "\\`[[:xdigit:]]" "abc" "\\`Foo" "\\`k" "\\`-" "Foo" "\\`a b" "a b"

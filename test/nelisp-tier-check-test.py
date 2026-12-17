@@ -47,6 +47,11 @@ class TierCheck(unittest.TestCase):
     def test_identical(self):
         self.assertIn('findings=0', self.run_gate([('a','fx','row')], [('a','fx','row')]))
 
+    def test_lane_cpu(self):
+        self.write_map(self.base, [('a','fx','row')])
+        self.write_map(self.candidate, [('a','fx','row')])
+        self.assertIn('findings=0', self.invoke(env={'SELFGATE_CPUS':'20'}))
+
     def test_required_demotions(self):
         for old in ('subr','native','fx'):
             for new in ('bytecode','tree','autoload'):
