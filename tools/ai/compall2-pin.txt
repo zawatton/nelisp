@@ -378,3 +378,4 @@ max-char
 nelisp--rd-atom-end
 nelisp--rd-skip-ws
 nelisp--prn-labelled
+nelisp--tp-build-range-cursor

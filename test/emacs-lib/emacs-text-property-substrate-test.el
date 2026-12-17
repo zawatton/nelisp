@@ -6,6 +6,98 @@
 (require 'emacs-buffer)
 (require 'emacs-buffer-builtins)
 
+(defun emacs-text-property-substrate-test--tp-nodes (count)
+  (let ((index 0) nodes)
+    (while (< index count)
+      (push (vector nil nil (1+ (% index 5)) (list 'tp-test-id index)
+                    (1+ (% index 5)) 0)
+            nodes)
+      (setq index (1+ index)))
+    (nreverse nodes)))
+
+(defun emacs-text-property-substrate-test--tp-cells (nodes)
+  (let (cells)
+    (while (consp nodes)
+      (push nodes cells)
+      (setq nodes (cdr nodes)))
+    (nreverse cells)))
+
+(defun emacs-text-property-substrate-test--tp-same-cells-p (left right)
+  (let ((same t))
+    (while (and left right same)
+      (setq same (eq (car left) (car right))
+            left (cdr left)
+            right (cdr right)))
+    (and same (null left) (null right))))
+
+(defun emacs-text-property-substrate-test--tp-tree-nodes (node)
+  (when node
+    (append (emacs-text-property-substrate-test--tp-tree-nodes (aref node 0))
+            (list node)
+            (emacs-text-property-substrate-test--tp-tree-nodes (aref node 1)))))
+
+(defun emacs-text-property-substrate-test--tp-same-nodes-p (left right)
+  (let ((same t))
+    (while (and left right same)
+      (setq same (eq (car left) (car right))
+            left (cdr left)
+            right (cdr right)))
+    (and same (null left) (null right))))
+
+(defun emacs-text-property-substrate-test--tp-shape (node)
+  (when node
+    (list (aref node 3) (aref node 5) (aref node 2) (aref node 4)
+          (emacs-text-property-substrate-test--tp-shape (aref node 0))
+          (emacs-text-property-substrate-test--tp-shape (aref node 1)))))
+
+(defun emacs-text-property-substrate-test--tp-build-reference (nodes)
+  (let* ((count (length nodes)) (vector (make-vector count nil)) (index 0)
+         (rest nodes) (max-depth 1) (remaining count))
+    (while rest
+      (aset vector index (car rest))
+      (setq index (1+ index) rest (cdr rest)))
+    (while (> remaining 0)
+      (setq max-depth (1+ max-depth) remaining (/ remaining 2)))
+    (nelisp--tp-build-range vector 0 count 0 max-depth
+                            (/ 2147483647 (1+ max-depth)))))
+
+(defun emacs-text-property-substrate-test--tp-build-case (count)
+  (let* ((reference-nodes (emacs-text-property-substrate-test--tp-nodes count))
+         (candidate-nodes (emacs-text-property-substrate-test--tp-nodes count))
+         (reference-cells (emacs-text-property-substrate-test--tp-cells reference-nodes))
+         (candidate-cells (emacs-text-property-substrate-test--tp-cells candidate-nodes))
+         reference candidate reference-seed candidate-seed
+         (nelisp--tp-seed 48271))
+    (setq reference
+          (emacs-text-property-substrate-test--tp-build-reference reference-nodes)
+          reference-seed nelisp--tp-seed)
+    (let ((nelisp--tp-seed 48271))
+      (setq candidate (nelisp--tp-build candidate-nodes)
+            candidate-seed nelisp--tp-seed))
+    (and (equal (emacs-text-property-substrate-test--tp-shape reference)
+                (emacs-text-property-substrate-test--tp-shape candidate))
+         (= reference-seed candidate-seed)
+         (emacs-text-property-substrate-test--tp-same-nodes-p
+          (emacs-text-property-substrate-test--tp-tree-nodes reference)
+          reference-nodes)
+         (emacs-text-property-substrate-test--tp-same-nodes-p
+          (emacs-text-property-substrate-test--tp-tree-nodes candidate)
+          candidate-nodes)
+         (emacs-text-property-substrate-test--tp-same-cells-p
+          (emacs-text-property-substrate-test--tp-cells reference-nodes)
+          reference-cells)
+         (emacs-text-property-substrate-test--tp-same-cells-p
+          (emacs-text-property-substrate-test--tp-cells candidate-nodes)
+          candidate-cells))))
+
+(ert-deftest emacs-tp-builder-cursor-preserves-tree-and-input-list ()
+  ;; The implementation is a standalone-prelude helper, not part of GNU's API.
+  (skip-unless (and (fboundp 'nelisp--tp-build)
+                    (fboundp 'nelisp--tp-build-range)
+                    (boundp 'nelisp--tp-seed)))
+  (dolist (count '(0 1 2 3 4 7 32 4495))
+    (should (emacs-text-property-substrate-test--tp-build-case count))))
+
 (defmacro emacs-text-property-substrate-test--with-buffer (name text &rest body)
   "Run BODY in a fresh nelisp buffer NAME containing TEXT."
   (declare (indent 2) (debug (sexp form body)))

@@ -14115,6 +14115,23 @@ BASE is the offset of N.  Stop at the first non-nil answer of FN and return it."
       (aset node 1 (nelisp--tp-build-range v (1+ mid) hi (1+ depth) maxd band))
       (nelisp--tp-fix node))))
 
+(defun nelisp--tp-build-range-cursor (holder count depth maxd band)
+  "Build COUNT childless nodes from HOLDER in-order, drawing priorities pre-order."
+  (when (> count 0)
+    (let* ((left-count (/ count 2))
+           (seed (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647)))
+           (priority (+ (* (- maxd depth) band) (% seed band)))
+           (left (nelisp--tp-build-range-cursor holder left-count (1+ depth) maxd band))
+           (nodes (car holder))
+           (node (car nodes)))
+      (setcar holder (cdr nodes))
+      (aset node 5 priority)
+      (let ((right (nelisp--tp-build-range-cursor
+                    holder (- count left-count 1) (1+ depth) maxd band)))
+        (aset node 0 left)
+        (aset node 1 right)
+        (nelisp--tp-fix node)))))
+
 (defun nelisp--tp-build (nodes)
   "A balanced tree from the list NODES of fresh childless nodes, in order, in O(n)."
   (cond
@@ -14127,10 +14144,9 @@ BASE is the offset of N.  Stop at the first non-nil answer of FN and return it."
       (aset node 5 (+ (* 2 band) (% nelisp--tp-seed band)))
       node))
    (t
-    (let* ((n (length nodes)) (v (make-vector n nil)) (i 0) (l nodes) (maxd 1) (k n))
-      (while l (aset v i (car l)) (setq i (1+ i) l (cdr l)))
+    (let* ((n (length nodes)) (holder (cons nodes nil)) (maxd 1) (k n))
       (while (> k 0) (setq maxd (1+ maxd) k (/ k 2)))
-      (nelisp--tp-build-range v 0 n 0 maxd (/ 2147483647 (1+ maxd)))))))
+      (nelisp--tp-build-range-cursor holder n 0 maxd (/ 2147483647 (1+ maxd)))))))
 
 (defun nelisp--tp-pad (root total)
   "Return ROOT adjusted to cover exactly TOTAL characters (nil when TOTAL <= 0)."

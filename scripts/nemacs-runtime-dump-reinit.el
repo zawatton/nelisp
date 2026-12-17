@@ -211,7 +211,11 @@ the Lisp watcher registry."
     ;; The first Japanese language switch calls these dumped definitions.
     emacs-cc-charset--encode-fn use-cjk-char-width-table set-charset-priority
     set-default-coding-systems emacs-cc-charset--fm-ref
-    emacs-cc-chartab-1--uncompress-at)
+    emacs-cc-chartab-1--uncompress-at
+    ;; External mapping owners must retain their FX providers in the dumped
+    ;; image; relying on incidental batch call counts leaves them pending.
+    nl-ffi-memory--map nl-ffi-memory--supported-p nl-ffi-memory--unmap
+    nl-ffi-memory-allocate nl-ffi-memory-release)
   "Dump-resident first-call compiles traced on public batch workloads.
 The sample loads cl-lib, rx, help, files, cl-extra, help-fns, find-func
 and tabulated-list, then exercises list deletion, argument help and rx
