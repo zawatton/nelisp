@@ -392,6 +392,12 @@ def main():
                         (when (and (not (hash-table-weakness table))
                                    (> capacity (hash-table-size table)))
                           (nelisp--hash-resize table capacity)))""",
+                   # Every required provider has been admitted above. These
+                   # lists enumerate bake work; callable cells, environments,
+                   # code records and the runtime policy census remain intact.
+                   """(dolist (name '(nelisp-bootstrap-fx-provider-names
+                                      nelisp-bootstrap-source-provider-names))
+                        (when (boundp name) (set name nil)))""",
                    "(nemacs-runtime-image-preload--finish-relative-docs)",
                    # Late preload/documentation may publish more provenance.
                    # Save it through the same package relocation seam.

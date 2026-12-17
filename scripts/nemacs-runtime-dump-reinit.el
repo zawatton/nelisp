@@ -710,6 +710,9 @@ REQUIRED means the package policy selected this source over bytecode."
                          fn state (and (not (bound-and-true-p nelisp-bootstrap-source-provider-probe))
                                        (memq name nelisp-bootstrap-source-provider-names))))
             (nelisp-nc--prepare-warm-closures fn state))))
+      ;; The temporary mapatoms callback captures this mutable cell. Its
+      ;; compiled template may survive; its enumeration input must not.
+      (setq names nil)
       (when (> (nelisp--fx-count) before)
         (garbage-collect)))))
 

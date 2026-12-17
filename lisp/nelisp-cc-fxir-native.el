@@ -506,9 +506,15 @@ partial result leaving the 62-bit range.  -1 never is a fixnum word."
          (write `(if (= result 0) (nc_aset_fast array-word index-word ,c) result))
          (t '(if (= result 0) (nc_aref_fast array-word index-word) result))))))
 
+(defvar nelisp-cc-fxir-native--shared-source)
+
 (defun nelisp-cc-fxir-native--readonly-leaf-guard ()
-  "Use the shared read-only directcall policy before omitting its frame."
-  '(nc_readonly_leaf_ok env))
+  "Inline the shared read-only policy before omitting a call frame.
+The FXIR unit is partitioned at its existing direct-entry boundary, so
+these small checks need not pay another native call at every lookup."
+  (copy-tree
+   (nth 3 (cl-find 'nc_readonly_leaf_ok
+                   nelisp-cc-fxir-native--shared-source :key #'cadr))))
 
 (defun nelisp-cc-fxir-native--inline-fast (name vals &optional site)
   "Dialect expression for the fast path of primitive NAME on VALS, answering

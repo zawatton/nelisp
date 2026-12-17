@@ -10058,9 +10058,10 @@ REPL-facing module it feeds."
                                                       (heap-read-u64 chunk 24)) 4095) 4096) 8))))))
             (setq count (+ count 1))
             (setq chunk (heap-read-u64 chunk 48))))
-         ;; Sixteen bytes for the scan envelope, eight for the mapping's
-         ;; private high-water footer. It never overlaps an entry counter.
-         (setq need (nl_align_up (+ need 24) 65536))
+         ;; Sixteen bytes for the scan envelope and two private footer
+         ;; words: the encoded integer-pin floor and mapping high water.
+         ;; Neither footer overlaps an entry counter or bitmap.
+         (setq need (nl_align_up (+ need 32) 65536))
          ;; Reuse sufficient capacity with a collector-private bulk clear. Reserve
          ;; four times the requested mapping so a moderate appended tail does not
          ;; force a costly unmap/re-fault of the previous index next cycle.
@@ -10129,6 +10130,20 @@ REPL-facing module it feeds."
               (ptr-write-u64 (heap-read-u64 ctx 0) (- (heap-read-u64 ctx 8) 8)
                              (if (< used need) need used))
               (nl_gc_tail_cache_discard)
+              ;; The mutator is stopped while this index is active. Fold the
+              ;; three lower bounds once; zero keeps absent bounds conservative.
+              ;; Encoding the floor lets immediate words decline before another
+              ;; native call. This external footer is never serialized.
+              (let* ((pin-low (heap-read-u64
+                               (+ (heap-read-u64 ctx 0) (* count 24)) 0))
+                     (strings (data-addr nl_strings_state)))
+                (seq
+                 (if (< (heap-read-u64 strings 96) pin-low)
+                     (setq pin-low (heap-read-u64 strings 96)) 0)
+                 (if (< (heap-read-u64 strings 112) pin-low)
+                     (setq pin-low (heap-read-u64 strings 112)) 0)
+                 (ptr-write-u64 (heap-read-u64 ctx 0)
+                                (- (heap-read-u64 ctx 8) 16) (shl pin-low 2))))
               (ptr-write-u64 ctx 32 0)
               (ptr-write-u64 ctx 16 ok)
               ok))))))
@@ -12644,16 +12659,30 @@ REPL-facing module it feeds."
     ;; Immediate value word W: an Int ((n<<2)|1) goes through
     ;; `nl_gc_pin_int_addr'; Nil/T and the rest are not references.
     (defun nl_gc_pin_imm_word (w)
-      ;; nl_gc_pin_int_addr rejects values below 65536. Reject their
-      ;; encoded WORDs here, before the out-of-line pin operation. This
-      ;; also rejects nil/t and negative integers; real raw addresses
-      ;; retain the exact same conservative owner lookup.
+      ;; Keep tiny values on the existing single-compare path. During a
+      ;; stopped-heap collection the private footer also rejects larger
+      ;; non-address integers before calling the conservative pin operation.
       (if (< w 262145) 0
         (if (= (logand w 3) 1)
-            (nl_gc_pin_int_addr (sar w 2))
+            (if (if (= (heap-read-u64 (data-addr nl_gc_start_index) 16) 1)
+                    (let* ((index (data-addr nl_gc_start_index)))
+                      (< w (heap-read-u64 (heap-read-u64 index 0)
+                                          (- (heap-read-u64 index 8) 16))))
+                  0)
+                0
+              (nl_gc_pin_int_addr (sar w 2)))
           0)))
     (defun nl_gc_pin_int_addr (v)
       (if (< v 65536) 0
+        ;; The index lifetime owns the floor. Zero disables the shortcut;
+        ;; inactive indexes retain the original resolver. Actual pins still
+        ;; execute gcmark2's sweep notification below.
+        (if (if (= (heap-read-u64 (data-addr nl_gc_start_index) 16) 1)
+                (let* ((index (data-addr nl_gc_start_index)))
+                  (< v (sar (heap-read-u64 (heap-read-u64 index 0)
+                                           (- (heap-read-u64 index 8) 16)) 2)))
+              0)
+            0
         (if (= (nl_gc_conserv_string_area v) 1) 0
         (if (= (ptr-read-u64 (data-addr nl_gc_start_index) 16) 1)
             (if (= (nl_gc_in_arena v) 0) 0
@@ -12668,7 +12697,7 @@ REPL-facing module it feeds."
                                         (logior (ptr-read-u64 (data-addr nl_gc_conserv_state) 32) 4))
                          1)
                       0)))))
-          0))))
+          0)))))
     (defun nl_gc_conserv_word (w)
       (if (= (nl_gc_conserv_string_area w) 1) 0
         (if (= (nl_gc_conserv_typed w) 1) 0
@@ -69114,9 +69143,49 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
              (nl_n3_eval_finish
               (nelisp_eval_call (nl_apply_list_nth args 0) env out)
               env saved mark)))))
+    (defun nl_n3_notify_plain_p (sym)
+      ;; GNU notifies only trapped variables. Match the established plain
+      ;; symbol store guard, then resolve the Lisp buffer-local cell metadata
+      ;; before deciding: a private cell can name a watched public variable.
+      ;; Resolve an already-owned legacy symbol view without allocation.
+      ;; Unknown/redirected symbols, unresolved views and malformed plists
+      ;; stay on the authoritative Lisp path. No callback occurs here.
+      (seq
+       (setq sym (nl_word_canon sym))
+       (if (if (= (logand sym 7) 6) (>= sym 4096) 0)
+          (let* ((bits (logand (ptr-read-u64 sym -6) 36671)))
+            (if (or (= bits 4) (= bits 16))
+                (let* ((plist (ptr-read-u64 sym 26)) (public 0) (n 0))
+                  (seq
+                   (while (and (= public 0) (< n 64) (= (logand plist 7) 2))
+                     (let* ((key (ptr-read-u64 plist -2))
+                            (tail (ptr-read-u64 plist 6)))
+                       (if (= (logand tail 7) 2)
+                           (seq
+                            (if (if (= (nl_val_tag key) 4)
+                                    (= (symbol-name-eq key "nelisp--buffer-local-variable") 1) 0)
+                                (setq public (ptr-read-u64 tail -2)) 0)
+                            (setq plist (ptr-read-u64 tail 6)))
+                         (setq plist 0)))
+                     (setq n (+ n 1)))
+                   (if (/= public 0)
+                       (if (if (= (logand public 7) 6) (>= public 4096) 0)
+                           (let* ((logical (logand (ptr-read-u64 public -6) 36671)))
+                             ;; LOCALIZED is the expected public redirect;
+                             ;; aliases and every trapped flag still decline.
+                             (if (or (= logical 4) (= logical 16)
+                                     (= logical 516) (= logical 528)) 1 0))
+                         0)
+                     (if (= plist 3) 1 0))))
+              0))
+        0)))
     (defun nl_n3_notify (env sym value operation)
-      ;; This helper is reached only behind the one flag check at each
-      ;; semantic write. Preserve pending signal/throw state during unlet.
+      ;; The global watcher flag can be enabled by an unrelated variable.
+      ;; Preserve alias-install notification and every uncertain symbol.
+      ;; Preserve pending signal/throw state during unlet.
+      (if (if (and (/= operation 5)
+                   (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+              (= (nl_n3_notify_plain_p sym) 1) 0) 0
       ;; Doc 216 S6.2: one frame of five WORD roots replaces the 32-byte
       ;; view slots: the canonical symbol (+0), the watcher's argument list
       ;; (+8), the new value (+16), and the pending exit's tag (+24) and
@@ -69192,7 +69261,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                          (ptr-write-u64 (data-addr nl_exit_values) 8 (heap-read-u64 (+ fr 32) 0))))
                   (ptr-write-u64 268435472 0 flag)) 0)
          (nl_root_release env mark)
-         rc)))
+         rc))))
     ;; Evaluator lookup helpers expose reusable scratch views. Root/copy
     ;; operands before declaration lookup and keep them across callbacks.
     (defun nl_n3_bind (env frames name value)

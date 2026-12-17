@@ -334,3 +334,9 @@ files--set-buffer-modified-value
 # c10: major-mode entry residual profile, through the general native backend.
 emacs-fileio--buffer-live-p
 nelisp-buffer-local--bound-in-frame-p
+# pkgbc2: profile-selected Lisp definitions, compiled by compall-gen.
+emacs-syntax-table-forward-comment
+nelisp--read-buffer-scan
+string=
+nelisp--rd-numeric-token-p
+nelisp--prn-scan
