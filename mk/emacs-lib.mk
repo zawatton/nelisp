@@ -1,5 +1,8 @@
 ## nelisp-emacs Makefile
 
+# Build/test recipes own their bootstrap image; never inherit a stale runtime.
+export NELISP_NO_RUNTIME_DUMP = 1
+
 EMACS = emacs --batch
 # NeLisp is driven through the pure-Elisp standalone reader.
 DEFAULT_NELISP_ROOT := .
@@ -2089,6 +2092,20 @@ NELISP_LAZY_GNU_BYTECODE := $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-li
   cus-edit.elc language/japan-util.elc emacs-lisp/vtable.elc gnus/mm-url.elc net/eww.elc net/shr.elc \
   textmodes/css-mode.elc textmodes/sgml-mode.elc url/url-queue.elc)
 
+# Retain the r147 eager GNU bytecode cohort when rebuilding after clean.
+NELISP_LAZY_GNU_BYTECODE += $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-lisp/, \
+  ansi-color.elc ansi-osc.elc dnd.elc \
+  electric.elc emacs-lisp/byte-opt.elc emacs-lisp/bytecomp.elc \
+  emacs-lisp/cond-star.elc emacs-lisp/icons.elc emacs-lisp/map.elc \
+  emacs-lisp/pp.elc emacs-lisp/subr-x.elc emacs-lisp/text-property-search.elc \
+  emacs-lisp/timer.elc filenotify.elc progmodes/cc-defs.elc \
+  progmodes/cc-vars.elc rect.elc textmodes/text-mode.elc \
+  tool-bar.elc widget.elc \
+  calc/calc-macs.elc emacs-lisp/track-changes.elc \
+  eshell/esh-arg.elc eshell/esh-cmd.elc eshell/esh-ext.elc \
+  eshell/esh-io.elc eshell/esh-module.elc eshell/esh-opt.elc eshell/esh-proc.elc \
+  vc/add-log.elc vc/log-edit.elc vc/log-view.elc vc/pcvs-util.elc)
+
 $(NELISP_LAZY_GNU_BYTECODE): %.elc: %.el
 	$(EMACS) -Q -f batch-byte-compile "$<"
 
@@ -2105,8 +2122,9 @@ $(NEMACS_BOOTSTRAP_BUNDLE).elc-inputs: nemacs-bootstrap-elc-force $(NELISP_LAZY_
 	@mkdir -p "$(@D)"
 	@$(call NELISP_BOOTSTRAP_RECORD_ELC,$@)
 
-$(NEMACS_BOOTSTRAP_BUNDLE): scripts/build-nelisp-bootstrap.el scripts/standalone-source-normalize.el src/nelisp-vendor-source.el \
+$(NEMACS_BOOTSTRAP_BUNDLE): $(NELISP_BIN) scripts/build-nelisp-bootstrap.el scripts/standalone-source-normalize.el src/nelisp-vendor-source.el \
 		scripts/nelisp-prelude-bytecode.el scripts/nelisp-stdlib-prelude.el scripts/nemacs-runtime-dump-reinit.el \
+		tools/ai/bootstrap-fx-providers.el tools/ai/bootstrap-fx-admission.el \
 		lisp/nelisp-stdlib-regexp.el lisp/nelisp-cc-fxir-rows.el \
 		$(wildcard lisp/nelisp-fxir-native*-data.el) lisp/nelisp-fxir-native-data.el \
 		tools/ai/compall2-pin.txt tools/ai/compall-baked-pin.txt \
@@ -2114,7 +2132,7 @@ $(NEMACS_BOOTSTRAP_BUNDLE): scripts/build-nelisp-bootstrap.el scripts/standalone
 		test/nelisp-prelude-bytecode-parity-fixtures.tsv \
 		$(NELISP_BOOTSTRAP_VENDOR_ROOT)/staged-emacs-lisp/subr.el $(NELISP_EMACS_API_SRC_FILES) $(NELISP_BOOTSTRAP_VENDOR_INPUTS) \
 		$(NEMACS_BOOTSTRAP_BUNDLE).elc-inputs
-	NELISP_BOOTSTRAP_VENDOR_DIR="$(abspath $(NELISP_BOOTSTRAP_VENDOR_ROOT))" $(EMACS) -Q -L scripts $(NELISP_LOAD_PATH) $(NELISP_LOAD_PATH) \
+	NELISP_BOOTSTRAP_PROVIDER_BIN="$(abspath $(NELISP_BIN))" NELISP_BOOTSTRAP_VENDOR_DIR="$(abspath $(NELISP_BOOTSTRAP_VENDOR_ROOT))" $(EMACS) -Q -L scripts $(NELISP_LOAD_PATH) $(NELISP_LOAD_PATH) \
 		--eval '(setq nelisp-bootstrap-output-file "$(abspath $(NEMACS_BOOTSTRAP_BUNDLE))")' \
 		--eval '(setq nelisp-bootstrap-repl-output-file "$(abspath $(NEMACS_BOOTSTRAP_REPL))")' \
 		--eval '(setq nelisp-bootstrap-repo-root "$(abspath $(NELISP_BOOTSTRAP_SOURCE_ROOT))")' \

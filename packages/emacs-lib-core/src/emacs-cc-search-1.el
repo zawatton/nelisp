@@ -2,6 +2,8 @@
 
 ;;; Code:
 
+(defvar nelisp--command-implementation-specs)
+
 (defun emacs-cc-search-1--string-match (regexp string start inhibit)
   (let ((m (nelisp-rx-string-match regexp string (or start 0))))
     (when m
@@ -124,6 +126,35 @@ Categories and exposed interval plists remain conservative positives."
          (constrain-to-field position (point) ,escape t)
        position)))
 
+(defvar emacs-cc-search-1--original-forward-line-function nil)
+(defvar emacs-cc-search-1--original-beginning-of-line-function nil)
+(defvar emacs-cc-search-1--original-end-of-line-function nil)
+
+(defun emacs-cc-search-1--scope-motion-providers ()
+  "Restore captured primitive entries before hiding private command aliases.
+The command installer copies their declarations without changing primitive
+identity or introducing a call wrapper."
+  (unless nelisp--command-implementation-specs
+    (setq nelisp--command-implementation-specs (make-hash-table :test 'eq)))
+  (dolist (entry '((forward-line emacs-cc-search-1--original-forward-line-function
+                    emacs-cc-search-1--original-forward-line
+                    emacs-cc-search-1--forward-line-scan)
+                   (beginning-of-line emacs-cc-search-1--original-beginning-of-line-function
+                    emacs-cc-search-1--original-beginning-of-line
+                    emacs-cc-search-1--beginning-of-line-scan)
+                   (end-of-line emacs-cc-search-1--original-end-of-line-function
+                    emacs-cc-search-1--original-end-of-line
+                    emacs-cc-search-1--end-of-line-scan)))
+    (let ((implementation (symbol-value (cadr entry))))
+      (when implementation
+        (dolist (provider (cddr entry)) (fset provider implementation))
+        ;; Raw builtins have no Lisp declaration to copy; their public
+        ;; command metadata can be scoped directly to the imported name.
+        (unless (nelisp--lisp-primitive-p implementation)
+          (puthash implementation
+                   (vector (list (cons (car entry) '(interactive "^p"))) (cddr entry))
+                   nelisp--command-implementation-specs))))))
+
 (when (fboundp 'nelisp--repr)
   (unless (fboundp 'emacs-cc-search-1--forward-line-scan)
     (defalias 'emacs-cc-search-1--forward-line-scan
@@ -137,12 +168,18 @@ Categories and exposed interval plists remain conservative positives."
     (defalias 'emacs-cc-search-1--original-line-beginning-position
       (symbol-function 'emacs-cc-search-1--line-beginning-position-scan))
     ;; Preserve the old private captures without another wrapper or call.
-    (defalias 'emacs-cc-search-1--original-beginning-of-line
-      (symbol-function 'emacs-cc-search-1--beginning-of-line-scan))
-    (defalias 'emacs-cc-search-1--original-end-of-line
-      (symbol-function 'emacs-cc-search-1--end-of-line-scan))
     (defalias 'emacs-cc-search-1--original-line-end-position
       (symbol-function 'emacs-cc-search-1--line-end-position-scan)))
+  (unless emacs-cc-search-1--original-forward-line-function
+    (setq emacs-cc-search-1--original-forward-line-function
+          (symbol-function 'emacs-cc-search-1--forward-line-scan)))
+  (unless emacs-cc-search-1--original-beginning-of-line-function
+    (setq emacs-cc-search-1--original-beginning-of-line-function
+          (symbol-function 'emacs-cc-search-1--beginning-of-line-scan)))
+  (unless emacs-cc-search-1--original-end-of-line-function
+    (setq emacs-cc-search-1--original-end-of-line-function
+          (symbol-function 'emacs-cc-search-1--end-of-line-scan)))
+  (emacs-cc-search-1--scope-motion-providers)
   ;; Public names must share the canonical pinned closures. Separate public
   ;; definitions leave the native rows attached only to unused internal names.
   (defun emacs-cc-search-1--line-beginning-position (&optional n)
@@ -161,12 +198,10 @@ Categories and exposed interval plists remain conservative positives."
      (emacs-cc-search-1--forward-line-scan n)))
   (defun emacs-cc-search-1--beginning-of-line (&optional n)
     "Move to the beginning of the Nth line, counting from the current one."
-    (interactive "^p")
     (emacs-cc-search-1--with-line-cache
      (emacs-cc-search-1--beginning-of-line-scan n)))
   (defun emacs-cc-search-1--end-of-line (&optional n)
     "Move to the end of the Nth line, counting from the current one."
-    (interactive "^p")
     (emacs-cc-search-1--with-line-cache
      (emacs-cc-search-1--end-of-line-scan n)))
   (dolist (entry '((forward-line . emacs-cc-search-1--forward-line)
@@ -175,8 +210,14 @@ Categories and exposed interval plists remain conservative positives."
                    (beginning-of-line . emacs-cc-search-1--beginning-of-line)
                    (end-of-line . emacs-cc-search-1--end-of-line)))
     (fset (car entry) (symbol-function (cdr entry))))
-  (put 'beginning-of-line 'interactive-form '(interactive "^p"))
-  (put 'end-of-line 'interactive-form '(interactive "^p")))
+  ;; Command specs belong to the public callable, excluding private providers.
+  (unless nelisp--command-implementation-specs
+    (setq nelisp--command-implementation-specs (make-hash-table :test 'eq)))
+  (dolist (entry '((beginning-of-line emacs-cc-search-1--beginning-of-line)
+                   (end-of-line emacs-cc-search-1--end-of-line)))
+    (puthash (symbol-function (car entry))
+             (vector (list (cons (car entry) '(interactive "^p"))) (cdr entry))
+             nelisp--command-implementation-specs)))
 
 
 (unless (fboundp 'newline-cache-check)

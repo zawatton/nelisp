@@ -506,6 +506,16 @@ partial result leaving the 62-bit range.  -1 never is a fixnum word."
          (write `(if (= result 0) (nc_aset_fast array-word index-word ,c) result))
          (t '(if (= result 0) (nc_aref_fast array-word index-word) result))))))
 
+(defvar nelisp-cc-fxir-native--shared-source)
+
+(defun nelisp-cc-fxir-native--readonly-leaf-guard ()
+  "Inline the shared read-only policy before omitting a call frame.
+The FXIR unit is partitioned at its existing direct-entry boundary, so
+these small checks need not pay another native call at every lookup."
+  (copy-tree
+   (nth 3 (cl-find 'nc_readonly_leaf_ok
+                   nelisp-cc-fxir-native--shared-source :key #'cadr))))
+
 (defun nelisp-cc-fxir-native--inline-fast (name vals &optional site)
   "Dialect expression for the fast path of primitive NAME on VALS, answering
 the result word, or 0 to take the generic call; nil when NAME is not inlined.
@@ -521,6 +531,18 @@ form, needed by the guarded (redefinable) primitives."
                                 (or site 'site) nelisp-cc-fxir-native--logand-subr-hdr-id)
                               (logand ,a ,b) 0)
                         0))
+      ;; Read-only property/table lookups use the VM's effect-free word
+      ;; helpers. A stale/custom hash test or an unusual value returns zero
+      ;; before any callback; the normal call owns errors and Lisp re-entry.
+      ;; Keep live function-cell guards, including advice and aliases.
+      (`(get . 2)
+       `(if (and ,(nelisp-cc-fxir-native--subr-guard (or site 'site) 116)
+                 ,(nelisp-cc-fxir-native--readonly-leaf-guard))
+            (wf_bytecode_w_get_fast ,a ,b) 0))
+      ((or `(gethash . 2) `(gethash . 3))
+       `(if (and ,(nelisp-cc-fxir-native--subr-guard (or site 'site) 118)
+                 ,(nelisp-cc-fxir-native--readonly-leaf-guard))
+            (nl_directcall_hash_get_leaf_w ,a ,b ,(or c 3)) 0))
       ;; Bcar / Bcdr on a direct cons; nil gives nil.
       (`(car . 1) `(if (= (logand ,a 7) 2) (ptr-read-u64 (- ,a 2) 0) (if (= ,a 3) 3 0)))
       (`(cdr . 1) `(if (= (logand ,a 7) 2) (ptr-read-u64 (- ,a 2) 8) (if (= ,a 3) 3 0)))
@@ -1440,7 +1462,12 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
          ,(nelisp-cc-fxir-native--dispatch ids mid hi)))))
 
 (defconst nelisp-cc-fxir-native--shared-source
-  `((defun nc_truthy_slow (w) (if (= (nl_val_tag w) 0) 0 1))
+  `((defun nc_readonly_leaf_ok (env)
+      (and (= (logand (ptr-read-u64 env 112) 2097152) 0)
+           (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+           (let* ((state (ptr-read-u64 env 176)))
+             (and (/= state 0) (< (ptr-read-u64 state 0) 32768)))))
+    (defun nc_truthy_slow (w) (if (= (nl_val_tag w) 0) 0 1))
     ;; nativecomp N3 handlers (`nelisp-cc-fxir-native--handler').  A catch
     ;; node is three window words in `nl_ct_active_prepare_w''s layout: the
     ;; fixnum 0, the previous node, the tag.
@@ -1979,7 +2006,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
 (defconst nelisp-cc-fxir-native--fixed-boundaries
   '(nc_truthy_slow nc_call nc_make_closure nc_call0 nc_call1 nc_call2 nc_call3 nc_arith nc_list_words nc_nthcdr
     nc_aref_fast nc_aset_fast nc_arith_slow nc_incdec_slow nc_run
-    nc_boxed_subr_call nc_dsubr_call
+    nc_boxed_subr_call nc_dsubr_call nc_readonly_leaf_ok
     ;; nc5
     nc_enter nc_enter_slow nc_direct_exit nc_direct_depth_status
     ;; nc3
@@ -2082,6 +2109,18 @@ inline compiler gave its local variables hygienic names."
                   ;; OUT=0 leaves the existing row entry proof enabled.
                   (nc_run id code env 0 0 nparams argw wout)))))))
 
+(defun nelisp-cc-fxir-native-partition-source (source direct)
+  "Partition SOURCE at its existing non-inlined direct-entry boundary.
+DIRECT selects nc_d_ID wrappers; the other unit retains rows and shared
+helpers. The direct unit imports those same helpers for ordinary inlining."
+  (cons 'seq
+        (cl-remove-if-not
+         (lambda (form)
+           (eq (not (null (and (eq (car-safe form) 'defun)
+                    (string-match-p "\\`nc_d_[0-9]+\\'" (symbol-name (cadr form))))))
+               (and direct t)))
+         (cdr source))))
+
 (defconst nelisp-cc-fxir-native--source (nelisp-cc-fxir-native-source)
   "WORD-ABI AOT lowering of the harvested prelude closures (its own unit).")
 
@@ -2158,7 +2197,9 @@ caller).")
 (defconst nelisp-cc-fxir-native--install-tokens
   ["(:late-ref " "(:call " "(:const " "(:slot " "(:late-bind " "(:inline "
    "(:late-set " "(:seq " "(:varref " "(:store " "(:let " "(:and "
-   "(:setslot " "(:while " "(:varbind " "(:unwind-protect "]
+   "(:setslot " "(:while " "(:varbind " "(:unwind-protect "
+   ") (:const " ") (:call " ") (:late-ref " ") (:slot "
+   "(:if " "(:or " "))))" ")))" "(:slot 0)" "(:slot 1)" "(:slot 2)"]
   "Common prefixes in the printed installation records.")
 
 (defun nelisp-cc-fxir-native--install-row-text (row)
@@ -2171,7 +2212,7 @@ caller).")
     ;; directly readable because deferred registration may read them on a
     ;; function's first use.  A tilde introduces an abbreviation only in
     ;; packed records.
-    (if (or (< (length text) 1000) (string-search "~" text))
+    (if (or (< (length text) 128) (string-search "~" text))
         text
       (let* ((tokens nelisp-cc-fxir-native--install-tokens)
              (packed

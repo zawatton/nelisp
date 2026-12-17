@@ -1,0 +1,8 @@
+(9 5 14 3 "bc" 4)
+(9.5 5.5 15.0 3.75 "あb" 6)
+(1152921504606846978 1152921504606846974 2305843009213693952 576460752303423488 "bc" 4)
+(wrong-type-argument)
+(arith-error)
+(wrong-type-argument)
+("aあ" 2 ((1 set) (2 set)))
+(redefined-plus 3.5 redefined-bytes 4)

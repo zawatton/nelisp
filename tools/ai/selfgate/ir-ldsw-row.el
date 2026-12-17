@@ -1,6 +1,7 @@
 ;;; ir-ldsw-row.el --- Warm suffixless native load fixture -*- lexical-binding: t; -*-
 
 (defvar nelisp-load-eln-swap)
+(declare-function pcf-ir-request nil (which))
 
 (defun selfgate-ldsw-prepare ()
   "Byte- and native-compile the load fixture outside Callgrind."
@@ -34,7 +35,11 @@ SELFGATE_LDSW_MODE can select `no-cache' or `miss' for the other paths."
                                         (t "eln/")) root)))
          (base (expand-file-name "ncp-only" root)))
     (load base nil t)
+    ;; Count the same N warm loads after backend/module initialization.
+    ;; Whole-process subtraction magnifies small cold-start differences.
+    (when (fboundp 'pcf-ir-request) (pcf-ir-request 0))
     (dotimes (_ n) (load base nil t))
+    (when (fboundp 'pcf-ir-request) (pcf-ir-request 1))
     (unless (eql (ncp-only) 42) (error "ldsw fixture failed"))
     (let ((native (subr-native-elisp-p (symbol-function 'ncp-only))))
       (unless (eq native (and (not (member mode '("no-cache" "miss")))

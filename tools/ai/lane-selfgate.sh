@@ -39,6 +39,12 @@
 # No user configuration is used.  Set SELFGATE_CPUS to pin the runs (default
 # 0-3), SELFGATE_IR_BACKEND=pmc (default) or callgrind, and SELFGATE_EMACS
 # for the GNU oracle (default emacs-31.1, then emacs),
+# SELFGATE_KEEP_WORK=1 to retain the printed evidence directories and raw Ir logs,
+# SELFGATE_IR_CONTROL_TSV, SELFGATE_IR_CONTROL_MANIFEST and
+# SELFGATE_IR_CONTROL_ROOT to compare every row with a fresh pinned control.
+# The manifest names the base commit and pin_artifacts (relative path: SHA256),
+# including the binary, dump and sidecars. The canonical base TSV stays intact.
+# SELFGATE_TIER_CPUS for the tier tool's separately permitted CPU set,
 # and SELFGATE_SKIP_PAR=1 only for a quick local pre-check (the receipt then
 # says SKIPPED and intake rejects it).
 # SELFGATE_BASE_PIN must name the built base pin directory (target/nelisp
@@ -68,6 +74,10 @@ emacs=${SELFGATE_EMACS:-$(command -v emacs-31.1 || command -v emacs)}
 mkdir -p .lane-tmp
 work=$(mktemp -d "$PWD/.lane-tmp/selfgate.XXXXXX")
 export TMPDIR=$work
+if [ -n "${SELFGATE_CONTROL_IR:-}" ] && [ -n "${SELFGATE_IR_CONTROL_TSV:-}" ]; then
+  echo "selfgate: select one fresh-control protocol, not both" >&2
+  exit 2
+fi
 control_table=
 control_sha=
 if [ -n "${SELFGATE_CONTROL_IR:-}" ]; then
@@ -79,12 +89,47 @@ if [ -n "${SELFGATE_CONTROL_IR:-}" ]; then
   fi
   control_sha=$(sha256sum "$SELFGATE_CONTROL_IR" | cut -d' ' -f1)
 fi
+if [ "${SELFGATE_KEEP_WORK:-0}" = 1 ]; then export SELFGATE_IR_KEEP_WORK=1; fi
 mkdir -p bench/selfgate
 receipt=bench/selfgate/receipt.txt
 status=PASS
 lines=()
 note() { lines+=("$1"); echo "$1"; }
 fail() { status=FAIL; note "FAIL $1"; }
+
+# An explicit control is authenticated before any expensive checks. Its row
+# metadata still has to match the canonical table at BASE_REF exactly.
+control=${SELFGATE_IR_CONTROL_TSV:-}
+validate_ir_control() {
+  local shared_args=(--shared-root "$PWD")
+  [ -z "${SELFGATE_DDSKK:-}" ] || shared_args+=(--ddskk-root "$SELFGATE_DDSKK")
+  python3 tools/ai/selfgate/check-ir-control.py \
+    --baseline "$work/control-reference.tsv" --control "$control" \
+    --base "$(git rev-parse "$base")" \
+    --manifest "${SELFGATE_IR_CONTROL_MANIFEST:-}" \
+    --pin-root "${SELFGATE_IR_CONTROL_ROOT:-}" "${shared_args[@]}" --out "$control_table"
+}
+if [ -n "$control" ]; then
+  [ -n "${SELFGATE_IR_CONTROL_MANIFEST:-}" ] && [ -n "${SELFGATE_IR_CONTROL_ROOT:-}" ] || {
+    echo "ir control: set its manifest and pin root" >&2; exit 2;
+  }
+  git show "$base:tools/ai/selfgate/ir-baseline.tsv" > "$work/control-reference.tsv" || exit 2
+  cmp -s "$work/control-reference.tsv" tools/ai/selfgate/ir-baseline.tsv || {
+    echo "ir control: canonical table differs from BASE_REF" >&2; exit 2;
+  }
+  control_table=$work/control-baseline.tsv
+  validate_ir_control > "$work/control.json" || exit 2
+  note "ok ir control ($(cat "$work/control.json"))"
+fi
+
+# A receipt authenticates HEAD's source tree. Keep running diagnostics on a
+# dirty worktree, but never certify that uncommitted code is HEAD's result.
+if ! source_state=$(git --no-optional-locks status --porcelain --untracked-files=all \
+                    -- . ':!bench/selfgate/receipt.txt'); then
+  fail "source: cannot inspect the worktree for receipt provenance"
+elif [ -n "$source_state" ]; then
+  fail "source: uncommitted files; commit source changes before producing an intake receipt"
+fi
 
 # --- vendor -----------------------------------------------------------
 v=$(git diff --name-only --diff-filter=MDR "$base"...HEAD -- vendor/)
@@ -107,7 +152,7 @@ else note "ok pins"; fi
 if [ -z "${SELFGATE_BASE_PIN:-}" ] || [ ! -d "${SELFGATE_BASE_PIN:-}" ]; then
   status=FAIL
   note "tier: FAIL (SELFGATE_BASE_PIN must name the built base pin directory)"
-elif SELFGATE_CPUS="$cpus" tools/ai/selfgate/tier-check.sh "$SELFGATE_BASE_PIN" "$PWD" \
+elif SELFGATE_CPUS="${SELFGATE_TIER_CPUS:-$cpus}" tools/ai/selfgate/tier-check.sh "$SELFGATE_BASE_PIN" "$PWD" \
     > "$work/tier.log" 2>&1; then
   note "tier: PASS ($(awk '/^GATE-COUNT / {print}' "$work/tier.log"))"
   note "tier base artifacts: $(sha256sum "$SELFGATE_BASE_PIN/target/nelisp" "$SELFGATE_BASE_PIN/build/nemacs-runtime.dump" | awk '{printf "%s ", $1}')"
@@ -184,7 +229,7 @@ elif [ "$ufiles" -gt "$bunsafe" ]; then fail "unsafe: $ufiles files outside the 
 else note "ok unsafe ($ufiles <= base $bunsafe)"; fi
 
 # --- ir -------------------------------------------------------------------
-note "ir backend: ${SELFGATE_IR_BACKEND:-pmc} (vcd/prw/ldsw retain Callgrind)"
+note "ir backend: ${SELFGATE_IR_BACKEND:-pmc} (vcd/prw/ldsw/pf-insert retain Callgrind)"
 if [ -n "$control_table" ]; then
   note "ir reference: fresh control at $base (all rows; unchanged +0.3% cap)"
 else
@@ -255,22 +300,33 @@ while IFS=$'\t' read -r repeat row n baseline per seconds a b; do
     fi
     continue
   fi
-  pct=$(awk -v p="$per" -v q="$baseline" 'BEGIN{printf "%+.2f", (p-q)*100/q}')
-  printf '%s\t%s\t%s\t%s\n' "$row" "$baseline" "$per" "$pct" >> "$irtab"
+  comparison=$baseline
+  if [ -n "$control_table" ]; then
+    comparison=$(awk -F '\t' -v wanted="$row" '$1==wanted {print $3; exit}' "$control_table")
+  fi
+  pct=$(awk -v p="$per" -v q="$comparison" 'BEGIN{printf "%+.2f", (p-q)*100/q}')
+  printf '%s\t%s\t%s\t%s\n' "$row" "$comparison" "$per" "$pct" >> "$irtab"
   is_target=0; for t in $targets; do [ "$t" = "$row" ] && is_target=1; done
   if [ $is_target = 1 ]; then
-    awk -v p="$per" -v q="$baseline" 'BEGIN{exit !(p < q)}' || fail "ir: target $row did not drop ($per vs $baseline Ir)"
-  elif [ "$policy" != report ] || [ -n "$control_table" ]; then
-    awk -v p="$per" -v q="$baseline" 'BEGIN{exit !(p <= q*1.003)}' || fail "ir: $row $pct% ($per vs $baseline Ir), limit +0.3%"
+    awk -v p="$per" -v q="$comparison" 'BEGIN{exit !(p < q)}' || fail "ir: target $row did not drop ($per vs $comparison Ir)"
+  elif [ -n "$control_table" ] || [ "$policy" != report ]; then
+    awk -v p="$per" -v q="$comparison" 'BEGIN{exit !(p <= q*1.003)}' || fail "ir: $row $pct% ($per vs $comparison Ir), limit +0.3%"
   fi
 done < "$irraw"
 for t in $targets; do grep -q "^$t	" "$irtab" || fail "ir: target $t is not a row in ir-baseline.tsv"; done
 note "ir rows: $(awk -F'\t' '{printf "%s %s%% ", $1, $4}' "$irtab")"
-if [ -n "$control_table" ]; then
+if [ -n "${SELFGATE_CONTROL_IR:-}" ]; then
   if [ "$control_sha" != "$(sha256sum "$SELFGATE_CONTROL_IR" | cut -d' ' -f1)" ] ||
      ! python3 tools/ai/selfgate/control-ir.py validate "$SELFGATE_CONTROL_IR" "$base" > "$work/control-rechecked.tsv" ||
      ! cmp -s "$control_table" "$work/control-rechecked.tsv"; then
     fail "ir-control: source, artifacts, inputs or manifest changed during the gate"
+  fi
+fi
+
+if [ -n "$control" ]; then
+  if ! validate_ir_control > "$work/control-after.json" ||
+      ! cmp -s "$work/control.json" "$work/control-after.json"; then
+    fail "ir control: control samples or pinned artifacts changed during measurement"
   fi
 fi
 
@@ -286,16 +342,23 @@ fi
   echo "binary-sha256: $(sha256sum target/nelisp | cut -d' ' -f1)"
   echo "dump-sha256: $(sha256sum build/nemacs-runtime.dump | cut -d' ' -f1)"
   printf '%s\n' "${lines[@]}"
-  if [ -n "$control_table" ]; then
+  if [ -n "${SELFGATE_CONTROL_IR:-}" ]; then
     echo "ir-control-sha256: $control_sha"
     echo "ir-control-manifest-begin"
     cat "$SELFGATE_CONTROL_IR"
     printf '\n'
     echo "ir-control-manifest-end"
   fi
+  if [ -n "$control" ]; then
+    echo "ir-control-evidence: $(cat "$work/control.json")"
+  fi
   echo "ir-table:"
   sed 's/^/  /' "$irtab"
 } > "$receipt"
 echo "receipt: $receipt ($status)"
-rm -rf "$work"
+if [ "${SELFGATE_KEEP_WORK:-0}" = 1 ]; then
+  echo "evidence: $work"
+else
+  rm -rf "$work"
+fi
 [ "$status" = PASS ]

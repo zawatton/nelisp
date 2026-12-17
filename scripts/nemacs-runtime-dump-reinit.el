@@ -10,6 +10,14 @@
 (defvar doc-directory)
 (defvar invocation-directory)
 (defvar system-name)
+(defvar nelisp--lh-parked)
+(defvar nelisp-boot-library-sources)
+(defvar emacs-fns--canonical-directory-cache)
+(defvar emacs-process-posix--environment-cache)
+(defvar native-comp-eln-load-path)
+(defvar nelisp--default-eln-load-path)
+(defvar nelisp-bootstrap-bytecode-directory nil)
+(defvar nelisp-bootstrap-source-provider-names nil)
 
 (defvar nemacs-runtime-dump-reinit--tree-variables
   '(data-directory doc-directory charset-map-path image-load-path
@@ -81,6 +89,265 @@ and EMACSDOC override, as in GNU."
   "Use forward slashes in PATH."
   (if (string-search "\\" path) (subst-char-in-string ?\\ ?/ path) path))
 
+(defvar nemacs-runtime-dump-reinit--relative-autoloads nil
+  "Autoload symbols whose file names are relative to the installation root.")
+
+(defvar nemacs-runtime-dump-reinit--relative-path-variables nil
+  "Additional global path variables discovered while finalizing an image.")
+(defvar nemacs-runtime-dump-reinit--relative-docrefs nil
+  "Materialized documentation references awaiting installation-root expansion.")
+
+(defun nemacs-runtime-dump-reinit--package-path (path root bake memo)
+  "Convert PATH once, preserving shared filename identity through MEMO."
+  (or (gethash path memo)
+      (let ((mapped (if bake (file-relative-name path root)
+                      (expand-file-name path root))))
+        (puthash path mapped memo)
+        mapped)))
+
+(defun nemacs-runtime-dump-reinit--save-doc-path (value root memo)
+  "Relativize VALUE's materialized documentation file, retaining its identity."
+  (when (and (consp value) (stringp (car value)) (integerp (cdr value))
+             (or (string-prefix-p root (car value))
+                 (string-match-p "\\`\\(?:vendor\\|build\\|packages\\|lisp\\|src\\|scripts\\)/" (car value))))
+    (when (file-name-absolute-p (car value))
+      (setcar value (nemacs-runtime-dump-reinit--package-path (car value) root t memo)))
+    (unless (memq value nemacs-runtime-dump-reinit--relative-docrefs)
+      (push value nemacs-runtime-dump-reinit--relative-docrefs))))
+
+(defun nemacs-runtime-dump-reinit--save-nested-doc-paths (object root memo seen)
+  "Relativize documentation in nested callable objects, once per object."
+  (let ((todo (list object)))
+    (while todo
+      (let ((value (pop todo)))
+        (unless (gethash value seen)
+          (when (or (consp value) (vectorp value) (recordp value) (closurep value)
+                    (byte-code-function-p value) (hash-table-p value) (symbolp value))
+            (puthash value t seen)
+            (cond
+             ((symbolp value)
+              (unless (eq (intern-soft (symbol-name value)) value)
+                (push (symbol-plist value) todo)
+                (when (boundp value) (push (symbol-value value) todo))
+                (when (fboundp value) (push (symbol-function value) todo))))
+             ((byte-code-function-p value)
+              (when (> (length value) 4)
+                (nemacs-runtime-dump-reinit--save-doc-path (aref value 4) root memo))
+              (push (aref value 2) todo))
+             ((and (closurep value) (not (consp value)) (fboundp 'nelisp--closure-cons))
+              (when (> (length value) 4)
+                (nemacs-runtime-dump-reinit--save-doc-path (aref value 4) root memo))
+              (push (nelisp--closure-cons value) todo))
+             ((hash-table-p value)
+              (maphash (lambda (key item) (push key todo) (push item todo)) value))
+             ((or (vectorp value) (recordp value) (closurep value))
+              (dotimes (i (length value)) (push (aref value i) todo)))
+             (t
+              (push (car value) todo) (push (cdr value) todo)))))))))
+
+(defvar nemacs-runtime-dump-reinit--relative-data-paths nil
+  "Mutable list cells holding installation-relative metadata filenames.")
+(defvar nemacs-runtime-dump-reinit--temporary-paths nil
+  "Auto-save replacement cells and suffixes relative to the process temp dir.")
+
+(defun nemacs-runtime-dump-reinit--package-paths (root &optional bake)
+  "Prepare lazy package paths at BAKE; finalize provenance when BAKE is final.
+A nil BAKE resolves saved paths against the existing executable-relative ROOT."
+  (let ((memo (make-hash-table :test 'eq))
+        (seen (make-hash-table :test 'eq)))
+    (setq root (file-name-as-directory root))
+    ;; DOC references are materialized before this final pass. Keep their
+    ;; cons cells and filename sharing: the documentation cache uses identity.
+    (when (eq bake 'final)
+      (mapatoms
+       (lambda (name)
+         (when (and (boundp name)
+                    (not (memq name '(default-directory invocation-directory
+                                      load-file-name buffer-file-name
+                                      temporary-file-directory user-emacs-directory
+                                      user-init-file))))
+           (let ((value (default-value name)))
+             (when (and (stringp value)
+                        (or (equal value (directory-file-name root))
+                            (string-prefix-p root value)))
+               (set-default name
+                            (nemacs-runtime-dump-reinit--package-path value root t memo))
+               (unless (memq name nemacs-runtime-dump-reinit--relative-path-variables)
+                 (push name nemacs-runtime-dump-reinit--relative-path-variables)))))
+         (let* ((cell (and (fboundp name) (symbol-function name)))
+                (fn (if (eq (car-safe cell) 'macro) (cdr cell) cell)))
+           (nemacs-runtime-dump-reinit--save-nested-doc-paths fn root memo seen)
+           (nemacs-runtime-dump-reinit--save-nested-doc-paths (symbol-plist name) root memo seen)
+           (nemacs-runtime-dump-reinit--save-doc-path
+            (cond ((and (closurep fn) (> (length fn) 4)) (aref fn 4))
+                  ((or (autoloadp fn) (eq (car-safe fn) 'lambda)) (nth 2 fn)))
+            root memo))
+         ;; Saved originals, compiler macro environments and callback tables
+         ;; can hold bytecode outside a named function cell.
+         (when (boundp name)
+           (nemacs-runtime-dump-reinit--save-nested-doc-paths (default-value name) root memo seen))
+         (let ((todo (list (get name 'custom-links))))
+           (while todo
+             (let ((value (pop todo)))
+               (when (consp value)
+                 (if (and (stringp (car value)) (string-prefix-p root (car value)))
+                     (progn
+                       (setcar value (nemacs-runtime-dump-reinit--package-path (car value) root t memo))
+                       (push value nemacs-runtime-dump-reinit--relative-data-paths))
+                   (push (car value) todo))
+                 (push (cdr value) todo)))))
+         (dolist (property '(function-documentation variable-documentation
+                             group-documentation face-documentation))
+           (nemacs-runtime-dump-reinit--save-doc-path (get name property) root memo)))))
+    (when (eq bake 'final)
+      ;; GNU compilation patterns can carry a file name in their source rule.
+      (when (boundp 'compilation-error-regexp-alist)
+        (let ((todo (list compilation-error-regexp-alist)))
+          (while todo
+            (let ((value (pop todo)))
+              (when (consp value)
+                (if (and (stringp (car value)) (string-prefix-p root (car value)))
+                    (progn
+                      (setcar value (nemacs-runtime-dump-reinit--package-path (car value) root t memo))
+                      (push value nemacs-runtime-dump-reinit--relative-data-paths))
+                  (push (car value) todo))
+                (push (cdr value) todo))))))
+      (when (boundp 'auto-save-file-name-transforms)
+        (dolist (rule auto-save-file-name-transforms)
+          (when (and (stringp (nth 1 rule))
+                     (string-prefix-p (expand-file-name temporary-file-directory root) (nth 1 rule)))
+            (let ((suffix (substring (nth 1 rule) (length (expand-file-name temporary-file-directory root)))))
+              (push (cons (cdr rule) suffix) nemacs-runtime-dump-reinit--temporary-paths)
+              (setcar (cdr rule) suffix))))))
+    (unless bake
+      (dolist (cell nemacs-runtime-dump-reinit--relative-data-paths)
+        (setcar cell (nemacs-runtime-dump-reinit--package-path (car cell) root nil memo)))
+      (setq nemacs-runtime-dump-reinit--relative-data-paths nil)
+      (dolist (entry nemacs-runtime-dump-reinit--temporary-paths)
+        (setcar (car entry) (concat temporary-file-directory (cdr entry))))
+      (setq nemacs-runtime-dump-reinit--temporary-paths nil)
+      (dolist (reference nemacs-runtime-dump-reinit--relative-docrefs)
+        (unless (file-name-absolute-p (car reference))
+          (setcar reference (nemacs-runtime-dump-reinit--package-path
+                             (car reference) root nil memo))))
+      (setq nemacs-runtime-dump-reinit--relative-docrefs nil))
+    (when (or (null bake) (eq bake 'final))
+      (when (boundp 'custom-current-group-alist)
+        (dolist (entry custom-current-group-alist)
+          (when (and (stringp (car entry))
+                     (if bake (string-prefix-p root (car entry))
+                       (not (file-name-absolute-p (car entry)))))
+            (setcar entry (nemacs-runtime-dump-reinit--package-path (car entry) root bake memo)))))
+      (when (boundp 'nelisp--vendor-bytecode-map)
+        (dolist (entry nelisp--vendor-bytecode-map)
+          (let ((path (nth 2 entry)))
+            (when (and (stringp path)
+                       (if bake (string-prefix-p root path)
+                         (not (file-name-absolute-p path))))
+              (setcar (nthcdr 2 entry)
+                      (nemacs-runtime-dump-reinit--package-path path root bake memo))))))
+      ;; Parked entries are pending provenance, not a disposable cache.
+      (dolist (history (list load-history
+                             (and (boundp 'nelisp--lh-parked) nelisp--lh-parked)))
+        (dolist (entry history)
+          (when (and (stringp (car entry))
+                     (if bake (string-prefix-p root (car entry))
+                       (not (file-name-absolute-p (car entry)))))
+            (setcar entry (nemacs-runtime-dump-reinit--package-path
+                           (car entry) root bake memo)))))
+      ;; Keep every executable-authenticated source body; only its original
+      ;; filename is installation-relative while the image is on disk.
+      (when (boundp 'nelisp-boot-library-sources)
+        (dolist (entry nelisp-boot-library-sources)
+          (let ((path (nth 1 entry)))
+            (when (and (stringp path)
+                       (if bake (string-prefix-p root path)
+                         (not (file-name-absolute-p path))))
+              (setcar (cdr entry)
+                      (nemacs-runtime-dump-reinit--package-path path root bake memo))))))
+      (dolist (var (delete-dups
+                    (append nemacs-runtime-dump-reinit--tree-variables
+                            nemacs-runtime-dump-reinit--relative-path-variables)))
+        (when (boundp var)
+          (let* ((value (default-value var))
+                 (paths (if (stringp value) (list value)
+                          (and (proper-list-p value) value)))
+                 (mapped
+                  (or (gethash paths memo)
+                      (let ((result
+                             (mapcar
+                              (lambda (path)
+                                (if (and (stringp path)
+                                         (if bake (string-prefix-p root path)
+                                           (not (file-name-absolute-p path))))
+                                    (nemacs-runtime-dump-reinit--package-path path root bake memo)
+                                  path)) paths)))
+                        (puthash paths result memo)
+                        result))))
+            (when paths (set-default var (if (stringp value) (car mapped) mapped)))))))
+    (when (bound-and-true-p nelisp-bootstrap-bytecode-directory)
+      (when (if bake (file-name-absolute-p nelisp-bootstrap-bytecode-directory)
+              (not (file-name-absolute-p nelisp-bootstrap-bytecode-directory)))
+        (setq nelisp-bootstrap-bytecode-directory
+              (nemacs-runtime-dump-reinit--package-path
+               nelisp-bootstrap-bytecode-directory root bake memo))))
+    (if bake
+        (mapatoms
+         (lambda (name)
+           (when (fboundp name)
+             (let ((fn (symbol-function name)))
+               (when (and (autoloadp fn) (stringp (nth 1 fn))
+                          (string-prefix-p root (nth 1 fn)))
+                 (setcar (cdr fn) (nemacs-runtime-dump-reinit--package-path
+                                  (nth 1 fn) root t memo))
+                 (push name nemacs-runtime-dump-reinit--relative-autoloads))))))
+      (dolist (name nemacs-runtime-dump-reinit--relative-autoloads)
+        (let ((fn (and (fboundp name) (symbol-function name))))
+          (when (and (autoloadp fn) (stringp (nth 1 fn))
+                     (not (file-name-absolute-p (nth 1 fn))))
+            (setcar (cdr fn) (nemacs-runtime-dump-reinit--package-path
+                             (nth 1 fn) root nil memo))))))))
+
+(defun nemacs-runtime-dump-reinit--finish-path-state (&optional freeze-process)
+  "Discard only lazy filesystem and environment memos before image save."
+  (dolist (var '(emacs-fns--canonical-directory-cache emacs-load--directory-prefixes))
+    (when (and (boundp var) (hash-table-p (symbol-value var)))
+      (clrhash (symbol-value var))))
+  (dolist (var '(nelisp--file-name-home-environment
+                 nelisp--file-name-base-prefix nelisp--file-name-normalized-local
+                 nelisp--file-name-local-home-directory
+                 emacs-process-posix--discard-symbols
+                 emacs-process-posix--environment-cache))
+    (when (boundp var) (set var nil)))
+  ;; Preserve customized paths. The existing process initializer rebuilds
+  ;; its default list from the new HOME and executable directory.
+  (when (and (boundp 'native-comp-eln-load-path)
+             (boundp 'nelisp--default-eln-load-path)
+             (eq native-comp-eln-load-path nelisp--default-eln-load-path))
+    (setq native-comp-eln-load-path nil nelisp--default-eln-load-path nil))
+  (when freeze-process
+    ;; The existing cold driver re-derives all of these before any user form.
+    ;; Keep its inputs out of the image rather than retaining bake argv/env.
+    (dolist (var '(command-line-args command-line-args-left nelisp-standalone-argv
+                   nelisp--environment process-environment initial-environment
+                   nelisp--initial-environment user-emacs-directory user-init-file
+                   load-file-name load-true-file-name))
+      (when (boundp var) (set var nil)))
+    (setq invocation-directory "./target/" invocation-name "nelisp"
+          temporary-file-directory "./")
+    (dolist (buffer (buffer-list))
+      (with-current-buffer buffer (setq default-directory "./")))
+    (set-default 'default-directory "./")
+    ;; The compatibility buffer API retains its own defaults/local cells.
+    ;; Keep their cells and indexes coherent with the core buffer values.
+    (when (fboundp 'emacs-buffer-set-default)
+      (emacs-buffer-set-default 'default-directory "./"))
+    (when (boundp 'emacs-buffer--local-indexes)
+      (maphash (lambda (_ entry)
+                 (let ((cell (gethash 'default-directory (cdr entry))))
+                   (when cell (setcdr cell "./"))))
+               emacs-buffer--local-indexes))))
+
 (defun nemacs-runtime-dump-reinit--relocate-load-path ()
   "Point `load-path' entries of another NeLisp tree at the running tree.
 The reader binary records the load path of the tree it was built in; a
@@ -94,6 +361,7 @@ running tree is the parent of `invocation-directory' (TREE/target/)."
            (bake-root (car nemacs-runtime-dump-reinit--local-path))
            (pattern nemacs-runtime-dump-reinit--path-pattern))
       (when (file-directory-p (expand-file-name "packages" root))
+        (nemacs-runtime-dump-reinit--package-paths root)
         (let ((baked (and bake-root
                           (equal load-path (cdr nemacs-runtime-dump-reinit--local-path)))))
           (unless (and baked (equal root bake-root))
@@ -116,9 +384,11 @@ running tree is the parent of `invocation-directory' (TREE/target/)."
                                 (concat root (substring entry (car bounds) (cdr bounds)))))
                           (when (stringp entry)
                             (let ((path (nemacs-runtime-dump-reinit--normalize-path entry)))
-                              (when (and (not (string-prefix-p root path))
-                                         (string-match pattern path))
-                                (concat root (match-string 2 path)))))))
+                              (if (not (file-name-absolute-p path))
+                                  (expand-file-name path root)
+                                (when (and (not (string-prefix-p root path))
+                                           (string-match pattern path))
+                                  (concat root (match-string 2 path))))))))
                        (mapped (if (and candidate (file-directory-p candidate))
                                    candidate entry)))
                   (unless (member mapped result)
@@ -181,7 +451,8 @@ the Lisp watcher registry."
 The r147 external-memory cohort must not depend on incidental loader calls.")
 
 (defconst nemacs-runtime-dump--batch-fx-names
-  '(cl-delete help-function-arglist rx--generate-alt
+  '(emacs-keymap-use-local-map setq-local
+    cl-delete help-function-arglist rx--generate-alt
     rx--parse-any rx--string-to-intervals rx--condense-intervals
     rx--reduce-to-char-alt rx--char-alt-union rx--interval-set-union
     ;; Bodies from the public package init census on r92.
@@ -295,9 +566,188 @@ charset, width-table and default-coding operations.")
       (when (> (nelisp--fx-count) before)
         (garbage-collect)))))
 
+(defvar nemacs-runtime-dump--prepared-package-closures
+  (make-hash-table :test 'eq :weakness 'key)
+  "Records whose inner callbacks were prepared in this bake.")
+
+(defun nemacs-runtime-dump--package-marker-templates (ir code)
+  "Keep the existing fast constructor for callbacks without binding cells.
+Also verify that every recursively prepared callback has a live FX record."
+  (let ((work (list (cons ir code))) (seen (make-hash-table :test 'eq)))
+    (while work
+      (let* ((entry (pop work)) (code (cdr entry)) (todo (list (car entry))))
+        (unless (gethash code seen)
+          (puthash code t seen)
+          (while todo
+            (let ((node (pop todo)))
+              (when (consp node)
+                (let ((site (and (eq (car node) :call) (aref code (nth 1 node)))))
+                  (when (and (vectorp site) (eq (aref site 0) 'nelisp--fx-lambda))
+                    (let* ((operand (nth 1 (nth 3 node)))
+                           (environment (nth 1 (nth 4 node)))
+                           (form (aref code operand)))
+                      (unless (and (vectorp form) (= (length form) 5)
+                                   (eq (aref form 0) 'nelisp--fx-closure-template))
+                        (error "Callback was not prepared at operand %s" operand))
+                      (let* ((tail (aref form 3))
+                             (record (gethash (cdr tail) nelisp--fx-table)))
+                        (unless (vectorp record) (error "Prepared callback has no FX record"))
+                        (let ((child-code (aref record 0)))
+                          (push (cons (gethash child-code nelisp--fx-ir-table) child-code) work))
+                        (when (and (null (aref site 5))
+                                   (nelisp--fx-env-ok-p (aref record 8)))
+                          ;; Allocate before changing a live call site.
+                          ;; No allocation may expose a half-converted form
+                          ;; to a compiler callback or collection hook.
+                          (let ((replacement (vector 'nelisp--fx-marker-lambda nil nil nil nil nil))
+                                (markers (aref record 8)))
+                            (aset code operand tail)
+                            (aset code environment markers)
+                            (aset code (nth 1 node) replacement))))))
+                  (dolist (part node) (when (consp part) (push part todo))))))))))))
+
+(defun nemacs-runtime-dump--prepare-package-closures (fn record required)
+  "Prepare all admitted callbacks in FN, retaining RECORD on rejection.
+REQUIRED means the package policy selected this source over bytecode."
+  (when (and (>= (aref record 1) 0)
+             (not (gethash record nemacs-runtime-dump--prepared-package-closures))
+             (seq-some (lambda (op)
+                         (and (vectorp op) (= (length op) 6)
+                              (memq (aref op 0)
+                                    '(nelisp--fx-lambda nelisp--fx-marker-lambda))))
+                       (aref record 0)))
+    (let ((reason (nelisp-bootstrap-fx--admission fn)))
+      (if reason
+          (when required
+            (error "Selected source %S lost callback admission: %s" (car required) reason))
+        (let* ((body (nthcdr 3 fn))
+               (nelisp--fx-want-ir t)
+               (owner (and (nelisp--fx-env-ok-p (nth 1 fn)) (aref record 4)))
+               (probe (cons 'closure (cons (nth 1 fn)
+                                          (cons (nth 2 fn) (copy-sequence body)))))
+               (key (nthcdr 3 probe))
+               next)
+          ;; Rebuild this record with its own IR, rather than applying a
+          ;; probe's IR to code whose macros or templates may have changed.
+          ;; Keep the function object, source body and captured cells intact.
+          ;; Compile under a private key. Functions such as cl-some are
+          ;; called by the compiler itself; removing their live record
+          ;; would let those calls install a countdown during this compile.
+          (nelisp--fx-register-fn owner probe t)
+          (setq next (gethash key nelisp--fx-table))
+          (if (and (vectorp next) (nemacs-runtime-dump--fx-shape-p next fn))
+              (let* ((code (aref next 0))
+                     (ir (gethash code nelisp--fx-ir-table)))
+                (puthash body next nelisp--fx-table)
+                (unless owner
+                  (maphash (lambda (_ table)
+                             (when (gethash key table)
+                               (puthash body t table)
+                               (remhash key table)))
+                           nelisp--fx-anon-callees))
+                ;; The dynamic IR request also covers recursively compiled
+                ;; templates, including captured callbacks within callbacks.
+                (nelisp-nc--prepare-closures ir code)
+                (nelisp--fx-register 'nelisp--fx-marker-lambda)
+                (let ((nelisp-fx-enabled nil))
+                  (nemacs-runtime-dump--package-marker-templates ir code))
+                (puthash next t nemacs-runtime-dump--prepared-package-closures)
+                (setq record next))
+            (when required
+              (error "Selected source %S could not prepare callbacks (%S)"
+                     (car required) (if (vectorp next) 'shape-mismatch next))))
+          (remhash key nelisp--fx-table)))))
+  record)
+
+(defun nemacs-runtime-dump--warm-package-fx ()
+  "Admit the source providers selected by the package bytecode policy."
+  (when (and (fboundp 'nelisp--fx-register)
+             (nelisp--fx-active-p))
+    (let ((before (nelisp--fx-count))
+          (names (and (boundp 'nelisp-bootstrap-fx-provider-names)
+                      nelisp-bootstrap-fx-provider-names)))
+      ;; Installers publish captured closures through computed function names.
+      ;; They do not appear in the static alias graph. Admit these at bake
+      ;; time too, so their first runtime call does not use the tree evaluator.
+      (unless (bound-and-true-p nelisp-bootstrap-source-provider-probe)
+        (mapatoms
+         (lambda (name)
+           (when (fboundp name)
+             (let ((fn (nelisp--closure-cons (symbol-function name))))
+               (when (and (eq (car-safe fn) 'closure)
+                          (or (nelisp--fx-cap-names (nth 1 fn))
+                              (integerp (gethash (nthcdr 3 fn) nelisp--fx-table))))
+                 (push name names)))))))
+      (dolist (name names)
+        (let* ((definition (and (fboundp name) (symbol-function name)))
+               (macro (eq (car-safe definition) 'macro))
+               (fn (nelisp--closure-cons (if macro (cdr definition) definition)))
+               (body (and (eq (car-safe fn) 'closure) (nthcdr 3 fn)))
+               (state (and body (gethash body nelisp--fx-table))))
+          ;; Source factories can share a body under different declaration
+          ;; environments. Give the preferred callable its own BODY key,
+          ;; preserving its identity, expressions and quoted constants.
+          (when (and (vectorp state)
+                     (not (nemacs-runtime-dump--fx-shape-p state fn)))
+            (setcdr (cdr fn) (cons (nth 2 fn) (copy-sequence body)))
+            (setq body (nthcdr 3 fn) state nil))
+          (when (and body (or (null state) (integerp state) (eq state 'none)))
+            ;; A dump may hold a named closure partway through its countdown.
+            ;; Registration expects a vacant slot. Preserve the original
+            ;; admission state if the compiler declines the body at bake time.
+            (when state (remhash body nelisp--fx-table))
+            (if (or macro (not (nelisp--fx-env-ok-p (nth 1 fn))))
+                (nelisp--fx-register-fn nil fn t)
+              (nelisp--fx-register name))
+            (cond
+             ((vectorp (gethash body nelisp--fx-table))
+              (remhash body nelisp--fx-pending))
+             (state (puthash body state nelisp--fx-table))
+             (t (remhash body nelisp--fx-table)))
+            (setq state (gethash body nelisp--fx-table)))
+          (when (and (vectorp state) (fboundp 'nelisp-nc--prepare-warm-closures))
+            (setq state (nemacs-runtime-dump--prepare-package-closures
+                         fn state (and (not (bound-and-true-p nelisp-bootstrap-source-provider-probe))
+                                       (memq name nelisp-bootstrap-source-provider-names))))
+            (nelisp-nc--prepare-warm-closures fn state))))
+      ;; The temporary mapatoms callback captures this mutable cell. Its
+      ;; compiled template may survive; its enumeration input must not.
+      (setq names nil)
+      (when (> (nelisp--fx-count) before)
+        (garbage-collect)))))
+
+(defun nemacs-runtime-dump--fx-shape-p (head fn)
+  "Whether HEAD has an ordinary or captured record for FN's actual shape."
+  (let ((rows (cons head (and (>= (length head) 12) (aref head 10))))
+        (env (nth 1 fn)) (args (nth 2 fn)) found)
+    (while (and rows (not found))
+      (let ((row (pop rows)))
+        (when (and (>= (length row) 10)
+                   (nelisp--fx-same-list-p args (aref row 9)))
+          (if (= (aref row 2) nelisp--fx-cap-arity)
+              (let ((a env) (b (aref row 8)) (ok t))
+                (while (and ok (consp a) (consp b))
+                  (let ((x (pop a)) (y (pop b)))
+                    (setq ok (if (consp y) (and (consp x) (eq (car x) (car y)))
+                               (eq x y)))))
+                (setq found (and ok (nelisp--fx-same-list-p a b))))
+            (setq found (nelisp--fx-same-list-p env (aref row 8)))))))
+    found))
+
 (defun nemacs-runtime-dump-reinit-prepare (root)
   "Byte-compile runtime helpers and record the load path for ROOT."
+  ;; Dynamic writes also probe this registry for unwatched symbols. Keep
+  ;; headroom across changes in the dump's intern layout. Grow only while
+  ;; baking: the runtime store path and watcher lists remain unchanged.
+  (when (and (boundp 'emacs-parity-misc--variable-watchers)
+             (< (hash-table-size emacs-parity-misc--variable-watchers) 256))
+    (let ((table (make-hash-table :test 'eq :size 256)))
+      (maphash (lambda (key value) (puthash key value table))
+               emacs-parity-misc--variable-watchers)
+      (setq emacs-parity-misc--variable-watchers table)))
   (require 'bytecomp)
+  (unless (fboundp 'nelisp-bootstrap-fx--admission)
+    (load (expand-file-name "tools/ai/bootstrap-fx-admission.el" root) nil t t))
   (let ((pin-file (expand-file-name "tools/ai/compall-baked-pin.txt" root))
         (had-log (get-buffer byte-compile-log-buffer))
         (pinned nil))
@@ -322,6 +772,10 @@ charset, width-table and default-coding operations.")
                     nemacs-runtime-dump-reinit--relocate
                     nemacs-runtime-dump-reinit--relocate-tree
                     nemacs-runtime-dump-reinit--relocate-load-path
+                    nemacs-runtime-dump-reinit--package-path
+                    nemacs-runtime-dump-reinit--save-doc-path
+                    nemacs-runtime-dump-reinit--finish-path-state
+                    nemacs-runtime-dump-reinit--package-paths
                     nemacs-runtime-dump-reinit))
       (let* ((fn (symbol-function name))
              (body (and (fboundp 'nelisp--closure-cons)
@@ -350,7 +804,9 @@ charset, width-table and default-coding operations.")
         (when log
           (with-current-buffer log (kill-local-variable 'default-directory))
           (kill-buffer log)))))
+  (nemacs-runtime-image-preload--install-bytecomp-rows root '(autoloadp))
   (nemacs-runtime-dump--warm-batch-fx)
+  (nemacs-runtime-dump--warm-package-fx)
   ;; Late registrations can reuse the decoded row text after restore.
   (when (and (boundp 'nelisp-nc--table) (fboundp 'nelisp-nc--unpack-table))
     (nelisp-nc--unpack-table))
@@ -364,7 +820,23 @@ charset, width-table and default-coding operations.")
     (dolist (range (cdr spec))
       (emacs-cc-charset--prepare-width-scan
        (car spec) (car range) (cdr range))))
-  (prog1 (nemacs-runtime-dump-reinit--record-load-path root)
+  (nemacs-runtime-dump-reinit--record-load-path root)
+  (nemacs-runtime-dump-reinit--package-paths (file-name-as-directory root) t)
+  (setq load-path
+        (mapcar (lambda (path)
+                  (cond
+                   ((and (stringp path)
+                         (string-prefix-p (file-name-as-directory root) path))
+                    (file-relative-name path root))
+                   ((and (stringp path)
+                         (string-match nemacs-runtime-dump-reinit--path-pattern path)
+                         (file-directory-p (expand-file-name (match-string 2 path) root)))
+                    (match-string 2 path))
+                   (t path)))
+                load-path))
+  (setq nemacs-runtime-dump-reinit--local-path nil
+        nemacs-runtime-dump-reinit--path-matches nil)
+  (prog1 nil
     (when (and (boundp 'text-mode-syntax-table)
                (fboundp 'nelisp--char-table-epoch)
                (fboundp 'emacs-font-lock-builtins--no-syntax-delimiters-p))
@@ -374,7 +846,12 @@ charset, width-table and default-coding operations.")
         ;; at zero in a fresh reader and invalidates this entry on writes.
         (setq emacs-font-lock-builtins--syntax-delimiter-cache
               (cons text-mode-syntax-table
-                    (cons nelisp--chartab-lisp-epoch safe)))))))
+                    (cons nelisp--chartab-lisp-epoch safe)))))
+    ;; A's final warmups can leave successful-compile scratch state set.
+    ;; Finish its retry transaction before freezing the image: otherwise a
+    ;; user's first .elc definition incorrectly takes the public fset path.
+    (when (fboundp 'nelisp--fx-retry-errored)
+      (nelisp--fx-retry-errored))))
 
 (defun nemacs-runtime-dump-reinit--record-load-path (root)
   "Record the baked load path and its relocation matches for ROOT."

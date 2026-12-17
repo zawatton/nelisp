@@ -297,3 +297,46 @@ nlre--nat-sm-cls-window
 emacs-syntax-table--parse-subject
 # Compile the cached window dispatcher through the general FXIR compiler.
 nlre--nat-bsearch-window
+command-modes
+forward-sexp-default-function
+
+emacs-buffer-builtins--insert-args-nonempty-p
+emacs-buffer-builtins--unshared-insert
+emacs-buffer-builtins--public-insert
+emacs-buffer-builtins--barf-if-buffer-read-only
+emacs-buffer-builtins--insert-wrapper
+emacs-char-table-extra-slot
+get-char-code-property
+emacs-cc-chartab-1--property-table
+emacs-cc-coding--get-spec
+emacs-fileio--embedded-absolute-p
+emacs-fileio--first-embedded-absolute
+
+# c10: measured FX VM costs, compiled by the general native backend.
+emacs-syntax-table-char-syntax
+emacs-buffer-builtins--whole-buffer-size
+
+# c10: shared helpers selected from residual regression profiles.
+emacs-buffer-builtins-prn-to-string
+emacs-buffer-builtins-bridge-buffer-modified-tick
+emacs-syntax-table-string-to-syntax
+emacs-syntax-table--check-table
+nelisp--load-rewrite-target-present-p
+
+# c10: variable write notification is a shared restored FX hot path.
+emacs-parity-misc--notify
+
+# c10: remaining char-table and buffer-state VM costs measured against r147.
+emacs-char-table--owner-optimize-node
+emacs-char-table--topology--set-range-contents
+files--set-buffer-modified-value
+
+# c10: major-mode entry residual profile, through the general native backend.
+emacs-fileio--buffer-live-p
+nelisp-buffer-local--bound-in-frame-p
+# pkgbc2: profile-selected Lisp definitions, compiled by compall-gen.
+emacs-syntax-table-forward-comment
+nelisp--read-buffer-scan
+string=
+nelisp--rd-numeric-token-p
+nelisp--prn-scan

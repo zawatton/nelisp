@@ -128,6 +128,18 @@ refused to answer. `checked` counts files or cases; `findings` is
 informational, because a ratchet gate legitimately passes with findings
 below its baseline.
 
+## GC phase summaries
+
+`python3 tools/ai/gcstage-phase-summary.py .lane-tmp/COHORT --markdown`
+reads existing gcstage0 `fresh/gcl-{nl,gnu}-{1,2,3}.{log,probe}` files,
+checks completion, one explicit collection, required phases and finite
+nonnegative timings, then writes `phases.json` and prints medians of three.
+It consumes the entry/return probe's exclusive phase times; nested marking
+inside weak processing stays in weak. It does not collect new probes.
+The default runtime labels are `nl,gnu`; an optional comma-separated second
+argument supports renamed NL cohorts. Incomplete or duplicate samples fail
+before the JSON output is replaced. No other lane checkout is imported.
+
 ## Measurements: bench-compare.sh
 
 A benchmark has a third outcome too: it can produce a number that the

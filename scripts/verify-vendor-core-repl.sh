@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness owns its bootstrap/image selection.
 set -euo pipefail
 
 repo_root="${REPO_ROOT:-$(pwd)}"

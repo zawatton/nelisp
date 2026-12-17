@@ -4993,13 +4993,17 @@ is an integer already clamped to the buffer.  Return t when declined."
          (and (consp nd) (eq (car nd) :lit) (nth 1 nd)))))
 
 (defun nlre--leading-literal-text (nodes)
-  "Return NODES' leading run of at least two literal characters."
+  "Return NODES' required literal prefix, ignoring initial assertions.
+Assertions consume no characters. The candidate matcher still checks them
+against the original subject, including live syntax properties."
   (let ((rest nodes) (out "") (count 0))
+    (while (memq (caar rest) '(:bos :bol :wordedge :symedge))
+      (setq rest (cdr rest)))
     (while (and rest (consp (car rest)) (eq (car (car rest)) :lit))
       (setq out (concat out (char-to-string (nth 1 (car rest))))
             count (1+ count)
             rest (cdr rest)))
-    (and (> count 1) out)))
+    (and (> count 0) out)))
 
 ;; PERF (Doc 205 split-string follow-up, 2026-09-28): `nlre--leading-lit-char'
 ;; only ever fires for a bare `:lit', so a pattern like "[ \t\n]+" -- a

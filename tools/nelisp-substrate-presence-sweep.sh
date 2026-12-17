@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness exercises the bootstrap substrate.
 # Substrate presence sweep: one `fboundp' probe per name in the
 # definable-name surface (~354 names: `scripts/nelisp-stdlib-prelude.el's
 # top-level functions union `nelisp--primitive-symbols' in

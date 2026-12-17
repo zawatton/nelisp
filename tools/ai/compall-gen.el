@@ -38,7 +38,9 @@
 ;; (NAME ID NLOCALS CALLEES IR (MIN MAX REST)) when it is eligible:
 ;;   - its fx record is an ordinary one (not a string intrinsic or literal record);
 ;;   - the recompile gives the live record's code (else: recompile-differs);
-;;   - its printed fxir is at most COMPALL_MAX_IR characters (else: ir-size N);
+;;   - an elective row's printed fxir is at most COMPALL_MAX_IR characters
+;;     (else: ir-size N); an existing pinned native artifact row retains its
+;;     tier across macro growth, subject to the fixed metadata ceiling;
 ;;   - it is not part of the machinery that converts and checks rows: the fx compiler
 ;;     (nelisp--fx-*) and the byte-code JIT's dispatcher (lisp/nelisp-bytecode-jit.el),
 ;;     which the install pass and tools/ai/native-row-census.sh run while they convert
@@ -64,6 +66,8 @@
   "F as the list (closure ENV ARGS . BODY) when F is an interpreted closure.
 Closures are their own heap type since 02a1dccef; the fx machinery reads the
 wrapped list, so the generator does too."
+  (when (and (symbolp f) f)
+    (setq f (indirect-function f)))
   (if (and (fboundp 'nelisp--closure-p) (nelisp--closure-p f) (not (consp f)))
       (nelisp--closure-cons f)
     f))
@@ -171,6 +175,7 @@ Used in the closure source check and to reconstruct the providers in
                            (directory-files "vendor/staged-emacs-lisp" t "\\.el\\'"))
                          '("vendor/emacs-lisp/emacs-lisp/regexp-opt.el"
                            "vendor/emacs-lisp/emacs-lisp/rx.el"
+                           "vendor/emacs-lisp/emacs-lisp/lisp.el"
                            "vendor/emacs-lisp/emacs-lisp/bytecomp.el"
                            "vendor/emacs-lisp/emacs-lisp/byte-opt.el"
                            "vendor/emacs-lisp/env.el")))
@@ -189,6 +194,7 @@ Used in the closure source check and to reconstruct the providers in
                          (directory-files "scripts" t "\\.el\\'")
                          '("packages/emacs-lib-core/src/emacs-buffer-builtins.el"
                            "packages/emacs-lib-core/src/emacs-cc-search-1.el"
+                           "packages/emacs-lib-core/src/emacs-cc-command-modes-1.el"
                            "packages/emacs-lib-core/src/emacs-char-table.el"
                            "packages/emacs-lib-core/src/emacs-minibuffer-builtins.el"
                            "packages/emacs-lib-core/src/emacs-stub.el"
@@ -258,6 +264,29 @@ representations are admitted (never byte code or malformed objects)."
           (ignore-errors (nelisp--fx-register-fn name fn t))
           (setq rec (gethash body nelisp--fx-table)))
         rec))))
+(defun compall-gen--refresh-compiler-macro-record (name fn rec compiled)
+  "Refresh REC only for a proven late compiler-macro transition.
+GNU bytecomp installs compiler macros after some image functions have
+already acquired FX records.  Accept that transition only when recompiling
+the same live body without compiler macros reproduces REC exactly; keep
+rejecting any other record or source mismatch."
+  (when (and (vectorp rec) compiled (nth 2 compiled)
+             (not (nelisp-nc--code-same-p (car compiled) (aref rec 0))))
+    (let* ((earlier (let ((macroexp-inhibit-compiler-macros t))
+                      (ignore-errors (nelisp-fxir-recompile fn))))
+           (body (plist-get (nelisp-function--source-parts fn) :body)))
+      (when (and body earlier
+                 (nelisp-nc--code-same-p (car earlier) (aref rec 0)))
+        (remhash body nelisp--fx-table)
+        (ignore-errors (nelisp--fx-register-fn name fn t))
+        (let ((fresh (gethash body nelisp--fx-table)))
+          (if (and (vectorp fresh)
+                   (nelisp-nc--code-same-p (car compiled) (aref fresh 0)))
+              (progn
+                (princ (format "compall-gen: refreshed late compiler macros %s\n" name))
+                fresh)
+            (puthash body rec nelisp--fx-table)
+            nil))))))
 (defun compall-gen--gensym-p (x)
   (and (symbolp x) x (not (eq (intern-soft (symbol-name x)) x))))
 (defun compall-gen--same-p (a b)
@@ -348,7 +377,8 @@ macros. A source defun found elsewhere therefore cannot make them eligible."
   "Non-nil gives byte-code functions rows (compiled from their source definition).")
 
 (defconst compall-gen--vendor-source-probes
-  '(macroexpand--all-toplevel cl--loop-handle-accum rx--generate-alt
+  '(forward-sexp-default-function
+    macroexpand--all-toplevel cl--loop-handle-accum rx--generate-alt
     byte-compile-fdefinition byte-optimize-let-form
     byte-compile-variable-ref byte-compile-out)
   "GNU providers harvested by compiling a fresh closure from source.
@@ -466,6 +496,9 @@ This bypasses bytecode or already-prepared FX lambdas in the seed image.")
            (rec (and fn (compall-gen--fx-record (or probe name) fn)))
            (c (and (vectorp rec) (not (memq (aref rec 1) '(-1 -2)))
                    (ignore-errors (nelisp-fxir-recompile fn))))
+           (refreshed (and baked
+                           (compall-gen--refresh-compiler-macro-record name fn rec c)))
+           (rec (or refreshed rec))
            (irlen (and c (nth 2 c) (length (prin1-to-string (nth 2 c)))))
            (reason
             (cond ((gethash name exclude) (gethash name exclude))
@@ -477,7 +510,11 @@ This bypasses bytecode or already-prepared FX lambdas in the seed image.")
                   ((memq (aref rec 1) '(-1 -2)) "intrinsic-record")
                   ((or (null c) (null (nth 2 c)) (not (nelisp-nc--code-same-p (car c) (aref rec 0))))
                    "recompile-differs")
-                  ((> irlen max-ir) (format "ir-size %d" irlen))
+                  ((and (> irlen max-ir)
+                        (not (and (memq name compall-gen--pinned)
+                                  (boundp 'nelisp-nc--table)
+                                  (assq name nelisp-nc--table))))
+                   (format "ir-size %d" irlen))
                   ;; The fx compiler and its registration: the install pass and
                   ;; the census run them while converting or checking rows.
                   ((string-prefix-p "nelisp--fx-" (symbol-name name)) "fx-compiler")

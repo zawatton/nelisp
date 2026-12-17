@@ -34,7 +34,7 @@ class TierCheck(unittest.TestCase):
         return self.invoke(expected)
 
     def invoke(self, expected=0, base=None, candidate=None, env=None):
-        variables = dict(os.environ, SELFGATE_CPUS='1,2')
+        variables = dict(os.environ, SELFGATE_CPUS='6,7')
         variables.pop('NELISP_FX_DISABLE', None)
         variables.pop('NELISP_FX_RANGE', None)
         variables.update(env or {})
@@ -46,6 +46,11 @@ class TierCheck(unittest.TestCase):
 
     def test_identical(self):
         self.assertIn('findings=0', self.run_gate([('a','fx','row')], [('a','fx','row')]))
+
+    def test_lane_cpu(self):
+        self.write_map(self.base, [('a','fx','row')])
+        self.write_map(self.candidate, [('a','fx','row')])
+        self.assertIn('findings=0', self.invoke(env={'SELFGATE_CPUS':'20'}))
 
     def test_required_demotions(self):
         for old in ('subr','native','fx'):
@@ -64,9 +69,14 @@ class TierCheck(unittest.TestCase):
 
     def test_promotions_and_fast_replacement(self):
         out=self.run_gate([('a','tree','file'),('b','bytecode','file'),('c','native','row')],
-                          [('a','bytecode','file'),('b','fx','row'),('c','fx','row'),('d','subr','-')])
+                          [('a','bytecode','file'),('b','fx','row'),('c','subr','row'),('d','subr','-')])
         self.assertIn('promotions=3',out)
         self.assertNotIn('DEMOTION',out)
+
+    def test_best_working_tier_is_preserved(self):
+        for old, new in [('native','fx'), ('subr','fx'), ('bytecode','autoload'), ('tree','autoload')]:
+            with self.subTest(old=old,new=new):
+                self.assertIn('DEMOTION\ta\t', self.run_gate([('a',old,'row')], [('a',new,'row')], 1))
 
     def test_allow_exact_with_reason(self):
         (self.here/'tier-allow.txt').write_text('a\tIntentional demotion under review\n')

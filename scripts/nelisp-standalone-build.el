@@ -2524,6 +2524,7 @@ position and under `data-addr'."
     ("str-bytes.o" "arena.o" "string-blocks.o")
     ("rootstack.o" "arena.o" "string-blocks.o")
     ("fxir-native.o" "arena.o" "string-blocks.o")
+    ("fxir-native-direct.o" "arena.o" "string-blocks.o" "fxir-native.o")
     ("applyfn-reader.o" "arena.o" "string-blocks.o")
     ;; Chunks of the applyfn main unit (`nelisp-standalone-chunk-split'): the
     ;; same imports as the unsplit unit, so a chunk sees the helpers it saw.
@@ -4887,11 +4888,23 @@ it shares with cons and symbol blocks.")
             (seq
              (ptr-write-u64 st 72 (heap-read-u64 b 0))
              (ptr-write-u64 e 8 (+ (heap-read-u64 e 8) 1))
+             ,(if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+                  '(if (= type 1) 0 (nl_os_discard_free_pages (+ b 4096) 24576)) 0)
              (ptr-write-u64 b ,ty type)
              b))))
       ;; lisp_align_free (alloc.c:1157): the block returns to free_ablock and
       ;; its pages to the OS.  Groups stay mapped and registered (adapted:
       ;; GNU also frees a group once all 16 blocks are free).
+      ;; Private OS operation (native-surface clause 3). Only dead cons payload
+      ;; pages qualify: cell initialization overwrites them before reuse; free
+      ;; links and typed metadata remain outside the advised range. MADV_FREE
+      ;; lets the kernel reclaim these pages under pressure without eagerly
+      ;; tearing down six PTEs for each block. Old kernels use DONTNEED.
+      (defun nl_cons_discard_pages (base size)
+        ,(if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+             '(if (= (syscall-direct 28 base size 8 0 0 0) 0) 0
+                (nl_os_discard_free_pages base size))
+           '(nl_os_discard_free_pages base size)))
       (defun nl_ablock_free (st b)
         (let ((e (nl_typed_registry_lookup (logand b -524288))))
           (seq
@@ -4901,7 +4914,11 @@ it shares with cons and symbol blocks.")
            ;; Retain those pages and return only the six interior pages.
            ;; The arm64 target adapter retains the original whole-block
            ;; call: its kernel page size need not be 4 KiB.
-           (nl_os_discard_free_pages (+ b 4096) 24576)
+           ,(if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+                `(if (= (heap-read-u64 b ,ty) 1)
+                     (nl_cons_discard_pages (+ b 4096) 24576)
+                   (nl_os_discard_free_pages (+ b 4096) 24576))
+              '(nl_os_discard_free_pages (+ b 4096) 24576))
            (ptr-write-u64 b ,ty 0)
            (ptr-write-u64 b 0 (heap-read-u64 st 72))
            (ptr-write-u64 st 72 b)
@@ -5653,20 +5670,51 @@ it shares with cons and symbol blocks.")
                   (let* ((wa (+ cblk (+ ,marks (* i 8))))
                          (w (heap-read-u64 wa 0)))
                     (seq
-                     (if (= w -1)
+                     (if (and (= w -1) (>= (- lim (* i 64)) 64))
                          (setq num_used (+ num_used 64))
                        (let* ((start (* i 64))
-                              (stop (+ start (if (< (- lim start) 64) (- lim start) 64)))
-                              (pos start))
-                         (while (< pos stop)
-                           (if (= (logand (sar w (- pos start)) 1) 0)
-                               (let ((c (+ cblk (* pos ,cell))))
-                                 (seq (setq this_free (+ this_free 1))
-                                      (ptr-write-u64 c 8 free)
-                                      (setq free c)
-                                      (ptr-write-u64 c 0 ,dead)))
-                             (setq num_used (+ num_used 1)))
-                           (setq pos (+ pos 1)))))
+                              (count (if (< (- lim start) 64) (- lim start) 64))
+                              (c (+ cblk (* start ,cell)))
+                              (stop (+ c (* count ,cell)))
+                              (dead_count 0))
+                         (seq
+                          ;; Empty words dominate partly occupied blocks.
+                          ;; Link four cells without per-cell bit tests or
+                          ;; repeated index arithmetic; retain exact order.
+                          (if (= w 0)
+                              (seq
+                               (while (<= (+ c (* 4 ,cell)) stop)
+                                 (ptr-write-u64 c 8 free) (ptr-write-u64 c 0 ,dead)
+                                 (ptr-write-u64 c 24 c) (ptr-write-u64 c 16 ,dead)
+                                 (ptr-write-u64 c 40 (+ c 16)) (ptr-write-u64 c 32 ,dead)
+                                 (ptr-write-u64 c 56 (+ c 32)) (ptr-write-u64 c 48 ,dead)
+                                 (setq free (+ c 48)) (setq c (+ c 64)))
+                               (while (< c stop)
+                                 (ptr-write-u64 c 8 free) (ptr-write-u64 c 0 ,dead)
+                                 (setq free c) (setq c (+ c ,cell)))
+                               (setq dead_count count))
+                            (while (< c stop)
+                              (if (= (logand w 1) 0)
+                                  (let* ((remaining (sar (- stop c) 4))
+                                         (zeros (if (= w 0) remaining
+                                                  (nl_gc_top_bit (logand w (- 0 w)))))
+                                         (count (if (< zeros remaining) zeros remaining))
+                                         (until (+ c (* count ,cell))))
+                                    (seq
+                                     (setq dead_count (+ dead_count count))
+                                     (setq w (if (= count 64) 0 (sar w count)))
+                                     (while (<= (+ c (* 4 ,cell)) until)
+                                       (ptr-write-u64 c 8 free) (ptr-write-u64 c 0 ,dead)
+                                       (ptr-write-u64 c 24 c) (ptr-write-u64 c 16 ,dead)
+                                       (ptr-write-u64 c 40 (+ c 16)) (ptr-write-u64 c 32 ,dead)
+                                       (ptr-write-u64 c 56 (+ c 32)) (ptr-write-u64 c 48 ,dead)
+                                       (setq free (+ c 48)) (setq c (+ c 64)))
+                                     (while (< c until)
+                                       (ptr-write-u64 c 8 free) (ptr-write-u64 c 0 ,dead)
+                                       (setq free c) (setq c (+ c ,cell)))))
+                                (seq (setq w (sar w 1)) (setq c (+ c ,cell))))))
+                          (setq this_free (+ this_free dead_count))
+                          (setq num_used (+ num_used (- count dead_count))))))
                      (ptr-write-u64 wa 0 0)))
                   (setq i (+ i 1)))
                 (setq lim ,n)
@@ -6575,7 +6623,7 @@ it shares with cons and symbol blocks.")
       ;; nl_gc_index_fill for chunk 0 with boot structures: index only the
       ;; recorded hole runs and [hi, end); boot starts answer from their own
       ;; bitmap.  Runs are in address order, so one prefix cursor serves all.
-      (defun nl_gc_index_fill_boot (entry)
+      (defun nl_gc_index_fill_boot_stream (entry)
         ;; Doc 223 / gc1: the walk visits every block of the hole runs and of
         ;; [hi, end) once per collection, so its per-block work is kept to the
         ;; minimum: one boundary compare (the page-predecessor table is written
@@ -6584,66 +6632,62 @@ it shares with cons and symbol blocks.")
         ;; block), shifts instead of signed division, and no page-count test in
         ;; the loop: OBJ lies below the run limit, hence below the chunk end, so
         ;; the boundary of a page past the last one can never be reached.
-        (let* ((st (data-addr nl_typed_alloc))
-               (start (heap-read-u64 entry 0))
-               (end (heap-read-u64 entry 8))
-               (bits (heap-read-u64 entry 16))
-               (prefix (+ bits (nl_gc_index_bytes start end)))
-               (prefix-bytes (* (/ (+ (- end start) 4095) 4096) 8))
-               (runs (heap-read-u64 st 248))
-               (nruns (heap-read-u64 st 256))
-               (hi (heap-read-u64 st 208))
-               (tag (heap-read-u64 (data-addr nl_gc_start_index) 32))
-               (cache (if (= (logand tag 1) 1) (- tag 1) 0))
-               (valid (nl_gc_tail_cache_valid cache start end hi))
-               (ncache (if (= valid 1) (heap-read-u64 cache 32) 0))
-               (record 0) (span 0)
-               (page 0) (boundary start) (previous 0) (ok 1) (r 0) (limit 0)
-               (hdr 0) (bt 0) (raw 0) (obj 0) (rel 0) (byte 0) (allocated 0))
-          (seq
-           (if (= valid 1) (setq allocated (nl_gc_tail_cache_starts entry cache hi)) 0)
-           (while (if (= ok 1) (<= r (+ nruns ncache)) 0)
-             (seq
-              (if (< r nruns)
-                  (seq (setq hdr (heap-read-u64 runs (* r 16)))
-                       (setq limit (heap-read-u64 runs (+ (* r 16) 8))))
-                (if (< r (+ nruns ncache))
-                    (seq
-                     (setq record (+ cache (+ 64 (* (- r nruns) 16))))
-                     (setq hdr (heap-read-u64 record 0))
-                     (setq span (heap-read-u64 record 8))
-                     (setq limit (+ hdr (- 0 span))))
-                  (seq (setq hdr (if (= valid 1) (heap-read-u64 cache 16) hi))
-                       (setq limit end))))
-              (setq r (+ r 1))
-              (while (if (= ok 1) (< hdr limit) 0)
-                (seq
-                 (setq raw (heap-read-u64 hdr 0))
-                 (setq bt (logand raw 4294967288))
-                 (if (if (< bt 16) 1 (if (< limit (+ hdr bt)) 1 0))
-                     (setq ok 0)
-                   (seq
-                    (seq (setq raw (logand raw 7))
-                         (if (= raw 0) (setq allocated (+ allocated 1))
-                           (if (= raw 2) 0
-                             (seq (setq allocated (+ allocated 1))
-                                  (ptr-write-u64 (data-addr nl_gc_extent_state) 0 -1)))))
-                    (setq obj (+ hdr 8))
-                    (while (and (= valid 0) (<= boundary obj))
-                      (seq (ptr-write-u64 prefix page previous)
-                           (setq page (+ page 8))
-                           (setq boundary (+ boundary 4096))))
-                    (setq previous obj)
-                    (setq rel (- obj start))
-                    (setq byte (+ bits (sar rel 6)))
-                    (ptr-write-u8 byte 0 (logior (heap-read-u8 byte 0)
-                                                 (shl 1 (logand (sar rel 3) 7))))
-                    (setq hdr (+ hdr bt))))))))
-           (while (and (= valid 0) (= ok 1) (< page prefix-bytes))
-             (seq (ptr-write-u64 prefix page previous) (setq page (+ page 8))))
-           (if (= valid 1) (nl_gc_index_prefix_bits entry) 0)
-           (ptr-write-u64 (+ (nl_gc_sweep_map entry) (nl_gc_index_bytes start end)) 0 allocated)
-           ok)))
+        (let ((walk_boundary 0))
+          (let* ((st (data-addr nl_typed_alloc))
+                 (start (heap-read-u64 entry 0))
+                 (end (heap-read-u64 entry 8))
+                 (bits (heap-read-u64 entry 16))
+                 (prefix (+ bits (nl_gc_index_bytes start end)))
+                 (prefix-bytes (* (/ (+ (- end start) 4095) 4096) 8))
+                 (runs (heap-read-u64 st 248))
+                 (nruns (heap-read-u64 st 256))
+                 (hi (heap-read-u64 st 208))
+                 (page 0) (boundary start) (previous 0) (ok 1) (r 0) (limit 0)
+                 (hdr 0) (bt 0) (obj 0) (rel 0) (byte 0) (free_count 0))
+            (seq
+             (while (if (= ok 1) (<= r nruns) 0)
+               (seq
+                (if (< r nruns)
+                    (seq (setq hdr (heap-read-u64 runs (* r 16)))
+                         (setq limit (heap-read-u64 runs (+ (* r 16) 8))))
+                  (seq (setq hdr hi) (setq limit end)))
+                (setq r (+ r 1))
+                (while (< hdr limit)
+                  (seq
+                   (setq bt (heap-read-u32 hdr 0))
+                   (if (/= (logand bt 7) 0)
+                       (seq
+                        (if (= (logand bt 7) 2) (setq free_count (+ free_count 1))
+                          (ptr-write-u64 (data-addr nl_gc_extent_state) 0 -1))
+                        (setq bt (logand bt 4294967288))) 0)
+                   (if (if (< bt 16) 1 (if (< limit (+ hdr bt)) 1 0))
+                       (seq (setq ok 0) (setq hdr limit))
+                     (seq
+                      (setq obj (+ hdr 8))
+                      (while (<= boundary obj)
+                        (seq (ptr-write-u64 prefix page previous)
+                             (setq page (+ page 8))
+                             (setq boundary (+ boundary 4096))))
+                      (setq previous obj)
+                      (setq rel (- obj start))
+                      (setq byte (+ bits (sar rel 6)))
+                      (ptr-write-u8 byte 0 (logior (heap-read-u8 byte 0)
+                                                   (shl 1 (logand (sar rel 3) 7))))
+                      (setq hdr (+ hdr bt))))))))
+             (while (and (= ok 1) (< page prefix-bytes))
+               (seq (ptr-write-u64 prefix page previous) (setq page (+ page 8))))
+             (ptr-write-u64 (+ (nl_gc_sweep_map entry) (nl_gc_index_bytes start end)) 0 (- (nl_gc_index_count_bits entry) free_count))
+             ok))))
+      (defun nl_gc_index_fill_boot (entry)
+        (let ((fill_boundary 0))
+          (let* ((start (heap-read-u64 entry 0)) (end (heap-read-u64 entry 8))
+                 (tag (heap-read-u64 (data-addr nl_gc_start_index) 32))
+                 (cache (if (= (logand tag 1) 1) (- tag 1) 0)))
+            (if (= (nl_gc_tail_cache_valid cache start end
+                              (heap-read-u64 (data-addr nl_typed_alloc) 208)) 1)
+                (nl_gc_index_fill_cached entry cache)
+              ;; INDEX_CLEAR supplies zero starts when replay is invalid.
+              (nl_gc_index_fill_boot_stream entry)))))
       ;; Chunk 0 sweep with boot structures: the recorded hole runs and
       ;; [hi, end) only (GNU never sweeps the dump); boot objects count as live.
       (defun nl_gc_sweep_merge_chunk0_boot (chunk)
@@ -9657,11 +9701,14 @@ REPL-facing module it feeds."
           0)))
     ;; While the start index is inactive, an odd ctx+32 word owns this
     ;; external snapshot. During marking ctx+32 remains the cached entry.
-    ;; Snapshot: chunk data start, watermark, old end, mapping bytes,
+    ;; Snapshot: chunk data start, watermark|format, old end, mapping bytes,
     ;; record count, expected completed-GC count, kept<<1 | overflow, bitmap offset.
-    ;; +56 holds the bitmap offset. Records {header, negative span} before
-    ;; that offset are free extents to rewalk after allocation; the bitmap
-    ;; holds survivor starts. Nothing is stored in images.
+    ;; +56 holds the bitmap offset. Format 3 uses +64 for the index mapping
+    ;; high-water bytes and +72 for its owner address; +80/+88 stay reserved.
+    ;; Format 1 retains its old private predecessor-directory descriptor. Records {header, negative span} begin at
+    ;; +96; the bitmap and legacy directory space follow them. Format-tagging
+    ;; the aligned watermark lets old consumers reject format 3; new consumers
+    ;; accept format 1 conservatively. Nothing is stored in images.
     (defun nl_gc_tail_cache_release (cache)
       (if (= cache 0) 0 (nl_os_free_chunk cache (heap-read-u64 cache 24))))
     (defun nl_gc_tail_cache_discard ()
@@ -9670,14 +9717,16 @@ REPL-facing module it feeds."
           (seq (ptr-write-u64 ctx 32 0) (nl_gc_tail_cache_release (- tag 1))))))
     (defun nl_gc_tail_cache_make ()
       (if (= (heap-read-u64 (data-addr nl_gc_extent_state) 8) 1) 0
-        (let* ((entry (heap-read-u64 (data-addr nl_gc_start_index) 0))
+        (let* ((ctx (data-addr nl_gc_start_index))
+               (entry (heap-read-u64 ctx 0))
                (start (heap-read-u64 entry 0))
                (old-end (heap-read-u64 entry 8))
                (end (nl_gc_chunk_end (heap-read-u64 268436160 0)))
                (old-bytes (nl_gc_index_bytes start old-end))
                (allocated (heap-read-u64 (+ (nl_gc_sweep_map entry) old-bytes) 0))
-               (offset (+ 64 (* (+ allocated 1) 16)))
-               (want (+ offset (nl_gc_index_bytes start end)))
+               (offset (+ 96 (* (+ allocated 1) 16)))
+               (want (+ offset (+ (nl_gc_index_bytes start end)
+                                    (* (sar (+ (- end start) 4095) 12) 8))))
                (bytes (nl_align_up want 65536))
                (cache (if (> bytes 67108864) 0 (nl_os_alloc_chunk bytes)))
                (i 0) (marks (nl_gc_sweep_map entry)))
@@ -9686,54 +9735,190 @@ REPL-facing module it feeds."
                 (seq (nl_os_free_chunk cache bytes) 0)
               (seq
                (ptr-write-u64 cache 0 start)
-               (ptr-write-u64 cache 8 (heap-read-u64 (data-addr nl_typed_alloc) 208))
+               (ptr-write-u64 cache 8 (+ (heap-read-u64 (data-addr nl_typed_alloc) 208) 3))
                (ptr-write-u64 cache 16 end) (ptr-write-u64 cache 24 bytes)
                (ptr-write-u64 cache 32 0)
                (ptr-write-u64 cache 40 (+ (heap-read-u64 (data-addr nl_gc_stats) 24) 1))
                (ptr-write-u64 cache 48 0) (ptr-write-u64 cache 56 offset)
-               ;; Transfer the already completed mark bitmap, not a record
-               ;; per survivor. Sweep adds only coalesced free intervals.
-               (while (< i old-bytes)
-                 (ptr-write-u64 (+ cache offset) i (heap-read-u64 marks i))
-                 (setq i (+ i 8)))
+               (ptr-write-u64 cache 64
+                              (if (>= (heap-read-u64 ctx 8) 65536)
+                                  (heap-read-u64 entry (- (heap-read-u64 ctx 8) 8)) 0))
+               (ptr-write-u64 cache 72 (heap-read-u64 (data-addr nl_gc_start_index) 0))
+               ;; Reuse all mutable survivors, including image holes. The
+               ;; bitmap transfer is bounded and does not read their headers.
+               (nl_gc_map_copy (+ cache offset) marks old-bytes)
                cache))))))
     (defun nl_gc_tail_cache_add (cache hdr span)
       (if (= cache 0) 0
         (if (= (logand (heap-read-u64 cache 48) 1) 1) 0
-          (if (> span 0)
-              ;; Defensive post-index tail: ordinary marking allocates no
-              ;; managed object, but a presweep service may append one.
-              (let* ((g (sar (- (+ hdr 8) (heap-read-u64 cache 0)) 3))
-                     (byte (+ cache (+ (heap-read-u64 cache 56) (sar g 3)))))
-                (ptr-write-u8 byte 0 (logior (heap-read-u8 byte 0) (shl 1 (logand g 7)))))
-            (let* ((n (heap-read-u64 cache 32)) (off (+ 64 (* n 16))))
-              (if (> (+ off 16) (heap-read-u64 cache 56))
-                  (ptr-write-u64 cache 48 1)
-                (seq (ptr-write-u64 cache off hdr)
-                     (ptr-write-u64 cache (+ off 8) span)
-                     (ptr-write-u64 cache 32 (+ n 1)))))))))
+          (let* ((g (sar (- (+ hdr 8) (heap-read-u64 cache 0)) 3))
+                 (byte (+ cache (+ (heap-read-u64 cache 56) (sar g 3)))))
+            (seq
+             ;; Survivors are already present in the transferred mark map.
+             ;; Add only coalesced free heads and defensive post-index starts.
+             (ptr-write-u8 byte 0 (logior (heap-read-u8 byte 0) (shl 1 (logand g 7))))
+             (if (> span 0) 0
+               (let* ((n (heap-read-u64 cache 32)) (off (+ 96 (* n 16))))
+                 (if (> (+ off 16) (heap-read-u64 cache 56))
+                     (ptr-write-u64 cache 48 1)
+                   (seq (ptr-write-u64 cache off hdr)
+                        (ptr-write-u64 cache (+ off 8) span)
+                        (ptr-write-u64 cache 32 (+ n 1)))))))))))
+    (defun nl_gc_tail_cache_complete (cache)
+      (if (= cache 0) 0
+        (if (= (logand (heap-read-u64 cache 8) 7) 3) 0
+          (seq
+         ;; Legacy format 1 only: its older consumers need a directory.
+         ;; Format 3 reuses starts and derives the directory at replay.
+         ;; Private entry descriptor for deriving the predecessor directory
+         ;; from the bitmap. No surviving header is read a second time.
+         (ptr-write-u64 cache 64 (heap-read-u64 cache 0))
+         (ptr-write-u64 cache 72 (heap-read-u64 cache 16))
+         (ptr-write-u64 cache 80 (+ cache (heap-read-u64 cache 56)))
+         (ptr-write-u64 cache 88 (nl_gc_index_prefix_bits (+ cache 64))) 0))))
     (defun nl_gc_tail_cache_valid (cache start end hi)
       (if (= cache 0) 0
         (and (= (heap-read-u64 cache 0) start)
-             (= (heap-read-u64 cache 8) hi)
+             (or (= (heap-read-u64 cache 8) (+ hi 1))
+                 (= (heap-read-u64 cache 8) (+ hi 3)))
              (<= (heap-read-u64 cache 16) end)
              (= (heap-read-u64 cache 40) (heap-read-u64 (data-addr nl_gc_stats) 24))
              (= (logand (heap-read-u64 cache 48) 1) 0))))
+    ;; Collector-private bulk loops; shared mutator zeroing is unchanged.
+    (defun nl_gc_map_copy (to from bytes)
+      (let ((i 0))
+        (seq
+         (while (< (+ i 63) bytes)
+           (ptr-write-u64 to i (heap-read-u64 from i))
+           (ptr-write-u64 to (+ i 8) (heap-read-u64 from (+ i 8)))
+           (ptr-write-u64 to (+ i 16) (heap-read-u64 from (+ i 16)))
+           (ptr-write-u64 to (+ i 24) (heap-read-u64 from (+ i 24)))
+           (ptr-write-u64 to (+ i 32) (heap-read-u64 from (+ i 32)))
+           (ptr-write-u64 to (+ i 40) (heap-read-u64 from (+ i 40)))
+           (ptr-write-u64 to (+ i 48) (heap-read-u64 from (+ i 48)))
+           (ptr-write-u64 to (+ i 56) (heap-read-u64 from (+ i 56)))
+           (setq i (+ i 64)))
+         (while (< i bytes)
+           (ptr-write-u64 to i (heap-read-u64 from i)) (setq i (+ i 8))) 0)))
+    (defun nl_gc_map_zero (to bytes)
+      (let ((i 0))
+        (seq
+         (while (< (+ i 63) bytes)
+           (ptr-write-u64 to i 0) (ptr-write-u64 to (+ i 8) 0)
+           (ptr-write-u64 to (+ i 16) 0) (ptr-write-u64 to (+ i 24) 0)
+           (ptr-write-u64 to (+ i 32) 0) (ptr-write-u64 to (+ i 40) 0)
+           (ptr-write-u64 to (+ i 48) 0) (ptr-write-u64 to (+ i 56) 0)
+           (setq i (+ i 64)))
+         (while (< i bytes) (ptr-write-u64 to i 0) (setq i (+ i 8))) 0)))
     (defun nl_gc_tail_cache_starts (entry cache hi)
       (let* ((start (heap-read-u64 entry 0))
-             (g0 (sar (- (+ hi 8) start) 3))
-             (g1 (sar (- (heap-read-u64 cache 16) start) 3))
-             (wi (sar g0 6)) (last (sar (+ g1 63) 6))
+             (old-end (heap-read-u64 cache 16))
+             (old-bytes (nl_gc_index_bytes start old-end))
              (from (+ cache (heap-read-u64 cache 56)))
-             (to (heap-read-u64 entry 16)) (word 0))
+             (to (heap-read-u64 entry 16)))
         (seq
-         (while (< wi last)
-           (setq word (heap-read-u64 from (* wi 8)))
-           (if (= wi (sar g0 6))
-               (setq word (logand word (shl -1 (logand g0 63)))) 0)
-           (ptr-write-u64 to (* wi 8) word)
-           (setq wi (+ wi 1)))
+         (nl_gc_map_copy to from old-bytes)
          (sar (heap-read-u64 cache 48) 1))))
+    ;; Uncached builders count starts in bulk and subtract free heads.
+    ;; Cached replay instead reuses the survivor total and counts new headers.
+    (defun nl_gc_index_count_bits (entry)
+      (let ((count_boundary 0))
+        (let* ((bits (heap-read-u64 entry 16))
+               (bytes (nl_gc_index_bytes (heap-read-u64 entry 0) (heap-read-u64 entry 8)))
+               (i 0) (n 0) (word 0))
+          (seq
+           (while (< i bytes)
+             (setq word (heap-read-u64 bits i))
+             (if (= word 0) 0
+               (seq
+                (setq word (- word (logand (sar word 1) 6148914691236517205)))
+                (setq word (+ (logand word 3689348814741910323)
+                              (logand (sar word 2) 3689348814741910323)))
+                (setq word (logand (+ word (sar word 4)) 1085102592571150095))
+                (setq n (+ n (sar (* word 72340172838076673) 56)))))
+             (setq i (+ i 8))) n))))
+    ;; Replay only split former free extents or the appended tail. Return
+    ;; the allocated-header count, or -1 before publishing malformed input.
+    ;; The common loop handles zero-flag headers. Its saved descriptor makes
+    ;; ENTRY's dead argument slot available as a count, keeping the hot values
+    ;; in registers. Free/stale flags enter the reference walk below.
+    ;;
+    ;; Each load requires at least 16 remaining bytes. Positive 32-bit BTs
+    ;; advance canonical arena addresses without wrapping; the final exact-end
+    ;; check rejects an overshoot or short tail without reading another header.
+    ;; Four verified 40-byte blocks set bits {0,5,10,15} together (0x8421).
+    ;; Every set bit is in the extent. The u32 operation preserves its unused
+    ;; high bytes even when the mapped predecessor directory follows them.
+    (defun nl_gc_index_fill_extent (entry hdr limit)
+      (let ((count_boundary 0))
+        (let* ((start (heap-read-u64 entry 0)) (bits (heap-read-u64 entry 16))
+               (saved entry) (end limit) (bt 0) (byte 0))
+          (seq
+           (setq entry 0) (setq limit (- limit 16))
+           (while (<= hdr limit)
+             (setq bt (heap-read-u32 hdr 0))
+             (if (and (= bt 40) (<= (+ hdr 144) limit)
+                      (= (heap-read-u32 hdr 40) 40)
+                      (= (heap-read-u32 hdr 80) 40)
+                      (= (heap-read-u32 hdr 120) 40))
+                 (seq
+                  (setq byte (+ bits (sar (- (+ hdr 8) start) 6)))
+                  (ptr-write-u32 byte 0 (logior (heap-read-u32 byte 0)
+                                                (shl 33825 (logand (sar (- (+ hdr 8) start) 3) 7))))
+                  (setq entry (+ entry 4))
+                  (setq hdr (+ hdr 160)))
+               (if (or (/= (logand bt 7) 0) (< bt 16))
+                   (seq (setq bt hdr) (setq limit 0))
+                 (seq
+                  (setq byte (+ bits (sar (- (+ hdr 8) start) 6)))
+                  (ptr-write-u8 byte 0 (logior (heap-read-u8 byte 0)
+                                               (shl 1 (logand (sar (- (+ hdr 8) start) 3) 7))))
+                  (setq entry (+ entry 1))
+                  (setq hdr (+ hdr bt))))))
+           (if (= limit 0)
+               (let ((got (nl_gc_index_fill_extent_slow saved bt end)))
+                 (if (< got 0) -1 (+ entry got))) (if (= hdr end) entry -1))))))
+    ;; Private GC fallback (native-surface clause 2), including stale marks.
+    (defun nl_gc_index_fill_extent_slow (entry hdr limit)
+      (let ((slow_boundary 0))
+        (let* ((start (heap-read-u64 entry 0)) (bits (heap-read-u64 entry 16))
+               (bt 0) (byte 0) (allocated 0) (ok 1))
+          (seq
+           (while (< hdr limit)
+             (setq bt (heap-read-u32 hdr 0))
+             (if (= (logand bt 7) 2) 0
+               (setq allocated (+ allocated 1))
+               (if (= (logand bt 7) 0) 0
+                 (ptr-write-u64 (data-addr nl_gc_extent_state) 0 -1)))
+             (setq bt (logand bt 4294967288))
+             (if (or (< bt 16) (> (+ hdr bt) limit)) (seq (setq ok 0) (setq hdr limit))
+               (seq
+                (setq byte (+ bits (sar (- (+ hdr 8) start) 6)))
+                (ptr-write-u8 byte 0 (logior (heap-read-u8 byte 0)
+                                             (shl 1 (logand (sar (- (+ hdr 8) start) 3) 7))))
+                (setq hdr (+ hdr bt)))))
+           (if (= ok 1) allocated -1)))))
+    (defun nl_gc_index_fill_cached (entry cache)
+      (let ((walk_boundary 0))
+        (let* ((n (heap-read-u64 cache 32)) (i 0) (ok 1)
+               (allocated (nl_gc_tail_cache_starts entry cache 0))
+               (hdr 0) (span 0) (got 0))
+          (seq
+           (while (and (= ok 1) (< i n))
+             (setq hdr (heap-read-u64 cache (+ 96 (* i 16))))
+             (setq span (- 0 (heap-read-u64 cache (+ 104 (* i 16)))))
+             (if (= (heap-read-u64 hdr 0) (+ span 2)) 0
+               (seq (setq got (nl_gc_index_fill_extent entry hdr (+ hdr span)))
+                    (if (< got 0) (setq ok 0) (setq allocated (+ allocated got)))))
+             (setq i (+ i 1)))
+           (if (and (= ok 1) (< (heap-read-u64 cache 16) (heap-read-u64 entry 8)))
+               (seq (setq got (nl_gc_index_fill_extent entry (heap-read-u64 cache 16) (heap-read-u64 entry 8)))
+                    (if (< got 0) (setq ok 0) (setq allocated (+ allocated got)))) 0)
+           (if (= ok 1) (nl_gc_index_prefix_bits entry) 0)
+           (ptr-write-u64 (+ (nl_gc_sweep_map entry)
+                             (nl_gc_index_bytes (heap-read-u64 entry 0) (heap-read-u64 entry 8)))
+                          0 allocated)
+           ok))))
     (defun nl_gc_index_prefix_bits (entry)
       (let* ((start (heap-read-u64 entry 0)) (end (heap-read-u64 entry 8))
              (bits (heap-read-u64 entry 16))
@@ -9747,20 +9932,30 @@ REPL-facing module it feeds."
            ;; empty pages inspect at most eight, never a dead header.
            (setq wi (- (if (< (* (+ p 1) 64) bytes)
                            (* (+ p 1) 8) (sar bytes 3)) 1))
-           (setq stop (* p 8)) (setq word 0)
+           (setq stop (* p 8)) (setq word (heap-read-u64 bits (* wi 8)))
+           (if (= word 0)
+               (if (and (= (- wi stop) 7)
+                        (= (logior (heap-read-u64 bits (* stop 8))
+                           (logior (heap-read-u64 bits (+ (* stop 8) 8))
+                           (logior (heap-read-u64 bits (+ (* stop 8) 16))
+                           (logior (heap-read-u64 bits (+ (* stop 8) 24))
+                           (logior (heap-read-u64 bits (+ (* stop 8) 32))
+                           (logior (heap-read-u64 bits (+ (* stop 8) 40))
+                                   (heap-read-u64 bits (+ (* stop 8) 48)))))))) 0))
+                   (setq wi (- stop 1)) (setq wi (- wi 1))) 0)
            (while (and (>= wi stop) (= word 0))
              (setq word (heap-read-u64 bits (* wi 8)))
              (if (= word 0) (setq wi (- wi 1)) 0))
            (if (/= word 0)
                (setq previous (+ start (* (+ (* wi 64) (nl_gc_top_bit word)) 8))) 0)
            (setq p (+ p 1)))
-         0)))
+         previous)))
     ;; Eager sweep records survivor start bits and coalesced free ranges.
     ;; Until the next GC, allocation can split only free ranges or append to
     ;; the tail; survivor block sizes cannot change. The next index fill
     ;; therefore copies survivor starts from this snapshot and validates the
     ;; header chains only in former free ranges and the appended tail.
-    ;; No mutator barrier is required. Image holes still use their old walk.
+    ;; No mutator barrier is required. Image holes use the same cached starts.
     ;; The snapshot is consumed once, bounded to 64 MiB, and guarded by the
     ;; chunk base, watermark, end and completed-GC epoch. Cold restore drops
     ;; it before any arena replacement. OOM/overflow falls back to a full
@@ -9768,59 +9963,83 @@ REPL-facing module it feeds."
     (defun nl_gc_index_bytes (start end)
       (nl_align_up (sar (+ (- end start) 63) 6) 8))
     ;; The header word is decoded inline (`nl_hdr_bt' / `nl_gc_bt_ok', whose
-    ;; alignment test the 32-bit size mask already satisfies): this walk
+    ;; alignment test the flagged-header slow path already satisfies): this walk
     ;; visits every block of the heap once per collection.
     (defun nl_gc_index_fill (entry)
-      (let* ((start (heap-read-u64 entry 0))
-             (end (heap-read-u64 entry 8))
-             (bits (heap-read-u64 entry 16))
-             (prefix (+ bits (nl_gc_index_bytes start end)))
-             (prefix-end (+ prefix (* (sar (+ (- end start) 4095) 12) 8)))
-             (page prefix) (boundary start) (previous 0)
-             (hdr start) (obj 0) (ok 1) (bt 0) (raw 0) (slot 0) (byte 0) (allocated 0))
-        (seq
-         (while (and (= ok 1) (< hdr end))
-           (setq raw (heap-read-u64 hdr 0))
-           (setq bt (logand raw 4294967288))
-           (if (if (< bt 16) 1 (if (< end (+ hdr bt)) 1 0))
-               (setq ok 0)
-             (seq
-              ;; All offsets are nonnegative after the header-chain bounds
-              ;; check.  Shift instead of signed division, and advance the
-              ;; page boundary once per page rather than multiply it again
-              ;; for every block of the (mostly restored) heap.
-              (seq (setq raw (logand raw 7))
-                   (if (= raw 0) (setq allocated (+ allocated 1))
-                     (if (= raw 2) 0
-                       (seq (setq allocated (+ allocated 1))
-                            (ptr-write-u64 (data-addr nl_gc_extent_state) 0 -1)))))
-              (setq obj (+ hdr 8))
-              (setq slot (sar (- obj start) 3))
-              (setq byte (+ bits (sar slot 3)))
-              ;; The predecessor before each 4 KiB page is derived only
-              ;; from the same validated header chain as the start bitmap.
-              (while (and (< page prefix-end) (<= boundary obj))
-                (ptr-write-u64 page 0 previous)
-                (setq page (+ page 8))
-                (setq boundary (+ boundary 4096)))
-              (setq previous obj)
-              (ptr-write-u8 byte 0
-                            (logior (heap-read-u8 byte 0)
-                                    (shl 1 (logand slot 7))))
-              (setq hdr (+ hdr bt)))))
-         (while (and (= ok 1) (< page prefix-end))
-           (ptr-write-u64 page 0 previous)
-           (setq page (+ page 8)))
-         (ptr-write-u64 (+ (nl_gc_sweep_map entry) (nl_gc_index_bytes start end)) 0 allocated)
-         ok)))
+      (let ((walk_boundary 0))
+        (let* ((start (heap-read-u64 entry 0))
+               (end (heap-read-u64 entry 8))
+               (bits (heap-read-u64 entry 16))
+               (prefix (+ bits (nl_gc_index_bytes start end)))
+               (prefix-end (+ prefix (* (sar (+ (- end start) 4095) 12) 8)))
+               (page prefix) (boundary start) (previous 0)
+               (hdr start) (ok 1) (bt 0) (byte 0) (free_count 0))
+          (seq
+           (while (< hdr end)
+             (setq bt (heap-read-u32 hdr 0))
+             (if (/= (logand bt 7) 0)
+                 (seq
+                  (if (= (logand bt 7) 2) (setq free_count (+ free_count 1))
+                    (ptr-write-u64 (data-addr nl_gc_extent_state) 0 -1))
+                  (setq bt (logand bt 4294967288))) 0)
+             (if (if (< bt 16) 1 (if (< end (+ hdr bt)) 1 0))
+                 (seq (setq ok 0) (setq hdr end))
+               (seq
+                ;; All offsets are nonnegative after the header-chain bounds
+                ;; check.  Shift instead of signed division, and advance the
+                ;; page boundary once per page rather than multiply it again
+                ;; for every block of the (mostly restored) heap.
+                (setq byte (+ bits (sar (- (+ hdr 8) start) 6)))
+                ;; The predecessor before each 4 KiB page is derived only
+                ;; from the same validated header chain as the start bitmap.
+                (while (<= boundary (+ hdr 8))
+                  (ptr-write-u64 page 0 previous)
+                  (setq page (+ page 8))
+                  (setq boundary (+ boundary 4096)))
+                (setq previous (+ hdr 8))
+                (ptr-write-u8 byte 0
+                              (logior (heap-read-u8 byte 0)
+                                      (shl 1 (logand (sar (- (+ hdr 8) start) 3) 7))))
+                (setq hdr (+ hdr bt)))))
+           (while (and (= ok 1) (< page prefix-end))
+             (ptr-write-u64 page 0 previous)
+             (setq page (+ page 8)))
+           (ptr-write-u64 (+ (nl_gc_sweep_map entry) (nl_gc_index_bytes start end)) 0 (- (nl_gc_index_count_bits entry) free_count))
+           ok))))
+    (defun nl_gc_map_zero_used (to bytes high)
+      (if (>= to high) 0
+        (nl_gc_map_zero to (if (< (- high to) bytes) (- high to) bytes))))
+    (defun nl_gc_index_clear (entry cache high)
+      (let* ((start (heap-read-u64 entry 0)) (end (heap-read-u64 entry 8))
+             (bits (heap-read-u64 entry 16)) (bytes (nl_gc_index_bytes start end))
+             (pages (* (sar (+ (- end start) 4095) 12) 8)))
+        (if (= (nl_gc_tail_cache_valid cache start end
+                    (heap-read-u64 (data-addr nl_typed_alloc) 208)) 1)
+            (seq
+             ;; Cached starts and predecessors overwrite the old region.
+             ;; Clear only marks/counters and newly appended start bits.
+             (nl_gc_map_zero_used (+ bits (+ bytes pages)) (+ bytes 16) high)
+             (let ((old (nl_gc_index_bytes start (heap-read-u64 cache 16))))
+               (nl_gc_map_zero_used (+ bits old) (- bytes old) high)))
+          (nl_gc_map_zero_used bits (+ (* bytes 2) (+ pages 16)) high))))
     (defun nl_gc_index_prepare ()
       (let* ((ctx (data-addr nl_gc_start_index))
              (chunk (heap-read-u64 268436160 0))
-             (count 0) (need 0) (ok 1) (minimum 0) (maximum 0)
+             (count 0) (need 0) (ok 1) (minimum 0) (maximum 0) (reused 0)
              (tag (heap-read-u64 ctx 32))
-             (cache (if (= (logand tag 1) 1) (- tag 1) 0)))
+             (cache (if (= (logand tag 1) 1) (- tag 1) 0))
+             (used (heap-read-u64 ctx 8)))
         (seq
          (ptr-write-u64 (data-addr nl_gc_policy) 48 (nl_gc_clock_ns))
+         ;; Missing/legacy metadata conservatively treats the capacity as dirty.
+         ;; A format 3 snapshot certifies a monotonically increasing high water
+         ;; for this exact mapping, including across shrink and regrowth.
+         (if (and (/= cache 0) (= (logand (heap-read-u64 cache 8) 7) 3)
+                  (= (heap-read-u64 cache 72) (heap-read-u64 ctx 0))
+                  (>= (heap-read-u64 cache 64) 65536)
+                  (= (logand (heap-read-u64 cache 64) 65535) 0)
+                  (<= (heap-read-u64 cache 64) (heap-read-u64 ctx 8)))
+             (setq used (heap-read-u64 cache 64)) 0)
          (nl_gc_index_end)
          (ptr-write-u64 (data-addr nl_gc_extent_state) 0 0)
          ;; Doc 223: image objects use the boot structures, built once.
@@ -9839,19 +10058,25 @@ REPL-facing module it feeds."
                                                       (heap-read-u64 chunk 24)) 4095) 4096) 8))))))
             (setq count (+ count 1))
             (setq chunk (heap-read-u64 chunk 48))))
-         (setq need (nl_align_up (+ need 16) 65536))
-         ;; A new committed anonymous mapping is zero on every target.
-         ;; Let the OS supply sparse zero pages instead of touching both
-         ;; whole-heap bitmaps with a scalar zero loop each collection.
-         ;; Allocate/commit first, so failure keeps the old mapping usable.
-         (let ((mapping (nl_os_alloc_chunk need)))
+         ;; Sixteen bytes for the scan envelope and two private footer
+         ;; words: the encoded integer-pin floor and mapping high water.
+         ;; Neither footer overlaps an entry counter or bitmap.
+         (setq need (nl_align_up (+ need 32) 65536))
+         ;; Reuse sufficient capacity with a collector-private bulk clear. Reserve
+         ;; four times the requested mapping so a moderate appended tail does not
+         ;; force a costly unmap/re-fault of the previous index next cycle.
+         ;; New anonymous pages are zero; allocate/commit before releasing
+         ;; an old mapping, so OOM leaves its ownership intact.
+         (if (>= (heap-read-u64 ctx 8) need)
+             (setq reused 1)
+           (let* ((capacity (* need 4)) (mapping (nl_os_alloc_chunk capacity)))
            (if (= mapping 0)
                (if (>= (heap-read-u64 ctx 8) need)
                    (nl_alloc_zero_fill (heap-read-u64 ctx 0) 0 need)
                  (setq ok 0))
-             (if (= (nl_os_commit_range mapping 0 need) 0)
+             (if (= (nl_os_commit_range mapping 0 capacity) 0)
                  (seq
-                  (nl_os_free_chunk mapping need)
+                  (nl_os_free_chunk mapping capacity)
                   (if (>= (heap-read-u64 ctx 8) need)
                       (nl_alloc_zero_fill (heap-read-u64 ctx 0) 0 need)
                     (setq ok 0)))
@@ -9859,7 +10084,8 @@ REPL-facing module it feeds."
                 (if (= (heap-read-u64 ctx 0) 0) 0
                   (nl_os_free_chunk (heap-read-u64 ctx 0) (heap-read-u64 ctx 8)))
                 (ptr-write-u64 ctx 0 mapping)
-                (ptr-write-u64 ctx 8 need)))))
+                (ptr-write-u64 ctx 8 capacity)
+                (setq used 0))))))
          (if (= ok 0) (seq (nl_gc_tail_cache_discard) 0)
            (let* ((entry (heap-read-u64 ctx 0))
                   (bits (+ entry (+ (* count 24) 16))))
@@ -9886,6 +10112,7 @@ REPL-facing module it feeds."
                  (ptr-write-u64 entry 0 (heap-read-u64 chunk 24))
                  (ptr-write-u64 entry 8 (nl_gc_chunk_end chunk))
                  (ptr-write-u64 entry 16 bits)
+                 (if (= reused 1) (nl_gc_index_clear entry cache (+ (heap-read-u64 ctx 0) used)) 0)
                  (setq ok (if (if (= chunk (heap-read-u64 268436160 0))
                                   (> (heap-read-u64 (+ (data-addr nl_typed_alloc) 208) 0) 0) 0)
                               (nl_gc_index_fill_boot entry)
@@ -9897,7 +10124,26 @@ REPL-facing module it feeds."
                                                    (heap-read-u64 entry 0)) 4095) 4096) 8)))))
                  (setq entry (+ entry 24))
                  (setq chunk (heap-read-u64 chunk 48))))
+              ;; A dedicated footer persists the high water until sweep takes
+              ;; its snapshot. Entry counters remain exclusively GC census data.
+              ;; NEED reserves this word even when the mapping is exactly full.
+              (ptr-write-u64 (heap-read-u64 ctx 0) (- (heap-read-u64 ctx 8) 8)
+                             (if (< used need) need used))
               (nl_gc_tail_cache_discard)
+              ;; The mutator is stopped while this index is active. Fold the
+              ;; three lower bounds once; zero keeps absent bounds conservative.
+              ;; Encoding the floor lets immediate words decline before another
+              ;; native call. This external footer is never serialized.
+              (let* ((pin-low (heap-read-u64
+                               (+ (heap-read-u64 ctx 0) (* count 24)) 0))
+                     (strings (data-addr nl_strings_state)))
+                (seq
+                 (if (< (heap-read-u64 strings 96) pin-low)
+                     (setq pin-low (heap-read-u64 strings 96)) 0)
+                 (if (< (heap-read-u64 strings 112) pin-low)
+                     (setq pin-low (heap-read-u64 strings 112)) 0)
+                 (ptr-write-u64 (heap-read-u64 ctx 0)
+                                (- (heap-read-u64 ctx 8) 16) (shl pin-low 2))))
               (ptr-write-u64 ctx 32 0)
               (ptr-write-u64 ctx 16 ok)
               ok))))))
@@ -10280,46 +10526,73 @@ REPL-facing module it feeds."
     ;; Marker slot 10 is an immediate-encoded transient next-table box.
     (defun nl_gc_weak_meta_slot (meta i)
       (+ (+ (nl_word_payload meta) 8) (* i 8)))
+    ;; Keep the metadata guard small for the general native inliner.
+    ;; Every rejected cons keeps the normal precise tracing path.
     (defun nl_gc_weak_table_mode (box)
-      (let ((meta (ptr-read-u64 box 0)))
-        ;; Ordinary in-flight conses can contain 0/unbound sentinels.
-        ;; The generic marker rejects those as non-objects before reading;
-        ;; this hash-specific classifier must do the same.
+      (let* ((meta (ptr-read-u64 box 0)))
         (if (or (< meta 4096) (= (logand meta 1) 1)) 0
           (if (= (nl_val_tag meta) 8)
-              (if (< (vector-len meta) 11) 0
-                (let* ((marker (ptr-read-u64 (nl_gc_weak_meta_slot meta 0) 0))
-                       (weak (ptr-read-u64 (nl_gc_weak_meta_slot meta 4) 0)))
-                  (if (or (< marker 4096) (= (logand marker 1) 1)) 0
-                    ;; Doc 226 D9: either symbol is a legacy view or an object's
-                    ;; WORD; the accessors read tag, length and data of both.
-                    (if (and (= (nl_val_tag marker) 4)
-                             (= (heap-sexp-length marker) 10))
-                        (let ((p (heap-sexp-data marker)))
-                          (if (and (= (ptr-read-u64 p 0) 7089075026832613736)
-                                   (= (ptr-read-u16 (+ p 8) 0) 25964))
-                              (if (or (< weak 4096) (= (logand weak 1) 1)) 0
-                                (if (= (nl_val_tag weak) 4)
-                                    (let ((n (heap-sexp-length weak))
-                                          (q (heap-sexp-data weak)))
-                                      (if (= n 3)
-                                          (if (= (logand (ptr-read-u32 q 0) 16777215)
-                                                 7955819) 1 0)
-                                        (if (= n 5)
-                                            (if (= (logand (ptr-read-u64 q 0) 1099511627775)
-                                                   435761734006) 2 0)
-                                          (if (= n 12)
-                                              (if (and (= (ptr-read-u64 q 0) 8515588292257342827)
-                                                       (= (ptr-read-u32 (+ q 8) 0) 1702194273)) 3 0)
-                                            (if (= n 13)
-                                                (if (and (= (ptr-read-u64 q 0) 3270860593031636331)
-                                                         (= (logand (ptr-read-u64 (+ q 8) 0)
-                                                                    1099511627775) 435761734006)) 4 0)
-                                              0)))))
-                                  0))
-                            0))
-                      0))))
+              (if (< (nl_vector_length meta) 11) 0
+                (nl_gc_weak_table_mode_meta meta))
             0))))
+    ;; Full marker/name access still accepts direct WORDs and legacy views.
+    (defun nl_gc_weak_table_mode_meta (meta)
+      (let ((weak (ptr-read-u64 (nl_gc_weak_meta_slot meta 4) 0)))
+        (if (or (< weak 4096) (= (logand weak 1) 1)) 0
+          (let ((marker (ptr-read-u64 (nl_gc_weak_meta_slot meta 0) 0)))
+            (if (or (< marker 4096) (= (logand marker 1) 1)) 0
+              (if
+                  (and (= (nl_val_tag marker) 4)
+                       (= (heap-sexp-length marker) 10))
+                  (let ((p (heap-sexp-data marker)))
+                    (if
+                        (and (= (ptr-read-u64 p 0) 7089075026832613736)
+                             (= (ptr-read-u16 (+ p 8) 0) 25964))
+                        (if (= (nl_val_tag weak) 4)
+                            (let
+                                ((n (heap-sexp-length weak))
+                                 (q (heap-sexp-data weak)))
+                              (if (= n 3)
+                                  (if
+                                      (=
+                                       (logand (ptr-read-u32 q 0) 16777215)
+                                       7955819)
+                                      1
+                                    0)
+                                (if (= n 5)
+                                    (if
+                                        (=
+                                         (logand (ptr-read-u64 q 0)
+                                                 1099511627775)
+                                         435761734006)
+                                        2
+                                      0)
+                                  (if (= n 12)
+                                      (if
+                                          (and
+                                           (= (ptr-read-u64 q 0)
+                                              8515588292257342827)
+                                           (= (ptr-read-u32 (+ q 8) 0)
+                                              1702194273))
+                                          3
+                                        0)
+                                    (if (= n 13)
+                                        (if
+                                            (and
+                                             (= (ptr-read-u64 q 0)
+                                                3270860593031636331)
+                                             (=
+                                              (logand
+                                               (ptr-read-u64 (+ q 8) 0)
+                                               1099511627775)
+                                              435761734006))
+                                            4
+                                          0)
+                                      0)))))
+                          0)
+                      0))
+                0))))))
+
     (defun nl_gc_weak_preserve_vector_storage (word)
       (seq (extern-call nl_gc_mark_block (nl_word_payload word)) 0))
     (defun nl_gc_weak_preserve_meta (meta)
@@ -10442,59 +10715,65 @@ REPL-facing module it feeds."
                (>= word image_start) (< word image_end))
           0
         (nl_gc_weak_mark_word word)))
-    ;; GC-local ephemeron work, outside the managed heap: base/capacity/used/
-    ;; allocation-failed at +0/+8/+16/+24. Nodes are four raw words:
-    ;; table box, entry index, predecessor link address, weakness mode.
-    ;; No mutator barrier or persistent image/dump state is required.
-    (defun nl_gc_weak_pending_add (work box mode i link)
+    ;; GC-local ephemeron work outside the managed heap. +0/+8/+16/+24
+    ;; are base/capacity/used/OOM; +32/+40 hold general/string-key heads.
+    ;; Nodes retain insertion order for safe reverse unlinking, with a
+    ;; separate +32 next index (encoded as index+1) for fixed-point work.
+    ;; String-key ephemerons are revisited only after the small general
+    ;; frontier converges. A newly activated string key restarts convergence;
+    ;; arbitrarily long cross-table/cross-frontier chains remain supported.
+    (defun nl_gc_weak_pending_add (work box mode i link key)
       (if (= (heap-read-u64 work 24) -1) 0
         (let* ((n (heap-read-u64 work 16)) (cap (heap-read-u64 work 8)))
           (seq
            (if (< n cap) 0
              (let* ((nc (if (= cap 0) 2048 (* cap 2)))
-                    (nb (nl_os_alloc_chunk (* nc 32))) (j 0)
+                    (nb (nl_os_alloc_chunk (* nc 40)))
                     (old (heap-read-u64 work 0)))
                (if (= nb 0) (ptr-write-u64 work 24 -1)
-                 (seq (nl_os_commit_range nb 0 (* nc 32))
-                      (while (< j (* n 4))
-                        (seq (ptr-write-u64 nb (* j 8) (heap-read-u64 old (* j 8)))
-                             (setq j (+ j 1))))
-                      (if (= old 0) 0 (nl_os_free_chunk old (* cap 32)))
-                      (ptr-write-u64 work 0 nb) (ptr-write-u64 work 8 nc)))))
+                 (if (= (nl_os_commit_range nb 0 (* nc 40)) 0)
+                     (seq (nl_os_free_chunk nb (* nc 40)) (ptr-write-u64 work 24 -1))
+                   (seq (nl_gc_map_copy nb old (* n 40))
+                        (if (= old 0) 0 (nl_os_free_chunk old (* cap 40)))
+                        (ptr-write-u64 work 0 nb) (ptr-write-u64 work 8 nc))))))
            (if (= (heap-read-u64 work 24) -1) 0
-             (let ((node (+ (heap-read-u64 work 0) (* n 32))))
+             (let* ((node (+ (heap-read-u64 work 0) (* n 40)))
+                    (head (if (and (= mode 1) (= (logand key 7) 4)) 40 32)))
                (seq (ptr-write-u64 node 0 box) (ptr-write-u64 node 8 i)
                     (ptr-write-u64 node 16 link) (ptr-write-u64 node 24 mode)
+                    (ptr-write-u64 node 32 (heap-read-u64 work head))
+                    (ptr-write-u64 work head (+ n 1))
                     (ptr-write-u64 work 16 (+ n 1))))) 0))))
-    (defun nl_gc_weak_pending_scan (work)
-      (let* ((base (heap-read-u64 work 0)) (n (heap-read-u64 work 16))
+    (defun nl_gc_weak_pending_scan (work cold)
+      (let* ((base (heap-read-u64 work 0))
              (lo (heap-read-u64 (data-addr nl_typed_alloc) 200))
              (hi (heap-read-u64 (data-addr nl_typed_alloc) 208))
-             (j 0) (out 0) (changed 0) (last-box 0) (last-meta 0) (last-pairs 0))
+             (link (+ work (if (= cold 1) 40 32)))
+             (j (heap-read-u64 link 0)) (changed 0))
         (seq
-         (while (< j n)
-           (let* ((node (+ base (* j 32))) (box (heap-read-u64 node 0))
-                  (i (heap-read-u64 node 8))
-                  (m (if (= box last-box) last-meta (nl_word_payload (heap-read-u64 box 0))))
-                  (pairs (if (= box last-box) last-pairs
-                           (+ (nl_word_payload (heap-read-u64 m 96)) 8)))
+         (while (> j 0)
+           (let* ((node (+ base (* (- j 1) 40))) (box (heap-read-u64 node 0))
+                  (i (heap-read-u64 node 8)) (mode (heap-read-u64 node 24))
+                  (m (nl_word_payload (heap-read-u64 box 0)))
+                  (pairs (+ (nl_word_payload (heap-read-u64 m 96)) 8))
                   (key (heap-read-u64 pairs (* i 16)))
                   (value (heap-read-u64 (+ pairs 8) (* i 16)))
-                  (kl (nl_gc_weak_survives key)) (vl (nl_gc_weak_survives value)))
-             (setq last-box box) (setq last-meta m) (setq last-pairs pairs)
-             (if (= (nl_gc_weak_keep (heap-read-u64 node 24) kl vl) 1)
-                 (seq (if (= (nl_gc_weak_mark_endpoint key kl lo hi) 1) (setq changed 1) 0)
-                      (if (= (nl_gc_weak_mark_endpoint value vl lo hi) 1) (setq changed 1) 0))
-               ;; Compact in insertion order. New tables are only noted by
-               ;; marking; their nodes are appended by the next table pass.
-               (seq (if (= j out) 0
-                      (let ((dst (+ base (* out 32))))
-                        (seq (ptr-write-u64 dst 0 box) (ptr-write-u64 dst 8 i)
-                             (ptr-write-u64 dst 16 (heap-read-u64 node 16))
-                             (ptr-write-u64 dst 24 (heap-read-u64 node 24)))))
-                    (setq out (+ out 1)))))
-           (setq j (+ j 1)))
-         (ptr-write-u64 work 16 out) changed)))
+                  ;; Weak-key/value modes depend on only one endpoint.
+                  ;; Do not classify the other (often a large heap object)
+                  ;; until the dependent endpoint is actually alive.
+                  (kl (if (= mode 2) 0 (nl_gc_weak_survives key)))
+                  (vl (if (and (= mode 1) (= kl 0)) 0 (nl_gc_weak_survives value))))
+             (if (= (nl_gc_weak_keep mode kl vl) 1)
+                 (seq
+                  (if (= mode 2) (setq kl (nl_gc_weak_survives key)) 0)
+                  (if (= (nl_gc_weak_mark_endpoint key kl lo hi) 1) (setq changed 1) 0)
+                  (if (= (nl_gc_weak_mark_endpoint value vl lo hi) 1) (setq changed 1) 0)
+                  (ptr-write-u64 link 0 (heap-read-u64 node 32))
+                  ;; Reverse removal skips nodes already activated.
+                  (ptr-write-u64 node 0 0))
+               (setq link (+ node 32)))
+             (setq j (heap-read-u64 link 0))))
+         changed)))
     (defun nl_gc_weak_pending_remove (work)
       (let ((base (heap-read-u64 work 0)) (j (- (heap-read-u64 work 16) 1)))
         (seq
@@ -10502,19 +10781,20 @@ REPL-facing module it feeds."
          ;; predecessor link may belong to another pending entry, so read
          ;; the current successor and unlink before recycling that slot.
          (while (>= j 0)
-           (let* ((node (+ base (* j 32))) (box (heap-read-u64 node 0))
+           (let* ((node (+ base (* j 40))) (box (heap-read-u64 node 0))
                   (i (heap-read-u64 node 8))
-                  (m (nl_word_payload (heap-read-u64 box 0)))
-                  (pairs (+ (nl_word_payload (heap-read-u64 m 96)) 8))
-                  (hash (+ (nl_word_payload (heap-read-u64 m 104)) 8))
-                  (next (+ (nl_word_payload (heap-read-u64 m 120)) 8)))
-             (seq (ptr-write-u64 (heap-read-u64 node 16) 0 (heap-read-u64 next (* i 8)))
+                  (m (if (= box 0) 0 (nl_word_payload (heap-read-u64 box 0))))
+                  (pairs (if (= box 0) 0 (+ (nl_word_payload (heap-read-u64 m 96)) 8)))
+                  (hash (if (= box 0) 0 (+ (nl_word_payload (heap-read-u64 m 104)) 8)))
+                  (next (if (= box 0) 0 (+ (nl_word_payload (heap-read-u64 m 120)) 8))))
+             (if (= box 0) 0
+               (seq (ptr-write-u64 (heap-read-u64 node 16) 0 (heap-read-u64 next (* i 8)))
                   (ptr-write-u64 next (* i 8) (heap-read-u64 m 112))
                   (ptr-write-u64 m 112 (+ (* i 4) 1))
                   (ptr-write-u64 pairs (* i 16) 3)
                   (ptr-write-u64 (+ pairs 8) (* i 16) 3)
                   (ptr-write-u64 hash (* i 8) -3)
-                  (ptr-write-u64 m 16 (- (heap-read-u64 m 16) 4))))
+                  (ptr-write-u64 m 16 (- (heap-read-u64 m 16) 4)))))
            (setq j (- j 1))) 0)))
     (defun nl_gc_weak_visit (box remove work)
   ;; GNU sweep_weak_table holds raw vector data pointers throughout its
@@ -10536,13 +10816,15 @@ REPL-facing module it feeds."
                   (after (sar next_word 2))
                   (key (heap-read-u64 pairs_data (* i 16)))
                   (value (heap-read-u64 (+ pairs_data 8) (* i 16)))
-                  (key_live (nl_gc_weak_survives key))
-                  (value_live (nl_gc_weak_survives value))
+                  (key_live (if (= mode 2) 0 (nl_gc_weak_survives key)))
+                  (value_live (if (and (= mode 1) (= key_live 0)) 0
+                                  (nl_gc_weak_survives value)))
                   (keep (nl_gc_weak_keep mode key_live value_live)))
              (seq
               (if (= keep 1)
                   (seq (if (= remove 0)
                            (seq
+                            (if (= mode 2) (setq key_live (nl_gc_weak_survives key)) 0)
                             (if (= (nl_gc_weak_mark_endpoint key key_live image_start image_end) 1)
                                 (setq changed 1) 0)
                             (if (= (nl_gc_weak_mark_endpoint value value_live image_start image_end) 1)
@@ -10552,7 +10834,7 @@ REPL-facing module it feeds."
                     (seq (if (= work 0) 0
                            (nl_gc_weak_pending_add work box mode i
                              (if (< prev 0) (+ index_data (* bucket 8))
-                               (+ next_data (* prev 8)))))
+                               (+ next_data (* prev 8))) key))
                          (setq prev i))
                   (seq
                    (if (< prev 0) (ptr-write-u64 index_data (* bucket 8) next_word)
@@ -10589,11 +10871,13 @@ REPL-facing module it feeds."
     (defun nl_gc_weak_finish ()
       (let ((work (nl_os_alloc_chunk 4096)))
         (if (= work 0) (nl_gc_weak_finish_full)
+          (if (= (nl_os_commit_range work 0 4096) 0)
+              (seq (nl_os_free_chunk work 4096) (nl_gc_weak_finish_full))
           (let ((changed 1) (box 0) (head 0))
             (seq
-             (nl_os_commit_range work 0 4096)
              (ptr-write-u64 work 0 0) (ptr-write-u64 work 8 0)
              (ptr-write-u64 work 16 0) (ptr-write-u64 work 24 0)
+             (ptr-write-u64 work 32 0) (ptr-write-u64 work 40 0)
              (while (and (= changed 1) (= (heap-read-u64 work 24) 0))
                (seq
                 (setq changed 0 head (heap-read-u64 (data-addr nl_gc_weak_head) 0) box head)
@@ -10607,9 +10891,15 @@ REPL-facing module it feeds."
                               (if (= (nl_gc_weak_visit box 0 work) 1) (setq changed 1) 0)) 0)
                      (setq box (sar (heap-read-u64 link 0) 2)))))
                 (if (= (heap-read-u64 work 24) -1) 0
-                  (if (= (nl_gc_weak_pending_scan work) 1) (setq changed 1) 0))
+                  (if (= (nl_gc_weak_pending_scan work 0) 1) (setq changed 1) 0))
                 ;; Marking an endpoint can discover another weak table,
                 ;; including while scanning the pending entries.
+                (if (/= head (heap-read-u64 (data-addr nl_gc_weak_head) 0))
+                    (setq changed 1) 0)
+                ;; The common dead string-key frontier is scanned only once
+                ;; after general ephemerons stop exposing further marks.
+                (if (and (= changed 0) (= (heap-read-u64 work 24) 0))
+                    (if (= (nl_gc_weak_pending_scan work 1) 1) (setq changed 1) 0) 0)
                 (if (/= head (heap-read-u64 (data-addr nl_gc_weak_head) 0))
                     (setq changed 1) 0)))
              (if (= (heap-read-u64 work 24) -1)
@@ -10625,17 +10915,18 @@ REPL-facing module it feeds."
                     (seq (ptr-write-u64 link 0 1) (setq box next))))
                 (ptr-write-u64 (data-addr nl_gc_weak_head) 0 0)))
              (if (= (heap-read-u64 work 0) 0) 0
-               (nl_os_free_chunk (heap-read-u64 work 0) (* (heap-read-u64 work 8) 32)))
-             (nl_os_free_chunk work 4096) 0)))))
+               (nl_os_free_chunk (heap-read-u64 work 0) (* (heap-read-u64 work 8) 40)))
+             (nl_os_free_chunk work 4096) 0))))))
     ;; SP is a cons view or a direct cons WORD (payload | 2, Doc 216).  The
     ;; cdr chain is followed iteratively in both representations.
     (defun nl_gc_weak_note_table (box)
       ;; The cons BOX of a weak hash table: chain it (nl_gc_weak_head) for the weak pass at the end of
       ;; the mark phase and keep its storage alive, as nl_gc_mark_cons_view does for a heap table.
       (let ((meta (heap-read-u64 box 0)) (index (heap-read-u64 box 8)))
-        (seq (ptr-write-u64 (nl_gc_weak_meta_slot meta 10) 0
-                            (+ (* (heap-read-u64 (data-addr nl_gc_weak_head) 0) 4) 1))
-             (ptr-write-u64 (data-addr nl_gc_weak_head) 0 box)
+        (seq (if (> (heap-read-u64 (nl_word_payload meta) 16) 1)
+                 (seq (ptr-write-u64 (nl_gc_weak_meta_slot meta 10) 0
+                                     (+ (* (heap-read-u64 (data-addr nl_gc_weak_head) 0) 4) 1))
+                      (ptr-write-u64 (data-addr nl_gc_weak_head) 0 box)) 0)
              (nl_gc_weak_preserve_meta meta)
              (extern-call nl_gc_mark_block (nl_word_payload index)) 0)))
     (defun nl_gc_mark_cons (sp)
@@ -10743,12 +11034,7 @@ REPL-facing module it feeds."
                           0))
                     0)
                 (if (> (nl_gc_weak_table_mode box) 0)
-                    (let ((meta (heap-read-u64 box 0)) (index (heap-read-u64 box 8)))
-                      (seq (ptr-write-u64 (nl_gc_weak_meta_slot meta 10) 0
-                                          (+ (* (heap-read-u64 (data-addr nl_gc_weak_head) 0) 4) 1))
-                           (ptr-write-u64 (data-addr nl_gc_weak_head) 0 box)
-                           (nl_gc_weak_preserve_meta meta)
-                           (extern-call nl_gc_mark_block (nl_word_payload index)) 0))
+                    (nl_gc_weak_note_table box)
                 (seq (nl_gc_mark_word (heap-read-u64 box 0))
                   (let ((dw (heap-read-u64 box 8)))
                     (if (= (logand dw 1) 1) (nl_gc_pin_imm_word dw)
@@ -11875,8 +12161,8 @@ REPL-facing module it feeds."
              (cache (if (= (logand tag 1) 1) (- tag 1) 0)))
         (seq
          (if (= cache 0) 0
-           (if (and (= start (heap-read-u64 cache 8))
-                    (= limit (heap-read-u64 cache 16))) 0 (setq cache 0)))
+           (if (and (>= start (heap-read-u64 cache 0))
+                    (<= limit (heap-read-u64 cache 16))) 0 (setq cache 0)))
          (while (and (< i (heap-read-u64 ctx 24))
                      (or (< start (heap-read-u64 entry 0))
                          (> start (heap-read-u64 entry 8))))
@@ -11941,7 +12227,7 @@ REPL-facing module it feeds."
                          (nl_gc_tail_cache_add cache run (- run limit))) 0))) 0)
          (if (= cache 0) 0
            (if (= (logand (heap-read-u64 cache 48) 1) 1) 0
-             (ptr-write-u64 cache 48 (* kept 2))))
+             (ptr-write-u64 cache 48 (+ (heap-read-u64 cache 48) (* kept 2)))))
          (let* ((meta (+ (nl_gc_sweep_map entry)
                          (nl_gc_index_bytes (heap-read-u64 entry 0) (heap-read-u64 entry 8)))))
            (seq (ptr-write-u64 meta 0 (+ (heap-read-u64 meta 0) extra))
@@ -12099,7 +12385,8 @@ REPL-facing module it feeds."
                              (nl_gc_sweep_dead_count))) 0)
        (let ((tag (heap-read-u64 (data-addr nl_gc_start_index) 32)))
          (if (= (logand tag 1) 0) 0
-           (if (= (logand (heap-read-u64 (- tag 1) 48) 1) 1) (nl_gc_tail_cache_discard) 0)))
+           (if (= (logand (heap-read-u64 (- tag 1) 48) 1) 1)
+               (nl_gc_tail_cache_discard) (nl_gc_tail_cache_complete (- tag 1)))))
        (ptr-write-u64 (data-addr nl_gc_extent_state) 0 0)
        ;; Doc 223: sweep_conses (alloc.c:6814) for cons-block cells and
        ;; sweep_symbols (alloc.c:6997, Doc 226 D9) for symbol-block cells,
@@ -12399,16 +12686,30 @@ REPL-facing module it feeds."
     ;; Immediate value word W: an Int ((n<<2)|1) goes through
     ;; `nl_gc_pin_int_addr'; Nil/T and the rest are not references.
     (defun nl_gc_pin_imm_word (w)
-      ;; nl_gc_pin_int_addr rejects values below 65536. Reject their
-      ;; encoded WORDs here, before the out-of-line pin operation. This
-      ;; also rejects nil/t and negative integers; real raw addresses
-      ;; retain the exact same conservative owner lookup.
+      ;; Keep tiny values on the existing single-compare path. During a
+      ;; stopped-heap collection the private footer also rejects larger
+      ;; non-address integers before calling the conservative pin operation.
       (if (< w 262145) 0
         (if (= (logand w 3) 1)
-            (nl_gc_pin_int_addr (sar w 2))
+            (if (if (= (heap-read-u64 (data-addr nl_gc_start_index) 16) 1)
+                    (let* ((index (data-addr nl_gc_start_index)))
+                      (< w (heap-read-u64 (heap-read-u64 index 0)
+                                          (- (heap-read-u64 index 8) 16))))
+                  0)
+                0
+              (nl_gc_pin_int_addr (sar w 2)))
           0)))
     (defun nl_gc_pin_int_addr (v)
       (if (< v 65536) 0
+        ;; The index lifetime owns the floor. Zero disables the shortcut;
+        ;; inactive indexes retain the original resolver. Actual pins still
+        ;; execute gcmark2's sweep notification below.
+        (if (if (= (heap-read-u64 (data-addr nl_gc_start_index) 16) 1)
+                (let* ((index (data-addr nl_gc_start_index)))
+                  (< v (sar (heap-read-u64 (heap-read-u64 index 0)
+                                           (- (heap-read-u64 index 8) 16)) 2)))
+              0)
+            0
         (if (= (nl_gc_conserv_string_area v) 1) 0
         (if (= (ptr-read-u64 (data-addr nl_gc_start_index) 16) 1)
             (if (= (nl_gc_in_arena v) 0) 0
@@ -12423,7 +12724,7 @@ REPL-facing module it feeds."
                                         (logior (ptr-read-u64 (data-addr nl_gc_conserv_state) 32) 4))
                          1)
                       0)))))
-          0))))
+          0)))))
     (defun nl_gc_conserv_word (w)
       (if (= (nl_gc_conserv_string_area w) 1) 0
         (if (= (nl_gc_conserv_typed w) 1) 0
@@ -22762,6 +23063,15 @@ eval applyfn.")
                                             0)))))
                         (if (= r 2)
                             (cond
+                             ;; Identity tables have synchronized hashes:
+                             ;; eq/eql keys cannot match a different hash.
+                             ;; Reject collisions before materializing views
+                             ;; in bf_eq2. Equal tables retain the identity
+                             ;; check before the hash (mutable key aliases).
+                             ;; The identical-WORD hit above does no extra work.
+                             ((and (/= mode 0)
+                                   (/= hash (sar (ptr-read-u64 hb (* 8 i)) 2)))
+                              (setq r 0))
                              ;; Two different symbol objects cannot be equal
                              ;; in a built-in test. Views and positioned
                              ;; symbols still need the full comparison.
@@ -23006,10 +23316,9 @@ eval applyfn.")
     ;; so no box is materialised per element; a cons WORD is its own pointer.
     ;; Same answer as the recursive form: the first pair whose car is
     ;; `equal' to KEY, else nil (3) at an immediate or non-cons tail.
-    ;; A string key first rejects a string car of another byte length from
-    ;; its WORD (`nl_word_length'): `nl_cons_car_ptr' would clone a fresh box
-    ;; for every string car (~400 Ir), and `equal' strings have equal byte
-    ;; lengths, so the skipped pairs could never match.
+    ;; Reject a string car of another byte length from its WORD. Pass that
+    ;; same WORD to the WORD-aware equality path (also used by member): a
+    ;; temporary nl_cons_car_ptr view is neither needed nor retained here.
     (defun wf_assoc_walk_w (key_ptr alist_ptr _pad)
       (let* ((cur alist_ptr) (res 3) (pair_ptr 0) (next 0) (carw 0)
              (klen (if (= (m5_string_tag_p (nl_val_tag key_ptr)) 1) (m5_strlen key_ptr) -1))
@@ -23024,7 +23333,7 @@ eval applyfn.")
                                     (if (= (logand carw 7) 4) (/= (nl_word_length carw) klen) 0)
                                   0)
                                 0
-                              (wf_key_eqn key_ptr (nl_cons_car_ptr pair_ptr))))
+                              (wf_key_eqn key_ptr carw)))
                      0)
                    1)
                 (seq (setq res pair_ptr) (setq again 0))
@@ -23959,9 +24268,10 @@ eval applyfn.")
       ;; 0 done, 1 a signal is stashed, 2 not handled here (nothing was run).
       (if (>= kind 1000) (wf_cb_prim_call env roots argc tslot kind)
         (let* ((fw (heap-read-u64 roots 0))
-               (target (heap-read-u64 roots tslot))
-               (now (if (= kind 1) (wf_cb_target env fw) target)))
-          (if (/= now target) 2
+               (target (heap-read-u64 roots tslot)))
+          ;; A concrete bytecode object already is TARGET. Re-resolve only
+          ;; symbolic callbacks, whose function cell may change mid-walk.
+          (if (and (= kind 1) (/= (wf_cb_target env fw) target)) 2
             (let* ((frame (nl_n4_push_words env fw (+ roots 32) argc))
                    (pre (let* ((pc (ptr-read-u64 roots 48)))
                           (if (= (logand pc 3) 1) (sar pc 2) 0)))
@@ -25631,43 +25941,92 @@ bytes are written into a fresh 8-byte buffer instead."
                     0))))
             (seq (bf_wrong_type_consp (wf_bytecode_w_view first scratch)) 1)))))
     (defun wf_bytecode_call_named (env mem sp argc name name_len)
-      (wf_bytecode_call_named_value env mem sp argc name name_len 0))
-    (defun wf_bytecode_call_named_value (env mem sp argc name name_len lisp_provider)
-      ;; Bytecode opcodes that correspond directly to built-in primitives
-      ;; resolve and call the native function through the same core path as
-      ;; ordinary bytecode calls (GNU's Bcall of a subr).  The argument list
-      ;; and the callee are WORDs built from the operand words; the apply
-      ;; path keeps them in its activation.  The result replaces the first
-      ;; operand word.
-      (let* ((first (- sp argc))
-             (arglist 3) (k argc) (sym (alloc-bytes 32 8)) (func 0) (rw 0))
+      ;; Keep the established primitive path for other opcodes. Arithmetic
+      ;; and substring select the argv gateway at their own call sites.
+      (let* ((first (- sp argc)) (arglist 3) (k argc)
+             (sym (alloc-bytes 32 8)) (func 0) (rw 0))
         (seq
          (while (> k 0)
            (seq (setq arglist
                       (wf_bytecode_w_cons2
-                       (heap-read-u64 (+ mem (* (+ first (- k 1)) 8)) 0) arglist))
+                       (ptr-read-u64 mem (* (+ first (- k 1)) 8)) arglist))
                 (setq k (- k 1))))
-         ;; The callee has no constant in a constants vector here (an opcode
-         ;; names a primitive), so its interned name is remembered instead of
-         ;; re-hashed on every call (`nl_alloc_symbol_cached').
          (nl_alloc_symbol_cached name name_len sym)
-         ;; Apply a source-owned Lisp provider only when the opcode table
-         ;; explicitly requests one; ordinary names use builtin tokens.
+         (let ((builtin-name (alloc-bytes 8 8))
+               (builtin-sym (alloc-bytes 32 8)))
+           (seq
+            (ptr-write-u64 builtin-name 0 31078196194145634)
+            (nl_alloc_symbol_cached builtin-name 7 builtin-sym)
+            (setq func (wf_bytecode_w_cons2 builtin-sym (wf_bytecode_w_cons2 sym 3)))))
+         (setq rw (nl_apply_function_w func arglist env 0))
+         (if (= rw 0) 1
+           (seq (ptr-write-u64 mem (* first 8) rw) 0)))))
+    (defun wf_bytecode_call_named_value (env mem sp argc name name_len lisp_provider)
+      ;; Arithmetic/substring name a primitive, not a mutable function cell
+      ;; (GNU Bplus, Bquo, Bsubstring). Reuse its argv entry before consing the
+      ;; slow path's argument list. Explicit Lisp providers still use APPLY.
+      (let* ((first (- sp argc)) (sym (alloc-bytes 32 8)))
+        (seq
+         (nl_alloc_symbol_cached name name_len sym)
          (if (= lisp_provider 1)
-             (setq func sym)
+             ;; Frozen Lisp providers (including buffer edit opcodes) do not
+             ;; attempt the primitive gateway. Keep their direct APPLY path.
+             (let* ((arglist 3) (k argc) (rw 0))
+               (seq
+                (while (> k 0)
+                  (seq (setq arglist
+                             (wf_bytecode_w_cons2
+                              (ptr-read-u64 mem (* (+ first (- k 1)) 8)) arglist))
+                       (setq k (- k 1))))
+                (setq rw (nl_apply_function_w sym arglist env 0))
+                (if (= rw 0) 1
+                  (seq (ptr-write-u64 mem (* first 8) rw) 0))))
            (let ((builtin-name (alloc-bytes 8 8))
-                 (builtin-sym (alloc-bytes 32 8)))
+                 (builtin-sym (alloc-bytes 32 8)) (func 0) (status 2))
              (seq
               (ptr-write-u64 builtin-name 0 31078196194145634)
               (nl_alloc_symbol_cached builtin-name 7 builtin-sym)
-              (setq func (wf_bytecode_w_cons2 builtin-sym (wf_bytecode_w_cons2 sym 3))))))
-         ;; Use the same evaluator boundary as the generic native gateway.
-         ;; Core symbol-cell operations (FSET and SYMBOL-FUNCTION, including
-         ;; nil/t) are not fully represented by the reader-only dispatcher.
-         (setq rw (nl_apply_function_w func arglist env 0))
-         (if (/= rw 0)
-             (seq (ptr-write-u64 (+ mem (* first 8)) 0 rw) 0)
-           1))))
+              (setq func (wf_bytecode_w_cons2 builtin-sym (wf_bytecode_w_cons2 sym 3)))
+              (setq status (wf_bytecode_opcode_argv env func sym mem first argc))
+              (if (/= status 2) status
+                (let* ((arglist 3) (k argc) (rw 0))
+                  (seq
+                   (while (> k 0)
+                     (seq (setq arglist
+                                (wf_bytecode_w_cons2
+                                 (ptr-read-u64 mem (* (+ first (- k 1)) 8)) arglist))
+                          (setq k (- k 1))))
+                   (setq rw (nl_apply_function_w func arglist env 0))
+                   (if (= rw 0) 1
+                     (seq (ptr-write-u64 mem (* first 8) rw) 0)))))))))))
+    (defun wf_bytecode_opcode_argv (env func sym mem first argc)
+      ;; Evaluator entry, minimal-native clause 2. The VM already roots argv;
+      ;; retain the descriptor across a possible Lisp callback and expose the
+      ;; same lazy N4 frame as Bcall. 2 declines without changing operands.
+      (if (or (> argc 255) (/= (logand (ptr-read-u64 env 112) 2097152) 0)) 2
+        (let* ((mark (nl_root_mark env)) (root (nl_root_frame env 1)))
+          (if (= root 0) (nl_cons_root_finish env mark 2)
+            (seq
+             (ptr-write-u64 root 0 func)
+             (if (< (ptr-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
+             (let* ((argv (+ mem (* first 8)))
+                    (frame (nl_n4_push_words env sym argv argc)))
+               (if (= frame 0) (nl_cons_root_finish env mark 2)
+                 (let* ((word
+                         (seq
+                          (nl_subr_canon_argv argv argc)
+                          (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                              (nl_prof_tier env 4) 0)
+                          (nl_apply_builtin_frame_w (ptr-read-u64 root 0) argv env argc))))
+                   (if (= word 2)
+                       (seq (nl_n4_finish_w 3 env 0 frame)
+                            (nl_cons_root_finish env mark 2))
+                     (seq
+                      (if (= word 0) 0 (ptr-write-u64 root 0 word))
+                      (setq word (nl_n4_finish_w word env 0 frame))
+                      (if (= word 0) (nl_cons_root_finish env mark 1)
+                        (seq (ptr-write-u64 argv 0 word)
+                             (nl_cons_root_finish env mark 0)))))))))))))
     ;; Existing evaluator/tagged-vector access (minimal-native clauses 1/2).
     ;; The VM operands already occupy precise root-stack slots. Retain the
     ;; checked primitive's mutation, persistence, and result-copy operations;
@@ -25961,7 +26320,7 @@ bytes are written into a fresh 8-byte buffer instead."
                  (ptr-write-u8 name 4 116) (ptr-write-u8 name 5 114)
                  (ptr-write-u8 name 6 105) (ptr-write-u8 name 7 110)
                  (ptr-write-u8 name 8 103)
-                 (wf_bytecode_call_named env mem sp 3 name 9))
+                 (wf_bytecode_call_named_value env mem sp 3 name 9 0))
           (if (= opcode 158)
               (seq (ptr-write-u8 name 0 97) (ptr-write-u8 name 1 115)
                    (ptr-write-u8 name 2 115) (ptr-write-u8 name 3 113)
@@ -28719,15 +29078,16 @@ bytes are written into a fresh 8-byte buffer instead."
               (wf_bytecode_call env mem (+ fi argc 1) argc cell leafdone)
             status))))
     (defun wf_bytecode_short_n3_entry_p (target argc)
-      ;; These short handlers have no Lisp callback. In particular,
-      ;; plist-get's third operand would allow a custom equality test.
+      ;; boundp/logand are covered by the immutable watcher-safe flag.
+      ;; Only the arity-limited cases remain: plist-get's third operand
+      ;; would allow a custom equality test.
       ;; Compare the installed entry so the operator can still be an alias.
       (let* ((entry (+ (data-addr nl_subr_argv_call) (ptr-read-u64 target 10))))
         (or ,@(mapcar (lambda (name)
                         `(= entry (data-addr
                                    ,(intern (format "nl_apply_builtin_frame_leaf_%d_w"
                                                     (nelisp-standalone--sid name))))))
-                      '("boundp" "logand" "alist-get"))
+                      '("alist-get"))
             (and (= argc 2)
                  (= entry (data-addr
                            ,(intern (format "nl_apply_builtin_frame_leaf_%d_w"
@@ -28743,16 +29103,25 @@ bytes are written into a fresh 8-byte buffer instead."
                      (mode (logand flags 3145728)))
                 (if (= mode 0) 0
                   (if (/= mode 1048576) 1
-                    ;; The short N3 entries retain their N4 frames. Other
-                    ;; entries keep the list path and its unwind handling.
-                    (if ,(if nelisp-standalone--callpath-disabled 0
-                           '(if (and (<= argc 3) (= (logand flags 4) 0))
-                                (= (wf_bytecode_short_n3_entry_p target argc) 1) 0))
-                        0
-                      (let* ((legacy (ptr-read-u64 (- target 6) 8))
-                             (name (nl_cons_car_word (nl_cons_cdr_word legacy))))
-                        (if (or (= (symbol-name-eq name "intern") 1)
-                                (= (symbol-name-eq name "intern-soft") 1)) 0 1))))))))
+                    ;; Bit 32 is fixed when the immutable Subr is installed:
+                    ;; its argv body does not assign Lisp variable cells.
+                    ;; No entry-name walk is added to unrelated Bcalls. The
+                    ;; existing short N3 cases retain their arity guards.
+                    ,(let ((intern-only
+                            '(let* ((legacy (ptr-read-u64 (- target 6) 8))
+                                    (name (nl_cons_car_word (nl_cons_cdr_word legacy))))
+                               (if (or (= (symbol-name-eq name "intern") 1)
+                                       (= (symbol-name-eq name "intern-soft") 1)) 0 1))))
+                       (if nelisp-standalone--callpath-disabled intern-only
+                         ;; Intern's existing watcher exception is in the
+                         ;; immutable flag too. Ordinary declined calls need
+                         ;; no legacy-name walk; preserve the debug exception.
+                         `(if (/= (logand flags 4) 0) ,intern-only
+                            (if (if (/= (logand (ptr-read-u8 target -2) 1) 0)
+                                    1
+                                  (if (<= argc 3)
+                                      (= (wf_bytecode_short_n3_entry_p target argc) 1) 0))
+                                0 1)))))))))
           2
         (let* ((entry (ptr-read-u64 target 10)))
           (if (= (nl_subr_argv_arity_p target entry argc) 0)
@@ -35403,19 +35772,23 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun m5_fx_watch_spine (list pairs)
       ;; Use the tagged cons words directly on the normal path. Bound the
       ;; walk even when matching accepted the lists through pointer equality.
+      ;; Package source providers can carry thousands of declaration markers.
+      ;; A short limit prevents preparation and repeats the full shape walk
+      ;; on every call. This bound is only for cycle/size refusal, not the
+      ;; lexical capture limit; watch every accepted input before publication.
       (let* ((tail list) (n 0))
         (seq
-         (while (and (< n 256) (= (logand tail 7) 2))
+         (while (and (< n 65536) (= (logand tail 7) 2))
            (seq
             (m5_fx_watch_address (- tail 2) 3)
             (if (= pairs 1) (m5_fx_watch_pair (ptr-read-u64 tail -2)) 0)
             (setq tail (ptr-read-u64 tail 6) n (+ n 1))))
-         (while (and (< n 256) (= (m5_fx_word_cons_p tail 0) 1))
+         (while (and (< n 65536) (= (m5_fx_word_cons_p tail 0) 1))
            (seq
             (m5_fx_watch_object tail)
             (if (= pairs 1) (m5_fx_watch_pair (nl_cons_car_word tail)) 0)
             (setq tail (nl_cons_cdr_word tail) n (+ n 1))))
-         (if (< n 256) 1 0))))
+         (if (< n 65536) 1 0))))
     (defun m5_fx_watch_shape (box rec captured formals pairs)
       (let* ((fn (ptr-read-u64 box 8))
              (c1 (nl_cons_cdr_word fn))
@@ -35473,6 +35846,19 @@ bytes are written into a fresh 8-byte buffer instead."
                    (ptr-write-u64 box 32 (m5_fx_prepare_epoch))
                    rec)))
             0))))
+    (defun m5_fx_prepared_apply_rec (fn env)
+      ;; The evaluator still owns the compact closure here. Probe only
+      ;; existing records: a miss must not advance its compile countdown.
+      ;; Leave cold refusals at kind 3. Other call paths use that state to
+      ;; enable preparation after a later first-call compilation succeeds.
+      (if (or (/= (logand (ptr-read-u64 env 112) 2097152) 0)
+              (= (nl_fx_disabled) 1)
+              (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
+        (let* ((box (m5_fx_prepared_box fn)))
+          (if (= box 0) 0
+            (if (= (ptr-read-u64 box 24) 3)
+                (m5_fx_prepare_rec box env (nl_fx_table_word env 0))
+              (m5_fx_prepared_rec box env))))))
     (defun m5_fx_prepared_entry_kind (rec env)
       (let* ((nlocals (wf_bytecode_w_int (nl_vector_slot_word rec 1)))
              (code (nl_vector_slot_word rec 0)))
@@ -38123,6 +38509,13 @@ bytes are written into a fresh 8-byte buffer instead."
                 (seq (setq group (+ group 2)) (setq word (sar word 16))) 0)
             (if (= (logand word 255) 0) (setq group (+ group 1)) 0)
             (+ base (* group 16)))))))
+    ;; Cache refreshes and live fallbacks omit the one reserved marker.
+    ;; Keep the raw slot scanner leaf/inlinable for literal completions.
+    (defun wf_obarray_next_public_slot (slot base end)
+      (let* ((next (wf_obarray_next_symbol_slot slot base end)))
+        (if (if (< next end) (= (nl_intern_slot_unbound_marker_p next) 1) 0)
+            (wf_obarray_next_symbol_slot (+ next 16) base end)
+          next)))
     ;; Cache only offsets into the permanent name table. Canonical Lisp
     ;; symbols are still read from the live mirror after each callback. Each
     ;; insertion already advances the name-arena bump. Adding the removal
@@ -38135,13 +38528,13 @@ bytes are written into a fresh 8-byte buffer instead."
            (let* ((revision (+ (ptr-read-u64 268436296 0) (ptr-read-u64 cache 0))))
              (seq
               (if (/= revision (ptr-read-u64 cache 8))
-                  (let* ((count 0) (slot (wf_obarray_next_symbol_slot base base end)))
+                  (let* ((count 0) (slot (wf_obarray_next_public_slot base base end)))
                     (seq
                      (while (< slot end)
                        (seq
                         (ptr-write-u32 cache (+ 24 (* count 4)) (- slot base))
                         (setq count (+ count 1))
-                        (setq slot (wf_obarray_next_symbol_slot (+ slot 16) base end))))
+                        (setq slot (wf_obarray_next_public_slot (+ slot 16) base end))))
                      (ptr-write-u64 cache 16 count)
                      (ptr-write-u64 cache 8 revision))) 0)
               (ptr-write-u64 cursor 8 (+ cache 24))
@@ -38157,7 +38550,7 @@ bytes are written into a fresh 8-byte buffer instead."
              ;; A reentrant predicate can rebuild the cache in the new
              ;; revision. Resume from SLOT with the live occupancy map.
              (ptr-write-u64 cursor 0 0)
-             (wf_obarray_next_symbol_slot slot base end))
+             (wf_obarray_next_public_slot slot base end))
           (let* ((p (ptr-read-u64 cursor 8)))
             (if (>= p (ptr-read-u64 cursor 16)) end
               (let* ((next (+ base (ptr-read-u32 p 0))))
@@ -38165,7 +38558,7 @@ bytes are written into a fresh 8-byte buffer instead."
                     ;; The preceding callbacks switched to a prefix scan
                     ;; and advanced past this cursor.
                     (seq (ptr-write-u64 cursor 0 0)
-                         (wf_obarray_next_symbol_slot slot base end))
+                         (wf_obarray_next_public_slot slot base end))
                   (seq (ptr-write-u64 cursor 8 (+ p 4)) next))))))))
     ;; A strict literal can reject the raw name bytes without allocating a
     ;; canonical symbol. Keep this scan in a leaf, advancing until a hit.
@@ -38178,9 +38571,11 @@ bytes are written into a fresh 8-byte buffer instead."
             (if (< slot end)
                 (let* ((bytes (ptr-read-u64 slot 8))
                        (len (- (ptr-read-u64 slot 0) 1)))
+                  ;; Rejected raw names need no reserved-marker check.
+                  ;; The permanent marker's name bytes are safe to inspect too.
                   (if (and (>= len width)
-                           (= (nl_intern_slot_unbound_marker_p slot) 0)
-                           (>= (m5_string_search_bytes bytes needle width 0 (- len width)) 0))
+                           (>= (m5_string_search_bytes bytes needle width 0 (- len width)) 0)
+                           (= (nl_intern_slot_unbound_marker_p slot) 0))
                       (seq (setq hit slot) (setq slot end))
                     (setq slot (+ slot 16)))) 0)))
          hit)))
@@ -38728,7 +39123,9 @@ bytes are written into a fresh 8-byte buffer instead."
          rc)))
     (defun wf_map_intern_table_w (function filter state env)
       (let* ((base (ptr-read-u64 268436288 0))
-             (slot base) (end (+ base 16777216))
+             ;; The permanent table base cannot change across callbacks. A null
+             ;; table has an empty range; do not retest it for every symbol.
+             (slot base) (end (if (= base 0) 0 (+ base 16777216)))
              (mark (nl_root_mark env)) (roots (nl_root_frame env 16))
              (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0) (fold 0) (cursor (alloc-bytes 24 8)))
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
@@ -38758,7 +39155,22 @@ bytes are written into a fresh 8-byte buffer instead."
               (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix)))
               (if (= n 0) (wf_obarray_cache_init base end cursor)
                 (ptr-write-u64 cursor 0 0))
-              (while (if (= rc 0) (if (= base 0) 0 (< slot end)) 0)
+              ;; An unfiltered walk keeps a public cursor throughout.
+              ;; Filter dispatch and marker checks belong to cursor refresh,
+              ;; not to every cached callback. The filtered loop still
+              ;; rereads mutable prefix state after user code.
+              (if (= filter 3)
+                  (while (if (= rc 0) (< slot end) 0)
+                    (seq
+                     (setq slot (wf_obarray_cached_next slot base end cursor))
+                     (if (< slot end)
+                         (seq
+                          (setq rc (wf_obarray_call
+                                    (wf_obarray_symbol (ptr-read-u64 slot 8)
+                                                      (- (ptr-read-u64 slot 0) 1) roots)
+                                    roots env kind 0))
+                          (setq slot (+ slot 16))) 0)))
+              (while (if (= rc 0) (< slot end) 0)
                 (seq
                  ;; Skip vacant groups without materializing symbols, keeping
                  ;; slot order and re-reading the filter after each callback.
@@ -38783,7 +39195,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                   (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix))))))
                         0)
                       (setq slot (+ slot 16)))
-                   0)))))
+                   0))))))
            (nl_root_release env mark)
            (if (= rc 0) 3 0)))))
     ;; OBARRAY argument of `intern' / `intern-soft'.  This runtime has one
@@ -39767,8 +40179,7 @@ bytes are written into a fresh 8-byte buffer instead."
          (nl_exit_signal_w sig-tag sig-val)
          (nl_abi_fail 1 0))))
     (defun bf_make_byte_code_w (args _pad)
-      (let* ((count (bf_byte_code_arg_count args 0))
-             (out (alloc-bytes 32 8)))
+      (let* ((count (bf_byte_code_arg_count args 0)))
         (if (< count 4)
             (nl_abi_fail
              (bf_wrong_number_of_args (bf_byte_code_name_w 0) (if (< count 0) 0 count))
@@ -39789,10 +40200,12 @@ bytes are written into a fresh 8-byte buffer instead."
                   (if (= depth-tag 2)
                       (if (< (nl_word_payload depth) 0)
                           (bf_invalid_byte_code_object_w 0)
-                        (seq (record-make arglist count out)
-                             (bf_record_fill out 0 args)
-                             (ptr-write-u64 out 0 17)
-                             out))
+                        ;; Own the backing object directly. No temporary
+                        ;; legacy view is needed for this fresh callable.
+                        (let* ((object (nl_alloc_record_uninit arglist count)))
+                          (seq (bf_record_fill (+ object 6) 0 args)
+                               (ptr-write-u64 object 0 (+ 17 (* count 256)))
+                               (+ object 6))))
                     (nl_abi_fail (bf_wrong_type_fixnump depth) 0))
                 (nl_abi_fail (bf_wrong_type_arrayp constants) 0)))))))
     ;; Fmake_closure owns a new constants vector and bytecode object, sharing
@@ -39804,7 +40217,6 @@ bytes are written into a fresh 8-byte buffer instead."
              (vec (if (= size 0) (nl_alloc_vector 0) (nl_alloc_vector_uninit size)))
              (slots (record-slot-count prototype))
              (src-fn (nl_word_payload prototype))
-             (out (alloc-bytes 32 8))
              (i 0))
         (seq
          (while (< i count)
@@ -39817,16 +40229,15 @@ bytes are written into a fresh 8-byte buffer instead."
          (while (< i size)
            (seq (ptr-write-u64 vec (+ 8 (* i 8)) (ptr-read-u64 src (* i 8)))
                 (setq i (+ i 1))))
-         (record-make (nl_record_slot_word prototype 0) slots out)
-         (let* ((dst (nl_word_payload out)) (j 0))
+         (let* ((dst (nl_alloc_record_uninit (nl_record_slot_word prototype 0) slots)) (j 0))
            (seq
             (while (< j slots)
               (let* ((offset (+ 16 (* j 8))))
                 (seq (ptr-write-u64 dst offset
                                     (if (= j 2) (+ vec 6) (ptr-read-u64 src-fn offset)))
                      (setq j (+ j 1)))))
-            (ptr-write-u64 out 0 17)
-            out)))))
+            (ptr-write-u64 dst 0 (+ 17 (* slots 256)))
+            (+ dst 6))))))
     (defun bf_make_closure_w (args _pad)
       (let* ((prototype (wf_arg_word args 0)))
         (if (/= (nl_word_tag64 prototype) 17)
@@ -42414,7 +42825,7 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun bf_commandp_resolve_w (object env)
       (let* ((fun object) (tag (nl_val_tag fun)) (hops 0))
         (seq
-         (while (and (< hops 32) (or (= tag 4) (= tag 16)))
+         (while (and (or (= tag 4) (= tag 16)) (< hops 32))
            (seq (setq fun (bf_function_cell_w fun env))
                 (setq tag (nl_val_tag fun))
                 (setq hops (+ hops 1))))
@@ -54036,6 +54447,8 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
 ;;                 u16 nsites u16 fflags (bit0 FULL, bit1 private-let, bits8-15 reason)
 ;;        site     u32 ret_off (return address - function start, ascending)
 ;;                 u32 map_off (from maps_off; 0 = whole-frame scan)
+;; Site arrays with identical bytes share their offset; header nsites is
+;; the physical array size, while each function retains its logical count.
 ;;        map      u16 fixed_words u16 params u16 slots u8 flags u8 0, live bits
 ;;                 (bit i = word at rbp-8(i+1) may be read after the call)
 ;; Functions are listed in link order, so the table is address-sorted by
@@ -54075,7 +54488,8 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
     (let* ((nf (length funcs))
            (funcs-off 24)
            (sites-off (+ funcs-off (* 12 nf)))
-           (site-chunks nil) (func-chunks nil) (relocs nil) (fi 0) (site-cursor 0))
+           (site-chunks nil) (site-pool (make-hash-table :test #'equal))
+           (func-chunks nil) (relocs nil) (fi 0) (site-cursor 0))
       ;; sites first (offsets are relative to the header), maps pool after them.
       (dolist (f funcs)
         (let* ((reason (plist-get f :reason))
@@ -54112,29 +54526,37 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
                               (nelisp-standalone--stackmap-le moff 4))
                       my-sites)))
             (setq my-sites (nreverse my-sites))
-            (push (concat (nelisp-standalone--stackmap-le 0 4)
-                          (nelisp-standalone--stackmap-le (+ sites-off (* 8 site-cursor)) 4)
+            (let* ((bytes (apply #'concat my-sites))
+                   (hit (gethash bytes site-pool))
+                   (offset (or hit (+ sites-off (* 8 site-cursor)))))
+              ;; Return offsets are function-relative, and map offsets
+              ;; address the shared bitmap pool. Identical arrays therefore
+              ;; need no per-function copy or runtime decoding change.
+              (unless hit
+                (puthash bytes offset site-pool)
+                (push bytes site-chunks)
+                (cl-incf site-cursor (length my-sites)))
+              (push (concat (nelisp-standalone--stackmap-le 0 4)
+                          (nelisp-standalone--stackmap-le offset 4)
                           (nelisp-standalone--stackmap-le (length my-sites) 2)
                           (nelisp-standalone--stackmap-le
                            (logior (if reason 1 0) (if (plist-get f :plet) 2 0)
                                    (ash (or ridx 0) 8))
                            2))
-                  func-chunks)
+                  func-chunks))
             (push (list :offset (+ 16 funcs-off (* 12 fi)) :type 'pc32
                         :symbol (plist-get f :name) :addend 4 :section 'text)
                   relocs)
-            (setq site-chunks (nconc (reverse my-sites) site-chunks))
-            (cl-incf site-cursor (length my-sites))
             (cl-incf nsites (length my-sites))
             (cl-incf fi))))
       ;; Reloc offsets are unit-relative: the table starts at unit offset 16.
-      (let* ((maps-off (+ sites-off (* 8 nsites)))
+      (let* ((maps-off (+ sites-off (* 8 site-cursor)))
              (total (+ maps-off pool-len))
              (header (concat (nelisp-standalone--stackmap-le #x4d534c4e 4)
                              (nelisp-standalone--stackmap-le 1 2)
                              (nelisp-standalone--stackmap-le 0 2)
                              (nelisp-standalone--stackmap-le nf 4)
-                             (nelisp-standalone--stackmap-le nsites 4)
+                             (nelisp-standalone--stackmap-le site-cursor 4)
                              (nelisp-standalone--stackmap-le maps-off 4)
                              (nelisp-standalone--stackmap-le total 4)))
              (thunk (if (memq arch '(aarch64))
@@ -54264,6 +54686,7 @@ NELISP_LINK_HOT_ORDER=FILE overrides it; NELISP_LINK_HOT=0 turns the layout off.
     ("record-alloc.o"     nelisp-cc-nlrecord-alloc                nelisp-cc-nlrecord-alloc--source)
     ;; nativecomp N1: native code of harvested prelude closures, its own unit.
     ("fxir-native.o"      nelisp-cc-fxir-native                   nelisp-cc-fxir-native--source)
+    ("fxir-native-direct.o" nelisp-cc-fxir-native                 nelisp-cc-fxir-native--source)
     ("record-clone.o"     nelisp-cc-nlrecord-clone                nelisp-cc-nlrecord-clone--source)
     ("record-set.o"       nelisp-cc-nlrecord-set-slot             nelisp-cc-nlrecord-set-slot--source)
     ;; Doc 147 Phase 2 — word->32B-slot materialiser for record-slot-ref-ptr.
@@ -54470,7 +54893,10 @@ manifests use.")
 
 (defun nelisp-standalone--glue-source (name source)
   "Return the target-selected glue SOURCE for unit NAME."
-  (cond ((and (equal name "arena.o") (eq source 'nelisp-standalone--arena-source))
+  (cond ((member name '("fxir-native.o" "fxir-native-direct.o"))
+         (nelisp-cc-fxir-native-partition-source
+          (symbol-value source) (equal name "fxir-native-direct.o")))
+        ((and (equal name "arena.o") (eq source 'nelisp-standalone--arena-source))
          (nelisp-standalone--target-arena-source))
         ((eq source 'nelisp-standalone--gc-source)
          (nelisp-standalone--target-gc-source))
@@ -54561,7 +54987,9 @@ helper stays defined in its own chunk."
          (if (eq (cadr entry) :glue)
              (nelisp-standalone--glue-source donor (nth 2 entry))
            (require (cadr entry))
-           (symbol-value (nth 2 entry))))))
+           (if (member donor '("fxir-native.o" "fxir-native-direct.o"))
+               (nelisp-standalone--glue-source donor (nth 2 entry))
+             (symbol-value (nth 2 entry)))))))
     (cdr (assoc name nelisp-standalone--unit-inline-dependencies)))
    (let ((sib (cdr (assoc name nelisp-standalone--chunk-sibling-imports))))
      (and sib (cdr (plist-get sib :source)) (list sib)))))
@@ -54592,8 +55020,11 @@ helper stays defined in its own chunk."
               (nelisp-standalone--unit-inline-imports name))
              (nelisp-aot-compiler--x86-direct-only-defuns
               (nelisp-standalone--direct-only-for name)))
-         (nelisp-standalone--cached-unit name (symbol-value src)
-                                         (locate-library (symbol-name kind))))))))
+         (nelisp-standalone--cached-unit
+          name (if (member name '("fxir-native.o" "fxir-native-direct.o"))
+                   (nelisp-standalone--glue-source name src)
+                 (symbol-value src))
+          (locate-library (symbol-name kind))))))))
 
 (defvar nelisp-standalone--driver-lits nil
   "Literal blobs taken out of the reader driver: a list of (NAME . BYTES).
@@ -65958,6 +66389,7 @@ correctly."
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_dash_Q "-Q")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_dash_q "-q")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_batch "--batch")
+    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_no_runtime_dump "--no-runtime-dump")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_no_site_file "--no-site-file")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_no_init_file "--no-init-file")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_no_splash "--no-splash")
@@ -66095,7 +66527,7 @@ correctly."
       'nl_cli_version_text (nelisp-standalone--version-line))
     ,(nelisp-standalone--copy-lit-defun
       'nl_cli_help_text
-	      "Usage: nelisp [-L DIR]... [-Q|-q|--batch|--no-site-file|--no-init-file|--no-splash]... [--help|--version] [--repl [--no-prompt] [--no-print]] [(--eval EXPR|--load FILE|-l FILE|-f FUNCTION)... [-- ARG...]] [--neln-selftest] [FILE]\nArguments:\n  -L DIR, --directory DIR        Prepend DIR to load-path (repeatable); must precede any action\n  -Q -q --batch --no-site-file --no-init-file --no-splash\n                                 Accepted and ignored (always batch, no init files)\n  --help                         Show this argument list\n  --version                      Print runtime version and exit\n  --eval EXPR                    Evaluate EXPR; prints the value only when it is the sole action\n  --load FILE, -l FILE           Load FILE; prints the last value only when it is the sole action\n  -f FUNCTION                    Call (funcall (intern FUNCTION)); no value printed\n                                 --eval/--load/-l/-f may repeat and run in argv order (no auto-print once more than one action is given); -- ends actions, rest is command-line-args-left\n  --neln-selftest                Run the embedded native exec self-test\n  --repl [--no-prompt] [--no-print]\n                                 Start the REPL\n  FILE                           Load FILE as a source file\nCommands:\n  dump-runtime-image FILE [--load SRC]... FORM...\n  extend-runtime-image IMAGE OUT [--load SRC]... FORM...\n  eval-runtime-image IMAGE FORM...\n  exec-runtime-image IMAGE FORM...\n  compile-runtime-image --kind nelc|neln|auto --input FILE.nlri --output FILE\n  compile-elisp-artifact --kind nelc|neln|elc --input FILE.el --output FILE\n  compile-elisp-artifacts --kind nelc|neln|auto FILE.el|DIR...\n  audit-elisp-artifacts [--required] FILE.el|FILE.neln|DIR...\n  exec-elisp-artifact FILE.nelc|FILE.neln|FILE.elc FORM...\n  eval-elisp-artifact FILE.nelc|FILE.neln|FILE.elc FORM...\n  load-elisp-source [--auto-compile] [--kind nelc|neln] FILE.el\n  eval-elisp-source [--auto-compile] [--kind nelc|neln] FILE.el FORM...\n  native-exec-elisp-artifact FILE.neln SYMBOL ARG...\n  inspect-elisp-artifact FILE.nelc|FILE.neln|FILE.elc\n")
+	      "Usage: nelisp [-L DIR]... [-Q|-q|--batch|--no-site-file|--no-init-file|--no-splash]... [--help|--version] [--repl [--no-prompt] [--no-print]] [(--eval EXPR|--load FILE|-l FILE|-f FUNCTION)... [-- ARG...]] [--neln-selftest] [FILE]\nArguments:\n  -L DIR, --directory DIR        Prepend DIR to load-path (repeatable); must precede any action\n  -Q -q --batch --no-site-file --no-init-file --no-splash\n                                 No init files; --batch suppresses return-value printing\n  --no-runtime-dump              Bootstrap without the editor runtime dump (also NELISP_NO_RUNTIME_DUMP=1)\n  --help                         Show this argument list\n  --version                      Print runtime version and exit\n  --eval EXPR                    Evaluate EXPR; prints the value only when it is the sole action\n  --load FILE, -l FILE           Load FILE; prints the last value only when it is the sole action\n  -f FUNCTION                    Call (funcall (intern FUNCTION)); no value printed\n                                 --eval/--load/-l/-f may repeat and run in argv order (no auto-print once more than one action is given); -- ends actions, rest is command-line-args-left\n  --neln-selftest                Run the embedded native exec self-test\n  --repl [--no-prompt] [--no-print]\n                                 Start the REPL\n  FILE                           Load FILE as a source file\nCommands:\n  dump-runtime-image FILE [--load SRC]... FORM...\n  extend-runtime-image IMAGE OUT [--load SRC]... FORM...\n  eval-runtime-image IMAGE FORM...\n  exec-runtime-image IMAGE FORM...\n  compile-runtime-image --kind nelc|neln|auto --input FILE.nlri --output FILE\n  compile-elisp-artifact --kind nelc|neln|elc --input FILE.el --output FILE\n  compile-elisp-artifacts --kind nelc|neln|auto FILE.el|DIR...\n  audit-elisp-artifacts [--required] FILE.el|FILE.neln|DIR...\n  exec-elisp-artifact FILE.nelc|FILE.neln|FILE.elc FORM...\n  eval-elisp-artifact FILE.nelc|FILE.neln|FILE.elc FORM...\n  load-elisp-source [--auto-compile] [--kind nelc|neln] FILE.el\n  eval-elisp-source [--auto-compile] [--kind nelc|neln] FILE.el FORM...\n  native-exec-elisp-artifact FILE.neln SYMBOL ARG...\n  inspect-elisp-artifact FILE.nelc|FILE.neln|FILE.elc\n")
     ,(nelisp-standalone--copy-lit-defun
       'nl_repl_eval_prefix
       "(let ((v (nelisp--repl-input (progn\n")
@@ -66229,7 +66661,27 @@ correctly."
           (if (= (nl_cstr_eq_batch ptr) 1) 1
             (if (= (nl_cstr_eq_no_site_file ptr) 1) 1
               (if (= (nl_cstr_eq_no_init_file ptr) 1) 1
-                (nl_cstr_eq_no_splash ptr)))))))
+                (if (= (nl_cstr_eq_no_runtime_dump ptr) 1) 1
+                  (nl_cstr_eq_no_splash ptr))))))))
+    ;; Scan leading options only; an action's operand is never an option.
+    (defun nl_cli_leading_option_p (sp0 idx limit option)
+      (if (>= idx limit) 0
+        (let ((word (nl_argv_word sp0 idx)))
+          (if (= (if (= option 0) (nl_cstr_eq_no_runtime_dump word)
+                   (nl_cstr_eq_batch word)) 1) 1
+            (nl_cli_leading_option_p sp0
+              (+ idx (if (= (nl_cli_ldir_flag_p word) 1) 2 1)) limit option)))))
+    (defun nl_cli_no_runtime_dump_env_p (sp0 argc)
+      (let ((ep (+ sp0 (* (+ argc 2) 8))) (i 0) (hit 0))
+        (seq
+         (if (= sp0 0) 0
+           (while (and (= hit 0) (/= (heap-read-u64 ep (* i 8)) 0))
+             (let ((p (heap-read-u64 ep (* i 8))))
+               (seq
+                (if ,(nelisp-standalone--cold-cstr-equal-form
+                      'p "NELISP_NO_RUNTIME_DUMP=1") (setq hit 1) 0)
+                (setq i (+ i 1))))))
+         hit)))
     (defun nl_cli_ldir_index (sp0 argc idx)
       (if (>= idx argc)
           idx
@@ -66962,11 +67414,12 @@ correctly."
     ;; Only those five are omitted; `-L'/`--directory' and every action
     ;; flag/argument are left untouched, verbatim, in argv order.
     (defun nl_cli_cla_omit_p (ptr)
+      (if (= (nl_cstr_eq_no_runtime_dump ptr) 1) 1
       (if (= (nl_cstr_eq_dash_Q ptr) 1) 1
         (if (= (nl_cstr_eq_dash_q ptr) 1) 1
           (if (= (nl_cstr_eq_batch ptr) 1) 1
             (if (= (nl_cstr_eq_no_site_file ptr) 1) 1
-              (nl_cstr_eq_no_init_file ptr))))))
+              (nl_cstr_eq_no_init_file ptr)))))))
     (defun nl_cla_list_from (argc sp i out)
       (if (= i argc)
           (wf_write_nil out)
@@ -67261,9 +67714,15 @@ correctly."
                        '(if (/= cold_override 0) 0
                           (if (= path 0) 0 (nl_artifact_boot_image_p path sp0 argc)))
                      0))
+            (runtime_image 0)
             (cold_image
              (if (/= cold_override 0) cold_override
-               (if (= path 0) (nl_boot_image_companion)
+               (if (= path 0)
+                   (seq
+                    (if (or (= (nl_cli_leading_option_p sp0 base_idx eff_idx 0) 1)
+                            (= (nl_cli_no_runtime_dump_env_p sp0 argc) 1)) 0
+                      (setq runtime_image (nl_boot_runtime_companion)))
+                    (if (= runtime_image 0) (nl_boot_image_companion) runtime_image))
                  (if (= _abi 1) (nl_boot_artifact_companion)
                  (if (or (= (nl_cli_help_command_p path) 1)
                          (= (nl_cstr_eq_embedded path) 1)
@@ -67279,7 +67738,12 @@ correctly."
                                  (= (nl_runtime_image_command_p path) 1))
                             '(= (nl_runtime_image_command_p path) 1))
                          (= (nl_artifact_command_p path) 1))
-                     0 (nl_boot_image_companion))))))
+                     0
+                   (seq
+                    (if (or (= (nl_cli_leading_option_p sp0 base_idx eff_idx 0) 1)
+                            (= (nl_cli_no_runtime_dump_env_p sp0 argc) 1)) 0
+                      (setq runtime_image (nl_boot_runtime_companion)))
+                    (if (= runtime_image 0) (nl_boot_image_companion) runtime_image)))))))
             ;; flat-arena cold loader: BEFORE any boot alloc, if the marker image
             ;; exists (or `--cold-load-from PATH' named an image), load it into
             ;; the arena + bump the cursor past it so every following alloc
@@ -67629,6 +68093,9 @@ correctly."
         ;; need to enumerate every boot-internal raw-pointer edge precisely.
         ;; Per-form eval garbage (allocated ABOVE the line) is fully collected.
         (ptr-write-u64 268435664 0 (+ 268435456 (heap-read-u64 268435456 0)))
+        ;; Build immutable start/hole metadata once at restore completion,
+        ;; before user Lisp can trigger its first collection.
+        (nl_boot_build)
         (ptr-write-u64 268435624 0 0)
         ;; Allocation-debt accounting starts after the boot image is frozen.
         ;; Boot allocations are permanent and must not consume the first
@@ -67682,6 +68149,23 @@ correctly."
            (ptr-write-u64 268435560 0 (+ (heap-read-u64 268436184 0) 16777216))
            ,@(nelisp-standalone--reader-cold-reinit-forms
               'src 'cursor 'result 'pool 'out 'ctx 'builtin_sym)
+           ;; The runtime dump has additional editor state. Explicit image
+           ;; users retain their existing reinit policy and timing.
+           (if (= runtime_image 0) 0
+             (seq
+              (sexp-write-str-lit
+               src ,(prin1-to-string
+                     '(progn
+                        (let ((exe (file-symlink-p "/proc/self/exe")))
+                          (when exe
+                            (setq invocation-directory (file-name-directory exe)
+                                  invocation-name (file-name-nondirectory exe))))
+                        (nemacs-runtime-dump-reinit)
+                        ;; The editor shim records warnings in a buffer. Batch
+                        ;; checkers need GNU's file/line/column stderr stream.
+                        (when (member "--batch" nelisp-standalone-argv)
+                          (load "warnings" nil t)))))
+              (nl_eval_source_all src cursor result pool out ctx builtin_sym 0 0 0)))
            ;; Doc 235 BOOT_REINIT_COMPLETE (cold image path).
            (nl_boot_phase_mark 2 0)))
         (ptr-write-u64 (data-addr nl_gc_stats) 0 0)
@@ -67705,6 +68189,8 @@ correctly."
              (ptr-write-u64 sp0 16 slot0))
           0)
         (cond
+         ((and (= path 0)
+               (= (nl_cli_leading_option_p sp0 base_idx eff_idx 1) 1)) 0)
          ((= path 0)
           (if (= (nl_repl_usage_error_p cmd_argc arg2 arg3) 1)
               (seq (nl_cli_write_help fbuf) 2)
@@ -67732,6 +68218,9 @@ correctly."
           (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value fbuf src
                                    cursor result pool out ctx builtin_sym _cl))
          ((= (nl_cstr_eq_dash_f path) 1)
+          (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value fbuf src
+                                   cursor result pool out ctx builtin_sym _cl))
+         ((= (nl_cli_leading_option_p sp0 base_idx eff_idx 1) 1)
           (nl_cli_action_sequence sp0 argc base_idx eff_idx dd_value fbuf src
                                    cursor result pool out ctx builtin_sym _cl))
          ((= (nl_cli_eval_command_p path) 1)
@@ -68681,9 +69170,49 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
              (nl_n3_eval_finish
               (nelisp_eval_call (nl_apply_list_nth args 0) env out)
               env saved mark)))))
+    (defun nl_n3_notify_plain_p (sym)
+      ;; GNU notifies only trapped variables. Match the established plain
+      ;; symbol store guard, then resolve the Lisp buffer-local cell metadata
+      ;; before deciding: a private cell can name a watched public variable.
+      ;; Resolve an already-owned legacy symbol view without allocation.
+      ;; Unknown/redirected symbols, unresolved views and malformed plists
+      ;; stay on the authoritative Lisp path. No callback occurs here.
+      (seq
+       (setq sym (nl_word_canon sym))
+       (if (if (= (logand sym 7) 6) (>= sym 4096) 0)
+          (let* ((bits (logand (ptr-read-u64 sym -6) 36671)))
+            (if (or (= bits 4) (= bits 16))
+                (let* ((plist (ptr-read-u64 sym 26)) (public 0) (n 0))
+                  (seq
+                   (while (and (= public 0) (< n 64) (= (logand plist 7) 2))
+                     (let* ((key (ptr-read-u64 plist -2))
+                            (tail (ptr-read-u64 plist 6)))
+                       (if (= (logand tail 7) 2)
+                           (seq
+                            (if (if (= (nl_val_tag key) 4)
+                                    (= (symbol-name-eq key "nelisp--buffer-local-variable") 1) 0)
+                                (setq public (ptr-read-u64 tail -2)) 0)
+                            (setq plist (ptr-read-u64 tail 6)))
+                         (setq plist 0)))
+                     (setq n (+ n 1)))
+                   (if (/= public 0)
+                       (if (if (= (logand public 7) 6) (>= public 4096) 0)
+                           (let* ((logical (logand (ptr-read-u64 public -6) 36671)))
+                             ;; LOCALIZED is the expected public redirect;
+                             ;; aliases and every trapped flag still decline.
+                             (if (or (= logical 4) (= logical 16)
+                                     (= logical 516) (= logical 528)) 1 0))
+                         0)
+                     (if (= plist 3) 1 0))))
+              0))
+        0)))
     (defun nl_n3_notify (env sym value operation)
-      ;; This helper is reached only behind the one flag check at each
-      ;; semantic write. Preserve pending signal/throw state during unlet.
+      ;; The global watcher flag can be enabled by an unrelated variable.
+      ;; Preserve alias-install notification and every uncertain symbol.
+      ;; Preserve pending signal/throw state during unlet.
+      (if (if (and (/= operation 5)
+                   (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+              (= (nl_n3_notify_plain_p sym) 1) 0) 0
       ;; Doc 216 S6.2: one frame of five WORD roots replaces the 32-byte
       ;; view slots: the canonical symbol (+0), the watcher's argument list
       ;; (+8), the new value (+16), and the pending exit's tag (+24) and
@@ -68759,7 +69288,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                          (ptr-write-u64 (data-addr nl_exit_values) 8 (heap-read-u64 (+ fr 32) 0))))
                   (ptr-write-u64 268435472 0 flag)) 0)
          (nl_root_release env mark)
-         rc)))
+         rc))))
     ;; Evaluator lookup helpers expose reusable scratch views. Root/copy
     ;; operands before declaration lookup and keep them across callbacks.
     (defun nl_n3_bind (env frames name value)
@@ -69773,7 +70302,10 @@ POST, when given, rewrites the patched source."
   (pcase-let ((`(,name ,feat ,src) entry))
     (require feat)
     (nelisp-standalone--cached-unit
-     name (let ((patched (nelisp-standalone--patch-binding-kinds (symbol-value src))))
+     name (let ((patched (nelisp-standalone--patch-binding-kinds
+                           (if (member name '("fxir-native.o" "fxir-native-direct.o"))
+                               (nelisp-standalone--glue-source name src)
+                             (symbol-value src)))))
             (if post (funcall post patched) patched))
      (list nelisp-standalone--this-file (locate-library (symbol-name feat))))))
 
@@ -73474,13 +74006,27 @@ tails run against a private box), and the (rc, OUT) adapter F."
                 (`(progn (if ,flat-test ,flat (if ,subr-test ,subr ,dispatch)))
                  (setq word-body
                        `(let* ((func_ptr_u (nl_cl_unwrap func_ptr)))
-                          ,(cl-subst
-                            'func_ptr_u 'func_ptr
-                            `(if ,flat-test ,flat
-                               (if ,subr-test ,subr
-                                 (let* ((fn-tag (heap-sexp-tag-word func_ptr)))
-                                   ,(cl-subst 'fn-tag '(heap-sexp-tag-word func_ptr)
-                                              dispatch :test #'equal))))))))
+                          ,(let* ((ordinary '(nl_apply_closure_or_lambda_w
+                                              func_ptr_u 1 args_list_ptr env 0))
+                                  (prepared
+                                   `(let* ((rec (m5_fx_prepared_apply_rec func_ptr env)))
+                                      (if (= rec 0) ,ordinary
+                                        (let* ((word (m5_fx_apply_w rec args_list_ptr env 0)))
+                                          (if (= word 2) ,ordinary word)))))
+                                  (tree
+                                   (cl-subst
+                                    'func_ptr_u 'func_ptr
+                                    `(if ,flat-test ,flat
+                                       (if ,subr-test ,subr
+                                         (let* ((fn-tag (heap-sexp-tag-word func_ptr)))
+                                           ,(cl-subst 'fn-tag '(heap-sexp-tag-word func_ptr)
+                                                      dispatch :test #'equal)))))))
+                             ;; Only the existing closure arm pays this check.
+                             ;; Bytecode, symbols and primitive dispatch are unchanged.
+                             (let ((next (cl-subst prepared ordinary tree :test #'equal)))
+                               (when (equal next tree)
+                                 (error "apply word ABI: missing lexical closure arm"))
+                               next)))))
                 (_ (error "apply word ABI: unexpected raw dispatch"))))
             (push `(defun ,wname ,wparams ,word-body) result)
             (push `(defun ,name ,params
@@ -74090,7 +74636,8 @@ of `nelisp-standalone--subr-desc-defuns' (interp2)."
 (defun nelisp-standalone--subr-desc (name)
   "The packed descriptor of the Subr object for NAME, or nil: id+17 in bits 0-7,
 the minimum argument count in 8-15, the maximum (127 = many) in 16-23 and, in bit
-24, the leaf flag (ids below 112 run no Lisp and hold no safepoint).  Bits 25-54
+24, the watcher-safe argv flag (no native writes to Lisp variable cells).
+This replaces the former unused leaf hint; bits 25-54
 hold the interpreter's descriptor (`nelisp-standalone--interp-desc'), 0 for none;
 a name with only that part (a `nl_subr_desc' primitive without a directcall id) has
 0 in bits 0-7, which `nl_directcall_id' answers as no primitive.  A builtin with
@@ -74110,13 +74657,21 @@ arity metadata."
                        (logior (ash (nth 1 arity) 8)
                                (ash (if (eq (nth 2 arity) 'many) 127 (nth 2 arity)) 16)))))
          (direct (and spec shape
-                      (logior (+ (cadr spec) 17) shape
-                              (if (< (cadr spec) 112) (ash 1 24) 0))))
+                      (logior (+ (cadr spec) 17) shape)))
          (interp (if (or direct (assoc name nelisp-standalone--eval-prims))
                      (nelisp-standalone--interp-desc name)
                    0)))
     (cond ((and (not direct) (not shape) (= interp 0)) nil)
-          (t (logior (or direct shape 0) (ash interp 25))))))
+          (t (logior (or direct shape 0) (ash interp 25)
+                     ;; Reuse the unused leaf-hint bit below the interpreter
+                     ;; descriptor. Existing argv callouts retain N4 roots and
+                     ;; callback frames. Variable setters and optional custom
+                     ;; tests still need the original watcher-aware route.
+                     (if (member name '("car" "+" "-" "*" "/" "1+" "1-"
+                                        "=" "<" ">" "<=" ">=" "max" "min" "%"
+                                        "substring" "string-bytes" "boundp" "logand"
+                                        "intern" "intern-soft"))
+                         (ash 1 24) 0))))))
 
 (defun nelisp-standalone--directcall-defuns ()
   "Private validated argv entries for existing primitives, with no public objects.
@@ -77407,7 +77962,8 @@ The Wine prefix selects the coordinator's target OS and is never dumped."
              (root (funcall value "SystemRoot")))
         (unless root (error "Windows cold dump requires SystemRoot"))
         (append
-         (list (concat "PATH=" root "/System32;" root)
+         (list "NELISP_NO_RUNTIME_DUMP=1"
+               (concat "PATH=" root "/System32;" root)
                (concat "SystemRoot=" root))
          (delq nil (mapcar (lambda (name)
                             (let ((v (funcall value name)))
@@ -77416,7 +77972,7 @@ The Wine prefix selects the coordinator's target OS and is never dumped."
          (when wine
            (list "WINEDEBUG=-all"
                  (concat "WINEPREFIX=" (nelisp-standalone--cold-wine-prefix))))))
-    (list "PATH=/usr/bin:/bin" "LANG=C.UTF-8" "HOME=/nonexistent")))
+    (list "NELISP_NO_RUNTIME_DUMP=1" "PATH=/usr/bin:/bin" "LANG=C.UTF-8" "HOME=/nonexistent")))
 
 (defun nelisp-standalone--build-cold-image (binary)
   "Dump BINARY's post-prelude heap to `nelisp-standalone--cold-image-path'.

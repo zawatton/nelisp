@@ -1876,10 +1876,11 @@
     (defun nelisp_reader_p_parse_byte_code_w (str-ptr cursor-slot _pad slot-pool depth)
   (let* ((vec (nelisp_reader_p_parse_vector_w str-ptr cursor-slot 0 slot-pool depth 0)))
     (if (and (and (/= vec 0) (/= vec 2)) (= (nelisp_reader_p_byte_code_valid_p vec slot-pool) 1))
-        (let* ((object (alloc-bytes 32 8)))
-          (seq (record-make (nl_vector_slot_word vec 0) (vector-len vec) object)
-               (nelisp_reader_p_fill_byte_code vec object 0 (vector-len vec))
-               (ptr-write-u64 object 0 17) object))
+        (let* ((body (nl_alloc_record_uninit (nl_vector_slot_word vec 0) (vector-len vec)))
+               (object (+ body 6)))
+          (seq (nelisp_reader_p_fill_byte_code vec object 0 (vector-len vec))
+               (ptr-write-u64 body 0 (+ 17 (* (vector-len vec) 256)))
+               object))
       (nl_abi_fail (nelisp_reader_p_fail_syntax str-ptr) 0))))
 
     ;; ===========================================================

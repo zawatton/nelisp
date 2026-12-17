@@ -115,7 +115,9 @@ mle	100	7445774
 ld400	1	23302569
 ld1	50	806229
 rqtr	1	1451019596
-ldsw	40	1042794	verify
+# Warm-load window, 40 unchanged loads; untouched r149 5b479da5a, three identical runs.
+# Cold-process subtraction included ~3.6B setup Ir around ~43M load Ir.
+ldsw	40	1085424	window
 ldn1	1	3403799385	report
 ncfib	30	165724768
 nclst	300	2711790
@@ -252,3 +254,6 @@ pf-markers	2000	38946	verify
 # synscen4 first 3000 lines, fresh N=1 minus N=0 on r142 (5b11e8aee).
 unc3k	1	11457719574	verify
 ind3k	1	23059531526	verify
+rxfe	1	1546521020	verify
+rxfo	1	5098324013	verify
+bls	3	445207910	window

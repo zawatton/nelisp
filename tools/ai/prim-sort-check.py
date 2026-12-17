@@ -43,6 +43,7 @@ def assets(binary):
 
 
 def run(command, name, env=None, marker=b"PS-COMPLETE\n", timeout=1800):
+    env = dict(os.environ if env is None else env, NELISP_NO_RUNTIME_DUMP="1")
     result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True,
                             timeout=timeout)
     (OUT / f"{name}.out").write_bytes(result.stdout)

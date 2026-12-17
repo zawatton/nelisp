@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness owns its bootstrap/image selection.
 set -euo pipefail
 
 # Doc 40 host-parity check (S12): after the standalone run, each distinct

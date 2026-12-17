@@ -15,8 +15,8 @@ export TMPDIR=$work
 cpus=${SELFGATE_CPUS:-1,2}
 cpu=${cpus%%[,-]*}
 case "$cpu" in
-  0|1|2|3|15|31) ;;
-  *) echo 'tier: FAIL select a CPU among 0-3, 15, 31' >&2; exit 2 ;;
+  0|1|2|3|4|5|6|7|8|15|16|17|18|19|20|21|22|23|31) ;;
+  *) echo 'tier: FAIL select a CPU among 0-8, 15-23, 31' >&2; exit 2 ;;
 esac
 # The snapshot records the normal speed-line configuration only.
 if [ "${NELISP_FX_DISABLE:-0}" != 0 ] || [ -n "${NELISP_FX_RANGE:-}" ]; then
@@ -105,7 +105,7 @@ except (OSError, UnicodeError, ValueError) as error:
 findings = promotions = exceptions = 0
 for name, (old, old_label, provider) in base.items():
     new, new_label, new_provider = candidate.get(name, ('missing', 'missing', '-'))
-    demotion = (old in FAST and new not in FAST) or (old == 'bytecode' and new == 'tree')
+    demotion = RANK[new] < RANK[old]
     if demotion:
         message = f'{name}\t{old_label} -> {new_label}\t{provider} -> {new_provider}'
         if name in allowed:

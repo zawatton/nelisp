@@ -3,3 +3,4 @@
 (value fallback)
 (changed t)
 (cp1125 "#(\"x\\ny\" 0 3 (charset cp1125))")
+(clipped-properties ((2 (a a)) (6 (a a a a a a)) (4 (a nil nil b)) (0 nil) (3 (nil b b))))

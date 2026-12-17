@@ -132,6 +132,7 @@ def callgrind_total(path):
 
 
 def callgrind(binary, source, out, env):
+    env = dict(env, NELISP_NO_RUNTIME_DUMP="1")
     def bounded():
         import resource
         resource.setrlimit(resource.RLIMIT_AS, (CAP, CAP))

@@ -34,8 +34,17 @@
       (setq body (indirect-function (advice--cdr body))))
     body))
 
+(defun par-package-bytecode--fx-p (body)
+  "Whether BODY has an installed FX/native record in the standalone VM."
+  (when (and (fboundp 'nelisp--closure-cons) (boundp 'nelisp--fx-table))
+    (let* ((closure (nelisp--closure-cons body))
+           (record (and (eq (car-safe closure) 'closure)
+                        (gethash (nthcdr 3 closure) nelisp--fx-table))))
+      (and (vectorp record)
+           (nemacs-runtime-dump--fx-shape-p record closure)))))
+
 ;; GNU owns these functions in C. NeLisp's package definitions are compiled
-;; unless their bootstrap position or an FXIR consumer requires source.
+;; unless their bootstrap position or an admitted FX provider requires source.
 (let ((inventory
        (expand-file-name "../tools/nelisp-c-primitive-inventory.txt"
                          (file-name-directory load-file-name)))
@@ -60,6 +69,7 @@
                      (not (memq name '(modify-syntax-entry process-send-string
                                        set-process-plist set-process-query-on-exit-flag)))
                      (interpreted-function-p (par-package-bytecode--body name))
+                     (not (par-package-bytecode--fx-p (par-package-bytecode--body name)))
                      (not (member (file-name-nondirectory owner)
                                   (bound-and-true-p nelisp-bootstrap-package-source-files)))
                      (not (memq name
@@ -72,8 +82,9 @@
   (when standalone
     ;; This package publishes its final forward-word implementation with
     ;; fset, which does not add a symbol-file entry.
-    (unless (byte-code-function-p (par-package-bytecode--body 'forward-word))
-      (error "The package forward-word body is not bytecode"))
+    (unless (or (byte-code-function-p (par-package-bytecode--body 'forward-word))
+                (par-package-bytecode--fx-p (par-package-bytecode--body 'forward-word)))
+      (error "The package forward-word body has no compiled provider"))
     ;; These cells come from wrappers copied into FXIR-owned public names,
     ;; including one alias installed after the bundle has been loaded.
     (dolist (name '(call-process get-text-property text-properties-at))

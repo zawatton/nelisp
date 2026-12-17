@@ -1791,14 +1791,13 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   ;; Strip properties only from strings that have them. Unpropertized
   ;; inputs can be sliced directly, without allocating another whole string.
   (let ((i 0) (start 0) (n (length s)) chunks)
+    ;; Split the two metacharacter ranges before testing individual characters.
     (while (< i n)
       (let ((ch (aref s i)))
-        (when (or (eq ch ?.) (eq ch ?*)
-                  (if (< ch 91)
-                      (and (<= ch 63)
-                           (or (eq ch ?+) (eq ch ??) (eq ch ?$)))
-                    ;; In [91,94], only closing bracket is literal.
-                    (and (<= ch 94) (not (eq ch ?\])))))
+        (when (if (<= ch ??)
+                  (or (eq ch ?.) (eq ch ?*) (eq ch ?+)
+                      (eq ch ??) (eq ch ?$))
+                (and (<= ch ?^) (>= ch ?\[) (not (eq ch ?\]))))
           (unless chunks
             (when (and (boundp 'nelisp--tp-string-properties)
                        (gethash s nelisp--tp-string-properties))
@@ -14067,14 +14066,19 @@ variables."
                  ((or (< ,lo (+ ,b ,lt ,len)) (null (aref ,n 1)))
                   (setq ,node ,n ,start (+ ,b ,lt)))
                  (t (setq ,b (+ ,b ,lt ,len) ,n (aref ,n 1))))))
-       (while (and ,node (< ,start ,hi) (not ,stop))
-         ,@body
-         (setq ,start (+ ,start (aref ,node 2)))
-         (let ((,r (aref ,node 1)))
-           (if ,r
-               (progn (while (aref ,r 0) (setq ,stk (cons ,r ,stk) ,r (aref ,r 0)))
-                      (setq ,node ,r))
-             (setq ,node (car ,stk) ,stk (cdr ,stk))))))))
+       ;; Test the range before advancing, so a clipped one-run walk never
+       ;; descends into a successor that lies outside the requested span.
+       (when (and ,node (< ,start ,hi))
+         (while (and ,node (not ,stop))
+           ,@body
+           (setq ,start (+ ,start (aref ,node 2)))
+           (if (< ,start ,hi)
+               (let ((,r (aref ,node 1)))
+                 (if ,r
+                     (progn (while (aref ,r 0) (setq ,stk (cons ,r ,stk) ,r (aref ,r 0)))
+                            (setq ,node ,r))
+                   (setq ,node (car ,stk) ,stk (cdr ,stk))))
+             (setq ,node nil)))))))
 
 (defun nelisp--syntax-tree-properties (root lo hi)
   "Check syntax descriptors in ROOT between zero-based offsets LO and HI.
@@ -14091,8 +14095,8 @@ searching from the root again at every font-lock boundary."
 
 (defun nelisp--tp-node (len plist)
   "Return a fresh interval node of LEN characters carrying PLIST."
-  (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647))
-  (vector nil nil len plist len nelisp--tp-seed))
+  (vector nil nil len plist len
+          (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647))))
 
 (defun nelisp--tp-fix (n)
   "Recompute N's subtree total from its children and its own length."
@@ -35445,6 +35449,7 @@ boot starts with the prelude already on the VM."
     nl-ffi-libffi-u16 nl-ffi-libffi-u32 nl-ffi-library-handle
     nl-ffi-loader-handle-p nl-ffi-memory-address nl-ffi-memory-allocate
     nl-ffi-memory-cstring nl-ffi-memory-release nl-ffi-memory--supported-p
+    nl-ffi-memory--map nl-ffi-memory--unmap
     nl-ffi-memory--valid-owner-p nl-ffi--ptr-call-invoke
     nl-ffi--ptr-call-typed-sig nl-ffi--resolve-via-dlsym
     nl-ffi--retry-cstring-releases nl-ffi--signature-types
@@ -35454,9 +35459,10 @@ boot starts with the prelude already on the VM."
     terminal-raw-mode--release-bufs text-buffer-insert text-buffer-length
     text-buffer-substring text-quoting-style timerp tooltip-hide undo-boundary)
   "Functions a dumped image compiles ahead of their first call.
-The 479 functions first called by a GUI session (bin/nemacs-xcb --init=-Q,
+Based on 479 functions first called by a GUI session (bin/nemacs-xcb --init=-Q,
 startup and S5.0c's 20 keys) traced with NELISP_FX_TRACE on 441166d9d; the
-list is tools/ai/fx-warm-gui-profile.txt.  Names an image does not define
+list is tools/ai/fx-warm-gui-profile.txt. External mapping callees are also
+warmed to preserve their installed FX tier. Names an image does not define
 are skipped.")
 
 (defun nelisp--fx-profile-names ()
@@ -35524,7 +35530,17 @@ its behalf. A decline keeps the compiler's ordinary `none' state."
       (dolist (n (nelisp--fx-profile-names))
         (let ((fn (and (symbolp n) (fboundp n) (nelisp--closure-cons (symbol-function n)))))
           (when (and (eq (car-safe fn) 'closure)
-                     (null (gethash (nthcdr 3 fn) nelisp--fx-table)))
+                     (let ((state (gethash (nthcdr 3 fn) nelisp--fx-table)))
+                       ;; Keep first-call profiling unchanged except for
+                       ;; providers whose existing FX tier is pinned.
+                       (or (null state)
+                           (and (integerp state)
+                                (memq n '(nl-ffi-memory--map
+                                          nl-ffi-memory--supported-p
+                                          nl-ffi-memory--unmap
+                                          nl-ffi-memory-allocate
+                                          nl-ffi-memory-release))))))
+            (remhash (nthcdr 3 fn) nelisp--fx-table)
             (remhash (nthcdr 3 fn) nelisp--fx-pending)
             (nelisp--fx-register n)))))
     (- (nelisp--fx-count) before)))
