@@ -130,3 +130,5 @@ ir-table:
   ld400	23310833	23350292	+0.17
   ld1	810414	855779	+5.60
   rqtr	1451505163	1451286792	-0.02
+
+NOTE (coordinator 2026-12-17): receipt carried from r149fix 45cbf3ae4 (r148+tierfix148+gcmark2+tierguard1+bound 416). The later merges (primflat1, rxcore1, imgdirty1 s1, synfix1) each carry their own lane receipts; the r149 integration re-measures every row locally against r148/r147.
