@@ -1,0 +1,386 @@
+selfgate-receipt v1
+status: FAIL
+tree: 870a4744b26c59e41176b9de236e352abaa21d12
+commit: dde45ee1922189936b45e4bb71f51e38a3ade95a
+base: dde45ee1922189936b45e4bb71f51e38a3ade95a
+targets: none
+date: 2026-12-17T22:51Z
+binary-sha256: 008351d69dac6f39efeb21cfcbce19c4661aba43c683718fd5278b019e55f231
+dump-sha256: d8896d7dbb72a400d9efdfddc3c98f24962c727eb3a7405b6b0e7e8a4bd4cd6d
+FAIL source: uncommitted files; commit source changes before producing an intake receipt
+ok vendor
+ok rust
+ok pins
+tier: PASS (GATE-COUNT checked=21148 findings=0 promotions=0 allowed=0)
+tier base artifacts: 6bb1e11b9475d9b04eb17629b21016ee031148afc39b82fa4021d6e477c73a2d 463805345ff1bd01b333859164c4ebe29cb210f6cbeb8bef68ced2aac2e0932e 
+tier candidate artifacts: 008351d69dac6f39efeb21cfcbce19c4661aba43c683718fd5278b019e55f231 d8896d7dbb72a400d9efdfddc3c98f24962c727eb3a7405b6b0e7e8a4bd4cd6d 
+ok goldens (0 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-startup-reinit1
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 11663586, base 12142181, delta -478595)
+ok unsafe (4 <= base 4)
+ir backend: pmc (vcd/prw/ldsw/pf-insert retain Callgrind)
+ir reference: historical ir-baseline.tsv
+ir rows use the shared measure-ir.sh runner
+ok Japanese Org scaling (12594111435 to 49751523645 Ir, 4.4x limit)
+ok bcm fixture compiled with /usr/local/bin/emacs-31.1
+ir-wall repeat=1 seconds=297 fixtures=32
+ir-total seconds=329
+work: /home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/relocloud1/.lane-tmp/irref.UMAI
+FAIL ir: ftr +5.51% (116597 vs 110504 Ir), limit +0.3%
+FAIL ir: dfr +0.51% (1006633 vs 1001492 Ir), limit +0.3%
+FAIL ir: cmdp +1.43% (10680680 vs 10530148 Ir), limit +0.3%
+FAIL ir: ld1 +4.88% (811730 vs 773992 Ir), limit +0.3%
+FAIL ir: ldsw +3.27% (941631 vs 911819 Ir), limit +0.3%
+FAIL ir: gcf +0.48% (398239173 vs 396332010 Ir), limit +0.3%
+FAIL ir: cmw +0.58% (210481452 vs 209274503 Ir), limit +0.3%
+FAIL ir: acw +3.79% (50663912 vs 48813058 Ir), limit +0.3%
+FAIL ir: eth +0.52% (43660 vs 43433 Ir), limit +0.3%
+FAIL ir: etn +0.97% (204799 vs 202832 Ir), limit +0.3%
+FAIL ir: fth +3.68% (218976 vs 211209 Ir), limit +0.3%
+FAIL ir: fta +4.96% (130071 vs 123923 Ir), limit +0.3%
+FAIL ir: acp +1.00% (133690584 vs 132370801 Ir), limit +0.3%
+FAIL ir: drd +2.00% (330806675 vs 324335110 Ir), limit +0.3%
+FAIL ir: ofv +1.76% (438685723 vs 431105276 Ir), limit +0.3%
+FAIL ir: skn +0.39% (163489305 vs 162847801 Ir), limit +0.3%
+FAIL ir: vcd +1.04% (266853551 vs 264110028 Ir), limit +0.3%
+FAIL ir: dired-500 +2.03% (135511965 vs 132816381 Ir), limit +0.3%
+FAIL ir: dired-first-change-500 +1.89% (133919501 vs 131431117 Ir), limit +0.3%
+ir rows: mapc +0.00% la +0.01% vp +0.00% hp +0.00% sm -0.01% dv +0.01% fa +0.00% sl +0.00% pe +0.01% native-fx +0.00% df +0.00% rd -0.00% ri -0.00% sf +0.00% mc +0.00% bs +0.17% pp +0.00% fs -0.00% fl -0.00% jp +0.04% js -0.00% sk +0.04% cs +0.00% fw +0.02% bw +0.04% cap +0.00% wtb -0.00% blv +0.01% dfv +0.00% wlp +0.00% to +0.00% spp +0.00% cmps -0.23% csv +0.00% gcp +0.00% cup +0.00% ucj +0.00% pbs -0.00% pbb +0.02% ac +0.00% ap +0.00% cb +0.00% fx +0.00% sps +0.17% aca -0.03% apr -0.00% fne -0.00% smf -0.01% smg +0.00% dcl +0.04% dcl-eval +0.04% dcl-elc +0.04% tadd +0.01% tsub +0.01% cpt +0.00% cpl -0.00% cic -0.01% cob +0.02% rmj -0.01% rmj4 -0.01% rcj -0.02% pps -0.00% ppc -0.00% dvr +0.00% dcn +0.01% sfa -0.00% fss +0.00% fxw -0.03% tbi -0.00% fxi +0.01% ad +0.00% cdv -0.01% cdf -0.00% cdl +0.03% trl +0.00% rhk -0.00% efd +0.00% efh -0.00% ftr +5.51% dfr +0.51% sle -0.09% eld +0.23% cdr +0.00% md5l +0.00% maw +0.00% cmdp +1.43% fsx -0.00% mle +0.00% ld400 +0.17% ld1 +4.88% rqtr +0.17% ldsw +3.27% ldn1 +0.38% ncfib +0.07% nclst +0.01% gcf +0.48% gct -0.01% sbr +0.01% nas -0.00% prl +0.00% maw2 +0.00% cmw +0.58% acw +3.79% acf +0.01% rxb +0.00% rxc -0.05% rxf +0.00% rxk +0.01% rxe +0.00% rxl +0.00% rxm +0.00% rxd +0.01% rsr +0.00% rcjs -0.01% smd +0.00% gmd +0.00% rfc -0.00% rcjb +0.02% eth +0.52% etn +0.97% fth +3.68% fta +4.96% lfj +0.00% lfs -0.17% nccc +0.00% ram -0.00% rjp +0.01% acp +1.00% gcl +0.12% acpr -0.02% rcjl -0.00% tpf +0.00% drd +2.00% tpo +0.06% cts -0.01% kbm -0.02% oxh -0.02% oag -2.53% bcm +0.02% blr +0.00% blr150 +0.00% blw +0.00% ncml +0.00% stpr +0.02% stpa +0.00% md +0.06% ctw -0.04% oep -0.04% mle-enc +0.00% prw -0.05% bcom +0.04% ogc -0.13% ofv +1.76% crgn -0.00% kbmi -0.00% mle-dec +0.00% fps +0.01% pp20 +0.00% jpl +0.00% jpt +0.03% ucl -0.00% skn +0.39% vcd +1.04% fcp -0.00% dired-500 +2.03% describe-variable +0.00% skjs -0.00% r4r -0.00% orgjp -0.01% orgen -0.02% org-ascii-300 -0.03% buffer-substring-ascii +0.00% plist-member +0.00% property-read +0.00% syntax-class +0.00% line-motion +0.00% jlt -0.02% jlo -0.00% indreg +0.05% indreg2x +0.03% dired-first-change-500 +1.89% evalx-small +0.00% evalx-macro -0.00% evalx-expand +0.00% bcf +0.02% mark1-ins -0.01% mark1-del +0.02% mark1-gc +0.17% eh +0.00% gelc +0.03% org300 -0.04% prim1-column -0.00% prim1-decode -0.05% prim1-eol +0.00% prim1-gp +0.00% prim1-marker +0.00% prim1-regexp-miss -0.00% prim1-regexp-quote -0.10% prim1-silent +0.00% prim1-skip +0.00% prim1-substring +0.01% prim1-syntax +0.00% prim1-word +0.00% rxcj +0.00% rxla +0.00% rxsb +0.00% rxpy +0.00% bci -0.02% bclep +0.02% bcgtp +0.06% orgcy -0.13% orgel -0.04% orgag -0.32% lookup-status +0.05% pf-insert -0.01% pf-delete -0.00% pf-eol -0.02% pf-markers +0.01% unc3k +0.00% ind3k +0.01% rxfe -0.00% rxfo +0.09% bls +0.07% 
+ir-table:
+  mapc	78184	78184	+0.00
+  la	49021	49025	+0.01
+  vp	1275	1275	+0.00
+  hp	1303	1303	+0.00
+  sm	10857	10856	-0.01
+  dv	7102	7103	+0.01
+  fa	124751	124752	+0.00
+  sl	1894	1894	+0.00
+  pe	332950	332967	+0.01
+  native-fx	3342	3342	+0.00
+  df	560308	560333	+0.00
+  rd	28123880296	28123874386	-0.00
+  ri	1509566991	1509565438	-0.00
+  sf	596795063	596796140	+0.00
+  mc	362151723	362152010	+0.00
+  bs	4657612	4665448	+0.17
+  pp	6656944	6657183	+0.00
+  fs	138135519	138133078	-0.00
+  fl	396473165	396468063	-0.00
+  jp	147584230	147650567	+0.04
+  js	81844925	81841493	-0.00
+  sk	656819598	657059499	+0.04
+  cs	13959	13959	+0.00
+  fw	26067	26071	+0.02
+  bw	26398	26409	+0.04
+  cap	486142	486151	+0.00
+  wtb	1174039	1174034	-0.00
+  blv	14207	14208	+0.01
+  dfv	12253	12253	+0.00
+  wlp	12017	12017	+0.00
+  to	7285	7285	+0.00
+  spp	11092	11092	+0.00
+  cmps	26594	26532	-0.23
+  csv	89766	89766	+0.00
+  gcp	29952	29952	+0.00
+  cup	32689	32689	+0.00
+  ucj	7639	7639	+0.00
+  pbs	391964	391962	-0.00
+  pbb	6332424	6333630	+0.02
+  ac	4361	4361	+0.00
+  ap	2053	2053	+0.00
+  cb	682	682	+0.00
+  fx	3795	3795	+0.00
+  sps	40235	40303	+0.17
+  aca	361647097	361521389	-0.03
+  apr	10052856	10052556	-0.00
+  fne	70921	70920	-0.00
+  smf	12248	12247	-0.01
+  smg	20060	20061	+0.00
+  dcl	1717030	1717798	+0.04
+  dcl-eval	2271986	2272871	+0.04
+  dcl-elc	87475702	87512813	+0.04
+  tadd	69441	69446	+0.01
+  tsub	67669	67676	+0.01
+  cpt	26065341	26065574	+0.00
+  cpl	18826650	18826243	-0.00
+  cic	8623910	8623442	-0.01
+  cob	46246727	46255399	+0.02
+  rmj	23736007	23733915	-0.01
+  rmj4	94863183	94854176	-0.01
+  rcj	1250059	1249786	-0.02
+  pps	16794482	16794055	-0.00
+  ppc	35565773	35564265	-0.00
+  dvr	18329	18329	+0.00
+  dcn	18423	18424	+0.01
+  sfa	146156	146155	-0.00
+  fss	401419	401420	+0.00
+  fxw	10408231	10405354	-0.03
+  tbi	14987082	14987065	-0.00
+  fxi	122758363	122768145	+0.01
+  ad	34049	34049	+0.00
+  cdv	117033	117022	-0.01
+  cdf	505421	505414	-0.00
+  cdl	98993309	99024830	+0.03
+  trl	240240992	240248557	+0.00
+  rhk	186723	186720	-0.00
+  efd	24893	24893	+0.00
+  efh	28971	28970	-0.00
+  ftr	110504	116597	+5.51
+  dfr	1001492	1006633	+0.51
+  sle	1120833	1119853	-0.09
+  eld	14446410	14479026	+0.23
+  cdr	109037	109038	+0.00
+  md5l	42577334	42577849	+0.00
+  maw	45549762	45550965	+0.00
+  cmdp	10530148	10680680	+1.43
+  fsx	394400308	394393876	-0.00
+  mle	7412074	7412186	+0.00
+  ld400	23290339	23330597	+0.17
+  ld1	773992	811730	+4.88
+  rqtr	1420895274	1423262853	+0.17
+  ldsw	911819	941631	+3.27
+  ldn1	3290366830	3302898407	+0.38
+  ncfib	165722184	165833064	+0.07
+  nclst	2711865	2712034	+0.01
+  gcf	396332010	398239173	+0.48
+  gct	105600562	105589246	-0.01
+  sbr	3564922	3565211	+0.01
+  nas	148499	148493	-0.00
+  prl	132823091	132824065	+0.00
+  maw2	45550891	45551985	+0.00
+  cmw	209274503	210481452	+0.58
+  acw	48813058	50663912	+3.79
+  acf	8504801	8506014	+0.01
+  rxb	8529	8529	+0.00
+  rxc	136288	136224	-0.05
+  rxf	38647	38648	+0.00
+  rxk	10752	10753	+0.01
+  rxe	9464	9464	+0.00
+  rxl	22644	22645	+0.00
+  rxm	1059830	1059856	+0.00
+  rxd	10519608	10520477	+0.01
+  rsr	104229701	104229928	+0.00
+  rcjs	57255	57251	-0.01
+  smd	17091	17091	+0.00
+  gmd	20583	20584	+0.00
+  rfc	1451663	1451623	-0.00
+  rcjb	6107168	6108575	+0.02
+  eth	43433	43660	+0.52
+  etn	202832	204799	+0.97
+  fth	211209	218976	+3.68
+  fta	123923	130071	+4.96
+  lfj	155399447	155401603	+0.00
+  lfs	1209764	1207753	-0.17
+  nccc	315863	315876	+0.00
+  ram	515054988	515045851	-0.00
+  rjp	26619914	26621784	+0.01
+  acp	132370801	133690584	+1.00
+  gcl	363778392	364197618	+0.12
+  acpr	17240942	17238031	-0.02
+  rcjl	176456753	176452085	-0.00
+  tpf	165368247	165368960	+0.00
+  drd	324335110	330806675	+2.00
+  tpo	404955664	405209443	+0.06
+  cts	38922	38920	-0.01
+  kbm	292553173	292487891	-0.02
+  oxh	3792963934	3792043882	-0.02
+  oag	336392852	327897937	-2.53
+  bcm	3192419	3192905	+0.02
+  blr	496	496	+0.00
+  blr150	496	496	+0.00
+  blw	630	630	+0.00
+  ncml	15800177	15800402	+0.00
+  stpr	9329	9331	+0.02
+  stpa	53393	53393	+0.00
+  md	6342	6346	+0.06
+  ctw	2732	2731	-0.04
+  oep	526101713	525914992	-0.04
+  mle-enc	7086	7086	+0.00
+  prw	17072832	17063936	-0.05
+  bcom	323198	323335	+0.04
+  ogc	906052937	904885601	-0.13
+  ofv	431105276	438685723	+1.76
+  crgn	109527232	109522062	-0.00
+  kbmi	686773776	686772184	-0.00
+  mle-dec	32273	32273	+0.00
+  fps	82273839	82278970	+0.01
+  pp20	1066923937	1066924814	+0.00
+  jpl	634624737	634624991	+0.00
+  jpt	4711695	4713147	+0.03
+  ucl	1702854254	1702852042	-0.00
+  skn	162847801	163489305	+0.39
+  vcd	264110028	266853551	+1.04
+  fcp	217584566	217579967	-0.00
+  dired-500	132816381	135511965	+2.03
+  describe-variable	85468781	85472404	+0.00
+  skjs	187937785	187930529	-0.00
+  r4r	13228807	13228181	-0.00
+  orgjp	41637989	41635507	-0.01
+  orgen	24389103	24383951	-0.02
+  org-ascii-300	4890763759	4889472908	-0.03
+  buffer-substring-ascii	3029	3029	+0.00
+  plist-member	6677	6677	+0.00
+  property-read	27372	27372	+0.00
+  syntax-class	30068	30068	+0.00
+  line-motion	36173	36173	+0.00
+  jlt	4995629	4994629	-0.02
+  jlo	625065892	625046607	-0.00
+  indreg	2063949500	2064931187	+0.05
+  indreg2x	3494823783	3495786180	+0.03
+  dired-first-change-500	131431117	133919501	+1.89
+  evalx-small	13914	13914	+0.00
+  evalx-macro	378771	378760	-0.00
+  evalx-expand	907303	907318	+0.00
+  bcf	2336724356	2337105561	+0.02
+  mark1-ins	37973	37969	-0.01
+  mark1-del	35500	35507	+0.02
+  mark1-gc	9064	9079	+0.17
+  eh	8660	8660	+0.00
+  gelc	140180956	140223278	+0.03
+  org300	2745776985	2744599619	-0.04
+  prim1-column	43116	43115	-0.00
+  prim1-decode	79571	79533	-0.05
+  prim1-eol	22006	22006	+0.00
+  prim1-gp	22476	22476	+0.00
+  prim1-marker	23647	23647	+0.00
+  prim1-regexp-miss	454091	454071	-0.00
+  prim1-regexp-quote	33809	33776	-0.10
+  prim1-silent	161853	161857	+0.00
+  prim1-skip	51682	51682	+0.00
+  prim1-substring	18804	18805	+0.01
+  prim1-syntax	21531	21532	+0.00
+  prim1-word	102122	102122	+0.00
+  rxcj	43095	43095	+0.00
+  rxla	17795	17795	+0.00
+  rxsb	19303348	19303799	+0.00
+  rxpy	269634952	269637276	+0.00
+  bci	9035	9033	-0.02
+  bclep	4979	4980	+0.02
+  bcgtp	3251	3253	+0.06
+  orgcy	893912492	892777789	-0.13
+  orgel	1939071229	1938361543	-0.04
+  orgag	16319650428	16267836162	-0.32
+  lookup-status	3889	3891	+0.05
+  pf-insert	8923	8922	-0.01
+  pf-delete	20800	20799	-0.00
+  pf-eol	4964	4963	-0.02
+  pf-markers	37977	37979	+0.01
+  unc3k	10769120917	10769123516	+0.00
+  ind3k	21685150687	21687065682	+0.01
+  rxfe	773127461	773118826	-0.00
+  rxfo	4488588292	4492697128	+0.09
+  bls	262562694	262738420	+0.07
+
+followup-evidence (does not replace the FAIL status above):
+  Git add/commit refused: shared .git/worktrees/relocloud1/index.lock is read-only.
+  Commit plan: .lane-tmp/commit-plan.sh (fix; tests; receipt alone).
+  Header tree/commit describe the pre-change HEAD, not the uncommitted sources below.
+  Formal build: shared/lane-formal-build.sh DONE34, CPU16,21, 8GiB.
+  META-FIT yes: 1816503 / 2456797; unit 31004746 / 33554432 bytes.
+  Candidate behavior: test/emacs-lib/nemacs-dump-tree-smoke.py cases=5 PASS.
+  Against the bug: old r150 dump fails the bare-pin no-relative-path assertion.
+  Proper old tree require org => org; bare old pin => Cannot open load file org, empty stderr.
+  GNU 31.1 locally warns on missing Lisp dirs; --directory/-L exists, --lisp-dir absent.
+  Behavior choice: warn and continue with absolute attempted paths; do not retain a hidden bake tree.
+  NELISP_HOME selects a tree; EMACSLOADPATH replaces load-path, empty elements insert defaults.
+  GNU documentation: https://www.gnu.org/software/emacs/manual/html_node/elisp/Library-Search.html
+  Tier: GATE-COUNT checked=21148 findings=0 promotions=0 allowed=0; PASS.
+  Relocation: shared/relocloud1-relocation-final/summary.txt RELOCATION_CHECK_PASS.
+  GUI masked/moved 5/5; terminal masked/moved PASS; foreign opens 0.
+  No foreign roots remain in the packaged dump; runner baseline-red cannot reject a root-free base.
+  The old bare-pin regression failure provides the negative control instead.
+  GUI environment: external scratch TMPDIR and GSETTINGS_BACKEND=memory.
+  The older read-only tiertool rejects CPU21. The current tree's same checker permits CPU16-23.
+  Init replay: 956 forms, identical errors at forms 132,218,441,545,548 on both sides.
+  Init wall seconds (single diagnostic run, not a speed claim): base 11.33; candidate 10.45.
+  Errors include readonly config destinations and missing nnheader; this is not a clean init success.
+  Par followup: par-startup-reinit1 candidate and GNU31.1 rows=9/9 match=True.
+  Fixture clears inherited NELISP_HOME/EMACSLOADPATH and locally disables host subr trampolines.
+  The full gate's original par failure is corrected by this test-only followup; runtime unchanged.
+  No changed production file is targeted by tools/gate-mutations.txt; no mutation rows run.
+  Full gate executed once on final artifacts; the earlier seed-only attempt was interrupted after 383 tier demotions.
+  Matched control: 3 samples per side, same pathname and exclusive fixture directory;
+  bwrap overlays original r150 binary/dump at candidate paths, keeping artifacts unchanged.
+  Only historical failing Ir rows plus ld400/ldn1 were repeated. All other passing inputs were retained.
+  Four matched median regressions remain above +0.3%: cmdp,cmw,acw,acp.
+  No baseline, tier allowlist, cap or status was relaxed. Not ready for intake.
+  Evidence: .lane-tmp/control.py, control-{base,candidate}.tsv, control-summary.tsv.
+  Initial full gate evidence: .lane-tmp/selfgate.5e6Qjs/.
+source-sha256 (uncommitted final source):
+  be2d8eee148bdd37e6751c6c7160e82f00170de779a4ace3b74897e3159c462a  scripts/nemacs-runtime-dump-reinit.el
+  b5b05acf7f00437914770fa684033a3f38164bbd9623a90612a951d3baaf887e  test/emacs-lib/nemacs-dump-tree-smoke.py
+  f24ccd353e6726507d9f40c6f16f76b720bf1b69f4314d87c9a3e05f22a7b039  test/par-startup-reinit1.el
+matched-control-medians:
+  row	base-median	candidate-median	delta-percent
+  ftr	118181	118180	-0.0008
+  dfr	1.00756e+06	1.00757e+06	+0.0008
+  cmdp	1.053e+07	1.06816e+07	+1.4397
+  ld400	2.33212e+07	2.33267e+07	+0.0236
+  ld1	806959	807163	+0.0253
+  ldsw	941987	941723	-0.0280
+  ldn1	3.29526e+09	3.3029e+09	+0.2317
+  gcf	3.96219e+08	3.96551e+08	+0.0838
+  cmw	2.09274e+08	2.10482e+08	+0.5772
+  acw	4.88134e+07	5.0666e+07	+3.7952
+  eth	43776	43778	+0.0046
+  etn	205393	205392	-0.0005
+  fth	220796	220793	-0.0014
+  fta	131364	131365	+0.0008
+  acp	1.32374e+08	1.33686e+08	+0.9910
+  drd	3.3097e+08	3.30881e+08	-0.0269
+  ofv	4.38937e+08	4.387e+08	-0.0540
+  skn	1.62917e+08	1.62941e+08	+0.0150
+  vcd	2.66981e+08	2.66994e+08	+0.0050
+  dired-500	1.35688e+08	1.35742e+08	+0.0398
+  dired-first-change-500	1.35162e+08	1.35108e+08	-0.0399
+
+c2-followup-evidence (supersedes c1's four unresolved rows; captured gate remains FAIL):
+  Full gate NOT rerun. No baseline/cap/tier allowlist/status changed.
+  CPU idle sample: 16=1.5%, 20=0.5%; selected 16,20, all measurements pinned 16.
+  8GiB cap throughout; scratch only under .lane-tmp; MemAvailable >16GiB before bake.
+  r150 source: git archive origin/lane/speed-base-r150 (dde45ee1922189936b45e4bb71f51e38a3ade95a).
+  Control retains the original r150 binary/dump hashes from the header's tier-base line.
+  Full source/vendor/package trees with matching sidecars, bootstrap bytecode, artifact runtime.
+  Both whole trees mounted at the same absolute pathname, same writable HOME and fixture pathname.
+  Backend: pmc for cmdp/cmw/acw/acp/ld400/ld1, Callgrind for ldsw (shared runner policy).
+  Order: control,candidate / candidate,control / control,candidate; median of 3 per side.
+  Initial four-row full-tree control reproduced +1.4313%, +0.5774%, +3.7858%, +0.9927%.
+  Controls matched historical values: these four were real candidate regressions, not environment skew.
+  Diagnosis: early ELC #$ references froze as (nil . offset); commandp treated these as
+  OClosure documentation slots and repeatedly fell back to its Lisp reference classifier.
+  Fixed at bake time: recover .elc filenames from function provenance, preserve reference
+  identity, embed documentation, then use the existing final path-relativization pass.
+  No per-call startup/load/commandp work added; no native, evaluator, reader, GC or dump-format edit.
+  Against-the-bug: before.dump fails Missing doc filename; same process reload of the
+  materializer passes DOC-REPAIR-PASS. Updated smoke fails on before.dump with
+  Broken frozen documentation reference; final dump passes all 5 tree/doc cases.
+  Bake-only rebuild: batch 52.46s, terminal 55.60s; executable unchanged.
+  Tier: GATE-COUNT checked=21148 findings=0 promotions=0 allowed=0; PASS.
+  Final ld1/ldsw exceed stored baselines on the untouched control too; candidate is within
+  +0.3% of control. Those stored-baseline failures qualify as environment rows.
+  No changed file is a tools/gate-mutations.txt target; no mutation rows executed.
+  Prior passing checks with unchanged inputs retained; integration owns the full replay/gate.
+  Setup failures were rejected, not measured: initial ldsw control lacked a writable HOME
+  for native module registration. Final complete-tree runs all passed native-tier assertions.
+  Evidence: .lane-tmp/c2/{cmdp-profile-delta.tsv,acw-profile-delta.tsv,doc-red.out,doc-green.out,
+  smoke-red.log,smoke-green.log,tier.log,bake.log}; .lane-tmp/c2-final/{raw.json,summary.tsv}.
+  Commit plan: .lane-tmp/commit-plan.sh; fix (both scripts), tests, receipt alone.
+  Historical source/commit identity and FAIL markers above describe c1, not this rebuilt dump.
+c2-final-matched-medians (Ir/call):
+  row	stored	control	candidate	control/stored-percent	candidate/control-percent
+  cmdp	10530148	10530452	10531073	+0.0029	+0.0059
+  cmw	209274503	209273816	208483407	-0.0003	-0.3777
+  acw	48813058	48815208	47509124	+0.0044	-2.6756
+  acp	132370801	132374910	131448763	+0.0031	-0.6996
+  ld400	23290339	23328381	23335934	+0.1633	+0.0324
+  ld1	773992	821882	821811	+6.1874	-0.0086
+  ldsw	911819	945711	945383	+3.7170	-0.0347
+c2-final-sha256:
+  008351d69dac6f39efeb21cfcbce19c4661aba43c683718fd5278b019e55f231  target/nelisp
+  68b6bed266040a1348b308fac08f3bac6376b7cadea67206c6c2a418d0d70d89  build/nemacs-runtime.dump
+  cbb7095aef4a01424a64d6e69234f6f8174f39434198b925c3e4b358437c72c4  build/nemacs-terminal-runtime.dump
+  be2d8eee148bdd37e6751c6c7160e82f00170de779a4ace3b74897e3159c462a  scripts/nemacs-runtime-dump-reinit.el
+  2a160d66f2519e681fcbc9accae217c875886fc1734202b194021bc8ddc7a50e  scripts/nemacs-runtime-image-preload.el
+  73079fb2e256c86afd701ee883de2638a9733a39400414c52f48c86ceea8b750  test/emacs-lib/nemacs-dump-tree-smoke.py
+  f24ccd353e6726507d9f40c6f16f76b720bf1b69f4314d87c9a3e05f22a7b039  test/par-startup-reinit1.el
