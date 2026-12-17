@@ -15,7 +15,7 @@
                         (setq form (cl-subst (cdr pair) `(data-addr ,(car pair))
                                              form :test #'equal)))
                       form))
-                  '(nl_gc_index_bytes nl_gc_sweep_map nl_gc_index_fill
+                  '(nl_gc_index_bytes nl_gc_index_count_bits nl_gc_sweep_map nl_gc_index_fill
                     nl_gc_sweep_note nl_gc_sweep_dead_count nl_gc_sweep_entry
                     nl_gc_index_contains nl_gc_top_bit
                     nl_gc_sweep_bitmap_range))))
@@ -182,10 +182,10 @@
                         (setq form (cl-subst (cdr pair) `(data-addr ,(car pair))
                                              form :test #'equal)))
                       form))
-                  '(nl_gc_index_bytes nl_gc_sweep_map nl_gc_index_fill
-                    nl_gc_tail_cache_starts nl_gc_index_prefix_bits nl_gc_top_bit
-                    nl_gc_map_copy nl_gc_map_zero nl_gc_index_clear
-                    nl_gc_index_fill_extent nl_gc_index_fill_cached
+                  '(nl_gc_index_bytes nl_gc_index_count_bits nl_gc_sweep_map nl_gc_index_fill
+                    nl_gc_index_fill_boot_stream nl_gc_tail_cache_starts nl_gc_index_prefix_bits nl_gc_top_bit
+                    nl_gc_map_copy nl_gc_map_zero nl_gc_map_zero_used nl_gc_index_clear
+                    nl_gc_index_fill_extent nl_gc_index_fill_extent_slow nl_gc_index_fill_cached
                     nl_gc_tail_cache_complete
                     nl_gc_tail_cache_valid nl_gc_tail_cache_add
                     nl_gc_tail_cache_discard nl_gc_tail_cache_release))))
@@ -395,7 +395,7 @@
                  (syscall-direct 60 71 0 0 0 0 0) 0)
              (ptr-write-u64 ,stats 32 0)
              (if (/= (nl_gc_tail_cache_make) ,cache) (syscall-direct 60 72 0 0 0 0 0) 0)
-             (if (or (/= (heap-read-u64 ,cache 8) #x38000001)
+             (if (or (/= (heap-read-u64 ,cache 8) #x38000003)
                      (/= (heap-read-u64 ,cache 16) #x38008018)
                      (/= (heap-read-u64 ,cache 40) 1))
                  (syscall-direct 60 73 0 0 0 0 0) 0)
@@ -423,7 +423,7 @@
                        (setq form (cl-subst (cdr pair) `(data-addr ,(car pair))
                                             form :test #'equal)))
                      form))
-                 '(nl_gc_index_prepare nl_gc_index_clear nl_gc_index_end nl_gc_index_bytes nl_gc_map_zero
+                 '(nl_gc_index_prepare nl_gc_index_clear nl_gc_index_end nl_gc_index_bytes nl_gc_index_count_bits nl_gc_map_zero nl_gc_map_zero_used
                    nl_gc_index_fill nl_gc_sweep_map nl_gc_sweep_note nl_gc_index_test
                    nl_gc_tail_cache_discard nl_gc_tail_cache_release))))
     (when (eq broken 'eager-zero)
@@ -466,7 +466,8 @@
         (seq
          (syscall-direct 9 268435456 65536 3 50 -1 0)
          (syscall-direct 9 ,heap 65536 3 50 -1 0)
-         (syscall-direct 9 ,side 262144 3 50 -1 0)
+         ;; Fake allocations include their full reserved capacity and footer.
+         (syscall-direct 9 ,side 524288 3 50 -1 0)
          (ptr-write-u64 ,heap 0 16) (ptr-write-u64 ,(+ heap 16) 0 16)
          (ptr-write-u64 268436160 0 ,descriptor)
          (ptr-write-u64 ,descriptor 24 ,heap)
@@ -535,11 +536,11 @@
          (fill (nelisp-gcmark-test--definition 'nl_gc_index_fill_extent source)))
     (setq source (cl-subst `(ptr-write-u64 ,(+ heap 4096) 0 4098)
                            `(ptr-write-u64 ,(+ heap 4096) 0 16) source :test #'equal))
-    (setq source (cl-subst `(defun fill_extent_real ,@(cddr fill)) fill source :test #'equal))
+    (setq source (cl-subst `(defun nl_gc_test_fill_extent_real ,@(cddr fill)) fill source :test #'equal))
     (setq source `(seq
                   (defun nl_gc_index_fill_extent (entry hdr limit)
                     (if (= hdr ,(+ heap 4096)) (syscall-direct 60 86 0 0 0 0 0)
-                      (fill_extent_real entry hdr limit)))
+                      (nl_gc_test_fill_extent_real entry hdr limit)))
                   ,@(cdr source)))
     (should (= 0 (nelisp-gcmark-test--run source)))))
 
@@ -552,11 +553,11 @@
                  (let ((i 0))
                    (while (< i 448)
                      (ptr-write-u64 ,bits i -1) (setq i (+ i 8))))
-                 (nl_gc_index_clear ,entry ,cache)
+                 (nl_gc_index_clear ,entry ,cache ,(+ side 65536))
                  (nl_gc_index_fill_boot ,entry))))
     (setq source (cl-subst call `(nl_gc_index_fill_boot ,entry) source :test #'equal))
     (should (= 0 (nelisp-gcmark-test--run source)))
-    (let ((broken (cl-subst '(defun nl_gc_index_clear (_entry _cache) 0)
+    (let ((broken (cl-subst '(defun nl_gc_index_clear (_entry _cache _high) 0)
                            (nelisp-gcmark-test--definition 'nl_gc_index_clear source)
                            source :test #'equal)))
       (should-not (= 0 (nelisp-gcmark-test--run broken))))))
@@ -646,5 +647,477 @@
                              source :test #'equal)))
         (should-not (equal source broken))
         (should-not (= 0 (nelisp-gcmark-test--run broken)))))))
+
+(ert-deftest nelisp-gcmark-index-counts-free-bits-and-rejects-stale-marks ()
+  "Bulk bitmap accounting subtracts free heads and rejects stale marks."
+  (let* ((heap #x38000000) (side #x39000000) (entry side) (bits (+ side 4096))
+         (extent (+ side 128))
+         (forms (mapcar
+                 (lambda (name)
+                   (cl-subst extent '(data-addr nl_gc_extent_state)
+                             (nelisp-gcmark-test--definition name nelisp-standalone--gc-source)
+                             :test #'equal))
+                 '(nl_gc_index_bytes nl_gc_index_count_bits nl_gc_sweep_map nl_gc_index_fill)))
+         (source
+          `(seq ,@forms
+                (defun nl_align_up (n a) (logand (+ n (- a 1)) (- 0 a)))
+                (defun accounting_probe ()
+                  (seq
+                   (syscall-direct 9 ,heap 65536 3 50 -1 0)
+                   (syscall-direct 9 ,side 65536 3 50 -1 0)
+                   (ptr-write-u64 ,entry 0 ,heap) (ptr-write-u64 ,entry 8 ,(+ heap 32))
+                   (ptr-write-u64 ,entry 16 ,bits)
+                   (ptr-write-u64 ,heap 0 -4294967280) (ptr-write-u64 ,heap 16 17179869202)
+                   (nl_gc_index_fill ,entry)
+                   (if (or (/= (heap-read-u64 ,extent 0) 0)
+                           (/= (heap-read-u64 (nl_gc_sweep_map ,entry) 8) 1))
+                       (syscall-direct 60 80 0 0 0 0 0) 0)
+                   ,@(mapcar
+                      (lambda (mark)
+                        `(seq (ptr-write-u64 ,extent 0 0)
+                              (ptr-write-u64 ,heap 0 ,(+ -4294967280 mark))
+                              (nl_gc_index_fill ,entry)
+                              (if (/= (heap-read-u64 ,extent 0) -1)
+                                  (syscall-direct 60 81 0 0 0 0 0) 0)))
+                      '(1 3 4 5 6 7)) 0))
+                (exit (accounting_probe)))))
+    (should (= 0 (nelisp-gcmark-test--run source)))
+    (let ((broken (cl-subst '(defun nl_gc_index_count_bits (_entry) 0)
+                            (nelisp-gcmark-test--definition 'nl_gc_index_count_bits
+                                                           nelisp-standalone--gc-source)
+                            source :test #'equal)))
+      (should-not (equal source broken))
+      (should-not (= 0 (nelisp-gcmark-test--run broken))))))
+
+(ert-deftest nelisp-gcmark-cons-discard-falls-back-on-kernel-rejection ()
+  "The advisory reclaim operation must preserve its DONTNEED fallback."
+  (let* ((side #x39000000)
+         (form (nelisp-gcmark-test--definition 'nl_cons_discard_pages
+                                              nelisp-standalone--arena-source))
+         (form (cl-subst '(advice_probe base size)
+                         '(syscall-direct 28 base size 8 0 0 0) form :test #'equal))
+         (source
+          `(seq ,form
+                (defun advice_probe (base size)
+                  (if (and (= base 4096) (= size 24576))
+                      (heap-read-u64 ,side 0) -1))
+                (defun nl_os_discard_free_pages (base size)
+                  (if (and (= base 4096) (= size 24576))
+                      (ptr-write-u64 ,side 8 (+ (heap-read-u64 ,side 8) 1))
+                    (syscall-direct 60 82 0 0 0 0 0)))
+                (defun advice_test ()
+                  (seq
+                   (syscall-direct 9 ,side 65536 3 50 -1 0)
+                   (nl_cons_discard_pages 4096 24576)
+                   (if (/= (heap-read-u64 ,side 8) 0) (syscall-direct 60 83 0 0 0 0 0) 0)
+                   (ptr-write-u64 ,side 0 -22)
+                   (nl_cons_discard_pages 4096 24576)
+                   (if (= (heap-read-u64 ,side 8) 1) 0 84)))
+                (exit (advice_test)))))
+    (should (= 0 (nelisp-gcmark-test--run source)))
+    (let ((broken (cl-subst '(defun nl_cons_discard_pages (_base _size) 0)
+                            form source :test #'equal)))
+      (should-not (= 0 (nelisp-gcmark-test--run broken))))))
+
+(ert-deftest nelisp-gcmark-dead-cons-block-does-not-touch-cell-pages ()
+  "Bulk reclamation must use only bitmap/type metadata on dead blocks."
+  (let* ((source (nelisp-gcmark-extent-test--cons-sweep-source))
+         (source (cl-subst
+                  '(seq (syscall-direct 10 #x38019000 24576 0 0 0 0)
+                        (nl_sweep_conses))
+                  '(nl_sweep_conses) source :test #'equal)))
+    (should (= 0 (nelisp-gcmark-test--run source)))
+    (let ((broken (cl-subst '(defun nl_cons_block_unmarked_p (_block) 0)
+                            (nelisp-gcmark-test--definition 'nl_cons_block_unmarked_p
+                                                           nelisp-standalone--gc-source)
+                            source :test #'equal)))
+      (should-not (equal 0 (nelisp-gcmark-test--run broken))))))
+
+(ert-deftest nelisp-gcmark-bitmap-counts-high-and-dense-words ()
+  (let* ((side #x39000000) (bits (+ side 4096))
+         (source
+          `(seq
+            ,(nelisp-gcmark-test--definition 'nl_gc_index_count_bits nelisp-standalone--gc-source)
+            (defun nl_gc_index_bytes (_start _end) 8)
+            (defun count_test ()
+              (seq
+               (syscall-direct 9 ,side 65536 3 50 -1 0)
+               (ptr-write-u64 ,side 16 ,bits)
+               ,@(mapcar
+                  (lambda (pair)
+                    `(seq (ptr-write-u64 ,bits 0 ,(car pair))
+                          (if (/= (nl_gc_index_count_bits ,side) ,(cdr pair))
+                              (syscall-direct 60 85 0 0 0 0 0) 0)))
+                  '((0 . 0) (-1 . 64) (-9223372036854775808 . 1)
+                    (6148914691236517205 . 32))) 0))
+            (exit (count_test)))))
+    (should (= 0 (nelisp-gcmark-test--run source)))))
+
+(ert-deftest nelisp-gcmark-retyped-block-restores-zero-payload ()
+  "Lazy-free cons pages must be zeroed before another cell kind can reuse them."
+  (let* ((page #x38000000) (st #x38010000) (entry #x38011000)
+         (allocate (nelisp-gcmark-test--definition 'nl_ablock_alloc nelisp-standalone--arena-source))
+         (source
+          `(seq ,allocate
+                (defun nl_ablock_new_group (_st) 0)
+                (defun nl_typed_registry_lookup (_group) ,entry)
+                (defun nl_os_discard_free_pages (base size)
+                  (if (and (= base ,(+ page 4096)) (= size 24576))
+                      (syscall-direct 28 base size 4 0 0 0)
+                    (syscall-direct 60 86 0 0 0 0 0)))
+                (defun retype_test ()
+                  (seq
+                   (syscall-direct 9 ,page 131072 3 50 -1 0)
+                   (ptr-write-u64 ,st 72 ,page)
+                   (ptr-write-u64 ,page 4096 123456)
+                   (if (or (/= (nl_ablock_alloc ,st 2) ,page)
+                           (/= (heap-read-u64 ,page 4096) 0)
+                           (/= (heap-read-u64 ,entry 8) 1)
+                           (/= (heap-read-u64 ,page ,nelisp-standalone--gc-block-type-offset) 2))
+                       87 0)))
+                (exit (retype_test)))))
+    (should (= 0 (nelisp-gcmark-test--run source)))
+    (let ((broken (cl-subst 0 '(nl_os_discard_free_pages (+ b 4096) 24576)
+                            source :test #'equal)))
+      (should-not (= 0 (nelisp-gcmark-test--run broken))))))
+
+
+(defun nelisp-gcmark-extent-test--page-source (offset span &optional broken)
+  "Replay a split free extent and compare its full bitmap/directory."
+  (let* ((heap #x38000000) (side #x39000000) (entry side) (ref (+ side 64))
+         (bits (+ side 4096)) (refbits (+ side 8192)) (flags (+ side 16384))
+         (end (+ heap 16384)) (a (+ heap offset)) (b (+ a span))
+         (forms
+          (mapcar
+           (lambda (name)
+             (let ((form (cl-subst flags '(data-addr nl_gc_extent_state)
+                                   (nelisp-gcmark-test--definition name nelisp-standalone--gc-source)
+                                   :test #'equal)))
+               form))
+           '(nl_gc_index_fill_extent nl_gc_index_fill_extent_slow
+             nl_gc_index_fill nl_gc_index_bytes nl_gc_index_count_bits nl_gc_sweep_map
+             nl_gc_index_prefix_bits nl_gc_top_bit))))
+    `(seq ,@forms
+          (defun nl_align_up (n a) (logand (+ n (- a 1)) (- 0 a)))
+          (defun page_test ()
+            (seq
+             (syscall-direct 9 ,heap 65536 3 50 -1 0)
+             (syscall-direct 9 ,side 65536 3 50 -1 0)
+             (ptr-write-u64 ,entry 0 ,heap) (ptr-write-u64 ,entry 8 ,end)
+             (ptr-write-u64 ,entry 16 ,bits)
+             (ptr-write-u64 ,ref 0 ,heap) (ptr-write-u64 ,ref 8 ,end)
+             (ptr-write-u64 ,ref 16 ,refbits)
+             (ptr-write-u64 ,heap 0 ,offset)
+             (ptr-write-u64 ,a 0 ,(+ span 2))
+             ,@(when (< b end) `((ptr-write-u64 ,b 0 ,(- end b))))
+             (nl_gc_index_fill ,entry)
+             (ptr-write-u64 ,a 0 16) (ptr-write-u64 ,(+ a 16) 0 ,(+ (- span 16) 2))
+             (if (/= (nl_gc_index_fill_extent ,entry ,a ,b) 1)
+                 (syscall-direct 60 92 0 0 0 0 0) 0)
+             ,(unless broken `(nl_gc_index_prefix_bits ,entry))
+             (nl_gc_index_fill ,ref)
+             (let ((i 0) (bytes (+ (nl_gc_index_bytes ,heap ,end) 32)))
+               (while (< i bytes)
+                 (if (/= (heap-read-u64 ,bits i) (heap-read-u64 ,refbits i))
+                     (syscall-direct 60 93 0 0 0 0 0) 0)
+                 (setq i (+ i 8)))) 0))
+          (exit (page_test)))))
+
+(ert-deftest nelisp-gcmark-replayed-bitmap-preserves-boundary-predecessors ()
+  "Build the directory from starts, including exact page-boundary starts."
+  (dolist (case '((256 512) (4000 88) (4080 32) (4096 512) (12288 4096)))
+    (should (= 0 (nelisp-gcmark-test--run
+                  (nelisp-gcmark-extent-test--page-source (car case) (cadr case))))))
+  (should-not (= 0 (nelisp-gcmark-test--run
+                    (nelisp-gcmark-extent-test--page-source 4000 88 t)))))
+
+(ert-deftest nelisp-gcmark-full-index-respects-protected-mark-map ()
+  "Only the prefix completion loop needs its end-directory bound."
+  (let* ((heap #x38000000) (side #x39000000) (guard (+ side 32768))
+         (bits (- guard 4608)) (flags (+ side 256))
+         (forms (mapcar
+                 (lambda (name)
+                   (cl-subst flags '(data-addr nl_gc_extent_state)
+                             (nelisp-gcmark-test--definition name nelisp-standalone--gc-source)
+                             :test #'equal))
+                 '(nl_gc_index_fill nl_gc_index_bytes nl_gc_index_count_bits nl_gc_sweep_map)))
+         (source
+          `(seq ,@forms
+                (defun nl_align_up (n a) (logand (+ n (- a 1)) (- 0 a)))
+                (defun prefix_test ()
+                  (seq
+                   (syscall-direct 9 ,heap 262144 3 50 -1 0)
+                   (syscall-direct 9 ,side 65536 3 50 -1 0)
+                   (ptr-write-u64 ,side 0 ,heap) (ptr-write-u64 ,side 8 ,(+ heap 262144))
+                   (ptr-write-u64 ,side 16 ,bits)
+                   (let ((h ,heap)) (while (< h ,(+ heap 262144)) (ptr-write-u64 h 0 16) (setq h (+ h 16))))
+                   (syscall-direct 10 ,guard 4096 0 0 0 0)
+                   (if (and (= (nl_gc_index_fill ,side) 1)
+                            (= (heap-read-u64 ,(+ guard 4096) 0) 16384)) 0 94)))
+                (exit (prefix_test)))))
+    (should (= 0 (nelisp-gcmark-test--run source)))
+    (let ((broken (cl-subst '(while (= ok 1)
+                              (ptr-write-u64 page 0 previous) (setq page (+ page 8)))
+                            '(while (and (= ok 1) (< page prefix-end))
+                               (ptr-write-u64 page 0 previous) (setq page (+ page 8)))
+                            source :test #'equal)))
+      (should-not (equal source broken))
+      (should-not (equal 0 (nelisp-gcmark-test--run broken))))))
+
+
+(ert-deftest nelisp-gcmark-replay-terminates-at-malformed-header ()
+  "Every header walker must reject a bad size before the next guard page."
+  (let* ((heap #x38000000) (side #x39000000) (flags (+ side 1024)) (st (+ side 256))
+         (first (+ heap 4080)) (end (+ heap 4096))
+         (forms (mapcar
+                 (lambda (name)
+                   (cl-subst st '(data-addr nl_typed_alloc)
+                     (cl-subst flags '(data-addr nl_gc_extent_state)
+                               (nelisp-gcmark-test--definition name nelisp-standalone--gc-source)
+                               :test #'equal) :test #'equal))
+                 '(nl_gc_index_fill_extent nl_gc_index_fill_extent_slow nl_gc_index_fill nl_gc_index_fill_boot_stream
+                   nl_gc_index_bytes nl_gc_index_count_bits nl_gc_sweep_map)))
+         (source
+          `(seq ,@forms
+                (defun nl_align_up (n a) (logand (+ n (- a 1)) (- 0 a)))
+                (defun malformed_probe ()
+                  (seq
+                   (syscall-direct 9 ,heap 8192 3 50 -1 0)
+                   (syscall-direct 9 ,side 8192 3 50 -1 0)
+                   (syscall-direct 10 ,end 4096 0 0 0 0)
+                   (ptr-write-u64 ,side 0 ,first) (ptr-write-u64 ,side 8 ,end)
+                   (ptr-write-u64 ,side 16 ,(+ side 4096))
+                   (ptr-write-u64 ,st 208 ,first)
+                   ,@(mapcar
+                      (lambda (bt)
+                        `(seq (ptr-write-u64 ,first 0 ,bt)
+                              (if (and (= (nl_gc_index_fill_extent ,side ,first ,end) -1)
+                                       (= (nl_gc_index_fill ,side) 0)
+                                       (= (nl_gc_index_fill_boot_stream ,side) 0))
+                                  0 (syscall-direct 60 95 0 0 0 0 0))))
+                      '(0 8 24 31)) 0))
+                (exit (malformed_probe)))))
+    (should (= 0 (nelisp-gcmark-test--run source)))))
+
+(defun nelisp-gcmark-extent-test--high-water-source (&optional broken)
+  "Protect untouched capacity and exercise grow, shrink and regrow."
+  (let* ((heap #x38000000) (side #x50000000) (ctx side) (st (+ side 256))
+         (state (+ side 1024)) (policy (+ side 1280)) (control (+ side 1536))
+         (chunk (+ side 4096)) (mapping (+ side 1048576)) (cache (+ side 6291456))
+         (forms
+          (mapcar
+           (lambda (name)
+             (let ((form (copy-tree (nelisp-gcmark-test--definition name nelisp-standalone--gc-source))))
+               (dolist (pair `((nl_gc_start_index . ,ctx) (nl_typed_alloc . ,st)
+                              (nl_gc_extent_state . ,state) (nl_gc_policy . ,policy)))
+                 (setq form (cl-subst (cdr pair) `(data-addr ,(car pair)) form :test #'equal)))
+               form))
+           '(nl_gc_index_prepare nl_gc_index_clear nl_gc_index_end nl_gc_index_bytes
+             nl_gc_sweep_map nl_gc_sweep_dead_count nl_gc_map_zero nl_gc_map_zero_used))))
+    (when (eq broken 'unbounded)
+      (setq forms (cl-subst '(defun nl_gc_map_zero_used (to bytes _high) (nl_gc_map_zero to bytes))
+                           (nelisp-gcmark-test--definition 'nl_gc_map_zero_used forms) forms :test #'equal)))
+    (when (eq broken 'forget-maximum)
+      (setq forms (cl-subst 'need '(if (< used need) need used) forms :test #'equal)))
+    `(seq ,@forms
+          (defun nl_gc_clock_ns () 0)
+          (defun nl_boot_build () 0)
+          (defun nl_gc_index_fill (_entry) 1)
+          (defun nl_gc_index_fill_boot (_entry) 1)
+          (defun nl_gc_tail_cache_valid (_cache _start _end _hi) 0)
+          (defun nl_gc_tail_cache_discard () (ptr-write-u64 ,ctx 32 0))
+          (defun nl_gc_chunk_end (_chunk) (heap-read-u64 ,control 0))
+          (defun nl_align_up (n a) (logand (+ n (- a 1)) (- 0 a)))
+          (defun nl_os_alloc_chunk (_bytes)
+            (if (/= (heap-read-u64 ,control 8) 0) (syscall-direct 60 96 0 0 0 0 0)
+              (seq (ptr-write-u64 ,control 8 1) ,mapping)))
+          (defun nl_os_commit_range (_p _old _new) 1)
+          (defun nl_os_free_chunk (_p _bytes) (syscall-direct 60 97 0 0 0 0 0))
+          (defun nl_alloc_zero_fill (_p _off _bytes) (syscall-direct 60 98 0 0 0 0 0))
+          (defun high_water_snapshot ()
+            (seq (ptr-write-u64 ,cache 8 ,(if (eq broken 'old-format) 1 3))
+                 (ptr-write-u64 ,cache 64
+                   (heap-read-u64 ,mapping (- (heap-read-u64 ,ctx 8) 8)))
+                 (ptr-write-u64 ,cache 72 ,(if (eq broken 'wrong-owner) (+ mapping 65536) mapping))
+                 (ptr-write-u64 ,ctx 32 ,(+ cache 1))))
+          (defun high_water_probe ()
+            (seq
+             (syscall-direct 9 268435456 65536 3 50 -1 0)
+             (syscall-direct 9 ,side 8388608 3 50 -1 0)
+             (ptr-write-u64 268436160 0 ,(if (eq broken 'empty) 0 chunk))
+             (ptr-write-u64 ,chunk 24 ,heap)
+             (ptr-write-u64 ,control 0 ,(+ heap 262144))
+             (if (/= (nl_gc_index_prepare) 1) (syscall-direct 60 90 0 0 0 0 0) 0)
+             ,@(when (eq broken 'empty) '((syscall-direct 60 0 0 0 0 0 0)))
+             ;; Header totals start at zero in this fixture. The footer must
+             ;; not appear as a kept-object count in the real census helper.
+             (if (/= (nl_gc_sweep_dead_count) 0) (syscall-direct 60 89 0 0 0 0 0) 0)
+             (high_water_snapshot)
+             (if (/= (heap-read-u64 ,cache 64) 65536) (syscall-direct 60 91 0 0 0 0 0) 0)
+             ;; The grown index is allowed to write its new counters, but
+             ;; clearing must stop before this unused interior page.
+             (syscall-direct 10 ,(+ mapping 65536) 4096 0 0 0 0)
+             (ptr-write-u64 ,control 0 ,(+ heap 4194304))
+             (if (/= (nl_gc_index_prepare) 1) (syscall-direct 60 92 0 0 0 0 0) 0)
+             (syscall-direct 10 ,(+ mapping 65536) 4096 3 0 0 0)
+             (high_water_snapshot)
+             (if (/= (heap-read-u64 ,cache 64) 196608) (syscall-direct 60 93 0 0 0 0 0) 0)
+             (ptr-write-u64 ,mapping 68000 12345)
+             (ptr-write-u64 ,control 0 ,(+ heap 131072))
+             (nl_gc_index_prepare)
+             (high_water_snapshot)
+             (if (/= (heap-read-u64 ,cache 64) 196608) (syscall-direct 60 94 0 0 0 0 0) 0)
+             (ptr-write-u64 ,control 0 ,(+ heap 2097152))
+             (nl_gc_index_prepare)
+             (if (and (= (heap-read-u64 ,mapping 68000) 0)
+                      (= (heap-read-u64 ,control 8) 1)) 0 95)))
+          (exit (high_water_probe)))))
+
+(ert-deftest nelisp-gcmark-index-empty-chunk-list-does-not-write-a-counter ()
+  (should (= 0 (nelisp-gcmark-test--run
+                 (nelisp-gcmark-extent-test--high-water-source 'empty)))))
+
+(ert-deftest nelisp-gcmark-index-clears-used-capacity-across-shrink-and-regrowth ()
+  (should (= 0 (nelisp-gcmark-test--run (nelisp-gcmark-extent-test--high-water-source))))
+  (dolist (broken '(unbounded forget-maximum old-format wrong-owner))
+    (should-not (equal 0 (nelisp-gcmark-test--run
+                      (nelisp-gcmark-extent-test--high-water-source broken))))))
+
+(ert-deftest nelisp-gcmark-tail-cache-version-three-preserves-index-and-owner ()
+  (let* ((source (nelisp-gcmark-extent-test--cache-source))
+         (cache #x39007000))
+    (setq source (cons 'seq (cons '(defun legacy_format_p (cache hi)
+                                       (= (heap-read-u64 cache 8) (+ hi 1)))
+                                  (cdr source))))
+    ;; A format 3 snapshot has no legacy directory and must not overwrite
+    ;; its mapping high water/owner when completion is called.
+    (setq source (cl-subst '(ptr-write-u64 #x39007000 8 #x38000003)
+                          '(ptr-write-u64 #x39007000 8 #x38000001) source :test #'equal))
+    (setq source (cl-subst '(seq (ptr-write-u64 #x39007000 64 196608)
+                                (ptr-write-u64 #x39007000 72 123456)
+                                (nl_gc_tail_cache_complete #x39007000)
+                                (if (and (= (heap-read-u64 #x39007000 64) 196608)
+                                         (= (heap-read-u64 #x39007000 72) 123456)
+                                         (= (legacy_format_p #x39007000 #x38000000) 0))
+                                    0 (syscall-direct 60 99 0 0 0 0 0)))
+                          '(nl_gc_tail_cache_complete #x39007000) source :test #'equal))
+    (should (= 0 (nelisp-gcmark-test--run source)))))
+
+(ert-deftest nelisp-gcmark-index-high-water-does-not-pollute-dead-count ()
+  (let* ((source (nelisp-gcmark-extent-test--high-water-source))
+         (footer '(ptr-write-u64 (heap-read-u64 ctx 0) (- (heap-read-u64 ctx 8) 8)
+                                (if (< used need) need used)))
+         (broken (cl-subst
+                  `(seq ,footer
+                        (ptr-write-u64 (+ (nl_gc_sweep_map (heap-read-u64 ctx 0))
+                                          (nl_gc_index_bytes
+                                           (heap-read-u64 (heap-read-u64 ctx 0) 0)
+                                           (heap-read-u64 (heap-read-u64 ctx 0) 8)))
+                                       8 need))
+                  footer source :test #'equal)))
+    (should (= 0 (nelisp-gcmark-test--run source)))
+    (should-not (equal source broken))
+    (should (= 89 (nelisp-gcmark-test--run broken)))))
+
+(ert-deftest nelisp-gcmark-extent-short-tail-does-not-read-the-guard-page ()
+  "Reject an eight-byte remainder without reading its unmapped header."
+  (let* ((heap #x38000000) (side #x39000000) (entry side)
+         (forms (cl-remove-if-not
+                 (lambda (f) (memq (and (consp f) (cadr f))
+                              '(nl_gc_index_fill_extent nl_gc_index_fill_extent_slow)))
+                 (cdr nelisp-standalone--gc-source)))
+         (forms (cl-subst (+ side 1024) '(data-addr nl_gc_extent_state) forms :test #'equal))
+         (source `(seq ,@forms
+                       (defun short_tail_probe ()
+                         (seq
+                          (syscall-direct 9 ,heap 8192 3 50 -1 0)
+                          (syscall-direct 10 ,(+ heap 4096) 4096 0 0 0 0)
+                          (syscall-direct 9 ,side 65536 3 50 -1 0)
+                          (ptr-write-u64 ,entry 0 ,heap)
+                          (ptr-write-u64 ,entry 8 ,(+ heap 4104))
+                          (ptr-write-u64 ,entry 16 ,(+ side 4096))
+                          (ptr-write-u64 ,heap 3976 40)
+                          (ptr-write-u64 ,heap 4016 40)
+                          (ptr-write-u64 ,heap 4056 40)
+                          (if (= (nl_gc_index_fill_extent ,entry ,(+ heap 3976) ,(+ heap 4104)) -1)
+                              0 101)))
+                       (exit (short_tail_probe)))))
+    (should (equal 0 (nelisp-gcmark-test--run source)))
+    (let ((broken (cl-subst 'entry '(if (= hdr end) entry -1) source :test #'equal)))
+      (should-not (equal source broken))
+      (should (= 101 (nelisp-gcmark-test--run broken))))))
+
+(defun nelisp-gcmark-extent-test--four-source (offset count flags &optional marked broken guard)
+  "Compare replay with the independent full header-chain builder."
+  (let* ((heap #x38000000) (side #x39000000) (entry side) (ref (+ side 64))
+         (bits (+ side 4096)) (refbits (+ side 8192)) (state (+ side 16384))
+         (a (+ heap offset)) (end (+ a (* count 40)))
+         (forms (mapcar
+                 (lambda (name)
+                   (cl-subst state '(data-addr nl_gc_extent_state)
+                             (nelisp-gcmark-test--definition name nelisp-standalone--gc-source)
+                             :test #'equal))
+                 '(nl_gc_index_fill_extent nl_gc_index_fill_extent_slow
+                   nl_gc_index_fill nl_gc_index_bytes nl_gc_index_count_bits
+                   nl_gc_sweep_map nl_gc_index_prefix_bits nl_gc_top_bit))))
+    (when broken
+      (let ((old forms))
+        (setq forms (cl-subst 1 (if (eq broken 'flags)
+                                   '(= (heap-read-u32 hdr 40) 40)
+                                 '(<= (+ hdr 144) limit)) forms :test #'equal))
+        (should-not (equal forms old))))
+    `(seq ,@forms
+          (defun nl_align_up (n align) (logand (+ n (- align 1)) (- 0 align)))
+          (defun four_probe ()
+            (seq
+             (syscall-direct 9 ,heap 8192 3 50 -1 0)
+             ,@(when guard `((syscall-direct 10 ,(+ heap 4096) 4096 0 0 0 0)))
+             (syscall-direct 9 ,side 65536 3 50 -1 0)
+             (ptr-write-u64 ,entry 0 ,heap) (ptr-write-u64 ,entry 8 ,end)
+             (ptr-write-u64 ,entry 16 ,bits)
+             (ptr-write-u64 ,ref 0 ,heap) (ptr-write-u64 ,ref 8 ,end)
+             (ptr-write-u64 ,ref 16 ,refbits)
+             ,@(when (> offset 0) `((ptr-write-u64 ,heap 0 ,offset)))
+             ,@(cl-loop for i below count collect
+                        `(ptr-write-u64 ,a ,(* i 40)
+                                        ,(+ -4294967296 40 (if (eql i marked) flags 0))))
+             (nl_gc_index_fill ,ref)
+             ;; The unchanged predecessor header already has its start bit.
+             ,@(when (> offset 0) `((ptr-write-u8 ,bits 0 2)))
+             (ptr-write-u64 ,state 0 0)
+             (if (/= (nl_gc_index_fill_extent ,entry ,a ,end)
+                     ,(- count (if (= flags 2) 1 0)))
+                 (syscall-direct 60 102 0 0 0 0 0) 0)
+             (if (/= (heap-read-u64 ,state 0) ,(if (memq flags '(0 2)) 0 -1))
+                 (syscall-direct 60 103 0 0 0 0 0) 0)
+             (nl_gc_index_prefix_bits ,entry)
+             (let ((i 0) (length (+ (nl_gc_index_bytes ,heap ,end) 8)))
+               (while (< i length)
+                 (if (/= (heap-read-u64 ,bits i) (heap-read-u64 ,refbits i))
+                     (syscall-direct 60 104 0 0 0 0 0) 0)
+                 (setq i (+ i 8)))) 0))
+          (exit (four_probe)))))
+
+(ert-deftest nelisp-gcmark-extent-four-header-batch-preserves-all-starts ()
+  (dolist (offset '(0 16 24 32 40 48 56 72 352))
+    (should (equal 0 (nelisp-gcmark-test--run
+                     (nelisp-gcmark-extent-test--four-source offset 4 0)))))
+  (dolist (case '((1 1) (2 2) (3 7)))
+    (should (equal 0 (nelisp-gcmark-test--run
+                     (nelisp-gcmark-extent-test--four-source 16 4 (cadr case) (car case))))))
+  (should (equal 0 (nelisp-gcmark-test--run
+                   (nelisp-gcmark-extent-test--four-source 3976 3 0 nil nil t)))))
+
+(ert-deftest nelisp-gcmark-extent-four-header-flags-negative-control ()
+  (should (equal 0 (nelisp-gcmark-test--run
+                   (nelisp-gcmark-extent-test--four-source 16 4 2 1))))
+  (should-not (equal 0 (nelisp-gcmark-test--run
+                       (nelisp-gcmark-extent-test--four-source 16 4 2 1 'flags)))))
+
+(ert-deftest nelisp-gcmark-extent-four-header-bound-negative-control ()
+  (should (equal 0 (nelisp-gcmark-test--run
+                   (nelisp-gcmark-extent-test--four-source 3976 3 0 nil nil t))))
+  (should-not (equal 0 (nelisp-gcmark-test--run
+                       (nelisp-gcmark-extent-test--four-source 3976 3 0 nil 'bound t)))))
 
 (provide 'nelisp-gcmark-extent-test)

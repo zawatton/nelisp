@@ -213,6 +213,8 @@
     `(seq
       ,free
       (defun nl_typed_registry_lookup (_group) ,entry)
+      (defun nl_cons_discard_pages (base size)
+        (nl_os_discard_free_pages base size))
       (defun nl_os_discard_free_pages (base size)
         (seq (ptr-write-u64 ,counts 0 base) (ptr-write-u64 ,counts 8 size)
              (syscall-direct 28 base size 4 0 0 0)))
