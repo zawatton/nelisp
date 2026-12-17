@@ -4,6 +4,7 @@
 (defvar nemacs-runtime-dump-reinit--local-path)
 (defvar nemacs-runtime-dump-reinit--path-matches)
 (defvar nemacs-runtime-dump-reinit--path-fold)
+(defvar native-comp-enable-subr-trampolines)
 
 (unless (featurep 'nemacs-runtime-dump-reinit)
   (load (expand-file-name "../scripts/nemacs-runtime-dump-reinit.el"
@@ -18,6 +19,10 @@
     (terpri)))
 
 (let* ((fixture (make-temp-file "par-startup-reinit1-" t))
+       (process-environment (copy-sequence process-environment))
+       ;; Reinit rebinds host subrs. Their trampoline compiler cannot load
+       ;; comp-run through the deliberately synthetic load-path below.
+       (native-comp-enable-subr-trampolines nil)
        (root (expand-file-name "current/" fixture))
        (old (expand-file-name "foreign/" fixture))
        (invocation-directory (concat root "target/"))
@@ -37,6 +42,9 @@
        (nemacs-runtime-dump-reinit--path-fold nil))
   (unwind-protect
       (progn
+        ;; Exercise the invocation-directory fixtures, not the gate's tree.
+        (setenv "NELISP_HOME" nil)
+        (setenv "EMACSLOADPATH" nil)
         (dolist (dir (list invocation-directory lisp src vendor package
                            foreign-lisp foreign-src))
           (make-directory dir t))

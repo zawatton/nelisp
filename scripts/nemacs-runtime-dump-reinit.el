@@ -348,19 +348,44 @@ A nil BAKE resolves saved paths against the existing executable-relative ROOT."
                    (when cell (setcdr cell "./"))))
                emacs-buffer--local-indexes))))
 
+(defvar nemacs-runtime-dump-reinit--path-warning nil
+  "Last missing installation root reported by this process.")
+
 (defun nemacs-runtime-dump-reinit--relocate-load-path ()
   "Point `load-path' entries of another NeLisp tree at the running tree.
 The reader binary records the load path of the tree it was built in; a
 reader built elsewhere and installed here would otherwise search (and
 load from) that tree first, and every lookup would scan both.  The
-running tree is the parent of `invocation-directory' (TREE/target/)."
+running tree is NELISP_HOME, or the parent of `invocation-directory'.
+EMACSLOADPATH replaces the resulting path; empty elements insert defaults,
+as in GNU Emacs.  Missing installations warn and retain absolute search
+paths, so a bare executable cannot silently search the current directory."
   (when (and (boundp 'invocation-directory) (stringp invocation-directory)
              (boundp 'load-path))
     (let* ((invoked-from (nemacs-runtime-dump-reinit--normalize-path invocation-directory))
-           (root (file-name-directory (directory-file-name invoked-from)))
+           (home (getenv "NELISP_HOME"))
+           (root (if (and home (> (length home) 0))
+                     (file-name-as-directory (expand-file-name home))
+                   (file-name-directory (directory-file-name invoked-from))))
+           (missing (delq nil
+                          (mapcar (lambda (dir)
+                                    (unless (file-directory-p (expand-file-name dir root)) dir))
+                                  '("lisp" "packages"))))
            (bake-root (car nemacs-runtime-dump-reinit--local-path))
            (pattern nemacs-runtime-dump-reinit--path-pattern))
-      (when (file-directory-p (expand-file-name "packages" root))
+      (if missing
+          (progn
+            ;; GNU warns about a missing Lisp directory and keeps running.
+            ;; Do not retain a bake root: that defeats tree-free relocation.
+            (unless (equal nemacs-runtime-dump-reinit--path-warning root)
+              (princ (format "Warning: NeLisp Lisp tree %s: missing %s; set NELISP_HOME or EMACSLOADPATH\n"
+                             root (mapconcat #'identity missing ", "))
+                     'external-debugging-output)
+              (setq nemacs-runtime-dump-reinit--path-warning root))
+            (setq load-path
+                  (mapcar (lambda (path) (expand-file-name path root))
+                          (delq nil (copy-sequence load-path)))))
+        (setq nemacs-runtime-dump-reinit--path-warning nil)
         (nemacs-runtime-dump-reinit--package-paths root)
         (let ((baked (and bake-root
                           (equal load-path (cdr nemacs-runtime-dump-reinit--local-path)))))
@@ -389,14 +414,24 @@ running tree is the parent of `invocation-directory' (TREE/target/)."
                                 (when (and (not (string-prefix-p root path))
                                            (string-match pattern path))
                                   (concat root (match-string 2 path))))))))
-                       (mapped (if (and candidate (file-directory-p candidate))
+                       (mapped (if (and candidate
+                                        (or (not (file-name-absolute-p entry))
+                                            (file-directory-p candidate)))
                                    candidate entry)))
                   (unless (member mapped result)
                     (push mapped result))))
               ;; Keep the match data from the last matching baked entry,
               ;; as when every entry goes through the regexp.
               (when last (string-match pattern last))
-              (setq load-path (nreverse result)))))))))
+              (setq load-path (nreverse result))))))
+      (let ((env (getenv "EMACSLOADPATH")))
+        (when env
+          (let ((defaults load-path) result)
+            (dolist (entry (split-string env path-separator nil))
+              (setq result (append result
+                                   (if (string= entry "") defaults
+                                     (list (expand-file-name entry))))))
+            (setq load-path result)))))))
 
 (defun nemacs-runtime-dump-reinit ()
   "Re-initialize per-process state that a saved heap froze.
