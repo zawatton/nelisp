@@ -4438,6 +4438,25 @@ window, whose resize predicate is false."
         (- (length inputs) (if (eq (car-safe (aref inputs (1- (length inputs)))) :mode)
                                1 0)))))
 
+(defun nelisp-gui-pango--tab-only-row-offsets-p (matrix)
+  "Whether MATRIX's pixel row offsets come only from a taller tab line.
+Row 0 holds the tab line, every later text row carries the same offset,
+and a trailing mode line has none."
+  (let ((offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
+        (inputs (emacs-redisplay-glyph-matrix-line-cache matrix)))
+    (or (null offsets)
+        (and inputs (> (length offsets) 1)
+             (= (length offsets) (length inputs))
+             (eq (car-safe (aref inputs 0)) :tab)
+             (eql (aref offsets 0) 0)
+             (let ((shift (aref offsets 1)) (ok (integerp (aref offsets 1))))
+               (dotimes (i (1- (length offsets)))
+                 (let ((index (1+ i)))
+                   (unless (eql (aref offsets index)
+                                (if (eq (car-safe (aref inputs index)) :mode) 0 shift))
+                     (setq ok nil))))
+               ok)))))
+
 (defun nelisp-gui-pango--draw-cursor (r new-cursor window-scene frame)
   "Draw NEW-CURSOR at its position in WINDOW-SCENE."
   (let* ((cursor (nth 2 new-cursor))
@@ -4503,7 +4522,8 @@ window, whose resize predicate is false."
   "Repaint text in one unchanged row slot, leaving fringe pixels intact."
   (let* ((text-left (plist-get geometry :text-left))
          (text-right (plist-get geometry :text-right))
-         (top (+ body-top (* row-index row-height)))
+         (top (+ body-top (* row-index row-height)
+                 (or nelisp-gui-pango--row-y-offset 0)))
          (nelisp-gui-pango--row-input input)
          (nelisp-gui-pango--row-inset (plist-get geometry :grid-origin))
          (nelisp-gui-pango--row-pos-delta (emacs-redisplay-glyph-row-pos-delta row))
@@ -4749,7 +4769,7 @@ Fall back when the change affects window layout or any row outside the edit."
                (emacs-redisplay--fingerprints-equal-except-indices
                 old (nelisp-gui-pango--cached-matrix-fingerprint
                      r (emacs-window-id window)) '(1 2 4 5 7 23 39 51))
-               (not (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
+               (nelisp-gui-pango--tab-only-row-offsets-p matrix)
                (equal (nth 1 window-scene) (emacs-window-window-edges window))
                (not (or (bound-and-true-p nelisp-gui-menu--popup)
                         (bound-and-true-p nelisp-gui-menu--dropdowns)
@@ -4818,7 +4838,6 @@ Fall back when the change affects window layout or any row outside the edit."
                    (eql (aref new 2) (with-current-buffer buffer (point)))
                    (not mode) stable-inputs single-window-p no-overlay-p
                    (= (length rows) (length inputs))
-                   (or (null (aref old 48)) (null (aref new 48)))
                    (integerp edit-char) (>= edit-char 32) (<= edit-char 126)
                    (null (nth 5 previous))
                    (equal (car (nth 3 previous))
@@ -4853,12 +4872,26 @@ Fall back when the change affects window layout or any row outside the edit."
             (setq text-row (cadr old-cursor)))
           (when (and dirty-safe text-row
                      (= text-row (cadr old-cursor))
-                     (= (car (emacs-redisplay-glyph-matrix-cursor matrix)) text-row))
+                     (= (car (emacs-redisplay-glyph-matrix-cursor matrix)) text-row)
+                     ;; Under a taller tab line the last text row is clipped
+                     ;; by the mode line; leave it to the full painter.
+                     (let ((offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets
+                                     matrix))
+                           (frame (nelisp-gui-pango--current-frame)))
+                       (or (null offsets)
+                           (let ((row-height (emacs-frame-frame-char-height frame))
+                                 (body-top (emacs-frame-pixels-body-y
+                                            (nth 1 (nth 1 window-scene)) frame)))
+                             (<= (+ body-top (* (1+ text-row) row-height)
+                                    (aref offsets text-row))
+                                 (nelisp-gui-pango--text-bottom
+                                  inputs body-top row-height))))))
             (let* ((frame (nelisp-gui-pango--current-frame))
                    (edges (nth 1 window-scene))
                    (geometry (nth 2 window-scene))
                    (body-top (emacs-frame-pixels-body-y (nth 1 edges) frame))
                    (row-height (emacs-frame-frame-char-height frame))
+                   (offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
                    (nelisp-gui-pango--paint-colors (nth 7 previous))
                    (nelisp-gui-pango--body-y-offset
                     (emacs-frame-pixels-body-y 0 frame)))
@@ -4875,8 +4908,10 @@ Fall back when the change affects window layout or any row outside the edit."
                       (if (eq (car-safe input) :mode)
                           (nelisp-gui-pango--paint-retained-mode-line
                            r row edges geometry index (+ body-top (* index row-height)) row-height)
-                        (nelisp-gui-pango--paint-retained-text-row
-                         r row input nil index edges geometry body-top row-height))
+                        (let ((nelisp-gui-pango--row-y-offset
+                               (and offsets (aref offsets index))))
+                          (nelisp-gui-pango--paint-retained-text-row
+                           r row input nil index edges geometry body-top row-height)))
                       (aset dirty index nil)))))
               (let* ((cursor (emacs-redisplay-glyph-matrix-cursor matrix))
                      (shape (nelisp-gui-pango--cursor-shape frame buffer))
