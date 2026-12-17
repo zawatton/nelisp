@@ -728,7 +728,14 @@ writers and deletion during restore. Missing, unreadable or incompatible
 images fall back to source boot. =--cold-load-from PATH= remains an explicit
 override; help, =--embedded=, =--neln-selftest= and artifact/runtime-image
 commands retain their separate bootstrap paths. macOS retains explicit
-image selection. The same adjacent-file policy could use macOS executable
+image selection. Ordinary Linux/Windows commands first look for
+=../build/nemacs-runtime.dump= relative to the executable directory, then
+=../lib/nelisp/nemacs-runtime.dump= for an installed layout. A restored
+runtime receives its per-process reinitialization before user actions.
+=--no-runtime-dump= (a leading option) or =NELISP_NO_RUNTIME_DUMP=1= keeps
+bootstrap tools on the substrate companion/source path. An explicit
+=--cold-load-from= takes precedence over this opt-out. With =--batch=,
+actions do not print their return values. The same adjacent-file policy could use macOS executable
 path discovery and pinned descriptors in a separate implementation.
 
 *** From source — recommended for hacking and using the Elisp API

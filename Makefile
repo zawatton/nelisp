@@ -26,6 +26,9 @@
         nelisp-prognleak-standalone-smoke nelisp-aot-bytecode-standalone-smoke
 
 EMACS ?= emacs
+# Build/test recipes own their bootstrap image; never inherit a stale runtime.
+export NELISP_NO_RUNTIME_DUMP = 1
+
 # Standalone builds verify the GNU 31.1 dialect; host gates may use 30.2.
 NELISP_BUILD_EMACS ?= $(EMACS)
 

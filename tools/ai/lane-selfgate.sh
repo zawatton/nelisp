@@ -44,6 +44,7 @@
 # SELFGATE_IR_CONTROL_ROOT to compare every row with a fresh pinned control.
 # The manifest names the base commit and pin_artifacts (relative path: SHA256),
 # including the binary, dump and sidecars. The canonical base TSV stays intact.
+# SELFGATE_TIER_CPUS for the tier tool's separately permitted CPU set,
 # and SELFGATE_SKIP_PAR=1 only for a quick local pre-check (the receipt then
 # says SKIPPED and intake rejects it).
 # SELFGATE_BASE_PIN must name the built base pin directory (target/nelisp
@@ -151,7 +152,7 @@ else note "ok pins"; fi
 if [ -z "${SELFGATE_BASE_PIN:-}" ] || [ ! -d "${SELFGATE_BASE_PIN:-}" ]; then
   status=FAIL
   note "tier: FAIL (SELFGATE_BASE_PIN must name the built base pin directory)"
-elif SELFGATE_CPUS="$cpus" tools/ai/selfgate/tier-check.sh "$SELFGATE_BASE_PIN" "$PWD" \
+elif SELFGATE_CPUS="${SELFGATE_TIER_CPUS:-$cpus}" tools/ai/selfgate/tier-check.sh "$SELFGATE_BASE_PIN" "$PWD" \
     > "$work/tier.log" 2>&1; then
   note "tier: PASS ($(awk '/^GATE-COUNT / {print}' "$work/tier.log"))"
   note "tier base artifacts: $(sha256sum "$SELFGATE_BASE_PIN/target/nelisp" "$SELFGATE_BASE_PIN/build/nemacs-runtime.dump" | awk '{printf "%s ", $1}')"
@@ -228,7 +229,7 @@ elif [ "$ufiles" -gt "$bunsafe" ]; then fail "unsafe: $ufiles files outside the 
 else note "ok unsafe ($ufiles <= base $bunsafe)"; fi
 
 # --- ir -------------------------------------------------------------------
-note "ir backend: ${SELFGATE_IR_BACKEND:-pmc} (vcd/prw/ldsw retain Callgrind)"
+note "ir backend: ${SELFGATE_IR_BACKEND:-pmc} (vcd/prw/ldsw/pf-insert retain Callgrind)"
 if [ -n "$control_table" ]; then
   note "ir reference: fresh control at $base (all rows; unchanged +0.3% cap)"
 else

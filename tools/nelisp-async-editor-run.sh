@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness exercises the bootstrap substrate.
 # nelisp-async-editor-run.sh -- launch the async editor on a REAL terminal.
 #
 # Run this directly in your own terminal (NOT through a pipe / captured shell):

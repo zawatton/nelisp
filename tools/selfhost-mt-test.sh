@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness exercises the bootstrap substrate.
 # Stage 4 self-host MULTI-THREADED test.  The standalone NeLisp interpreter
 # (pure-elisp AOT-AOT binary, ZERO Rust, ZERO emacs) loads its own
 # compiler toolchain as source and compiles a MULTI-THREADED program to a

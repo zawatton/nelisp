@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness exercises the bootstrap substrate.
 # nelisp-x11-hello.sh -- open a real X window from the pure-elisp X11 client.
 #
 # Talks the X11 core protocol directly over /tmp/.X11-unix/X0 (no Xlib, no C).

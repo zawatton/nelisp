@@ -174,6 +174,14 @@ ir_once() {
     SELFGATE_IR_BACKEND=callgrind ir_once "$@"
     return
   fi
+  # pf-insert is sensitive to heap placement under native execution. The
+  # unchanged control alone moves ~1.6% when identical no-op setup is added
+  # to both N=0 and N=2000; paired Callgrind stays within 0.01%. Count the
+  # same inserts with the deterministic counter, retaining the +0.3% cap.
+  if [ "$1" = pf-insert ] && [ "${SELFGATE_IR_BACKEND:-pmc}" = pmc ]; then
+    SELFGATE_IR_BACKEND=callgrind ir_once "$@"
+    return
+  fi
   # A fixed 40 ms child delay changes how much polling executes natively.
   # Keep the legacy timing-dependent workload instead of moving its budget.
   if [ "$1" = prw ] && [ "${SELFGATE_IR_BACKEND:-pmc}" = pmc ]; then

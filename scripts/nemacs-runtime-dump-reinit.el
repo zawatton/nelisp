@@ -298,6 +298,15 @@ charset, width-table and default-coding operations.")
 
 (defun nemacs-runtime-dump-reinit-prepare (root)
   "Byte-compile runtime helpers and record the load path for ROOT."
+  ;; Dynamic writes also probe this registry for unwatched symbols. Keep
+  ;; headroom across changes in the dump's intern layout. Grow only while
+  ;; baking: the runtime store path and watcher lists remain unchanged.
+  (when (and (boundp 'emacs-parity-misc--variable-watchers)
+             (< (hash-table-size emacs-parity-misc--variable-watchers) 256))
+    (let ((table (make-hash-table :test 'eq :size 256)))
+      (maphash (lambda (key value) (puthash key value table))
+               emacs-parity-misc--variable-watchers)
+      (setq emacs-parity-misc--variable-watchers table)))
   (require 'bytecomp)
   (let ((pin-file (expand-file-name "tools/ai/compall-baked-pin.txt" root))
         (had-log (get-buffer byte-compile-log-buffer))

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness owns its bootstrap/image selection.
 # Skip `make standalone-reader' ONLY when provably nothing it depends on changed.
 #
 # usage: tools/nelisp-standalone-reader-build.sh [--status] --target TARGET -- BUILD-COMMAND...

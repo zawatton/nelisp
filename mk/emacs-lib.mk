@@ -1,5 +1,8 @@
 ## nelisp-emacs Makefile
 
+# Build/test recipes own their bootstrap image; never inherit a stale runtime.
+export NELISP_NO_RUNTIME_DUMP = 1
+
 EMACS = emacs --batch
 # NeLisp is driven through the pure-Elisp standalone reader.
 DEFAULT_NELISP_ROOT := .

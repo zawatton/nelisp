@@ -1,6 +1,7 @@
 #!/bin/bash
 # Exercise the reader and artifact compiler with a fresh home and no dump.
 set -eu
+export NELISP_NO_RUNTIME_DUMP=1
 
 root=$1
 binary=$2

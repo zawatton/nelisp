@@ -76,6 +76,8 @@ def run_lisp(args, env, form, cold=None, capture=False):
     command = ["timeout", "--kill-after=5", args.timeout, str(args.binary)]
     if cold is not None:
         command.extend(("--cold-load-from", str(cold)))
+    else:
+        command.append("--no-runtime-dump")
     command.extend(("--eval", form))
     return subprocess.run(command, cwd=args.root, env=env, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE if capture else None,
@@ -184,13 +186,18 @@ def trim_cache(cache, budget, keep, active=None):
 
 
 def atomic_output(source, output):
-    if (output.is_file() and output.stat().st_size == source.stat().st_size
+    if (output.is_file() and not output.is_symlink()
+            and not (stat.S_IMODE(output.stat().st_mode) & 0o022)
+            and output.stat().st_size == source.stat().st_size
             and file_hash(output) == file_hash(source)):
         return
     # The output has independent lifetime, even if immediately pruned.
     with tempfile.TemporaryDirectory(prefix=".runtime-dump-", dir=output.parent) as work:
         candidate = Path(work) / "image"
         shutil.copyfile(source, candidate)
+        # Auto-discovery rejects writable-by-group/other images, regardless
+        # of the builder's umask. Publish with the substrate companion's mode.
+        candidate.chmod(0o644)
         os.replace(candidate, output)
 
 

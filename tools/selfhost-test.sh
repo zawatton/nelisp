@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness exercises the bootstrap substrate.
 # Stage 3 self-host test: the standalone NeLisp interpreter (target/nelisp,
 # a pure-elisp AOT-AOT binary, ZERO Rust)
 # loads its OWN compiler toolchain as source and compiles a program
