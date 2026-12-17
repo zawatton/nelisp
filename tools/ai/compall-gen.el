@@ -66,6 +66,8 @@
   "F as the list (closure ENV ARGS . BODY) when F is an interpreted closure.
 Closures are their own heap type since 02a1dccef; the fx machinery reads the
 wrapped list, so the generator does too."
+  (when (and (symbolp f) f)
+    (setq f (indirect-function f)))
   (if (and (fboundp 'nelisp--closure-p) (nelisp--closure-p f) (not (consp f)))
       (nelisp--closure-cons f)
     f))

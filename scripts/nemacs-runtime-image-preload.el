@@ -35,8 +35,60 @@
         (push path unique)))
     (nreverse unique)))
 
+(defvar lisp-directory)
+(defvar nemacs-runtime-image-preload--relative-root nil)
+(defvar nemacs-runtime-image-preload--relative-loaded-files nil)
+
+(defun nemacs-runtime-image-preload--relative-elc (original source resolved &rest arguments)
+  "Create image documentation references relative to the bake root.
+The file has already been read; its active filename and after-load event
+must use the same spelling, including for deferred Custom initializers."
+  (let ((file (if (and nemacs-runtime-image-preload--relative-root
+                       (string-prefix-p nemacs-runtime-image-preload--relative-root resolved))
+                  (file-relative-name resolved nemacs-runtime-image-preload--relative-root)
+                resolved)))
+    (when (and nemacs-runtime-image-preload--relative-loaded-files
+               (not (equal file resolved)))
+      (puthash resolved file nemacs-runtime-image-preload--relative-loaded-files))
+    (apply original source file arguments)))
+
+(defun nemacs-runtime-image-preload--relative-after-load (original file &rest arguments)
+  "Keep FILE consistent with the active filename of a baked ELC load."
+  (apply original
+         (or (and nemacs-runtime-image-preload--relative-loaded-files
+                  (gethash file nemacs-runtime-image-preload--relative-loaded-files))
+             file)
+         arguments))
+
+(defun nemacs-runtime-image-preload--doc-base (reference)
+  "Return the bake directory for an image-local relative DOC REFERENCE."
+  (when (and nemacs-runtime-image-preload--relative-root
+             (consp reference) (stringp (car reference))
+             (string-match-p "\\`\\(?:vendor\\|build\\|packages\\|lisp\\|src\\|scripts\\)/" (car reference)))
+    nemacs-runtime-image-preload--relative-root))
+
+(defun nemacs-runtime-image-preload--relative-doc (original reference &rest arguments)
+  "Read an image-local relative reference without changing its identity."
+  (let ((lisp-directory (or (nemacs-runtime-image-preload--doc-base reference)
+                            (and (boundp 'lisp-directory) lisp-directory))))
+    (apply original reference arguments)))
+
+(defun nemacs-runtime-image-preload--finish-relative-docs ()
+  "Restore the ordinary loader and documentation providers before saving."
+  (advice-remove 'emacs-load--eval-elc #'nemacs-runtime-image-preload--relative-elc)
+  (advice-remove 'get-doc-string #'nemacs-runtime-image-preload--relative-doc)
+  (advice-remove 'do-after-load-evaluation #'nemacs-runtime-image-preload--relative-after-load)
+  (setq nemacs-runtime-image-preload--relative-root nil
+        nemacs-runtime-image-preload--relative-loaded-files nil))
+
 (defun nemacs-runtime-image-setup-paths (repo-root)
   "Install REPO-ROOT's package/app scaffold and vendor paths for a bake."
+  (setq nemacs-runtime-image-preload--relative-root
+        (file-name-as-directory (expand-file-name repo-root))
+        nemacs-runtime-image-preload--relative-loaded-files (make-hash-table :test 'equal))
+  (advice-add 'emacs-load--eval-elc :around #'nemacs-runtime-image-preload--relative-elc)
+  (advice-add 'get-doc-string :around #'nemacs-runtime-image-preload--relative-doc)
+  (advice-add 'do-after-load-evaluation :around #'nemacs-runtime-image-preload--relative-after-load)
   ;; The Win64 PE is compiled for Windows, but the bootstrap's early OS probe
   ;; can publish Linux before this preloader runs.  Preserve the compiled
   ;; configuration as the explicit identity so path operations below and the
@@ -100,7 +152,8 @@
              (not (gethash value emacs-load--baked-docstrings))
              (file-readable-p
               (expand-file-name (car value)
-                                (and (boundp 'lisp-directory) lisp-directory))))
+                                (or (nemacs-runtime-image-preload--doc-base value)
+                                    (and (boundp 'lisp-directory) lisp-directory)))))
     (let ((doc (get-doc-string value t)))
       (when (stringp doc)
         (puthash value doc emacs-load--baked-docstrings)))))

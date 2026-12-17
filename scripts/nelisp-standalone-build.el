@@ -2524,6 +2524,7 @@ position and under `data-addr'."
     ("str-bytes.o" "arena.o" "string-blocks.o")
     ("rootstack.o" "arena.o" "string-blocks.o")
     ("fxir-native.o" "arena.o" "string-blocks.o")
+    ("fxir-native-direct.o" "arena.o" "string-blocks.o" "fxir-native.o")
     ("applyfn-reader.o" "arena.o" "string-blocks.o")
     ;; Chunks of the applyfn main unit (`nelisp-standalone-chunk-split'): the
     ;; same imports as the unsplit unit, so a chunk sees the helpers it saw.
@@ -24211,9 +24212,10 @@ eval applyfn.")
       ;; 0 done, 1 a signal is stashed, 2 not handled here (nothing was run).
       (if (>= kind 1000) (wf_cb_prim_call env roots argc tslot kind)
         (let* ((fw (heap-read-u64 roots 0))
-               (target (heap-read-u64 roots tslot))
-               (now (if (= kind 1) (wf_cb_target env fw) target)))
-          (if (/= now target) 2
+               (target (heap-read-u64 roots tslot)))
+          ;; A concrete bytecode object already is TARGET. Re-resolve only
+          ;; symbolic callbacks, whose function cell may change mid-walk.
+          (if (and (= kind 1) (/= (wf_cb_target env fw) target)) 2
             (let* ((frame (nl_n4_push_words env fw (+ roots 32) argc))
                    (pre (let* ((pc (ptr-read-u64 roots 48)))
                           (if (= (logand pc 3) 1) (sar pc 2) 0)))
@@ -25883,43 +25885,92 @@ bytes are written into a fresh 8-byte buffer instead."
                     0))))
             (seq (bf_wrong_type_consp (wf_bytecode_w_view first scratch)) 1)))))
     (defun wf_bytecode_call_named (env mem sp argc name name_len)
-      (wf_bytecode_call_named_value env mem sp argc name name_len 0))
-    (defun wf_bytecode_call_named_value (env mem sp argc name name_len lisp_provider)
-      ;; Bytecode opcodes that correspond directly to built-in primitives
-      ;; resolve and call the native function through the same core path as
-      ;; ordinary bytecode calls (GNU's Bcall of a subr).  The argument list
-      ;; and the callee are WORDs built from the operand words; the apply
-      ;; path keeps them in its activation.  The result replaces the first
-      ;; operand word.
-      (let* ((first (- sp argc))
-             (arglist 3) (k argc) (sym (alloc-bytes 32 8)) (func 0) (rw 0))
+      ;; Keep the established primitive path for other opcodes. Arithmetic
+      ;; and substring select the argv gateway at their own call sites.
+      (let* ((first (- sp argc)) (arglist 3) (k argc)
+             (sym (alloc-bytes 32 8)) (func 0) (rw 0))
         (seq
          (while (> k 0)
            (seq (setq arglist
                       (wf_bytecode_w_cons2
-                       (heap-read-u64 (+ mem (* (+ first (- k 1)) 8)) 0) arglist))
+                       (ptr-read-u64 mem (* (+ first (- k 1)) 8)) arglist))
                 (setq k (- k 1))))
-         ;; The callee has no constant in a constants vector here (an opcode
-         ;; names a primitive), so its interned name is remembered instead of
-         ;; re-hashed on every call (`nl_alloc_symbol_cached').
          (nl_alloc_symbol_cached name name_len sym)
-         ;; Apply a source-owned Lisp provider only when the opcode table
-         ;; explicitly requests one; ordinary names use builtin tokens.
+         (let ((builtin-name (alloc-bytes 8 8))
+               (builtin-sym (alloc-bytes 32 8)))
+           (seq
+            (ptr-write-u64 builtin-name 0 31078196194145634)
+            (nl_alloc_symbol_cached builtin-name 7 builtin-sym)
+            (setq func (wf_bytecode_w_cons2 builtin-sym (wf_bytecode_w_cons2 sym 3)))))
+         (setq rw (nl_apply_function_w func arglist env 0))
+         (if (= rw 0) 1
+           (seq (ptr-write-u64 mem (* first 8) rw) 0)))))
+    (defun wf_bytecode_call_named_value (env mem sp argc name name_len lisp_provider)
+      ;; Arithmetic/substring name a primitive, not a mutable function cell
+      ;; (GNU Bplus, Bquo, Bsubstring). Reuse its argv entry before consing the
+      ;; slow path's argument list. Explicit Lisp providers still use APPLY.
+      (let* ((first (- sp argc)) (sym (alloc-bytes 32 8)))
+        (seq
+         (nl_alloc_symbol_cached name name_len sym)
          (if (= lisp_provider 1)
-             (setq func sym)
+             ;; Frozen Lisp providers (including buffer edit opcodes) do not
+             ;; attempt the primitive gateway. Keep their direct APPLY path.
+             (let* ((arglist 3) (k argc) (rw 0))
+               (seq
+                (while (> k 0)
+                  (seq (setq arglist
+                             (wf_bytecode_w_cons2
+                              (ptr-read-u64 mem (* (+ first (- k 1)) 8)) arglist))
+                       (setq k (- k 1))))
+                (setq rw (nl_apply_function_w sym arglist env 0))
+                (if (= rw 0) 1
+                  (seq (ptr-write-u64 mem (* first 8) rw) 0))))
            (let ((builtin-name (alloc-bytes 8 8))
-                 (builtin-sym (alloc-bytes 32 8)))
+                 (builtin-sym (alloc-bytes 32 8)) (func 0) (status 2))
              (seq
               (ptr-write-u64 builtin-name 0 31078196194145634)
               (nl_alloc_symbol_cached builtin-name 7 builtin-sym)
-              (setq func (wf_bytecode_w_cons2 builtin-sym (wf_bytecode_w_cons2 sym 3))))))
-         ;; Use the same evaluator boundary as the generic native gateway.
-         ;; Core symbol-cell operations (FSET and SYMBOL-FUNCTION, including
-         ;; nil/t) are not fully represented by the reader-only dispatcher.
-         (setq rw (nl_apply_function_w func arglist env 0))
-         (if (/= rw 0)
-             (seq (ptr-write-u64 (+ mem (* first 8)) 0 rw) 0)
-           1))))
+              (setq func (wf_bytecode_w_cons2 builtin-sym (wf_bytecode_w_cons2 sym 3)))
+              (setq status (wf_bytecode_opcode_argv env func sym mem first argc))
+              (if (/= status 2) status
+                (let* ((arglist 3) (k argc) (rw 0))
+                  (seq
+                   (while (> k 0)
+                     (seq (setq arglist
+                                (wf_bytecode_w_cons2
+                                 (ptr-read-u64 mem (* (+ first (- k 1)) 8)) arglist))
+                          (setq k (- k 1))))
+                   (setq rw (nl_apply_function_w func arglist env 0))
+                   (if (= rw 0) 1
+                     (seq (ptr-write-u64 mem (* first 8) rw) 0)))))))))))
+    (defun wf_bytecode_opcode_argv (env func sym mem first argc)
+      ;; Evaluator entry, minimal-native clause 2. The VM already roots argv;
+      ;; retain the descriptor across a possible Lisp callback and expose the
+      ;; same lazy N4 frame as Bcall. 2 declines without changing operands.
+      (if (or (> argc 255) (/= (logand (ptr-read-u64 env 112) 2097152) 0)) 2
+        (let* ((mark (nl_root_mark env)) (root (nl_root_frame env 1)))
+          (if (= root 0) (nl_cons_root_finish env mark 2)
+            (seq
+             (ptr-write-u64 root 0 func)
+             (if (< (ptr-read-u64 (data-addr nl_gc_until) 0) 0) (wf_bytecode_poll) 0)
+             (let* ((argv (+ mem (* first 8)))
+                    (frame (nl_n4_push_words env sym argv argc)))
+               (if (= frame 0) (nl_cons_root_finish env mark 2)
+                 (let* ((word
+                         (seq
+                          (nl_subr_canon_argv argv argc)
+                          (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                              (nl_prof_tier env 4) 0)
+                          (nl_apply_builtin_frame_w (ptr-read-u64 root 0) argv env argc))))
+                   (if (= word 2)
+                       (seq (nl_n4_finish_w 3 env 0 frame)
+                            (nl_cons_root_finish env mark 2))
+                     (seq
+                      (if (= word 0) 0 (ptr-write-u64 root 0 word))
+                      (setq word (nl_n4_finish_w word env 0 frame))
+                      (if (= word 0) (nl_cons_root_finish env mark 1)
+                        (seq (ptr-write-u64 argv 0 word)
+                             (nl_cons_root_finish env mark 0)))))))))))))
     ;; Existing evaluator/tagged-vector access (minimal-native clauses 1/2).
     ;; The VM operands already occupy precise root-stack slots. Retain the
     ;; checked primitive's mutation, persistence, and result-copy operations;
@@ -26213,7 +26264,7 @@ bytes are written into a fresh 8-byte buffer instead."
                  (ptr-write-u8 name 4 116) (ptr-write-u8 name 5 114)
                  (ptr-write-u8 name 6 105) (ptr-write-u8 name 7 110)
                  (ptr-write-u8 name 8 103)
-                 (wf_bytecode_call_named env mem sp 3 name 9))
+                 (wf_bytecode_call_named_value env mem sp 3 name 9 0))
           (if (= opcode 158)
               (seq (ptr-write-u8 name 0 97) (ptr-write-u8 name 1 115)
                    (ptr-write-u8 name 2 115) (ptr-write-u8 name 3 113)
@@ -28971,15 +29022,16 @@ bytes are written into a fresh 8-byte buffer instead."
               (wf_bytecode_call env mem (+ fi argc 1) argc cell leafdone)
             status))))
     (defun wf_bytecode_short_n3_entry_p (target argc)
-      ;; These short handlers have no Lisp callback. In particular,
-      ;; plist-get's third operand would allow a custom equality test.
+      ;; boundp/logand are covered by the immutable watcher-safe flag.
+      ;; Only the arity-limited cases remain: plist-get's third operand
+      ;; would allow a custom equality test.
       ;; Compare the installed entry so the operator can still be an alias.
       (let* ((entry (+ (data-addr nl_subr_argv_call) (ptr-read-u64 target 10))))
         (or ,@(mapcar (lambda (name)
                         `(= entry (data-addr
                                    ,(intern (format "nl_apply_builtin_frame_leaf_%d_w"
                                                     (nelisp-standalone--sid name))))))
-                      '("boundp" "logand" "alist-get"))
+                      '("alist-get"))
             (and (= argc 2)
                  (= entry (data-addr
                            ,(intern (format "nl_apply_builtin_frame_leaf_%d_w"
@@ -28995,16 +29047,25 @@ bytes are written into a fresh 8-byte buffer instead."
                      (mode (logand flags 3145728)))
                 (if (= mode 0) 0
                   (if (/= mode 1048576) 1
-                    ;; The short N3 entries retain their N4 frames. Other
-                    ;; entries keep the list path and its unwind handling.
-                    (if ,(if nelisp-standalone--callpath-disabled 0
-                           '(if (and (<= argc 3) (= (logand flags 4) 0))
-                                (= (wf_bytecode_short_n3_entry_p target argc) 1) 0))
-                        0
-                      (let* ((legacy (ptr-read-u64 (- target 6) 8))
-                             (name (nl_cons_car_word (nl_cons_cdr_word legacy))))
-                        (if (or (= (symbol-name-eq name "intern") 1)
-                                (= (symbol-name-eq name "intern-soft") 1)) 0 1))))))))
+                    ;; Bit 32 is fixed when the immutable Subr is installed:
+                    ;; its argv body does not assign Lisp variable cells.
+                    ;; No entry-name walk is added to unrelated Bcalls. The
+                    ;; existing short N3 cases retain their arity guards.
+                    ,(let ((intern-only
+                            '(let* ((legacy (ptr-read-u64 (- target 6) 8))
+                                    (name (nl_cons_car_word (nl_cons_cdr_word legacy))))
+                               (if (or (= (symbol-name-eq name "intern") 1)
+                                       (= (symbol-name-eq name "intern-soft") 1)) 0 1))))
+                       (if nelisp-standalone--callpath-disabled intern-only
+                         ;; Intern's existing watcher exception is in the
+                         ;; immutable flag too. Ordinary declined calls need
+                         ;; no legacy-name walk; preserve the debug exception.
+                         `(if (/= (logand flags 4) 0) ,intern-only
+                            (if (if (/= (logand (ptr-read-u8 target -2) 1) 0)
+                                    1
+                                  (if (<= argc 3)
+                                      (= (wf_bytecode_short_n3_entry_p target argc) 1) 0))
+                                0 1)))))))))
           2
         (let* ((entry (ptr-read-u64 target 10)))
           (if (= (nl_subr_argv_arity_p target entry argc) 0)
@@ -35655,19 +35716,23 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun m5_fx_watch_spine (list pairs)
       ;; Use the tagged cons words directly on the normal path. Bound the
       ;; walk even when matching accepted the lists through pointer equality.
+      ;; Package source providers can carry thousands of declaration markers.
+      ;; A short limit prevents preparation and repeats the full shape walk
+      ;; on every call. This bound is only for cycle/size refusal, not the
+      ;; lexical capture limit; watch every accepted input before publication.
       (let* ((tail list) (n 0))
         (seq
-         (while (and (< n 256) (= (logand tail 7) 2))
+         (while (and (< n 65536) (= (logand tail 7) 2))
            (seq
             (m5_fx_watch_address (- tail 2) 3)
             (if (= pairs 1) (m5_fx_watch_pair (ptr-read-u64 tail -2)) 0)
             (setq tail (ptr-read-u64 tail 6) n (+ n 1))))
-         (while (and (< n 256) (= (m5_fx_word_cons_p tail 0) 1))
+         (while (and (< n 65536) (= (m5_fx_word_cons_p tail 0) 1))
            (seq
             (m5_fx_watch_object tail)
             (if (= pairs 1) (m5_fx_watch_pair (nl_cons_car_word tail)) 0)
             (setq tail (nl_cons_cdr_word tail) n (+ n 1))))
-         (if (< n 256) 1 0))))
+         (if (< n 65536) 1 0))))
     (defun m5_fx_watch_shape (box rec captured formals pairs)
       (let* ((fn (ptr-read-u64 box 8))
              (c1 (nl_cons_cdr_word fn))
@@ -35725,6 +35790,19 @@ bytes are written into a fresh 8-byte buffer instead."
                    (ptr-write-u64 box 32 (m5_fx_prepare_epoch))
                    rec)))
             0))))
+    (defun m5_fx_prepared_apply_rec (fn env)
+      ;; The evaluator still owns the compact closure here. Probe only
+      ;; existing records: a miss must not advance its compile countdown.
+      ;; Leave cold refusals at kind 3. Other call paths use that state to
+      ;; enable preparation after a later first-call compilation succeeds.
+      (if (or (/= (logand (ptr-read-u64 env 112) 2097152) 0)
+              (= (nl_fx_disabled) 1)
+              (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
+        (let* ((box (m5_fx_prepared_box fn)))
+          (if (= box 0) 0
+            (if (= (ptr-read-u64 box 24) 3)
+                (m5_fx_prepare_rec box env (nl_fx_table_word env 0))
+              (m5_fx_prepared_rec box env))))))
     (defun m5_fx_prepared_entry_kind (rec env)
       (let* ((nlocals (wf_bytecode_w_int (nl_vector_slot_word rec 1)))
              (code (nl_vector_slot_word rec 0)))
@@ -40045,8 +40123,7 @@ bytes are written into a fresh 8-byte buffer instead."
          (nl_exit_signal_w sig-tag sig-val)
          (nl_abi_fail 1 0))))
     (defun bf_make_byte_code_w (args _pad)
-      (let* ((count (bf_byte_code_arg_count args 0))
-             (out (alloc-bytes 32 8)))
+      (let* ((count (bf_byte_code_arg_count args 0)))
         (if (< count 4)
             (nl_abi_fail
              (bf_wrong_number_of_args (bf_byte_code_name_w 0) (if (< count 0) 0 count))
@@ -40067,10 +40144,12 @@ bytes are written into a fresh 8-byte buffer instead."
                   (if (= depth-tag 2)
                       (if (< (nl_word_payload depth) 0)
                           (bf_invalid_byte_code_object_w 0)
-                        (seq (record-make arglist count out)
-                             (bf_record_fill out 0 args)
-                             (ptr-write-u64 out 0 17)
-                             out))
+                        ;; Own the backing object directly. No temporary
+                        ;; legacy view is needed for this fresh callable.
+                        (let* ((object (nl_alloc_record_uninit arglist count)))
+                          (seq (bf_record_fill (+ object 6) 0 args)
+                               (ptr-write-u64 object 0 (+ 17 (* count 256)))
+                               (+ object 6))))
                     (nl_abi_fail (bf_wrong_type_fixnump depth) 0))
                 (nl_abi_fail (bf_wrong_type_arrayp constants) 0)))))))
     ;; Fmake_closure owns a new constants vector and bytecode object, sharing
@@ -40082,7 +40161,6 @@ bytes are written into a fresh 8-byte buffer instead."
              (vec (if (= size 0) (nl_alloc_vector 0) (nl_alloc_vector_uninit size)))
              (slots (record-slot-count prototype))
              (src-fn (nl_word_payload prototype))
-             (out (alloc-bytes 32 8))
              (i 0))
         (seq
          (while (< i count)
@@ -40095,16 +40173,15 @@ bytes are written into a fresh 8-byte buffer instead."
          (while (< i size)
            (seq (ptr-write-u64 vec (+ 8 (* i 8)) (ptr-read-u64 src (* i 8)))
                 (setq i (+ i 1))))
-         (record-make (nl_record_slot_word prototype 0) slots out)
-         (let* ((dst (nl_word_payload out)) (j 0))
+         (let* ((dst (nl_alloc_record_uninit (nl_record_slot_word prototype 0) slots)) (j 0))
            (seq
             (while (< j slots)
               (let* ((offset (+ 16 (* j 8))))
                 (seq (ptr-write-u64 dst offset
                                     (if (= j 2) (+ vec 6) (ptr-read-u64 src-fn offset)))
                      (setq j (+ j 1)))))
-            (ptr-write-u64 out 0 17)
-            out)))))
+            (ptr-write-u64 dst 0 (+ 17 (* slots 256)))
+            (+ dst 6))))))
     (defun bf_make_closure_w (args _pad)
       (let* ((prototype (wf_arg_word args 0)))
         (if (/= (nl_word_tag64 prototype) 17)
@@ -42692,7 +42769,7 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun bf_commandp_resolve_w (object env)
       (let* ((fun object) (tag (nl_val_tag fun)) (hops 0))
         (seq
-         (while (and (< hops 32) (or (= tag 4) (= tag 16)))
+         (while (and (or (= tag 4) (= tag 16)) (< hops 32))
            (seq (setq fun (bf_function_cell_w fun env))
                 (setq tag (nl_val_tag fun))
                 (setq hops (+ hops 1))))
@@ -54314,6 +54391,8 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
 ;;                 u16 nsites u16 fflags (bit0 FULL, bit1 private-let, bits8-15 reason)
 ;;        site     u32 ret_off (return address - function start, ascending)
 ;;                 u32 map_off (from maps_off; 0 = whole-frame scan)
+;; Site arrays with identical bytes share their offset; header nsites is
+;; the physical array size, while each function retains its logical count.
 ;;        map      u16 fixed_words u16 params u16 slots u8 flags u8 0, live bits
 ;;                 (bit i = word at rbp-8(i+1) may be read after the call)
 ;; Functions are listed in link order, so the table is address-sorted by
@@ -54353,7 +54432,8 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
     (let* ((nf (length funcs))
            (funcs-off 24)
            (sites-off (+ funcs-off (* 12 nf)))
-           (site-chunks nil) (func-chunks nil) (relocs nil) (fi 0) (site-cursor 0))
+           (site-chunks nil) (site-pool (make-hash-table :test #'equal))
+           (func-chunks nil) (relocs nil) (fi 0) (site-cursor 0))
       ;; sites first (offsets are relative to the header), maps pool after them.
       (dolist (f funcs)
         (let* ((reason (plist-get f :reason))
@@ -54390,29 +54470,37 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
                               (nelisp-standalone--stackmap-le moff 4))
                       my-sites)))
             (setq my-sites (nreverse my-sites))
-            (push (concat (nelisp-standalone--stackmap-le 0 4)
-                          (nelisp-standalone--stackmap-le (+ sites-off (* 8 site-cursor)) 4)
+            (let* ((bytes (apply #'concat my-sites))
+                   (hit (gethash bytes site-pool))
+                   (offset (or hit (+ sites-off (* 8 site-cursor)))))
+              ;; Return offsets are function-relative, and map offsets
+              ;; address the shared bitmap pool. Identical arrays therefore
+              ;; need no per-function copy or runtime decoding change.
+              (unless hit
+                (puthash bytes offset site-pool)
+                (push bytes site-chunks)
+                (cl-incf site-cursor (length my-sites)))
+              (push (concat (nelisp-standalone--stackmap-le 0 4)
+                          (nelisp-standalone--stackmap-le offset 4)
                           (nelisp-standalone--stackmap-le (length my-sites) 2)
                           (nelisp-standalone--stackmap-le
                            (logior (if reason 1 0) (if (plist-get f :plet) 2 0)
                                    (ash (or ridx 0) 8))
                            2))
-                  func-chunks)
+                  func-chunks))
             (push (list :offset (+ 16 funcs-off (* 12 fi)) :type 'pc32
                         :symbol (plist-get f :name) :addend 4 :section 'text)
                   relocs)
-            (setq site-chunks (nconc (reverse my-sites) site-chunks))
-            (cl-incf site-cursor (length my-sites))
             (cl-incf nsites (length my-sites))
             (cl-incf fi))))
       ;; Reloc offsets are unit-relative: the table starts at unit offset 16.
-      (let* ((maps-off (+ sites-off (* 8 nsites)))
+      (let* ((maps-off (+ sites-off (* 8 site-cursor)))
              (total (+ maps-off pool-len))
              (header (concat (nelisp-standalone--stackmap-le #x4d534c4e 4)
                              (nelisp-standalone--stackmap-le 1 2)
                              (nelisp-standalone--stackmap-le 0 2)
                              (nelisp-standalone--stackmap-le nf 4)
-                             (nelisp-standalone--stackmap-le nsites 4)
+                             (nelisp-standalone--stackmap-le site-cursor 4)
                              (nelisp-standalone--stackmap-le maps-off 4)
                              (nelisp-standalone--stackmap-le total 4)))
              (thunk (if (memq arch '(aarch64))
@@ -54542,6 +54630,7 @@ NELISP_LINK_HOT_ORDER=FILE overrides it; NELISP_LINK_HOT=0 turns the layout off.
     ("record-alloc.o"     nelisp-cc-nlrecord-alloc                nelisp-cc-nlrecord-alloc--source)
     ;; nativecomp N1: native code of harvested prelude closures, its own unit.
     ("fxir-native.o"      nelisp-cc-fxir-native                   nelisp-cc-fxir-native--source)
+    ("fxir-native-direct.o" nelisp-cc-fxir-native                 nelisp-cc-fxir-native--source)
     ("record-clone.o"     nelisp-cc-nlrecord-clone                nelisp-cc-nlrecord-clone--source)
     ("record-set.o"       nelisp-cc-nlrecord-set-slot             nelisp-cc-nlrecord-set-slot--source)
     ;; Doc 147 Phase 2 — word->32B-slot materialiser for record-slot-ref-ptr.
@@ -54748,7 +54837,10 @@ manifests use.")
 
 (defun nelisp-standalone--glue-source (name source)
   "Return the target-selected glue SOURCE for unit NAME."
-  (cond ((and (equal name "arena.o") (eq source 'nelisp-standalone--arena-source))
+  (cond ((member name '("fxir-native.o" "fxir-native-direct.o"))
+         (nelisp-cc-fxir-native-partition-source
+          (symbol-value source) (equal name "fxir-native-direct.o")))
+        ((and (equal name "arena.o") (eq source 'nelisp-standalone--arena-source))
          (nelisp-standalone--target-arena-source))
         ((eq source 'nelisp-standalone--gc-source)
          (nelisp-standalone--target-gc-source))
@@ -54839,7 +54931,9 @@ helper stays defined in its own chunk."
          (if (eq (cadr entry) :glue)
              (nelisp-standalone--glue-source donor (nth 2 entry))
            (require (cadr entry))
-           (symbol-value (nth 2 entry))))))
+           (if (member donor '("fxir-native.o" "fxir-native-direct.o"))
+               (nelisp-standalone--glue-source donor (nth 2 entry))
+             (symbol-value (nth 2 entry)))))))
     (cdr (assoc name nelisp-standalone--unit-inline-dependencies)))
    (let ((sib (cdr (assoc name nelisp-standalone--chunk-sibling-imports))))
      (and sib (cdr (plist-get sib :source)) (list sib)))))
@@ -54870,8 +54964,11 @@ helper stays defined in its own chunk."
               (nelisp-standalone--unit-inline-imports name))
              (nelisp-aot-compiler--x86-direct-only-defuns
               (nelisp-standalone--direct-only-for name)))
-         (nelisp-standalone--cached-unit name (symbol-value src)
-                                         (locate-library (symbol-name kind))))))))
+         (nelisp-standalone--cached-unit
+          name (if (member name '("fxir-native.o" "fxir-native-direct.o"))
+                   (nelisp-standalone--glue-source name src)
+                 (symbol-value src))
+          (locate-library (symbol-name kind))))))))
 
 (defvar nelisp-standalone--driver-lits nil
   "Literal blobs taken out of the reader driver: a list of (NAME . BYTES).
@@ -70109,7 +70206,10 @@ POST, when given, rewrites the patched source."
   (pcase-let ((`(,name ,feat ,src) entry))
     (require feat)
     (nelisp-standalone--cached-unit
-     name (let ((patched (nelisp-standalone--patch-binding-kinds (symbol-value src))))
+     name (let ((patched (nelisp-standalone--patch-binding-kinds
+                           (if (member name '("fxir-native.o" "fxir-native-direct.o"))
+                               (nelisp-standalone--glue-source name src)
+                             (symbol-value src)))))
             (if post (funcall post patched) patched))
      (list nelisp-standalone--this-file (locate-library (symbol-name feat))))))
 
@@ -73810,13 +73910,27 @@ tails run against a private box), and the (rc, OUT) adapter F."
                 (`(progn (if ,flat-test ,flat (if ,subr-test ,subr ,dispatch)))
                  (setq word-body
                        `(let* ((func_ptr_u (nl_cl_unwrap func_ptr)))
-                          ,(cl-subst
-                            'func_ptr_u 'func_ptr
-                            `(if ,flat-test ,flat
-                               (if ,subr-test ,subr
-                                 (let* ((fn-tag (heap-sexp-tag-word func_ptr)))
-                                   ,(cl-subst 'fn-tag '(heap-sexp-tag-word func_ptr)
-                                              dispatch :test #'equal))))))))
+                          ,(let* ((ordinary '(nl_apply_closure_or_lambda_w
+                                              func_ptr_u 1 args_list_ptr env 0))
+                                  (prepared
+                                   `(let* ((rec (m5_fx_prepared_apply_rec func_ptr env)))
+                                      (if (= rec 0) ,ordinary
+                                        (let* ((word (m5_fx_apply_w rec args_list_ptr env 0)))
+                                          (if (= word 2) ,ordinary word)))))
+                                  (tree
+                                   (cl-subst
+                                    'func_ptr_u 'func_ptr
+                                    `(if ,flat-test ,flat
+                                       (if ,subr-test ,subr
+                                         (let* ((fn-tag (heap-sexp-tag-word func_ptr)))
+                                           ,(cl-subst 'fn-tag '(heap-sexp-tag-word func_ptr)
+                                                      dispatch :test #'equal)))))))
+                             ;; Only the existing closure arm pays this check.
+                             ;; Bytecode, symbols and primitive dispatch are unchanged.
+                             (let ((next (cl-subst prepared ordinary tree :test #'equal)))
+                               (when (equal next tree)
+                                 (error "apply word ABI: missing lexical closure arm"))
+                               next)))))
                 (_ (error "apply word ABI: unexpected raw dispatch"))))
             (push `(defun ,wname ,wparams ,word-body) result)
             (push `(defun ,name ,params
@@ -74426,7 +74540,8 @@ of `nelisp-standalone--subr-desc-defuns' (interp2)."
 (defun nelisp-standalone--subr-desc (name)
   "The packed descriptor of the Subr object for NAME, or nil: id+17 in bits 0-7,
 the minimum argument count in 8-15, the maximum (127 = many) in 16-23 and, in bit
-24, the leaf flag (ids below 112 run no Lisp and hold no safepoint).  Bits 25-54
+24, the watcher-safe argv flag (no native writes to Lisp variable cells).
+This replaces the former unused leaf hint; bits 25-54
 hold the interpreter's descriptor (`nelisp-standalone--interp-desc'), 0 for none;
 a name with only that part (a `nl_subr_desc' primitive without a directcall id) has
 0 in bits 0-7, which `nl_directcall_id' answers as no primitive.  A builtin with
@@ -74446,13 +74561,21 @@ arity metadata."
                        (logior (ash (nth 1 arity) 8)
                                (ash (if (eq (nth 2 arity) 'many) 127 (nth 2 arity)) 16)))))
          (direct (and spec shape
-                      (logior (+ (cadr spec) 17) shape
-                              (if (< (cadr spec) 112) (ash 1 24) 0))))
+                      (logior (+ (cadr spec) 17) shape)))
          (interp (if (or direct (assoc name nelisp-standalone--eval-prims))
                      (nelisp-standalone--interp-desc name)
                    0)))
     (cond ((and (not direct) (not shape) (= interp 0)) nil)
-          (t (logior (or direct shape 0) (ash interp 25))))))
+          (t (logior (or direct shape 0) (ash interp 25)
+                     ;; Reuse the unused leaf-hint bit below the interpreter
+                     ;; descriptor. Existing argv callouts retain N4 roots and
+                     ;; callback frames. Variable setters and optional custom
+                     ;; tests still need the original watcher-aware route.
+                     (if (member name '("car" "+" "-" "*" "/" "1+" "1-"
+                                        "=" "<" ">" "<=" ">=" "max" "min" "%"
+                                        "substring" "string-bytes" "boundp" "logand"
+                                        "intern" "intern-soft"))
+                         (ash 1 24) 0))))))
 
 (defun nelisp-standalone--directcall-defuns ()
   "Private validated argv entries for existing primitives, with no public objects.

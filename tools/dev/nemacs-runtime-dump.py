@@ -73,13 +73,20 @@ def load(path):
 
 
 def run_lisp(args, env, form, cold=None, capture=False):
-    command = ["timeout", "--kill-after=5", args.timeout, str(args.binary)]
+    command = ["timeout", "--kill-after=5", args.timeout, os.path.relpath(args.binary, args.root)]
     if cold is not None:
-        command.extend(("--cold-load-from", str(cold)))
+        command.extend(("--cold-load-from", os.path.relpath(cold, args.root)))
     else:
         command.append("--no-runtime-dump")
     command.extend(("--eval", form))
-    return subprocess.run(command, cwd=args.root, env=env, stdin=subprocess.DEVNULL,
+    # Relative spellings have the same meaning in this fixed bake cwd and
+    # keep conservative native stack roots from retaining the checkout name.
+    child_env = env.copy()
+    for name in ("HOME", "TMPDIR", "NELISP_HOME"):
+        value = child_env.get(name)
+        if value and Path(value).is_absolute() and Path(value).is_relative_to(args.root):
+            child_env[name] = os.path.relpath(value, args.root)
+    return subprocess.run(command, cwd=args.root, env=child_env, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE if capture else None,
                           check=True)
 
@@ -144,9 +151,18 @@ def write_dump(args, env, forms, target, cold=None):
     dumper = ("(if (fboundp 'nelisp--fx-plain-dump-image-stream) "
               "#'nelisp--fx-plain-dump-image-stream #'nelisp--arena-dump-image-stream)")
     form = ("(progn " + " ".join(forms)
-            + f" (unless (> (funcall {dumper} {lisp_string(target)}) 0)"
+            + f" (unless (> (funcall {dumper} {lisp_string(os.path.relpath(target, args.root))}) 0)"
               ' (error "could not write flat runtime dump"))'
             + f' (princ "{DONE}\\n") (kill-emacs 0))')
+    # Eval source and argv are live roots during image save. Spell local
+    # literals relative to cwd so the command itself cannot retain the tree.
+    prefix = str(args.root)
+    def relative_literal(match):
+        value = json.loads(match.group())
+        if value == prefix or value.startswith(prefix + os.sep):
+            return f"(expand-file-name {lisp_string(os.path.relpath(value, args.root))})"
+        return match.group()
+    form = re.sub(r'"(?:[^"\\]|\\.)*"', relative_literal, form)
     result = run_lisp(args, env, form, cold)
     for line in result.stdout.splitlines():
         if line != DONE.encode():
@@ -325,8 +341,20 @@ def main():
              '(error "terminal state must not be baked"))',
         ]
     final_forms = [load(args.reinit), *terminal_postload,
+                   # Warming may replace the initializer's own named record.
+                   # Keep the active frame on a private source body, entering
+                   # through the evaluator and restoring the caller's FX mode
+                   # inside it. The published function keeps its compiled tier.
                    ("(when (fboundp 'nemacs-runtime-dump-reinit-prepare) "
-                    f"(nemacs-runtime-dump-reinit-prepare {root}))"),
+                    "(let* ((fn (nelisp--closure-cons "
+                    "(symbol-function 'nemacs-runtime-dump-reinit-prepare))) "
+                    "(body (list (cons 'let (cons "
+                    "(list (list 'nelisp-fx-enabled (list 'quote nelisp-fx-enabled))) "
+                    "(copy-sequence (nthcdr 3 fn)))))) "
+                    "(prepare (nelisp--closure-make "
+                    "(cons 'closure (cons (nth 1 fn) (cons (nth 2 fn) body)))))) "
+                    "(nelisp--fx-register-fn 'nemacs-runtime-dump-reinit-prepare fn t) "
+                    f"(let ((nelisp-fx-enabled nil)) (funcall prepare {root}))))"),
                    "(nemacs-runtime-image-materialize-documentation)",
                    # The bake-only pass publishes no loaded library.
                    f"(let ((load-history load-history)) {load(args.compact)})",
@@ -340,6 +368,22 @@ def main():
                    ("(when (and (nelisp--fx-active-p) "
                     "(> (condition-case nil (nelisp--fx-warm-for-dump) (error 0)) 0)) "
                     "(garbage-collect))"),
+                   # Documentation/materialization can leave newly loaded providers
+                   # in their load-time countdown. Complete admission before save.
+                   "(nemacs-runtime-dump--warm-package-fx)",
+                   # This captured file-handler facade is bytecode in r151.
+                   # GNU byte-compilation retains its lexical operation and
+                   # local callee; the generic source admission can leave only
+                   # a pending countdown after final warming.
+                   """(unless (byte-code-function-p (symbol-function 'substitute-in-file-name))
+                        (byte-compile 'substitute-in-file-name)
+                        (unless (byte-code-function-p (symbol-function 'substitute-in-file-name))
+                          (error "Could not retain handler bytecode tier")))""",
+                   # IR is compiler input for template preparation, not the
+                   # executable code. All callbacks are prepared above. Later
+                   # native conversion recompiles its own IR; retaining these
+                   # bake-only graphs increases every full collection's work.
+                   "(clrhash nelisp--fx-ir-table)",
                    # Reserve the callee table for first-call compilation.
                    # Full GC scans the allocated capacity of weak tables.
                    """(let* ((nelisp-fx-enabled nil)
@@ -347,7 +391,15 @@ def main():
                              (capacity (* 2 (hash-table-count table))))
                         (when (and (not (hash-table-weakness table))
                                    (> capacity (hash-table-size table)))
-                          (nelisp--hash-resize table capacity)))"""]
+                          (nelisp--hash-resize table capacity)))""",
+                   "(nemacs-runtime-image-preload--finish-relative-docs)",
+                   # Late preload/documentation may publish more provenance.
+                   # Save it through the same package relocation seam.
+                   f"(nemacs-runtime-dump-reinit--package-paths {root} 'final)",
+                   "(nemacs-runtime-dump-reinit--finish-path-state t)",
+                   # Reclaim absolute filename strings replaced above; warming
+                   # can be a no-op, so its conditional collection is insufficient.
+                   "(garbage-collect)"]
     stages = [
         preload + [f"(nemacs-runtime-image-setup-paths {root})"],
         [f"(nemacs-runtime-image-load-bootstrap {root} {bundle})"],

@@ -437,6 +437,8 @@ the standalone VM runs such a function several times slower."
   "List of functions to call before each text change.")
 (defvar after-change-functions nil
   "List of functions to call after each text change.")
+(defvar first-change-hook nil
+  "Hook run before the first change to an unmodified buffer.")
 (defvar combine-after-change-calls nil
   "Non-nil means defer after-change notifications when possible.")
 (defvar inhibit-modification-hooks nil

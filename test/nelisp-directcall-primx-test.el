@@ -64,8 +64,9 @@
             (sid (nelisp-standalone--sid (car spec))))
         (should sid)
         (should (= (aref blob (* sid 4)) (+ (cadr spec) 17)))))
-    ;; plist-get is a leaf entry (below 112) and carries the leaf flag.
-    (should (/= 0 (logand (ash 1 24) (nelisp-standalone--subr-desc "plist-get"))))
+    ;; The former unused leaf hint now marks watcher-safe full argv entries.
+    ;; plist-get can run a custom equality test at arity three.
+    (should (= 0 (logand (ash 1 24) (nelisp-standalone--subr-desc "plist-get"))))
     (should (= 0 (logand (ash 1 24) (nelisp-standalone--subr-desc "make-hash-table"))))))
 
 (ert-deftest npx-plist-get ()

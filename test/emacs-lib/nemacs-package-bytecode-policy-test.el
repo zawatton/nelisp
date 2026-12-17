@@ -29,7 +29,7 @@
                           (insert-file-contents
                            (expand-file-name (concat "packages/emacs-lib-core/src/" member)
                                              nemacs-package-bytecode-policy--root))
-                          (re-search-forward (concat "^(defun " (regexp-quote (symbol-name name)) " "))
+                          (re-search-forward (concat "^[ \t]*(defun " (regexp-quote (symbol-name name)) " "))
                           (goto-char (match-beginning 0))
                           (read (current-buffer)))))
               (prin1 body (current-buffer)))
@@ -39,6 +39,11 @@
           (load elc nil t t)
           (should-not (byte-code-function-p (symbol-function name)))
           (should (byte-code-function-p (symbol-function other)))
+          (when (eq name 'buffer-line-statistics)
+            (with-temp-buffer
+              (insert "a\nbb\n")
+              (narrow-to-region 1 2)
+              (should (equal (buffer-line-statistics) '(2 2 1.5)))))
           (when (eq name 'files--current-column)
             (with-temp-buffer
               (insert "alpha beta\n")
@@ -94,12 +99,20 @@
                        file "src/emacs-buffer-builtins.el" (cons owners callees))))
             (load elc nil t t)
             (should-not (byte-code-function-p (symbol-function caller)))
-            (should (eq (byte-code-function-p (symbol-function callee))
-                        preserve-bytecode))
+            ;; A native caller alone is not admission for its callee.
+            (should (byte-code-function-p (symbol-function callee)))
             (should (= (funcall caller) 7))))
       (fmakunbound caller)
       (fmakunbound callee)
       (delete-file file)
       (when (file-exists-p elc) (delete-file elc)))))
+
+(ert-deftest nemacs-package-bytecode-policy/statistics-provider-keeps-source ()
+  (nemacs-package-bytecode-policy--assert-source-provider
+   'buffer-line-statistics "emacs-cc-fns-1.el"))
+
+(ert-deftest nemacs-package-bytecode-policy/jobctrl-provider-keeps-source ()
+  (nemacs-package-bytecode-policy--assert-source-provider
+   'install-jobctrl-handlers "emacs-fns.el"))
 
 (provide 'nemacs-package-bytecode-policy-test)
