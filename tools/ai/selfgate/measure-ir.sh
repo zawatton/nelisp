@@ -285,7 +285,7 @@ for index in range(300):
     (directory / f"file-{index:03d}.{extension}").touch()
 PY
 export SELFGATE_LDSWDIR=$work/ldsw
-if { [ -z "$selected" ] || [[ " $selected " == *" ldsw "* ]]; } &&
+if { [ -z "$selected" ] || [[ " $selected " == *" ldsw "* ]] || [[ " $selected " == *" ldn1 "* ]]; } &&
    grep -q $'^ldsw\t' "$ir_tools/ir-baseline.tsv"; then
   mkdir -p "$SELFGATE_LDSWDIR" "$work/ldsw-home" "$work/ldsw-tmp"
   ( ulimit -v 8388608
