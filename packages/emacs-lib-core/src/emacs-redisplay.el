@@ -12774,8 +12774,15 @@ one lazy position shift. The viewport end remains a simple source shift."
                       (with-current-buffer buffer emacs-redisplay--edit-region)))
          (result nil))
     (catch 'reject
+      ;; A tab line occupies row 0 and is kept as is: its spans are part of
+      ;; the compared fingerprint, and the full build recorded its height.
       (unless (and old-matrix (eq matrix old-matrix) old-fp
-                   (not (aref new-fp 48)))
+                   (or (not (aref new-fp 48))
+                       (let ((tab-height (emacs-window-window-parameter
+                                          window 'emacs-redisplay-tab-line-height)))
+                         (and (consp tab-height)
+                              (eql (car tab-height)
+                                   (emacs-frame-frame-char-height))))))
         (aset reason-box 0 1)
         (throw 'reject nil))
       ;; A hook that changes properties with modification hooks inhibited
@@ -12900,10 +12907,16 @@ one lazy position shift. The viewport end remains a simple source shift."
                (mode-p (and (not minibuffer-p) emacs-redisplay-paint-mode-line-p
                             (> height 1)
                             (emacs-redisplay--mode-line-format buffer)))
+               (tab-rows (if (aref new-fp 48) 1 0))
+               (tab-delta (let ((tab-height (emacs-window-window-parameter
+                                             window 'emacs-redisplay-tab-line-height)))
+                            (if (and (> tab-rows 0) (consp tab-height))
+                                (- (cdr tab-height) (car tab-height))
+                              0)))
                (header-p (and (not minibuffer-p)
-                              (> height (if mode-p 2 1))
+                              (> height (+ tab-rows (if mode-p 2 1)))
                               (emacs-redisplay--header-line-enabled-p buffer)))
-               (header-rows (if header-p 1 0))
+               (header-rows (+ tab-rows (if header-p 1 0)))
                (content-height (- height header-rows (if mode-p 1 0)))
                (numbers (emacs-redisplay--ml-local
                          'display-line-numbers buffer nil))
@@ -12927,7 +12940,20 @@ one lazy position shift. The viewport end remains a simple source shift."
                        (< raw-end window-end)
                        (>= old-end old-start)
                        (not (emacs-redisplay--right-divider-p window))
-                       (null (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix)))
+                       (let ((offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets
+                                       matrix)))
+                         ;; Only a taller tab line may offset the rows; the
+                         ;; rebuilt rows keep the default height (reason 11).
+                         (or (null offsets)
+                             (and (> tab-rows 0) (/= tab-delta 0)
+                                  (= (length offsets) height)
+                                  (eql (aref offsets 0) 0)
+                                  (let ((ok t) (last (if mode-p (1- height) height)))
+                                    (dotimes (i (1- last))
+                                      (unless (eql (aref offsets (1+ i)) tab-delta)
+                                        (setq ok nil)))
+                                    (and ok (or (not mode-p)
+                                                (eql (aref offsets last) 0))))))))
             (aset reason-box 0 7)
             (throw 'reject nil))
           (unless (emacs-redisplay--edit-fingerprints-equal-p old-fp new-fp region)
@@ -13187,7 +13213,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                   (aset dirty index (/= old-hash
                                        (emacs-redisplay-glyph-row-hash row))))))
             (when header-p
-              (let* ((index 0) (row (aref rows index))
+              (let* ((index tab-rows) (row (aref rows index))
                      (old-hash (emacs-redisplay-glyph-row-hash row)))
                 (when numbers (emacs-redisplay--clear-line-number-row-state row))
                 (unless (equal header-key (aref cache index))
