@@ -13119,6 +13119,34 @@ one lazy position shift. The viewport end remains a simple source shift."
                            (< point (+ window-end delta))))
             (aset reason-box 0 7)
             (throw 'reject nil))
+          ;; A taller tab line leaves the last text row clipped by the mode
+          ;; line.  The full build scrolls when point reaches that row, so
+          ;; point must stay above it here.
+          (when (and (> tab-rows 0) (> tab-delta 0))
+            (let* ((row-height (emacs-frame-frame-char-height))
+                   (clip-index (+ header-rows
+                                  (/ (- (* content-height row-height) tab-delta)
+                                     row-height)))
+                   (clip-row (and (< clip-index (length rows))
+                                  (aref rows clip-index)))
+                   (spliced (cl-position clip-index old-row-indices))
+                   (old-clip-start (and clip-row
+                                        (emacs-redisplay-glyph-row-start-pos clip-row)))
+                   (clip-start
+                    (cond
+                     (spliced (nth 1 (nth spliced new-entries)))
+                     ((not (integerp old-clip-start)) nil)
+                     ((>= old-clip-start old-end) (+ old-clip-start delta))
+                     (t old-clip-start))))
+              (when (and (< clip-index (+ header-rows content-height))
+                         (not (emacs-redisplay--point-hidden-p buffer point))
+                         (if (integerp clip-start)
+                             (>= point clip-start)
+                           ;; A clipped row past the buffer text can only
+                           ;; show point at the end of the buffer.
+                           (= point (with-current-buffer buffer (point-max)))))
+                (aset reason-box 0 7)
+                (throw 'reject nil))))
           ;; Build into only the affected row objects.  New glyph vectors are
           ;; the ones returned by the local tokenization; unchanged vectors
           ;; remain owned by their old rows.
