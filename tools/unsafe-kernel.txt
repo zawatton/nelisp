@@ -485,3 +485,22 @@ pinned-kernel-touch lisp/nelisp-com-wstr-lib.el
 # Kernel file count +1 (135 -> 136); the four pre-existing escapes stay.
 lisp/nelisp-value-layout.el
 pinned-kernel-touch lisp/nelisp-value-layout.el
+
+# Doc 255 imgdirty1: explicit raw OS/memory owners, submitted for owner
+# approval with this landing. These are kernel classifications; all calls
+# remain counted by unsafe-inventory, with no total/count baseline increase.
+# Tracker: caller-owned mappings, signal actions/altstack, protection, raw
+# state and dirty bitmaps, owner/fork identity, and kernel-write preparation.
+lisp/nelisp-write-tracker.el
+pinned-kernel-touch lisp/nelisp-write-tracker.el
+# Quoted signal-worker input: siginfo/ucontext/state, atomic bitmap updates,
+# protection release, signal chaining and fatal syscalls; no managed allocation.
+lisp/nelisp-write-tracker-source.el
+pinned-kernel-touch lisp/nelisp-write-tracker-source.el
+# General-compiler lowering of raw bitmap CAS and unprotect loops.
+lisp/nelisp-signal-compiler.el
+pinned-kernel-touch lisp/nelisp-signal-compiler.el
+# UFFD/pagemap fd ownership and raw ioctl request/result buffers; checked
+# owner/fork identity. Lazily required only by the selected provider entry.
+lisp/nelisp-pagemap-scan.el
+pinned-kernel-touch lisp/nelisp-pagemap-scan.el

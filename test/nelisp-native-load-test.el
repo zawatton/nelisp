@@ -213,8 +213,8 @@ Return (RESULT END-COUNT BOXED-VALUE UNBOXED-ROOTS-OK)."
              (lambda (&rest _args) 1)))
     (should-not (nelisp-native-load--pin-end 1 32))))
 
-(ert-deftest nelisp-native-load/standalone-output-destination-needs-only-runtime-writer ()
-  "Select the standalone destination before artifact compatibility loads."
+(ert-deftest nelisp-native-load/file-output-destination-before-artifact-compatibility ()
+  "Use GNU file destinations even when the native writer is already present."
   (let ((path (make-temp-file "nelisp-native-load-test-output-"))
         (was-bound (boundp 'nelisp-artifact-standalone-repo-root))
         (old-value (and (boundp 'nelisp-artifact-standalone-repo-root)
@@ -225,7 +225,7 @@ Return (RESULT END-COUNT BOXED-VALUE UNBOXED-ROOTS-OK)."
           (cl-letf (((symbol-function 'nelisp--write-stdout-bytes)
                      (lambda (&rest _) nil)))
             (should (equal (nelisp-native-load--call-process-file path)
-                           path))))
+                           (list :file path)))))
       (if was-bound
           (set 'nelisp-artifact-standalone-repo-root old-value)
         (when (boundp 'nelisp-artifact-standalone-repo-root)
@@ -594,6 +594,30 @@ A missing one would fail as a load error rather than as a missing case."
     (should called)
     (dolist (name called)
       (should (assoc name nelisp-native-load-fixtures)))))
+
+
+(ert-deftest nelisp-native-load/large-raw-base64-uses-file-destination ()
+  "Decode the full payload when standalone capability names are present."
+  (unless (executable-find "base64") (ert-skip "Requires base64"))
+  (let* ((bytes (apply #'unibyte-string
+                       (append (make-list 6000 65)
+                               '(0 13 10 128 195 169 255))))
+         (native (list :text-base64 (base64-encode-string bytes t))))
+    (cl-letf (((symbol-function 'nelisp--native-runtime-symbol-addr) (lambda (_) 0))
+              ((symbol-function 'nelisp--write-stdout-bytes) (lambda (&rest _) nil))
+              ((symbol-function 'nelisp-process-call-process) (lambda (&rest _) nil)))
+      (should (equal bytes (nelisp-native-load--raw-bytes native :text-base64))))))
+
+(ert-deftest nelisp-native-load/large-raw-base64-old-destination-is-red ()
+  "A zero child status without the decoded output must not pass the probe."
+  (unless (executable-find "base64") (ert-skip "Requires base64"))
+  (let* ((bytes (make-string 6000 ?A))
+         (native (list :text-base64 (base64-encode-string bytes t))))
+    (cl-letf (((symbol-function 'nelisp--native-runtime-symbol-addr) (lambda (_) 0))
+              ((symbol-function 'nelisp-native-load--call-process-file) #'identity))
+      (should-not (equal bytes (condition-case nil
+                                  (nelisp-native-load--raw-bytes native :text-base64)
+                                (error nil)))))))
 
 (provide 'nelisp-native-load-test)
 

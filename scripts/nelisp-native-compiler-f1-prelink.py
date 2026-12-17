@@ -42,7 +42,13 @@ def prove(manifest, metadata, directory, data_owner, source_root, roots=ROOTS):
     # and the Subr-object interpreter path), with more direct-call and
     # callback work landing; the text bound (655,360 B) is unchanged, and the
     # root evidence node bound rose to 98,304 in the same change (Win64 82,711).  Measured counts are recorded in the commit.
-    result = prelink.prove(metadata, directory, roots, data_owner, max_functions=384, evaluator_boundary=("nl_apply_function", "nl_apply_function_w"))
+    # r149 combines tierfix148 (383 helpers) and gcmark2: 386 helpers,
+    # 442,725 bytes.  The additional weak-owner and string-fixup paths are
+    # required by nl_gc_mark_recorded_env.  This is a proof resource cap,
+    # not an ABI slot count: records/functions are lists, live ELF owners
+    # are hash tables, and the serializer's 4096 buckets hold EQ chains.
+    # Keep the 640 KiB text, 98,304-node evidence and 32 MiB unit bounds.
+    result = prelink.prove(metadata, directory, roots, data_owner, max_functions=416, evaluator_boundary=("nl_apply_function", "nl_apply_function_w"))
     if digest != prelink.verify_manifest(manifest, metadata, directory, data_owner, source_root):
         raise ValueError("Constructor active build changed during proof")
     result.update(domain="nelisp-compiler-f1-prelink-v1",

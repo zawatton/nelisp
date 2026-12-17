@@ -283,3 +283,52 @@
            (nelisp--fx-warm-for-dump)
            (should-not (gethash body nelisp--fx-table))
            (should-not nelisp--fx-retired-pending)))))))
+
+(ert-deftest closurevm-dump-required-cohort-finishes-countdown ()
+  ;; Identical live closures must get the same dump tier regardless of calls
+  ;; made while an earlier bake stage populated a cache.
+  (dolist (count '(nil 1 2))
+    (closurevm-isolated
+     (let* ((fn '(closure (t) nil (+ 3 4)))
+            (body (nthcdr 3 fn)))
+       (let ((nemacs-runtime-dump--required-fx-names '(cv-owner))
+             (nemacs-runtime-dump--batch-fx-names nil))
+        (cl-letf (((symbol-function 'cv-owner) fn))
+         (when count (puthash body count nelisp--fx-table))
+         (puthash body 'cv-owner nelisp--fx-pending)
+         (nemacs-runtime-dump--warm-batch-fx)
+         (should (vectorp (gethash body nelisp--fx-table)))
+         (should-not (gethash body nelisp--fx-pending))))))))
+
+;; Load only bake-time admission definitions, not reinitialization side effects.
+(with-temp-buffer
+  (insert-file-contents (expand-file-name "scripts/nemacs-runtime-dump-reinit.el" closurevm-root))
+  (condition-case nil
+      (while t
+        (let ((form (read (current-buffer))))
+          (when (and (memq (car-safe form) '(defun defconst))
+                     (memq (nth 1 form)
+                           '(nemacs-runtime-dump--required-fx-names
+                             nemacs-runtime-dump--batch-fx-names
+                             nemacs-runtime-dump--warm-batch-fx)))
+            (eval form t))))
+    (end-of-file nil)))
+
+(ert-deftest closurevm-dump-required-provider-rejects-loss ()
+  (closurevm-isolated
+   (let* ((fn '(closure (t) nil (+ 1 2)))
+          (body (nthcdr 3 fn))
+          (nemacs-runtime-dump--required-fx-names '(cv-owner))
+          (nemacs-runtime-dump--batch-fx-names nil))
+     (cl-letf (((symbol-function 'cv-owner) fn))
+       (puthash body 1 nelisp--fx-table)
+       (nemacs-runtime-dump--warm-batch-fx)
+       (should (vectorp (gethash body nelisp--fx-table)))
+       (let ((rec (gethash body nelisp--fx-table)))
+         (aset rec 8 '(wrong-shape))
+         (should-error (nemacs-runtime-dump--warm-batch-fx))
+         (aset rec 8 '(t))
+         (aset rec 7 t)
+         (should-error (nemacs-runtime-dump--warm-batch-fx)))
+       (puthash body 'none nelisp--fx-table)
+       (should-error (nemacs-runtime-dump--warm-batch-fx))))))

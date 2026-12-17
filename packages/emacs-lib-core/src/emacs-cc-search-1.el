@@ -65,49 +65,119 @@ A snapshot contains the modification tick, accessible bounds and positions.")
       (when emacs-cc-search-1--newline-cache
         (setq emacs-cc-search-1--newline-cache nil)))))
 
-(defun emacs-cc-search-1--forward-line (&optional n)
-  (prog1 (emacs-cc-search-1--original-forward-line n)
-    (emacs-cc-search-1--note-line-motion)))
+(defmacro emacs-cc-search-1--with-line-cache (&rest body)
+  "Evaluate BODY, marking a successful scan when the cache needs it."
+  `(prog1 (progn ,@body)
+     (when (or emacs-buffer-builtins--indirect-made
+               (not (eq (not emacs-cc-search-1--newline-cache)
+                        (not cache-long-scans))))
+       (emacs-cc-search-1--note-line-motion))))
 
-(defun emacs-cc-search-1--line-beginning-position (&optional n)
-  (prog1 (emacs-cc-search-1--original-line-beginning-position n)
-    (emacs-cc-search-1--note-line-motion)))
+(defun emacs-cc-search-1--text-fields-p (root)
+  "Return non-nil when fields can affect the current buffer.
+The legacy tp-tail slot holds the buffer's lazy presence flag: nil means
+unexamined, plain means no fields, and fields is a conservative positive.
+Relevant mutations invalidate it; position queries never revalidate it.
+Categories and exposed interval plists remain conservative positives."
+  (let* ((buffer nelisp--current-buffer)
+         (state (nelisp-buffer-tp-tail buffer)))
+    (cond
+     ((or (assq 'field char-property-alias-alist)
+          (plist-get default-text-properties 'field)) t)
+     ((eq state 'plain) nil)
+     ((eq state 'fields) t)
+     (t
+      (let ((tree (nelisp-buffer-overlays buffer))
+            (found (and nelisp--syntax-exposed-buffers
+                        (gethash (or (buffer-base-buffer) buffer)
+                                 nelisp--syntax-exposed-buffers))))
+        (when (and root (not found))
+          (let ((low 0) (high (aref root 4)))
+            (nelisp--tp-do-span (node start root low high stop)
+              (let ((plist (aref node 3)))
+                (when (or (plist-get plist 'field) (plist-get plist 'category))
+                  (setq found t stop t))))))
+        (when (and (not found) tree
+                   (not (= 0 (logand (nelisp-itree-flags tree) 8))))
+          ;; Tree flags are monotone. After a removal, inspect the surviving
+          ;; plists once so ordinary face overlays can regain a negative.
+          (let ((iterator (nelisp-itree--iter-start tree -1 most-positive-fixnum 3))
+                node)
+            (while (and (not found) (setq node (nelisp-itree--iter-next iterator)))
+              (let ((plist (nelisp-ov--plist (nelisp-itn-ov node))))
+                (when (or (plist-get plist 'field) (plist-get plist 'category))
+                  (setq found t))))))
+        (setf (nelisp-buffer-tp-tail buffer) (if found 'fields 'plain))
+        found)))))
 
-(defun emacs-cc-search-1--line-end-position (&optional n)
-  (prog1 (emacs-cc-search-1--original-line-end-position n)
-    (emacs-cc-search-1--note-line-motion)))
+(defmacro emacs-cc-search-1--line-position (scan n escape)
+  "Run SCAN with N, consulting fields only when they can affect motion."
+  `(let ((position (,scan ,n)))
+     (if (and (not inhibit-field-text-motion)
+              (or (not (eq (nelisp-buffer-tp-tail nelisp--current-buffer) 'plain))
+                  (and char-property-alias-alist
+                       (assq 'field char-property-alias-alist))
+                  (and default-text-properties
+                       (plist-get default-text-properties 'field)))
+              (emacs-cc-search-1--text-fields-p
+               (nelisp-buffer-text-properties nelisp--current-buffer)))
+         (constrain-to-field position (point) ,escape t)
+       position)))
 
-(defun emacs-cc-search-1--beginning-of-line (&optional n)
-  (interactive "^p")
-  (prog1 (emacs-cc-search-1--original-beginning-of-line n)
-    (emacs-cc-search-1--note-line-motion)))
+(when (fboundp 'nelisp--repr)
+  (unless (fboundp 'emacs-cc-search-1--forward-line-scan)
+    (defalias 'emacs-cc-search-1--forward-line-scan
+      (symbol-function 'forward-line))
+    (defalias 'emacs-cc-search-1--line-beginning-position-scan
+      (symbol-function 'line-beginning-position))
+    (defalias 'emacs-cc-search-1--line-end-position-scan
+      (symbol-function 'line-end-position))
+    (defalias 'emacs-cc-search-1--beginning-of-line-scan (symbol-function 'beginning-of-line))
+    (defalias 'emacs-cc-search-1--end-of-line-scan (symbol-function 'end-of-line))
+    (defalias 'emacs-cc-search-1--original-line-beginning-position
+      (symbol-function 'emacs-cc-search-1--line-beginning-position-scan))
+    ;; Preserve the old private captures without another wrapper or call.
+    (defalias 'emacs-cc-search-1--original-beginning-of-line
+      (symbol-function 'emacs-cc-search-1--beginning-of-line-scan))
+    (defalias 'emacs-cc-search-1--original-end-of-line
+      (symbol-function 'emacs-cc-search-1--end-of-line-scan))
+    (defalias 'emacs-cc-search-1--original-line-end-position
+      (symbol-function 'emacs-cc-search-1--line-end-position-scan)))
+  ;; Public names must share the canonical pinned closures. Separate public
+  ;; definitions leave the native rows attached only to unused internal names.
+  (defun emacs-cc-search-1--line-beginning-position (&optional n)
+    "Return the start of the Nth line from point, respecting fields."
+    (emacs-cc-search-1--with-line-cache
+     (emacs-cc-search-1--line-position
+      emacs-cc-search-1--line-beginning-position-scan n (not (= (or n 1) 1)))))
+  (defun emacs-cc-search-1--line-end-position (&optional n)
+    "Return the end of the Nth line from point, respecting fields."
+    (emacs-cc-search-1--with-line-cache
+     (emacs-cc-search-1--line-position
+      emacs-cc-search-1--line-end-position-scan n nil)))
+  (defun emacs-cc-search-1--forward-line (&optional n)
+    "Move forward N lines (default 1), returning the number left to move."
+    (emacs-cc-search-1--with-line-cache
+     (emacs-cc-search-1--forward-line-scan n)))
+  (defun emacs-cc-search-1--beginning-of-line (&optional n)
+    "Move to the beginning of the Nth line, counting from the current one."
+    (interactive "^p")
+    (emacs-cc-search-1--with-line-cache
+     (emacs-cc-search-1--beginning-of-line-scan n)))
+  (defun emacs-cc-search-1--end-of-line (&optional n)
+    "Move to the end of the Nth line, counting from the current one."
+    (interactive "^p")
+    (emacs-cc-search-1--with-line-cache
+     (emacs-cc-search-1--end-of-line-scan n)))
+  (dolist (entry '((forward-line . emacs-cc-search-1--forward-line)
+                   (line-beginning-position . emacs-cc-search-1--line-beginning-position)
+                   (line-end-position . emacs-cc-search-1--line-end-position)
+                   (beginning-of-line . emacs-cc-search-1--beginning-of-line)
+                   (end-of-line . emacs-cc-search-1--end-of-line)))
+    (fset (car entry) (symbol-function (cdr entry))))
+  (put 'beginning-of-line 'interactive-form '(interactive "^p"))
+  (put 'end-of-line 'interactive-form '(interactive "^p")))
 
-(defun emacs-cc-search-1--end-of-line (&optional n)
-  (interactive "^p")
-  (prog1 (emacs-cc-search-1--original-end-of-line n)
-    (emacs-cc-search-1--note-line-motion)))
-
-;; The host keeps its C cache.  Standalone line primitives can be prebound,
-;; so capture their entries after the buffer shims load.  Keep each facade
-;; a named closure without lexical captures so it can install an FXIR row.
-(when (and (fboundp 'nelisp--repr)
-           (not (get 'forward-line 'emacs-cc-search-1--newline-wrapped)))
-  (dolist (entry '((forward-line emacs-cc-search-1--original-forward-line
-                    emacs-cc-search-1--forward-line)
-                   (line-beginning-position emacs-cc-search-1--original-line-beginning-position
-                    emacs-cc-search-1--line-beginning-position)
-                   (line-end-position emacs-cc-search-1--original-line-end-position
-                    emacs-cc-search-1--line-end-position)
-                   (beginning-of-line emacs-cc-search-1--original-beginning-of-line
-                    emacs-cc-search-1--beginning-of-line)
-                   (end-of-line emacs-cc-search-1--original-end-of-line
-                    emacs-cc-search-1--end-of-line)))
-    (let ((function (car entry)))
-      (fset (cadr entry) (symbol-function function))
-      (fset function (symbol-function (nth 2 entry)))
-      (when (memq function '(beginning-of-line end-of-line))
-        (put function 'interactive-form '(interactive "^p")))))
-  (put 'forward-line 'emacs-cc-search-1--newline-wrapped t))
 
 (unless (fboundp 'newline-cache-check)
   (defun newline-cache-check (&optional buffer)

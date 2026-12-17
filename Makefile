@@ -2440,6 +2440,18 @@ gate-mutation-verify:
 	@test -n "$(GATE)" || { echo "usage: make gate-mutation-verify GATE=<gate-name>"; exit 2; }
 	@NELISP_GATE_MUTATION_REQUIRE_BASELINE=1 NELISP_GATE_MUTATION_ONLY="$(GATE)" tools/nelisp-gate-mutation.sh
 
+# A local speed-line check against the committed r147 provider map. Lanes
+# compare TWO live pins via lane-selfgate.sh / SELFGATE_BASE_PIN instead.
+.PHONY: tier-check
+tier-check:
+	@tools/ai/selfgate/tier-check.sh tools/ai/selfgate/tier-baseline.tsv .
+
+# Host-only mutation proof of the same production comparator. The live map
+# observer is tested separately on the baked speed-line binary.
+.PHONY: tier-check-contract
+tier-check-contract:
+	@tools/ai/selfgate/tier-check.sh test/fixtures/tier-contract-base.tsv test/fixtures/tier-contract-candidate.tsv
+
 version-consistency:
 	@bash tools/nelisp-version-consistency.sh
 

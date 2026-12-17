@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import hashlib
+import time
 import os
 from pathlib import Path
 import shutil
@@ -14,12 +16,17 @@ p.add_argument('--dump', type=Path)
 p.add_argument('--tests-root', type=Path)
 p.add_argument('--gnu', action='store_true')
 p.add_argument('--evidence', type=Path)
+p.add_argument('--pattern', default='par-*.el', help='select a focused row glob; default runs every par row')
+p.add_argument('--load-source', action='append', default=[], type=Path,
+               help='load a source file after dump reinit (development only; repeatable)')
 p.add_argument('--list-excluded', action='store_true',
                help='print excluded row names without running tests')
 a = p.parse_args()
 root = a.root.resolve()
 tests_root = (a.tests_root or root).resolve()
-files = sorted((tests_root / 'test').glob('par-*.el'))
+files = sorted((tests_root / 'test').glob(a.pattern))
+if not files:
+    p.error('row pattern selected zero files')
 
 
 def excluded(test):
@@ -42,6 +49,13 @@ if outdir.exists():
     shutil.rmtree(outdir)
 outdir.mkdir(parents=True)
 results = {}
+with binary.open('rb') as stream:
+    binary_sha256 = hashlib.file_digest(stream, 'sha256').hexdigest()
+if dump:
+    with dump.open('rb') as stream:
+        dump_sha256 = hashlib.file_digest(stream, 'sha256').hexdigest()
+else:
+    dump_sha256 = None
 for test in files:
     if excluded(test):
         continue
@@ -63,8 +77,12 @@ for test in files:
     else:
         if dump is None:
             raise SystemExit('dump required for NeLisp')
-        form = f'(progn (nemacs-runtime-dump-reinit) (load {json.dumps(str(test.resolve()))} nil t t t) (terpri) (princ "NEMLSPAR-END\\n") (kill-emacs 0))'
+        reloads = ' '.join(f'(load {json.dumps(str(src.resolve()))} nil t t)' for src in a.load_source)
+        form = f'(progn (nemacs-runtime-dump-reinit) {reloads} (load {json.dumps(str(test.resolve()))} nil t t t) (terpri) (princ "NEMLSPAR-END\\n") (kill-emacs 0))'
         cmd = [str(binary), '--cold-load-from', str(dump), '--eval', form]
+    source_sha256 = hashlib.sha256(test.read_bytes()).hexdigest()
+    golden_bytes = fixture.read_bytes()
+    started = time.monotonic()
     stdout_path = outdir / (name + '.out')
     stderr_path = outdir / (name + '.err')
     with stdout_path.open('wb') as stdout, stderr_path.open('wb') as stderr:
@@ -72,7 +90,9 @@ for test in files:
                               cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                               stdout=stdout, stderr=stderr)
     out_lines = stdout_path.read_bytes().splitlines()
-    gold_lines = fixture.read_bytes().splitlines()
+    elapsed = time.monotonic() - started
+    source_unchanged = hashlib.sha256(test.read_bytes()).hexdigest() == source_sha256
+    gold_lines = golden_bytes.splitlines()
     if any(l.startswith(b'(') for l in gold_lines):
         actual = [line for line in out_lines if line.startswith(b'(')]
         expected = [line for line in gold_lines if line.startswith(b'(')]
@@ -88,11 +108,17 @@ for test in files:
             expected = expected[:-1]
     completed = b'NEMLSPAR-END' in stdout_path.read_bytes().splitlines()
     results[name] = {'exit': proc.returncode, 'completed': completed,
-                     'matches_gnu': actual == expected,
+                     'matches_gnu': actual == expected and source_unchanged,
+                     'elapsed_seconds': elapsed, 'source_sha256': source_sha256,
+                     'golden_sha256': hashlib.sha256(golden_bytes).hexdigest(),
+                     'binary_sha256': binary_sha256, 'dump_sha256': dump_sha256,
+                     'source_unchanged': source_unchanged,
                      'actual_rows': len(actual), 'expected_rows': len(expected),
                      'actual': [x.decode('utf-8', 'replace') for x in actual],
                      'expected': [x.decode('utf-8', 'replace') for x in expected]}
     print(f'{name}: exit={proc.returncode} complete={completed} '
           f"rows={len(actual)}/{len(expected)} match={actual == expected}", flush=True)
+if not results:
+    p.error('row pattern selected zero runnable rows')
 (outdir / 'summary.json').write_text(json.dumps(results, ensure_ascii=False, indent=2) + '\n')
 print(f'ROWS={len(results)} MATCH={sum(x["matches_gnu"] and x["exit"] == 0 and x["completed"] for x in results.values())}')

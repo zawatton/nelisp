@@ -70,4 +70,36 @@
   (nemacs-package-bytecode-policy--assert-source-provider
    'emacs-buffer-builtins--run-change-hook "emacs-buffer-builtins.el"))
 
+(ert-deftest nemacs-package-bytecode-policy/native-caller-keeps-existing-bytecode-callee ()
+  (let* ((file (make-temp-file "nemacs-existing-callee-" nil ".el"))
+         (elc (concat file "c"))
+         (caller 'nemacs-package-bytecode-policy--native-caller)
+         (callee 'nemacs-package-bytecode-policy--existing-callee)
+         (owners (make-hash-table :test #'eq))
+         (callees (make-hash-table :test #'eq)))
+    (unwind-protect
+        (progn
+          (with-temp-file file
+            (insert ";;; -*- lexical-binding: t; -*-\n"
+                    "(defun nemacs-package-bytecode-policy--existing-callee () 7)\n"
+                    "(defun nemacs-package-bytecode-policy--native-caller ()\n"
+                    "  (nemacs-package-bytecode-policy--existing-callee))\n"))
+          (puthash caller t owners)
+          (puthash callee t callees)
+          (dolist (preserve-bytecode '(nil t))
+            (let ((nelisp-bootstrap--previously-compiled-package-functions
+                   (when preserve-bytecode
+                     `(("src/emacs-buffer-builtins.el" ,callee)))))
+              (should (nelisp-bootstrap--compile-package
+                       file "src/emacs-buffer-builtins.el" (cons owners callees))))
+            (load elc nil t t)
+            (should-not (byte-code-function-p (symbol-function caller)))
+            (should (eq (byte-code-function-p (symbol-function callee))
+                        preserve-bytecode))
+            (should (= (funcall caller) 7))))
+      (fmakunbound caller)
+      (fmakunbound callee)
+      (delete-file file)
+      (when (file-exists-p elc) (delete-file elc)))))
+
 (provide 'nemacs-package-bytecode-policy-test)

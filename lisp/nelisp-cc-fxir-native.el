@@ -2171,7 +2171,7 @@ caller).")
     ;; directly readable because deferred registration may read them on a
     ;; function's first use.  A tilde introduces an abbreviation only in
     ;; packed records.
-    (if (or (< (length text) 3000) (string-search "~" text))
+    (if (or (< (length text) 1000) (string-search "~" text))
         text
       (let* ((tokens nelisp-cc-fxir-native--install-tokens)
              (packed

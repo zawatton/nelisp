@@ -114,6 +114,18 @@ bytes) plus about 100 per call node (the call-out's relocations).  Fitted on a
             (when (and w (not (string-prefix-p "#" w))) (push (intern w) out))))
         (nreverse out)))))
 
+(defun compall-gen--require-previous-rows (file rows)
+  "Fail before publication if ROWS would drop a native row from FILE."
+  (let* ((declaration (assq 'defconst (compall-gen--read-forms file)))
+         (previous (cadr (nth 2 declaration)))
+         (missing nil))
+    (unless (eq (nth 1 declaration) 'nelisp-fxir-native-data)
+      (error "Invalid previous native row table: %s" file))
+    (dolist (row previous)
+      (unless (assq (car row) rows) (push (car row) missing)))
+    (when missing
+      (error "Previous native rows would be dropped: %S" (nreverse missing)))))
+
 ;; Source definitions, found as tools/ai/native-row-census.el finds them: a defun at
 ;; top level of lisp/*.el or scripts/*.el (or under unless/when/progn/eval-and-compile/
 ;; if), or embedded in scripts/nelisp-standalone-build.el as string literals.
@@ -542,6 +554,10 @@ This bypasses bytecode or already-prepared FX lambdas in the seed image.")
         (princ (format "compall-gen: missing baked providers %S\n" missing))
         (princ "See the two-pass formal build in tools/ai/compall-gen.el.\n")
         (kill-emacs 1))))
+  ;; Candidate pins include non-row providers. Protect the actual previous
+  ;; cohort at final publication, before overwriting its evidence.
+  (when (and baked (file-readable-p out))
+    (compall-gen--require-previous-rows out rows))
   (let ((id compall-gen-id-base))
     (dolist (r rows)
       (setcar (cdr r) id)

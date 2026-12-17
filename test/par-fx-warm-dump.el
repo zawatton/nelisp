@@ -29,6 +29,22 @@
                           (aref record 0))
           (error "Missing prepared closure in baked FX record for %S" name))))))
 
+;; Line-motion facades must retain their compiled providers after baking.
+;; A separate public closure has identical answers but falls back to the VM.
+(when (and (fboundp 'nemacs-runtime-dump-reinit)
+           (boundp 'nelisp--fx-table))
+  (dolist (entry '((forward-line . emacs-cc-search-1--forward-line)
+                   (line-beginning-position . emacs-cc-search-1--line-beginning-position)
+                   (line-end-position . emacs-cc-search-1--line-end-position)
+                   (beginning-of-line . emacs-cc-search-1--beginning-of-line)
+                   (end-of-line . emacs-cc-search-1--end-of-line)))
+    (let* ((fn (symbol-function (car entry)))
+           (body (nthcdr 3 (nelisp--closure-cons fn)))
+           (record (gethash body nelisp--fx-table)))
+      (unless (and (eq fn (symbol-function (cdr entry)))
+                   (vectorp record) (<= (aref record 1) -16))
+        (error "Lost native line-motion provider for %S" (car entry))))))
+
 (defun par-fx-warm-call ()
   (help-function-arglist '(lambda (x &optional y) x)))
 

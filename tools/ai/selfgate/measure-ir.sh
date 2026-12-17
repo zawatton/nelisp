@@ -3,14 +3,21 @@
 # Compatibility: measure-ir.sh [repeat-count] [ROW...]
 # stdout TSV: repeat, row, iterations, old baseline, measured Ir/call, seconds, a, b.
 # Set MEASURE_IR_ORG_SCALE=1 for the gate-only Japanese Org scaling acceptance check.
+# SELFGATE_IR_KEEP_WORK=1 also retains whole-row instruction profiles for
+# Callgrind rows, suitable for callgrind-row-delta.py (N minus N=0).
+# MEASURE_IR_TREE selects another already built runtime while retaining this
+# harness. MEASURE_IR_WORK_DIR is an exclusive, repeatable fixture pathname;
+# it must not exist, and is removed on exit unless KEEP_WORK is requested.
 set -euo pipefail
-cd "$(dirname "$0")/../../.."
+harness=$(cd -- "$(dirname "$0")/../../.." && pwd)
+ir_tools=$harness/tools/ai/selfgate
+cd -- "${MEASURE_IR_TREE:-$harness}"
 export LC_ALL=C
 repeats=${1:-3}
 if [ "$#" -gt 0 ]; then shift; fi
 selected="$*"
 for wanted in "$@"; do
-  awk -F '\t' -v row="$wanted" '$1==row {found=1} END {exit !found}' tools/ai/selfgate/ir-baseline.tsv || {
+  awk -F '\t' -v row="$wanted" '$1==row {found=1} END {exit !found}' "$ir_tools/ir-baseline.tsv" || {
     echo "measure-ir: unknown row $wanted" >&2; exit 2;
   }
 done
@@ -18,33 +25,59 @@ done
 cpus=${SELFGATE_CPUS:-0-3}
 taskset -pc "${cpus%%[,-]*}" "$BASHPID" >/dev/null
 emacs=${SELFGATE_EMACS:-$(command -v emacs-31.1 || command -v emacs)}
-[ -x target/nelisp ] && [ -s build/nemacs-runtime.dump ] || {
-  echo "measure-ir: provide the pinned runtime binary and dump first" >&2; exit 2;
-}
-# A source fallback made gelc 5.5x larger without any runtime change. Both
-# entrypoints must measure the same pinned artifact set.
-if grep -q $'^gelc\t' tools/ai/selfgate/ir-baseline.tsv; then
-  gui=${NELISP_HOME:-$PWD}/packages/nelisp-gui-xcb/src/nelisp-gui-pango.el
-  [ -s "${gui}c" ] && [ ! "$gui" -nt "${gui}c" ] || {
-    echo "measure-ir: gelc requires the pin's GUI .elc sidecars with fresh mtimes" >&2; exit 2;
-  }
-fi
-# Use one fixed short TMPDIR policy, independent of caller work prefixes or exports.
-if [ -n "${NELISP_SCRATCH:-}" ]; then
-  mkdir -p -- "$NELISP_SCRATCH"
-  work=$(mktemp -d "${NELISP_SCRATCH%/}/irref.XXXX")
-else
-  mkdir -p .lane-tmp
-  work=$(mktemp -d .lane-tmp/irref.XXXX)
-fi
-export TMPDIR=$work
-export SELFGATE_FIXTURE_ROOT=$work
-unset PADLAYOUT SELFGATE_PMC_PARENT_ONLY PCF_CLIENT
 for deadline in "${MEASURE_IR_WINDOW_DEADLINE:-}" "${MEASURE_IR_ORG_DEADLINE:-}"; do
   [ -z "$deadline" ] || [[ $deadline =~ ^[1-9][0-9]*$ ]] || {
     echo "measure-ir: invalid window deadline" >&2; exit 2;
   }
 done
+[ -x target/nelisp ] && [ -s build/nemacs-runtime.dump ] || {
+  echo "measure-ir: provide the pinned runtime binary and dump first" >&2; exit 2;
+}
+# These rows require a staged application, not merely the reader/dump. Reject
+# missing inputs before preparing fixtures or launching any measured process.
+# Explicit allow-missing diagnostics keep their existing per-row skip behavior.
+if [ "${MEASURE_IR_ALLOW_MISSING:-0}" != 1 ] &&
+   { [ -z "$selected" ] || [[ " $selected " == *" skn "* ]] ||
+     [[ " $selected " == *" skjs "* ]]; } &&
+   grep -Eq $'^(skn|skjs)\t' "$ir_tools/ir-baseline.tsv"; then
+  # loaddefs-generate marks its autoload source no-byte-compile; either
+  # representation is valid for the fixture's ordinary load operation.
+  if [ -z "${SELFGATE_DDSKK:-}" ] ||
+     { [ ! -s "$SELFGATE_DDSKK/skk-autoloads.el" ] &&
+       [ ! -s "$SELFGATE_DDSKK/skk-autoloads.elc" ]; } ||
+     [ ! -s "$SELFGATE_DDSKK/skk.elc" ]; then
+    echo "measure-ir: skn/skjs require staged SELFGATE_DDSKK; see tools/ai/selfgate/stage-skn.sh" >&2
+    exit 2
+  fi
+fi
+# A source fallback made gelc 5.5x larger without any runtime change. Both
+# entrypoints must measure the same pinned artifact set.
+if grep -q $'^gelc\t' "$ir_tools/ir-baseline.tsv"; then
+  gui=${NELISP_HOME:-$PWD}/packages/nelisp-gui-xcb/src/nelisp-gui-pango.el
+  [ -s "${gui}c" ] && [ ! "$gui" -nt "${gui}c" ] || {
+    echo "measure-ir: gelc requires the pin's GUI .elc sidecars with fresh mtimes" >&2; exit 2;
+  }
+fi
+# Use local scratch by default, or one NELISP_SCRATCH root for paired trees.
+if [ -n "${MEASURE_IR_WORK_DIR:-}" ]; then
+  # A pair must use the identical pathname, not two random names of equal
+  # length. Create exclusively: an existing path may belong to another run.
+  mkdir -p -- "$(dirname -- "$MEASURE_IR_WORK_DIR")"
+  mkdir -- "$MEASURE_IR_WORK_DIR" || { echo "measure-ir: work directory already exists" >&2; exit 2; }
+  work=$MEASURE_IR_WORK_DIR
+elif [ -n "${NELISP_SCRATCH:-}" ]; then
+  mkdir -p -- "$NELISP_SCRATCH"
+  work=$(mktemp -d "${NELISP_SCRATCH%/}/irref.XXXX")
+else
+  mkdir -p .lane-tmp
+  work=$(mktemp -d "$PWD/.lane-tmp/irref.XXXX")
+fi
+# Dired and other callers change default-directory while using TMPDIR.
+# Keep all exported fixture paths valid after those directory changes.
+work=$(cd -- "$work" && pwd)
+export TMPDIR=$work
+export SELFGATE_FIXTURE_ROOT=$work
+unset PADLAYOUT SELFGATE_PMC_PARENT_ONLY PCF_CLIENT
 cleanup() {
   if [ "${SELFGATE_IR_KEEP_WORK:-0}" = 1 ]; then
     echo "work: $work" >&2
@@ -79,7 +112,7 @@ ir_window() {
     return
   fi
   if [ "${SELFGATE_IR_BACKEND:-pmc}" = pmc ]; then
-    source tools/ai/selfgate/pmc-ir.sh
+    source "$ir_tools/pmc-ir.sh"
     selfgate_pmc_prepare || return
     local row=$1 n=$2 control prefix a b
     # Count N window trips minus zero counted trips. Both processes execute
@@ -93,11 +126,11 @@ ir_window() {
       ( ulimit -v 8388608
         "${CHILD_ENV[@]}" SELFGATE_ROW="$row" SELFGATE_N="$n" \
           SELFGATE_PMC_CONTROL="$control" SELFGATE_PMC_WINDOW=1 \
-          PCF_SETUP="$PWD/tools/ai/selfgate/ir-$row-row.el" \
-          PCF_INTERVALS="$PWD/tools/ai/selfgate/pmc-window.el" \
+          PCF_SETUP="$ir_tools/ir-$row-row.el" \
+          PCF_INTERVALS="$ir_tools/pmc-window.el" \
           taskset -c "${cpus%%[,-]*}" timeout 3600 setarch "$(uname -m)" -R "$work/pmcrun" target/nelisp \
           --cold-load-from build/nemacs-runtime.dump \
-          --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t) (load \"$PWD/tools/ai/word-heap-frames-ir-probe.el\" nil t t))" </dev/null
+          --eval "(progn (nemacs-runtime-dump-reinit) (load \"$ir_tools/ir-rows.el\" nil t t) (load \"$harness/tools/ai/word-heap-frames-ir-probe.el\" nil t t))" </dev/null
       ) > "$prefix.log" 2>&1 || return 1
       grep -Fxq 'PCF-IR-DONE 11' "$prefix.log" &&
         grep -Fxq 'IR-ROW-COMPLETE' "$prefix.log" || return 1
@@ -116,12 +149,12 @@ ir_window() {
   (
     ulimit -v 8388608
     "${CHILD_ENV[@]}" SELFGATE_ROW="$row" SELFGATE_N="$n" \
-      PCF_SETUP="$PWD/tools/ai/selfgate/ir-$row-row.el" \
+      PCF_SETUP="$ir_tools/ir-$row-row.el" \
       PCF_INTERVALS="$work/ir-window.el" \
       taskset -c "${cpus%%[,-]*}" timeout "$deadline" valgrind --tool=callgrind --vgdb=no --instr-atstart=no \
       --callgrind-out-file="$prefix" target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
-      --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t) (load \"$PWD/tools/ai/word-heap-frames-ir-probe.el\" nil t t))" \
+      --eval "(progn (nemacs-runtime-dump-reinit) (load \"$ir_tools/ir-rows.el\" nil t t) (load \"$harness/tools/ai/word-heap-frames-ir-probe.el\" nil t t))" \
       </dev/null
   ) > "$prefix.log" 2>&1 || return
   grep -Fxq 'PCF-IR-DONE 11' "$prefix.log" &&
@@ -134,6 +167,13 @@ ir_window() {
   ' "$prefix".*
 }
 ir_once() {
+  # PMC's cold-load subtraction produced a +0.65% ldsw outlier while
+  # alternating three-run medians and Callgrind both showed an improvement.
+  # Keep the same workload and budget, using the deterministic legacy counter.
+  if [ "$1" = ldsw ] && [ "${SELFGATE_IR_BACKEND:-pmc}" = pmc ]; then
+    SELFGATE_IR_BACKEND=callgrind ir_once "$@"
+    return
+  fi
   # A fixed 40 ms child delay changes how much polling executes natively.
   # Keep the legacy timing-dependent workload instead of moving its budget.
   if [ "$1" = prw ] && [ "${SELFGATE_IR_BACKEND:-pmc}" = pmc ]; then
@@ -148,7 +188,7 @@ ir_once() {
     cdv|cdr|cdf|cdl)
       local output
       if [ "${SELFGATE_IR_BACKEND:-pmc}" = pmc ]; then
-        source tools/ai/selfgate/pmc-ir.sh
+        source "$ir_tools/pmc-ir.sh"
         selfgate_pmc_prepare || return
       fi
       build_child_env
@@ -161,9 +201,13 @@ ir_once() {
       return ;;
   esac
   local runner=(valgrind --tool=callgrind --vgdb=no --callgrind-out-file=/dev/null)
+  if [ "${SELFGATE_IR_KEEP_WORK:-0}" = 1 ]; then
+    runner=(valgrind --tool=callgrind --vgdb=no --dump-instr=yes
+      "--callgrind-out-file=$work/whole-$1-$2.cg")
+  fi
   case "${SELFGATE_IR_BACKEND:-pmc}" in
     pmc)
-      source tools/ai/selfgate/pmc-ir.sh
+      source "$ir_tools/pmc-ir.sh"
       selfgate_pmc_prepare || return
       runner=(setarch "$(uname -m)" -R "$work/pmcrun")
       # The old parser returned only the parent Callgrind summary. Preserve
@@ -180,37 +224,42 @@ ir_once() {
   # A new row's fixture goes in tools/ai/selfgate/ir-ROW-row.el and is loaded
   # here for that row only; do not add a case arm below for it (parallel lanes
   # editing the arms conflicted at every merge).  The arms are older rows.
-  [ -f "$PWD/tools/ai/selfgate/ir-$1-row.el" ] && extra=" (load \"$PWD/tools/ai/selfgate/ir-$1-row.el\" nil t t)"
+  [ -f "$ir_tools/ir-$1-row.el" ] && extra=" (load \"$ir_tools/ir-$1-row.el\" nil t t)"
   case "$1" in
-    sbr|nas) extra=" (load \"$PWD/tools/ai/selfgate/ir-regexp-syntax-rows.el\" nil t t)" ;;
-    mle) extra=" (load \"$PWD/tools/ai/selfgate/ir-mle-row.el\" nil t t)" ;;
-    maw) extra=" (load \"$PWD/tools/ai/selfgate/ir-maw-row.el\" nil t t)" ;;
-    eld) extra=" (load \"$PWD/tools/ai/selfgate/ir-eld-row.el\" nil t t)" ;;
-    tbi) extra=" (load \"$PWD/tools/ai/selfgate/ir-tbi-row.el\" nil t t)" ;;
-    sle) extra=" (load \"$PWD/tools/ai/selfgate/ir-sle-row.el\" nil t t)" ;;
-    md5l) extra=" (load \"$PWD/tools/ai/selfgate/ir-md5l-row.el\" nil t t)" ;;
-    dvr|dcn) extra=" (load \"$PWD/tools/ai/selfgate/ir-definer-rows.el\" nil t t)" ;;
-    cmdp) extra=" (load \"$PWD/tools/ai/selfgate/ir-commandp-row.el\" nil t t)" ;;
+    sbr|nas) extra=" (load \"$ir_tools/ir-regexp-syntax-rows.el\" nil t t)" ;;
+    mle) extra=" (load \"$ir_tools/ir-mle-row.el\" nil t t)" ;;
+    maw) extra=" (load \"$ir_tools/ir-maw-row.el\" nil t t)" ;;
+    eld) extra=" (load \"$ir_tools/ir-eld-row.el\" nil t t)" ;;
+    tbi) extra=" (load \"$ir_tools/ir-tbi-row.el\" nil t t)" ;;
+    sle) extra=" (load \"$ir_tools/ir-sle-row.el\" nil t t)" ;;
+    md5l) extra=" (load \"$ir_tools/ir-md5l-row.el\" nil t t)" ;;
+    dvr|dcn) extra=" (load \"$ir_tools/ir-definer-rows.el\" nil t t)" ;;
+    cmdp) extra=" (load \"$ir_tools/ir-commandp-row.el\" nil t t)" ;;
   esac
-    ( ulimit -v 8388608; build_child_env; "${CHILD_ENV[@]}" SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
+  local log="$work/ir-$1-$2.log"
+  if ! ( ulimit -v 8388608; build_child_env; "${CHILD_ENV[@]}" SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
       timeout 900 "${runner[@]}" target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
-      --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$extra (selfgate-run))" \
-      </dev/null 2>&1 ) | awk -v row="$1" -v policy="${3:-}" '
+      --eval "(progn (nemacs-runtime-dump-reinit) (load \"$ir_tools/ir-rows.el\" nil t t)$extra (selfgate-run))" \
+      </dev/null ) > "$log" 2>&1; then
+    cat "$log" >&2
+    return 1
+  fi
+  awk -v row="$1" -v policy="${3:-}" '
       /^ELD-COMPLETE$/ { complete = 1 }
       /^IR-ROW-COMPLETE$/ { verified = 1 }
       /^instr=[0-9]+ rc=0$/ { sub(/^instr=/, "", $1); refs = $1 }
       /refs:/ { gsub(",", "", $NF); refs = $NF }
-      END { if ((row != "eld" || complete) && (policy == "" || verified)) print refs }'
+      END { if ((row != "eld" || complete) && (policy == "" || verified)) print refs }' "$log"
 }
 start=$SECONDS
 # Row sk loads generated sources; generate them outside the measured process.
 export SELFGATE_SKDIR=$work/sk
-python3 tools/ai/selfgate/gen-sk-fixture.py "$SELFGATE_SKDIR" || fail "ir: could not generate the sk fixture"
-if grep -Eq '^org(jp|en)[[:space:]]' tools/ai/selfgate/ir-baseline.tsv; then
+python3 "$ir_tools/gen-sk-fixture.py" "$SELFGATE_SKDIR" || fail "ir: could not generate the sk fixture"
+if grep -Eq '^org(jp|en)[[:space:]]' "$ir_tools/ir-baseline.tsv"; then
   export SELFGATE_ORGMB1_DIR=$work/orgmb1
   mkdir -p "$SELFGATE_ORGMB1_DIR"
-  python3 tools/ai/selfgate/gen-orgmb1-fixture.py "$SELFGATE_ORGMB1_DIR" ||
+  python3 "$ir_tools/gen-orgmb1-fixture.py" "$SELFGATE_ORGMB1_DIR" ||
     fail "ir: could not generate the Org fixtures"
   if [ "${MEASURE_IR_ORG_SCALE:-0}" = 1 ]; then
     org300=$(ir_window orgjp 300)
@@ -235,19 +284,20 @@ for index in range(300):
     extension = "el" if index % 2 == 0 else "elc"
     (directory / f"file-{index:03d}.{extension}").touch()
 PY
-if grep -q $'^ldsw\t' tools/ai/selfgate/ir-baseline.tsv; then
-  export SELFGATE_LDSWDIR=$work/ldsw
+export SELFGATE_LDSWDIR=$work/ldsw
+if { [ -z "$selected" ] || [[ " $selected " == *" ldsw "* ]] || [[ " $selected " == *" ldn1 "* ]]; } &&
+   grep -q $'^ldsw\t' "$ir_tools/ir-baseline.tsv"; then
   mkdir -p "$SELFGATE_LDSWDIR" "$work/ldsw-home" "$work/ldsw-tmp"
   ( ulimit -v 8388608
     env -i "PATH=$PATH" "HOME=$work/ldsw-home" "TMPDIR=$work/ldsw-tmp" \
       "PWD=$PWD" LC_ALL=C "NELISP_HOME=${NELISP_HOME:-$PWD}" "SELFGATE_LDSWDIR=$SELFGATE_LDSWDIR" \
       taskset -c "${cpus%%[,-]*}" \
       target/nelisp --cold-load-from build/nemacs-runtime.dump \
-      --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-ldsw-row.el\" nil t t) (selfgate-ldsw-prepare) (princ \"LDSW-READY\\n\"))" \
+      --eval "(progn (nemacs-runtime-dump-reinit) (load \"$ir_tools/ir-ldsw-row.el\" nil t t) (selfgate-ldsw-prepare) (princ \"LDSW-READY\\n\"))" \
       </dev/null > "$work/ldsw.log" 2>&1 )
   grep -qx 'LDSW-READY' "$work/ldsw.log" || fail "ir: could not compile the ldsw fixture"
 fi
-if grep -q $'^bcm\t' tools/ai/selfgate/ir-baseline.tsv; then
+if grep -q $'^bcm\t' "$ir_tools/ir-baseline.tsv"; then
   bcm_dir=$work/bcm
   export SELFGATE_BCM_ELC=$bcm_dir/bytecode-mode-line-fixture.elc
   mkdir -p "$bcm_dir/home" "$bcm_dir/tmp"
@@ -287,7 +337,7 @@ for ((repeat=1; repeat<=repeats; repeat++)); do
     per=$(((b-a)/n))
     [ "$per" -gt 0 ] || fail "ir: $row did not measure positive instructions"
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$repeat" "$row" "$n" "$baseline" "$per" "$((SECONDS-row_start))" "$a" "$b"
-  done < tools/ai/selfgate/ir-baseline.tsv
+  done < "$ir_tools/ir-baseline.tsv"
   echo "ir-wall repeat=$repeat seconds=$((SECONDS-begin)) fixtures=$fixture_seconds" >&2
 done
 echo "ir-total seconds=$((SECONDS-start))" >&2

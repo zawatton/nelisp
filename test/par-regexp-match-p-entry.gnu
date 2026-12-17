@@ -1,0 +1,6 @@
+(hit 0 (10 20))
+(start 1 negative 1 miss nil (10 20))
+(error wrong-type-argument)
+(error wrong-type-argument)
+(error wrong-type-argument)
+(error args-out-of-range)

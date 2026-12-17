@@ -174,6 +174,12 @@ the Lisp watcher registry."
     (emacs-subr-extras-initialize-user-identity))
   t)
 
+(defconst nemacs-runtime-dump--required-fx-names
+  '(nl-ffi-memory--map nl-ffi-memory--supported-p nl-ffi-memory--unmap
+    nl-ffi-memory-allocate nl-ffi-memory-release)
+  "Previous-pin FX providers required in every normal runtime dump.
+The r147 external-memory cohort must not depend on incidental loader calls.")
+
 (defconst nemacs-runtime-dump--batch-fx-names
   '(cl-delete help-function-arglist rx--generate-alt
     rx--parse-any rx--string-to-intervals rx--condense-intervals
@@ -189,6 +195,16 @@ the Lisp watcher registry."
     easy-menu-define-key easy-menu-get-map easy-menu-name-match
     ;; Line motion no longer warms this provider; syntax scans still need it.
     buffer-base-buffer
+    ;; Prepare deletion's field-cache invalidation before the first help edit.
+    nelisp-buffer--shift-text-properties-on-delete
+    ;; Global Org folding removes overlays through this source provider.
+    nelisp-ov--detach
+    ;; Retain the external-memory providers independently of the lazy FX
+    ;; compiler's allocation history while preparing this dump.
+    nl-ffi-memory--supported-p nl-ffi-memory--map nl-ffi-memory--unmap
+    nl-ffi-memory-allocate nl-ffi-memory-release
+    ;; Artifact hashing must not depend on the dump build's cache-hit history.
+    nelisp--secure-hash-helper
     easy-mmode-pretty-mode-name eldoc--supported-p
     emacs-keymap-builtins--description-events emacs-keymap-keymap-prompt
     emacs-load--artifact-source-char-at
@@ -211,7 +227,16 @@ the Lisp watcher registry."
     ;; The first Japanese language switch calls these dumped definitions.
     emacs-cc-charset--encode-fn use-cjk-char-width-table set-charset-priority
     set-default-coding-systems emacs-cc-charset--fm-ref
-    emacs-cc-chartab-1--uncompress-at)
+    emacs-cc-chartab-1--uncompress-at
+    ;; The canonical regexp provider is replayed after the boot install pass.
+    ;; Retain its final getter record even when the packed path bypasses it.
+    nlre-match-data nlre--nat-string-properties-safe-p
+    nlre--nat-cache-entry nlre--nat-sm-cls nlre--nat-sm-assertions
+    nlre--nat-reuse-syntax-program
+    nelisp--secure-hash-helper
+    nelisp--tp-broot nelisp--tp-bmin nelisp--tp-bmax
+    nlre--nat-bounded-ast-width nlre--nat-bounded-window-width
+    nlre--nat-sm-cls-window)
   "Dump-resident first-call compiles traced on public batch workloads.
 The sample loads cl-lib, rx, help, files, cl-extra, help-fns, find-func
 and tabulated-list, then exercises list deletion, argument help and rx
@@ -223,19 +248,29 @@ charset, width-table and default-coding operations.")
 (defun nemacs-runtime-dump--warm-batch-fx ()
   "Prepare and retain the batch profile's FX records in this image."
   (when (and (fboundp 'nelisp--fx-register)
+             (fboundp 'nelisp--fx-register-fn)
              (nelisp--fx-active-p))
     (let ((before (nelisp--fx-count)))
-      (dolist (name nemacs-runtime-dump--batch-fx-names)
-        (let* ((fn (and (fboundp name)
-                        (nelisp--closure-cons (symbol-function name))))
+      (dolist (name (append nemacs-runtime-dump--required-fx-names
+                          nemacs-runtime-dump--batch-fx-names))
+        (let* ((function (and (fboundp name) (symbol-function name)))
+               (macro (eq (car-safe function) 'macro))
+               (fn (and function
+                        (let ((provider (if macro (cdr function) function)))
+                          (or (nelisp--closure-cons provider) provider))))
                (body (and (eq (car-safe fn) 'closure) (nthcdr 3 fn)))
                (state (and body (gethash body nelisp--fx-table))))
-          (when (and body (or (null state) (integerp state)))
+          (when (and body (or (null state) (integerp state) (eq state 'none)))
             ;; A dump may hold a named closure partway through its countdown.
             ;; Registration expects a vacant slot. Preserve the original
             ;; admission state if the compiler declines the body at bake time.
-            (when state (remhash body nelisp--fx-table))
-            (nelisp--fx-register name)
+            (when (integerp state) (remhash body nelisp--fx-table))
+            ;; A macro's function cell wraps its closure. Register that body
+            ;; anonymously, retaining the macro cell and its expansion ABI.
+            ;; FORCE retries a transient `none' without opening a vacant slot.
+            (condition-case nil
+                (nelisp--fx-register-fn (unless macro name) fn t)
+              (error nil))
             (cond
              ((vectorp (gethash body nelisp--fx-table))
               (remhash body nelisp--fx-pending))
@@ -243,7 +278,20 @@ charset, width-table and default-coding operations.")
              (t (remhash body nelisp--fx-table)))
             (setq state (gethash body nelisp--fx-table)))
           (when (and (vectorp state) (fboundp 'nelisp-nc--prepare-warm-closures))
+            (when (and (not macro) (>= (aref state 1) 0)
+                       (fboundp 'nelisp-nc--convert))
+              (nelisp-nc--convert name fn))
             (nelisp-nc--prepare-warm-closures fn state))))
+      (dolist (name nemacs-runtime-dump--required-fx-names)
+        (let* ((fn (and (fboundp name)
+                        (nelisp--closure-cons (symbol-function name))))
+               (rec (and (eq (car-safe fn) 'closure)
+                         (gethash (nthcdr 3 fn) nelisp--fx-table))))
+          (unless (and (vectorp rec) (>= (length rec) 10)
+                       (not (eq (aref rec 7) t))
+                       (nelisp--fx-same-list-p (nth 1 fn) (aref rec 8))
+                       (nelisp--fx-same-list-p (nth 2 fn) (aref rec 9)))
+            (error "Required dump FX provider unavailable: %s" name))))
       (when (> (nelisp--fx-count) before)
         (garbage-collect)))))
 
@@ -282,9 +330,18 @@ charset, width-table and default-coding operations.")
                           (gethash body nelisp--fx-table))))
         (unless (or (member (symbol-name name) pinned)
                     (and (vectorp record) (<= (aref record 1) -16))
-                    (subrp fn) (byte-code-function-p fn)
-                    (byte-code-function-p (byte-compile name)))
-          (error "Failed to byte-compile runtime startup function %S" name))))
+                    (subrp fn) (byte-code-function-p fn))
+          (unless (byte-code-function-p (byte-compile name))
+            (error "Failed to byte-compile runtime startup function %S" name))
+          ;; Dired batches properties only while its captured providers are
+          ;; unchanged. Preserve that test across our own compilation, but
+          ;; keep an older mismatch (for example advice) intact.
+          (dolist (table '(emacs-dired-listing--file-functions
+                           emacs-dired-listing--dired-functions))
+            (when (boundp table)
+              (let ((entry (assq name (symbol-value table))))
+                (when (and entry (eq (cdr entry) fn))
+                  (setcdr entry (symbol-function name)))))))))
     ;; The byte compiler creates a log buffer even for a successful bake.
     ;; Drop its directory binding before killing it so that cold file tests
     ;; do not have to walk an extra buffer-local cell.

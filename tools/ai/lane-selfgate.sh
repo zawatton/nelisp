@@ -14,6 +14,8 @@
 #   rust     zero *.rs files in the tree
 #   pins     no name removed from tools/ai/*pin*.txt; no name removed from
 #            the vendor-owned lists in lisp/nelisp-stdlib-list.el
+#   tier     collect live maps from SELFGATE_BASE_PIN and this tree; reject
+#            provider demotions (no fallback to a stale committed map)
 #   goldens  every added or changed test/*.gnu (and the .gnu of every changed
 #            test/*.el) reproduces on GNU Emacs 31.1 ($SELFGATE_EMACS),
 #            run from an unrelated cwd with a fresh HOME and TMPDIR
@@ -39,6 +41,13 @@
 # for the GNU oracle (default emacs-31.1, then emacs),
 # and SELFGATE_SKIP_PAR=1 only for a quick local pre-check (the receipt then
 # says SKIPPED and intake rejects it).
+# SELFGATE_BASE_PIN must name the built base pin directory (target/nelisp
+# and build/nemacs-runtime.dump), including when BASE_REF is a Git ref.
+# For a matched fresh base, capture with selfgate/control-ir.py, then set
+# SELFGATE_CONTROL_IR to its manifest. Both calls require the same exclusive
+# MEASURE_IR_WORK_DIR and inputs. The base commit, artifacts, harness, raw
+# arithmetic and all ordered rows are authenticated; every row keeps +0.3%.
+# The manifest is embedded in the receipt, not replaced by a manual waiver.
 
 set -u
 ulimit -v 8388608 || exit 2
@@ -59,6 +68,17 @@ emacs=${SELFGATE_EMACS:-$(command -v emacs-31.1 || command -v emacs)}
 mkdir -p .lane-tmp
 work=$(mktemp -d "$PWD/.lane-tmp/selfgate.XXXXXX")
 export TMPDIR=$work
+control_table=
+control_sha=
+if [ -n "${SELFGATE_CONTROL_IR:-}" ]; then
+  control_table=$work/control-ir.tsv
+  if ! python3 tools/ai/selfgate/control-ir.py validate "$SELFGATE_CONTROL_IR" "$base" > "$control_table"; then
+    echo "selfgate: invalid fresh control; no measurement/receipt issued" >&2
+    rm -rf -- "$work"
+    exit 2
+  fi
+  control_sha=$(sha256sum "$SELFGATE_CONTROL_IR" | cut -d' ' -f1)
+fi
 mkdir -p bench/selfgate
 receipt=bench/selfgate/receipt.txt
 status=PASS
@@ -82,6 +102,21 @@ stdgone=$(comm -23 <(echo "$stdrm") <(echo "$stdadd") | grep -v -E '^;|^"' | hea
 if [ -n "$pinrm" ] || [ -n "$stdgone" ]; then
   fail "pins: removed pinned or vendor-owned names: $(echo $pinrm $stdgone)"
 else note "ok pins"; fi
+
+# --- tier ----------------------------------------------------------------
+if [ -z "${SELFGATE_BASE_PIN:-}" ] || [ ! -d "${SELFGATE_BASE_PIN:-}" ]; then
+  status=FAIL
+  note "tier: FAIL (SELFGATE_BASE_PIN must name the built base pin directory)"
+elif SELFGATE_CPUS="$cpus" tools/ai/selfgate/tier-check.sh "$SELFGATE_BASE_PIN" "$PWD" \
+    > "$work/tier.log" 2>&1; then
+  note "tier: PASS ($(awk '/^GATE-COUNT / {print}' "$work/tier.log"))"
+  note "tier base artifacts: $(sha256sum "$SELFGATE_BASE_PIN/target/nelisp" "$SELFGATE_BASE_PIN/build/nemacs-runtime.dump" | awk '{printf "%s ", $1}')"
+  note "tier candidate artifacts: $(sha256sum target/nelisp build/nemacs-runtime.dump | awk '{printf "%s ", $1}')"
+else
+  status=FAIL
+  note "tier: FAIL (see retained .lane-tmp/tier.* maps, check.log and stderr)"
+  cat "$work/tier.log" >&2
+fi
 
 # --- goldens -------------------------------------------------------------
 gl=$( { git diff --name-only --diff-filter=AM "$base"...HEAD -- 'test/*.gnu';
@@ -149,7 +184,12 @@ elif [ "$ufiles" -gt "$bunsafe" ]; then fail "unsafe: $ufiles files outside the 
 else note "ok unsafe ($ufiles <= base $bunsafe)"; fi
 
 # --- ir -------------------------------------------------------------------
-note "ir backend: ${SELFGATE_IR_BACKEND:-pmc} (vcd/prw retain Callgrind)"
+note "ir backend: ${SELFGATE_IR_BACKEND:-pmc} (vcd/prw/ldsw retain Callgrind)"
+if [ -n "$control_table" ]; then
+  note "ir reference: fresh control at $base (all rows; unchanged +0.3% cap)"
+else
+  note "ir reference: historical ir-baseline.tsv"
+fi
 case " $targets " in
   *" spp "*)
     if taskset -c "${cpus%%[,-]*}" target/nelisp --cold-load-from build/nemacs-runtime.dump \
@@ -192,6 +232,11 @@ while IFS=$'\t' read -r repeat row n baseline per seconds a b; do
     fail "ir: $row helper metadata does not match the baseline table"
     continue
   fi
+  if [ -n "$control_table" ]; then
+    # The old field still authenticates the harness metadata above. Only
+    # the reference cohort changes; iterations, workload and cap do not.
+    baseline=$(awk -F '\t' -v wanted="$row" '$1==wanted {print $3; exit}' "$control_table")
+  fi
   calculated=$(((b-a)/n))
   if [ "$per" -le 0 ] || [ "$per" != "$calculated" ]; then
     fail "ir: $row helper per-call count does not match a/b/n"
@@ -215,12 +260,19 @@ while IFS=$'\t' read -r repeat row n baseline per seconds a b; do
   is_target=0; for t in $targets; do [ "$t" = "$row" ] && is_target=1; done
   if [ $is_target = 1 ]; then
     awk -v p="$per" -v q="$baseline" 'BEGIN{exit !(p < q)}' || fail "ir: target $row did not drop ($per vs $baseline Ir)"
-  elif [ "$policy" != report ]; then
+  elif [ "$policy" != report ] || [ -n "$control_table" ]; then
     awk -v p="$per" -v q="$baseline" 'BEGIN{exit !(p <= q*1.003)}' || fail "ir: $row $pct% ($per vs $baseline Ir), limit +0.3%"
   fi
 done < "$irraw"
 for t in $targets; do grep -q "^$t	" "$irtab" || fail "ir: target $t is not a row in ir-baseline.tsv"; done
 note "ir rows: $(awk -F'\t' '{printf "%s %s%% ", $1, $4}' "$irtab")"
+if [ -n "$control_table" ]; then
+  if [ "$control_sha" != "$(sha256sum "$SELFGATE_CONTROL_IR" | cut -d' ' -f1)" ] ||
+     ! python3 tools/ai/selfgate/control-ir.py validate "$SELFGATE_CONTROL_IR" "$base" > "$work/control-rechecked.tsv" ||
+     ! cmp -s "$control_table" "$work/control-rechecked.tsv"; then
+    fail "ir-control: source, artifacts, inputs or manifest changed during the gate"
+  fi
+fi
 
 # --- receipt -----------------------------------------------------------------
 {
@@ -231,7 +283,16 @@ note "ir rows: $(awk -F'\t' '{printf "%s %s%% ", $1, $4}' "$irtab")"
   echo "base: $(git rev-parse "$base")"
   echo "targets: ${targets:-none}"
   echo "date: $(date -u +%Y-%m-%dT%H:%MZ)"
+  echo "binary-sha256: $(sha256sum target/nelisp | cut -d' ' -f1)"
+  echo "dump-sha256: $(sha256sum build/nemacs-runtime.dump | cut -d' ' -f1)"
   printf '%s\n' "${lines[@]}"
+  if [ -n "$control_table" ]; then
+    echo "ir-control-sha256: $control_sha"
+    echo "ir-control-manifest-begin"
+    cat "$SELFGATE_CONTROL_IR"
+    printf '\n'
+    echo "ir-control-manifest-end"
+  fi
   echo "ir-table:"
   sed 's/^/  /' "$irtab"
 } > "$receipt"
