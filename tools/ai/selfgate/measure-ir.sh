@@ -317,6 +317,7 @@ if grep -q $'^bcm\t' "$ir_tools/ir-baseline.tsv"; then
 fi
 fixture_seconds=$((SECONDS-start))
 printf '# repeat\trow\titerations\told\tmeasured\tseconds\ta\tb\n'
+measurement_failed=0
 for ((repeat=1; repeat<=repeats; repeat++)); do
   begin=$SECONDS
   while IFS=$'\t' read -r row n baseline policy; do
@@ -326,18 +327,25 @@ for ((repeat=1; repeat<=repeats; repeat++)); do
     if [ "$policy" = window ]; then a=0; else
       if ! a=$(ir_once "$row" 0 "$policy"); then
         [ "${MEASURE_IR_ALLOW_MISSING:-0}" = 1 ] && { note "skip unsupported row $row (control)"; continue; }
-        fail "ir: $row control run failed"
+        note "FAIL ir: $row control run failed"
+        measurement_failed=1
+        continue
       fi
     fi
     if ! b=$(ir_once "$row" "$n" "$policy"); then
       [ "${MEASURE_IR_ALLOW_MISSING:-0}" = 1 ] && { note "skip unsupported row $row (measurement)"; continue; }
-      fail "ir: $row measured run failed"
+      note "FAIL ir: $row measured run failed"
+      measurement_failed=1
+      continue
     fi
-    [[ $n =~ ^[1-9][0-9]*$ && $a =~ ^[0-9]+$ && $b =~ ^[0-9]+$ ]] || fail "ir: $row returned malformed counts (a=$a b=$b n=$n)"
+    [[ $n =~ ^[1-9][0-9]*$ && $a =~ ^[0-9]+$ && $b =~ ^[0-9]+$ ]] || { note "FAIL ir: $row returned malformed counts (a=$a b=$b n=$n)"; measurement_failed=1; continue; }
     per=$(((b-a)/n))
-    [ "$per" -gt 0 ] || fail "ir: $row did not measure positive instructions"
+    [ "$per" -gt 0 ] || { note "FAIL ir: $row did not measure positive instructions"; measurement_failed=1; continue; }
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$repeat" "$row" "$n" "$baseline" "$per" "$((SECONDS-row_start))" "$a" "$b"
   done < "$ir_tools/ir-baseline.tsv"
   echo "ir-wall repeat=$repeat seconds=$((SECONDS-begin)) fixtures=$fixture_seconds" >&2
 done
 echo "ir-total seconds=$((SECONDS-start))" >&2
+
+# Retain every later row as evidence while keeping strict runs fail-closed.
+[ "$measurement_failed" = 0 ]

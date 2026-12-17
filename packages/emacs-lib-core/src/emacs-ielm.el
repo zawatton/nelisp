@@ -36,10 +36,18 @@
 
 (defvar emacs-ielm-mode-map
   (let ((map (emacs-keymap-make-sparse-keymap)))
-    (emacs-keymap-define-key map (kbd "RET") #'emacs-ielm-input-handler)
-    (emacs-keymap-define-key map (kbd "M-p") #'emacs-ielm-previous-input)
-    (emacs-keymap-define-key map (kbd "M-n") #'emacs-ielm-next-input)
-    (emacs-keymap-define-key map (kbd "C-c C-l") #'emacs-ielm-clear-buffer)
+    (emacs-keymap-define-key
+     map (kbd "RET")
+     (lambda () (interactive) (emacs-ielm-input-handler)))
+    (emacs-keymap-define-key
+     map (kbd "M-p")
+     (lambda () (interactive) (emacs-ielm-previous-input)))
+    (emacs-keymap-define-key
+     map (kbd "M-n")
+     (lambda () (interactive) (emacs-ielm-next-input)))
+    (emacs-keymap-define-key
+     map (kbd "C-c C-l")
+     (lambda () (interactive) (emacs-ielm-clear-buffer)))
     map)
   "Keymap for `emacs-ielm-mode'.")
 
@@ -199,7 +207,6 @@ reader's batch context, so do not rely on its return value."
 ;;;###autoload
 (defun emacs-ielm-mode ()
   "Major mode for the minimal in-process elisp REPL."
-  (interactive)
   (emacs-mode-kill-all-local-variables)
   (emacs-mode-set-major-mode 'emacs-ielm-mode "IELM")
   (setq major-mode 'emacs-ielm-mode)
@@ -212,7 +219,6 @@ reader's batch context, so do not rely on its return value."
 ;;;###autoload
 (defun emacs-ielm ()
   "Open or switch to the `*emacs-ielm*' buffer."
-  (interactive)
   (let ((buffer (emacs-ielm--buffer)))
     (with-current-buffer buffer
       (unless (eq major-mode 'emacs-ielm-mode)
@@ -223,7 +229,6 @@ reader's batch context, so do not rely on its return value."
 
 (defun emacs-ielm-input-handler ()
   "Read, evaluate, and print the current input in the emacs-ielm buffer."
-  (interactive)
   (let ((input (emacs-ielm--trim-right (emacs-ielm--current-input))))
     (goto-char (point-max))
     (cond
@@ -243,7 +248,6 @@ reader's batch context, so do not rely on its return value."
 
 (defun emacs-ielm-previous-input ()
   "Replace the current input with the previous history item."
-  (interactive)
   (let* ((history (emacs-ielm--history))
          (count (length history)))
     (when (> count 0)
@@ -259,7 +263,6 @@ reader's batch context, so do not rely on its return value."
 
 (defun emacs-ielm-next-input ()
   "Replace the current input with the next history item."
-  (interactive)
   (let ((current (emacs-ielm--history-index)))
     (cond
      ((null current) nil)
@@ -276,7 +279,6 @@ reader's batch context, so do not rely on its return value."
 
 (defun emacs-ielm-clear-buffer ()
   "Clear the emacs-ielm buffer and reset history."
-  (interactive)
   (erase-buffer)
   (emacs-ielm--reset-buffer-state (current-buffer))
   (emacs-ielm--insert-prompt)

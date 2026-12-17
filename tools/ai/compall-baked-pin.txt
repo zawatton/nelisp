@@ -297,3 +297,6 @@ nlre--nat-sm-cls-window
 emacs-syntax-table--parse-subject
 # Compile the cached window dispatcher through the general FXIR compiler.
 nlre--nat-bsearch-window
+command-modes
+emacs-cc-search-1--end-of-line-scan
+emacs-cc-search-1--original-end-of-line

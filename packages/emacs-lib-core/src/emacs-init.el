@@ -114,7 +114,167 @@
     (unless (and (boundp 'load-path) (member dir load-path))
       (setq load-path (cons dir (and (boundp 'load-path) load-path))))))
 
+(defun emacs-init--install-vendor-function-form (form)
+  "Install GNU's autoloads and command aliases in FORM when relevant."
+  (pcase (car-safe form)
+    ('autoload
+     ;; loaddefs also contains ordinary function autoloads.  Installing
+     ;; those would replace NeLisp's already loaded implementations.
+     (when (nth 4 form)
+       (eval form t)))
+    ('define-obsolete-function-alias
+     (eval form t))
+    ('defalias
+     ;; loaddefs also carries GNU's public command aliases.  Install a
+     ;; missing/non-command public name when its target is already a command;
+     ;; leave existing command definitions and non-command aliases alone.
+     (let ((name (cadr form))
+           (definition (caddr form)))
+       (when (and (eq (car-safe name) 'quote)
+                  (symbolp (cadr name))
+                  (not (commandp (cadr name)))
+                  (condition-case nil
+                      (commandp (eval definition t))
+                    (error nil)))
+         (eval form t))))))
+
+(defun emacs-init--read-vendor-command-forms (&optional visitor)
+  "Read only command autoloads and function aliases in the current buffer.
+Skipping other forms before reading avoids permanently interning their
+unneeded symbols in the baked image's obarray.
+With VISITOR, call it for each declaration and return the number visited,
+without retaining the declaration forms for the duration of the scan."
+  (require 'lisp-mode)
+  (save-match-data
+    (with-syntax-table lisp-data-mode-syntax-table
+      (goto-char (point-min))
+      (let (forms (count 0))
+        (while (progn (forward-comment (point-max)) (< (point) (point-max)))
+          (let ((start (point))
+                (autoload (looking-at "(autoload\\_>"))
+                (alias (looking-at "(\\(?:defalias\\|define-obsolete-function-alias\\)\\_>")))
+            (forward-sexp 1)
+            (let ((end (point)))
+              (when (or alias
+                        (and autoload
+                             (save-excursion
+                               (goto-char (1+ start))
+                               (condition-case nil
+                                   (progn
+                                     (forward-sexp 4)
+                                     (forward-comment (point-max))
+                                     (and (< (point) (1- end))
+                                          (read (current-buffer))))
+                                 (scan-error nil)))))
+                (let ((form (save-excursion
+                              (goto-char start)
+                              (read (current-buffer)))))
+                  (setq count (1+ count))
+                  (if visitor (funcall visitor form) (push form forms)))))))
+        (if visitor count (nreverse forms))))))
+
+(defun emacs-init--load-vendor-autoloads ()
+  "Install GNU autoloads and aliases from the verbatim vendor sources.
+Load only function declarations from loaddefs and the preloaded subr/simple
+libraries; the other generated forms depend on GNU loadup variables."
+  (let ((files (delq nil (list (locate-file "loaddefs.el" load-path))))
+        (aliases nil))
+    (dolist (file files)
+      (with-temp-buffer
+        (insert-file-contents file)
+        (unless (> (emacs-init--read-vendor-command-forms
+                    (lambda (form)
+                      (if (eq (car-safe form) 'defalias)
+                          (push form aliases)
+                        (emacs-init--install-vendor-function-form form))))
+                   0)
+          (error "No command declarations in %s" file))))
+    ;; Resolve generated aliases only after their autoload targets have been
+    ;; installed from the same vendor file.
+    (dolist (form (nreverse aliases))
+      (emacs-init--install-vendor-function-form form)))
+  ;; These public names are plain aliases in GNU's preloaded subr.el.
+  ;; Do not evaluate every generated `defalias' form: some replace core
+  ;; operations before standalone buffer hooks are initialized.
+  (dolist (pair '((backward-delete-char . delete-backward-char)
+                  (customize-variable . customize-option)))
+    (when (and (not (commandp (car pair))) (commandp (cdr pair)))
+      (fset (car pair) (symbol-function (cdr pair))))))
+
 (require 'nelisp-emacs)
+
+(defconst emacs-init--internal-command-prefixes
+  '("nemacs-main-" "emacs-help-" "emacs-ielm-" "emacs-vc-"
+    "emacs-mode-" "emacs-comint-" "emacs-cc-" "emacs-shell-"
+    "emacs-compile-")
+  "Prefixes for implementation helpers that must not appear in M-x.")
+
+(defconst emacs-init--internal-command-names
+  '(emacs-imenu emacs-man emacs-man-mode emacs-occur emacs-query-replace
+    emacs-query-replace-regexp emacs-redisplay-display-line-numbers-mode
+    emacs-textmodes-count-matches emacs-undo-undo emacs-xref-find-definitions
+    emacs-xref-pop-marker-stack nelisp-coding-jis-tables-rebuild)
+  "Additional implementation helpers that must not appear in M-x.")
+
+(defun emacs-init--noninteractive-function (implementation)
+  "Copy IMPLEMENTATION without its interactive declaration or a call wrapper.
+Keep bytecode, its constants, and lexical capture cells intact.  Public aliases
+may still own the original interactive object."
+  (cond
+   ((byte-code-function-p implementation)
+    (make-byte-code (aref implementation 0) (aref implementation 1)
+                    (aref implementation 2) (aref implementation 3)
+                    (and (> (length implementation) 4)
+                         (aref implementation 4))))
+   ((and (fboundp 'nelisp--closure-cons)
+         (not (subrp implementation))
+         (nelisp--closure-p implementation))
+    (let* ((cell (nelisp--closure-cons implementation))
+           (forms (nthcdr 3 cell)) body)
+      (dolist (form forms)
+        (unless (eq (car-safe form) 'interactive)
+          (push form body)))
+      (nelisp--closure-make
+       (cons 'closure (cons (nth 1 cell)
+                            (cons (nth 2 cell) (nreverse body)))))))
+   (t (apply-partially implementation))))
+
+(defun emacs-init--hide-internal-commands ()
+  "Keep internal implementation helpers callable but out of M-x.
+The GNU-named commands registered by `loaddefs' remain the interactive
+entry points."
+  (when (fboundp 'emacs-cc-search-1--scope-motion-providers)
+    (emacs-cc-search-1--scope-motion-providers))
+  (mapatoms
+   (lambda (symbol)
+     (let* ((name (symbol-name symbol))
+            (internal
+             (or (memq symbol emacs-init--internal-command-names)
+                 (let ((prefixes emacs-init--internal-command-prefixes)
+                       (match nil))
+                   (while (and prefixes (not match))
+                     (when (string-prefix-p (car prefixes) name)
+                       (setq match t))
+                     (setq prefixes (cdr prefixes)))
+                   match))))
+       (when (and internal (commandp symbol))
+         (let ((implementation (symbol-function symbol)))
+           ;; Preserve the provider's code and capture cells; a rest-argument
+           ;; call wrapper would demote bytecode and add another invocation.
+           (fset symbol (emacs-init--noninteractive-function implementation))))))
+   obarray)
+  nil)
+
+(defun emacs-init--synchronize-command-surface (&rest _ignored)
+  "Expose GNU autoloaded commands and hide NeLisp implementation helpers."
+  (when (emacs-init--standalone-runtime-p)
+    (emacs-init--load-vendor-autoloads)
+    (emacs-init--hide-internal-commands)))
+
+(when (emacs-init--standalone-runtime-p)
+  ;; The loaddefs scan uses insert-file-contents; defer it until the core
+  ;; buffer hooks are initialized by the runtime assembly.
+  (emacs-init--hide-internal-commands))
 
 (defun emacs-init-load-command-features ()
   "Install shared interactive commands for any standalone frontend.
@@ -124,6 +284,7 @@ leave XCB on a different command family than the terminal consumer."
     (require 'emacs-edit-builtins)
     (require 'emacs-replace)
     (emacs-edit-install-native-command-shims))
+  (emacs-init--hide-internal-commands)
   t)
 
 (defun emacs-init-load-tui-core-features ()
@@ -146,6 +307,7 @@ font-lock / mode setup before the first frame exists."
   ;; bootstrap load-path is already explicit, so a direct require is the
   ;; stable path in both host and standalone drivers.
   (require 'emacs-tui-event)
+  (emacs-init--hide-internal-commands)
   t)
 
 (defun emacs-init-load-editor-features ()
@@ -184,6 +346,7 @@ need a frame should use the core loader instead."
              (locate-library "emacs-window")
              (locate-library "emacs-tui-backend"))
     (require 'emacs-redisplay-builtins))
+  (emacs-init--hide-internal-commands)
   t)
 
 (provide 'emacs-init)

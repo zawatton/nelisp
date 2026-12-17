@@ -1,0 +1,101 @@
+;;; par-preloaded-bytecode.el --- Inert compiled loads and fallback -*- lexical-binding: t; -*-
+
+(defvar par-preloaded-effects 0)
+(defvar par-preloaded-context nil)
+
+(defun par-preloaded-write (file increment &optional fail)
+  (with-temp-file file
+    (let ((coding-system-for-write 'no-conversion))
+      (insert ";ELC\037\0\0\0\n;;; Compiled\n;;; in Emacs version 31.1\n")
+      (insert (format "(setq par-preloaded-effects (+ par-preloaded-effects %d))\n" increment))
+      (insert "(setq par-preloaded-context load-file-name)\n")
+      (insert "(defun par-preloaded-command () \"Prepared probe.\" (interactive) par-preloaded-effects)\n")
+      (when fail (insert "(error \"deliberate prepared load failure\")\n")))))
+
+(defun par-preloaded-prepare (file)
+  (when (fboundp 'emacs-load-preloaded-prepare)
+    (emacs-load-preloaded-prepare
+     file file
+     (lambda (reference)
+       (let ((doc (get-doc-string reference t)))
+         (when (stringp doc)
+           (puthash reference doc emacs-load--baked-docstrings)))))))
+
+(defun par-preloaded-check-entry (expected)
+  (when (fboundp 'emacs-load-preloaded-prepare)
+    (unless (eq (and emacs-load-preloaded--files
+                     (gethash "preloaded-probe.elc" emacs-load-preloaded--files) t)
+                expected)
+      (error "Prepared entry should be %S" expected))))
+
+(let* ((directory (make-temp-file "par-preloaded-" t))
+       (file (expand-file-name "preloaded-probe.elc" directory))
+       (load-path (cons directory load-path)))
+  (unwind-protect
+      (progn
+        (par-preloaded-write file 1)
+        (par-preloaded-prepare file)
+        (prin1 (list 'before par-preloaded-effects (commandp 'par-preloaded-command)))
+        (terpri)
+        (load "preloaded-probe" nil t)
+        (par-preloaded-check-entry nil)
+        (prin1 (list 'implicit par-preloaded-effects
+                     (commandp 'par-preloaded-command)
+                     (equal par-preloaded-context file)
+                     (string-prefix-p "Prepared probe." (documentation 'par-preloaded-command))))
+        (terpri)
+        (par-preloaded-write file 10)
+        (par-preloaded-prepare file)
+        (load file nil t t)
+        (par-preloaded-check-entry t)
+        (prin1 (list 'explicit par-preloaded-effects))
+        (terpri)
+        (par-preloaded-write file 100)
+        (load "preloaded-probe" nil t)
+        (par-preloaded-check-entry nil)
+        (prin1 (list 'changed par-preloaded-effects))
+        (terpri)
+        (par-preloaded-prepare file)
+        (let* ((moved-directory (expand-file-name "relocated" directory))
+               (moved-file (expand-file-name "preloaded-probe.elc" moved-directory)))
+          (make-directory moved-directory)
+          (rename-file file moved-file)
+          (let ((load-path (cons moved-directory (cdr load-path))))
+            (load "preloaded-probe" nil t)
+            (par-preloaded-check-entry nil)
+            (prin1 (list 'relocated par-preloaded-effects
+                         (equal par-preloaded-context moved-file)))
+            (terpri)
+            (par-preloaded-write moved-file 1 t)
+            (par-preloaded-prepare moved-file)
+            (let ((failed nil))
+              (condition-case nil (load "preloaded-probe" nil t)
+                (error (setq failed t)))
+              (unless failed (error "Prepared load did not signal")))
+            (par-preloaded-check-entry nil)
+            (prin1 (list 'failed-load-consumed par-preloaded-effects))
+            (terpri)
+            ;; A variable doc reference lives outside any function's doc slot.
+            ;; Prepare it, move its original file away, then resolve the doc.
+            (let* ((header ";ELC\037\0\0\0\n;;; Compiled\n;;; in Emacs version 31.1\n")
+                   (doc "Prepared variable documentation.\n")
+                   (marker (format "#@%d " (+ 2 (length doc))))
+                   (position (+ (length header) (length marker)))
+                   (relocated (expand-file-name "documented" moved-directory))
+                   (documented-file (expand-file-name "preloaded-probe.elc" relocated)))
+              (with-temp-file moved-file
+                (let ((coding-system-for-write 'no-conversion))
+                  (insert header marker doc (string 31) "\n")
+                  (insert (format "(defvar par-preloaded-documented nil (#$ . %d))\n" position))))
+              (par-preloaded-prepare moved-file)
+              (make-directory relocated)
+              (rename-file moved-file documented-file)
+              (let ((load-path (cons relocated (cdr load-path))))
+                (load "preloaded-probe" nil t)
+                (par-preloaded-check-entry nil)
+                (prin1 (list 'external-doc
+                             (equal (documentation-property 'par-preloaded-documented
+                                                             'variable-documentation)
+                                    doc)))
+                (terpri))))))
+    (delete-directory directory t)))

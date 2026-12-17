@@ -2,6 +2,8 @@
 
 ;;; Code:
 
+(defvar nelisp--command-implementation-specs)
+
 (defun emacs-cc-search-1--string-match (regexp string start inhibit)
   (let ((m (nelisp-rx-string-match regexp string (or start 0))))
     (when m
@@ -124,6 +126,40 @@ Categories and exposed interval plists remain conservative positives."
          (constrain-to-field position (point) ,escape t)
        position)))
 
+(defun emacs-cc-search-1--scope-motion-providers ()
+  "Scope imported specs and remove intrinsic declarations without call wrappers."
+  (let ((copies (make-hash-table :test 'eq)))
+    (dolist (binding '((emacs-cc-search-1--forward-line-scan . forward-line)
+                       (emacs-cc-search-1--beginning-of-line-scan . beginning-of-line)
+                       (emacs-cc-search-1--end-of-line-scan . end-of-line)
+                       (emacs-cc-search-1--original-beginning-of-line . beginning-of-line)
+                       (emacs-cc-search-1--original-end-of-line . end-of-line)))
+      (let* ((name (car binding))
+             (function (symbol-function name))
+             (copy (gethash function copies)))
+        (cond
+         (copy (fset name copy))
+         ((and (commandp name) (nelisp--closure-p function))
+          (let* ((cell (nelisp--closure-cons function))
+                 (forms (nthcdr 3 cell)) body)
+            (if (assq 'interactive forms)
+                (progn
+                  (dolist (form forms)
+                    (unless (eq (car-safe form) 'interactive) (push form body)))
+                  (setq copy (nelisp--closure-make
+                              (cons 'closure (cons (nth 1 cell)
+                                                   (cons (nth 2 cell) (nreverse body))))))
+                  (puthash function copy copies)
+                  (fset name copy))
+              ;; Imported C specs can be scoped without copying the provider.
+              (let ((entry (gethash function nelisp--command-implementation-specs)))
+                (when entry
+                  (unless (vectorp entry)
+                    (setq entry (vector (list (cons (cdr binding) entry)) nil)))
+                  (unless (memq name (aref entry 1))
+                    (aset entry 1 (cons name (aref entry 1))))
+                  (puthash function entry nelisp--command-implementation-specs)))))))))))
+
 (when (fboundp 'nelisp--repr)
   (unless (fboundp 'emacs-cc-search-1--forward-line-scan)
     (defalias 'emacs-cc-search-1--forward-line-scan
@@ -161,12 +197,10 @@ Categories and exposed interval plists remain conservative positives."
      (emacs-cc-search-1--forward-line-scan n)))
   (defun emacs-cc-search-1--beginning-of-line (&optional n)
     "Move to the beginning of the Nth line, counting from the current one."
-    (interactive "^p")
     (emacs-cc-search-1--with-line-cache
      (emacs-cc-search-1--beginning-of-line-scan n)))
   (defun emacs-cc-search-1--end-of-line (&optional n)
     "Move to the end of the Nth line, counting from the current one."
-    (interactive "^p")
     (emacs-cc-search-1--with-line-cache
      (emacs-cc-search-1--end-of-line-scan n)))
   (dolist (entry '((forward-line . emacs-cc-search-1--forward-line)
@@ -175,8 +209,14 @@ Categories and exposed interval plists remain conservative positives."
                    (beginning-of-line . emacs-cc-search-1--beginning-of-line)
                    (end-of-line . emacs-cc-search-1--end-of-line)))
     (fset (car entry) (symbol-function (cdr entry))))
-  (put 'beginning-of-line 'interactive-form '(interactive "^p"))
-  (put 'end-of-line 'interactive-form '(interactive "^p")))
+  ;; Keep native providers and scope command metadata to public names.
+  (unless nelisp--command-implementation-specs
+    (setq nelisp--command-implementation-specs (make-hash-table :test 'eq)))
+  (dolist (entry '((beginning-of-line . emacs-cc-search-1--beginning-of-line)
+                   (end-of-line . emacs-cc-search-1--end-of-line)))
+    (puthash (symbol-function (car entry))
+             (vector (list (cons (car entry) '(interactive "^p"))) (list (cdr entry)))
+             nelisp--command-implementation-specs)))
 
 
 (unless (fboundp 'newline-cache-check)

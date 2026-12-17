@@ -1,2 +1,17 @@
 # Exact name<TAB>reason. No patterns or implicit exceptions.
 nelisp--packed-buffer-match-data	Replaced by FX-compiled nelisp--packed-match-data (caps integers buffer), which handles both string and buffer spans; nelisp--match-data now calls that provider directly. The old helper used (caps buffer integers) and has no remaining callers; retaining it would duplicate the same marker construction.
+Math-integerp	Defer Calc as GNU 31.1 -Q does; calc-macs defines this integerp alias on first load.
+copy-cvs-flags	Defer CVS as GNU 31.1 -Q does; pcvs-util defines this record copier.
+copy-eshell-function-target	Defer Eshell as GNU 31.1 -Q does; esh-io defines this private record copier.
+copy-eshell-generic-target	Defer Eshell as GNU 31.1 -Q does; esh-io defines this private record copier.
+copy-eshell-range	Defer Eshell as GNU 31.1 -Q does; esh-util defines this private record copier.
+copy-track-changes--state	Defer track-changes as GNU 31.1 -Q does; track-changes defines this state copier.
+copy-track-changes--tracker	Defer track-changes as GNU 31.1 -Q does; track-changes defines this tracker copier.
+defcalcmodevar	Defer Calc as GNU 31.1 -Q does; calc defines this internal macro on first load.
+diff-xor	Defer diff-mode as GNU 31.1 -Q does; diff-mode defines this obsolete xor alias.
+eshell-copy-tree	Defer Eshell as GNU 31.1 -Q does; esh-util defines this obsolete copy-tree alias.
+eshell-uniqify-list	Defer Eshell as GNU 31.1 -Q does; esh-util defines this obsolete seq-uniq alias.
+eshell-uniquify-list	Defer Eshell as GNU 31.1 -Q does; esh-util defines this obsolete seq-uniq alias.
+math-fixnump	Defer Calc as GNU 31.1 -Q does; calc-loaddefs defines this fixnump alias.
+vc-git-async-checkins	Defer the Git backend as GNU 31.1 -Q does; vc-git defines this always alias.
+vc-hg-async-checkins	Defer the Hg backend as GNU 31.1 -Q does; vc-hg defines this always alias.

@@ -1,7 +1,8 @@
 ;;; par-vendor-a.el --- GNU vendor Batch A behavior and provenance -*- lexical-binding: t; -*-
 
-;; The NeLisp side tests the existing image without loading any missing
-;; library; otherwise the baseline could load the same source as the fix.
+;; The NeLisp side tests the existing image's preloaded providers without
+;; loading missing libraries.  CDL is the explicit lazy exception below;
+;; par-command-lazy-vendor checks that it is absent before first use.
 (unless (fboundp 'nemacs-runtime-dump-reinit)
   (dolist (feature '(hex-util range thunk regi mule-util lisp-mode
                     elisp-mode imenu compile vc help-mode idna-mapping
@@ -75,6 +76,9 @@
 
 (defvar native-comp-enable-subr-trampolines)
 
+;; Obsolete CDL commands have no GNU startup autoload.  Exercise their
+;; genuine provider on first use rather than requiring eager publication.
+(require 'cdl)
 (par-vendor-a-row cdl ("cdl" 'cdl-get-file)
   (let ((native-comp-enable-subr-trampolines nil)
         (call (symbol-function 'call-process))
