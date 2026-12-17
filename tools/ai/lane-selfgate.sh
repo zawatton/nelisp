@@ -185,7 +185,7 @@ elif [ "$ufiles" -gt "$bunsafe" ]; then fail "unsafe: $ufiles files outside the 
 else note "ok unsafe ($ufiles <= base $bunsafe)"; fi
 
 # --- ir -------------------------------------------------------------------
-note "ir backend: ${SELFGATE_IR_BACKEND:-pmc} (vcd/prw/ldsw retain Callgrind)"
+note "ir backend: ${SELFGATE_IR_BACKEND:-pmc} (vcd/prw/ldsw/pf-insert retain Callgrind)"
 if [ -n "$control_table" ]; then
   note "ir reference: fresh control at $base (all rows; unchanged +0.3% cap)"
 else
