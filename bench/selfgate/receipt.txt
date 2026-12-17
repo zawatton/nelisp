@@ -1,0 +1,319 @@
+selfgate-receipt v1
+status: FAIL
+tree: 303ee797fd278b0fd0b88c002fce38656870b34e
+commit: 71fce1c0c013f98c8afef598fbed5a96ab7a6322
+base: 5b479da5a34c8e6d4de92d6ed0a4f2820d7dbb26
+targets: pe
+date: 2026-12-17T18:16Z
+binary-sha256: e32826e75a999880069e3c405a920cf47d266f6182d92a7cab8104b64cf54af1
+dump-sha256: 5ea86dd21d4f96e74033bfb1607b9e5d41a8c952cb90ac32a860b2709c05969a
+ok vendor
+ok rust
+ok pins
+tier: FAIL (see retained .lane-tmp/tier.* maps, check.log and stderr)
+ok goldens (0 checked with GNU Emacs 31.1)
+ok par (ROWS=497 MATCH=494)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok size (payload 11899722, base 12142181, delta -242459)
+ok unsafe (4 <= base 4)
+ir backend: callgrind (vcd/prw/ldsw retain Callgrind)
+ir reference: historical ir-baseline.tsv
+ir rows use the shared measure-ir.sh runner
+ok Japanese Org scaling (13063822068 to 51592724123 Ir, 4.4x limit)
+ok bcm fixture compiled with /workspace/nelisp-toolchain/emacs-31.1/bin/emacs
+ir-wall repeat=1 seconds=9543 fixtures=853
+ir-total seconds=10396
+FAIL ir: dfr +0.82% (1029249 vs 1020896 Ir), limit +0.3%
+FAIL ir: cmdp +0.99% (12801250 vs 12676010 Ir), limit +0.3%
+FAIL ir: cmw +0.55% (213995177 vs 212831611 Ir), limit +0.3%
+FAIL ir: acw +2.42% (67309263 vs 65721188 Ir), limit +0.3%
+FAIL ir: acp +0.80% (158073564 vs 156822872 Ir), limit +0.3%
+FAIL ir: skn +266.26% (696305763 vs 190114208 Ir), limit +0.3%
+FAIL ir: skjs +0.45% (201035288 vs 200125732 Ir), limit +0.3%
+FAIL ir: indreg +2.71% (2322360130 vs 2261162117 Ir), limit +0.3%
+FAIL ir: indreg2x +1.61% (3927033724 vs 3864966823 Ir), limit +0.3%
+ir rows: mapc -0.14% la -0.23% vp -0.86% hp -0.84% sm -1.04% dv -1.40% fa +0.24% sl -0.58% pe -0.62% native-fx -0.33% df -0.03% rd +0.00% ri +0.00% sf +0.00% mc -0.01% bs -0.30% pp -0.06% fs -0.04% fl -0.16% jp -0.00% js -0.01% sk -0.45% cs -0.09% fw -0.90% bw -0.84% cap -0.04% wtb -0.16% blv -0.08% dfv -0.09% wlp -1.46% to -0.15% spp -0.10% cmps -0.40% csv -1.21% gcp -0.92% cup -0.86% ucj -0.14% pbs -0.20% pbb -0.33% ac -0.23% ap -0.58% cb -1.61% fx -0.32% sps +0.02% aca -0.02% apr -0.19% fne -0.29% smf -0.09% smg -0.05% dcl -0.09% dcl-eval -0.21% dcl-elc -0.16% tadd -0.14% tsub -0.14% cpt -0.09% cpl -0.13% cic +0.10% cob -0.01% rmj +0.03% rmj4 -0.01% rcj -1.71% pps -0.01% ppc -0.22% dvr -0.06% dcn -0.06% sfa -0.07% fss -0.04% fxw -0.06% tbi -0.01% fxi -0.10% ad -0.03% cdv +0.00% cdf -0.01% cdl -0.37% trl -0.27% rhk -0.06% efd -0.21% efh -0.19% ftr -14.13% dfr +0.82% sle -0.18% eld -0.46% cdr -0.01% md5l +0.01% maw -0.43% cmdp +0.99% fsx -0.03% mle -0.21% ld400 -0.25% ld1 -7.64% rqtr -0.25% ldsw -4.84% ldn1 -0.16% ncfib +0.05% nclst -0.02% gcf -0.05% gct -0.22% sbr -0.34% nas -0.16% prl -0.33% maw2 -0.43% cmw +0.55% acw +2.42% acf -0.27% rxb -0.13% rxc -1.17% rxf -0.97% rxk -0.10% rxe -0.12% rxl -0.04% rxm -0.10% rxd -0.11% rsr -0.42% rcjs -0.20% smd -0.70% gmd -0.54% rfc -0.09% rcjb -0.38% eth -3.27% etn -2.57% fth -9.35% fta -11.09% lfj -0.18% lfs -0.06% nccc -0.03% ram -0.04% rjp -0.02% acp +0.80% gcl +0.04% acpr -0.23% rcjl -0.02% tpf -0.11% drd -6.74% tpo -0.01% cts -0.28% kbm -0.10% oxh -0.31% oag -3.16% bcm -0.15% blr -2.22% blr150 -2.22% blw -1.75% ncml +0.01% stpr -1.13% stpa +0.04% md -1.84% ctw -0.91% oep -0.04% mle-enc -0.15% prw -0.05% bcom -1.88% ogc -0.07% ofv -1.70% crgn -0.02% kbmi -0.16% mle-dec -0.61% fps -0.01% pp20 -0.02% jpl -0.11% jpt -0.36% ucl -0.50% skn +266.26% vcd -2.66% fcp -0.06% dired-500 -17.79% describe-variable -0.11% skjs +0.45% r4r -0.06% orgjp -0.07% orgen +0.01% org-ascii-300 -0.04% buffer-substring-ascii +0.00% plist-member +0.01% property-read +0.00% syntax-class +0.00% line-motion +0.00% jlt -0.26% jlo -0.29% indreg +2.71% indreg2x +1.61% dired-first-change-500 -19.60% evalx-small -0.08% evalx-macro -0.86% evalx-expand -0.20% bcf -0.22% mark1-ins -0.69% mark1-del -0.36% mark1-gc -2.66% eh -0.13% gelc -1.33% org300 -0.14% prim1-column -0.47% prim1-decode -0.46% prim1-eol -0.83% prim1-gp -0.82% prim1-marker -0.79% prim1-regexp-miss -0.26% prim1-regexp-quote -0.58% prim1-silent -1.08% prim1-skip -0.68% prim1-substring -0.95% prim1-syntax -1.38% prim1-word -0.51% rxcj -0.03% rxla -0.06% rxsb -0.06% rxpy -0.09% bci -2.27% bclep -1.49% bcgtp -2.37% orgcy -0.09% orgel -0.05% orgag -0.25% lookup-status -3.01% pf-insert -1.10% pf-delete -0.50% pf-eol -2.32% pf-markers -0.27% unc3k -0.24% ind3k +0.17%
+owner-review-evidence-v1
+Environment-skew controls: untouched r149, Callgrind 3.24.0, CPU 3, same shared measure-ir.sh harness, fixture pathname and DDSKK stage; 8 GiB runtime cap.
+Control root: /workspace/nelisp/build/r149-control
+Control revision: 5b479da5a34c8e6d4de92d6ed0a4f2820d7dbb26
+Fixture pathname: /workspace/nelisp/.lane-tmp/ir-matched
+Gate CPUs: 3,4; IR runner uses CPU 3. No NELISP_ENV_WAIVE was applied.
+
+row | pinned | untouched base | candidate | candidate/control
+--- | ---: | ---: | ---: | ---:
+dfr | 1020896 | 1029831 | 1029249 | -0.056514%
+cmdp | 12676010 | 12798841 | 12801250 | +0.018822%
+cmw | 212831611 | 214024286 | 213995177 | -0.013601%
+acw | 65721188 | 67445298 | 67309263 | -0.201697%
+acp | 156822872 | 158117406 | 158073564 | -0.027727%
+skn | 190114208 | 696326711 | 696305763 | -0.003008%
+skjs | 200125732 | 201305608 | 201035288 | -0.134283%
+indreg | 2261162117 | 2326841440 | 2322360130 | -0.192592%
+indreg2x | 3864966823 | 3936650875 | 3927033724 | -0.244298%
+
+The listed historical Ir failures also fail on the untouched Cloud control. Every listed candidate result is within +0.3% of that control. The generated FAIL is retained.
+
+Tier owner-review justification:
+GATE-COUNT checked=20970 findings=1 promotions=0 allowed=0
+Finding: files--truename-existing-local: fx -> tree
+Promotions: none.
+The official observer warms file-truename(default-directory); control and candidate default directories differ. Both start with no FX record. The longer control path reaches FX while the candidate remains at countdown 2. With one common absolute warm-up path, the complete 20970-name maps are identical. The official checker is unchanged and its FAIL is retained.
+Common-path maps SHA256: 31ea03c1ebb630f073f65e124e141ee1e86808b05ab9755feb344b1b65853855
+The canonical tier checker and map sources are byte-for-byte identical to the base revision.
+
+Matched pe, three N=0/N=500 pairs, Callgrind CPU 3:
+Untouched control 389225.404; candidate 387287.122 Ir/call (-0.497984%).
+GNU Emacs 31.1 79511.764 Ir/call; NeLisp/GNU ratio 4.895193x -> 4.870815x.
+21,533 bf_byte_code_arg_count -> nl_cons_cdr_ptr function calls removed per 500 pe iterations. Function-call counts are not allocation counts.
+
+apr investigation:
+The preceding complete gate had apr=10727041 from a=975745649, b=1083016064, N=10.
+Three subsequent alternating pairs: {"base": {"median": 10531555.4, "values": [10531555.4, 10531330.1, 10531836.6]}, "candidate": {"median": 10530799.3, "values": [10530574.3, 10530799.3, 10531894.3]}, "candidate_vs_control_percent": -0.007179376372079549}
+A control replay of the complete fixture setup and first 46 rows measured apr=10530810 (a=979236347, b=1084544447).
+This fresh complete gate measures apr=10531550 (a=977709626, b=1083025127).
+No runtime source or artifact changed between these measurements. The original gate receipt and counters are retained in the scratch evidence.
+
+Build/toolchain:
+{"as --version": "GNU assembler (GNU Binutils for Debian) 2.44", "emacs --version": "GNU Emacs 31.1", "gcc --version": "gcc (Debian 14.2.0-19) 14.2.0", "ld --version": "GNU ld (GNU Binutils for Debian) 2.44", "make --version": "GNU Make 4.4.1", "uname -srmo": "Linux 6.18.64 x86_64 GNU/Linux"}
+NELISP_FRONT=core-speed NELISP_READER_DYNAMIC=1; address-space cap 8388608 KiB.
+Commands, run independently in each checkout:
+source /workspace/nelisp-toolchain/activate.sh
+export NELISP_FRONT=core-speed NELISP_READER_DYNAMIC=1
+ulimit -v 8388608
+make -f mk/emacs-lib.mk build/nemacs-bootstrap.el EMACS="$EMACS --batch"
+make standalone-reader
+make -f mk/emacs-lib.mk bake-runtime-dump EMACS="$EMACS --batch"
+GNU bytecode sidecars were staged only for byte-identical GNU 31.1 sources; tracked vendor files remain verbatim.
+GNU bytecode-input manifest SHA256: 5116c4b2634c008544a2c72b872e18c07e2c2c5880ed6834c6ed72da50e44e33
+GNU executable SHA256: 098f63a754c9b92e2b9682793820a1a03d3c71e1ee93dec7bdcd05121fbd6c67
+control executable SHA256: a024cbf1553de883e4731854275dd99ae802861709bf8549c10224ae3e77015c
+control dump SHA256: 9cfb7fa9c3b7ea767ea501c88b40856b17040fe43ae50a7fe9a4bd7848ca9bf8
+candidate executable SHA256: e32826e75a999880069e3c405a920cf47d266f6182d92a7cab8104b64cf54af1
+candidate dump SHA256: 5ea86dd21d4f96e74033bfb1607b9e5d41a8c952cb90ac32a860b2709c05969a
+
+Additional checks: focused apply-bytecode, bytecode-call-return and bytecode-fast-operands rows match GNU.
+The broader nelisp-ai.sh check encountered warning-as-error and partial-inventory failures in unchanged sources; generated-source parse (5), parens (1428), and version consistency (9) passed. It was stopped after those pre-existing failures; no broad-check PASS is claimed.
+owner-review-evidence-end
+
+ir-table:
+  mapc	78183	78075	-0.14
+  la	49324	49213	-0.23
+  vp	1275	1264	-0.86
+  hp	1303	1292	-0.84
+  sm	10866	10753	-1.04
+  dv	8088	7975	-1.40
+  fa	133055	133375	+0.24
+  sl	1894	1883	-0.58
+  pe	389699	387288	-0.62
+  native-fx	3342	3331	-0.33
+  df	567118	566930	-0.03
+  rd	28123758713	28123759245	+0.00
+  ri	1576663297	1576666874	+0.00
+  sf	633164632	633176612	+0.00
+  mc	362152595	362127171	-0.01
+  bs	7585969	7563224	-0.30
+  pp	7538127	7533433	-0.06
+  fs	142798616	142747630	-0.04
+  fl	420501697	419846089	-0.16
+  jp	147768075	147765925	-0.00
+  js	83256540	83248118	-0.01
+  sk	686294329	683230358	-0.45
+  cs	13959	13947	-0.09
+  fw	26071	25836	-0.90
+  bw	26399	26176	-0.84
+  cap	534559	534339	-0.04
+  wtb	1204784	1202913	-0.16
+  blv	14207	14196	-0.08
+  dfv	12253	12242	-0.09
+  wlp	12017	11842	-1.46
+  to	7285	7274	-0.15
+  spp	11184	11173	-0.10
+  cmps	27715	27605	-0.40
+  csv	105622	104349	-1.21
+  gcp	36511	36174	-0.92
+  cup	39139	38802	-0.86
+  ucj	7900	7889	-0.14
+  pbs	428463	427601	-0.20
+  pbb	7219340	7195786	-0.33
+  ac	4692	4681	-0.23
+  ap	2053	2041	-0.58
+  cb	682	671	-1.61
+  fx	3795	3783	-0.32
+  sps	43006	43015	+0.02
+  aca	380755372	380661515	-0.02
+  apr	10552059	10531550	-0.19
+  fne	73848	73635	-0.29
+  smf	12613	12602	-0.09
+  smg	20725	20714	-0.05
+  dcl	1734143	1732548	-0.09
+  dcl-eval	2336781	2331932	-0.21
+  dcl-elc	88339641	88200330	-0.16
+  tadd	80314	80198	-0.14
+  tsub	78254	78145	-0.14
+  cpt	26080176	26057290	-0.09
+  cpl	18842554	18818436	-0.13
+  cic	8603536	8611945	+0.10
+  cob	47832645	47829930	-0.01
+  rmj	23754146	23760536	+0.03
+  rmj4	94948977	94943816	-0.01
+  rcj	1275042	1253215	-1.71
+  pps	16834496	16832158	-0.01
+  ppc	37211172	37130784	-0.22
+  dvr	18679	18668	-0.06
+  dcn	18774	18763	-0.06
+  sfa	146867	146757	-0.07
+  fss	406697	406541	-0.04
+  fxw	12634448	12627309	-0.06
+  tbi	15907128	15905097	-0.01
+  fxi	128822477	128694222	-0.10
+  ad	35287	35276	-0.03
+  cdv	118448	118449	+0.00
+  cdf	511978	511937	-0.01
+  cdl	100940578	100567525	-0.37
+  trl	241568950	240928535	-0.27
+  rhk	190343	190232	-0.06
+  efd	27109	27053	-0.21
+  efh	31248	31190	-0.19
+  ftr	124338	106768	-14.13
+  dfr	1020896	1029249	+0.82
+  sle	1341479	1339088	-0.18
+  eld	14497041	14430679	-0.46
+  cdr	110779	110773	-0.01
+  md5l	42578053	42580285	+0.01
+  maw	46497280	46295490	-0.43
+  cmdp	12676010	12801250	+0.99
+  fsx	397912159	397806709	-0.03
+  mle	7445774	7430191	-0.21
+  ld400	23302569	23245319	-0.25
+  ld1	806229	744626	-7.64
+  rqtr	1451019596	1447319680	-0.25
+  ldsw	1042794	992301	-4.84
+  ldn1	3403799385	3398404761	-0.16
+  ncfib	165724768	165804613	+0.05
+  nclst	2711790	2711317	-0.02
+  gcf	418182206	417988979	-0.05
+  gct	105470890	105235681	-0.22
+  sbr	3568474	3556504	-0.34
+  nas	148871	148637	-0.16
+  prl	135409939	134968784	-0.33
+  maw2	46498401	46296256	-0.43
+  cmw	212831611	213995177	+0.55
+  acw	65721188	67309263	+2.42
+  acf	8606028	8582388	-0.27
+  rxb	8530	8519	-0.13
+  rxc	161018	159140	-1.17
+  rxf	39291	38910	-0.97
+  rxk	11054	11043	-0.10
+  rxe	9465	9454	-0.12
+  rxl	23332	23322	-0.04
+  rxm	1060443	1059391	-0.10
+  rxd	10526718	10514696	-0.11
+  rsr	104755495	104318437	-0.42
+  rcjs	58028	57914	-0.20
+  smd	17111	16991	-0.70
+  gmd	20593	20482	-0.54
+  rfc	1480060	1478675	-0.09
+  rcjb	6167479	6144316	-0.38
+  eth	48864	47265	-3.27
+  etn	213255	207768	-2.57
+  fth	238944	216601	-9.35
+  fta	142504	126706	-11.09
+  lfj	174445722	174128775	-0.18
+  lfs	1303282	1302469	-0.06
+  nccc	315869	315773	-0.03
+  ram	532150207	531952988	-0.04
+  rjp	26727781	26721429	-0.02
+  acp	156822872	158073564	+0.80
+  gcl	389480441	389622166	+0.04
+  acpr	17844477	17804259	-0.23
+  rcjl	177897086	177868073	-0.02
+  tpf	176606636	176417637	-0.11
+  drd	331235074	308923362	-6.74
+  tpo	406757291	406705892	-0.01
+  cts	39268	39157	-0.28
+  kbm	314305062	313993049	-0.10
+  oxh	4006421844	3993829829	-0.31
+  oag	342117627	331305946	-3.16
+  bcm	3379913	3374769	-0.15
+  blr	496	485	-2.22
+  blr150	496	485	-2.22
+  blw	630	619	-1.75
+  ncml	15896691	15898776	+0.01
+  stpr	9921	9809	-1.13
+  stpa	54787	54811	+0.04
+  md	6353	6236	-1.84
+  ctw	2733	2708	-0.91
+  oep	545003550	544783149	-0.04
+  mle-enc	7450	7439	-0.15
+  prw	17385328	17376532	-0.05
+  bcom	576308	565499	-1.88
+  ogc	930010908	929338435	-0.07
+  ofv	459324136	451494497	-1.70
+  crgn	110911056	110885220	-0.02
+  kbmi	719544402	718404544	-0.16
+  mle-dec	34642	34430	-0.61
+  fps	85647515	85641120	-0.01
+  pp20	1078199675	1078016018	-0.02
+  jpl	875349839	874398326	-0.11
+  jpt	5456305	5436717	-0.36
+  ucl	1965364393	1955557377	-0.50
+  skn	190114208	696305763	+266.26
+  vcd	276874263	269516885	-2.66
+  fcp	218868935	218733122	-0.06
+  dired-500	134910933	110905916	-17.79
+  describe-variable	88558415	88458660	-0.11
+  skjs	200125732	201035288	+0.45
+  r4r	13746702	13738949	-0.06
+  orgjp	43211330	43179498	-0.07
+  orgen	25140985	25142541	+0.01
+  org-ascii-300	5106314341	5104331989	-0.04
+  buffer-substring-ascii	3029	3029	+0.00
+  plist-member	6677	6678	+0.01
+  property-read	27638	27639	+0.00
+  syntax-class	31420	31420	+0.00
+  line-motion	36877	36877	+0.00
+  jlt	5600661	5586111	-0.26
+  jlo	663575991	661659805	-0.29
+  indreg	2261162117	2322360130	+2.71
+  indreg2x	3864966823	3927033724	+1.61
+  dired-first-change-500	135472408	108919018	-19.60
+  evalx-small	13913	13902	-0.08
+  evalx-macro	450664	446809	-0.86
+  evalx-expand	954465	952578	-0.20
+  bcf	2437591752	2432310456	-0.22
+  mark1-ins	39094	38825	-0.69
+  mark1-del	35507	35378	-0.36
+  mark1-gc	10208	9936	-2.66
+  eh	8656	8645	-0.13
+  gelc	140138963	138279865	-1.33
+  org300	2864070451	2860026437	-0.14
+  prim1-column	48666	48435	-0.47
+  prim1-decode	87780	87374	-0.46
+  prim1-eol	27546	27316	-0.83
+  prim1-gp	28017	27788	-0.82
+  prim1-marker	29191	28959	-0.79
+  prim1-regexp-miss	480289	479023	-0.26
+  prim1-regexp-quote	39911	39680	-0.58
+  prim1-silent	203143	200948	-1.08
+  prim1-skip	57243	56856	-0.68
+  prim1-substring	24345	24113	-0.95
+  prim1-syntax	27995	27610	-1.38
+  prim1-word	107700	107156	-0.51
+  rxcj	43864	43852	-0.03
+  rxla	17817	17806	-0.06
+  rxsb	19321617	19310503	-0.06
+  rxpy	278898757	278647407	-0.09
+  bci	10162	9931	-2.27
+  bclep	4977	4903	-1.49
+  bcgtp	3252	3175	-2.37
+  orgcy	914796020	913963809	-0.09
+  orgel	2020580560	2019488785	-0.05
+  orgag	16657958436	16616514896	-0.25
+  lookup-status	3892	3775	-3.01
+  pf-insert	10008	9898	-1.10
+  pf-delete	21768	21659	-0.50
+  pf-eol	4963	4848	-2.32
+  pf-markers	38946	38842	-0.27
+  unc3k	11457719574	11430226028	-0.24
+  ind3k	23059531526	23099561858	+0.17
