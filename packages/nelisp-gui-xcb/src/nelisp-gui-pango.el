@@ -4583,6 +4583,33 @@ and a trailing mode line has none."
       (setq index (1+ index)))
     supported))
 
+;; The first key after a `message' clears the echo area.  Keep that key on
+;; the retained paths: repaint the inactive minibuffer window there instead
+;; of falling back to a full frame paint.  Any other echo change (a new
+;; message, which may resize the minibuffer window) still falls back.
+(defun nelisp-gui-pango--retained-echo-state ()
+  "Return the echo state that `nelisp-gui-pango--paint-frame' records."
+  (list (and (boundp 'emacs-special-buffers-echo-message)
+             emacs-special-buffers-echo-message)
+        (and (boundp 'emacs-minibuffer--depth) emacs-minibuffer--depth)))
+
+(defun nelisp-gui-pango--retained-echo-p (previous)
+  "Return non-nil when a retained path can reconcile the echo area.
+PREVIOUS is the renderer's retained state."
+  (let ((message (bound-and-true-p emacs-special-buffers-echo-message)))
+    (or (equal (car (nth 3 previous)) message)
+        (and (or (null message) (equal message ""))
+             (equal (cadr (nth 3 previous))
+                    (cadr (nelisp-gui-pango--retained-echo-state)))
+             (bound-and-true-p emacs-minibuffer--window)))))
+
+(defun nelisp-gui-pango--retained-echo-clear (r previous frame)
+  "Repaint FRAME's echo area on R when it changed since PREVIOUS."
+  (let ((state (nelisp-gui-pango--retained-echo-state)))
+    (unless (equal (car (nth 3 previous)) (car state))
+      (nelisp-gui-pango--paint-echo-area r frame)
+      (setf (nth 3 previous) state))))
+
 (defun nelisp-gui-pango--paint-retained-cursor (r handle)
   "Paint cursor damage directly using the last complete window scene."
   (let* ((previous (aref r 9))
@@ -4607,8 +4634,7 @@ and a trailing mode line has none."
                         (bound-and-true-p nelisp-gui-menu--dropdowns)
                         (bound-and-true-p nelisp-gui-tooltip--state)
                         (> (or (bound-and-true-p emacs-minibuffer--depth) 0) 0)))
-               (equal (car (nth 3 previous))
-                      (bound-and-true-p emacs-special-buffers-echo-message))
+               (nelisp-gui-pango--retained-echo-p previous)
                (= (nth 3 scene) nelisp-gui-pango-left-fringe)
                (= (nth 4 scene) nelisp-gui-pango-right-fringe)
                (= (nth 5 scene) nelisp-gui-pango-margin)
@@ -4697,6 +4723,7 @@ and a trailing mode line has none."
                          index edges geometry body-top row-height))
                       (aset dirty index nil))))
                 (nelisp-gui-pango--draw-cursor r new-cursor window-scene frame)
+                (nelisp-gui-pango--retained-echo-clear r previous frame)
                 (nelisp-gui-xcb-fast-call "cairo_surface_flush" [:void :pointer] (aref r 0))
                 (unless (= 0 (nelisp-gui-xcb-fast-call "cairo_status" [:sint32 :pointer] (aref r 1)))
                   (error "Cairo paint error"))
@@ -4840,8 +4867,7 @@ Fall back when the change affects window layout or any row outside the edit."
                    (= (length rows) (length inputs))
                    (integerp edit-char) (>= edit-char 32) (<= edit-char 126)
                    (null (nth 5 previous))
-                   (equal (car (nth 3 previous))
-                          (bound-and-true-p emacs-special-buffers-echo-message))
+                   (nelisp-gui-pango--retained-echo-p previous)
                    (= (nth 3 scene) nelisp-gui-pango-left-fringe)
                    (= (nth 4 scene) nelisp-gui-pango-right-fringe)
                    (= (nth 5 scene) nelisp-gui-pango-margin))
@@ -4917,6 +4943,7 @@ Fall back when the change affects window layout or any row outside the edit."
                      (shape (nelisp-gui-pango--cursor-shape frame buffer))
                      (new-cursor (list window (car cursor) cursor matrix shape)))
                 (nelisp-gui-pango--draw-cursor r new-cursor window-scene frame)
+                (nelisp-gui-pango--retained-echo-clear r previous frame)
                 (nelisp-gui-xcb-fast-call "cairo_surface_flush" [:void :pointer] (aref r 0))
                 (unless (= 0 (nelisp-gui-xcb-fast-call "cairo_status" [:sint32 :pointer] (aref r 1)))
                   (error "Cairo paint error"))
