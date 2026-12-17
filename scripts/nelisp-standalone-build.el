@@ -23114,10 +23114,9 @@ eval applyfn.")
     ;; so no box is materialised per element; a cons WORD is its own pointer.
     ;; Same answer as the recursive form: the first pair whose car is
     ;; `equal' to KEY, else nil (3) at an immediate or non-cons tail.
-    ;; A string key first rejects a string car of another byte length from
-    ;; its WORD (`nl_word_length'): `nl_cons_car_ptr' would clone a fresh box
-    ;; for every string car (~400 Ir), and `equal' strings have equal byte
-    ;; lengths, so the skipped pairs could never match.
+    ;; Reject a string car of another byte length from its WORD. Pass that
+    ;; same WORD to the WORD-aware equality path (also used by member): a
+    ;; temporary nl_cons_car_ptr view is neither needed nor retained here.
     (defun wf_assoc_walk_w (key_ptr alist_ptr _pad)
       (let* ((cur alist_ptr) (res 3) (pair_ptr 0) (next 0) (carw 0)
              (klen (if (= (m5_string_tag_p (nl_val_tag key_ptr)) 1) (m5_strlen key_ptr) -1))
@@ -23132,7 +23131,7 @@ eval applyfn.")
                                     (if (= (logand carw 7) 4) (/= (nl_word_length carw) klen) 0)
                                   0)
                                 0
-                              (wf_key_eqn key_ptr (nl_cons_car_ptr pair_ptr))))
+                              (wf_key_eqn key_ptr carw)))
                      0)
                    1)
                 (seq (setq res pair_ptr) (setq again 0))
