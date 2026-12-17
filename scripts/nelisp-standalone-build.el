@@ -42000,10 +42000,12 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun bf_nemacs_char_table_call (args env out final-word)
       (nl_abi_word_to_rc (bf_nemacs_char_table_call_w args env 0 final-word) out))
     (defun bf_aref_nemacs_bridge_w (args env _pad)
+      ;; The owned-table predicate and slot reader accept WORDs. ARGS roots
+      ;; the table through brand lookup and any decline to the list route.
       (if (= (nl_word_tag64 (wf_arg_word args 1)) 2)
-          (if (= (bf_nemacs_char_table_owned_vector_p (wf_arg_ptr args 0)) 1)
+          (if (= (bf_nemacs_char_table_owned_vector_p (wf_arg_word args 0)) 1)
               (let* ((r (if (= (nl_ct_char_ok (nl_word_payload (wf_arg_word args 1))) 1)
-                            (nl_lct_owner_ref (wf_arg_ptr args 0)
+                            (nl_lct_owner_ref (wf_arg_word args 0)
                                               (nl_word_payload (wf_arg_word args 1))
                                               env)
                           0)))

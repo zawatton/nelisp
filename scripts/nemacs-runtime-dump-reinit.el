@@ -498,7 +498,9 @@ the Lisp watcher registry."
 
 (defconst nemacs-runtime-dump--required-fx-names
   '(nl-ffi-memory--map nl-ffi-memory--supported-p nl-ffi-memory--unmap
-    nl-ffi-memory-allocate nl-ffi-memory-release)
+    nl-ffi-memory-allocate nl-ffi-memory-release
+    ;; Retain r149's FX provider independently of loader path/countdown.
+    files--truename-existing-local)
   "Previous-pin FX providers required in every normal runtime dump.
 The r147 external-memory cohort must not depend on incidental loader calls.")
 
