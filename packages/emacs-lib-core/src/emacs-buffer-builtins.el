@@ -941,6 +941,79 @@ must be no overlays, text property intervals or pending insert hooks."
                  (null (nelisp-buffer-overlays nelisp--current-buffer))))
         (null (nelisp-buffer-text-properties nelisp--current-buffer))))
 
+
+(defun emacs-buffer-builtins--public-change-direct (beg end new-length orig arg &optional property-change)
+  "Run ORIG on ARG, one primitive change of BEG..END inserting NEW-LENGTH chars,
+with GNU's modification notifications in GNU's order.  ORIG runs with
+`inhibit-modification-hooks' t, so inner layers do not notify again."
+  (let ((overlays (nelisp-buffer-overlays nelisp--current-buffer))
+        (old-length (- end beg)))
+    (when (nelisp-buffer-text-properties nelisp--current-buffer)
+      (emacs-buffer-builtins--verify-interval-modification beg end))
+    (if inhibit-modification-hooks
+        (funcall orig arg)
+      (let ((buffer (current-buffer))
+            (size (buffer-size)))
+        ;; Skip only the pre-edit notification setup when it is known to be
+        ;; empty.  ORIG can install after-change or pending state, so the
+        ;; post-edit dispatch below must still inspect live state.
+        (let ((first-change (emacs-buffer-builtins--first-change-p)))
+          (when (or before-change-functions overlays first-change)
+            (let ((inhibit-modification-hooks t))
+              (when first-change
+                (run-hooks 'first-change-hook))
+              (when before-change-functions
+                (run-hook-with-args 'before-change-functions beg end))
+              (when overlays
+                (emacs-buffer-builtins--report-overlay-modification beg end nil)))))
+        ;; A before-change function can change the text or narrowing.
+        ;; Property commits use the original bounds, which must still fit.
+        (when (and property-change
+                   (if (eq buffer nelisp--current-buffer)
+                       (or (< beg (point-min)) (> end (point-max)))
+                     (with-current-buffer buffer
+                       (or (< beg (point-min)) (> end (point-max))))))
+          (signal 'args-out-of-range (list beg end)))
+        (prog1 (let ((inhibit-modification-hooks t)) (funcall orig arg))
+          (if (and combine-after-change-calls (null before-change-functions)
+                   (not (nelisp-buffer-overlays nelisp--current-buffer)))
+              (progn
+                (when (and emacs-buffer-builtins--after-change-buffer
+                           (not (eq buffer emacs-buffer-builtins--after-change-buffer)))
+                  (let ((previous emacs-buffer-builtins--after-change-buffer))
+                    (emacs-buffer-builtins--flush-after-change previous)
+                    (emacs-buffer--set-pending-after-change buffer
+                          (emacs-buffer--pending-after-change previous))
+                    (emacs-buffer--set-pending-after-change previous nil)))
+                (setq emacs-buffer-builtins--after-change-buffer buffer)
+                (emacs-buffer--ensure-ext buffer)
+                (let ((pending (emacs-buffer--pending-after-change buffer))
+                      (tail (- size (1- beg)))
+                      (delta (- new-length old-length)))
+                  (if pending
+                      (progn (aset pending 0 (min beg (aref pending 0)))
+                             (aset pending 1 (min tail (aref pending 1)))
+                             (aset pending 2 (+ delta (aref pending 2))))
+                    (emacs-buffer--set-pending-after-change buffer
+                          (vector beg tail delta)))))
+            (let ((behind emacs-buffer-builtins--interval-insert-behind-hooks)
+                  (front emacs-buffer-builtins--interval-insert-in-front-hooks))
+              (when emacs-buffer-builtins--after-change-buffer
+                (emacs-buffer-builtins--flush-after-change
+                 emacs-buffer-builtins--after-change-buffer))
+              (let ((inhibit-modification-hooks t))
+                (when after-change-functions
+                  (run-hook-with-args 'after-change-functions
+                                      beg (+ beg new-length) old-length))
+                (setq emacs-buffer-builtins--interval-insert-behind-hooks behind
+                      emacs-buffer-builtins--interval-insert-in-front-hooks front)
+                (when (nelisp-buffer-overlays nelisp--current-buffer)
+                  (emacs-buffer-builtins--report-overlay-modification
+                   beg (+ beg new-length) t old-length))
+                (when (= old-length 0)
+                  (emacs-buffer-builtins--report-interval-modification
+                   beg (+ beg new-length)))))))))))
+
 (defun emacs-buffer-builtins--insert-arg-length (arg)
   (if (stringp arg) (length arg) 1))
 
@@ -965,9 +1038,8 @@ must be no overlays, text property intervals or pending insert hooks."
     (unless (or (and (stringp arg) (= (length arg) 0))
                 (not (or (stringp arg) (characterp arg))))
       (let ((pt (point)))
-        (emacs-buffer-builtins--public-change
-         pt pt (emacs-buffer-builtins--insert-arg-length arg)
-         (lambda () (funcall orig arg)))))
+        (emacs-buffer-builtins--public-change-direct
+         pt pt (emacs-buffer-builtins--insert-arg-length arg) orig arg)))
     (unless (or (stringp arg) (characterp arg))
       ;; Let ORIG signal exactly as before for a bad argument.
       (let ((inhibit-modification-hooks t)) (funcall orig arg))))
