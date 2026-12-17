@@ -40152,7 +40152,9 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; arbitrary trailing elements.
     (defun bf_byte_code_arg_count (args count)
       (if (= (heap-sexp-tag-word args) 7)
-          (bf_byte_code_arg_count (nl_cons_cdr_ptr args) (+ count 1))
+          ;; Only the tail's tag is needed. Keep its WORD, including nil;
+          ;; no view or derived pointer crosses evaluation in this walk.
+          (bf_byte_code_arg_count (nl_cons_cdr_word args) (+ count 1))
         (if (= (heap-sexp-tag-word args) 0) count -1)))
     (defun bf_byte_code_name_w (_pad)
   (let* ((bytes (alloc-bytes 14 1)))
