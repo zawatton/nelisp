@@ -187,6 +187,10 @@ batch entry is still unavailable."
 
 (defun nemacs-runtime-image-load-bootstrap (repo-root bootstrap-file)
   "Load BOOTSTRAP-FILE for REPO-ROOT when it is non-empty."
+  ;; The bootstrap loader macro-expands the complete bundle before evaluating
+  ;; its forms.  This C-level hook is declared later in that bundle, but is
+  ;; referenced by an earlier editing helper during eager expansion.
+  (defvar first-change-hook nil)
   (when (and bootstrap-file
              (not (string= bootstrap-file "")))
     (load bootstrap-file nil 'no-message t t))
@@ -469,13 +473,25 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (when (interpreted-function-p (symbol-function 'eval-after-load))
       (byte-compile 'eval-after-load))
     ;; GNU's default command-completion predicate queries these definitions
-    ;; for every command. Keep the existing implementations in bytecode.
+    ;; for every command. Prefer a matching harvested row; the seed image
+    ;; still uses bytecode when the final row is not available yet.
     (when (interpreted-function-p (symbol-function 'command-modes))
       (let ((log (generate-new-buffer " *command-modes compiler log*")))
         (unwind-protect
             (let ((byte-compile-log-buffer (buffer-name log)))
               (byte-compile 'emacs-cc-command-modes-1--literal)
-              (byte-compile 'command-modes))
+              (unless (and (fboundp 'nelisp-nc-select)
+                           (let* ((fn (nelisp--closure-cons
+                                       (symbol-function 'command-modes)))
+                                  (body (and (consp fn) (nthcdr 3 fn)))
+                                  (state (and body (gethash body nelisp--fx-table))))
+                             ;; A few early calls may leave a countdown.
+                             ;; Registration needs a vacant slot, as in the
+                             ;; batch FX warmup below.
+                             (when (integerp state) (remhash body nelisp--fx-table))
+                             (nelisp--fx-register 'command-modes)
+                             (nelisp-nc-select 'command-modes 'native)))
+                (byte-compile 'command-modes)))
           (kill-buffer log)))))
   ;; GNU files.el supplies the full truename walk.  On Linux the local
   ;; fast path can verify an existing spelling with a path descriptor.
@@ -510,9 +526,10 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; Source loading uses the GNU bytecode for file-name-sans-extension.
   ;; Only install the literal scan for the extension query.
   (defalias 'file-name-extension #'files--file-name-extension)
-  ;; The tab buttons search `image-load-path' while the library loads.
+  ;; Keep the r147 eager cohort; deferral is a separate performance change.
   (nemacs-runtime-image-preload--load-source-file
    (nemacs-runtime-image-preload--gnu-file repo-root "emacs-lisp/tab-line.el"))
+  (emacs-init--synchronize-command-surface)
   ;; Publish the default from GNU newcomment.el after the reader's early
   ;; buffer-local variable initialization has supplied a provisional value.
   (custom-reevaluate-setting 'comment-column)
@@ -527,6 +544,87 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   (nemacs-runtime-image-preload--install-bytecomp-rows repo-root)
   (nemacs-runtime-image-preload--reassert-process-bridge)
   (emacs-command-loop-builtins--register-command-specs)
+  ;; Reinit preparation requires bytecomp too. Load it before reconverting
+  ;; rows: its compiler macros otherwise arrive after this pass and leave
+  ;; the scanners on early FX records that do not match the native rows.
+  (require 'bytecomp)
+  ;; Finish pending shared providers while baking, preserving installed code.
+  (when (nelisp--fx-active-p)
+    (dolist (function '(face-attribute set-syntax-table
+                        cl--generic-dispatches--inliner
+                        file-name-case-insensitive-p locate-file-internal
+                        turn-on-eldoc-mode emacs-cc-print-1--echo-stream-p
+                        emacs-cc-print-1--native-princ
+                        emacs-cc-search-1--original-end-of-line
+                        cl--builtin-type-p cl--struct-name-p cl-every
+                        custom--sort-vars custom--sort-vars-1 custom-set-default
+                        custom-theme-p custom-theme-set-variables defvar-local
+                        emacs-syntax-table--comment-ending-at
+                        image-search-load-path nelisp--event-make-ctrl-char
+                        nelisp--secure-hash-helper nemacs-main-kill
+                        ;; Buffer disposal reaches this shared window helper.
+                        ;; Do not let a residual countdown compile its constructor
+                        ;; during the first edit instead of while baking the image.
+                        emacs-cc-census-display-b34window01--minibuffer-window
+                        ;; Decode dispatch is a shared primitive provider, not
+                        ;; an optional frontend. Finish its pending FX compile
+                        ;; before the first coding operation as well.
+                        emacs-cc-coding-4--decode-coding-string
+                        ;; GNU language providers remain installed even while
+                        ;; their optional frontends are lazy. Prepare their
+                        ;; existing code without switching language or input method.
+                        prefer-coding-system reset-language-environment
+                        set-language-environment-coding-systems
+                        set-language-environment-input-method
+                        set-language-environment-nonascii-translation
+                        emacs-cc-search-1--original-forward-line
+                        emacs-cc-search-1--original-beginning-of-line
+                        beginning-of-line end-of-line
+                        ;; Prepare shared key dispatch before the first
+                        ;; input-method activation.
+                        emacs-keymap-builtins--key-binding
+                        ;; Preserve the FFI allocator providers' installed FX
+                        ;; tier independently of incidental preload allocations.
+                        nl-ffi-memory--map nl-ffi-memory--supported-p
+                        nl-ffi-memory--unmap nl-ffi-memory-allocate
+                        nl-ffi-memory-release))
+      (when (fboundp function)
+        (let* ((fn (indirect-function function))
+               (fn (if (eq (car-safe fn) 'macro) (cdr fn) fn))
+               (closure (and (not (byte-code-function-p fn)) (not (subrp fn))
+                             (if (consp fn) fn (nelisp--closure-cons fn))))
+               (body (and (eq (car-safe closure) 'closure) (nthcdr 3 closure)))
+               (entry (and body (gethash body nelisp--fx-table))))
+          (when (and body (not (vectorp entry)))
+            ;; FORCE accepts `none', not a warm-up count. The temporary
+            ;; interpreter entry also prevents a recursive first-call compile.
+            (when (integerp entry) (puthash body 'none nelisp--fx-table))
+            (nelisp--fx-register-fn
+             (and (nelisp--fx-env-ok-p (nth 1 closure)) function) closure t)
+            (unless (vectorp (gethash body nelisp--fx-table))
+              (error "Cannot prepare shared FX provider: %S" function))))))
+    ;; GNU generic dispatch and non-initial obarray misses use anonymous
+    ;; provider templates. Exercise their normal compiler path in disposable
+    ;; state, without publishing optional frontends or extra global symbols.
+    (when (fboundp 'cl-generic-generalizers)
+      (dotimes (_ (1+ nelisp--fx-anon-calls)) (cl-generic-generalizers t)))
+    (let ((table (obarray-make)))
+      (dotimes (i (1+ nelisp--fx-anon-calls))
+        (intern (format "nemacs-preload-%d" i) table))))
+  ;; The shared search dispatcher also owns anonymous templates. Prepare
+  ;; those in a disposable buffer while baking, as the eager frontends did.
+  (with-temp-buffer
+    (insert "a b\nc\n")
+    (dotimes (_ (1+ nelisp--fx-anon-calls))
+      (goto-char (point-max))
+      (search-backward "b" nil t)))
+  ;; Deferring the optional frontend must not leave the GNU sequence
+  ;; dispatcher interpreted merely because it was no longer exercised.
+  (when (interpreted-function-p (symbol-function 'seq-take-while))
+    (byte-compile 'seq-take-while))
+  ;; GNU inline expansion may byte-compile this shared predicate while
+  ;; preparing other providers. Restore only its authenticated native row.
+  (nemacs-runtime-image-preload--install-bytecomp-rows repo-root '(autoloadp))
   (nemacs-runtime-image-preload--retry-stale-fx)
   ;; The reconvert compiles can record a fresh `none' behind them; one more
   ;; bounded pass (itself at most 4 rounds) repairs those.
@@ -562,6 +660,9 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (when (integerp remaining)
       (dotimes (_ remaining)
         (function-documentation #'ignore))))
+  ;; Complete shared UTF-8 decoder preparation while baking.
+  (dotimes (_ 32)
+    (decode-coding-string (unibyte-string 65 230 151 165) 'utf-8))
   (setq load-path (nemacs-runtime-image--deduplicate-load-path load-path))
   t)
 
@@ -659,17 +760,22 @@ record is not.  A function that is not a closure is left alone (nil)."
       (let ((rec (gethash (nthcdr 3 cell) nelisp--fx-table)))
         (not (and (vectorp rec) (integerp (aref rec 1)) (<= (aref rec 1) -16)))))))
 
-(defun nemacs-runtime-image-preload--install-bytecomp-rows (repo-root)
-  "Select matching native rows for the GNU byte compiler in the baked image."
+(defun nemacs-runtime-image-preload--install-bytecomp-rows (repo-root &optional only)
+  "Select matching native rows from GNU source in the baked image.
+With ONLY, select just those names, leaving other compiler providers intact."
   (when (bound-and-true-p nelisp-nc--table)
-    (dolist (entry '((bytecomp "emacs-lisp/bytecomp.el"
+    (dolist (entry '((nil "subr.el" autoloadp)
+                     (bytecomp "emacs-lisp/bytecomp.el"
                                byte-compile-fdefinition byte-compile-variable-ref
                                byte-compile-out)
                      (byte-opt "emacs-lisp/byte-opt.el" byte-optimize-let-form)))
-      (let ((names (seq-filter (lambda (name) (assq name nelisp-nc--table))
+      (let ((names (seq-filter (lambda (name)
+                                 (and (assq name nelisp-nc--table)
+                                      (or (memq name only)
+                                          (and (null only) (not (eq name 'autoloadp))))))
                                (cddr entry))))
         (when names
-          (require (car entry))
+          (when (car entry) (require (car entry)))
           (let ((source
                  (with-temp-buffer
                    (insert-file-contents
@@ -680,11 +786,11 @@ record is not.  A function that is not a closure is left alone (nil)."
             ;; interned. String input also leaves the buffer reader's lazy FX
             ;; countdown at its normal startup value.
             (dolist (name names)
-              (let* ((pattern (concat "^(defun " (regexp-quote (symbol-name name))
+              (let* ((pattern (concat "^(def\\(?:un\\|subst\\) " (regexp-quote (symbol-name name))
                                       "[ \t\n]+("))
                      (start (string-match pattern source))
                      (form (and start (car (read-from-string source start)))))
-                (when (and (eq (car-safe form) 'defun) (eq (cadr form) name))
+                (when (and (memq (car-safe form) '(defun defsubst)) (eq (cadr form) name))
                   (let ((original (symbol-function name))
                         (probe (make-symbol "bytecomp-source"))
                         (installed nil))

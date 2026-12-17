@@ -1,5 +1,7 @@
 ;;; emacs-dired-listing.el --- Batch properties for GNU ls listings -*- lexical-binding: t; -*-
 
+(defvar first-change-hook nil)
+
 ;; GNU's general paths remain in files.el and dired.el.  These helpers build
 ;; interval trees off-buffer before publishing them in a quiet native buffer.
 

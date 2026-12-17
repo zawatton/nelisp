@@ -912,7 +912,9 @@ to its legacy spelling.  This handoff is idempotent."
                    binding))
            (head (and (consp cell) (car cell)))
            (map (cond ((eq head 'keymap) cell)
-                      ((and cell (or (eq head 'autoload) (symbolp cell)))
+                      ((and cell (or (and (eq head 'autoload)
+                                          (eq (nth 4 cell) 'keymap))
+                                     (symbolp cell)))
                        (emacs-keymap--get-keymap binding 'classify)))))
       (when (consp map)
         (let* ((seen (aref state 2))
@@ -1571,7 +1573,10 @@ interactive command because no GUI menu adapter is active here."
           (lambda (&optional _event)
             (:documentation doc)
             (interactive)
-            nil)))
+            nil))
+        ;; GNU keeps menu commands out of M-x completion while preserving
+        ;; their command identity for key bindings and direct invocation.
+        (function-put symbol 'completion-predicate #'ignore))
       (dolist (map (if (keymapp maps) (list maps) maps))
         (define-key map
           (vector 'menu-bar (if (symbolp (car menu))

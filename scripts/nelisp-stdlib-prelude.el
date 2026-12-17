@@ -14066,14 +14066,19 @@ variables."
                  ((or (< ,lo (+ ,b ,lt ,len)) (null (aref ,n 1)))
                   (setq ,node ,n ,start (+ ,b ,lt)))
                  (t (setq ,b (+ ,b ,lt ,len) ,n (aref ,n 1))))))
-       (while (and ,node (< ,start ,hi) (not ,stop))
-         ,@body
-         (setq ,start (+ ,start (aref ,node 2)))
-         (let ((,r (aref ,node 1)))
-           (if ,r
-               (progn (while (aref ,r 0) (setq ,stk (cons ,r ,stk) ,r (aref ,r 0)))
-                      (setq ,node ,r))
-             (setq ,node (car ,stk) ,stk (cdr ,stk))))))))
+       ;; Test the range before advancing, so a clipped one-run walk never
+       ;; descends into a successor that lies outside the requested span.
+       (when (and ,node (< ,start ,hi))
+         (while (and ,node (not ,stop))
+           ,@body
+           (setq ,start (+ ,start (aref ,node 2)))
+           (if (< ,start ,hi)
+               (let ((,r (aref ,node 1)))
+                 (if ,r
+                     (progn (while (aref ,r 0) (setq ,stk (cons ,r ,stk) ,r (aref ,r 0)))
+                            (setq ,node ,r))
+                   (setq ,node (car ,stk) ,stk (cdr ,stk))))
+             (setq ,node nil)))))))
 
 (defun nelisp--syntax-tree-properties (root lo hi)
   "Check syntax descriptors in ROOT between zero-based offsets LO and HI.
@@ -14090,8 +14095,8 @@ searching from the root again at every font-lock boundary."
 
 (defun nelisp--tp-node (len plist)
   "Return a fresh interval node of LEN characters carrying PLIST."
-  (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647))
-  (vector nil nil len plist len nelisp--tp-seed))
+  (vector nil nil len plist len
+          (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647))))
 
 (defun nelisp--tp-fix (n)
   "Recompute N's subtree total from its children and its own length."

@@ -38123,6 +38123,13 @@ bytes are written into a fresh 8-byte buffer instead."
                 (seq (setq group (+ group 2)) (setq word (sar word 16))) 0)
             (if (= (logand word 255) 0) (setq group (+ group 1)) 0)
             (+ base (* group 16)))))))
+    ;; Cache refreshes and live fallbacks omit the one reserved marker.
+    ;; Keep the raw slot scanner leaf/inlinable for literal completions.
+    (defun wf_obarray_next_public_slot (slot base end)
+      (let* ((next (wf_obarray_next_symbol_slot slot base end)))
+        (if (if (< next end) (= (nl_intern_slot_unbound_marker_p next) 1) 0)
+            (wf_obarray_next_symbol_slot (+ next 16) base end)
+          next)))
     ;; Cache only offsets into the permanent name table. Canonical Lisp
     ;; symbols are still read from the live mirror after each callback. Each
     ;; insertion already advances the name-arena bump. Adding the removal
@@ -38135,13 +38142,13 @@ bytes are written into a fresh 8-byte buffer instead."
            (let* ((revision (+ (ptr-read-u64 268436296 0) (ptr-read-u64 cache 0))))
              (seq
               (if (/= revision (ptr-read-u64 cache 8))
-                  (let* ((count 0) (slot (wf_obarray_next_symbol_slot base base end)))
+                  (let* ((count 0) (slot (wf_obarray_next_public_slot base base end)))
                     (seq
                      (while (< slot end)
                        (seq
                         (ptr-write-u32 cache (+ 24 (* count 4)) (- slot base))
                         (setq count (+ count 1))
-                        (setq slot (wf_obarray_next_symbol_slot (+ slot 16) base end))))
+                        (setq slot (wf_obarray_next_public_slot (+ slot 16) base end))))
                      (ptr-write-u64 cache 16 count)
                      (ptr-write-u64 cache 8 revision))) 0)
               (ptr-write-u64 cursor 8 (+ cache 24))
@@ -38157,7 +38164,7 @@ bytes are written into a fresh 8-byte buffer instead."
              ;; A reentrant predicate can rebuild the cache in the new
              ;; revision. Resume from SLOT with the live occupancy map.
              (ptr-write-u64 cursor 0 0)
-             (wf_obarray_next_symbol_slot slot base end))
+             (wf_obarray_next_public_slot slot base end))
           (let* ((p (ptr-read-u64 cursor 8)))
             (if (>= p (ptr-read-u64 cursor 16)) end
               (let* ((next (+ base (ptr-read-u32 p 0))))
@@ -38165,7 +38172,7 @@ bytes are written into a fresh 8-byte buffer instead."
                     ;; The preceding callbacks switched to a prefix scan
                     ;; and advanced past this cursor.
                     (seq (ptr-write-u64 cursor 0 0)
-                         (wf_obarray_next_symbol_slot slot base end))
+                         (wf_obarray_next_public_slot slot base end))
                   (seq (ptr-write-u64 cursor 8 (+ p 4)) next))))))))
     ;; A strict literal can reject the raw name bytes without allocating a
     ;; canonical symbol. Keep this scan in a leaf, advancing until a hit.
@@ -38728,7 +38735,9 @@ bytes are written into a fresh 8-byte buffer instead."
          rc)))
     (defun wf_map_intern_table_w (function filter state env)
       (let* ((base (ptr-read-u64 268436288 0))
-             (slot base) (end (+ base 16777216))
+             ;; The permanent table base cannot change across callbacks. A null
+             ;; table has an empty range; do not retest it for every symbol.
+             (slot base) (end (if (= base 0) 0 (+ base 16777216)))
              (mark (nl_root_mark env)) (roots (nl_root_frame env 16))
              (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0) (fold 0) (cursor (alloc-bytes 24 8)))
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
@@ -38758,7 +38767,22 @@ bytes are written into a fresh 8-byte buffer instead."
               (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix)))
               (if (= n 0) (wf_obarray_cache_init base end cursor)
                 (ptr-write-u64 cursor 0 0))
-              (while (if (= rc 0) (if (= base 0) 0 (< slot end)) 0)
+              ;; An unfiltered walk keeps a public cursor throughout.
+              ;; Filter dispatch and marker checks belong to cursor refresh,
+              ;; not to every cached callback. The filtered loop still
+              ;; rereads mutable prefix state after user code.
+              (if (= filter 3)
+                  (while (if (= rc 0) (< slot end) 0)
+                    (seq
+                     (setq slot (wf_obarray_cached_next slot base end cursor))
+                     (if (< slot end)
+                         (seq
+                          (setq rc (wf_obarray_call
+                                    (wf_obarray_symbol (ptr-read-u64 slot 8)
+                                                      (- (ptr-read-u64 slot 0) 1) roots)
+                                    roots env kind 0))
+                          (setq slot (+ slot 16))) 0)))
+              (while (if (= rc 0) (< slot end) 0)
                 (seq
                  ;; Skip vacant groups without materializing symbols, keeping
                  ;; slot order and re-reading the filter after each callback.
@@ -38783,7 +38807,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                   (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix))))))
                         0)
                       (setq slot (+ slot 16)))
-                   0)))))
+                   0))))))
            (nl_root_release env mark)
            (if (= rc 0) 3 0)))))
     ;; OBARRAY argument of `intern' / `intern-soft'.  This runtime has one

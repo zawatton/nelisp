@@ -2089,6 +2089,16 @@ NELISP_LAZY_GNU_BYTECODE := $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-li
   cus-edit.elc language/japan-util.elc emacs-lisp/vtable.elc gnus/mm-url.elc net/eww.elc net/shr.elc \
   textmodes/css-mode.elc textmodes/sgml-mode.elc url/url-queue.elc)
 
+# Retain the r147 eager GNU bytecode cohort when rebuilding after clean.
+NELISP_LAZY_GNU_BYTECODE += $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-lisp/, \
+  ansi-color.elc ansi-osc.elc dnd.elc \
+  electric.elc emacs-lisp/byte-opt.elc emacs-lisp/bytecomp.elc \
+  emacs-lisp/cond-star.elc emacs-lisp/icons.elc emacs-lisp/map.elc \
+  emacs-lisp/pp.elc emacs-lisp/subr-x.elc emacs-lisp/text-property-search.elc \
+  emacs-lisp/timer.elc filenotify.elc progmodes/cc-defs.elc \
+  progmodes/cc-vars.elc rect.elc textmodes/text-mode.elc \
+  tool-bar.elc widget.elc)
+
 $(NELISP_LAZY_GNU_BYTECODE): %.elc: %.el
 	$(EMACS) -Q -f batch-byte-compile "$<"
 

@@ -64,3 +64,14 @@
   (prin1 (list (get-text-property 0 'charset text)
                (prin1-to-string text)))
   (terpri))
+
+;; A clipped copy must preserve complete, partial, empty and multi-run slices.
+(let ((text (copy-sequence "abcdefghij")) results)
+  (put-text-property 0 6 'face 'a text)
+  (put-text-property 8 10 'face 'b text)
+  (dolist (range '((1 3) (0 6) (5 9) (6 6) (7 10)))
+    (let ((out (substring text (car range) (cadr range))) values)
+      (dotimes (i (length out)) (push (get-text-property i 'face out) values))
+      (push (list (length out) (nreverse values)) results)))
+  (prin1 (list 'clipped-properties (nreverse results)))
+  (terpri))
