@@ -106,5 +106,11 @@
                "(princ (file-equal-p (expand-file-name invocation-name invocation-directory) \"/proc/self/exe\"))")
               '(0 "t" ""))))))
 
+(ert-deftest nelisp-batch-dump-variable-watchers ()
+  (nelisp-batch-dump-test--environment
+    (let ((form "(let* ((events nil) (watcher (lambda (sym val op where) (push val events)))) (defvar batchdump-watched 0) (add-variable-watcher 'batchdump-watched watcher) (setq batchdump-watched 1) (remove-variable-watcher 'batchdump-watched watcher) (setq batchdump-watched 2) (princ (equal events '(1))))"))
+      (should (equal (nelisp-batch-dump-test--run gnu form) '(0 "t" "")))
+      (should (equal (nelisp-batch-dump-test--run binary form) '(0 "t" ""))))))
+
 (provide 'nelisp-batch-dump-test)
 ;;; nelisp-batch-dump-test.el ends here
