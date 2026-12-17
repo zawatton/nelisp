@@ -173,6 +173,7 @@ Used in the closure source check and to reconstruct the providers in
                            (directory-files "vendor/staged-emacs-lisp" t "\\.el\\'"))
                          '("vendor/emacs-lisp/emacs-lisp/regexp-opt.el"
                            "vendor/emacs-lisp/emacs-lisp/rx.el"
+                           "vendor/emacs-lisp/emacs-lisp/lisp.el"
                            "vendor/emacs-lisp/emacs-lisp/bytecomp.el"
                            "vendor/emacs-lisp/emacs-lisp/byte-opt.el"
                            "vendor/emacs-lisp/env.el")))
@@ -374,7 +375,8 @@ macros. A source defun found elsewhere therefore cannot make them eligible."
   "Non-nil gives byte-code functions rows (compiled from their source definition).")
 
 (defconst compall-gen--vendor-source-probes
-  '(macroexpand--all-toplevel cl--loop-handle-accum rx--generate-alt
+  '(forward-sexp-default-function
+    macroexpand--all-toplevel cl--loop-handle-accum rx--generate-alt
     byte-compile-fdefinition byte-optimize-let-form
     byte-compile-variable-ref byte-compile-out)
   "GNU providers harvested by compiling a fresh closure from source.

@@ -181,7 +181,8 @@ the Lisp watcher registry."
 The r147 external-memory cohort must not depend on incidental loader calls.")
 
 (defconst nemacs-runtime-dump--batch-fx-names
-  '(cl-delete help-function-arglist rx--generate-alt
+  '(emacs-keymap-use-local-map setq-local
+    cl-delete help-function-arglist rx--generate-alt
     rx--parse-any rx--string-to-intervals rx--condense-intervals
     rx--reduce-to-char-alt rx--char-alt-union rx--interval-set-union
     ;; Bodies from the public package init census on r92.
@@ -374,7 +375,12 @@ charset, width-table and default-coding operations.")
         ;; at zero in a fresh reader and invalidates this entry on writes.
         (setq emacs-font-lock-builtins--syntax-delimiter-cache
               (cons text-mode-syntax-table
-                    (cons nelisp--chartab-lisp-epoch safe)))))))
+                    (cons nelisp--chartab-lisp-epoch safe)))))
+    ;; A's final warmups can leave successful-compile scratch state set.
+    ;; Finish its retry transaction before freezing the image: otherwise a
+    ;; user's first .elc definition incorrectly takes the public fset path.
+    (when (fboundp 'nelisp--fx-retry-errored)
+      (nelisp--fx-retry-errored))))
 
 (defun nemacs-runtime-dump-reinit--record-load-path (root)
   "Record the baked load path and its relocation matches for ROOT."

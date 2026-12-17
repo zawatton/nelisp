@@ -580,6 +580,9 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                         emacs-cc-search-1--original-forward-line
                         emacs-cc-search-1--original-beginning-of-line
                         beginning-of-line end-of-line
+                        ;; The eager cohort used these providers while baking.
+                        help--make-usage help--make-usage-docstring
+                        help-add-fundoc-usage rx--translate-rep rx--translate-symbol
                         ;; Prepare shared key dispatch before the first
                         ;; input-method activation.
                         emacs-keymap-builtins--key-binding
@@ -611,6 +614,54 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (let ((table (obarray-make)))
       (dotimes (i (1+ nelisp--fx-anon-calls))
         (intern (format "nemacs-preload-%d" i) table))))
+  ;; Prepare the shared advice OClosure template and its accessors while
+  ;; baking. Otherwise the second fresh file visit compiles it in user work.
+  (when (nelisp--fx-active-p)
+    (let ((probe (make-symbol "image-advice"))
+          (wrapper (lambda (old &rest args) (apply old args))))
+      (fset probe (lambda (&rest args) args))
+      (unwind-protect
+          (progn
+            (advice-add probe :around wrapper)
+            (dotimes (_ (1+ nelisp--fx-anon-calls))
+              (funcall probe 1)
+              (advice--car (symbol-function probe))
+              (advice--cdr (symbol-function probe)))
+            ;; Finish removal's normal compiler path too. A partial warmup
+            ;; otherwise crosses its threshold in the first fontification.
+            (dotimes (_ (1+ nelisp--fx-anon-calls))
+              (advice-remove probe wrapper)))
+        (advice-remove probe wrapper)
+        (fmakunbound probe))))
+  ;; Prepare the common Lisp scanner's shared compiler templates before the
+  ;; first user motion, using the existing grammar and general compiler.
+  (let ((redirects
+         (mapcar (lambda (variable)
+                   (cons variable (nelisp--env-globals-op
+                                   'variable-entry-slot variable 5)))
+                 '(parse-sexp-lookup-properties before-change-functions))))
+    (unwind-protect
+        (with-temp-buffer
+          ;; Prepare grammar code without activating a major mode's hooks.
+          (set-syntax-table emacs-lisp-mode-syntax-table)
+          (let ((parse-sexp-lookup-properties t)
+                (parse-sexp-ignore-comments t)
+                (syntax-propertize-function #'elisp-mode-syntax-propertize))
+            (insert "(progn ; comment\n (list 1 \"text\"))\n")
+            (dotimes (_ (1+ nelisp--fx-anon-calls))
+              (goto-char (point-min))
+              (forward-sexp)
+              (backward-sexp))))
+      ;; The private buffer is gone. Do not leave a newly localized global
+      ;; on the slower lookup path when it has no surviving local bindings.
+      ;; Existing redirects and any live bindings remain untouched.
+      (dolist (entry redirects)
+        (unless (cdr entry)
+          (let ((current (nelisp--env-globals-op
+                          'variable-entry-slot (car entry) 5)))
+            (when (and (vectorp current) (null (aref current 1)))
+              (nelisp--env-globals-op
+               'variable-entry-slot-set (car entry) (cons 5 nil))))))))
   ;; The shared search dispatcher also owns anonymous templates. Prepare
   ;; those in a disposable buffer while baking, as the eager frontends did.
   (with-temp-buffer
@@ -765,6 +816,7 @@ record is not.  A function that is not a closure is left alone (nil)."
 With ONLY, select just those names, leaving other compiler providers intact."
   (when (bound-and-true-p nelisp-nc--table)
     (dolist (entry '((nil "subr.el" autoloadp)
+                     (nil "emacs-lisp/lisp.el" forward-sexp-default-function)
                      (bytecomp "emacs-lisp/bytecomp.el"
                                byte-compile-fdefinition byte-compile-variable-ref
                                byte-compile-out)

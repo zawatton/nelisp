@@ -234,11 +234,32 @@ libraries; the other generated forms depend on GNU loadup variables."
     emacs-xref-pop-marker-stack nelisp-coding-jis-tables-rebuild)
   "Additional implementation helpers that must not appear in M-x.")
 
+(defvar emacs-init--private-primitive-copies nil
+  "Weak cache sharing one private primitive and its FX body across aliases.")
+
 (defun emacs-init--noninteractive-function (implementation)
   "Copy IMPLEMENTATION without its interactive declaration or a call wrapper.
 Keep bytecode, its constants, and lexical capture cells intact.  Public aliases
 may still own the original interactive object."
   (cond
+   ((and (fboundp 'nelisp--lisp-primitive-p)
+         (nelisp--lisp-primitive-p implementation))
+    ;; Keep the existing primitive identity and entry; only its Lisp
+    ;; interactive declaration belongs to the public command object.
+    (unless emacs-init--private-primitive-copies
+      (setq emacs-init--private-primitive-copies
+            (make-hash-table :test 'eq :weakness 'key)))
+    (or (gethash implementation emacs-init--private-primitive-copies)
+        (let* ((cell (nelisp--closure-cons implementation)) body)
+          (dolist (form (nthcdr 3 cell))
+            (unless (eq (car-safe form) 'interactive) (push form body)))
+          (puthash implementation
+                   (nelisp--make-lisp-primitive
+                    (nelisp--closure-make
+                     (cons 'closure (cons (nth 1 cell)
+                                          (cons (nth 2 cell) (nreverse body)))))
+                    (nelisp--lisp-primitive-name implementation))
+                   emacs-init--private-primitive-copies))))
    ((byte-code-function-p implementation)
     (make-byte-code (aref implementation 0) (aref implementation 1)
                     (aref implementation 2) (aref implementation 3)

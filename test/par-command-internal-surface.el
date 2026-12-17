@@ -18,6 +18,20 @@
                (not (commandp 'emacs-cc-search-1--original-end-of-line)))
     (error "Captured line provider changed public command visibility")))
 
+(when (and (fboundp 'emacs-init--noninteractive-function)
+           (boundp 'emacs-cc-search-1--original-end-of-line-function))
+  (let* ((original emacs-cc-search-1--original-end-of-line-function)
+         (private (emacs-init--noninteractive-function original)))
+    (unless (and (subrp private) (not (commandp private))
+                 (eq private (emacs-init--noninteractive-function original))
+                 (eq (nelisp--lisp-primitive-name original)
+                     (nelisp--lisp-primitive-name private))
+                 (equal (func-arity original) (func-arity private)))
+      (error "Private primitive lost its native entry or arity"))
+    (with-temp-buffer
+      (insert "abc\ndef\n") (goto-char 1) (funcall private)
+      (unless (= (point) 4) (error "Private primitive changed line motion")))))
+
 ;; compdiff1's keymap callback passes the prefix explicitly to its private adapter.
 (when (fboundp 'nemacs-main-execute-extended-command)
   (let ((emacs-command-loop--prefix-arg nil)

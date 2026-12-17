@@ -298,3 +298,4 @@ emacs-syntax-table--parse-subject
 # Compile the cached window dispatcher through the general FXIR compiler.
 nlre--nat-bsearch-window
 command-modes
+forward-sexp-default-function

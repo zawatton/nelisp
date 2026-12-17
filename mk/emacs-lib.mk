@@ -2097,7 +2097,11 @@ NELISP_LAZY_GNU_BYTECODE += $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-li
   emacs-lisp/pp.elc emacs-lisp/subr-x.elc emacs-lisp/text-property-search.elc \
   emacs-lisp/timer.elc filenotify.elc progmodes/cc-defs.elc \
   progmodes/cc-vars.elc rect.elc textmodes/text-mode.elc \
-  tool-bar.elc widget.elc)
+  tool-bar.elc widget.elc \
+  calc/calc-macs.elc emacs-lisp/track-changes.elc \
+  eshell/esh-arg.elc eshell/esh-cmd.elc eshell/esh-ext.elc \
+  eshell/esh-io.elc eshell/esh-module.elc eshell/esh-opt.elc eshell/esh-proc.elc \
+  vc/add-log.elc vc/log-edit.elc vc/log-view.elc vc/pcvs-util.elc)
 
 $(NELISP_LAZY_GNU_BYTECODE): %.elc: %.el
 	$(EMACS) -Q -f batch-byte-compile "$<"

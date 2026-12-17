@@ -38185,9 +38185,11 @@ bytes are written into a fresh 8-byte buffer instead."
             (if (< slot end)
                 (let* ((bytes (ptr-read-u64 slot 8))
                        (len (- (ptr-read-u64 slot 0) 1)))
+                  ;; Rejected raw names need no reserved-marker check.
+                  ;; The permanent marker's name bytes are safe to inspect too.
                   (if (and (>= len width)
-                           (= (nl_intern_slot_unbound_marker_p slot) 0)
-                           (>= (m5_string_search_bytes bytes needle width 0 (- len width)) 0))
+                           (>= (m5_string_search_bytes bytes needle width 0 (- len width)) 0)
+                           (= (nl_intern_slot_unbound_marker_p slot) 0))
                       (seq (setq hit slot) (setq slot end))
                     (setq slot (+ slot 16)))) 0)))
          hit)))
