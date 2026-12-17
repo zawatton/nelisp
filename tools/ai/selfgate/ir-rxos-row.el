@@ -1,0 +1,20 @@
+;;; ir-rxos-row.el --- Synthetic Org before-change scan -*- lexical-binding: t; -*-
+(defvar selfgate-sink)
+(defconst selfgate-rxos-regexp "^\\*+ \\|\\\\end{[A-Za-z0-9*]+}[ 	]*$\\|^[ 	]*\\(?:#\\+END\\(?:_\\|:?[ 	]*$\\)\\|^[ 	]*\\(\\(?:[-+*]\\|\\(?:[0-9]+\\|[A-Za-z]\\)[.)]\\)\\(?:[ 	]+\\|$\\)\\)\\(?:\\[@\\(?:start:\\)?\\([0-9]+\\|[A-Za-z]\\)\\][ 	]*\\)?\\(?:\\(\\[[ X-]\\]\\)\\(?:[ 	]+\\|$\\)\\)?\\(?:\\(.*\\)[ 	]+::\\(?:[ 	]+\\|$\\)\\)?\\|:\\(?: \\|$\\)\\|:\\(?:\\w\\|[-_]\\)+:[ 	]*$\\)")
+(defun selfgate-rxos-body ()
+  "Return a synthetic 372-character Japanese/ASCII Org body line."
+  (substring (apply #'concat (make-list 20 "本文日本語 mixed ASCII body 0123456789 abcdefghijklmnop ")) 0 372))
+(defun selfgate-rxos-run (n regexp)
+  (with-temp-buffer
+    (insert (selfgate-rxos-body))
+    (let ((case-fold-search t)
+          (run (byte-compile '(lambda (n regexp)
+                               (dotimes (_ n)
+                                 (goto-char 1)
+                                 (setq selfgate-sink (re-search-forward regexp (point-max) t)))))))
+      (funcall run 20 regexp)
+      (funcall run n regexp)
+      (when selfgate-sink (error "Unexpected synthetic body match")))))
+(defun selfgate-rxos (n)
+  (selfgate-rxos-run n selfgate-rxos-regexp)
+  (princ "IR-ROW-COMPLETE\n"))

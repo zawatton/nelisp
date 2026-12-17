@@ -785,7 +785,7 @@ standalone-reader-fileattrs-smoke|scripts/nelisp-stdlib-prelude.el|s/(= (logand 
 # GREEN restored:
 #   [regexp-lead-filter-smoke] PASS: got=(2 nil 2 nil 2 0 nil 0 nil) ...
 #     ratio=0.047 pass=t
-standalone-reader-regexp-lead-filter-smoke|lisp/nelisp-stdlib-regexp.el|s/^\( *\)lead nlre--pattern-multibyte$/\1(1+ lead) nlre--pattern-multibyte/|the leading-character scan compares the wrong character instead of the required one, so leading-literal patterns skip their real matches
+standalone-reader-regexp-lead-filter-smoke|lisp/nelisp-stdlib-regexp.el|s/^\([[:space:]]*\)lead nlre--pattern-multibyte$/\1(1+ lead) nlre--pattern-multibyte/|the leading-character scan compares the wrong character instead of the required one, so leading-literal patterns skip their real matches
 # Doc 201 §5.4, row 2 of 2 (the PATH-SELECTION half).  Makes
 # `nlre--leading-lit-char' answer nil for every pattern, so the filter never
 # fires and the scan is exactly what it was before the fix.  Correctness is

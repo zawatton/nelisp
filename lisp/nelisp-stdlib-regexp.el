@@ -5044,6 +5044,41 @@ its start position, or nil.  This is either a bare `:lit'/`:any'/`:set'/
   (let ((r (if nlre--nat-have (nlre--nat-sm regexp string start max-end nil (and case-fold-search t) public) t)))
     (if (eq r t) (nlre-string-match-lisp regexp string start max-end) r)))
 
+(defun nlre--starter-source (node fold)
+  "Return a conservative candidate regexp for NODE, or nil.
+Line assertions are retained per alternative.  Other assertions remain the
+responsibility of the matcher, which sees the unchanged subject and bounds.
+Only ASCII consuming starts are summarized; live case tables are excluded
+by the caller, and the two non-ASCII ASCII-fold equivalents are explicit."
+  (let ((tag (car node)))
+    (cond
+     ((eq tag :group) (nlre--starter-source (nth 2 node) fold))
+     ((eq tag :seq)
+      (let ((nodes (nth 1 node)))
+        (if (memq (caar nodes) '(:bol :bos)) "^"
+          (and nodes (nlre--starter-source (car nodes) fold)))))
+     ((eq tag :alt)
+      (let ((branches (nth 1 node)) (source "") (ok t))
+        (while (and branches ok)
+          (let ((part (nlre--starter-source (list :seq (car branches)) fold)))
+            (if part
+                (setq source (concat source (if (equal source "") "" "\\|") part))
+              (setq ok nil)))
+          (setq branches (cdr branches)))
+        (and ok (not (equal source "")) source)))
+     (t
+      (let ((map (make-vector 128 0)) (c 0) chars)
+        (when (and (nlre--first-map-fill node map fold t)
+                   (= 0 (aref map ?\])) (= 0 (aref map ?-))
+                   (= 0 (aref map ?^)))
+          (while (< c 128)
+            (when (= 1 (aref map c)) (push c chars))
+            (setq c (1+ c)))
+          (and chars
+               (concat "[" (apply #'string (nreverse chars)) "]"
+                       (if (and fold (= 1 (aref map ?k))) "\\|K" "")
+                       (if (and fold (= 1 (aref map ?s))) "\\|ſ" "")))))))))
+
 (defun nlre--starter-program (compiled fold)
   "Return a native scan program for proven starter characters of COMPILED."
   (when (and nlre--nat-have (> (length compiled) 9))
@@ -5068,6 +5103,17 @@ its start position, or nil.  This is either a bare `:lit'/`:any'/`:set'/
                                       (search-spaces-regexp nil))
                                   (nlre--nat-compile pattern nil))))
                   (when program (setq entry (cons program 1)))))))
+        ;; The flat first map cannot represent nullable/unknown starts.
+        ;; Preserve line anchors separately in each branch instead: an
+        ;; anchored branch needs only line-start candidates, regardless of
+        ;; its consuming prefix. Unsupported unanchored branches decline.
+        (unless entry
+          (let* ((nlre--caps nlre--caps)
+                 (source (nlre--starter-source (aref compiled 0) fold)))
+            (when source
+              (let* ((case-fold-search nil) (search-spaces-regexp nil)
+                     (program (nlre--nat-compile source nil)))
+                (when program (setq entry (cons program 1)))))))
         (aset compiled 9 (or entry 'none))))
       (if (eq entry 'none) nil entry))))
 
