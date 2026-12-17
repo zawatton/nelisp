@@ -166,10 +166,18 @@ Preserve the original reference objects and callable identities."
   (mapatoms
    (lambda (name)
      (let* ((cell (symbol-function name))
-            (fn (if (eq (car-safe cell) 'macro) (cdr cell) cell)))
-       (nemacs-runtime-image-preload--embed-file-doc
-        (cond ((and (closurep fn) (> (length fn) 4)) (aref fn 4))
-              ((or (autoloadp fn) (eq (car-safe fn) 'lambda)) (nth 2 fn)))))
+            (fn (if (eq (car-safe cell) 'macro) (cdr cell) cell))
+            (doc (cond ((and (closurep fn) (> (length fn) 4)) (aref fn 4))
+                       ((or (autoloadp fn) (eq (car-safe fn) 'lambda)) (nth 2 fn)))))
+       ;; Early bundle loads can read #$ before load-file-name is available.
+       ;; Recover the filename from provenance before freezing the reference;
+       ;; otherwise commandp mistakes (nil . OFFSET) for an OClosure slot on
+       ;; every lookup. Keep the reference identity used by the doc cache.
+       (when (and (consp doc) (null (car doc)) (integerp (cdr doc)))
+         (let ((file (symbol-file name 'defun)))
+           (when (and (stringp file) (string-suffix-p ".elc" file))
+             (setcar doc file))))
+       (nemacs-runtime-image-preload--embed-file-doc doc))
      (dolist (property '(function-documentation variable-documentation
                          group-documentation face-documentation))
        (nemacs-runtime-image-preload--embed-file-doc (get name property))))))
