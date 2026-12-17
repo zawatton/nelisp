@@ -1,0 +1,7 @@
+(missing-modes nil)
+(locate nil)
+(noerror nil nil)
+(missing nil (file-missing "Cannot open load file" "No such file or directory" t))
+(noerror t nil)
+(missing t (file-missing "Cannot open load file" "No such file or directory" t))
+(absolute-noerror nil)
