@@ -806,6 +806,8 @@ The backend SGR layer dispatches on the descriptor shape."
   (make-hash-table :test #'equal)
   "Resolved face specs shared between rebuilds until face invalidation.")
 (defvar emacs-redisplay--rebuild-pixel-font-cache nil)
+(defvar emacs-redisplay--rebuild-char-width-cache nil
+  "Non-ASCII character widths memoized for one window rebuild, or nil.")
 (defvar emacs-redisplay--face-recalculated-specs
   (make-hash-table :test #'eq)
   "Face specs whose latest value has been applied by `face-spec-recalc'.")
@@ -2270,7 +2272,13 @@ control characters return 1."
    ;; a real buffer.  When `char-width' is bound, defer to it.
    ((and (fboundp 'char-width)
          (integerp ch))
-    (condition-case _err (char-width ch) (error 1)))
+    (let ((cached (and emacs-redisplay--rebuild-char-width-cache
+                       (gethash ch emacs-redisplay--rebuild-char-width-cache))))
+      (or cached
+          (let ((width (condition-case _err (char-width ch) (error 1))))
+            (when emacs-redisplay--rebuild-char-width-cache
+              (puthash ch width emacs-redisplay--rebuild-char-width-cache))
+            width))))
    (t 1)))
 
 (defvar emacs-redisplay--combining-mark-cache
@@ -5149,8 +5157,25 @@ configuration, all of which are part of the key.")
   "Return (ADVANCE . FAMILY) for CHAR from the active realized GUI font.
 This is enabled only while a graphical pixel renderer builds its matrix;
 all other redisplay paths retain their cell-based behavior.  Results are
-memoized per face generation and font configuration."
+memoized per face generation and font configuration.  Within one window
+rebuild the configuration is fixed, so the rebuild cache answers a repeated
+CHAR and FACE before the configuration is assembled."
   (when emacs-redisplay--pixel-cell-width
+    (let* ((fast-key (and emacs-redisplay--rebuild-pixel-font-cache
+                          (cons char face)))
+           (fast (if fast-key
+                     (gethash fast-key emacs-redisplay--rebuild-pixel-font-cache
+                              'emacs-redisplay--cache-miss)
+                   'emacs-redisplay--cache-miss)))
+      (if (not (eq fast 'emacs-redisplay--cache-miss))
+          fast
+        (let ((value (emacs-redisplay--measure-pixel-font-config char face buffer)))
+          (when fast-key
+            (puthash fast-key value emacs-redisplay--rebuild-pixel-font-cache))
+          value)))))
+
+(defun emacs-redisplay--measure-pixel-font-config (char face buffer)
+  "Measure CHAR in FACE through the configuration-keyed metric caches."
       (let* ((default-monospace
               (and (boundp 'nelisp-gui-pango--default-monospace-p)
                    (symbol-value 'nelisp-gui-pango--default-monospace-p)))
@@ -5212,7 +5237,7 @@ memoized per face generation and font configuration."
             (when emacs-redisplay--rebuild-pixel-font-cache
               (puthash rebuild-key value emacs-redisplay--rebuild-pixel-font-cache))
             (puthash key value emacs-redisplay--pixel-font-cache)
-            value))))))
+            value)))))
 
 (defun emacs-redisplay--measure-ascii-font-at (char family size frame)
   "Return cached numeric `font-at' metrics for printable ASCII CHAR.
@@ -12772,6 +12797,11 @@ one lazy position shift. The viewport end remains a simple source shift."
                       (emacs-redisplay-glyph-matrix-fingerprint old-matrix)))
          (region (and (emacs-redisplay--standard-buffer-p buffer)
                       (with-current-buffer buffer emacs-redisplay--edit-region)))
+         ;; Metrics and widths cannot change while one window is rebuilt.
+         (emacs-redisplay--rebuild-pixel-font-cache
+          (make-hash-table :test #'equal))
+         (emacs-redisplay--rebuild-char-width-cache
+          (make-hash-table :test #'eql))
          (result nil))
     (catch 'reject
       ;; A tab line occupies row 0 and is kept as is: its spans are part of
@@ -13394,6 +13424,8 @@ replacement ranges render once, and overlay strings contribute to row width."
           emacs-redisplay--face-resolution-persistent-cache)
          (emacs-redisplay--rebuild-pixel-font-cache
           (make-hash-table :test #'equal))
+         (emacs-redisplay--rebuild-char-width-cache
+          (make-hash-table :test #'eql))
          (emacs-redisplay--face-resolution-key
           (emacs-redisplay--face-resolution-context-key window))
          (emacs-redisplay--mode-line-window window)
