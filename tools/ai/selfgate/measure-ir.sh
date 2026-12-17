@@ -29,7 +29,7 @@ if grep -q $'^gelc\t' tools/ai/selfgate/ir-baseline.tsv; then
     echo "measure-ir: gelc requires the pin's GUI .elc sidecars with fresh mtimes" >&2; exit 2;
   }
 fi
-# Use one fixed short TMPDIR policy, independent of caller work prefixes or exports.
+# Use the same private-directory recipe for the gate and refresh, not inherited TMPDIR.
 if [ -n "${NELISP_SCRATCH:-}" ]; then
   mkdir -p -- "$NELISP_SCRATCH"
   work=$(mktemp -d "${NELISP_SCRATCH%/}/irref.XXXX")
@@ -37,6 +37,9 @@ else
   mkdir -p .lane-tmp
   work=$(mktemp -d .lane-tmp/irref.XXXX)
 fi
+# Rows such as Dired change default-directory before creating temp files.
+# A relative TMPDIR would then point inside the fixture instead of here.
+work=$(cd "$work" && pwd -P)
 export TMPDIR=$work
 export SELFGATE_FIXTURE_ROOT=$work
 unset PADLAYOUT SELFGATE_PMC_PARENT_ONLY PCF_CLIENT
@@ -196,7 +199,7 @@ ir_once() {
       timeout 900 "${runner[@]}" target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$PWD/tools/ai/selfgate/ir-rows.el\" nil t t)$extra (selfgate-run))" \
-      </dev/null 2>&1 ) | awk -v row="$1" -v policy="${3:-}" '
+      </dev/null 2>&1 ) | tee "$work/row-$1-$2.log" | awk -v row="$1" -v policy="${3:-}" '
       /^ELD-COMPLETE$/ { complete = 1 }
       /^IR-ROW-COMPLETE$/ { verified = 1 }
       /^instr=[0-9]+ rc=0$/ { sub(/^instr=/, "", $1); refs = $1 }

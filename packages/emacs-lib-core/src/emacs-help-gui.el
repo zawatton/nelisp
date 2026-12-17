@@ -758,7 +758,6 @@ BINDINGS defaults to `emacs-help-gui-standard-keymap-source-bindings'."
 ;;;###autoload
 (defun emacs-help-gui-describe-function-prompt-command ()
   "Prompt for a function name and run `describe-function'."
-  (interactive)
   (emacs-help-gui--prompt-current-context-command
    "Describe function: " 'describe-function))
 
@@ -771,7 +770,6 @@ BINDINGS defaults to `emacs-help-gui-standard-keymap-source-bindings'."
 ;;;###autoload
 (defun emacs-help-gui-describe-variable-prompt-command ()
   "Prompt for a variable name and run `describe-variable'."
-  (interactive)
   (emacs-help-gui--prompt-current-context-command
    "Describe variable: " 'describe-variable))
 
@@ -856,7 +854,6 @@ Help command."
 ;;;###autoload
 (defun emacs-help-gui-apropos-command-prompt-command ()
   "Prompt for an apropos pattern and run `apropos-command'."
-  (interactive)
   (emacs-help-gui--prompt-current-context-command
    "Apropos command: " 'apropos-command))
 
@@ -869,7 +866,6 @@ Help command."
 ;;;###autoload
 (defun emacs-help-gui-apropos-documentation-prompt-command ()
   "Prompt for an apropos pattern and run `apropos-documentation'."
-  (interactive)
   (emacs-help-gui--prompt-current-context-command
    "Apropos documentation: " 'apropos-documentation))
 

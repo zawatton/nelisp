@@ -26,13 +26,9 @@
            (cddr spec)))))
 
 (unless (fboundp 'command-modes)
-  (defun command-modes (&rest arguments)
+  (defun command-modes (command)
     "Return the modes for which COMMAND is interactively defined."
-    (unless (= (length arguments) 1)
-      (signal 'wrong-number-of-arguments
-              (list 'command-modes (length arguments))))
-    (let ((command (car arguments))
-          (seen nil)
+    (let ((seen nil)
           (modes nil))
       ;; A direct definition needs no alias cycle tracking. M-x asks for
       ;; mode metadata for each surviving command, most of which are direct.
