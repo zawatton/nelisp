@@ -26,7 +26,7 @@
          (nelisp--fx-table (make-hash-table :test 'eq))
          (nelisp--fx-pending (make-hash-table :test 'eq))
          (process-environment (copy-sequence process-environment))
-         (count 1) (attempts nil))
+         (count 1) (attempts nil) (rewarm-count 0))
     (setenv "NELISP_FX_DUMP" nil)
     (puthash (nthcdr 3 pending) 1 nelisp--fx-table)
     (puthash (nthcdr 3 pending) 'nl-ffi-memory--map nelisp--fx-pending)
@@ -39,6 +39,10 @@
               ((symbol-function 'nelisp-fx-profile-test--cold) cold)
               ((symbol-function 'nelisp--closure-cons) #'identity)
               ((symbol-function 'nelisp--fx-count) (lambda () count))
+              ;; Retired-body admission has its own phase; this fixture
+              ;; isolates profile admission and verifies that phase runs.
+              ((symbol-function 'nelisp--fx-rewarm-retired)
+               (lambda () (setq rewarm-count (1+ rewarm-count))))
               ((symbol-function 'nelisp--fx-profile-names)
                (lambda () '(nl-ffi-memory--map nelisp-fx-profile-test--v
                             nelisp-fx-profile-test--n nelisp-fx-profile-test--cold)))
@@ -50,6 +54,7 @@
                    (puthash body [new-record] nelisp--fx-table)
                    (setq count (1+ count))))))
       (should (= 1 (funcall (nelisp-fx-profile-test--warmer)))))
+    (should (= rewarm-count 1))
     (should (equal attempts '(nl-ffi-memory--map)))
     (should (vectorp (gethash (nthcdr 3 pending) nelisp--fx-table)))
     (should-not (gethash (nthcdr 3 pending) nelisp--fx-pending))
