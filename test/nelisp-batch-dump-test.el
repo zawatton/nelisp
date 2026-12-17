@@ -24,10 +24,19 @@
   `(let* ((binary (expand-file-name
                    (or (getenv "NELISP_BATCHDUMP_BINARY") "target/nelisp")
                    nelisp-batch-dump-test--root))
-          (gnu (or (executable-find "emacs-31.1") (error "GNU 31.1 required")))
-          (work (make-temp-file "batchdump-" t))
-          (default-directory (file-name-as-directory work))
+          (gnu (or (executable-find "emacs-31.1")
+                   (and (= emacs-major-version 31) (= emacs-minor-version 1)
+                        (expand-file-name invocation-name invocation-directory))))
+          ;; Host-only ERT jobs need not have the optional native editor dump.
+          (work (when (and (eq system-type 'gnu/linux) gnu
+                           (file-executable-p binary)
+                           (file-readable-p
+                            (expand-file-name "../build/nemacs-runtime.dump"
+                                              (file-name-directory binary))))
+                  (make-temp-file "batchdump-" t)))
+          (default-directory (if work (file-name-as-directory work) default-directory))
           (process-environment (copy-sequence process-environment)))
+     (skip-unless work)
      (setenv "HOME" work)
      (setenv "NELISP_HOME" nil)
      (setenv "NELISP_NO_RUNTIME_DUMP" nil)
