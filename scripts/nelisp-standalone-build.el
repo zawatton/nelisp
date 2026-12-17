@@ -10526,46 +10526,73 @@ REPL-facing module it feeds."
     ;; Marker slot 10 is an immediate-encoded transient next-table box.
     (defun nl_gc_weak_meta_slot (meta i)
       (+ (+ (nl_word_payload meta) 8) (* i 8)))
+    ;; Keep the metadata guard small for the general native inliner.
+    ;; Every rejected cons keeps the normal precise tracing path.
     (defun nl_gc_weak_table_mode (box)
-      (let ((meta (ptr-read-u64 box 0)))
-        ;; Ordinary in-flight conses can contain 0/unbound sentinels.
-        ;; The generic marker rejects those as non-objects before reading;
-        ;; this hash-specific classifier must do the same.
+      (let* ((meta (ptr-read-u64 box 0)))
         (if (or (< meta 4096) (= (logand meta 1) 1)) 0
           (if (= (nl_val_tag meta) 8)
-              (if (< (vector-len meta) 11) 0
-                (let* ((marker (ptr-read-u64 (nl_gc_weak_meta_slot meta 0) 0))
-                       (weak (ptr-read-u64 (nl_gc_weak_meta_slot meta 4) 0)))
-                  (if (or (< marker 4096) (= (logand marker 1) 1)) 0
-                    ;; Doc 226 D9: either symbol is a legacy view or an object's
-                    ;; WORD; the accessors read tag, length and data of both.
-                    (if (and (= (nl_val_tag marker) 4)
-                             (= (heap-sexp-length marker) 10))
-                        (let ((p (heap-sexp-data marker)))
-                          (if (and (= (ptr-read-u64 p 0) 7089075026832613736)
-                                   (= (ptr-read-u16 (+ p 8) 0) 25964))
-                              (if (or (< weak 4096) (= (logand weak 1) 1)) 0
-                                (if (= (nl_val_tag weak) 4)
-                                    (let ((n (heap-sexp-length weak))
-                                          (q (heap-sexp-data weak)))
-                                      (if (= n 3)
-                                          (if (= (logand (ptr-read-u32 q 0) 16777215)
-                                                 7955819) 1 0)
-                                        (if (= n 5)
-                                            (if (= (logand (ptr-read-u64 q 0) 1099511627775)
-                                                   435761734006) 2 0)
-                                          (if (= n 12)
-                                              (if (and (= (ptr-read-u64 q 0) 8515588292257342827)
-                                                       (= (ptr-read-u32 (+ q 8) 0) 1702194273)) 3 0)
-                                            (if (= n 13)
-                                                (if (and (= (ptr-read-u64 q 0) 3270860593031636331)
-                                                         (= (logand (ptr-read-u64 (+ q 8) 0)
-                                                                    1099511627775) 435761734006)) 4 0)
-                                              0)))))
-                                  0))
-                            0))
-                      0))))
+              (if (< (nl_vector_length meta) 11) 0
+                (nl_gc_weak_table_mode_meta meta))
             0))))
+    ;; Full marker/name access still accepts direct WORDs and legacy views.
+    (defun nl_gc_weak_table_mode_meta (meta)
+      (let ((weak (ptr-read-u64 (nl_gc_weak_meta_slot meta 4) 0)))
+        (if (or (< weak 4096) (= (logand weak 1) 1)) 0
+          (let ((marker (ptr-read-u64 (nl_gc_weak_meta_slot meta 0) 0)))
+            (if (or (< marker 4096) (= (logand marker 1) 1)) 0
+              (if
+                  (and (= (nl_val_tag marker) 4)
+                       (= (heap-sexp-length marker) 10))
+                  (let ((p (heap-sexp-data marker)))
+                    (if
+                        (and (= (ptr-read-u64 p 0) 7089075026832613736)
+                             (= (ptr-read-u16 (+ p 8) 0) 25964))
+                        (if (= (nl_val_tag weak) 4)
+                            (let
+                                ((n (heap-sexp-length weak))
+                                 (q (heap-sexp-data weak)))
+                              (if (= n 3)
+                                  (if
+                                      (=
+                                       (logand (ptr-read-u32 q 0) 16777215)
+                                       7955819)
+                                      1
+                                    0)
+                                (if (= n 5)
+                                    (if
+                                        (=
+                                         (logand (ptr-read-u64 q 0)
+                                                 1099511627775)
+                                         435761734006)
+                                        2
+                                      0)
+                                  (if (= n 12)
+                                      (if
+                                          (and
+                                           (= (ptr-read-u64 q 0)
+                                              8515588292257342827)
+                                           (= (ptr-read-u32 (+ q 8) 0)
+                                              1702194273))
+                                          3
+                                        0)
+                                    (if (= n 13)
+                                        (if
+                                            (and
+                                             (= (ptr-read-u64 q 0)
+                                                3270860593031636331)
+                                             (=
+                                              (logand
+                                               (ptr-read-u64 (+ q 8) 0)
+                                               1099511627775)
+                                              435761734006))
+                                            4
+                                          0)
+                                      0)))))
+                          0)
+                      0))
+                0))))))
+
     (defun nl_gc_weak_preserve_vector_storage (word)
       (seq (extern-call nl_gc_mark_block (nl_word_payload word)) 0))
     (defun nl_gc_weak_preserve_meta (meta)
