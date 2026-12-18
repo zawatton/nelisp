@@ -3110,9 +3110,10 @@ folded programs. Keep the established category/suffix byte-search plan."
 
 (defun nlre--nat-ascii-ranges-p (node)
   "NODE has no explicit wide range; named classes may still be wide."
-  (not (catch 'wide
-         (dolist (range (nth 2 node))
-           (when (>= (cdr range) 128) (throw 'wide t))))))
+  (let ((ranges (nth 2 node)))
+    (while (and ranges (< (cdr (car ranges)) 128))
+      (setq ranges (cdr ranges)))
+    (not ranges)))
 
 (defun nlre--nat-unicode-set (node)
   "Emit sorted disjoint character ranges (opcode 32).
