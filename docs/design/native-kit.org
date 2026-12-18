@@ -713,6 +713,74 @@ historical unit caches caused an extra source reconstruction; retention is
 now explicit in capture. Further families were deferred to spend the lane
 budget on the required source derivation and final-gate diagnosis.
 
+* nkit6 shared hashing and C string length
+Two untouched families move into lazy kit providers, with original names,
+arguments, bodies, call edges and insertion order retained. No new native
+privilege or reader entry is introduced (existing raw access: clause 3;
+C strings also serve bootstrap OS input: clause 4). No scratch layout changes.
+
+=docs/native-kit-catalog.md= records the semantic-family ranking, inspected
+lane bases/heads, conservative pending ownership, signatures, contracts,
+reference twins and differential tests. Its short new-fast-path guide is
+kept in =tools/ai/native-kit-guide.inc= so census regeneration preserves it.
+This removes the next session's manual catalog reconstruction.
+
+| Family | Executable changed bytes | pe % | sk % | ucl % | ld1 % |
+|--------+--------------------------+------+------+-------+-------|
+| hash | 150 | +0.000268 | -0.000050 | -0.003742 | -0.004621 |
+| cstr | 150 | +0.009310 | -0.000087 | -0.004145 | -0.001388 |
+
+Each move independently passes the nkit5 authenticated three-region acceptance
+against the fresh nkit6 base: ordered forms/arena identical; all other executable
+bytes identical; startup source reconstructed independently; calibrated dump
+noise accepted. Hash changes source/startup/digest 59/59/32 bytes; cumulative
+C-string candidate 57/61/32. Matched median-of-three raw PMC counts use one
+fixture pathname and identical iteration counts, with all four rows inside
+both the requested +/-0.3% and the tool's stricter +/-0.05%.
+
+Source census: 5133 -> 5131 definitions. Only the second source occurrences
+of =nl_cstr_len_loop= and =nl_cstr_len= disappear; no name/args/body hash is
+added or changed. Both reader/eval insertion sites still request the same forms.
+Host tests pass 5/5, including independent scalar twins for hashing and C
+strings, empty/short/strided/large inputs and both short-tail page paths.
+These host tests interpret emitted DSL; executable equivalence is separate.
+All 41 builder mutation rows retain base match counts (32 single-effect after
+normalizing range replacement to its start; nine inherited non-single effects).
+No matched edit lies within 20 lines of either extraction; no live mutation
+row is required. No new gate row is added. A later lane-diff refresh adds
+exclusions but finds no overlap with the seven moved words.
+
+| Word | Shared helpers | Reuse |
+|------+----------------+-------|
+| nl_ht_str_hash_bytes | heap-read-u8 | Raw strided byte hashing without table state. |
+| nl_ht_fold_bytes | bitwise/arithmetic IR | Fold 1-4 low bytes into a bounded hash. |
+| nl_ht_fold_tail | bitwise/arithmetic IR | Fold 1-7 low bytes, shared by word hashing. |
+| nl_ht_hash_words | heap-read-u64, ptr-read-u64, heap-read-u8, nl_ht_fold_tail | Shared bounded-span word/tail hashing. |
+| nl_ht_str_hash_raw | nl_ht_hash_words, nl_ht_str_hash_bytes | One existing sampling policy for every string-key caller. |
+| nl_cstr_len_loop | heap-read-u8 | One NUL scan provider for both driver variants. |
+| nl_cstr_len | nl_cstr_len_loop | Shared null-safe raw C-string length. |
+
+All helpers inherit the 8 GiB virtual-memory cap and lane-local TMPDIR;
+Ir runs and subsequent heavy work use CPUs 18/20, checked idle first.
+Operational exception: the initial base bootstrap make inherited host affinity
+because its outer taskset was omitted; no Ir measurement used that invocation.
+The shared Git index refuses index.lock writes (read-only filesystem), so
+sequential move patches and a commit plan replace lane commits. A failed
+receipt must be regenerated after real source commits and committed alone.
+
+Final self-gate ran once on the final build and is FAIL. Tier passes 21161
+rows with zero findings. Related parity rows bytecomp-positioned-hash,
+equal-hash-value-keys and hash-identity-cache pass. Vendor/Rust/pins, bare
+boot, size (payload 11661391 <= 12142181), unsafe (4 <= 4), and Japanese Org
+scaling pass. Seven parity failures are the same rows documented and reproduced
+on the actual nkit5 base; unchanged inputs were not retested. The full Ir helper
+stops during ldsw fixture preparation and returns no complete ordered table;
+the mandatory four-row matched measurements above completed independently.
+The receipt also rejects uncommitted source due to the read-only shared index.
+No baseline, golden, cap or known-failure list is relaxed. This is a diagnostic
+FAIL receipt, not an intake PASS. The commit plan regenerates it after source
+commits and commits that new receipt alone, last.
+
 * S1 Dump diagnosis and conservative alternative
 ** S1.1 Classifier and rejection controls execute
 cmd: ulimit -v 8388608; python3 test/nelisp-native-kit-dump-diff-test.py
@@ -746,3 +814,14 @@ nkit3; only the meter's current output is a progress result.
 
 S3 was split into two artifact checks, one matched-performance check and one
 final-gate check in nkit5. Historical S1.2 remains a real red control.
+
+* S4 nkit6 shared families
+** S4.1 Byte hash family meets authenticated acceptance
+evidence: target/nkit6/hash-accept.json sha256=0ec9457063590025b244733aad8c89c22120c26bc913251e01c7492fc79447db
+** S4.2 C-string length family meets authenticated acceptance
+evidence: target/nkit6/cstr-accept.json sha256=dbc71944bea8e60c20016fe22799d2b7729e1a9fefb6f292203ccdd2b7f3bcf7
+** S4.3 Both families keep all four matched Ir rows
+evidence: target/nkit6/results.json sha256=88a7af7f08344fba8e8a7aee5a5116a565975bd3b58e2d0fe8a20f4cfbd966e2
+** S4.4 Final self-gate (diagnostic until source commits exist)
+cmd: grep -qx 'status: PASS' target/nkit6/selfgate-receipt
+#+NOTE: Final receipt sha256=6113a1b2b7c15bde39a15504203a53ad906dfcf6bbb64d0fa486ff0f73e576c8; status FAIL retained.

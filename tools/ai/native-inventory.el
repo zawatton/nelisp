@@ -176,7 +176,10 @@ These are discovery candidates, not approval to expose a stable ABI."
                         (if (string-empty-p header)
                             (concat (replace-regexp-in-string "_" " " (plist-get r :name)) " — contract header pending.")
                           (truncate-string-to-width (replace-regexp-in-string ";;+ *" "" header) 200 nil nil "…"))))))
-           (cl-remove-if-not (lambda (r) (equal (car (plist-get r :class)) "generic-primitive")) rows) "\n") "\n"))
+           (cl-remove-if-not (lambda (r) (equal (car (plist-get r :class)) "generic-primitive")) rows) "\n") "\n"
+          (with-temp-buffer
+            (insert-file-contents (expand-file-name "tools/ai/native-kit-guide.inc" nk-inventory-root))
+            (buffer-string))))
 
 (defun nk-inventory-main ()
   "Generate inventory and discovery catalog; --check fails on stale output."
