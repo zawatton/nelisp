@@ -4049,7 +4049,6 @@ The ASCII values come from one bulk read when the table has one."
 A refill also fills the assertion map (`nlre--nat-maps-fill')."
   (nlre--install-syntax-cache-hook)
   (let ((key (and nlre--syntax-table-reader (funcall nlre--syntax-table-reader))))
-    (nlre--nat-publish-syntax key)
     (unless (and (eq key nlre--nat-cls-key)
                  (= nlre--syntax-cache-generation nlre--nat-cls-gen))
       (nlre--nat-maps-fill key))))
@@ -4381,7 +4380,8 @@ word assertions. Unbounded programs retain the portable refusal tracking."
                 (and (nlre--boundary-properties-p string)
                      (not (nlre--nat-string-properties-safe-p (car entry) string))))
             t
-          (unless (= 0 (logand (aref (car entry) 8) 48)) (nlre--nat-cls-fill))
+          ;; POSIX owners and bitmaps are ready after cache validation.
+          (unless (nlre--nat-property-independent-p (car entry)) (nlre--nat-cls-fill))
           (let* ((n (length string))
                  (limit (if max-end (max 0 (min n max-end)) n)))
             (if (>= limit n) t
@@ -4411,7 +4411,7 @@ word assertions. Unbounded programs retain the portable refusal tracking."
             ;; A string subject has its own properties; the buffer's narrowing
             ;; and unfinished propertizer do not govern its syntax reads.
             (let* ((n (progn
-                        (unless (= 0 (logand (aref (car entry) 8) 48))
+                        (unless (nlre--nat-property-independent-p (car entry))
                           (nlre--nat-cls-fill))
                         (length string)))
                    (r (nlre--nat-run entry string (or start 0)

@@ -9,7 +9,7 @@
     (require 'nelisp-stdlib-unicode)))
 (defun pb-answer (regexp text fold)
   (let ((case-fold-search fold))
-    (if (not (fboundp 'nelisp--rx-exec))
+    (if (or (getenv "RX_POSIX_PUBLIC") (not (fboundp 'nelisp--rx-exec)))
         (when (string-match regexp text) (match-data))
       (let* ((nlre--nat-allow-syn t) (nlre--nat-allow-cls t)
              (program (nlre--nat-compile regexp fold)))
