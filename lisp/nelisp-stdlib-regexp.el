@@ -610,7 +610,7 @@ Stops at \\| , \\) , or end."
                (let ((d (aref pat next))) (or (eq d ?|) (eq d ?\)))))
           (setq cont nil))
          ;; Ordinary unquantified characters form a literal node directly.
-         ((and (not (memq c '(?. ?^ ?$ ?\[ ?\\)))
+         ((and (not (or (eq c ?.) (eq c ?^) (eq c ?$) (eq c ?\[) (eq c ?\\)))
                (or (= next n) (not (memq (aref pat next) '(?* ?+ ?? ?\\)))))
           (setq nodes (cons (list :lit c) nodes) i next))
          (t
@@ -648,7 +648,15 @@ Stops at \\| , \\) , or end."
                    (t (setq nodes (cons atom nodes)))))
               (setq nodes (cons atom nodes)))
             (setq i j))))))
-    (cons (nreverse nodes) i)))
+    ;; These are freshly allocated list cells.  Reverse their spine here,
+    ;; reusing the finished loop state, rather than dispatching to the
+    ;; generic sequence operation (which also handles strings and vectors).
+    (setq cont nil)
+    (while nodes
+      (setq n (cdr nodes))
+      (setcdr nodes cont)
+      (setq cont nodes nodes n))
+    (cons cont i)))
 
 (defun nlre--parse-interval-count (pat k n default)
   "Read an interval count at K, or use DEFAULT when there are no digits.
@@ -843,7 +851,8 @@ the interval and parse the opening brace as a literal."
       (while rs
         (when (>= (cdar rs) 128) (setq ascii nil))
         (setq rs (cdr rs)))
-      (setq ranges (nreverse ranges) classes (nreverse classes))
+      (setq ranges (nreverse ranges))
+      (when classes (setq classes (nreverse classes)))
       (cons (list :set neg (nlre--set-kind-ranges ranges
                                                  (multibyte-string-p pat))
                   classes ascii
