@@ -1,0 +1,425 @@
+rank	function	weighted_tree_ms	r150_provider	environment	FX_record	cause
+1	nelisp--char-table-epoch	263.020418	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+2	funcall	251.975924	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+3	equal	207.185426	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+4	buffer-substring-no-properties	170.764031	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+5	goto-char	160.677115	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+6	nelisp--native-equal	140.175381	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+7	[unattributed]	123.198375	not-observed	-	-	Anonymous operator; use recorded caller edges. The bucket alone does not identify its source or imply a tier fallback.
+8	make-closure	105.974345	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+9	char-after	105.383089	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+10	nelisp--env-globals-op	98.36643	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+11	nelisp--intern-table-symbols	82.629304	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+12	multibyte-string-p	76.023743	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+13	nelisp--native-recordp	70.743141	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+14	make-vector	69.001115	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+15	commandp	67.224708	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+16	emacs-cc-search-1--line-beginning-position-scan	52.875231	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+17	format	36.772615	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+18	emacs-cc-search-1--line-end-position-scan	32.069146	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+19	mapc	30.962341	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+20	compare-strings	29.433689	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+21	<	26.318847	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+22	rassq	23.097362	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+23	append	21.87932	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+24	apply	20.128377	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+25	nelisp--bytecode-widen	19.576131	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+26	eval	18.869123	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+27	emacs-buffer--native-buffer-substring	16.052289	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+28	mapcar	15.464454	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+29	avl-tree--node-branch	14.484653	alias	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+30	let*	13.526807	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+31	ash	13.474163	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+32	nelisp--bytecode-goto-char	12.572844	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+33	emacs-buffer--native-delete-region	10.974611	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+34	org-agenda-highlight-todo	10.131121	bytecode	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+35	make-string	10.083014	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+36	assoc	10.029367	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+37	emacs-buffer-builtins--insert-char-next	9.980694	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+38	let	9.298046	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+39	copy-sequence	8.617276	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+40	nelisp--bytecode-point	7.282807	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+41	>=	6.90188	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+42	vector	6.512604	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+43	min	5.799671	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+44	emacs-buffer--native-insert	5.70433	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+45	elt	5.396976	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+46	make-hash-table	5.182447	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+47	nelisp--bytecode-point-min	4.030693	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+48	function	3.910072	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+49	sort	3.793161	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+50	nelisp--native-format	3.060664	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+51	pos-bol	2.75557	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+52	nelisp--native-sub-char-table-p	2.574532	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+53	aref	2.540392	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+54	if	2.45441	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+55	symbol-function	2.400045	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+56	char-to-string	2.374705	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+57	string<	2.256979	alias	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+58	put	2.254987	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+59	setq	2.154222	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+60	and	2.123906	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+61	=	1.917387	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+62	member	1.686099	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+63	stringp	1.6557	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+64	string-match	1.573835	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+65	record	1.420548	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+66	when-let*	1.313851	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+67	symbolp	1.294402	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+68	nelisp--function-epoch	1.202922	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+69	symbol-plist	1.108102	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+70	get	1.097503	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+71	emacs-cc-search-1--forward-line-scan	1.094434	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+72	files--native-point-fn	1.068088	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+73	cond	1.026614	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+74	float-time	0.979916	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+75	or	0.974625	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+76	org-element--get-cached-string	0.971948	bytecode	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+77	files--native-goto-char-fn	0.903697	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+78	nelisp--symbol-position-op	0.85831	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+79	unless	0.846883	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+80	aset	0.808004	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+81	while	0.803976	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+82	point	0.765202	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+83	logior	0.690247	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+84	when	0.679986	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+85	quote	0.604802	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+86	org-fold-core--check-spec	0.566209	bytecode	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+87	point-min	0.558607	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+88	if-let*	0.552577	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+89	nelisp--bytecode-bolp	0.535343	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+90	*	0.523574	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+91	progn	0.523112	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+92	-	0.513608	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+93	point-max	0.507231	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+94	nelisp--closure-cons	0.496813	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+95	text-property-not-all	0.484257	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+96	make-frame-visible	0.478092	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+97	symbol-name	0.441567	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+98	macroexpand-1	0.402546	bytecode	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+99	ptr-read-bytes	0.402285	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+100	float	0.398403	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+101	lambda	0.376056	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+102	nelisp--native-hash-table-p	0.362301	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+103	1-	0.358353	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+104	push	0.340417	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+105	file-name-directory	0.333647	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+106	nelisp--profiler-control	0.324157	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+107	org-add-prop-inherited	0.320363	bytecode	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+108	nelisp--readdir-scan-raw	0.312512	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+109	syscall-direct	0.296024	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+110	byte-optimize-form	0.295357	bytecode	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+111	special-form-p	0.252859	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+112	string=	0.243156	alias	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+113	logb	0.24219	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+114	`	0.238025	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+115	nelisp--native-truncate	0.237111	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+116	oref	0.2364	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+117	nelisp--file-name-slice	0.227633	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+118	nl-unix-time-usec	0.227249	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+119	ptr-read-u32	0.224452	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+120	<=	0.207463	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+121	bare-symbol	0.206533	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+122	wrf	0.195883	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+123	ptr-read-u8	0.190287	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+124	nelisp--fx-plain-fset	0.18131	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+125	condition-case	0.166414	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+126	frame-char-height	0.159016	other	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+127	nelisp--native-ceiling	0.157784	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+128	minibuffer--double-dollars	0.153366	bytecode	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+129	unibyte-string-p	0.147537	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+130	concat	0.124296	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+131	pcase-let*	0.124065	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+132	backquote-list*	0.123011	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+133	nelisp--syscall-path-int	0.113813	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+134	keymap-parent	0.103293	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+135	integerp	0.086961	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+136	char-table-p	0.08261	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+137	cl-mapcan	0.082367	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+138	make-symbol	0.081101	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+139	defvar	0.079485	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+140	save-current-buffer	0.074811	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+141	oset	0.070453	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+142	setq-local	0.066826	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+143	nelisp--bytecode-point-max	0.062675	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+144	emacs-window--leaves-of	0.062463	bytecode	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+145	nelisp--syscall-path2	0.059949	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+146	font-lock-compile-keyword	0.05965	bytecode	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+147	listp	0.059126	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+148	setf	0.058161	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+149	save-excursion	0.057441	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+150	fboundp	0.056367	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+151	with-current-buffer	0.055972	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+152	ngettext	0.05353	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+153	frame-char-width	0.053322	other	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+154	easy-menu-lookup-name	0.052929	closure	lexical	26	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+155	file-name-nondirectory	0.051194	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+156	magit-section-ident	0.046751	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+157	mark-marker	0.046197	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+158	cond-let--and$	0.04365	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+159	magit-process-git	0.042908	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+160	magit-process-file	0.0422	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+161	intern	0.042087	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+162	magit-section-at	0.040174	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+163	byte-code-function-p	0.040129	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+164	global-eldoc-mode-enable-in-buffer	0.040086	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+165	emacs-window-builtins--line-scroll-height	0.03961	autoload	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+166	prog1	0.039386	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+167	internal--before-with-selected-window	0.036434	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+168	oclosure-lambda	0.035545	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+169	magit-insert-section--create	0.033371	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+170	emacs-buffer-builtins--delete-char-next	0.033269	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+171	emacs-frame--runtime-set	0.032765	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+172	pop	0.032646	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+173	advice-function-member-p	0.032279	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+174	easy-menu-add-item	0.032055	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+175	catch	0.032053	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+176	pcase-let	0.031875	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+177	when-let	0.030937	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+178	current-idle-time	0.0307	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+179	emacs-window-builtins--line-scroll-margin	0.029778	autoload	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+180	magit-rev-parse-safe	0.029432	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+181	internal--after-with-selected-window	0.028878	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+182	advice--buffer-local	0.028694	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+183	unwind-protect	0.028484	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+184	magit-insert-section--finish	0.028297	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+185	vertico--move-to-front	0.026878	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+186	make-local-variable	0.025503	alias	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+187	easy-menu-change	0.025395	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+188	set-marker-insertion-type	0.0253	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+189	advice-member-p	0.025194	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+190	with-slots	0.025153	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+191	help-xref-button	0.024644	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+192	pcase--u1	0.024463	bytecode	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+193	cl-block	0.024367	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+194	orderless--compile	0.024248	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+195	cl-symbol-macrolet	0.023947	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+196	orderless--predicate-normalized-and	0.023719	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+197	emacs-window-builtins--batch-scroll-width	0.023653	autoload	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+198	cond-let--when-let	0.022943	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+199	magit--eol-position	0.022244	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+200	magit-process-git-arguments	0.022131	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+201	magit-section-match-assoc	0.022	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+202	emacs-window-builtins--batch-scroll	0.021967	autoload	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+203	emacs-window-builtins--batch-cache	0.021813	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+204	easy-menu-create-menu	0.021769	closure	lexical	none	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+205	magit-section-content-p	0.021746	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+206	>	0.021492	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+207	magit--with-refresh-cache	0.021284	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+208	oclosure--lambda	0.021222	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+209	nelisp-ov--move-overlay	0.020318	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+210	advice--make-interactive-form	0.020238	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+211	magit-repository-local-exists-p	0.019947	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+212	set	0.019815	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+213	magit-diff-expansion-threshold	0.019432	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+214	magit-section-visibility-indicator	0.019196	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+215	throw	0.01892	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+216	decompose-region	0.018806	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+217	magit-repository-local-get	0.018742	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+218	magit-section-match	0.018707	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+219	magit-current-section	0.018629	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+220	easy-menu-get-map	0.018405	closure	lexical	none	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+221	nelisp-ov--check	0.018398	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+222	cl-coerce	0.018297	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+223	cl-find-if	0.018244	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+224	pcase--macroexpand	0.018061	bytecode	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+225	magit-delete-match	0.017921	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+226	nl-write-file	0.017783	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+227	emacs-window--copy-shallow	0.017763	alias	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+228	magit--process-coding-system	0.017275	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+229	vertico--metadata-get	0.017085	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+230	magit-insert-heading	0.016926	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+231	skk-search-jisyo-file	0.016627	closure	dynamic	nil	Source closure with a nil captured environment, outside the lexical FX admission policy. The dynamic caller/binding semantics must be preserved; package-bytecode staging belongs to the package owner.
+232	magit-git-executable	0.01641	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+233	if-let	0.016284	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+234	magit-git-str	0.016122	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+235	set-match-data	0.015442	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+236	identity	0.015413	bytecode	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+237	subrp	0.01538	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+238	magit-section-maybe-add-heading-map	0.015257	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+239	vertico--recompute	0.015096	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+240	set-buffer-multibyte	0.015076	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+241	magit-expand-git-file-name	0.015065	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+242	cond-let--when-let*	0.014917	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+243	magit-repository-local-repository	0.014594	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+244	pcase	0.014536	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+245	magit-process-environment	0.01434	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+246	max	0.014328	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+247	magit-section-maybe-cache-visibility	0.014192	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+248	dolist	0.014176	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+249	magit-section-hidden	0.013895	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+250	magit-maybe-make-margin-overlay	0.013808	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+251	nelisp-buffer--run-list-update-hook	0.013797	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+252	advice--set-buffer-local	0.01369	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+253	orderless-escapable-split-on-space	0.013567	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+254	help-insert-xref-button	0.013312	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+255	pcase-lambda	0.013284	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+256	cond-let--and-let	0.013257	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+257	magit--overlay-at	0.013065	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+258	coding-system-p	0.013021	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+259	magit-section-selective-highlight-p	0.012978	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+260	help-window-setup	0.012914	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+261	cadr	0.012541	bytecode	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+262	magit-section--opportunistic-paint	0.012454	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+263	magit-section--opportunistic-wash	0.012279	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+264	line-number-display-width	0.012197	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+265	rassoc	0.012164	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+266	help-buffer	0.012092	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+267	cond-let--if-let	0.012061	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+268	magit-insert-section	0.011878	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+269	magit-diff-unstaged	0.01172	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+270	compat-call	0.011594	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+271	magit--insert-diff	0.011406	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+272	bound-and-true-p	0.010899	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+273	maphash	0.010782	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+274	vertico--filter-completions	0.010731	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+275	skk-get-jisyo-buffer	0.010677	closure	dynamic	nil	Source closure with a nil captured environment, outside the lexical FX admission policy. The dynamic caller/binding semantics must be preserved; package-bytecode staging belongs to the package owner.
+276	help-fns--first-release-override	0.010672	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+277	magit-section-mode	0.010629	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+278	cl-find	0.010428	closure	lexical	24	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+279	magit-diff-setup-buffer	0.010113	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+280	skk-select-words-from-list	0.010071	closure	dynamic	nil	Source closure with a nil captured environment, outside the lexical FX admission policy. The dynamic caller/binding semantics must be preserved; package-bytecode staging belongs to the package owner.
+281	save-match-data	0.009755	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+282	magit-format-file	0.009712	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+283	help-window-display-message	0.009676	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+284	magit-section-cached-visibility	0.009651	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+285	magit-hack-dir-local-variables	0.009642	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+286	all-completions	0.009592	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+287	help-mode	0.009464	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+288	help-setup-xref	0.009327	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+289	magit-delete-line	0.009266	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+290	cl-function	0.0091	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+291	with-temp-buffer	0.009092	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+292	interactive	0.009067	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+293	orderless-all-completions	0.008955	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+294	replace-regexp-in-string	0.00873	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+295	buffer-live-p	0.008597	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+296	nelisp--file-attribute-list	0.008503	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+297	ignore-errors	0.008498	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+298	magit-section-maybe-update-visibility-indicator	0.008419	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+299	magit-setup-buffer	0.008349	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+300	scan-lists	0.008325	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+301	save-restriction	0.008323	special-form	nil	nil	Unevaluated special-form execution in the tree evaluator, including eval/read source forms and dynamic source closures; keep tree attribution. This is not an ordinary native subroutine dispatch.
+302	magit-point	0.008279	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+303	help-split-fundoc	0.008194	closure	lexical	11	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+304	magit-section-highlight-range	0.008166	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+305	magit-xref-insert-button	0.00814	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+306	magit--git-wash	0.008131	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+307	nelisp--n5-process-close-stdin-os	0.008105	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+308	magit-mode	0.007948	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+309	magit-section-goto-successor--same	0.007904	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+310	magit--meta-hunk-p	0.007878	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+311	vertico--sort-function	0.007805	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+312	magit-diff-insert-file-section	0.007755	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+313	bobp	0.00767	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+314	get-buffer	0.00753	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+315	magit-format-file-default	0.007345	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+316	cond-let*	0.007292	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+317	bolp	0.007281	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+318	nelisp-buffer--shift-markers-on-insert-before-markers	0.007248	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+319	match-data	0.007241	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+320	emacs-fnh-dispatch	0.007227	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+321	emacs-buffer-builtins--native-nelisp-insert-before-markers	0.007111	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+322	skk-search-jisyo	0.007083	closure	dynamic	nil	Source closure with a nil captured environment, outside the lexical FX admission policy. The dynamic caller/binding semantics must be preserved; package-bytecode staging belongs to the package owner.
+323	magit--with-temp-process-buffer	0.007013	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+324	nelisp--native-floor	0.006983	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+325	magit-decode-git-path	0.006969	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+326	magit-diff-refresh-buffer	0.006891	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+327	skk-search-jisyo-buf	0.006688	closure	dynamic	nil	Source closure with a nil captured environment, outside the lexical FX admission policy. The dynamic caller/binding semantics must be preserved; package-bytecode staging belongs to the package owner.
+328	magit-diff-wash-diffs	0.006611	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+329	image-type-auto-detected-p	0.006584	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+330	skk-compute-henkan-lists	0.006556	closure	dynamic	nil	Source closure with a nil captured environment, outside the lexical FX admission policy. The dynamic caller/binding semantics must be preserved; package-bytecode staging belongs to the package owner.
+331	help-mode--add-function-link	0.006538	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+332	skk-num-compute-henkan-key	0.00653	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+333	magit-set-header-line-format	0.006341	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+334	with-selected-window	0.006323	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+335	split-string	0.006293	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+336	magit-insert-child-count	0.006279	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+337	wholenump	0.006195	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+338	help--window-setup	0.006177	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+339	magit-diff--maybe-add-stat-arguments	0.006087	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+340	magit-section	0.006079	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+341	cl-flet	0.006	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+342	magit-section-goto-successor	0.005948	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+343	cl--generic-describe	0.005903	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+344	signal	0.005881	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+345	skk-find-coding-system	0.005779	closure	dynamic	nil	Source closure with a nil captured environment, outside the lexical FX admission policy. The dynamic caller/binding semantics must be preserved; package-bytecode staging belongs to the package owner.
+346	orderless-affix-dispatch	0.005706	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+347	org-file-menu-entry	0.005665	bytecode	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+348	alist-get	0.005644	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+349	magit-get-mode-buffer	0.005589	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+350	emacs-cc-search-1--with-line-cache	0.005477	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+351	cond-let	0.005467	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+352	magit--git-insert	0.005467	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+353	magit-diff-type	0.005467	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+354	nlre--nat-bsearch	0.005463	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+355	nelisp-buffer--do-markers	0.005417	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+356	cl-typecase	0.005336	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+357	nelisp-process-object-p	0.005223	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+358	help-xref--navigation-buttons	0.00518	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+359	magit-section-equal	0.005162	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+360	magit-diff-mode	0.005127	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+361	magit-hunk-section	0.005065	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+362	magit-section-get-relative-position	0.004926	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+363	cl--generic	0.004919	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+364	overlay-recenter	0.0049	closure	lexical	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+365	magit-insert-diff	0.004786	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+366	mapconcat	0.004701	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+367	magit-xref-setup	0.004629	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+368	delete	0.004613	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+369	dlet	0.00449	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+370	magit-file-section	0.00441	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+371	magit-display-buffer	0.004384	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+372	magit-toplevel	0.004358	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+373	assoc-string	0.004258	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+374	nelisp--readdir-sort	0.004222	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+375	magit-section-update-paint	0.004218	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+376	magit-maybe-set-dedicated	0.004175	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+377	line-end-position	0.004147	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+378	magit-process-unset-mode-line-error-status	0.004113	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+379	string-search	0.004015	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+380	magit-maybe-save-repository-buffers	0.003991	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+381	magit-display-buffer-traditional	0.003851	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+382	set-buffer	0.003831	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+383	orderless-literal	0.003804	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+384	magit-git-version<	0.00372	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+385	cl-flet*	0.003677	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+386	magit-save-window-configuration	0.003668	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+387	add-function	0.003651	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+388	nelisp--bytecode-eobp	0.003599	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+389	magit--refresh-buffer-set-positions	0.003598	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+390	letrec	0.003555	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+391	magit-insert-xref-buttons	0.003415	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+392	magit-diff-tab-width	0.003406	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+393	magit--toplevel-safe	0.003397	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+394	static-if	0.003339	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+395	nelisp--string-search-chars	0.003285	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+396	nelisp--restore-current-buffer	0.003252	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+397	string-as-unibyte	0.0032	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+398	emacs-cc-search-1--line-position	0.00316	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+399	magit-git-version	0.003127	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+400	magit--refresh-buffer-get-positions	0.003109	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+401	magit--refresh-buffer-function	0.003083	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+402	pcase-dolist	0.003048	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+403	backward-char	0.003041	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+404	magit-section--maybe-enable-long-lines-shortcuts	0.002996	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+405	string-to-char	0.002929	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+406	orderless--literal-prefix-p	0.002822	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+407	current-buffer	0.002804	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+408	nelisp--gb-insert	0.00274	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+409	declare-function	0.002638	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+410	defalias	0.00262	closure	lexical	compiled	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+411	char-before	0.00262	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+412	orderless-regexp	0.002586	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+413	assq	0.002452	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+414	magit-section-parent-value	0.002445	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+415	gv-ref	0.002323	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+416	incf	0.002096	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+417	magit--with-safe-default-directory	0.001974	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+418	magit-focused-sections	0.001825	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+419	cl-pushnew	0.001738	macro	nil	nil	Runtime macro expansion in source forms; not an ordinary callable tier demotion.
+420	magit--right-margin-option	0.001458	missing	nil	nil	Not independently classified in this lane; the census dominant label cannot establish an installed-provider demotion.
+421	lognot	0.001322	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+422	nelisp--target-os-code	0.001309	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+423	nelisp--hash-meta	0.001208	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
+424	nelisp--target-arch-code	0.000635	native-subr	nil	nil	Native Subr verified on r150 after loading the census package sources. Tree charges identify missing profiler tier transitions, not a Lisp wrapper or installed-provider demotion.
