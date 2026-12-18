@@ -1,464 +1,207 @@
 selfgate-receipt v1
-status: FAIL
-tree: 3b8dbc0db252577304fa5c9ed872fe038b2c4b78
-commit: 54ffe8ec1e71f0f65d1da7eca841bca5df22b559
+status: PASS (scoped c5 checks only; full gate not run)
+commit: UNCOMMITTED (Git index.lock refused: read-only filesystem)
+parent: 0f64b8acd8596a5551a318014004ac958a22b914
+tree: UNCOMMITTED
+regexp-source-sha256: 9256d52449694a6e6e2d16c5077e9c844f300c7f6e9598e1134a57e40e3838e9
+native-table-sha256: e803f65e8393f56632f2ba47e693395802268eed7378b11c0ab3d8388159d3e9
 base: dde45ee1922189936b45e4bb71f51e38a3ade95a
-targets: none
-date: 2026-12-18T02:44Z
-binary-sha256: e19d62e2462f5691bb27d5cc3d3fa0c780f9ebb3876d4f7a144d6c2c37009861
-dump-sha256: c9cecc014049498b93f7a989948f25243384b52cad5c15d17b31514c12f245c3
-FAIL source: uncommitted files; commit source changes before producing an intake receipt
-ok vendor
-ok rust
-ok pins
-tier: PASS (GATE-COUNT checked=21148 findings=0 promotions=45 allowed=0)
-tier base artifacts: 6bb1e11b9475d9b04eb17629b21016ee031148afc39b82fa4021d6e477c73a2d 463805345ff1bd01b333859164c4ebe29cb210f6cbeb8bef68ced2aac2e0932e
-tier candidate artifacts: e19d62e2462f5691bb27d5cc3d3fa0c780f9ebb3876d4f7a144d6c2c37009861 c9cecc014049498b93f7a989948f25243384b52cad5c15d17b31514c12f245c3
-ok goldens (7 checked with GNU Emacs 31.1)
-FAIL par: rows failing that pass on the base: par-regexp-anchor-starters
-ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
-ok size (payload 11744603, base 12142181, delta -397578)
-ok unsafe (4 <= base 4)
-ir backend: pmc (vcd/prw/ldsw/pf-insert retain Callgrind)
-ir reference: fresh control at dde45ee19 (all rows; unchanged +0.3% cap)
-ir rows use the shared measure-ir.sh runner
-ok Japanese Org scaling (12482912457 to 49284453735 Ir, 4.4x limit)
-ok bcm fixture compiled with emacs-31.1
-ir-wall repeat=1 seconds=288 fixtures=30
-ir-total seconds=318
-work: /home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/r151b/.lane-tmp/c3-gate-fixtures
-FAIL ir: ld1 +0.55% (805085 vs 800656 Ir), limit +0.3%
-FAIL ir: gelc +1.46% (142624184 vs 140573443 Ir), limit +0.3%
-FAIL ir: prim1-regexp-miss +0.49% (456316 vs 454102 Ir), limit +0.3%
-ir rows: mapc +0.00% la +0.00% vp +0.00% hp +0.00% sm +0.01% dv -0.01% fa -0.00% sl +0.00% pe -0.04% native-fx +0.00% df +0.00% rd -0.00% ri +0.00% sf -0.01% mc +0.00% bs -2.70% pp -4.16% fs -0.75% fl -0.76% jp -1.66% js -0.10% sk -0.03% cs -2.92% fw -0.02% bw -0.02% cap -3.19% wtb -0.23% blv +0.00% dfv +0.00% wlp -1.36% to -0.27% spp +0.00% cmps -0.15% csv -0.08% gcp -0.56% cup -0.51% ucj -0.01% pbs -10.85% pbb -0.68% ac +0.00% ap +0.00% cb +0.00% fx +0.00% sps +0.01% aca -0.13% apr +0.02% fne -0.22% smf -0.01% smg +0.00% dcl -0.15% dcl-eval -0.19% dcl-elc -0.10% tadd -0.00% tsub -0.00% cpt -0.04% cpl -0.05% cic +0.03% cob -0.05% rmj +0.03% rmj4 +0.00% rcj -0.01% pps -4.49% ppc -3.18% dvr +0.00% dcn +0.00% sfa +0.00% fss +0.00% fxw +0.01% tbi -0.02% fxi -0.37% ad +0.00% cdv +0.01% cdf +0.00% cdl -0.22% trl -0.06% rhk -0.01% efd +0.00% efh +0.00% ftr +0.02% dfr -0.11% sle -0.15% eld +0.06% cdr -0.00% md5l -0.01% maw +0.05% cmdp -0.03% fsx -0.68% mle -0.12% ld400 +0.04% ld1 +0.55% rqtr -0.08% ldsw +0.28% ldn1 -0.07% ncfib -0.00% nclst +0.00% gcf +0.23% gct -7.99% sbr -0.20% nas -0.00% prl -1.69% maw2 +0.05% cmw -0.34% acw -2.73% acf +0.00% rxb +0.01% rxc +0.04% rxf -0.62% rxk +0.00% rxe +0.00% rxl +0.01% rxm +0.00% rxd +0.01% rsr -1.87% rcjs -3.86% smd +0.00% gmd +0.02% rfc -0.56% rcjb -0.03% eth -0.00% etn +0.00% fth +0.02% fta -0.05% lfj -0.30% lfs -0.08% nccc +0.00% ram -0.70% rjp -0.52% acp -1.08% gcl +0.12% acpr -0.20% rcjl -0.01% tpf -1.76% drd -2.64% tpo -1.82% cts +0.00% kbm -1.21% oxh -1.46% oag -7.74% bcm +0.00% blr +0.00% blr150 +0.00% blw -0.16% ncml -0.00% stpr +0.06% stpa -0.03% md +0.02% ctw +0.00% oep -0.74% mle-enc -0.01% prw -0.01% bcom -10.89% ogc -0.42% ofv -0.79% crgn -1.02% kbmi -4.48% mle-dec -0.14% fps -6.12% pp20 -0.47% jpl -1.49% jpt -0.75% ucl -2.80% skn -0.43% vcd -2.78% fcp -0.50% dired-500 -0.73% describe-variable -2.01% skjs -0.11% r4r +0.03% orgjp -0.91% orgen -0.95% org-ascii-300 -1.25% buffer-substring-ascii +0.00% plist-member +0.00% property-read +0.00% syntax-class -2.71% line-motion -0.01% jlt -0.69% jlo -1.57% indreg -1.53% indreg2x -1.83% dired-first-change-500 -0.51% evalx-small -0.01% evalx-macro -0.32% evalx-expand -0.00% bcf -0.70% mark1-ins +0.01% mark1-del -0.00% mark1-gc +0.01% eh +0.00% gelc +1.46% org300 -1.30% prim1-column -0.00% prim1-decode -0.05% prim1-eol -0.01% prim1-gp -0.01% prim1-marker +0.01% prim1-regexp-miss +0.49% prim1-regexp-quote +0.00% prim1-silent -1.35% prim1-skip -0.30% prim1-substring +0.00% prim1-syntax -0.74% prim1-word -0.30% rxcj -3.50% rxla +0.00% rxsb -0.21% rxpy -0.18% bci +0.02% bclep -0.04% bcgtp +0.03% orgcy -0.51% orgel -0.97% orgag -1.51% lookup-status +0.05% pf-insert +0.01% pf-delete -0.01% pf-eol +0.02% pf-markers +0.00% unc3k -1.83% ind3k -1.43% rxfe -0.93% rxfo -1.53% bls -0.02% rxos -95.62% rxoh +0.00%
-ir-control-sha256: 25876c927a4260e9bffea4eff49e28bea8a66dba928f141fcf3084e1a56ab93c
-ir-control-manifest-begin
-{
-  "format": "selfgate-ir-control-v1",
-  "complete": true,
-  "runtime": {
-    "root": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/r151b/.lane-tmp/r150-control",
-    "commit": "dde45ee1922189936b45e4bb71f51e38a3ade95a",
-    "tree": "870a4744b26c59e41176b9de236e352abaa21d12",
-    "binary_path": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/r151b/.lane-tmp/r150-control/target/nelisp",
-    "dump_path": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/r151b/.lane-tmp/r150-control/build/nemacs-runtime.dump",
-    "binary_sha256": "6bb1e11b9475d9b04eb17629b21016ee031148afc39b82fa4021d6e477c73a2d",
-    "dump_sha256": "463805345ff1bd01b333859164c4ebe29cb210f6cbeb8bef68ced2aac2e0932e"
+starting-head: 0f64b8acd (gui-scroll merge already reverted)
+date: 2026-12-18T04:56:24.852020+00:00
+binary-sha256: 0df02888964b78d5eecba0e111ee2fbf08f24651da2360b066c42af06b118ac3
+dump-sha256: 6efe619b624744dee96f866cd32f14d3a3de4be1c61ec5d97ccd74533051b8e5
+
+r151 candidate c5 notes table (Ir/call; percent against r150):
+row	control	candidate	percent
+prim1-regexp-miss	454098	453495	-0.1328
+rfc	1451670	1432961	-1.2888
+rxos	22143434	970015	-95.6194
+rcj	1250514	1250626	+0.0090
+nclst	2711883	2711933	+0.0018
+ld1	799578	799286	-0.0365
+gelc	140568165	140712004	+0.1023
+bcf	2336886975	2319864847	-0.7284
+
+Method: same pathname via bwrap at .lane-tmp/matched-root; same HOME,
+TMPDIR, fixture pathname and harness; PMC backend; CPU 21; strict
+base/candidate/base/candidate/base/candidate; median of 3 each.
+Fixture: .lane-tmp/c5-fixtures. Build, compiler, benchmark and Python helpers limited to 8 GiB virtual memory;
+no more than two heavy processes. No /tmp scratch and no prohibited CPU requested for builds or measurements.
+
+Attribution: matched Callgrind N=500 minus N=0 reproduces the c3 miss
+rise 453655.38 -> 455880.34 (+0.490%). Increased nreverse and native call
+preparation costs, rather than evidence of an extra parse/compile pass.
+The fix reverses the freshly built sequence-list spine inside parse-seq,
+using finished loop state and shared cdr/setcdr/cons primitives. It avoids
+the generic nreverse dispatch and its additional local bindings. All
+regexp parsing callers benefit; no new builtin, hand-written m5_* word,
+private byte helper, or scratch offset. The ordinary Lisp definition is
+the implementation/reference, compiled through the general compall path.
+Generated words: nc_4872 (parse-seq), shared cons/cdr/setcdr; nc_4873
+(parse-set), shared existing range/class parsing and nreverse. Both
+serve all regexp parsing callers; no hand-written native word changed.
+Empty class lists bypass nreverse in parse-set. The c3 atom/set promotions and POSIX terminator reuse remain in place.
+
+Verification: spine-reversal two-pass build: 960 providers, META-FIT yes,
+DONE34. Final fixed-character follow-up: source definition evaluated in the
+same standalone compiler context, compall regeneration retained 960 rows
+and changed only parse-seq and parse-set; then native rebuild and runtime dump bake.
+No compiler or prelude macro changes; seed harvest was not repeated. Related host ERT: 8/8. Mutation table rows 788 and 814 contain
+four edit patterns; each still matches exactly once, all >20 lines from
+the diff, hence no live mutation rows. The generated native table has no
+mutation target rows. No full gate, full parity, SKK, init replay or
+integration smoke repeated, per lane check scope.
+Tier uses the tiertool check/map/allow files copied under .lane-tmp;
+only the CPU whitelist was extended to permit CPU 21. Comparison logic
+and allowlist are unchanged.
+
+Raw alternating samples:
+[
+  {
+    "tag": "base",
+    "rows": {
+      "rcj": 1250514,
+      "ld1": 799578,
+      "nclst": 2712018,
+      "rfc": 1451678,
+      "bcf": 2336877852,
+      "gelc": 140569037,
+      "prim1-regexp-miss": 454099,
+      "rxos": 22143411
+    }
   },
-  "harness_sha256": "a04b484bc01904baa7e0b0bfb0cf294949667c76703b185f5c312c80e322794b",
-  "configuration": {
-    "work_dir": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/r151b/.lane-tmp/c3-gate-fixtures",
-    "backend": "pmc",
-    "cpus": "16",
-    "home": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/r151b/.lane-tmp/matched-home",
-    "path_sha256": "c615ad69c089d135f66bf856dbe9e98e1976db0fadd02bb9588f56b73c19125c",
-    "ddskk": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/r151b/../../selfgate-ddskk",
-    "ddskk_realpath": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/selfgate-ddskk",
-    "ddskk_sha256": "72588ac67e7d59b672ce2612526e766a8488ceaf76fd505cbf72be670bf6ab3a",
-    "ldsw_mode": null,
-    "ncml_disable_jit": null,
-    "nc_workload": null,
-    "nc_tier": null
+  {
+    "tag": "candidate",
+    "rows": {
+      "rcj": 1250812,
+      "ld1": 799247,
+      "nclst": 2711889,
+      "rfc": 1432944,
+      "bcf": 2319864180,
+      "gelc": 140702832,
+      "prim1-regexp-miss": 453488,
+      "rxos": 970015
+    }
   },
-  "date": "2026-12-18T02:34:59.088272+00:00",
-  "raw_tsv": "# repeat\trow\titerations\told\tmeasured\tseconds\ta\tb\n1\tmapc\t2000\t78184\t78184\t0\t235069082\t391437889\n1\tla\t2000\t49021\t49025\t0\t242500720\t340551672\n1\tvp\t20000\t1275\t1275\t1\t236090800\t261593624\n1\thp\t20000\t1303\t1303\t0\t235992641\t262058614\n1\tsm\t2000\t10857\t10860\t0\t234973179\t256694995\n1\tdv\t2000\t7102\t7106\t0\t236344028\t250557473\n1\tfa\t2000\t124751\t124754\t0\t235401265\t484910686\n1\tsl\t20000\t1894\t1894\t0\t235129580\t273020701\n1\tpe\t500\t332950\t332969\t0\t236650167\t403134882\n1\tnative-fx\t20000\t3342\t3342\t1\t247066007\t313917065\n1\tdf\t1000\t560308\t560307\t0\t236930476\t797237886\n1\trd\t1\t28123880296\t28123882350\t3\t281624807\t28405507157\n1\tri\t3\t1509566991\t1509591461\t1\t461770849\t4990545232\n1\tsf\t3\t596795063\t596847923\t0\t461798276\t2252342047\n1\tmc\t10\t362151723\t362151527\t1\t461800349\t4083315620\n1\tbs\t1\t4657612\t4658362\t0\t256443111\t261101473\n1\tpp\t8\t6656944\t6656879\t0\t256511797\t309766832\n1\tfs\t1\t138135519\t138136564\t0\t258345785\t396482349\n1\tfl\t1\t396473165\t396470684\t0\t257745805\t654216489\n1\tjp\t3\t147584230\t147587103\t0\t249825039\t692586350\n1\tjs\t3\t81844925\t81847164\t1\t251610313\t497151805\n1\tsk\t1\t656819598\t657010534\t0\t238095537\t895106071\n1\tcs\t20000\t13959\t13959\t0\t236183500\t515376690\n1\tfw\t1000\t26067\t26078\t0\t241490345\t267568370\n1\tbw\t1000\t26398\t26418\t0\t242073379\t268491402\n1\tcap\t1000\t486142\t486182\t1\t237533355\t723716070\n1\twtb\t2000\t1174039\t1174042\t0\t237644915\t2585729989\n1\tblv\t20000\t14207\t14207\t0\t244622094\t528779270\n1\tdfv\t20000\t12253\t12253\t1\t234958252\t480028706\n1\twlp\t20000\t12017\t12017\t0\t235045413\t475394062\n1\tto\t20000\t7285\t7285\t0\t235677169\t381386194\n1\tspp\t20000\t11092\t11092\t0\t234966817\t456813619\n1\tcmps\t2000\t26594\t26577\t0\t235233507\t288388827\n1\tcsv\t200\t89766\t89743\t1\t688552995\t706501646\n1\tgcp\t20000\t29952\t29952\t0\t237835540\t836891370\n1\tcup\t20000\t32689\t32689\t0\t237104228\t890898487\n1\tucj\t20000\t7639\t7640\t0\t237120001\t389920715\n1\tpbs\t1000\t391964\t391961\t0\t240308185\t632269349\n1\tpbb\t10\t6332424\t6333652\t1\t241052853\t304389382\n1\tac\t20000\t4361\t4361\t0\t236205655\t323429763\n1\tap\t20000\t2053\t2053\t0\t236453736\t277521364\n1\tcb\t20000\t682\t682\t0\t236035797\t249685502\n1\tfx\t20000\t3795\t3795\t0\t238209448\t314111185\n1\tsps\t2000\t40235\t40231\t0\t242870745\t323333929\n1\taca\t1\t361647097\t361594719\t1\t239887379\t601482098\n1\tapr\t10\t10052856\t10052611\t0\t946394723\t1046920837\n1\tfne\t4000\t70921\t70920\t0\t234930284\t518612267\n1\tsmf\t20000\t12248\t12248\t0\t241581089\t486548498\n1\tsmg\t20000\t20060\t20061\t1\t242528546\t643762145\n1\tdcl\t200\t1717030\t1716985\t0\t327817763\t671214823\n1\tdcl-eval\t200\t2271986\t2272008\t0\t319824772\t774226491\n1\tdcl-elc\t1\t87475702\t87528182\t1\t716656180\t804184362\n1\ttadd\t2000\t69441\t69446\t0\t236884980\t375778771\n1\ttsub\t2000\t67669\t67672\t0\t236889501\t372235462\n1\tcpt\t10\t26065341\t26065465\t0\t426290551\t686945208\n1\tcpl\t10\t18826650\t18826958\t0\t426294792\t614564373\n1\tcic\t1\t8623910\t8623909\t0\t0\t8623909\n1\tcob\t1\t46246727\t46276928\t1\t1758150711\t1804427639\n1\trmj\t1\t23736007\t23735291\t0\t414338618\t438073909\n1\trmj4\t1\t94863183\t94863446\t1\t458905525\t553768971\n1\trcj\t10\t1250059\t1249892\t0\t253829527\t266328454\n1\tpps\t4\t16794482\t16793538\t0\t284805996\t351980148\n1\tppc\t4\t35565773\t35565927\t0\t301978545\t444242254\n1\tdvr\t20000\t18329\t18329\t0\t242078461\t608670443\n1\tdcn\t20000\t18423\t18424\t0\t242218384\t610704429\n1\tsfa\t2000\t146156\t146157\t1\t240129273\t532444101\n1\tfss\t2000\t401419\t401415\t0\t239739287\t1042569514\n1\tfxw\t1\t10408231\t10398460\t0\t241666626\t252065086\n1\ttbi\t100\t14987082\t14987521\t0\t260031126\t1758783243\n1\tfxi\t1\t122758363\t122762749\t0\t246165455\t368928204\n1\tad\t20000\t34049\t34049\t1\t240189236\t921176808\n1\tcdv\t300\t117033\t117015\t0\t187485113\t222589820\n1\tcdf\t300\t505421\t505369\t0\t187240048\t338850947\n1\tcdl\t20\t98993309\t99034624\t1\t187960687\t2168653185\n1\ttrl\t5\t240240992\t240318156\t1\t950851783\t2152442563\n1\trhk\t2000\t186723\t186729\t0\t291893478\t665351552\n1\tefd\t4000\t24893\t24894\t0\t236236952\t335813038\n1\tefh\t4000\t28971\t28970\t1\t1083010786\t1198894619\n1\tftr\t1000\t110504\t116900\t0\t1097446214\t1214346474\n1\tdfr\t150\t1001492\t1007058\t0\t237330499\t388389346\n1\tsle\t200\t1120833\t1120693\t0\t401465436\t625604057\n1\teld\t50\t14446410\t14473334\t1\t1174040031\t1897706742\n1\tcdr\t4000\t109037\t109038\t0\t188650655\t624805211\n1\tmd5l\t3\t42577334\t42576371\t1\t273338406\t401067520\n1\tmaw\t20\t45549762\t45550325\t0\t243447832\t1154454351\n1\tcmdp\t10\t10530148\t10530649\t0\t293109675\t398416166\n1\tfsx\t1\t394400308\t394400861\t0\t670339026\t1064739887\n1\tmle\t100\t7412074\t7412025\t1\t326489852\t1067692411\n1\tld400\t1\t23290339\t23319654\t0\t289033853\t312353507\n1\tld1\t50\t773992\t800656\t0\t244833610\t284866446\n1\trqtr\t1\t1420895274\t1423645488\t0\t235105259\t1658750747\n1\tldsw\t40\t911819\t934626\t4\t0\t37385059\n1\tldn1\t1\t3290366830\t3303568150\t1\t236445426\t3540013576\n1\tncfib\t30\t165722184\t165832643\t4\t12943088590\t17918067881\n1\tnclst\t300\t2711865\t2712033\t4\t12802606267\t13616216313\n1\tgcf\t1\t396332010\t393308243\t3\t6869228578\t7262536821\n1\tgct\t1\t105600562\t105595657\t0\t504313083\t609908740\n1\tsbr\t20\t3564922\t3565429\t0\t254282126\t325590721\n1\tnas\t1000\t148499\t148500\t1\t248386880\t396886965\n1\tprl\t1\t132823091\t132831880\t0\t259883949\t392715829\n1\tmaw2\t20\t45550891\t45551033\t0\t244092072\t1155112737\n1\tcmw\t20\t209274503\t209273686\t1\t245091489\t4430565227\n1\tacw\t2\t48813058\t48820799\t0\t243143151\t340784749\n1\tacf\t10\t8504801\t8506060\t0\t243128047\t328188653\n1\trxb\t20000\t8529\t8529\t0\t288851464\t459450999\n1\trxc\t200\t136288\t136259\t0\t258261079\t285512985\n1\trxf\t20000\t38647\t38648\t1\t258638047\t1031601583\n1\trxk\t20000\t10752\t10753\t0\t257552148\t472613332\n1\trxe\t20000\t9464\t9464\t0\t257660451\t446955727\n1\trxl\t20000\t22644\t22645\t0\t266524675\t719429153\n1\trxm\t200\t1059830\t1059738\t0\t267745211\t479692908\n1\trxd\t20\t10519608\t10520268\t1\t279167818\t489573197\n1\trsr\t3\t104229701\t104233287\t0\t383024892\t695724754\n1\trcjs\t2000\t57255\t57255\t0\t259774620\t374285391\n1\tsmd\t2000\t17091\t17091\t0\t260017499\t294199829\n1\tgmd\t2000\t20583\t20585\t0\t260298760\t301470293\n1\trfc\t360\t1451663\t1451675\t1\t294615987\t817219039\n1\trcjb\t10\t6107168\t6108605\t0\t250738467\t311824518\n1\teth\t4000\t43433\t43689\t0\t964915700\t1139672654\n1\tetn\t4000\t202832\t204850\t1\t964767051\t1784170616\n1\tfth\t1000\t211209\t219068\t0\t965125814\t1184194203\n1\tfta\t1000\t123923\t130135\t1\t965123907\t1095259657\n1\tlfj\t1\t155399447\t155408503\t0\t235816537\t391225040\n1\tlfs\t1000\t1209764\t1209430\t0\t400145938\t1609576180\n1\tnccc\t3000\t315863\t315866\t4\t12713979600\t13661578299\n1\tram\t1\t515054988\t515064444\t0\t263070839\t778135283\n1\trjp\t1\t26619914\t26617139\t1\t257411605\t284028744\n1\tacp\t2\t132370801\t132375617\t0\t246067590\t510818824\n1\tgcl\t1\t363778392\t362023592\t113\t0\t362023592\n1\tacpr\t2\t17240942\t17237173\t1\t246090263\t280564610\n1\trcjl\t1\t176456753\t176440733\t0\t259390472\t435831205\n1\ttpf\t1\t165368247\t165369816\t0\t262190435\t427560251\n1\tdrd\t1\t324335110\t331311272\t0\t500673499\t831984771\n1\ttpo\t1\t404955664\t405000001\t1\t297724543\t702724544\n1\tcts\t2000\t38922\t38918\t0\t244119326\t321956696\n1\tkbm\t4\t292553173\t292554003\t0\t259178184\t1429394196\n1\toxh\t1\t3792963934\t3793822209\t2\t2800741577\t6594563786\n1\toag\t1\t336392852\t328080848\t2\t5239521227\t5567602075\n1\tbcm\t1000\t3192419\t3192576\t1\t250437111\t3443013668\n1\tblr\t20000\t496\t496\t0\t251130968\t261058803\n1\tblr150\t20000\t496\t496\t0\t281929336\t291854837\n1\tblw\t20000\t630\t630\t0\t250693294\t263301821\n1\tncml\t1000\t15800177\t15800144\t5\t0\t15800144595\n1\tstpr\t2000\t9329\t9323\t0\t244137890\t262785257\n1\tstpa\t2000\t53393\t53408\t0\t0\t106817291\n1\tmd\t2000\t6342\t6344\t1\t242745203\t255434793\n1\tctw\t10000\t2732\t2732\t0\t243103107\t270430632\n1\toep\t1\t526101713\t526121598\t2\t0\t526121598\n1\tmle-enc\t20000\t7086\t7087\t0\t497237853\t638979030\n1\tprw\t1\t17072832\t17070273\t8\t250787382\t267857655\n1\tbcom\t24\t323198\t323635\t0\t257471137\t265238387\n1\togc\t1\t906052937\t906024729\t3\t0\t906024729\n1\tofv\t1\t431105276\t439170392\t2\t0\t439170392\n1\tcrgn\t1\t109527232\t109521980\t0\t255449716\t364971696\n1\tkbmi\t1\t686773776\t686773960\t1\t243061424\t929835384\n1\tmle-dec\t1000\t32273\t32322\t0\t543092479\t575415361\n1\tfps\t1\t82273839\t82276436\t0\t265090131\t347366567\n1\tpp20\t1\t1066923937\t1066931859\t0\t263189161\t1330121020\n1\tjpl\t1\t634624737\t634625474\t1\t266454885\t901080359\n1\tjpt\t1\t4711695\t4710311\t0\t254915426\t259625737\n1\tucl\t1\t1702854254\t1702925538\t1\t257398842\t1960324380\n1\tskn\t1\t162847801\t163902044\t0\t0\t163902044\n1\tvcd\t1\t264110028\t266892924\t9\t0\t266892924\n1\tfcp\t1\t217584566\t217597141\t1\t0\t217597141\n1\tdired-500\t4\t132816381\t135796537\t0\t662114937\t1205301087\n1\tdescribe-variable\t8\t85468781\t85479558\t1\t550103558\t1233940025\n1\tskjs\t1\t187937785\t187932138\t2\t0\t187932138\n1\tr4r\t30\t13228807\t13228832\t0\t930457634\t1327322597\n1\torgjp\t600\t41637989\t41636961\t12\t0\t24982177099\n1\torgen\t600\t24389103\t24388757\t8\t0\t14633254763\n1\torg-ascii-300\t1\t4890763759\t4890760978\t4\t0\t4890760978\n1\tbuffer-substring-ascii\t20000\t3029\t3029\t1\t0\t60589158\n1\tplist-member\t20000\t6677\t6677\t0\t0\t133553423\n1\tproperty-read\t20000\t27372\t27372\t0\t0\t547454374\n1\tsyntax-class\t20000\t30068\t30068\t0\t0\t601364458\n1\tline-motion\t20000\t36173\t36173\t1\t0\t723463067\n1\tjlt\t1\t4995629\t4995637\t0\t0\t4995637\n1\tjlo\t1\t625065892\t625079374\t2\t0\t625079374\n1\tindreg\t1\t2063949500\t2063961774\t0\t281613550\t2345575324\n1\tindreg2x\t1\t3494823783\t3494835912\t1\t310827203\t3805663115\n1\tdired-first-change-500\t1\t131431117\t134172194\t1\t666573079\t800745273\n1\tevalx-small\t20000\t13914\t13914\t0\t237379201\t515665023\n1\tevalx-macro\t500\t378771\t378783\t0\t237350684\t426742356\n1\tevalx-expand\t500\t907303\t907306\t0\t239378961\t693032255\n1\tbcf\t1\t2336724356\t2336912033\t2\t2928045605\t5264957638\n1\tmark1-ins\t2000\t37973\t37965\t0\t271107630\t347038694\n1\tmark1-del\t2000\t35500\t35502\t0\t271278835\t342282858\n1\tmark1-gc\t2000\t9064\t9073\t0\t749522906\t767669741\n1\teh\t20000\t8660\t8660\t1\t240248877\t413462681\n1\tgelc\t1\t140180956\t140573443\t0\t275117685\t415691128\n1\torg300\t1\t2745776985\t2745621442\t2\t3643380373\t6389001815\n1\tprim1-column\t5000\t43116\t43116\t0\t237282921\t452865466\n1\tprim1-decode\t5000\t79571\t79571\t0\t235851270\t633710154\n1\tprim1-eol\t5000\t22006\t22006\t1\t237283398\t347317396\n1\tprim1-gp\t5000\t22476\t22478\t0\t237338284\t349729530\n1\tprim1-marker\t5000\t23647\t23648\t0\t237280042\t355521172\n1\tprim1-regexp-miss\t500\t454091\t454102\t0\t248816223\t475867249\n1\tprim1-regexp-quote\t5000\t33809\t33773\t0\t235705532\t404574672\n1\tprim1-silent\t5000\t161853\t161854\t1\t237462559\t1046736154\n1\tprim1-skip\t5000\t51682\t51683\t0\t237690421\t496106411\n1\tprim1-substring\t5000\t18804\t18805\t0\t237522703\t331549431\n1\tprim1-syntax\t5000\t21531\t21529\t0\t235690378\t343337272\n1\tprim1-word\t5000\t102122\t102121\t0\t237501322\t748106992\n1\trxcj\t20000\t43095\t43094\t1\t247806471\t1109702368\n1\trxla\t20000\t17795\t17795\t0\t250486650\t606400144\n1\trxsb\t20\t19303348\t19303223\t0\t275597438\t661661899\n1\trxpy\t3\t269634952\t269639730\t1\t960496679\t1769415870\n1\tbci\t3000\t9035\t9032\t0\t245005781\t272103828\n1\tbclep\t3000\t4979\t4979\t0\t246216337\t261154319\n1\tbcgtp\t3000\t3251\t3251\t0\t246467582\t256223076\n1\torgcy\t1\t893912492\t893914816\t2\t0\t893914816\n1\torgel\t1\t1939071229\t1939192497\t6\t0\t1939192497\n1\torgag\t1\t16319650428\t16278747913\t18\t0\t16278747913\n1\tlookup-status\t2000\t3889\t3888\t0\t238074722\t245851552\n1\tpf-insert\t2000\t8923\t8922\t8\t253627202\t271471415\n1\tpf-delete\t2000\t20800\t20803\t0\t252831272\t294438939\n1\tpf-eol\t2000\t4964\t4958\t0\t253178739\t263096737\n1\tpf-markers\t2000\t37977\t37978\t0\t265317352\t341275149\n1\tunc3k\t1\t10769120917\t10769166510\t3\t314959908\t11084126418\n1\tind3k\t1\t21685150687\t21685770555\t4\t311615235\t21997385790\n1\trxfe\t1\t773127461\t773142068\t0\t243079360\t1016221428\n1\trxfo\t1\t4488588292\t4494372389\t1\t246348246\t4740720635\n1\tbls\t3\t262562694\t262692460\t1\t0\t788077382\n1\trxos\t200\t22143461\t22143502\t0\t718333390\t5147033904\n1\trxoh\t20000\t15187\t15187\t1\t250470860\t554211053\n"
-}
+  {
+    "tag": "base",
+    "rows": {
+      "rcj": 1250441,
+      "ld1": 799547,
+      "nclst": 2711852,
+      "rfc": 1451670,
+      "bcf": 2336886975,
+      "gelc": 140562590,
+      "prim1-regexp-miss": 454087,
+      "rxos": 22143467
+    }
+  },
+  {
+    "tag": "candidate",
+    "rows": {
+      "rcj": 1250490,
+      "ld1": 799286,
+      "nclst": 2711933,
+      "rfc": 1432961,
+      "bcf": 2319864847,
+      "gelc": 140712004,
+      "prim1-regexp-miss": 453495,
+      "rxos": 969998
+    }
+  },
+  {
+    "tag": "base",
+    "rows": {
+      "rcj": 1250830,
+      "ld1": 799603,
+      "nclst": 2711883,
+      "rfc": 1451665,
+      "bcf": 2336894126,
+      "gelc": 140568165,
+      "prim1-regexp-miss": 454098,
+      "rxos": 22143434
+    }
+  },
+  {
+    "tag": "candidate",
+    "rows": {
+      "rcj": 1250626,
+      "ld1": 799298,
+      "nclst": 2711951,
+      "rfc": 1432963,
+      "bcf": 2319877449,
+      "gelc": 140716043,
+      "prim1-regexp-miss": 453495,
+      "rxos": 970036
+    }
+  }
+]
 
-ir-control-manifest-end
-ir-table:
-  mapc	78184	78185	+0.00
-  la	49025	49027	+0.00
-  vp	1275	1275	+0.00
-  hp	1303	1303	+0.00
-  sm	10860	10861	+0.01
-  dv	7106	7105	-0.01
-  fa	124754	124749	-0.00
-  sl	1894	1894	+0.00
-  pe	332969	332824	-0.04
-  native-fx	3342	3342	+0.00
-  df	560307	560333	+0.00
-  rd	28123882350	28123730532	-0.00
-  ri	1509591461	1509604977	+0.00
-  sf	596847923	596779597	-0.01
-  mc	362151527	362151856	+0.00
-  bs	4658362	4532390	-2.70
-  pp	6656879	6380004	-4.16
-  fs	138136564	137104542	-0.75
-  fl	396470684	393451943	-0.76
-  jp	147587103	145135000	-1.66
-  js	81847164	81763825	-0.10
-  sk	657010534	656786834	-0.03
-  cs	13959	13552	-2.92
-  fw	26078	26072	-0.02
-  bw	26418	26412	-0.02
-  cap	486182	470684	-3.19
-  wtb	1174042	1171318	-0.23
-  blv	14207	14207	+0.00
-  dfv	12253	12253	+0.00
-  wlp	12017	11853	-1.36
-  to	7285	7265	-0.27
-  spp	11092	11092	+0.00
-  cmps	26577	26537	-0.15
-  csv	89743	89674	-0.08
-  gcp	29952	29785	-0.56
-  cup	32689	32522	-0.51
-  ucj	7640	7639	-0.01
-  pbs	391961	349439	-10.85
-  pbb	6333652	6290718	-0.68
-  ac	4361	4361	+0.00
-  ap	2053	2053	+0.00
-  cb	682	682	+0.00
-  fx	3795	3795	+0.00
-  sps	40231	40234	+0.01
-  aca	361594719	361107908	-0.13
-  apr	10052611	10054238	+0.02
-  fne	70920	70764	-0.22
-  smf	12248	12247	-0.01
-  smg	20061	20061	+0.00
-  dcl	1716985	1714367	-0.15
-  dcl-eval	2272008	2267657	-0.19
-  dcl-elc	87528182	87436305	-0.10
-  tadd	69446	69444	-0.00
-  tsub	67672	67670	-0.00
-  cpt	26065465	26055861	-0.04
-  cpl	18826958	18816876	-0.05
-  cic	8623909	8626270	+0.03
-  cob	46276928	46252927	-0.05
-  rmj	23735291	23741467	+0.03
-  rmj4	94863446	94864628	+0.00
-  rcj	1249892	1249730	-0.01
-  pps	16793538	16040302	-4.49
-  ppc	35565927	34435536	-3.18
-  dvr	18329	18329	+0.00
-  dcn	18424	18424	+0.00
-  sfa	146157	146157	+0.00
-  fss	401415	401419	+0.00
-  fxw	10398460	10399655	+0.01
-  tbi	14987521	14984999	-0.02
-  fxi	122762749	122312555	-0.37
-  ad	34049	34049	+0.00
-  cdv	117015	117024	+0.01
-  cdf	505369	505379	+0.00
-  cdl	99034624	98816251	-0.22
-  trl	240318156	240184651	-0.06
-  rhk	186729	186719	-0.01
-  efd	24894	24894	+0.00
-  efh	28970	28971	+0.00
-  ftr	116900	116926	+0.02
-  dfr	1007058	1005951	-0.11
-  sle	1120693	1118980	-0.15
-  eld	14473334	14482028	+0.06
-  cdr	109038	109036	-0.00
-  md5l	42576371	42573734	-0.01
-  maw	45550325	45574425	+0.05
-  cmdp	10530649	10527641	-0.03
-  fsx	394400861	391729514	-0.68
-  mle	7412025	7403161	-0.12
-  ld400	23319654	23328826	+0.04
-  ld1	800656	805085	+0.55
-  rqtr	1423645488	1422487321	-0.08
-  ldsw	934626	937247	+0.28
-  ldn1	3303568150	3301392448	-0.07
-  ncfib	165832643	165829762	-0.00
-  nclst	2712033	2712072	+0.00
-  gcf	393308243	394216305	+0.23
-  gct	105595657	97153940	-7.99
-  sbr	3565429	3558320	-0.20
-  nas	148500	148496	-0.00
-  prl	132831880	130589516	-1.69
-  maw2	45551033	45576015	+0.05
-  cmw	209273686	208569137	-0.34
-  acw	48820799	47488177	-2.73
-  acf	8506060	8506400	+0.00
-  rxb	8529	8530	+0.01
-  rxc	136259	136310	+0.04
-  rxf	38648	38410	-0.62
-  rxk	10753	10753	+0.00
-  rxe	9464	9464	+0.00
-  rxl	22645	22647	+0.01
-  rxm	1059738	1059750	+0.00
-  rxd	10520268	10520821	+0.01
-  rsr	104233287	102284206	-1.87
-  rcjs	57255	55046	-3.86
-  smd	17091	17091	+0.00
-  gmd	20585	20589	+0.02
-  rfc	1451675	1443544	-0.56
-  rcjb	6108605	6106938	-0.03
-  eth	43689	43688	-0.00
-  etn	204850	204852	+0.00
-  fth	219068	219105	+0.02
-  fta	130135	130066	-0.05
-  lfj	155408503	154947843	-0.30
-  lfs	1209430	1208407	-0.08
-  nccc	315866	315872	+0.00
-  ram	515064444	511434715	-0.70
-  rjp	26617139	26479129	-0.52
-  acp	132375617	130940040	-1.08
-  gcl	362023592	362473338	+0.12
-  acpr	17237173	17203486	-0.20
-  rcjl	176440733	176431394	-0.01
-  tpf	165369816	162455973	-1.76
-  drd	331311272	322574314	-2.64
-  tpo	405000001	397647246	-1.82
-  cts	38918	38918	+0.00
-  kbm	292554003	289010353	-1.21
-  oxh	3793822209	3738453455	-1.46
-  oag	328080848	302672616	-7.74
-  bcm	3192576	3192637	+0.00
-  blr	496	496	+0.00
-  blr150	496	496	+0.00
-  blw	630	629	-0.16
-  ncml	15800144	15800000	-0.00
-  stpr	9323	9329	+0.06
-  stpa	53408	53394	-0.03
-  md	6344	6345	+0.02
-  ctw	2732	2732	+0.00
-  oep	526121598	522232149	-0.74
-  mle-enc	7087	7086	-0.01
-  prw	17070273	17068437	-0.01
-  bcom	323635	288394	-10.89
-  ogc	906024729	902242343	-0.42
-  ofv	439170392	435683146	-0.79
-  crgn	109521980	108403623	-1.02
-  kbmi	686773960	656031297	-4.48
-  mle-dec	32322	32277	-0.14
-  fps	82276436	77239101	-6.12
-  pp20	1066931859	1061905212	-0.47
-  jpl	634625474	625171389	-1.49
-  jpt	4710311	4674926	-0.75
-  ucl	1702925538	1655279195	-2.80
-  skn	163902044	163201261	-0.43
-  vcd	266892924	259478064	-2.78
-  fcp	217597141	216508333	-0.50
-  dired-500	135796537	134798483	-0.73
-  describe-variable	85479558	83764255	-2.01
-  skjs	187932138	187730919	-0.11
-  r4r	13228832	13233278	+0.03
-  orgjp	41636961	41256790	-0.91
-  orgen	24388757	24156853	-0.95
-  org-ascii-300	4890760978	4829467292	-1.25
-  buffer-substring-ascii	3029	3029	+0.00
-  plist-member	6677	6677	+0.00
-  property-read	27372	27372	+0.00
-  syntax-class	30068	29254	-2.71
-  line-motion	36173	36171	-0.01
-  jlt	4995637	4960971	-0.69
-  jlo	625079374	615285911	-1.57
-  indreg	2063961774	2032458611	-1.53
-  indreg2x	3494835912	3430912588	-1.83
-  dired-first-change-500	134172194	133490421	-0.51
-  evalx-small	13914	13913	-0.01
-  evalx-macro	378783	377575	-0.32
-  evalx-expand	907306	907293	-0.00
-  bcf	2336912033	2320464997	-0.70
-  mark1-ins	37965	37969	+0.01
-  mark1-del	35502	35501	-0.00
-  mark1-gc	9073	9074	+0.01
-  eh	8660	8660	+0.00
-  gelc	140573443	142624184	+1.46
-  org300	2745621442	2709929321	-1.30
-  prim1-column	43116	43115	-0.00
-  prim1-decode	79571	79535	-0.05
-  prim1-eol	22006	22003	-0.01
-  prim1-gp	22478	22476	-0.01
-  prim1-marker	23648	23650	+0.01
-  prim1-regexp-miss	454102	456316	+0.49
-  prim1-regexp-quote	33773	33773	+0.00
-  prim1-silent	161854	159666	-1.35
-  prim1-skip	51683	51529	-0.30
-  prim1-substring	18805	18805	+0.00
-  prim1-syntax	21529	21370	-0.74
-  prim1-word	102121	101810	-0.30
-  rxcj	43094	41584	-3.50
-  rxla	17795	17795	+0.00
-  rxsb	19303223	19262664	-0.21
-  rxpy	269639730	269163064	-0.18
-  bci	9032	9034	+0.02
-  bclep	4979	4977	-0.04
-  bcgtp	3251	3252	+0.03
-  orgcy	893914816	889347062	-0.51
-  orgel	1939192497	1920344750	-0.97
-  orgag	16278747913	16033738180	-1.51
-  lookup-status	3888	3890	+0.05
-  pf-insert	8922	8923	+0.01
-  pf-delete	20803	20800	-0.01
-  pf-eol	4958	4959	+0.02
-  pf-markers	37978	37978	+0.00
-  unc3k	10769166510	10572030153	-1.83
-  ind3k	21685770555	21375515190	-1.43
-  rxfe	773142068	765950961	-0.93
-  rxfo	4494372389	4425490221	-1.53
-  bls	262692460	262632179	-0.02
-  rxos	22143502	969970	-95.62
-  rxoh	15187	15187	+0.00
+Tier:
+tier evidence: /home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/r151b/.lane-tmp/c5-tier-tools/tools/ai/selfgate/../../../.lane-tmp/tier.abHpr4
+PROMOTION	buffer-modified-p	fx -> native
+PROMOTION	buffer-substring	bytecode -> native
+PROMOTION	emacs-buffer--buffer-substring	bytecode -> native
+PROMOTION	emacs-buffer-builtins--call-mod-hooks	bytecode -> fx
+PROMOTION	emacs-buffer-builtins--change-edit	fx -> native
+PROMOTION	emacs-buffer-builtins--checked-position	fx -> native
+PROMOTION	emacs-buffer-builtins--deletion-recording	fx -> native
+PROMOTION	emacs-buffer-builtins--flush-after-change	bytecode -> fx
+PROMOTION	emacs-buffer-builtins--indirect-edit	fx -> native
+PROMOTION	emacs-buffer-builtins--indirect-edit-family	bytecode -> fx
+PROMOTION	emacs-buffer-builtins--insert-char-recording	bytecode -> native
+PROMOTION	emacs-buffer-builtins--native-nelisp-delete-region	fx -> native
+PROMOTION	emacs-buffer-builtins--native-nelisp-insert	fx -> native
+PROMOTION	emacs-buffer-builtins--position	fx -> native
+PROMOTION	emacs-buffer-builtins--property-bounds	fx -> native
+PROMOTION	emacs-buffer-builtins--property-hooks-p	fx -> native
+PROMOTION	emacs-buffer-builtins--public-change	fx -> native
+PROMOTION	emacs-buffer-builtins--public-insert-char	fx -> native
+PROMOTION	emacs-buffer-builtins--report-interval-modification	bytecode -> fx
+PROMOTION	emacs-buffer-builtins--report-overlay-modification	bytecode -> fx
+PROMOTION	emacs-buffer-builtins--run-edit	fx -> native
+PROMOTION	emacs-buffer-builtins--text-read-only	bytecode -> fx
+PROMOTION	emacs-buffer-builtins--tmem	bytecode -> fx
+PROMOTION	emacs-buffer-builtins--verify-interval-modification	fx -> native
+PROMOTION	emacs-buffer-builtins--verify-read-only-text	fx -> native
+PROMOTION	emacs-char-table-ascii-values	fx -> native
+PROMOTION	emacs-syntax-table--backward-comment-1	fx -> native
+PROMOTION	emacs-syntax-table--parse-comment-style	fx -> native
+PROMOTION	files--deletion-marker-adjustments	bytecode -> fx
+PROMOTION	files--record-delete	bytecode -> fx
+PROMOTION	nelisp--cc03-scan-args	fx -> native
+PROMOTION	nelisp--syntax-pending-propertize	fx -> native
+PROMOTION	nelisp-buffer-tick	fx -> native
+PROMOTION	nelisp-ec-current-buffer	bytecode -> fx
+PROMOTION	nlre--ascii-set-plan	bytecode -> native
+PROMOTION	nlre--nat-atom-words	bytecode -> native
+PROMOTION	nlre--nat-class-properties-safe-p	bytecode -> native
+PROMOTION	nlre--nat-first-atom	bytecode -> native
+PROMOTION	nlre--nat-set-bytes	fx -> native
+PROMOTION	nlre--nat-set-map	bytecode -> native
+PROMOTION	nlre--nat-syntax-key	bytecode -> native
+PROMOTION	nlre--parse-atom	bytecode -> native
+PROMOTION	nlre--parse-seq	bytecode -> native
+PROMOTION	nlre--parse-set	bytecode -> native
+PROMOTION	syntax-after	fx -> native
+GATE-COUNT checked=21148 findings=0 promotions=45 allowed=0
+tier: PASS
 
-r151-c3 scoped implementation and verification supplement
-Coordinator-requested direct Sol implementation; no delegation or external model.
-The generated gate FAIL above is retained without waiver or threshold changes.
+Final matched Callgrind:
+# row Ir: 453655.38 -> 453040.27 (-0.136%)
+# top 5 absolute deltas sorted by self Ir
+owner	base_self	candidate_self	delta_self	base_inclusive	candidate_inclusive	delta_inclusive
+VM:wf_bytecode_w_fast_run	97426.35	70917.03	-26509.32	188047.88	211805.12	23757.24
+FX:nlre--parse-seq	0.00	4865.57	4865.57	0.00	37236.42	37236.42
+VM:wf_bytecode_execute_frame	19567.43	16147.41	-3420.02	234921.38	243426.73	8505.35
+runtime:m5_fx_run_body	54041.85	51428.96	-2612.89	828399.36	822189.86	-6209.49
+runtime:nc_call	3537.32	6038.10	2500.78	465313.88	492882.63	27568.75
+# top 5 absolute deltas sorted by inclusive Ir
+owner	base_self	candidate_self	delta_self	base_inclusive	candidate_inclusive	delta_inclusive
+AOT:nlre--nat-sm [nc_d_4832]	226.00	0.00	-226.00	390058.96	0.00	-390058.96
+AOT:nlre--nat-sm [nc_d_4861]	0.00	226.00	226.00	0.00	389452.13	389452.13
+AOT:nlre--nat-cache-entry [nc_d_4813]	226.00	0.00	-226.00	381709.21	0.00	-381709.21
+AOT:nlre--nat-cache-entry [nc_d_4838]	0.00	226.00	226.00	0.00	381139.32	381139.32
+runtime:nc_run	525.35	825.22	299.87	460249.28	519304.04	59054.76
 
-Fix: reuse the POSIX class terminator in nlre--parse-set; compile its
-sequence caller nlre--parse-seq through the ordinary compall/native compiler.
-No reader builtin, m5_* word, private low-level helper or scratch offset added.
-Native reuse inventory for this patch:
-- nlre--parse-seq (new general-compiler provider): ordinary Lisp calls the
-  shared nlre--parse-atom parser and core string/list operations; every
-  regexp sequence shares this provider. Lisp reference remains in the tree.
-- nlre--parse-set (changed general-compiler provider): reuses nlre--posix-ranges,
-  nlre--set-kind-ranges and nlre--ascii-set-plan; all class parsing shares
-  the single terminator scan. Lisp source remains the reference.
-
-Matched Callgrind bisect, same mount path, HOME, workload and CPU16, N=360
-minus N=0, instructions/call:
-r150 control 1451043.3056
-rxcore3 artifact 1450974.5667
-natcost4 artifact 1459804.4028
-pre-fix integrated candidate 1459633.9222
-pre-fix with rxcore3 anchor fallback disabled 1459630.6861
-Thus the +0.60% follows the natcost4 branch; the rxcore3 fallback is not
-responsible. This does not isolate a single promoted function. Restoring
-the parser pair to bytecode worsens it to 1524683.3167; restoring all
-natcost4 regexp providers to bytecode worsens it to 1567540.6944.
-Branch artifact hashes exactly match their retained lane receipts.
-Evidence: .lane-tmp/c3/{profile360.log,bisect.log,bisect-artifacts.sha256}.
-
-Final formal build: 960 providers, META-FIT yes, DONE34.
-META 1895537/2456797; UNIT-SIZE 32660309/33554432.
-Evidence: .lane-tmp/c3/formal-final.log and .lane-tmp/logs/.
-Final source and binary/batch/terminal dump hashes verified unchanged
-after the sole gate; see .lane-tmp/c3/final-{source,artifacts}.sha256.
-
-Same-path alternating base/candidate median of three, CPU16, PMC:
-row	base	candidate	percent
-rfc	1451662	1443542	-0.5594
-rcj	1250994	1250366	-0.0502
-nclst	2711953	2711989	+0.0013
-ld1	799418	799215	-0.0254
-bci	9035	9034	-0.0111
-bcf	2336887275	2320459877	-0.7030
-rxos	22143435	969994	-95.6195
-cmdp	10530343	10527925	-0.0230
-acw	48809427	47490023	-2.7032
-pe	332952	332817	-0.0405
-ucl	1702860609	1655268256	-2.7948
-
-All eleven requested matched rows remain within +0.3%; rxos retains its gain.
-Live tier: 21148 checked, findings=0, promotions=45, allowed=0.
-Related host ERT: 10/11; the mutable-input cache test also fails on the
-unchanged HEAD source (ert-base.log), so it is not introduced here.
-The sole final gate's fresh-compile parity passes 7/7 observations and
-set-classes passes 14/14. Overall parity 509 rows, 505 matching.
-Mutation sensitivity: two rows/four edit patterns targeting changed files
-all match once; none is within 20 diff lines, so zero live rows were run.
-The other two changed files have no mutation targets.
-
-Pre-existing GNU difference: par-regexp-anchor-starters, \= handling.
-Both r150 and final candidate complete all 650 records and differ from
-GNU in the same four output lines, 956/957/1028/1029, for ^foo\|\=body.
-The complete actual outputs are byte-identical (SHA256 below). The gate's
-LOST classification is contradicted by this saved actual r150 evidence;
-its FAIL status is nevertheless retained.
-anchor-output-sha256: 9dea132c08e77ee3ea4b8a82d699057f43a19f425a6efbebd77eb595de31df98
-
-Base evidence: .lane-tmp/evidence/par-base/base-anchor/ and
-.lane-tmp/evidence/par-base-anchor.log.
-Candidate: .lane-tmp/selfgate.mIus1I/par/cand/.
-
-Exactly one final self-gate against r150 was executed. Fresh control and
-candidate each measured all 225 Ir rows. Gate FAIL includes uncommitted
-sources, the pre-existing anchor row, and raw separate-root Ir outliers:
-ld1 +0.55%, gelc +1.46%, prim1-regexp-miss +0.49%. The same-path median3
-ld1 result above is -0.0254%; the raw gate is not rewritten or waived.
-No second full gate and no out-of-scope source fixes were performed.
-Bare boot, size (payload11744603, base12142181), unsafe, tier and goldens pass.
-Evidence: .lane-tmp/c3/gate.log and .lane-tmp/selfgate.mIus1I/.
-
-Git refusal and concrete commit plan:
-git add/commit refused index.lock with "Read-only file system"; no commit claimed.
-1. Stage only lisp/nelisp-stdlib-regexp.el, lisp/nelisp-fxir-native-data.el,
-   tools/ai/compall-baked-pin.txt; commit using .lane-tmp/c3/fix.message.
-2. No test changes were needed; existing focused tests cover the parser.
-3. Stage only bench/selfgate/receipt.txt and commit it alone last.
-   This receipt remains FAIL and is not an intake PASS.
-fix-patch-sha256: 8ac296334f4b23d7db5ef1c777f3e96913f6139d64ce9e3b7c362408e8c53630
-Worklog persistence blocker: pinned canonical Anvil DB rejected the batch
-write with "attempt to write a readonly database". The required escalated
-retry could not start: "approval request failed". No DB write is claimed.
-Prepared API write input: .lane-tmp/c3/worklog.el; run only when the
-canonical DB is writable, then verify the R151C3DEC18 search result.
-
-
-R151 c4 matched follow-up (historical c3 receipt above is retained verbatim)
-candidate-commit: c38ad0206ca4fd9d735146082646f30ff2dd6654
-control-commit: dde45ee1922189936b45e4bb71f51e38a3ade95a
-scope: ld1, gelc, prim1-regexp-miss only; no full gate rerun
-verdict: FAIL retained; ld1 is environment skew, two regressions assigned to branches
-
-Method: shared measure-ir.sh PMC runner; same bwrap runtime pathname,
-HOME, fixture pathname and harness; B/C, C/B, B/C order; median of three
-measurements per artifact. CPUs 21 and 24 were idle when selected; runner
-pins measured processes to CPU21. Sequential builds, 8 GiB address-space
-cap, >=16 GiB MemAvailable before builds; all scratch is under .lane-tmp.
-Candidate binary/dump hashes still match the original c3 FAIL artifacts.
-The original source failure/commit plan above predates committed c3 fix
-c38ad0206; c4 does not rerun or rewrite unrelated gate results.
-
-Matched measurements (Ir/call; percent relative to r150 control):
-c4:
-row	control	candidate	percent
-ld1	799412	799214	-0.0248
-gelc	140565097	143044572	+1.7639
-prim1-regexp-miss	454108	456328	+0.4889
-
-c4-mid:
-row	control	candidate	percent
-gelc	140563563	140560969	-0.0018
-prim1-regexp-miss	454105	454041	-0.0141
-
-c4-gui-before:
-row	control	candidate	percent
-gelc	140566833	140720599	+0.1094
-
-c4-natcost:
-row	control	candidate	percent
-prim1-regexp-miss	454102	452249	-0.4081
-
-c4-later:
-row	control	candidate	percent
-prim1-regexp-miss	454104	452260	-0.4061
-
-c4-before-c3:
-row	control	candidate	percent
-gelc	140568217	143038323	+1.7572
-prim1-regexp-miss	454107	452231	-0.4131
-
-Findings:
-- ld1: -0.0248%, reproducing c2's -0.03%; classify this row's raw full-gate
-  +0.55% as environment/path skew. No implementation change is needed.
-- gelc: candidate +1.7639%. Keep candidate runtime fixed and substitute
-  only pre-gui-scroll Pango/XCB sources and .elc sidecars: +0.1094%, within
-  the +0.3% cap. Git confirms both sources are unchanged from r150 through
-  6492cb2fa and changed by 54ffe8ec1 (lane/gui-scroll-redisplay-r133).
-  This isolates the regression to gui-scroll's cold sidecar load, not
-  guitimer1. The ablation is diagnostic, not an applied fix.
-- prim1-regexp-miss: candidate +0.4889%. First-parent Git bisect midpoint
-  621cf4385 passes (-0.0141%), and natcost4 merge c8f583933 also passes
-  (-0.4081%). Subsequent midpoint46c5f9800 and pre-c3 merge54ffe8ec1 pass
-  as recorded above. First bad commit is c38ad0206 on r151b (the c3 fix),
-  after both rxcore3 and natcost4 have already passed. The c3 patch reuses
-  the POSIX-class terminator in nlre--parse-set and adds nlre--parse-seq
-  to the general compiler's baked pins/native data. Exact function-level
-  split is not isolated; responsibility is assigned to this commit, not
-  to either proposed upstream branch. No speculative source fix applied.
-
-Evidence: .lane-tmp/evidence/c4*-paired*, c4-bisect*.log,
-c4-gui-source-boundary.txt and c4-*-artifacts.sha256. Midpoint formal build
-DONE34; boundary build reuses content-addressed units and makes only the
-batch dump needed for this row. No source fix, new tests, native word,
-private helper or magic offset was added. Native reuse report: no changed
-native words. No mutation check (no target-file edits), tier/parity rerun,
-or additional full gate: their candidate inputs did not change.
-
-Receipt-only commit plan, if Git is refused:
-git add -- bench/selfgate/receipt.txt
-git commit -m "Record r151 c4 matched regression attribution"
-No source-fix commit is needed; the c3 fix is already committed.
+Evidence: .lane-tmp/c5 and .lane-tmp/evidence/c5-final-*; formal logs in .lane-tmp/logs.
