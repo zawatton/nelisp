@@ -3075,8 +3075,8 @@ folded programs. Keep the established category/suffix byte-search plan."
     ;; Syntax properties affect only the syntax predicates. Case-only
     ;; classes need live case roots, but must not request a syntax proof.
     (when (/= 0 (logand mask nelisp-nk-class-syntax-mask))
-      (unless (or nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline))
-      (unless nlre--nat-needs-syn (setq nlre--nat-needs-syn 'table))
+      (unless nlre--nat-allow-cls (nlre--nat-decline))
+      (unless nlre--nat-needs-cls (setq nlre--nat-needs-cls 'table))
       (setq nlre--nat-syntax-bitmap t)
       (when nlre--nat-fold
         (unless (consp nlre--nat-nonascii)

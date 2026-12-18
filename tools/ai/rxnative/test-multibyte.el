@@ -189,6 +189,13 @@
   (dolist (fold '(nil t))
     (prin1 (list 'MB mb-count (mb-answer "\\cj+日本語" text fold 0))) (terpri)
     (setq mb-count (1+ mb-count))))
+;; Non-syntax POSIX predicates must remain available without class routing.
+(when (or (getenv "RX_MB_REF") (getenv "RX_MB_NATIVE"))
+  (let ((nlre--nat-allow-syn nil) (nlre--nat-allow-cls nil))
+    (dolist (name '("alpha" "alnum" "upper" "lower" "multibyte" "graph" "print"))
+      (dolist (fold '(nil t))
+        (unless (nlre--nat-compile (concat "[[:" name ":]]+") fold)
+          (error "Non-syntax POSIX class needs routing context: %S" name))))))
 ;; A table-only class proof must avoid traversing unrelated text properties.
 (when (getenv "RX_MB_NATIVE")
   (with-temp-buffer
