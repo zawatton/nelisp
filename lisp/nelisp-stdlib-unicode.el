@@ -112,6 +112,43 @@ default because the generated table deliberately covers Unicode scalars."
         (+ character (aref table (+ record 3)))
       character)))
 
+(defun nelisp-unicode-canonical-range-bounds (ranges)
+  "Return case-sensitive split points for inclusive RANGES under GNU fold.
+The default canonical table is idempotent. Its image of RANGES, followed
+by that image's preimages, covers every new member; untouched characters
+retain the original range boundaries. No Unicode-wide enumeration is needed.
+The result is unordered and can contain duplicates. RANGES is not mutated."
+  (let ((table nelisp--unicode-canonical-ranges) (targets ranges)
+        (i 0) (bounds nil))
+    ;; Add canonical images of members that intersect a sparse mapping row.
+    (while (< i (length table))
+      (let ((lo (aref table i)) (hi (aref table (1+ i)))
+            (step (aref table (+ i 2))) (delta (aref table (+ i 3))))
+        (dolist (range ranges)
+          (let* ((a (max lo (car range))) (b (min hi (cdr range)))
+                 (c (+ a (mod (- lo a) step))))
+            (while (<= c b)
+              (let ((mapped (+ c delta)))
+                (push (cons mapped mapped) targets)
+                (push mapped bounds) (push (1+ mapped) bounds))
+              (setq c (+ c step))))))
+      (setq i (+ i 4)))
+    ;; Split at every mapped source whose image intersects the expanded set.
+    (setq i 0)
+    (while (< i (length table))
+      (let* ((delta (aref table (+ i 3)))
+             (lo (+ (aref table i) delta))
+             (hi (+ (aref table (1+ i)) delta))
+             (step (aref table (+ i 2))))
+        (dolist (range targets)
+          (let* ((a (max lo (car range))) (b (min hi (cdr range)))
+                 (c (+ a (mod (- lo a) step))))
+            (while (<= c b)
+              (push (- c delta) bounds) (push (1+ (- c delta)) bounds)
+              (setq c (+ c step))))))
+      (setq i (+ i 4)))
+    bounds))
+
 (defvar nelisp--unicode-case-memo (make-hash-table :test 'eq)
   "Memo of the pure range-table lookups below, keyed by (KIND . CHARACTER) packed in one integer.
 The generated tables are constants, so an answer never changes.  GNU keeps the

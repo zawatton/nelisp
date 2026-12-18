@@ -3093,6 +3093,9 @@ work is done once per compiled pattern, never on entry to the native VM."
   (let ((bounds (list 0 128 256 1114112 4194176 4194304)) (i 0) (runs nil))
     (dolist (r (nth 2 node))
       (push (car r) bounds) (push (1+ (cdr r)) bounds))
+    (if (null (nth 3 node))
+        (when nlre--nat-fold
+          (setq bounds (append (nelisp-unicode-canonical-range-bounds (nth 2 node)) bounds)))
     (dolist (table (list nelisp--unicode-category-ranges nelisp--unicode-syntax-ranges))
       (setq i 0)
       (while (< i (length table))
@@ -3106,7 +3109,7 @@ work is done once per compiled pattern, never on entry to the native VM."
       (while (< i (length table))
         (let ((c (aref table i)) (end (aref table (1+ i))))
           (while (<= c end) (push c bounds) (push (1+ c) bounds) (setq c (1+ c))))
-        (setq i (+ i 4))))
+        (setq i (+ i 4)))))
     (when (or (member "word" (nth 3 node)) (member "space" (nth 3 node))
               (member "punct" (nth 3 node)))
       (setq nlre--nat-syntax-bitmap t)
@@ -3252,21 +3255,12 @@ work is done once per compiled pattern, never on entry to the native VM."
     (string-as-unibyte (concat map))))
 
 (defun nlre--nat-wide-range (node)
-  "Return a single wide or raw-byte range the VM can compare directly."
+  "Return a raw-byte range the VM can compare without case translation.
+Unicode ranges use character SETs, including on unibyte ASCII subjects."
   (when (and (eq (car node) :set) (null (nth 3 node)))
-    (let* ((ranges (nth 2 node)) (range (car ranges))
-           (lo (car range)) (hi (cdr range)))
+    (let* ((ranges (nth 2 node)) (range (car ranges)))
       (when (and range (null (cdr ranges))
-                 ;; GNU compares raw bytes without case translation.
-                 (or (<= #x3fff80 lo hi #x3fffff)
-                     (and (<= 128 lo hi #x10ffff)
-                          ;; These intervals have no default case partners.
-                          (or (not nlre--nat-fold)
-                              (<= #x3041 lo hi #x3096)
-                              (<= #x3400 lo hi #x4dbf)
-                              (<= #x4e00 lo hi #x9fff)
-                              (<= #xac00 lo hi #xd7a3)
-                              (<= #x20000 lo hi #x2fa1f)))))
+                 (<= #x3fff80 (car range) (cdr range) #x3fffff))
         range))))
 
 (defun nlre--nat-node (node)
@@ -3582,18 +3576,17 @@ work is done once per compiled pattern, never on entry to the native VM."
     ;; Flag 1024 enables first-byte word skipping in forward buffer scans.
     (aset prefix 9 4)
     (aset prefix 12 nlre--nat-header)
-    (let* ((c (aref pattern 0)) (letter (and fold (nlre--nat-letter-p c)))
-           (lower (if letter (logior c 32) c)))
-      (aset prefix (+ 20 lower) 1)
-      (when letter (aset prefix (+ 20 (- lower 32)) 1)))
+    (let ((first (car instructions)))
+      (aset prefix (+ 20 (aref first 4)) 1)
+      (when (= (aref first 0) 2)
+        (aset prefix (+ 20 (aref first 8)) 1)))
     (when (> length 1)
-      (let ((probe-length (min length 3)) (i 0))
+      (let ((probe-length (min length 3)) (remaining instructions))
         (aset prefix 19 probe-length)
-        (while (< i probe-length)
-          (let ((c (aref pattern i)))
-            (aset prefix (+ 16 (- probe-length i 1))
-                  (if (and fold (>= c ?A) (<= c ?Z)) (+ c 32) c)))
-          (setq i (1+ i)))))
+        (while (> probe-length 0)
+          (setq probe-length (1- probe-length))
+          (aset prefix (+ 16 probe-length) (aref (car remaining) 4))
+          (setq remaining (cdr remaining)))))
     (apply #'concat prefix instructions)))
 
 (defun nlre--nat-compile (pat fold)

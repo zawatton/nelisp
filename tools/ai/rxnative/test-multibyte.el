@@ -120,5 +120,15 @@
     (dolist (pattern '("\\`[[:word:]]\\'" "\\`[[:space:]]\\'" "\\`[[:punct:]]\\'"))
       (prin1 (list 'MB mb-count (mb-answer pattern "あ" nil 0))) (terpri)
       (setq mb-count (1+ mb-count)))))
+;; Sparse fold images/preimages must retain all members of an equivalence class.
+(dolist (pattern '("[Ä-Ö]+" "[^Ä-Ö]+" "[Σ-σ]+" "[ς]+" "[Ⱥⱥ]+" "[AÄς]+"
+                   "[A-Ö]+" "[Ɓ-Ɗ]+" "[、。]+" "[^ぁ-ん]+" "[ﬀ-ﬆ]+" "[Ā-ſ]+"))
+  (dolist (text (list "ÄäÖöØø" "Σσς" "Ⱥⱥ" "AazÄς" "ƁɓƇƈƉɖ" "あいんゔ"
+                     "、。日本" "ﬀﬁﬂ" "ĀāĴĵſSKK" "abc" "é" ""
+                     (string #x200000)
+                     (concat "ä" (string-to-multibyte (unibyte-string 128)))))
+    (dolist (fold '(nil t))
+      (prin1 (list 'MB mb-count (mb-answer pattern text fold 0))) (terpri)
+      (setq mb-count (1+ mb-count)))))
 (princ (format "MB-COMPLETE cases=%d declines=%d\n" mb-count mb-declines))
 (when (> mb-declines 0) (kill-emacs 1))
