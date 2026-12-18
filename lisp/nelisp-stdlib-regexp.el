@@ -3075,8 +3075,8 @@ folded programs. Keep the established category/suffix byte-search plan."
               (= (length nlre--nat-case-owner) ,nelisp-rx-case-owner-length))
      (aset nlre--nat-case-owner ,nelisp-rx-case-owner-syntax-slot ,table)))
 
-(defun nlre--nat-posix-set (node)
-  "Emit fixed-size GNU class opcode 35; only ASCII membership is compiled."
+(defun nlre--nat-posix-set (node &optional words-only)
+  "Emit a SET4 bitmap with a deferred wide POSIX mask, or return its WORDS-ONLY."
   (let ((mask 0))
     (dolist (name (nth 3 node))
       (setq mask (logior mask (or (cdr (assoc name nelisp-nk-class-bits)) 0))))
@@ -3101,18 +3101,24 @@ folded programs. Keep the established category/suffix byte-search plan."
                               (and (boundp 'nelisp-casetab--buffer-tables) nelisp-casetab--buffer-tables)
                               (and (boundp 'nelisp-casetab--buffer-tables) 'nelisp--current-buffer)
                               nil)))))
-    (prog1 (nlre--nat-emit 35 mask (if (nth 1 node) 1 0)
-                         (nlre--nat-set-bytes node (nlre--nat-set-map node)))
+    (prog1 (let ((words (list 4 (logior nelisp-rx-posix-bitmap-flag mask
+                                       (if (nth 1 node) nelisp-rx-posix-negate-flag 0))
+                              (nlre--nat-set-bytes node (nlre--nat-set-map node)))))
+             (if words-only words (apply #'nlre--nat-emit words)))
       (when (/= 0 (logand mask nelisp-nk-class-syntax-mask))
         (nlre--nat-publish-syntax (nlre--nat-syntax-key))))))
+
+(defun nlre--nat-ascii-ranges-p (node)
+  "NODE has no explicit wide range; named classes may still be wide."
+  (not (catch 'wide
+         (dolist (range (nth 2 node))
+           (when (>= (cdr range) 128) (throw 'wide t))))))
 
 (defun nlre--nat-unicode-set (node)
   "Emit sorted disjoint character ranges (opcode 32).
 Partition at GNU Unicode, case, syntax and explicit range boundaries. This
 work is done once per compiled pattern, never on entry to the native VM."
-  (if (not (catch 'wide
-             (dolist (range (nth 2 node))
-               (when (>= (cdr range) 128) (throw 'wide t)))))
+  (if (nlre--nat-ascii-ranges-p node)
       (nlre--nat-posix-set node)
   ;; Plain/syntax-only program caches deliberately skip syntax validation.
   ;; Keep dependent bitmaps in the class cache, as ASCII SET already does.
@@ -3205,6 +3211,10 @@ work is done once per compiled pattern, never on entry to the native VM."
       (unless (consp nlre--nat-nonascii)
         (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil)))
       (list 30 (nth 1 node) (if (nth 2 node) 1 0)))
+     ((and (eq tag :set) (nlre--nat-unicode-set-p node)
+           (not (nlre--nat-wide-set-p node)) (not (nlre--nat-wide-range node))
+           (null (nlre--nat-high-class node)) (nlre--nat-ascii-ranges-p node))
+      (nlre--nat-posix-set node t))
      ;; A positive ASCII-only range has neither wide members nor table
      ;; predicates. Its shared plan already contains the default fold.
      ((and (eq tag :set) (nth 4 node) (not (nth 1 node)) (null (nth 3 node)))
@@ -3393,6 +3403,7 @@ Unicode ranges use character SETs, including on unibyte ASCII subjects."
             (nlre--nat-repeat words 0 nlre--nat-inf)
           (nlre--nat-star atom nil))))
      ((and (eq tag :plus) (nlre--nat-unicode-set-p (nth 1 node))
+           (not (nlre--nat-ascii-ranges-p (nth 1 node)))
            (not (nlre--nat-wide-set-p (nth 1 node)))
            (not (nlre--nat-wide-range (nth 1 node)))
            (null (nlre--nat-high-class (nth 1 node))))

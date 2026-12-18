@@ -14,6 +14,11 @@
 (defconst nelisp-rx-case-owner-syntax-slot nelisp-nk-table-owner-payload-slot)
 (defconst nelisp-rx-case-owner-length nelisp-nk-table-owner-payload-length)
 (defconst nelisp-rx-posix-words 35)
+;; SET4 keeps its original ASCII bitmap/width. Its formerly 0/1 high word
+;; may carry a live POSIX mask, reached only after a non-ASCII byte.
+(defconst nelisp-rx-posix-bitmap-flag #x80000000)
+(defconst nelisp-rx-posix-negate-flag #x40000000)
+(defconst nelisp-rx-posix-mask #x3fffffff)
 ;; Raw scratch regions; offsets and capacities are declared only here.
 (defconst nelisp-rx-scratch-undo-offset 8192)
 (defconst nelisp-rx-scratch-frames-offset 1056768)

@@ -81735,7 +81735,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                 (if (= b (m5_rx_w pp (+ apc 2))) 1 0))
             (if (= op 3) (if (= b 10) 0 (if (>= b 128) -1 1))
               (if (>= b 128)
-                  (if (= (m5_rx_w pp (+ apc 1)) 1) -1 0)
+                  (if (>= (m5_rx_w pp (+ apc 1)) 1) -1 0)
                 (heap-read-u8 pp (+ (* (+ apc 2) 4) b))))))))
     ;; Undo register writes down to entry UH; answers the new undo height.
     (defun m5_rx_unwind (rb ub usp uh)
@@ -81969,9 +81969,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
             (let* ((dec (if (= huni 1) (+ (* (+ b 4194048) 8) 1)
                           (nl_gb_dec tp pos lim))))
               (if (< dec 0) 0
-                (let* ((mask (if (= op 35) (m5_rx_w pp (+ pc 1)) 0))
+                (let* ((mask (if (= op 35) (m5_rx_w pp (+ pc 1))
+                               (if (= op 4) (logand (m5_rx_w pp (+ pc 1)) ,nelisp-rx-posix-mask) 0)))
                        (dynamic (/= (logand mask ,(logior nelisp-nk-class-syntax-mask nelisp-nk-class-case-mask)) 0))
-                       (hit (if (= op 35)
+                       (hit (if (or (= op 35) (= op 4))
                                 (nk_chars_posix (sar dec 3) mask
                                   (if (= (logand (m5_rx_w pp 2) 4) 0) 0 1)
                                   (if (= (logand mask ,nelisp-nk-class-syntax-mask) 0) 3
@@ -81987,7 +81988,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                               (nk_chars_ranges_contains (+ pp (* (+ pc 34) 4))
                                                        (m5_rx_w pp (+ pc 1)) (sar dec 3)))))
                   (if (< hit 0) hit
-                    (if (= hit (if (= op 35) (m5_rx_w pp (+ pc 2)) 0))
+                    (if (= hit (if (= op 35) (m5_rx_w pp (+ pc 2))
+                                      (if (= op 4)
+                                          (if (= (logand (m5_rx_w pp (+ pc 1)) ,nelisp-rx-posix-negate-flag) 0) 0 1) 0)))
                         0 (logand dec 7))))))))))
     ;; Run the program from word PC0 at byte POS0.  Answers the end byte, -1
     ;; (no match here; the registers are restored) or -2 (decline).
@@ -82028,7 +82031,13 @@ retains the checkout default. Application outputs still go to OUTPUT."
                        (let* ((r (m5_rx_one pp pc (heap-read-u8 tp pos))))
                          (if (= r 1)
                              (seq (setq pos (+ pos 1)) (setq pc (+ pc (m5_rx_alen op))))
-                           (if (= r 0) (setq failing 1) (setq res -2)))))
+                           (if (= r 0) (setq failing 1)
+                             (if (and (= op 4) (/= (logand (m5_rx_w pp (+ pc 1)) ,nelisp-rx-posix-bitmap-flag) 0))
+                                 (let* ((width (m5_rx_uclass pp pc tp pos lim huni sm sc)))
+                                   (if (< width 0) (setq res -2)
+                                     (if (= width 0) (setq failing 1)
+                                       (seq (setq pos (+ pos width)) (setq pc (+ pc 34))))))
+                               (setq res -2))))))
                    (if (= op 5)
                        (if (= pos 0) (setq pc (+ pc 1))
                          (if (= (heap-read-u8 tp (- pos 1)) 10) (setq pc (+ pc 1))
@@ -82100,7 +82109,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                             (if (= hit 1)
                                                                 (setq k (+ k 1))
                                                               (setq st (if (= hit 0) 1 -2))))
-                                                        (setq st (if (= high 1) -2 1))))))
+                                                        (setq st (if (>= high 1) -2 1))))))
                                               (while (and (= st 0) (< k stop))
                                                 (let* ((r (m5_rx_one pp apc (heap-read-u8 tp (+ pos k)))))
                                                   (if (= r 1) (setq k (+ k 1))
@@ -82239,7 +82248,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                    (let* ((mn (m5_rx_w pp (+ pc 1))) (mx (m5_rx_w pp (+ pc 2)))
                           (apc (+ pc 3))
                           (nxt (+ apc (if (= (m5_rx_w pp apc) 35) ,nelisp-rx-posix-words
-                                           (+ 34 (* (m5_rx_w pp (+ apc 1)) 2)))))
+                                           (if (= (m5_rx_w pp apc) 4) 34
+                                             (+ 34 (* (m5_rx_w pp (+ apc 1)) 2))))))
                           (ascii (+ pp (* (+ apc (if (= (m5_rx_w pp apc) 35) 3 2)) 4)))
                           (end pos) (minb pos) (k 0) (st 0))
                      (seq
@@ -82818,7 +82828,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                  ((= op 33)
                                   (let* ((atom (+ pc 3))
                                          (next (+ atom (if (= (m5_rx_w pp atom) 35) ,nelisp-rx-posix-words
-                                                          (+ 34 (* (m5_rx_w pp (+ atom 1)) 2))))))
+                                                          (if (= (m5_rx_w pp atom) 4) 34
+                                                            (+ 34 (* (m5_rx_w pp (+ atom 1)) 2)))))))
                                     (seq
                                      (if (= (m5_rx_w pp (+ pc 1)) 0)
                                          (seq (ptr-write-u64 stack (* sp 8) next)
@@ -82921,7 +82932,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
 					     (= (m5_rx_w pp (+ pc 1))
 						0))
 					(setq pc -1)
-				      (setq answer -2))))
+                                      (if (and (= op 4) (/= (logand (m5_rx_w pp (+ pc 1)) ,nelisp-rx-posix-bitmap-flag) 0))
+                                          (if (or (and (>= byte 192) (<= byte 248))
+                                                  (/= (logand (m5_rx_w pp (+ pc 1)) ,nelisp-rx-posix-negate-flag) 0))
+                                              (setq answer 1) (setq pc -1))
+				        (setq answer -2)))))
 				 ((= op 27)
 				  (if (>= byte 128) (setq answer 1)
 				    (setq pc -1)))
@@ -83097,6 +83112,51 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                (setq g (+ g 1)))))
                       (+ (* cs 2147483648) ce)))))))))))
     )))
+
+(defun nelisp-standalone--rx-posix-byte-repeat (definition)
+  "Reuse REPEAT33's wide continuation after SET4's original ASCII loop.
+The byte loop and its successful exit stay unchanged. There is one source
+for the wide repeat body, shared here and by the gap executor."
+  (let (wide (replaced 0))
+    (cl-labels
+        ((find-wide (form)
+           (when (consp form)
+             (if (and (eq (car form) 'if) (equal (cadr form) '(= op 33)))
+                 (setq wide (nth 2 (nth 2 form)))
+               (mapc #'find-wide form))))
+         (tail (form)
+           (cond ((not (consp form)) form)
+                 ((and (= replaced 0) (eq (car form) 'if)
+                       (equal (cadr form) '(= st -2))
+                       (equal (nth 2 form) '(setq res -2)))
+                  (setq replaced 1)
+                  `(if (= st -2)
+                       (if (and (= atom 4)
+                                (/= (logand (m5_rx_w pp (+ apc 1)) ,nelisp-rx-posix-bitmap-flag) 0))
+                           (let* ((end (+ pos k))
+                                  (minb (if (>= k mn) (+ pos mn) pos))
+                                  (ascii (+ pp (* (+ apc 2) 4))) (st 0))
+                             ,(copy-tree wide))
+                         (setq res -2))
+                     ,(nth 3 form)))
+                 (t (mapcar #'tail form))))
+         (walk (form)
+           (cond ((not (consp form)) form)
+                 ((and (eq (car form) 'if) (equal (cadr form) '(= op 15)))
+                  (list 'if (cadr form) (tail (nth 2 form)) (walk (nth 3 form))))
+                 (t (mapcar #'walk form)))))
+      (find-wide definition)
+      (unless wide (error "Missing wide repeat body"))
+      (let ((answer (walk definition)))
+        (unless (= replaced 1) (error "Unexpected byte repeat shape"))
+        answer))))
+
+(setq nelisp-standalone--applyfn-m5-helpers
+      (mapcar (lambda (definition)
+                (if (eq (cadr definition) 'm5_rx_run)
+                    (nelisp-standalone--rx-posix-byte-repeat definition)
+                  definition))
+              nelisp-standalone--applyfn-m5-helpers))
 
 ;; Derive the two-segment executor from the same opcode definitions. This
 ;; keeps the string executor free of subject-kind dispatch per byte.
