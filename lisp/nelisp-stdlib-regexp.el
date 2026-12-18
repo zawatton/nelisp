@@ -783,6 +783,7 @@ the interval and parse the opening brace as a literal."
           (cons (list :backref (- d ?0)) (+ i 2)))
          ((eq d 96) (cons (list :bos) (+ i 2)))  ;; \` = beginning of string
          ((eq d 39) (cons (list :eos) (+ i 2)))  ;; \' = end of string
+         ((eq d ?=) (cons (list :point) (+ i 2)))
          (t (cons (list :lit d) (+ i 2))))))
      (t (cons (list :lit c) (1+ i))))))
 
@@ -1682,6 +1683,23 @@ can reuse the latest parse when it needs portable matching plans."
         (setq nlre--parse-tree-last
               (vector pattern multibyte spaces source ast (1+ (min nlre--gcount 255))))))))
 
+(defun nlre--starter-context-dependent-p (pat)
+  "Non-nil when PAT needs context unavailable to a snapshot candidate scan.
+Skip escaped backslashes.  Escapes inside sets may conservatively decline
+the shortcut too.  Line and buffer anchors retain their exact subject
+context in the full matcher. Syntax assertions also use that full subject
+and the current table; syntax properties already decline the snapshot.
+Point assertions instead need the live buffer window's point position."
+  (let ((i 0) (n (length pat)) hit)
+    (while (and (not hit) (< i n))
+      (if (and (eq (aref pat i) ?\\) (< (1+ i) n))
+          (progn
+            (when (eq (aref pat (1+ i)) ?=)
+              (setq hit t))
+            (setq i (+ i 2)))
+        (setq i (1+ i))))
+    hit))
+
 (defun nlre--compile-pattern (pat fold &optional spaces)
   (let* ((nlre--syntax-table nil)
          (nlre--fold fold)
@@ -1725,8 +1743,11 @@ can reuse the latest parse when it needs portable matching plans."
             (and (not plan) (nlre--quick-reject-plan (or portable pre)))
             ;; Slot 8: ASCII first-character map for the generic scan.
             (and (not plan) (nlre--first-map ast fold))
-            ;; Slot 9 is filled on first use by the multibyte scan.
-            nil)))
+            ;; A snapshot scan cannot preserve live point context.
+            ;; In particular, \\= needs a position in the live window,
+            ;; not a candidate position in a whole-buffer snapshot.
+            ;; Otherwise slot 9 is filled on first use by the scan.
+            (and (nlre--starter-context-dependent-p source) 'none))))
 
 ;; ---- matcher (no closures; rest threaded explicitly) ----
 
@@ -2534,6 +2555,9 @@ when they do not invalidate the compiled cache."
              (and after (or (not before) split))))
          pos)))
 
+(defvar nlre--buffer-point-position nil
+  "Live buffer point relative to the current search window; nil for strings.")
+
 (defun nlre--match-atom1 (node s pos n)
   "Match a single non-quantified atom NODE at POS; return end-pos or nil.
 Does NOT continue to any rest (used for one repetition)."
@@ -2627,6 +2651,7 @@ Does NOT continue to any rest (used for one repetition)."
      ((eq tag :eol) (and (or (= pos n) (eq (aref s pos) ?\n)) pos))
      ((eq tag :bos) (and (= pos 0) pos))
      ((eq tag :eos) (and (= pos n) pos))
+     ((eq tag :point) (and (eq pos nlre--buffer-point-position) pos))
      (t nil))))
 
 (defun nlre--set-node-match (node c unibyte)
@@ -5691,7 +5716,8 @@ PMIN and PMAX bound the accessible text.  With AT-POINT only a match
 starting at BASE counts (`looking-at').  FIRST is the first window's span.
 On success `nlre--last-caps' holds buffer positions and the result is
 non-nil; the caller owns `nlre--last-buffer' and restoring match data."
-  (let* ((property-sensitive (and (bound-and-true-p parse-sexp-lookup-properties)
+  (let* ((nlre--buffer-point-position (- base (max pmin (1- base))))
+         (property-sensitive (and (bound-and-true-p parse-sexp-lookup-properties)
                                   (nlre--syntax-properties-needed-p regexp)))
          (text (unless (or at-point property-sensitive)
                  (nlre--window-starter-text regexp pmin pmax))))
