@@ -3072,8 +3072,9 @@ folded programs. Keep the established category/suffix byte-search plan."
 (defmacro nlre--nat-publish-syntax (table)
   "Root TABLE already read by cache validation, without changing ASCII-map keys."
   `(when (and (vectorp nlre--nat-case-owner)
-              (= (length nlre--nat-case-owner) ,nelisp-rx-case-owner-length))
-     (aset nlre--nat-case-owner ,nelisp-rx-case-owner-syntax-slot ,table)))
+              (= (length nlre--nat-case-owner)
+                 (nelisp-nk-table-owner-layout payload-length)))
+     (aset nlre--nat-case-owner (nelisp-nk-table-owner-layout payload-slot) ,table)))
 
 (defun nlre--nat-posix-set (node &optional words-only)
   "Emit a SET4 bitmap with a deferred wide POSIX mask, or return its WORDS-ONLY."

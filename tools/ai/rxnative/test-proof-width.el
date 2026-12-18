@@ -52,3 +52,10 @@
       (nlre--nat-cls-fill)
       (unless (= (aref nlre--nat-caps (+ 332 ?x)) 2) (error "ASCII maps not restored"))))
   (princ "POSIX-CACHE one table read; separate wide roots and ASCII-map keys PASS\n"))
+(unless (cl-progv '(nelisp-rx-case-owner-length nelisp-rx-case-owner-syntax-slot
+                    nelisp-nk-table-owner-length nelisp-nk-table-owner-payload-slot
+                    nelisp-nk-table-owner-payload-length) nil
+          (byte-code-function-p
+           (byte-compile '(lambda (table) (nlre--nat-publish-syntax table)))))
+  (error "Owner macro requires host evaluation of layout constants"))
+(princ "OWNER-LAYOUT host macro-only compilation PASS\n")
