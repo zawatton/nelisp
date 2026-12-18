@@ -2429,7 +2429,7 @@ root evidence are bounded.")
 
 (defconst nelisp-standalone--cold-inline-boundaries
   '(nl_abi_fail nl_alloc_bytes_slow nl_alloc_large_fast m5_fx_watch_address_slow
-    m5_rx_exact nl_str_checkpoint_invalidate)
+    m5_rx_exact m5_rx_bnd_wide m5_rx_g_bnd_wide nl_str_checkpoint_invalidate)
   "Cold helpers retained as calls by every inliner.
 Duplicating error and allocation slow paths enlarges their hot callers'
 frames and code without improving the successful small-request path.")
@@ -81827,13 +81827,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
     (defun m5_rx_syntax (sm c sc)
       (if (< c 128) (m5_rx_sy (+ sm 1024) c)
         (nk_chars_syntax_code (ptr-read-u64 sm ,(* (- nelisp-rx-context-syntax-slot nelisp-rx-context-map-slot) 8)) c (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))))
-    (defun m5_rx_bnd (tp n pos op sm huni sc)
-      (let* ((bb (if (= pos 0) -1 (heap-read-u8 tp (- pos 1))))
-             (ab (if (>= pos n) -1 (heap-read-u8 tp pos))))
-        (if (if (>= op 18) (if (<= op 19) (if (< bb 0) 1 (< ab 0)) 0) 0)
-            (if (= op 18) 1 0)
-          (if (if (>= bb 128) 1 (>= ab 128))
-                  (let* ((bb (if (= pos 0) -1
+    ;; Wide boundary path; ASCII callers retain the original inlinable body.
+    ;; REF: tools/ai/rxnative/refvm.el::rxn-bnd. Shared text/syntax/category helpers.
+    (defun m5_rx_bnd_wide (tp n pos op sm huni sc)
+      (let* ((bb (if (= pos 0) -1
                            (if (= huni 1)
                                (let* ((c (heap-read-u8 tp (- pos 1)))) (if (< c 128) c (+ c 4194048)))
                                  (sar (nl_gb_dec tp (m5_rx_prev tp pos huni) pos) 3))))
@@ -81864,7 +81861,14 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                 (if (if (= a1 1) (or (= b1 0) (= split 1)) 0) 1 0)
                           (if (if (= op 17) 1 (= op 21))
                                   (if (if (= b1 1) (or (= a1 0) (= split 1)) 0) 1 0)
-                                (if (= op 18) (if (or (/= b1 a1) (= split 1)) 1 0) (if (or (/= b1 a1) (= split 1)) 0 1)))))))))
+                                (if (= op 18) (if (or (/= b1 a1) (= split 1)) 1 0) (if (or (/= b1 a1) (= split 1)) 0 1))))))))))
+    (defun m5_rx_bnd (tp n pos op sm huni sc)
+      (let* ((bb (if (= pos 0) -1 (heap-read-u8 tp (- pos 1))))
+             (ab (if (>= pos n) -1 (heap-read-u8 tp pos))))
+        (if (if (>= op 18) (if (<= op 19) (if (< bb 0) 1 (< ab 0)) 0) 0)
+            (if (= op 18) 1 0)
+          (if (if (>= bb 128) 1 (>= ab 128))
+                  (m5_rx_bnd_wide tp n pos op sm huni sc)
             (let* ((wb (if (< bb 0) 0 (m5_rx_sy sm bb)))
                    (wa (if (< ab 0) 0 (m5_rx_sy sm ab)))
                    (b1 (if (< op 20) (if (= wb 1) 1 0) (if (> wb 0) 1 0)))
@@ -83105,7 +83109,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
           (mapcar (lambda (part) (nelisp-standalone--rx-gap-form part names)) (cdr form))))
    (t (mapcar (lambda (part) (nelisp-standalone--rx-gap-form part names)) form))))
 
-(let* ((names '(m5_rx_uclass m5_rx_bref m5_rx_bnd m5_rx_cls m5_rx_cp m5_rx_high_width
+(let* ((names '(m5_rx_uclass m5_rx_bref m5_rx_bnd m5_rx_bnd_wide m5_rx_cls m5_rx_cp m5_rx_high_width
                 m5_rx_cat m5_rx_cat_start m5_rx_run m5_rx_exact m5_rx_probe
                 m5_rx_next_bol m5_rx_next_high m5_rx_next_literal
                 m5_rx_scan_buffer m5_rx_scan m5_rx_prev m5_rx_suffix_find m5_rx_category_suffix
