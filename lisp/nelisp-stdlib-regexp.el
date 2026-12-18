@@ -610,7 +610,7 @@ Stops at \\| , \\) , or end."
                (let ((d (aref pat next))) (or (eq d ?|) (eq d ?\)))))
           (setq cont nil))
          ;; Ordinary unquantified characters form a literal node directly.
-         ((and (not (memq c '(?. ?^ ?$ ?\[ ?\\)))
+         ((and (not (or (eq c ?.) (eq c ?^) (eq c ?$) (eq c ?\[) (eq c ?\\)))
                (or (= next n) (not (memq (aref pat next) '(?* ?+ ?? ?\\)))))
           (setq nodes (cons (list :lit c) nodes) i next))
          (t
@@ -648,7 +648,15 @@ Stops at \\| , \\) , or end."
                    (t (setq nodes (cons atom nodes)))))
               (setq nodes (cons atom nodes)))
             (setq i j))))))
-    (cons (nreverse nodes) i)))
+    ;; These are freshly allocated list cells.  Reverse their spine here,
+    ;; reusing the finished loop state, rather than dispatching to the
+    ;; generic sequence operation (which also handles strings and vectors).
+    (setq cont nil)
+    (while nodes
+      (setq n (cdr nodes))
+      (setcdr nodes cont)
+      (setq cont nodes nodes n))
+    (cons cont i)))
 
 (defun nlre--parse-interval-count (pat k n default)
   "Read an interval count at K, or use DEFAULT when there are no digits.
@@ -775,6 +783,7 @@ the interval and parse the opening brace as a literal."
           (cons (list :backref (- d ?0)) (+ i 2)))
          ((eq d 96) (cons (list :bos) (+ i 2)))  ;; \` = beginning of string
          ((eq d 39) (cons (list :eos) (+ i 2)))  ;; \' = end of string
+         ((eq d ?=) (cons (list :point) (+ i 2)))
          (t (cons (list :lit d) (+ i 2))))))
      (t (cons (list :lit c) (1+ i))))))
 
@@ -804,7 +813,7 @@ the interval and parse the opening brace as a literal."
       (if (and (< (+ i 2) n) (eq (aref pat (1+ i)) ?-) (not (eq (aref pat (+ i 2)) ?\])))
           (setq ranges (cons (cons ?\] (aref pat (+ i 2))) ranges) i (+ i 3))
         (setq ranges (cons (cons ?\] ?\]) ranges) i (1+ i))))
-    (let ((cont t))
+    (let ((cont t) class-end)
       (while (and cont (< i n))
         (let ((c (aref pat i)))
           (cond
@@ -813,15 +822,16 @@ the interval and parse the opening brace as a literal."
            ;; regex-emacs.c re_wctype_parse: without a later ":]" the `['
            ;; is an ordinary member; with one, NAME must be a known class.
            ((and (eq c ?\[) (< (1+ i) n) (eq (aref pat (1+ i)) ?:)
-                 (let ((j (+ i 2)))
-                   (while (and (< (1+ j) n)
-                               (not (and (eq (aref pat j) ?:) (eq (aref pat (1+ j)) ?\]))))
-                     (setq j (1+ j)))
-                   (< (1+ j) n)))
-            (let ((j (+ i 2)))
-              (while (and (< (1+ j) n)
-                          (not (and (eq (aref pat j) ?:) (eq (aref pat (1+ j)) ?\]))))
-                (setq j (1+ j)))
+                 ;; Keep the terminator found by the validity probe: parsing
+                 ;; the same class name need not scan its characters twice.
+                 (progn
+                   (setq class-end (+ i 2))
+                   (while (and (< (1+ class-end) n)
+                               (not (and (eq (aref pat class-end) ?:)
+                                         (eq (aref pat (1+ class-end)) ?\]))))
+                     (setq class-end (1+ class-end)))
+                   (< (1+ class-end) n)))
+            (let ((j class-end))
               (let ((name (substring pat (+ i 2) j)))
                 (unless (member name '("digit" "xdigit" "ascii" "nonascii" "multibyte" "unibyte"
                                        "alpha" "alnum" "word" "upper" "lower"
@@ -842,7 +852,8 @@ the interval and parse the opening brace as a literal."
       (while rs
         (when (>= (cdar rs) 128) (setq ascii nil))
         (setq rs (cdr rs)))
-      (setq ranges (nreverse ranges) classes (nreverse classes))
+      (setq ranges (nreverse ranges))
+      (when classes (setq classes (nreverse classes)))
       (cons (list :set neg (nlre--set-kind-ranges ranges
                                                  (multibyte-string-p pat))
                   classes ascii
@@ -1672,6 +1683,23 @@ can reuse the latest parse when it needs portable matching plans."
         (setq nlre--parse-tree-last
               (vector pattern multibyte spaces source ast (1+ (min nlre--gcount 255))))))))
 
+(defun nlre--starter-context-dependent-p (pat)
+  "Non-nil when PAT needs context unavailable to a snapshot candidate scan.
+Skip escaped backslashes.  Escapes inside sets may conservatively decline
+the shortcut too.  Line and buffer anchors retain their exact subject
+context in the full matcher. Syntax assertions also use that full subject
+and the current table; syntax properties already decline the snapshot.
+Point assertions instead need the live buffer window's point position."
+  (let ((i 0) (n (length pat)) hit)
+    (while (and (not hit) (< i n))
+      (if (and (eq (aref pat i) ?\\) (< (1+ i) n))
+          (progn
+            (when (eq (aref pat (1+ i)) ?=)
+              (setq hit t))
+            (setq i (+ i 2)))
+        (setq i (1+ i))))
+    hit))
+
 (defun nlre--compile-pattern (pat fold &optional spaces)
   (let* ((nlre--syntax-table nil)
          (nlre--fold fold)
@@ -1715,8 +1743,11 @@ can reuse the latest parse when it needs portable matching plans."
             (and (not plan) (nlre--quick-reject-plan (or portable pre)))
             ;; Slot 8: ASCII first-character map for the generic scan.
             (and (not plan) (nlre--first-map ast fold))
-            ;; Slot 9 is filled on first use by the multibyte scan.
-            nil)))
+            ;; A snapshot scan cannot preserve live point context.
+            ;; In particular, \\= needs a position in the live window,
+            ;; not a candidate position in a whole-buffer snapshot.
+            ;; Otherwise slot 9 is filled on first use by the scan.
+            (and (nlre--starter-context-dependent-p source) 'none))))
 
 ;; ---- matcher (no closures; rest threaded explicitly) ----
 
@@ -2524,6 +2555,9 @@ when they do not invalidate the compiled cache."
              (and after (or (not before) split))))
          pos)))
 
+(defvar nlre--buffer-point-position nil
+  "Live buffer point relative to the current search window; nil for strings.")
+
 (defun nlre--match-atom1 (node s pos n)
   "Match a single non-quantified atom NODE at POS; return end-pos or nil.
 Does NOT continue to any rest (used for one repetition)."
@@ -2617,6 +2651,7 @@ Does NOT continue to any rest (used for one repetition)."
      ((eq tag :eol) (and (or (= pos n) (eq (aref s pos) ?\n)) pos))
      ((eq tag :bos) (and (= pos 0) pos))
      ((eq tag :eos) (and (= pos n) pos))
+     ((eq tag :point) (and (eq pos nlre--buffer-point-position) pos))
      (t nil))))
 
 (defun nlre--set-node-match (node c unibyte)
@@ -5044,6 +5079,41 @@ its start position, or nil.  This is either a bare `:lit'/`:any'/`:set'/
   (let ((r (if nlre--nat-have (nlre--nat-sm regexp string start max-end nil (and case-fold-search t) public) t)))
     (if (eq r t) (nlre-string-match-lisp regexp string start max-end) r)))
 
+(defun nlre--starter-source (node fold)
+  "Return a conservative candidate regexp for NODE, or nil.
+Line assertions are retained per alternative.  Other assertions remain the
+responsibility of the matcher, which sees the unchanged subject and bounds.
+Only ASCII consuming starts are summarized; live case tables are excluded
+by the caller, and the two non-ASCII ASCII-fold equivalents are explicit."
+  (let ((tag (car node)))
+    (cond
+     ((eq tag :group) (nlre--starter-source (nth 2 node) fold))
+     ((eq tag :seq)
+      (let ((nodes (nth 1 node)))
+        (if (memq (caar nodes) '(:bol :bos)) "^"
+          (and nodes (nlre--starter-source (car nodes) fold)))))
+     ((eq tag :alt)
+      (let ((branches (nth 1 node)) (source "") (ok t))
+        (while (and branches ok)
+          (let ((part (nlre--starter-source (list :seq (car branches)) fold)))
+            (if part
+                (setq source (concat source (if (equal source "") "" "\\|") part))
+              (setq ok nil)))
+          (setq branches (cdr branches)))
+        (and ok (not (equal source "")) source)))
+     (t
+      (let ((map (make-vector 128 0)) (c 0) chars)
+        (when (and (nlre--first-map-fill node map fold t)
+                   (= 0 (aref map ?\])) (= 0 (aref map ?-))
+                   (= 0 (aref map ?^)))
+          (while (< c 128)
+            (when (= 1 (aref map c)) (push c chars))
+            (setq c (1+ c)))
+          (and chars
+               (concat "[" (apply #'string (nreverse chars)) "]"
+                       (if (and fold (= 1 (aref map ?k))) "\\|K" "")
+                       (if (and fold (= 1 (aref map ?s))) "\\|ſ" "")))))))))
+
 (defun nlre--starter-program (compiled fold)
   "Return a native scan program for proven starter characters of COMPILED."
   (when (and nlre--nat-have (> (length compiled) 9))
@@ -5068,6 +5138,17 @@ its start position, or nil.  This is either a bare `:lit'/`:any'/`:set'/
                                       (search-spaces-regexp nil))
                                   (nlre--nat-compile pattern nil))))
                   (when program (setq entry (cons program 1)))))))
+        ;; The flat first map cannot represent nullable/unknown starts.
+        ;; Preserve line anchors separately in each branch instead: an
+        ;; anchored branch needs only line-start candidates, regardless of
+        ;; its consuming prefix. Unsupported unanchored branches decline.
+        (unless entry
+          (let* ((nlre--caps nlre--caps)
+                 (source (nlre--starter-source (aref compiled 0) fold)))
+            (when source
+              (let* ((case-fold-search nil) (search-spaces-regexp nil)
+                     (program (nlre--nat-compile source nil)))
+                (when program (setq entry (cons program 1)))))))
         (aset compiled 9 (or entry 'none))))
       (if (eq entry 'none) nil entry))))
 
@@ -5635,7 +5716,8 @@ PMIN and PMAX bound the accessible text.  With AT-POINT only a match
 starting at BASE counts (`looking-at').  FIRST is the first window's span.
 On success `nlre--last-caps' holds buffer positions and the result is
 non-nil; the caller owns `nlre--last-buffer' and restoring match data."
-  (let* ((property-sensitive (and (bound-and-true-p parse-sexp-lookup-properties)
+  (let* ((nlre--buffer-point-position (- base (max pmin (1- base))))
+         (property-sensitive (and (bound-and-true-p parse-sexp-lookup-properties)
                                   (nlre--syntax-properties-needed-p regexp)))
          (text (unless (or at-point property-sensitive)
                  (nlre--window-starter-text regexp pmin pmax))))

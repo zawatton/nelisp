@@ -40152,7 +40152,9 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; arbitrary trailing elements.
     (defun bf_byte_code_arg_count (args count)
       (if (= (heap-sexp-tag-word args) 7)
-          (bf_byte_code_arg_count (nl_cons_cdr_ptr args) (+ count 1))
+          ;; Only the tail's tag is needed. Keep its WORD, including nil;
+          ;; no view or derived pointer crosses evaluation in this walk.
+          (bf_byte_code_arg_count (nl_cons_cdr_word args) (+ count 1))
         (if (= (heap-sexp-tag-word args) 0) count -1)))
     (defun bf_byte_code_name_w (_pad)
   (let* ((bytes (alloc-bytes 14 1)))
@@ -41998,10 +42000,12 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun bf_nemacs_char_table_call (args env out final-word)
       (nl_abi_word_to_rc (bf_nemacs_char_table_call_w args env 0 final-word) out))
     (defun bf_aref_nemacs_bridge_w (args env _pad)
+      ;; The owned-table predicate and slot reader accept WORDs. ARGS roots
+      ;; the table through brand lookup and any decline to the list route.
       (if (= (nl_word_tag64 (wf_arg_word args 1)) 2)
-          (if (= (bf_nemacs_char_table_owned_vector_p (wf_arg_ptr args 0)) 1)
+          (if (= (bf_nemacs_char_table_owned_vector_p (wf_arg_word args 0)) 1)
               (let* ((r (if (= (nl_ct_char_ok (nl_word_payload (wf_arg_word args 1))) 1)
-                            (nl_lct_owner_ref (wf_arg_ptr args 0)
+                            (nl_lct_owner_ref (wf_arg_word args 0)
                                               (nl_word_payload (wf_arg_word args 1))
                                               env)
                           0)))
@@ -69227,7 +69231,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
              ;; Raw pending-binding links hold only pointers to live roots.
              ;; Header +24 is per EvalCtx, separate from lean unwind +16.
              (state (nl_n4_state env)) (pending (alloc-bytes 16 8))
-             (buf (alloc-bytes 32 1)) (name 0) (where 3) (op 0) (rc 0))
+             (buf (alloc-bytes 32 8)) (where 3) (op 0) (rc 0))
         (seq
          (nl_val_clone_into value (+ fr 16))
          (nl_val_clone_into sym fr)
@@ -69246,11 +69250,6 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
          (ptr-write-u64 (+ fr 24) 0 (if (= tag-w 0) 3 tag-w))
          (ptr-write-u64 (+ fr 32) 0 (if (= val-w 0) 3 val-w))
          (ptr-write-u64 268435472 0 0)
-         (ptr-write-u64 buf 0 7021161792682421605) ; emacs-pa
-         (ptr-write-u64 (+ buf 8) 0 8316298228994959730) ; rity-mis
-         (ptr-write-u64 (+ buf 16) 0 7379557486361914723) ; c--notif
-         (ptr-write-u64 (+ buf 24) 0 121) ; y
-         (setq name (nl_alloc_symbol_w buf 25 0))
          ;; The dispatcher suppresses local-buffer inference for this token,
          ;; then presents GNU's nil WHERE for a default-cell write.
          (if (= operation 6)
@@ -69276,9 +69275,22 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
          (ptr-write-u64 pending 0 (heap-read-u64 state 24))
          (ptr-write-u64 pending 8 (heap-read-u64 fr 0))
          (if (= operation 2) (ptr-write-u64 state 24 pending) 0)
-         (let* ((fw (nelisp_env_lookup_function_w (+ env 0) (+ env 64) name 0)))
-           (if (or (= fw 0) (= fw 2)) 0
-             (setq rc (if (= (nl_apply_function_w (wf_word_view fw) (heap-read-u64 (+ fr 8) 0) env 0) 0) 1 0))))
+         ;; Interning copied BUF's operation bytes. Reuse this activation's
+         ;; buffer for the non-allocating lookup in its environment mirror,
+         ;; including worker contexts. Native construction only spends GC
+         ;; debt; the view is last read before the watcher can evaluate/GC.
+         (let* ((name buf))
+           (seq
+            ;; The constructor writes an 8-bit tag; discard byte-buffer
+            ;; contents in the rest of the view's header word first.
+            (ptr-write-u64 name 0 0)
+            ;; An expression slot bypasses the compiler's persistent
+            ;; literal-view cache: unintern/reintern must still be seen.
+            (sexp-write-symbol-lit (+ name 0) "emacs-parity-misc--notify")
+            (let* ((fw (nelisp_env_lookup_function_w
+                        (+ env 0) (+ env 64) name 0)))
+              (if (or (= fw 0) (= fw 2)) 0
+                (setq rc (if (= (nl_apply_function_w (wf_word_view fw) (heap-read-u64 (+ fr 8) 0) env 0) 0) 1 0))))))
          (if (= operation 2) (ptr-write-u64 state 24 (heap-read-u64 pending 0)) 0)
          (if (= rc 0)
              (seq (if (and (= (heap-read-u64 (data-addr nl_exit_values) 0) tag-w)

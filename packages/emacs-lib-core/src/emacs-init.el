@@ -284,24 +284,21 @@ The GNU-named commands registered by `loaddefs' remain the interactive
 entry points."
   (when (fboundp 'emacs-cc-search-1--scope-motion-providers)
     (emacs-cc-search-1--scope-motion-providers))
-  (mapatoms
-   (lambda (symbol)
-     (let* ((name (symbol-name symbol))
-            (internal
-             (or (memq symbol emacs-init--internal-command-names)
-                 (let ((prefixes emacs-init--internal-command-prefixes)
-                       (match nil))
-                   (while (and prefixes (not match))
-                     (when (string-prefix-p (car prefixes) name)
-                       (setq match t))
-                     (setq prefixes (cdr prefixes)))
-                   match))))
-       (when (and internal (commandp symbol))
-         (let ((implementation (symbol-function symbol)))
-           ;; Preserve the provider's code and capture cells; a rest-argument
-           ;; call wrapper would demote bytecode and add another invocation.
-           (fset symbol (emacs-init--noninteractive-function implementation))))))
-   obarray)
+  ;; Let completion filter the intern table by literal prefix.  A Lisp
+  ;; callback on every symbol makes this startup pass cost proportional to
+  ;; the entire loaded package vocabulary times the number of prefixes.
+  (let ((completion-ignore-case nil)
+        (completion-regexp-list nil)
+        (symbols (copy-sequence emacs-init--internal-command-names)))
+    (dolist (prefix emacs-init--internal-command-prefixes)
+      (dolist (name (all-completions prefix obarray #'commandp))
+        (push (intern name obarray) symbols)))
+    (dolist (symbol symbols)
+      (when (commandp symbol)
+        (let ((implementation (symbol-function symbol)))
+          ;; Preserve the provider's code and capture cells; a rest-argument
+          ;; call wrapper would demote bytecode and add another invocation.
+          (fset symbol (emacs-init--noninteractive-function implementation))))))
   nil)
 
 (defun emacs-init--synchronize-command-surface (&rest _ignored)

@@ -1,3 +1,4 @@
+(startup-buffer-directories t)
 (file-directory-p t nil nil)
 (string-prefix-p t nil t)
 (string-match 0 "lisp" nil nil)

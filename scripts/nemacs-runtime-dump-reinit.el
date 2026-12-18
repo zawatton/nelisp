@@ -42,6 +42,18 @@ The image records the bake tree in `data-directory' and friends (GNU
 computes them per process in callproc.c init_callproc).  The running
 tree is the one whose vendored backquote.el is on `load-path'; EMACSDATA
 and EMACSDOC override, as in GNU."
+  ;; Repair retained buffer directories during the existing startup pass.
+  ;; Avoid another top-level helper in the dump's captured environments.
+  (let ((directory (file-name-as-directory
+                    ;; GNU keeps the default cell nil and the startup directory
+                    ;; in the current buffer; the cold driver sets the default.
+                    (expand-file-name (or (default-value 'default-directory)
+                                          default-directory)))))
+    (dolist (buffer (buffer-list))
+      (with-current-buffer buffer
+        (unless (and (stringp default-directory)
+                     (file-name-absolute-p default-directory))
+          (setq default-directory directory)))))
   (let* ((bq (and (boundp 'data-directory) (stringp data-directory)
                   (locate-library "backquote")))
          (new-etc (and bq (expand-file-name
@@ -335,32 +347,59 @@ A nil BAKE resolves saved paths against the existing executable-relative ROOT."
       (when (boundp var) (set var nil)))
     (setq invocation-directory "./target/" invocation-name "nelisp"
           temporary-file-directory "./")
+    ;; A nil sentinel carries no bake cwd, like GNU buffer_defaults.directory.
+    ;; Reinit fills every retained buffer from the cold driver's startup cwd.
     (dolist (buffer (buffer-list))
-      (with-current-buffer buffer (setq default-directory "./")))
-    (set-default 'default-directory "./")
+      (with-current-buffer buffer (setq default-directory nil)))
+    (set-default 'default-directory nil)
     ;; The compatibility buffer API retains its own defaults/local cells.
     ;; Keep their cells and indexes coherent with the core buffer values.
     (when (fboundp 'emacs-buffer-set-default)
-      (emacs-buffer-set-default 'default-directory "./"))
+      (emacs-buffer-set-default 'default-directory nil))
     (when (boundp 'emacs-buffer--local-indexes)
       (maphash (lambda (_ entry)
                  (let ((cell (gethash 'default-directory (cdr entry))))
-                   (when cell (setcdr cell "./"))))
+                   (when cell (setcdr cell nil))))
                emacs-buffer--local-indexes))))
+
+(defvar nemacs-runtime-dump-reinit--path-warning nil
+  "Last missing installation root reported by this process.")
 
 (defun nemacs-runtime-dump-reinit--relocate-load-path ()
   "Point `load-path' entries of another NeLisp tree at the running tree.
 The reader binary records the load path of the tree it was built in; a
 reader built elsewhere and installed here would otherwise search (and
 load from) that tree first, and every lookup would scan both.  The
-running tree is the parent of `invocation-directory' (TREE/target/)."
+running tree is NELISP_HOME, or the parent of `invocation-directory'.
+EMACSLOADPATH replaces the resulting path; empty elements insert defaults,
+as in GNU Emacs.  Missing installations warn and retain absolute search
+paths, so a bare executable cannot silently search the current directory."
   (when (and (boundp 'invocation-directory) (stringp invocation-directory)
              (boundp 'load-path))
     (let* ((invoked-from (nemacs-runtime-dump-reinit--normalize-path invocation-directory))
-           (root (file-name-directory (directory-file-name invoked-from)))
+           (home (getenv "NELISP_HOME"))
+           (root (if (and home (> (length home) 0))
+                     (file-name-as-directory (expand-file-name home))
+                   (file-name-directory (directory-file-name invoked-from))))
+           (missing (delq nil
+                          (mapcar (lambda (dir)
+                                    (unless (file-directory-p (expand-file-name dir root)) dir))
+                                  '("lisp" "packages"))))
            (bake-root (car nemacs-runtime-dump-reinit--local-path))
            (pattern nemacs-runtime-dump-reinit--path-pattern))
-      (when (file-directory-p (expand-file-name "packages" root))
+      (if missing
+          (progn
+            ;; GNU warns about a missing Lisp directory and keeps running.
+            ;; Do not retain a bake root: that defeats tree-free relocation.
+            (unless (equal nemacs-runtime-dump-reinit--path-warning root)
+              (princ (format "Warning: NeLisp Lisp tree %s: missing %s; set NELISP_HOME or EMACSLOADPATH\n"
+                             root (mapconcat #'identity missing ", "))
+                     'external-debugging-output)
+              (setq nemacs-runtime-dump-reinit--path-warning root))
+            (setq load-path
+                  (mapcar (lambda (path) (expand-file-name path root))
+                          (delq nil (copy-sequence load-path)))))
+        (setq nemacs-runtime-dump-reinit--path-warning nil)
         (nemacs-runtime-dump-reinit--package-paths root)
         (let ((baked (and bake-root
                           (equal load-path (cdr nemacs-runtime-dump-reinit--local-path)))))
@@ -389,14 +428,24 @@ running tree is the parent of `invocation-directory' (TREE/target/)."
                                 (when (and (not (string-prefix-p root path))
                                            (string-match pattern path))
                                   (concat root (match-string 2 path))))))))
-                       (mapped (if (and candidate (file-directory-p candidate))
+                       (mapped (if (and candidate
+                                        (or (not (file-name-absolute-p entry))
+                                            (file-directory-p candidate)))
                                    candidate entry)))
                   (unless (member mapped result)
                     (push mapped result))))
               ;; Keep the match data from the last matching baked entry,
               ;; as when every entry goes through the regexp.
               (when last (string-match pattern last))
-              (setq load-path (nreverse result)))))))))
+              (setq load-path (nreverse result))))))
+      (let ((env (getenv "EMACSLOADPATH")))
+        (when env
+          (let ((defaults load-path) result)
+            (dolist (entry (split-string env path-separator nil))
+              (setq result (append result
+                                   (if (string= entry "") defaults
+                                     (list (expand-file-name entry))))))
+            (setq load-path result)))))))
 
 (defun nemacs-runtime-dump-reinit ()
   "Re-initialize per-process state that a saved heap froze.
@@ -446,7 +495,9 @@ the Lisp watcher registry."
 
 (defconst nemacs-runtime-dump--required-fx-names
   '(nl-ffi-memory--map nl-ffi-memory--supported-p nl-ffi-memory--unmap
-    nl-ffi-memory-allocate nl-ffi-memory-release)
+    nl-ffi-memory-allocate nl-ffi-memory-release
+    ;; Retain r149's FX provider independently of loader path/countdown.
+    files--truename-existing-local)
   "Previous-pin FX providers required in every normal runtime dump.
 The r147 external-memory cohort must not depend on incidental loader calls.")
 
