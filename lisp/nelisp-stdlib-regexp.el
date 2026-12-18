@@ -3642,12 +3642,15 @@ character to be invariant in the default case-equivalence table."
   "Like `nlre--nat-lits' for case-folding searches.")
 (defvar nlre--nat-scratch nil
   "Preallocated registers, undo log and backtrack frames of `nelisp--rx-exec'.")
-(defvar nlre--nat-caps (make-vector 465 -1)
+(defvar nlre--nat-caps (make-vector 466 -1)
   "Capture positions written by `nelisp--rx-exec' (two per group, 204 slots),
 then the 128-entry syntax map read by the word and symbol assertions (204..331)
 and the 128-entry class-code map read by SYNCLS (332..459).  An image whose
 vector is shorter (a defvar does not resize it) never runs class programs.
-Slot 460 is the transient buffer hint; 461..464 root live category context.")
+Slot 460 is the transient buffer hint; 461..464 root live category context.
+Slot 465 roots [syntax intervals, last byte, last character, syntax table], or -1.")
+(when (< (length nlre--nat-caps) 466)
+  (setq nlre--nat-caps (make-vector 466 -1)))
 (defvar nlre--nat-syn-key nil
   "The syntax table `nlre--nat-caps' slots 204..331 were filled from.")
 (defvar nlre--nat-syn-gen -1
@@ -4030,7 +4033,124 @@ Read category symbol plists and syntax cons cells live, including raw edits."
         (setq node (aref node 0))))
     safe))
 
+(defun nlre--nat-inline-property-program-p (program)
+  "Whether PROGRAM has the native compiler's complete header."
+  (and (stringp program) (>= (length program) (* 4 nlre--nat-header))))
+
+(defun nlre--nat-inline-properties-ready-p (program &optional end string)
+  "Whether PROGRAM can use native syntax reads without a Lisp callback.
+GNU POSIX word/space bitmaps use global syntax, independently of properties.
+Only syntax atoms and assertions need the live interval lookup."
+  (and (nlre--nat-inline-property-program-p program)
+       (>= (length nlre--nat-caps) 466)
+       (or (= 0 (logand (aref program 8) 48))
+           (and (not (and (boundp 'char-property-alias-alist)
+                          (assq 'syntax-table char-property-alias-alist)))
+                (or string
+                    (and (null (nelisp-buffer-overlays nelisp--current-buffer))
+                         (or (not (and (boundp 'syntax-propertize-function)
+                                       syntax-propertize-function))
+                             (and (boundp 'syntax-propertize--done)
+                                  (integerp syntax-propertize--done)
+                                  (>= syntax-propertize--done
+                                      (if end
+                                          (min (point-max)
+                                               (+ end (if (/= 0 (logand (aref program 8) 16)) 1 0)))
+                                        (point-max)))))))))))
+
+(defvar nlre--nat-syntax-state (vector nil 0 0 nil)
+  "Native syntax context: [ROOT LAST-BYTE LAST-CHARACTER SYNTAX-TABLE].
+The two cursor fields hold tagged fixnums and are reset for each subject.")
+
+(defun nlre--nat-prepare-syntax-subject (string &optional buffer)
+  "Root the live interval tree and reset its byte/character cursor."
+  (aset nlre--nat-caps 465
+        (if (not parse-sexp-lookup-properties) -1
+          (let ((root (if buffer (aref buffer 9)
+                        (gethash string nelisp--tp-string-properties))))
+            (if (or root (and (boundp 'default-text-properties)
+                             (plist-get default-text-properties 'syntax-table)))
+                (progn
+                  (aset nlre--nat-syntax-state 0 root)
+                  (aset nlre--nat-syntax-state 1 0)
+                  (aset nlre--nat-syntax-state 2 0)
+                  (aset nlre--nat-syntax-state 3 (syntax-table))
+                  nlre--nat-syntax-state)
+              -1)))))
+
+(defvar-local nlre--nat-property-proof-cache nil
+  "Last buffer syntax proof: key, live property snapshot and verdict.")
+
 (defun nlre--nat-syntax-properties-safe-p (program &optional search-end)
+  "Prove PROGRAM safe without scanning when syntax properties are disabled.
+Cache character scans by buffer ticks, accessible region and syntax table.
+Raw edits to property conses and category plists do not advance buffer ticks;
+validate those live values before reusing a property-dependent verdict."
+  (if (or (and (not parse-sexp-lookup-properties)
+                   (not (and (boundp 'char-property-alias-alist)
+                 (assq 'syntax-table char-property-alias-alist))))
+          (nlre--nat-inline-properties-ready-p program search-end))
+      t
+    (when (and (boundp 'nelisp--current-buffer) nelisp--current-buffer
+               (>= (length nlre--nat-caps) 460)
+               (fboundp 'nelisp-buffer-overlays)
+               (null (funcall 'nelisp-buffer-overlays nelisp--current-buffer))
+               ;; Reject an unfinished propertizer before collecting witnesses.
+               (or (not (and (boundp 'syntax-propertize-function)
+                             syntax-propertize-function))
+                   (and (boundp 'syntax-propertize--done)
+                        (integerp syntax-propertize--done)
+                        (>= syntax-propertize--done
+                            (if (integerp search-end)
+                                (min (point-max)
+                                     (max 1 (+ search-end
+                                               (if (not (= 0 (logand (aref program 8) 16))) 1 0))))
+                              (point-max)))))
+               (nlre--nat-syntax-masks program))
+      (nlre--install-syntax-cache-hook)
+      (let* ((key (list program (buffer-modified-tick)
+                        (buffer-chars-modified-tick) (point-min) (point-max)
+                        search-end (syntax-table) (nlre--ct-epoch)
+                        nlre--syntax-cache-generation
+                        nil
+                        (and (boundp 'syntax-propertize-function) syntax-propertize-function)
+                        (and (boundp 'syntax-propertize--done) syntax-propertize--done)))
+             ;; Preserve live category values as well as the interval tree.
+             ;; This validation scales with intervals, never subject characters.
+             (root (aref nelisp--current-buffer 9))
+             (cached nlre--nat-property-proof-cache))
+        (if (and cached (equal key (aref cached 0))
+                 ;; A cached refusal is conservative even after tickless edits.
+                 ;; Only a positive proof needs live witnesses before reuse.
+                 (or (not (aref cached 2))
+                     (equal (nlre--nat-property-proof-values root) (aref cached 1))))
+            (aref cached 2)
+          (let ((safe (nlre--nat-syntax-properties-scan-p program search-end)))
+            (setq nlre--nat-property-proof-cache
+                  (vector key (and safe (nlre--nat-property-proof-values root)) safe))
+            safe))))))
+
+(defun nlre--nat-property-proof-values (root)
+  "Read effective syntax codes per interval, including mutable categories.
+This intentionally rereads cons cars instead of retaining their identity."
+  (let ((nodes (and root (list root)))
+        (values (let ((value (and (boundp 'default-text-properties)
+                           (plist-get default-text-properties 'syntax-table))))
+                  (list (if (and (consp value) (integerp (car value)))
+                            (logand (car value) 255)
+                          (and value :unsupported))))))
+    (while nodes
+      (let* ((node (pop nodes))
+             (value (nelisp--tp-textget (aref node 3) 'syntax-table)))
+        (push (aref node 2) values)
+        (push (if (and (consp value) (integerp (car value)))
+                  (logand (car value) 255)
+                (and value :unsupported)) values)
+        (when (aref node 0) (push (aref node 0) nodes))
+        (when (aref node 1) (push (aref node 1) nodes))))
+    values))
+
+(defun nlre--nat-syntax-properties-scan-p (program &optional search-end)
   "Prove that PROGRAM's global syntax maps equal its effective syntax reads.
 No propertizer may run during the native match. Changes within the other
 syntax classes are allowed only when every consuming mask is unchanged."
@@ -4094,6 +4214,13 @@ syntax classes are allowed only when every consuming mask is unchanged."
                       safe)))))))))
 
 (defun nlre--nat-class-properties-safe-p (program)
+  "Whether PROGRAM can use native syntax reads for this buffer."
+  (or (not parse-sexp-lookup-properties)
+      (nlre--nat-inline-properties-ready-p program)
+      (and (stringp program) (nlre--nat-syntax-properties-safe-p program))
+      (nlre--nat-class-properties-global-safe-p program)))
+
+(defun nlre--nat-class-properties-global-safe-p (program)
   "Whether the native class program can use buffer-global syntax."
   (or (not parse-sexp-lookup-properties)
       (and (not (and (boundp 'syntax-propertize-function) syntax-propertize-function))
@@ -4103,7 +4230,7 @@ syntax classes are allowed only when every consuming mask is unchanged."
                     (null (aref nelisp--current-buffer 9)))
                (not (text-property-not-all (point-min) (point-max)
                                            'syntax-table nil))))
-      (and (stringp program) (nlre--nat-syntax-properties-safe-p program))))
+      (and (stringp program) (nlre--nat-syntax-properties-scan-p program))))
 
 (defun nlre--nat-cls-ensure (entry)
   "Ready the syntax maps ENTRY's program reads; nil when it must not run natively."
@@ -4112,6 +4239,12 @@ syntax classes are allowed only when every consuming mask is unchanged."
        (progn (nlre--nat-cls-fill) t)))
 
 (defun nlre--nat-string-properties-safe-p (program string)
+  "Whether STRING can use live native syntax reads or the global map."
+  (or (not parse-sexp-lookup-properties)
+      (nlre--nat-inline-properties-ready-p program nil string)
+      (nlre--nat-string-properties-scan-p program string)))
+
+(defun nlre--nat-string-properties-scan-p (program string)
   "Prove that STRING's live syntax properties preserve PROGRAM's classes.
 Only the immutable program signatures are cached. Property values, category
 plists and subject characters are reread so raw edits stay visible. Buffer
@@ -4197,8 +4330,8 @@ word assertions. Unbounded programs retain the portable refusal tracking."
              (width (and entry (nlre--nat-bounded-window-width
                                 (car entry) (aref nlre--nat-last 1)))))
         (if (or (null width) (< (length nlre--nat-caps) 460)
-                (and (nlre--boundary-properties-p string)
-                     (not (nlre--nat-string-properties-safe-p (car entry) string))))
+                (and (not (nlre--nat-string-properties-safe-p (car entry) string))
+                     (nlre--boundary-properties-p string)))
             t
           (unless (= 0 (logand (aref (car entry) 8) 48)) (nlre--nat-cls-fill))
           (let* ((n (length string))
@@ -4223,8 +4356,8 @@ word assertions. Unbounded programs retain the portable refusal tracking."
           t
         (let ((entry (nlre--nat-program-cls regexp fold)))
           (if (or (null entry)
-                  (and (nlre--boundary-properties-p string)
-                       (not (nlre--nat-string-properties-safe-p (car entry) string)))
+                  (and (not (nlre--nat-string-properties-safe-p (car entry) string))
+                       (nlre--boundary-properties-p string))
                   (< (length nlre--nat-caps) 460))
               t
             ;; A string subject has its own properties; the buffer's narrowing
@@ -4286,6 +4419,10 @@ Return t (declined), nil (no match) or the packed span."
   ;; Negative flags also mark a prepared context for a string subject.
   (when (nlre--nat-category-ensure entry)
     (setq buffer-hint t))
+  (when (/= 0 (logand (aref (car entry) 8) 48))
+    (nlre--nat-prepare-syntax-subject
+     string (and buffer-hint (vectorp (aref nlre--nat-caps 460))
+                 (aref nlre--nat-caps 460))))
   (let ((flags (+ (* 2 n) (if anchored 1 0))))
     (nelisp--rx-exec (car entry) string start limit
                      (if buffer-hint (- -1 flags) flags)
@@ -4304,6 +4441,8 @@ programs use `nlre--nat-run' with their live context instead."
 (defun nlre--nat-run-buffer (entry buffer text start limit anchored)
   "Run ENTRY on BUFFER's TEXT, using its cached char/byte position.
 A negative LIMIT encodes a backward search bound as (- -1 BOUND)."
+  (when (/= 0 (logand (aref (car entry) 8) 48))
+    (nlre--nat-prepare-syntax-subject text buffer))
   (let ((n (aref buffer 14)))
     (if (> (length nlre--nat-caps) 460)
         (let ((scratch (or nlre--nat-scratch
@@ -4401,8 +4540,8 @@ QUANTIFIER is nil for a single character or one of ?+, ?* and ?\?."
     (if (or (null entry)
             (and (boundp 'parse-sexp-lookup-properties)
                  parse-sexp-lookup-properties
-                 (text-property-not-all 0 (length string) 'syntax-table nil string)
-                 (not (nlre--nat-string-properties-safe-p (car entry) string))))
+                 (not (nlre--nat-string-properties-safe-p (car entry) string))
+                 (text-property-not-all 0 (length string) 'syntax-table nil string)))
         t
       (when (/= 0 (logand (aref (car entry) 8) 16))
         (nlre--nat-syn-ensure))
@@ -4577,7 +4716,9 @@ other programs may use bounded regexp windows."
         (let ((start point) (end point) result)
           (while (and (null result) (<= (+ start width) limit))
             (setq end (min limit (+ start width nlre--window-first)))
-            (let ((text (buffer-substring-no-properties start end))
+            (let ((text (if parse-sexp-lookup-properties
+                            (buffer-substring start end)
+                          (buffer-substring-no-properties start end)))
                   (length (- end start)))
               (setq result (nlre--nat-run entry text 0 length nil length)))
             (unless result (setq start (1+ (- end width)))))
@@ -4856,7 +4997,9 @@ and dependencies out of the shared current-memo entry."
      ((null width) t)
      ((> (+ point width) limit) nil)
      (t
-      (let ((text (buffer-substring-no-properties point (+ point width))))
+      (let ((text (if parse-sexp-lookup-properties
+                      (buffer-substring point (+ point width))
+                    (buffer-substring-no-properties point (+ point width)))))
         (if (and fold (nlre--search-translate-table regexp text))
             t
           (let ((result (nlre--nat-run entry text 0 width t width)))
@@ -4917,7 +5060,9 @@ and dependencies out of the shared current-memo entry."
                      (limit (or (aref buffer 8) (1+ (aref buffer 14))))
                      (text (if narrowed
                                (when (<= (- limit base) 4096)
-                                 (let ((slice (buffer-substring-no-properties base limit)))
+                                 (let ((slice (if parse-sexp-lookup-properties
+                                                  (buffer-substring base limit)
+                                                (buffer-substring-no-properties base limit))))
                                    (when (or (not fold)
                                              (not (nlre--search-translate-table regexp slice)))
                                      slice)))

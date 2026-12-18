@@ -80,7 +80,7 @@
                  (if (fboundp 'nelisp--rx-exec)
                      (let ((entry (nlre--nat-program-cls
                                    "[[:space:]a-z0-9]+" case-fold-search)))
-                       (and entry (not (nlre--nat-cls-ensure entry))))
+                       (and entry (nlre--nat-cls-ensure entry)))
                    (not (null (get-text-property 1 'syntax-table))))))
     (terpri)))
 

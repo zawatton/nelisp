@@ -81678,15 +81678,100 @@ retains the checkout default. Application outputs still go to OUTPUT."
       (append
        nelisp-standalone--applyfn-m5-helpers
        '(
+    ;; Shared interval lookup. ROOT and result are tagged words; POS is a
+    ;; zero-based character offset. No allocation, callbacks or cached values.
+    (defun nl_interval_plist_at (root pos)
+      (let* ((node root) (answer 3) (done 0))
+        (seq
+         (while (and (= done 0) (= (nl_val_tag node) 8))
+           (let* ((left (nl_vector_slot_word node 0))
+                  (before (if (= (nl_val_tag left) 8)
+                              (nl_word_payload (nl_vector_slot_word left 4)) 0))
+                  (size (nl_word_payload (nl_vector_slot_word node 2))))
+             (if (< pos before) (setq node left)
+               (if (< pos (+ before size))
+                   (seq (setq answer (nl_vector_slot_word node 3)) (setq done 1))
+                 (seq (setq pos (- pos (+ before size)))
+                      (setq node (nl_vector_slot_word node 1)))))))
+         answer)))
+    ;; Shared syntax lookup over live intervals. Explicit nil shadows category;
+    ;; a category value is reread from its live symbol plist on every lookup.
+    ;; Alias routing remains guarded by the Lisp caller.
+    (defun nl_syntax_at_pos (root pos character base table env)
+      (let* ((plist (nl_interval_plist_at root pos)) (tail plist)
+             (value 3) (found 0) (category 3) (budget 10000))
+        (seq
+         (while (and (= found 0) (= (nl_val_tag tail) 7) (> budget 0))
+           (let* ((rest (nl_cons_cdr_word tail)))
+             (if (= (nl_val_tag rest) 7)
+                 (seq
+                  (if (= (bf_eq2 (nl_cons_car_ptr tail) 'syntax-table) 1)
+                      (seq (setq value (nl_cons_car_word rest)) (setq found 1))
+                    (if (= (bf_eq2 (nl_cons_car_ptr tail) 'category) 1)
+                        (setq category (nl_cons_car_word rest)) 0))
+                  (setq tail (nl_cons_cdr_word rest)))
+               (setq tail 3)))
+           (setq budget (- budget 1)))
+         (if (= found 0)
+             (seq
+              (if (or (= (nl_val_tag category) 4) (= (nl_val_tag category) 16))
+                  (let* ((entry (nl_pl_entry env category 0)))
+                    (if (> entry 0)
+                        (setq value (nl_pl_get_w (nl_pl_read entry) 'syntax-table)) 0)) 0)
+              (if (= (nl_val_tag value) 0)
+                  (setq value (nl_pl_get_w
+                               (nl_env_lookup_val_w 'default-text-properties env 0)
+                               'syntax-table)) 0)) 0)
+         ;; No syntax property (including explicit nil) uses the live table.
+         ;; A raw setcar on a shared syntax cons does not advance any epoch.
+         (if (= (nl_val_tag value) 0) (setq value table) 0)
+         (if (= (nl_val_tag value) 9)
+             (setq value (nl_char_table_get_raw_w value character 0)) 0)
+         (if (= (nl_val_tag value) 8)
+             (setq value (if (= (bf_nemacs_char_table_owned_vector_p value) 1)
+                            (nl_lct_owner_ref value character env)
+                          (if (= (bf_nemacs_char_table_vector_p value) 1)
+                              (nl_lct_ref value character 0) 0))) 0)
+         (if (= value 0) -2
+          (if (= (nl_val_tag value) 7)
+             (let* ((word (nl_cons_car_word value)))
+               (if (= (logand word 3) 1)
+                   (let* ((code (logand (nl_word_payload word) 255)))
+                     (if (< code 16) code -2))
+                 base))
+           base)))))
+    ;; SM points at capture slot 204. Slot 465 roots the syntax context
+    ;; [ROOT LAST-BYTE LAST-CHARACTER SYNTAX-TABLE], or tagged -1 disables properties.
+    ;; Only the byte range since the last query is decoded, including rewind.
+    (defun m5_rx_syntax_at (tp pos b sm huni env)
+      (let* ((base (m5_rx_sy (+ sm 1024) b))
+             (state (ptr-read-u64 sm 2088)))
+        (if (= state -3) base
+          (let* ((character pos))
+            (seq
+             (if (= huni 1) 0
+               (let* ((previous (nl_word_payload (nl_vector_slot_word state 1)))
+                      (count (nl_word_payload (nl_vector_slot_word state 2)))
+                      (slots (+ (nl_word_payload state) 8)))
+                 (seq
+                  (setq character
+                        (if (>= pos previous)
+                            (+ count (nl_subject_char_count tp previous pos))
+                          (- count (nl_subject_char_count tp pos previous))))
+                  ;; The cursor fields are fixnums, so no new heap edge is stored.
+                  (ptr-write-u64 slots (* 1 8) (+ (* pos 4) 1))
+                  (ptr-write-u64 slots (* 2 8) (+ (* character 4) 1)))))
+             (nl_syntax_at_pos (nl_vector_slot_word state 0) character b base
+                               (nl_vector_slot_word state 3) env))))))
     ;; A negative subject pointer names a 24-byte descriptor in scratch:
     ;; physical data, logical gap byte, gap size. Positive pointers retain
     ;; the string path. All program positions remain logical byte offsets.
-    (defun m5_rx_byte (tp pos)
+    (defun nl_subject_byte (tp pos)
       (if (> tp 0) (heap-read-u8 tp pos)
         (let* ((d (- 0 tp)) (gap (ptr-read-u64 d 8)))
           (heap-read-u8 (ptr-read-u64 d 0)
                         (if (< pos gap) pos (+ pos (ptr-read-u64 d 16)))))))
-    (defun m5_rx_u64 (tp pos)
+    (defun nl_subject_u64 (tp pos)
       (if (> tp 0) (ptr-read-u64 tp pos)
         (let* ((d (- 0 tp)) (gap (ptr-read-u64 d 8))
                (base (ptr-read-u64 d 0)) (size (ptr-read-u64 d 16)))
@@ -81694,16 +81779,16 @@ retains the checkout default. Application outputs still go to OUTPUT."
             (if (>= pos gap) (ptr-read-u64 base (+ pos size))
               (let* ((i 0) (word 0))
                 (seq (while (< i 8)
-                       (seq (setq word (logior word (shl (m5_rx_byte tp (+ pos i)) (* i 8))))
+                       (seq (setq word (logior word (shl (nl_subject_byte tp (+ pos i)) (* i 8))))
                             (setq i (+ i 1)))) word)))))))
-    (defun m5_rx_dec (tp pos lim)
+    (defun nl_subject_decode (tp pos lim)
       (if (> tp 0) (nl_gb_dec tp pos lim)
         (let* ((d (- 0 tp)) (gap (ptr-read-u64 d 8))
                (size (ptr-read-u64 d 16)) (base (ptr-read-u64 d 0)))
           ;; A character never crosses the physical gap.
           (if (< pos gap) (nl_gb_dec base pos (if (< lim gap) lim gap))
             (nl_gb_dec base (+ pos size) (+ lim size))))))
-    (defun m5_rx_leads (tp pos end)
+    (defun nl_subject_char_count (tp pos end)
       (if (> tp 0) (nl_gb_leads tp pos end)
         (let* ((d (- 0 tp)) (gap (ptr-read-u64 d 8))
                (size (ptr-read-u64 d 16)) (base (ptr-read-u64 d 0)))
@@ -81715,7 +81800,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
         (seq
          (while (and (= answer -1) (<= i last))
            (let* ((j 0))
-             (seq (while (and (< j bytes) (= (m5_rx_byte tp (+ i j)) (heap-read-u8 needle j)))
+             (seq (while (and (< j bytes) (= (nl_subject_byte tp (+ i j)) (heap-read-u8 needle j)))
                     (setq j (+ j 1)))
                   (if (= j bytes) (setq answer i) (setq i (+ i 1)))))) answer)))
     (defun m5_rx_w (pp i) (heap-read-u32 pp (* i 4)))
@@ -81771,14 +81856,16 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; byte POS of N, as GNU wordbeg/wordend/wordbound/notwordbound/symbeg/
     ;; symend (regex-emacs.c): 1 holds, 0 fails, -2 decline (a neighbour >= 128).
     ;; \\b holds and \\B fails at either end of the text whatever the neighbour.
-    (defun m5_rx_bnd (tp n pos op sm)
+    (defun m5_rx_bnd (tp n pos op sm huni env)
       (let* ((bb (if (= pos 0) -1 (heap-read-u8 tp (- pos 1))))
              (ab (if (>= pos n) -1 (heap-read-u8 tp pos))))
         (if (if (>= op 18) (if (<= op 19) (if (< bb 0) 1 (< ab 0)) 0) 0)
             (if (= op 18) 1 0)
           (if (if (>= bb 128) 1 (>= ab 128)) -2
-            (let* ((wb (if (< bb 0) 0 (m5_rx_sy sm bb)))
-                   (wa (if (< ab 0) 0 (m5_rx_sy sm ab)))
+            (let* ((wb (if (< bb 0) 0 (let* ((code (m5_rx_syntax_at tp (- pos 1) bb sm huni env)))
+                                         (if (= code 2) 1 (if (= code 3) 2 0)))))
+                   (wa (if (< ab 0) 0 (let* ((code (m5_rx_syntax_at tp pos ab sm huni env)))
+                                         (if (= code 2) 1 (if (= code 3) 2 0)))))
                    (b1 (if (< op 20) (if (= wb 1) 1 0) (if (> wb 0) 1 0)))
                    (a1 (if (< op 20) (if (= wa 1) 1 0) (if (> wa 0) 1 0))))
               (if (if (= op 16) 1 (= op 20))
@@ -81791,11 +81878,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; SM + 1024 here) has its bit in MASK different from NEG.  1 holds, 0
     ;; fails, -2 declines (byte >= 128, unfilled map or code outside 0..15).
     ;; The bit is found by halving: shifts are not linked.
-    (defun m5_rx_cls (tp pos lim mask neg sm)
+    (defun m5_rx_cls (tp pos lim mask neg sm huni env)
       (if (>= pos lim) 0
         (let* ((b (heap-read-u8 tp pos)))
           (if (>= b 128) -2
-            (let* ((cls (m5_rx_sy (+ sm 1024) b)))
+            (let* ((cls (m5_rx_syntax_at tp pos b sm huni env)))
               (if (< cls 0) -2
                 (if (>= cls 16) -2
                   (let* ((m mask) (k cls))
@@ -81999,11 +82086,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                  (if (= st -2) (setq res -2)
                                                    (seq (setq pos (+ pos k)) (setq pc nxt))))))))
                                        (if (if (>= op 16) (<= op 21) 0)
-                                           (let* ((r (m5_rx_bnd tp n pos op sm)))
+                                           (let* ((r (m5_rx_bnd tp n pos op sm huni (ptr-read-u64 sc 3160016))))
                                              (if (= r 1) (setq pc (+ pc 1))
                                                (if (= r 0) (setq failing 1) (setq res -2))))
                                          (if (= op 22)
-                                             (let* ((r (m5_rx_cls tp pos lim (m5_rx_w pp (+ pc 1)) (m5_rx_w pp (+ pc 2)) sm)))
+                                             (let* ((r (m5_rx_cls tp pos lim (m5_rx_w pp (+ pc 1)) (m5_rx_w pp (+ pc 2)) sm huni (ptr-read-u64 sc 3160016))))
                                                (if (= r 1) (seq (setq pos (+ pos 1)) (setq pc (+ pc 3)))
                                                  (if (= r 0) (setq failing 1) (setq res -2))))
                                            (if (= op 23)
@@ -82170,8 +82257,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
             (if (or (> start chars) (> lim chars) (< sb 0) (< lb 0)
                     (> (m5_rx_w pp 0) 1000)
                     (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
+                    (and (/= (logand pflags 48) 0) (< (nl_vector_length capw) 466))
                     (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))) -2
               (seq
+               (ptr-write-u64 sc 3160016 env)
                (ptr-write-u64 d 0 data)
                (ptr-write-u64 d 8 (sar (ptr-read-u64 r 144) 2))
                (ptr-write-u64 d 16 (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes))
@@ -82200,6 +82289,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                      (m5_rx_g_scan pp tp bytes start sb (if (< lower 0) lb sb)
                                    flags capw sc lower r data huni))))))))))
     (defun m5_rx_search (prog hay start lim flags0 capw scr env)
+      (let* ((rx_syntax_result
       (let* ((lower (if (< lim 0) (- -1 lim) -1))
              (lim (if (< lim 0) start lim))
              (pt (sexp-tag prog)) (ht (sexp-tag hay)) (st (sexp-tag scr))
@@ -82233,9 +82323,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                           (if (if (= capw 3) 0 (< (nl_vector_length capw) (* 2 ng))) -2
                            (if (if (= (logand pflags 8) 0) 0 (m5_unibyte_tag_p ht)) -2
                             (if (if (= (logand pflags 16) 0) 0
-                                  (if (= capw 3) 1 (< (nl_vector_length capw) 332))) -2
+                                  (if (= capw 3) 1 (< (nl_vector_length capw) 466))) -2
                             (if (if (= (logand pflags 32) 0) 0
-                                    (if (= capw 3) 1 (< (nl_vector_length capw) 460))) -2
+                                    (if (= capw 3) 1 (< (nl_vector_length capw) 466))) -2
                             (if (if (= huni 1) (> lim hnb) 0) -2
                               (let* ((data (if (= store 0) 0
                                               (if (= (sar (ptr-read-u64 r 152) 2) hnb)
@@ -82262,6 +82352,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                           (ptr-write-u64 sc 3160016 env)
                       (ptr-write-u64 sc 3160024 (nl_vector_slot_word capw 463))
                       (ptr-write-u64 sc 3160032 (nl_vector_slot_word capw 464))))
+                                       (ptr-write-u64 sc 3160016 env)
                                        (if (= data 0) 0 (nl_gb_cache r start sb))
                                        ;; Share the forward scan dispatch for bits 512, 1024 and 4096.
                                        (if (if (= (logand pflags 5632) 0) 0
@@ -82281,7 +82372,27 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                      (if (>= lower 0) sb lb)
                                                      flags capw sc
                                                      (if (if (< lower 0) (/= r 0) 0) -2 lower)
-                                                     r data huni))))))))))))))))))))))))
+                                                     r data huni)))))))))))))))))))))))
+                      ))
+        ;; The syntax tree/table are borrowed only for this VM call.  Do not
+        ;; retain a killed buffer's interval graph through the global cursor.
+        (seq
+         (if (= (nl_val_tag capw) 8)
+             (if (>= (nl_vector_length capw) 466)
+                 (let* ((rx_syntax_context (nl_vector_slot_word capw 465)))
+                   (if (= (nl_val_tag rx_syntax_context) 8)
+                       (if (>= (nl_vector_length rx_syntax_context) 4)
+                           ;; Plain helper searches do not own a syntax context
+                           ;; that their caller may already have prepared.
+                           (if (and (or (/= (nl_vector_slot_word rx_syntax_context 0) 3)
+                                        (/= (nl_vector_slot_word rx_syntax_context 3) 3))
+                                    (= (m5_unibyte_tag_p (sexp-tag prog)) 1)
+                                    (>= (m5_strlen prog) 12)
+                                    (/= (logand (m5_rx_w (nl_bi_strptr prog) 2) 48) 0))
+                               (let* ((rx_syntax_slots (+ (nl_word_payload rx_syntax_context) 8)))
+                                 (seq (ptr-write-u64 rx_syntax_slots 0 3)
+                                      (ptr-write-u64 rx_syntax_slots (* 3 8) 3))) 0) 0) 0)) 0) 0)
+         rx_syntax_result)))
     ;; The existing whole-category program also accepts a live two-segment
     ;; subject. It needs no failure stack, only a reusable 24-byte descriptor.
     (defun m5_rx_category_buffer_search (prog buffer start lim capw env scr)
@@ -82759,7 +82870,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (prefix-count (if (= suffix 0) probe-count 0))
              (fold (if (= (logand pflags 4) 0) 0 1))
              (sm (+ (nl_word_payload capw) 1640))
-             (usef (if (or (= (logand pflags 2) 0) (/= (logand flags 1) 0)) 0 1))
+             (usef (if (or (= (logand pflags 2) 0) (/= (logand flags 1) 0)
+                              (and (/= (logand pflags 48) 0)
+                                   (/= (ptr-read-u64 sm 2088) -3))) 0 1))
              (anch (if (= (- flags (* (/ flags 2) 2)) 1) 1 (logand pflags 1))))
         (seq
          (if (= suffix 0) 0
@@ -82912,15 +83025,15 @@ retains the checkout default. Application outputs still go to OUTPUT."
    ((atom form) form)
    ((and (eq (cadr form) 'tp)
          (memq (car form) '(heap-read-u8 ptr-read-u64 nl_gb_dec nl_gb_leads m5_string_search_bytes)))
-    (cons (cdr (assq (car form) '((heap-read-u8 . m5_rx_byte)
-                                 (ptr-read-u64 . m5_rx_u64)
-                                 (nl_gb_dec . m5_rx_dec)
-                                 (nl_gb_leads . m5_rx_leads)
+    (cons (cdr (assq (car form) '((heap-read-u8 . nl_subject_byte)
+                                 (ptr-read-u64 . nl_subject_u64)
+                                 (nl_gb_dec . nl_subject_decode)
+                                 (nl_gb_leads . nl_subject_char_count)
                                  (m5_string_search_bytes . m5_rx_gap_find))))
           (mapcar (lambda (part) (nelisp-standalone--rx-gap-form part names)) (cdr form))))
    (t (mapcar (lambda (part) (nelisp-standalone--rx-gap-form part names)) form))))
 
-(let* ((names '(m5_rx_bref m5_rx_bnd m5_rx_cls m5_rx_cp m5_rx_high_width
+(let* ((names '(m5_rx_syntax_at m5_rx_bref m5_rx_bnd m5_rx_cls m5_rx_cp m5_rx_high_width
                 m5_rx_cat m5_rx_cat_start m5_rx_run m5_rx_exact m5_rx_probe
                 m5_rx_next_bol m5_rx_next_high m5_rx_next_literal
                 m5_rx_scan_buffer m5_rx_scan m5_rx_prev m5_rx_suffix_find m5_rx_category_suffix
