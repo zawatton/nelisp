@@ -41,7 +41,7 @@ Keep the bit declaration here and return the same literal test everywhere."
          (mask (ash 1 (% bit 8))))
     (cond ((eq part 'bit) bit) ((eq part 'flag) flag)
           ((eq part 'byte) byte) ((eq part 'mask) mask)
-          ((eq part 'test) `(/= 0 (logand (aref ,program ,byte) ,mask)))
+          ((eq part 'test) `(not (= 0 (logand (aref ,program ,byte) ,mask))))
           (t (error "Unknown regexp proof layout part: %S" part)))))
 (defconst nelisp-rx-property-free-bit (nelisp-rx-property-free-layout bit))
 (defconst nelisp-rx-property-free-flag (nelisp-rx-property-free-layout flag))
