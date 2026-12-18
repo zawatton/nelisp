@@ -79,9 +79,9 @@
     (prin1 (list 'syntax-property-guard
                  (if (fboundp 'nelisp--rx-exec)
                      (let ((entry (nlre--nat-program-cls
-                                   "[[:space:]a-z0-9]+" case-fold-search)))
+                                   "\\s-+" case-fold-search)))
                        (and entry (not (nlre--nat-cls-ensure entry))))
-                   (not (null (get-text-property 1 'syntax-table))))))
+                   (not (null (re-search-forward "\\s-+" nil t))))))
     (terpri)))
 
 (let ((plain (copy-syntax-table))
