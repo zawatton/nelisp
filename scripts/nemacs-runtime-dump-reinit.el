@@ -42,6 +42,18 @@ The image records the bake tree in `data-directory' and friends (GNU
 computes them per process in callproc.c init_callproc).  The running
 tree is the one whose vendored backquote.el is on `load-path'; EMACSDATA
 and EMACSDOC override, as in GNU."
+  ;; Repair retained buffer directories during the existing startup pass.
+  ;; Avoid another top-level helper in the dump's captured environments.
+  (let ((directory (file-name-as-directory
+                    ;; GNU keeps the default cell nil and the startup directory
+                    ;; in the current buffer; the cold driver sets the default.
+                    (expand-file-name (or (default-value 'default-directory)
+                                          default-directory)))))
+    (dolist (buffer (buffer-list))
+      (with-current-buffer buffer
+        (unless (and (stringp default-directory)
+                     (file-name-absolute-p default-directory))
+          (setq default-directory directory)))))
   (let* ((bq (and (boundp 'data-directory) (stringp data-directory)
                   (locate-library "backquote")))
          (new-etc (and bq (expand-file-name
@@ -435,26 +447,11 @@ paths, so a bare executable cannot silently search the current directory."
                                      (list (expand-file-name entry))))))
             (setq load-path result)))))))
 
-(defun nemacs-runtime-dump-reinit--buffer-directories ()
-  "Restore process directories omitted from the relocatable image.
-The cold driver has already set the default to the absolute startup directory.
-GNU buffer.c initializes *scratch* from the working directory; startup.el
-copies it to *Messages*.  Also repair other buffers retained by our dump,
-without changing an already absolute buffer directory."
-  (let ((directory (file-name-as-directory
-                    (expand-file-name (default-value 'default-directory)))))
-    (dolist (buffer (buffer-list))
-      (with-current-buffer buffer
-        (unless (and (stringp default-directory)
-                     (file-name-absolute-p default-directory))
-          (setq default-directory directory))))))
-
 (defun nemacs-runtime-dump-reinit ()
   "Re-initialize per-process state that a saved heap froze.
 This includes the random seed (a string argument reseeds this runtime) and
 the evaluator's variable-watcher fast-path flag, which is not restored with
 the Lisp watcher registry."
-  (nemacs-runtime-dump-reinit--buffer-directories)
   (random (concat (number-to-string (emacs-pid)) "-"
                   (number-to-string (float-time))))
   (when (fboundp 'emacs-parity-misc--watcher-flag)
@@ -824,7 +821,6 @@ REQUIRED means the package policy selected this source over bytecode."
                     nemacs-runtime-dump-reinit--standard-search-p
                     nemacs-runtime-dump-reinit--normalize-path
                     nemacs-runtime-dump-reinit--relocate
-                    nemacs-runtime-dump-reinit--buffer-directories
                     nemacs-runtime-dump-reinit--relocate-tree
                     nemacs-runtime-dump-reinit--relocate-load-path
                     nemacs-runtime-dump-reinit--package-path
