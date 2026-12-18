@@ -194,6 +194,8 @@ Used in the closure source check and to reconstruct the providers in
                          (directory-files "scripts" t "\\.el\\'")
                          '("packages/emacs-lib-core/src/emacs-buffer-builtins.el"
                            "packages/emacs-lib-core/src/emacs-cc-search-1.el"
+                           "packages/emacs-lib-core/src/emacs-syntax-table.el"
+                           "packages/emacs-lib-core/src/emacs-cc-chartab-1.el"
                            "packages/emacs-lib-core/src/emacs-cc-command-modes-1.el"
                            "packages/emacs-lib-core/src/emacs-char-table.el"
                            "packages/emacs-lib-core/src/emacs-minibuffer-builtins.el"

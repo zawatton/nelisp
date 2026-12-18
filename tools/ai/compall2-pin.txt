@@ -395,3 +395,8 @@ nlre--nat-bsearch-window
 nlre--disjoint-run-plan
 nlre--disjoint-run-match
 nlre--compile-pattern
+
+# rxcore4: profiled syntax/property helpers through the general compiler.
+syntax-table
+nlre--nat-class-properties-safe-p
+emacs-cc-chartab-1--get
