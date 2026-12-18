@@ -2899,14 +2899,19 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
 (defvar nlre--nat-spare-code nil
   "Reusable assembly vector for a native regexp compilation.")
 
-(defun nlre--nat-decline () (throw 'nlre--nat-decline nil))
+(defvar nlre--nat-decline-reason nil
+  "Most recent compiler decline, for the opt-in regexp census.")
+
+(defun nlre--nat-decline (&optional reason)
+  (setq nlre--nat-decline-reason (or reason :unsupported-node))
+  (throw 'nlre--nat-decline nil))
 
 (defun nlre--nat-emit (&rest words)
   (while words
     (let* ((word (pop words))
            (width (if (stringp word) nlre--nat-bitmap-words 1))
            (next (+ nlre--nat-pc width)))
-      (when (> next nlre--nat-max-words) (nlre--nat-decline))
+      (when (> next nlre--nat-max-words) (nlre--nat-decline :program-size))
       (aset nlre--nat-code nlre--nat-pc word)
       (setq nlre--nat-pc next))))
 
@@ -2947,7 +2952,7 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
       (setq ranges (cdr ranges)))
     (while classes
       (when (member (car classes) '("space" "word"))
-        (unless nlre--nat-allow-cls (nlre--nat-decline))
+        (unless nlre--nat-allow-cls (nlre--nat-decline :class-context))
         (setq nlre--nat-syntax-bitmap t))
       (unless (member (car classes) '("digit" "xdigit" "ascii" "cntrl")) (setq hf 1))
       (setq classes (cdr classes)))
@@ -2982,7 +2987,7 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
 
 (defun nlre--nat-emit-char (c)
   "Compile a non-ASCII literal, including its standard case equivalents."
-  (unless (multibyte-string-p nlre--nat-pattern) (nlre--nat-decline))
+  (unless (multibyte-string-p nlre--nat-pattern) (nlre--nat-decline :unibyte-pattern))
   (cond
    ((not nlre--nat-fold) (nlre--nat-emit-utf8 c))
    ((not (fboundp 'nelisp-unicode-equivalent-character))
@@ -3014,6 +3019,30 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
     (cond ((and (nth 1 node) (equal (nth 3 node) '("ascii"))) 0)
           ((and (not (nth 1 node)) (equal (nth 3 node) '("nonascii"))) 1))))
 
+(defvar nlre--nat-finite-wide-enable t
+  "Enable finite scalar alternatives; nil only for a native size-budget retry.")
+
+(defun nlre--nat-finite-wide-set (node)
+  "Return scalar alternatives for a small positive set of wide characters.
+Keep the byte bitmap for ASCII sets.  Under folding, require every wide
+character to be invariant in the default case-equivalence table."
+  (when (and nlre--nat-finite-wide-enable
+             (eq (car node) :set) (not (nth 1 node)) (not (nth 3 node)))
+    (let ((ranges (nth 2 node)) (wide nil) (valid t) (branches nil) (count 0))
+      (while (and ranges valid)
+        (let* ((range (pop ranges)) (lo (car range)) (hi (cdr range)))
+          (if (or (/= lo hi) (< lo 0) (> hi #x10ffff) (>= count 32))
+              (setq valid nil)
+            (when (>= lo 128)
+              (setq wide t)
+              (when (and nlre--nat-fold
+                         (not (and (fboundp 'nelisp-unicode-equivalent-character)
+                                   (= lo (nelisp-unicode-equivalent-character lo)))))
+                (setq valid nil)))
+            (push (list (list (if (>= lo 128) :scalar :lit) lo)) branches)
+            (setq count (1+ count)))))
+      (and valid wide (nreverse branches)))))
+
 (defun nlre--nat-atom-words (node)
   "Return the program words of single-character NODE, or nil."
   (let ((tag (car node)))
@@ -3025,11 +3054,13 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
             (list 2 (if (<= c ?Z) (+ c 32) c) (if (>= c ?a) (- c 32) c))
           (list 1 c))))
      ((eq tag :category)
-      (unless (or nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline))
+      (unless (or nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline :category-context))
       (unless (consp nlre--nat-nonascii)
         (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil)))
       (list 30 (nth 1 node) (if (nth 2 node) 1 0)))
-     ((and (eq tag :set) (not (nlre--nat-wide-set-p node))
+     ((and (eq tag :set)
+           (or (nth 4 node) (not (nlre--nat-finite-wide-set node)))
+           (not (nlre--nat-wide-set-p node))
            (not (nlre--nat-wide-range node))
            (null (nlre--nat-high-class node)))
       (when (and (not nlre--nat-allow-cls)
@@ -3075,7 +3106,7 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
 
 (defun nlre--nat-bounded (x extra)
   "Emit X? nested EXTRA deep, an empty iteration ending the chain."
-  (when (> extra 16) (nlre--nat-decline))
+  (when (> extra 16) (nlre--nat-decline :bounded-expansion))
   (let ((k (nlre--nat-new-loop)) (fixups nil) (i 0))
     (while (< i extra)
       (let ((l nlre--nat-pc))
@@ -3137,7 +3168,7 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
           (let* ((fold (and nlre--nat-fold (nlre--nat-letter-p c)))
                  (pc nlre--nat-pc)
                  (next (+ pc (if fold 3 2))))
-            (when (> next nlre--nat-max-words) (nlre--nat-decline))
+            (when (> next nlre--nat-max-words) (nlre--nat-decline :program-size))
             (if fold
                 (let ((lower (logior c 32)))
                   (aset nlre--nat-code pc 2)
@@ -3150,6 +3181,8 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
       (let ((range (nlre--nat-wide-range node))
             (high-class (nlre--nat-high-class node)))
         (cond
+         ((and (not (nth 4 node)) (nlre--nat-finite-wide-set node))
+          (nlre--nat-node (list :alt (nlre--nat-finite-wide-set node))))
          (high-class (nlre--nat-emit 27 high-class))
          (range
           ;; Byte8 ranges also decode unibyte subjects.
@@ -3166,18 +3199,18 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
      ((eq tag :any)
       (nlre--nat-emit 24 nlre--nat-wide-dot-map))
      ((memq tag '(:word :syntax))
-      (unless (and nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline))
+      (unless (and nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline :class-context))
       (setq nlre--nat-needs-cls t)
       (nlre--nat-emit 22 (nlre--nat-cls-mask node)
                       (if (nth (if (eq tag :word) 1 2) node) 1 0)))
      ((eq tag :category)
-      (unless (or nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline))
+      (unless (or nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline :category-context))
       (unless (consp nlre--nat-nonascii)
         (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil)))
       (nlre--nat-emit 30 (nth 1 node) (if (nth 2 node) 1 0)))
-     ((eq tag :wordedge) (unless nlre--nat-allow-syn (nlre--nat-decline)) (setq nlre--nat-needs-syn t) (nlre--nat-emit (if (nth 1 node) 17 16)))
-     ((eq tag :wordb) (unless nlre--nat-allow-syn (nlre--nat-decline)) (setq nlre--nat-needs-syn t) (nlre--nat-emit (if (nth 1 node) 19 18)))
-     ((eq tag :symedge) (unless nlre--nat-allow-syn (nlre--nat-decline)) (setq nlre--nat-needs-syn t) (nlre--nat-emit (if (nth 1 node) 21 20)))
+     ((eq tag :wordedge) (unless nlre--nat-allow-syn (nlre--nat-decline :syntax-context)) (setq nlre--nat-needs-syn t) (nlre--nat-emit (if (nth 1 node) 17 16)))
+     ((eq tag :wordb) (unless nlre--nat-allow-syn (nlre--nat-decline :syntax-context)) (setq nlre--nat-needs-syn t) (nlre--nat-emit (if (nth 1 node) 19 18)))
+     ((eq tag :symedge) (unless nlre--nat-allow-syn (nlre--nat-decline :syntax-context)) (setq nlre--nat-needs-syn t) (nlre--nat-emit (if (nth 1 node) 21 20)))
      ((eq tag :bol) (nlre--nat-emit 5))
      ((eq tag :eol) (nlre--nat-emit 6))
      ((eq tag :bos) (nlre--nat-emit 7))
@@ -3204,7 +3237,7 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
         (nlre--nat-emit 9 (1+ (* 2 g)))
         (setq nlre--nat-closed (cons g nlre--nat-closed))))
      ((eq tag :backref)
-      (unless (memq (nth 1 node) nlre--nat-closed) (nlre--nat-decline))
+      (unless (memq (nth 1 node) nlre--nat-closed) (nlre--nat-decline :open-backref))
       (nlre--nat-emit 14 (nth 1 node)))
      ((and (eq tag :star) (eq (car (nth 1 node)) :any))
       (nlre--nat-emit 25))
@@ -3230,10 +3263,24 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
       (nlre--nat-star (nth 1 node) t))
      ((eq tag :lazyopt) (nlre--nat-opt (nth 1 node) t))
      ((eq tag :bounded)
-      (let* ((atom (nth 1 node)) (words (nlre--nat-atom-words atom)))
+      (let* ((atom (nth 1 node))
+             ;; Preserve compact byte-repeat compilation above the generic
+             ;; expansion limit. Its wide-input decline remains counted; do
+             ;; not turn a formerly compilable interval into a compiler miss.
+             (words (if (and (> (nth 2 node) 16) (eq (car atom) :set)
+                             (not (nth 4 atom)) (nlre--nat-finite-wide-set atom))
+                        (let ((map (nlre--nat-set-map atom)))
+                          (list 4 (nlre--nat-set-hf atom map)
+                                (nlre--nat-set-bytes atom map)))
+                      (nlre--nat-atom-words atom))))
         (if words
             (nlre--nat-repeat words 0 (nth 2 node))
           (nlre--nat-bounded atom (nth 2 node)))))
+     ;; The raw-aware decoder compares Unicode scalars too. Unlike emitted
+     ;; UTF-8 byte literals it is safe on unibyte subjects: byte8 characters
+     ;; cannot accidentally match a Unicode scalar, even as UTF-8 byte runs.
+     ((eq tag :scalar)
+      (nlre--nat-emit 28 (nth 1 node) (nth 1 node) 0))
      (t (nlre--nat-decline)))))
 
 (defun nlre--prefix-byte-width (node fold)
@@ -3447,7 +3494,8 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
            (nlre--sm-plain-p pat 0))
       (nlre--nat-literal-program pat fold))
      (t
-      (catch 'nlre--nat-decline
+      (or
+       (catch 'nlre--nat-decline
 	(let* ((nlre--fold fold) (nlre--translate-table nil)
                (parsed (nlre--parse-tree pat search-spaces-regexp))
                (ast (aref parsed 4))
@@ -3470,7 +3518,7 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
                (fm (make-string 128 0))
                (top (nlre--seq-nodes ast))
                (flags (if fold 4 0)))
-          (when (> nlre--nat-ng 100) (nlre--nat-decline))
+          (when (> nlre--nat-ng 100) (nlre--nat-decline :capture-count))
           (nlre--nat-node ast)
           (nlre--nat-emit 0)
           ;; This program is exactly one negated ASCII class and ACCEPT.
@@ -3535,7 +3583,15 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
             ;; A declined compilation can leave objects in the vector.
             ;; Only reuse it after successfully serializing and clearing it.
             (prog1 (apply #'concat header fm (nreverse spans))
-              (setq nlre--nat-spare-code nlre--nat-code)))))))))
+              (setq nlre--nat-spare-code nlre--nat-code)))))
+       ;; Scalar alternatives must not reduce the set of compilable programs.
+       ;; If expansion exhausts the budget, retry the existing compact native
+       ;; bitmap representation. This is a native compilation retry, not a
+       ;; route to the portable matcher; it can happen only once.
+       (and nlre--nat-finite-wide-enable
+            (eq nlre--nat-decline-reason :program-size)
+            (let ((nlre--nat-finite-wide-enable nil))
+              (nlre--nat-compile pat fold))))))))
 
 
 ;; ---- native matcher: cache and entry points ----
@@ -3919,7 +3975,8 @@ Read category symbol plists and syntax cons cells live, including raw edits."
         (when value
           (if (not (and (consp value) (integerp (car value))))
               (setq safe nil)
-            (let ((code (logand (car value) 255)) (p position))
+            (let ((code (logand (car value) 255))
+                  (p (max position (1- (point-min)))))
               (if (or (= code 13) (>= code 16))
                   (setq safe nil)
                 (while (and safe (< p stop))
@@ -3944,21 +4001,16 @@ No propertizer may run during the native match. Changes within the other
 syntax classes are allowed only when every consuming mask is unchanged."
   (when (and (boundp 'nelisp--current-buffer) nelisp--current-buffer)
     (let ((end (if (integerp search-end)
-                   (min (1+ (aref nelisp--current-buffer 14))
+                   (min (point-max)
 			(max 1
                              (+ search-end
 				(if (/= 0 (logand (aref program 8) 16)) 1 0))))
-		 (1+ (aref nelisp--current-buffer 14)))))
+		 (point-max))))
       (and (>= (length nlre--nat-caps) 460)
 	   (fboundp 'nelisp-buffer-overlays)
            (boundp 'nelisp--current-buffer) nelisp--current-buffer
            ;; Reject in O(1), without enumerating every overlay on each search.
            (null (nelisp-buffer-overlays nelisp--current-buffer))
-	   (and (or (null (aref nelisp--current-buffer 7))
-                    (= (aref nelisp--current-buffer 7) 1))
-		(or (null (aref nelisp--current-buffer 8))
-                    (= (aref nelisp--current-buffer 8)
-                       (1+ (aref nelisp--current-buffer 14)))))
 	   (or (not (and (boundp 'syntax-propertize-function) syntax-propertize-function))
                (and (boundp 'syntax-propertize--done)
                     (integerp syntax-propertize--done)
@@ -3973,7 +4025,7 @@ syntax classes are allowed only when every consuming mask is unchanged."
                                        (assq 'syntax-table char-property-alias-alist))))
                         (nlre--nat-syntax-proof-intervals
                          (aref nelisp--current-buffer 9) end (car proof))
-                      (let ((safe t) (p 1))
+                      (let ((safe t) (p (point-min)))
                       ;; Unchanged characters use the existing native maps.
                       ;; A consuming opcode already declines an unsupported code.
                       ;; Only property overrides need the equivalence proof here.
