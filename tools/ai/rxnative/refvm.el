@@ -120,11 +120,11 @@
   (if (and value (symbolp value)) (symbol-value value) value))
 (defun rxn-buffer-table (context &optional case-owner)
   "Resolve the native owner descriptor, or GNU's opaque buffer-local owner."
-  (if (and (vectorp context) (= (length context) nelisp-rx-category-context-length))
-      (let ((tables (aref context nelisp-rx-category-buffers-slot)))
+  (if (and (vectorp context) (= (length context) nelisp-nk-table-owner-length))
+      (let ((tables (aref context nelisp-nk-table-owner-buffers-slot)))
         (if tables
-            (or (gethash (rxn-context-value (aref context nelisp-rx-category-current-slot)) tables)
-                (aref context nelisp-rx-category-default-slot))
+            (or (gethash (rxn-context-value (aref context nelisp-nk-table-owner-current-slot)) tables)
+                (aref context nelisp-nk-table-owner-default-slot))
           (if case-owner (current-case-table) (category-table)))) context))
 (defun rxn-word-boundary (left right sm)
   (let* ((table (rxn-buffer-table (aref sm 467)))

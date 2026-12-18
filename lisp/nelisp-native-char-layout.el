@@ -12,4 +12,9 @@
 (defconst nelisp-nk-class-table-count-offset 0)
 (defconst nelisp-nk-class-table-stride 12)
 (defconst nelisp-nk-class-table-value-offset 8)
+;; Live owner descriptor: default table, per-buffer map, current-buffer symbol.
+(defconst nelisp-nk-table-owner-default-slot 0)
+(defconst nelisp-nk-table-owner-buffers-slot 1)
+(defconst nelisp-nk-table-owner-current-slot 2)
+(defconst nelisp-nk-table-owner-length 3)
 (provide 'nelisp-native-char-layout)

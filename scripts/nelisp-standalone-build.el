@@ -81416,6 +81416,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
               (cdr nelisp-cc-variable-alias-public--source)))
 
 (load (expand-file-name "scripts/native/nk-chars.el" nelisp-standalone--repo-root) nil t t)
+(load (expand-file-name "scripts/native/nk-text.el" nelisp-standalone--repo-root) nil t t)
 
 ;; strings1 lane: native case/width/base64 helpers (Lisp definitions in the
 ;; prelude remain the reference; every helper declines with nil outside its domain).
@@ -81693,35 +81694,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; GNU: character.h STRING_CHAR_AND_LENGTH, including byte8/five-byte forms.
     ;; REF: tools/ai/rxnative/refvm.el::rxn-decode
     ;; ABI: nk-v1; scalar raw arguments/results; decode returns -1 on truncation.
-    (defun nk_text_read_u8 (tp pos)
-      (if (> tp 0) (heap-read-u8 tp pos)
-        (let* ((d (- 0 tp)) (gap (ptr-read-u64 d 8)))
-          (heap-read-u8 (ptr-read-u64 d 0)
-                        (if (< pos gap) pos (+ pos (ptr-read-u64 d 16)))))))
-    (defun nk_text_read_u64 (tp pos)
-      (if (> tp 0) (ptr-read-u64 tp pos)
-        (let* ((d (- 0 tp)) (gap (ptr-read-u64 d 8))
-               (base (ptr-read-u64 d 0)) (size (ptr-read-u64 d 16)))
-          (if (<= (+ pos 8) gap) (ptr-read-u64 base pos)
-            (if (>= pos gap) (ptr-read-u64 base (+ pos size))
-              (let* ((i 0) (word 0))
-                (seq (while (< i 8)
-                       (seq (setq word (logior word (shl (nk_text_read_u8 tp (+ pos i)) (* i 8))))
-                            (setq i (+ i 1)))) word)))))))
-    (defun nk_text_decode (tp pos lim)
-      (if (> tp 0) (nl_gb_dec tp pos lim)
-        (let* ((d (- 0 tp)) (gap (ptr-read-u64 d 8))
-               (size (ptr-read-u64 d 16)) (base (ptr-read-u64 d 0)))
-          ;; A character never crosses the physical gap.
-          (if (< pos gap) (nl_gb_dec base pos (if (< lim gap) lim gap))
-            (nl_gb_dec base (+ pos size) (+ lim size))))))
-    (defun nk_text_count_chars (tp pos end)
-      (if (> tp 0) (nl_gb_leads tp pos end)
-        (let* ((d (- 0 tp)) (gap (ptr-read-u64 d 8))
-               (size (ptr-read-u64 d 16)) (base (ptr-read-u64 d 0)))
-          (if (<= end gap) (nl_gb_leads base pos end)
-            (if (>= pos gap) (nl_gb_leads base (+ pos size) (+ end size))
-              (+ (nl_gb_leads base pos gap) (nl_gb_leads base (+ gap size) (+ end size))))))))
+    ,(nelisp-nk-text-form 'nk_text_read_u8)
+    ,(nelisp-nk-text-form 'nk_text_read_u64)
+    ,(nelisp-nk-text-form 'nk_text_decode)
+    ,(nelisp-nk-text-form 'nk_text_count_chars)
     ;; NK: nk_chars_ranges_contains -- Search sorted inclusive u32 pairs.
     ;; ARGS: pairs=raw address; count=pair count; c=raw character.
     ;; RETURNS: 0 or 1. PRE: sorted non-overlapping readable pairs.
@@ -81730,8 +81706,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; REF: tools/ai/rxnative/refvm.el::rxn-ranges-contains
     ;; ABI: nk-v1; independent of regexp program and scratch layout.
     ,(nelisp-nk-chars-form 'nk_chars_range_index)
-    (defun nk_chars_ranges_contains (pairs count c)
-      (if (>= (nk_chars_range_index pairs count 8 c) 0) 1 0))
+    ,(nelisp-nk-chars-form 'nk_chars_ranges_contains)
     ;; NK: nk_chars_table_ref -- Read a live native or owned char-table.
     ;; ARGS: table=tagged WORD; c=raw character; env=runtime environment.
     ;; RETURNS: tagged value, 0 if unsupported. PRE: valid character.
@@ -81739,11 +81714,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; GNU: character.h CHAR_TABLE_REF.
     ;; REF: tools/ai/rxnative/refvm.el::rxn-table-ref
     ;; ABI: nk-v1; no regexp state or offsets.
-    (defun nk_chars_table_ref (table c env)
-      (if (= (nl_val_tag table) 9)
-          (nl_ct_get_box_w (nl_word_payload table) c 0)
-        (if (= (bf_nemacs_char_table_owned_vector_p table) 1)
-            (nl_lct_owner_ref table c env) 0)))
+    ,(nelisp-nk-chars-form 'nk_chars_table_ref)
     (defun m5_rx_gap_find (tp needle bytes sb last)
       (let* ((i sb) (answer -1))
         (seq
@@ -81812,109 +81783,50 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; byte POS of N, as GNU wordbeg/wordend/wordbound/notwordbound/symbeg/
     ;; symend (regex-emacs.c): 1 holds, 0 fails, -2 unsupported context.
     ;; \\b holds and \\B fails at either end of the text whatever the neighbour.
-    (defun nk_chars_syntax_code (table c env)
-      (let* ((entry (nk_chars_table_ref table c env)))
-        (if (= entry 0) -2
-          (if (= (nl_val_tag entry) 7)
-              (let* ((code (nl_cons_car_word entry)))
-                (if (= (nl_val_tag code) 2) (logand (nl_word_payload code) 255) -2)) 0))))
+    ,(nelisp-nk-chars-form 'nk_chars_syntax_code)
     ;; SM points at capture slot 204; slot 465 roots the live syntax table.
     ;; NK: nk_chars_category_member -- Read one category bit from a live set.
     ;; ARGS: set=tagged bool-vector WORD; category=raw index.
     ;; RETURNS: 0/1, -2 unsupported. EFFECTS: reads only; no GC/allocation.
     ;; COST: O(1). GNU: category.h CATEGORY_MEMBER.
     ;; REF: rxn-category-member in tools/ai/rxnative/refvm.el. ABI: nk-v1.
-    (defun nk_chars_category_member (set category)
-      (if (/= (nl_val_tag set) 10) -2
-        (let* ((box (nl_word_payload set)))
-          (if (>= category (heap-read-u64 box 0)) -2
-            (if (= (logand (heap-read-u8 (heap-read-u64 box 8) (shr category 3))
-                           (shl 1 (logand category 7))) 0) 0 1)))))
+    ,(nelisp-nk-chars-form 'nk_chars_category_member)
     ;; NK: nk_chars_category_pairs -- GNU category-pair separation predicate.
     ;; ARGS: left/right=live category sets; pairs=tagged list of category pairs.
     ;; RETURNS: 0/1; -2 unsupported. PRE: valid category pair list.
     ;; EFFECTS: reads only; no allocation/GC. COST: O(number of pairs).
     ;; GNU: category.c word_boundary_p. REF: rxn-category-pairs. ABI: nk-v1.
-    (defun nk_chars_category_pairs (left right pairs)
-      (let* ((rest pairs) (hit 0))
-        (seq
-         (while (and (= hit 0) (= (nl_val_tag rest) 7))
-           (let* ((pair (nl_cons_car_word rest))
-                  (a (nl_cons_car_word pair)) (b (nl_cons_cdr_word pair))
-                  (al (if (= a 3) 1 (nk_chars_category_member left (nl_word_payload a))))
-                  (br (if (= b 3) 1 (nk_chars_category_member right (nl_word_payload b))))
-                  (bl (if (= b 3) 0 (nk_chars_category_member left (nl_word_payload b))))
-                  (ar (if (= a 3) 0 (nk_chars_category_member right (nl_word_payload a)))))
-             (seq
-              (if (or (< al 0) (< br 0) (< bl 0) (< ar 0)) (setq hit -2)
-                (if (and (= al 1) (= br 1) (= bl 0) (= ar 0)) (setq hit 1) 0))
-              (setq rest (nl_cons_cdr_word rest)))))
-         hit)))
+    ,(nelisp-nk-chars-form 'nk_chars_category_pairs)
     ;; NK: nk_chars_interval_value -- Predecessor lookup in parallel WORD vectors.
     ;; ARGS: starts/values=tagged integer vectors; c=raw character.
     ;; RETURNS: raw integer value at greatest start <= c. PRE: nonempty sorted
     ;; starts, same lengths, integer values, starts[0] <= c.
     ;; EFFECTS: reads only; no allocation/GC. COST: O(log length).
     ;; GNU: generated char-script-table runs. REF: rxn-interval-value. ABI: nk-v1.
-    (defun nk_chars_interval_value (starts values c)
-      (let* ((lo 0) (hi (- (nl_vector_length starts) 1)))
-        (seq (while (< lo hi)
-               (let* ((mid (/ (+ (+ lo hi) 1) 2)))
-                 (if (<= (nl_word_payload (nl_vector_slot_word starts mid)) c)
-                     (setq lo mid) (setq hi (- mid 1)))))
-             (nl_word_payload (nl_vector_slot_word values lo)))))
+    ,(nelisp-nk-chars-form 'nk_chars_interval_value)
     ;; NK: nk_chars_context_value -- Resolve an explicit live variable owner.
     ;; ARGS: value=tagged value or symbol WORD; env=runtime environment.
     ;; RETURNS: value WORD, 0 when void. EFFECTS: reads only; no GC.
     ;; COST: shared symbol-cell lookup. GNU: data.c symbol-value.
     ;; REF: rxn-context-value. ABI: nk-v1; usable by any live character context.
-    (defun nk_chars_context_value (value env)
-      (if (or (= (nl_val_tag value) 4) (= (nl_val_tag value) 16))
-          (let* ((result (nl_sym_find_value_w env value 0)))
-            (if (= result 2) 0 result)) value))
-    ;; NK: nk_chars_buffer_table -- Resolve a buffer's live category owner.
+    ,(nelisp-nk-chars-form 'nk_chars_context_value)
+    ;; NK: nk_chars_buffer_table -- Resolve a buffer's live table owner.
     ;; ARGS: context=table or [default table-map current-buffer-symbol]; env.
-    ;; RETURNS: category table WORD, 0 unsupported. EFFECTS: no GC; shared
+    ;; RETURNS: table WORD, 0 unsupported. EFFECTS: no GC; shared
     ;; hash lookup may repair its index after relocation. No private hash logic.
     ;; COST: shared eq-hash lookup. GNU: category.h CATEGORY_TABLE.
-    ;; REF: rxn-category-context. ABI: nk-v1; descriptor fields declared once.
-    (defun nk_chars_buffer_table (context env)
-      (if (and (= (nl_val_tag context) 8)
-               (= (nl_vector_length context) ,nelisp-rx-category-context-length))
-          (let* ((tables (nl_vector_slot_word context ,nelisp-rx-category-buffers-slot))
-                 (buffer (nk_chars_context_value
-                          (nl_vector_slot_word context ,nelisp-rx-category-current-slot) env))
-                 (entry (if (= tables 3) 0 (nl_ht_find_in tables buffer))))
-            (if (> entry 0) (nl_ht_entry_value tables entry)
-              (nl_vector_slot_word context ,nelisp-rx-category-default-slot))) context))
+    ;; REF: rxn-buffer-table. ABI: nk-v1; descriptor fields declared once.
+    ,(nelisp-nk-chars-form 'nk_chars_buffer_table)
     ;; NK: nk_chars_word_boundary -- GNU script/category boundary between words.
     ;; ARGS: raw characters; tagged script/category tables and pair lists; env.
     ;; RETURNS: 0/1, -2 unsupported. EFFECTS: no GC; live owner lookup may
     ;; delegate hash-index repair to the shared hash implementation.
     ;; COST: bounded table depth + pair count. GNU: category.c word_boundary_p.
     ;; REF: rxn-word-boundary. ABI: nk-v1; independent of regexp scratch.
-    (defun nk_chars_word_boundary (left right scripts categories combining separating env)
-      (let* ((categories (nk_chars_buffer_table categories env))
-             (combining (nk_chars_context_value combining env))
-             (separating (nk_chars_context_value separating env))
-             (runs (if (= (nl_val_tag scripts) 8) (= (nl_vector_length scripts) 2) 0))
-             (starts (if (= runs 1) (nl_vector_slot_word scripts 0) 3))
-             (values (if (= runs 1) (nl_vector_slot_word scripts 1) 3))
-             (ls (if (= runs 1) (if (> left 1114111) 1
-                                     (nl_imm_int (shr (nk_chars_interval_value starts values left) 4)))
-                   (nk_chars_table_ref scripts left env)))
-             (rs (if (= runs 1) (if (> right 1114111) 1
-                                     (nl_imm_int (shr (nk_chars_interval_value starts values right) 4)))
-                   (nk_chars_table_ref scripts right env)))
-             (lc (nk_chars_table_ref categories left env))
-             (rc (nk_chars_table_ref categories right env)))
-        (if (or (= ls 0) (= rs 0) (= lc 0) (= rc 0)) -2
-          (let* ((same (= ls rs))
-                 (hit (nk_chars_category_pairs lc rc (if (= same 1) separating combining))))
-            (if (< hit 0) hit (if (= same 1) hit (- 1 hit)))))))
+    ,(nelisp-nk-chars-form 'nk_chars_word_boundary)
     (defun m5_rx_syntax (sm c sc)
       (if (< c 128) (m5_rx_sy (+ sm 1024) c)
-        (nk_chars_syntax_code (ptr-read-u64 sm ,(* (- nelisp-rx-context-syntax-slot nelisp-rx-context-map-slot) 8)) c (ptr-read-u64 sc 3160016))))
+        (nk_chars_syntax_code (ptr-read-u64 sm ,(* (- nelisp-rx-context-syntax-slot nelisp-rx-context-map-slot) 8)) c (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))))
     (defun m5_rx_bnd (tp n pos op sm huni sc)
       (let* ((bb (if (= pos 0) -1 (heap-read-u8 tp (- pos 1))))
              (ab (if (>= pos n) -1 (heap-read-u8 tp pos))))
@@ -81946,7 +81858,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                                   (ptr-read-u64 sm ,(* (- nelisp-rx-context-categories-slot nelisp-rx-context-map-slot) 8))
                                                                   (ptr-read-u64 sm ,(* (- nelisp-rx-context-combining-slot nelisp-rx-context-map-slot) 8))
                                                                   (ptr-read-u64 sm ,(* (- nelisp-rx-context-separating-slot nelisp-rx-context-map-slot) 8))
-                                                                  (ptr-read-u64 sc 3160016)) 0)))
+                                                                  (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)) 0)))
                           (if (< split 0) -2
                         (if (if (= op 16) 1 (= op 20))
                                 (if (if (= a1 1) (or (= b1 0) (= split 1)) 0) 1 0)
@@ -81998,12 +81910,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; ASCII cache stores set objects, never bits: raw bool-vector edits remain
     ;; visible. Tagged-object access is the existing primitive's clause 1 work.
     (defun m5_rx_cat_bit (sc c category)
-      (let* ((table (ptr-read-u64 sc 3160000))
+      (let* ((table (ptr-read-u64 sc ,nelisp-rx-scratch-category-offset))
              (set (if (< c 128)
-                      (nl_vector_slot_word (ptr-read-u64 sc 3160008) c)
+                      (nl_vector_slot_word (ptr-read-u64 sc ,nelisp-rx-scratch-category-ascii-offset) c)
                     (m5_rx_category_set table (= (nl_val_tag table) 9)
-                                        (ptr-read-u64 sc 3160024) c
-                                        (ptr-read-u64 sc 3160016)))))
+                                        (ptr-read-u64 sc ,nelisp-rx-scratch-category-wide-offset) c
+                                        (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)))))
         (if (= set 0) -2 (nk_chars_category_member set category))))
     (defun m5_rx_cat (pp pc tp pos lim huni sc)
       (if (>= pos lim) 0
@@ -82023,16 +81935,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; RETURNS: raw canonical character, -2 unsupported. Nil table is identity.
     ;; EFFECTS: reads only; no allocation/GC. COST: bounded table depth.
     ;; GNU: regex-emacs.c TRANSLATE. REF: rxn-fold. ABI: nk-v1.
-    (defun nk_chars_fold (table c env)
-      (if (= table 3) c
-        (let* ((value (nk_chars_table_ref table c env)))
-          (if (= value 0) -2
-            (if (= (nl_val_tag value) 2) (nl_word_payload value) c)))))
+    ,(nelisp-nk-chars-form 'nk_chars_fold)
     ,(nelisp-nk-chars-form 'nk_chars_unicode_flags)
     ,(nelisp-nk-chars-form 'nk_chars_posix)
     (defun m5_rx_cat_fold (sc c)
       (if (< c 128) (if (and (>= c 65) (<= c 90)) (+ c 32) c)
-        (nk_chars_fold (ptr-read-u64 sc 3160032) c (ptr-read-u64 sc 3160016))))
+        (nk_chars_fold (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset) c (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))))
     (defun m5_rx_cat_start (pp tp pos lim huni sc)
       (let* ((entry (m5_rx_w pp 3))
              (pc (if (= (m5_rx_w pp entry) 31) (+ entry 2) entry))
@@ -82063,10 +81971,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                 (nk_chars_posix (sar dec 3) mask
                                   (if (= (logand (m5_rx_w pp 2) 4) 0) 0 1)
                                   (if (= dynamic 0) 3 (ptr-read-u64 sm ,(* (- nelisp-rx-context-syntax-slot nelisp-rx-context-map-slot) 8)))
-                                  (if (= dynamic 0) 3 (ptr-read-u64 sc 3160032))
+                                  (if (= dynamic 0) 3 (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset))
                                   (if (= (logand mask ,nelisp-nk-class-case-mask) 0) 3
                                     (ptr-read-u64 sm ,(* (- nelisp-rx-context-case-owner-slot nelisp-rx-context-map-slot) 8)))
-                                  (if (= dynamic 0) 0 (ptr-read-u64 sc 3160016)))
+                                  (if (= dynamic 0) 0 (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)))
                               (nk_chars_ranges_contains (+ pp (* (+ pc 34) 4))
                                                        (m5_rx_w pp (+ pc 1)) (sar dec 3)))))
                   (if (< hit 0) hit
@@ -82076,7 +81984,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; (no match here; the registers are restored) or -2 (decline).
     (defun m5_rx_run (pp tp n lim pc0 pos0 sc sm huni)
       (let* ((pc pc0) (pos pos0) (sp 0) (usp 0) (res -3) (failing 0)
-             (rb sc) (ub (+ sc 8192)) (fb (+ sc 1056768))
+             (rb sc) (ub (+ sc ,nelisp-rx-scratch-undo-offset)) (fb (+ sc ,nelisp-rx-scratch-frames-offset))
              (fold (if (= (logand (m5_rx_w pp 2) 4) 0) 0 1)))
         (seq
          (while (= res -3)
@@ -82157,8 +82065,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                (if (and (= fold 0) (> (+ pos (- e s)) lim)) (setq failing 1)
                                                  (let* ((prepared (/= (logand (m5_rx_w pp 2) 16384) 0))
                                                         (st (m5_rx_bref tp s pos (- e s) fold lim huni
-                                                             (if (= prepared 1) (ptr-read-u64 sc 3160032) 0)
-                                                             (if (= prepared 1) (ptr-read-u64 sc 3160016) 0))))
+                                                             (if (= prepared 1) (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset) 0)
+                                                             (if (= prepared 1) (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset) 0))))
                                                    (if (>= st 0)
                                                        (seq (setq pos st) (setq pc (+ pc 2)))
                                                      (if (= st -1) (setq failing 1) (setq res -2)))))))))
@@ -82351,8 +82259,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                    (nl_gb_dec tp pos lim)))
                             (c (sar dec 3))
                             (c (if (and (= huni 1) (>= c 128)) (+ c 4194048) c))
-                            (table (ptr-read-u64 sc 3160032))
-                            (env (ptr-read-u64 sc 3160016))
+                            (table (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset))
+                            (env (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))
                             (a (nk_chars_fold table c env))
                             (b (nk_chars_fold table (m5_rx_w pp (+ pc 1)) env)))
                        (if (or (< a 0) (< b 0)) (setq res -2)
@@ -82398,7 +82306,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (flags (if (< flags 0) (- -1 flags) flags)))
         (if (or (= store 0) (/= (m5_unibyte_tag_p (sexp-tag prog)) 1)
                 (/= (m5_string_tag_p (sexp-tag scr)) 1)
-                (< (m5_strlen scr) 3200000) (= capw 3)
+                (< (m5_strlen scr) ,nelisp-rx-scratch-minimum-bytes) (= capw 3)
                 (< (nl_vector_length capw) ,nelisp-rx-context-length) (< start 0)
                 (if (< lower 0) (< lim start) (> lower start))) -2
           (let* ((pp (nl_bi_strptr prog)) (sc (nl_bi_strptr scr))
@@ -82407,7 +82315,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (data (ptr-read-u64 store 24))
                  (huni (if (= bytes chars) 1 0))
                  (pflags (m5_rx_w pp 2))
-                 (d (+ sc 3160100)) (tp (- 0 d))
+                 (d (+ sc ,nelisp-rx-scratch-gap-offset)) (tp (- 0 d))
                  (sb (if (= huni 1) start (nl_gb_c2b r data start)))
                  (lb (if (= huni 1) lim (nl_gb_c2b r data lim))))
             (if (or (> start chars) (> lim chars) (< sb 0) (< lb 0)
@@ -82415,22 +82323,22 @@ retains the checkout default. Application outputs still go to OUTPUT."
                     (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
                     (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))) -2
               (seq
-               (ptr-write-u64 d 0 data)
-               (ptr-write-u64 d 8 (sar (ptr-read-u64 r 144) 2))
-               (ptr-write-u64 d 16 (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes))
-               (if (= (logand pflags 48) 0) 0 (ptr-write-u64 sc 3160016 env))
+               (ptr-write-u64 d ,nelisp-nk-text-base-offset data)
+               (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (sar (ptr-read-u64 r 144) 2))
+               (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes))
+               (if (= (logand pflags 48) 0) 0 (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env))
                (if (= (logand pflags 16384) 0) 0
-                 (seq (ptr-write-u64 sc 3160000 (nl_vector_slot_word capw 461))
-                      (ptr-write-u64 sc 3160008 (nl_vector_slot_word capw 462))
-                      (ptr-write-u64 sc 3160016 env)
-                      (ptr-write-u64 sc 3160024 (nl_vector_slot_word capw 463))
-                      (ptr-write-u64 sc 3160032 (nl_vector_slot_word capw 464))))
+                 (seq (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
+                      (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
+                      (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
+                      (ptr-write-u64 sc ,nelisp-rx-scratch-category-wide-offset (nl_vector_slot_word capw 463))
+                      (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset (nl_vector_slot_word capw 464))))
                ;; At either edge the virtual subject is already one
                ;; contiguous segment. Reuse the string VM over that live
                ;; segment, without making a buffer snapshot.
-               (if (or (= (ptr-read-u64 d 8) 0) (= (ptr-read-u64 d 8) bytes))
-                   (let* ((contiguous (if (= (ptr-read-u64 d 8) 0)
-                                          (+ data (ptr-read-u64 d 16)) data)))
+               (if (or (= (ptr-read-u64 d ,nelisp-nk-text-gap-byte-offset) 0) (= (ptr-read-u64 d ,nelisp-nk-text-gap-byte-offset) bytes))
+                   (let* ((contiguous (if (= (ptr-read-u64 d ,nelisp-nk-text-gap-byte-offset) 0)
+                                          (+ data (ptr-read-u64 d ,nelisp-nk-text-gap-size-offset)) data)))
                      (if (and (/= (logand pflags 4096) 0) (< lower 0) (= (logand flags 1) 0))
                          (m5_rx_exact pp (m5_strlen prog) contiguous start sb lb capw r data)
                        (if (and (< lower 0) (= (logand flags 1) 0))
@@ -82462,7 +82370,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
               (if (= (m5_string_tag_p st) 0) -2
                 (if (< start 0) -2
                   (if (if (< lower 0) (< lim start) (> lower start)) -2
-                    (if (< (m5_strlen scr) 3200000) -2
+                    (if (< (m5_strlen scr) ,nelisp-rx-scratch-minimum-bytes) -2
                       (let* ((pp (nl_bi_strptr prog)) (tp (nl_bi_strptr hay)) (sc (nl_bi_strptr scr))
                              (hnb (m5_strlen hay))
                              (huni (if (= (m5_unibyte_tag_p ht) 1) 1 (if (= hnb (/ flags 2)) 1 0)))
@@ -82499,14 +82407,14 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                   (if (< lb 0) -2
                                     (if (> lb hnb) -2
                                       (seq
-                                       (if (= (logand pflags 48) 0) 0 (ptr-write-u64 sc 3160016 env))
+                                       (if (= (logand pflags 48) 0) 0 (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env))
                (if (= (logand pflags 16384) 0) 0
                                          (seq
-                                          (ptr-write-u64 sc 3160000 (nl_vector_slot_word capw 461))
-                                          (ptr-write-u64 sc 3160008 (nl_vector_slot_word capw 462))
-                                          (ptr-write-u64 sc 3160016 env)
-                      (ptr-write-u64 sc 3160024 (nl_vector_slot_word capw 463))
-                      (ptr-write-u64 sc 3160032 (nl_vector_slot_word capw 464))))
+                                          (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
+                                          (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
+                                          (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
+                      (ptr-write-u64 sc ,nelisp-rx-scratch-category-wide-offset (nl_vector_slot_word capw 463))
+                      (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset (nl_vector_slot_word capw 464))))
                                        (if (= data 0) 0 (nl_gb_cache r start sb))
                                        ;; Share the forward scan dispatch for bits 512, 1024 and 4096.
                                        (if (if (= (logand pflags 5632) 0) 0
@@ -82553,8 +82461,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                        (m5_rx_category_run pp plen (if (= gap 0) (+ data size) data)
                                            start sb lb capw uni env)
                      (let* ((d (nl_bi_strptr scr)))
-                       (seq (ptr-write-u64 d 0 data) (ptr-write-u64 d 8 gap)
-                            (ptr-write-u64 d 16 size)
+                       (seq (ptr-write-u64 d ,nelisp-nk-text-base-offset data) (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset gap)
+                            (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset size)
                             (m5_rx_g_category_run pp plen (- 0 d) start sb lb capw uni env))))))))))))
     (defun m5_rx_category_search (prog hay start lim capw env)
       (let* ((ht (sexp-tag hay)) (pt (sexp-tag prog)))
@@ -82842,26 +82750,26 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; or capture writes. Each program word is visited at most once.
     (defun m5_rx_first_map (pp byte sc)
   (let*
-      ((stamp (+ (ptr-read-u64 sc 3160080) 1)) (j 0)
-       (stack (+ sc 1056768)) (sp 1) (answer 0))
+      ((stamp (+ (ptr-read-u64 sc ,nelisp-rx-scratch-prefix-stamp-offset) 1)) (j 0)
+       (stack (+ sc ,nelisp-rx-scratch-frames-offset)) (sp 1) (answer 0))
     (seq
      (if (or (< stamp 1) (> stamp 255))
 	 (seq (setq stamp 1)
-	      (while (< j 6000)
-		(seq (ptr-write-u8 sc (+ 3170000 j) 0)
+	      (while (< j ,nelisp-rx-scratch-prefix-visit-count)
+		(seq (ptr-write-u8 sc (+ ,nelisp-rx-scratch-prefix-visits-offset j) 0)
 		     (setq j (+ j 1)))))
        0)
-     (ptr-write-u64 sc 3160080 stamp)
+     (ptr-write-u64 sc ,nelisp-rx-scratch-prefix-stamp-offset stamp)
      (ptr-write-u64 stack 0 (m5_rx_w pp 3))
      (while (and (> sp 0) (= answer 0))
        (let* ((pc (ptr-read-u64 stack (* (- sp 1) 8))))
 	 (seq (setq sp (- sp 1))
 	      (while (and (>= pc 0) (= answer 0))
-		(if (>= pc 6000) (setq answer -2)
-		  (if (= (ptr-read-u8 sc (+ 3170000 pc)) stamp)
+		(if (>= pc ,nelisp-rx-scratch-prefix-visit-count) (setq answer -2)
+		  (if (= (ptr-read-u8 sc (+ ,nelisp-rx-scratch-prefix-visits-offset pc)) stamp)
 		      (setq pc -1)
 		    (let* ((op (m5_rx_w pp pc)))
-		      (seq (ptr-write-u8 sc (+ 3170000 pc) stamp)
+		      (seq (ptr-write-u8 sc (+ ,nelisp-rx-scratch-prefix-visits-offset pc) stamp)
 			   (cond ((= op 0) (setq answer 1))
 				 ((or (= op 9) (= op 12))
 				  (setq pc (+ pc 2)))
@@ -83012,10 +82920,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
       (let* ((byte (m5_rx_first_byte pp tp pos lim huni sc)))
         (if (= byte -1) 0
           (if (< byte 0) -2
-            (let* ((cached (ptr-read-u8 sc (+ 3195000 byte))))
+            (let* ((cached (ptr-read-u8 sc (+ ,nelisp-rx-scratch-prefix-classes-offset byte))))
               (if (< cached 2) cached
                 (let* ((answer (m5_rx_first_map pp byte sc)))
-                  (seq (ptr-write-u8 sc (+ 3195000 byte) (if (< answer 0) 3 answer))
+                  (seq (ptr-write-u8 sc (+ ,nelisp-rx-scratch-prefix-classes-offset byte) (if (< answer 0) 3 answer))
                        answer))))))))
     (defun m5_rx_scan (pp tp hnb start sb lb flags capw sc lower r data huni)
       (let* ((rb sc)
@@ -83052,13 +82960,13 @@ retains the checkout default. Application outputs still go to OUTPUT."
                        (if (= (logand pflags 32768) 0) (= usef 1) 0))
                  (let* ((clear 0))
                    (seq
-                    (while (< clear 6000)
-                      (seq (ptr-write-u64 sc (+ 3170000 clear) 0) (setq clear (+ clear 8))))
+                    (while (< clear ,nelisp-rx-scratch-prefix-visit-count)
+                      (seq (ptr-write-u64 sc (+ ,nelisp-rx-scratch-prefix-visits-offset clear) 0) (setq clear (+ clear 8))))
                     (setq clear 0)
                     (while (< clear 256)
-                      (seq (ptr-write-u64 sc (+ 3195000 clear) 144680345676153346)
+                      (seq (ptr-write-u64 sc (+ ,nelisp-rx-scratch-prefix-classes-offset clear) 144680345676153346)
                            (setq clear (+ clear 8))))
-                    (ptr-write-u64 sc 3160080 0))) 0)
+                    (ptr-write-u64 sc ,nelisp-rx-scratch-prefix-stamp-offset 0))) 0)
              (if (if (< pflags 65536) 0
                        (if (/= (logand pflags 65536) 0)
                            (if (= back 0) (= anch 0) 0) 0))

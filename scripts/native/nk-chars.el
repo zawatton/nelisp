@@ -57,6 +57,137 @@ The source is the generated GNU table, never a second Unicode database."
    (assq name
          (mapcar (lambda (form) (cons (cadr form) form))
           `(
+    (defun nk_chars_ranges_contains (pairs count c)
+      (if (>= (nk_chars_range_index pairs count 8 c) 0) 1 0))
+    ;; NK: nk_chars_table_ref -- Read a live native or owned char-table.
+    ;; ARGS: table=tagged WORD; c=raw character; env=runtime environment.
+    ;; RETURNS: tagged value, 0 if unsupported. PRE: valid character.
+    ;; EFFECTS: reads only. COST: bounded char-table depth.
+    ;; GNU: character.h CHAR_TABLE_REF.
+    ;; REF: tools/ai/rxnative/refvm.el::rxn-table-ref
+    ;; ABI: nk-v1; no regexp state or offsets.
+    (defun nk_chars_table_ref (table c env)
+      (if (= (nl_val_tag table) 9)
+          (nl_ct_get_box_w (nl_word_payload table) c 0)
+        (if (= (bf_nemacs_char_table_owned_vector_p table) 1)
+            (nl_lct_owner_ref table c env) 0)))
+    ;; Zero-width assertion OP (16 \\<, 17 \\>, 18 \\b, 19 \\B, 20 \\_<, 21 \\_>) at
+    ;; byte POS of N, as GNU wordbeg/wordend/wordbound/notwordbound/symbeg/
+    ;; symend (regex-emacs.c): 1 holds, 0 fails, -2 unsupported context.
+    ;; \\b holds and \\B fails at either end of the text whatever the neighbour.
+    (defun nk_chars_syntax_code (table c env)
+      (let* ((entry (nk_chars_table_ref table c env)))
+        (if (= entry 0) -2
+          (if (= (nl_val_tag entry) 7)
+              (let* ((code (nl_cons_car_word entry)))
+                (if (= (nl_val_tag code) 2) (logand (nl_word_payload code) 255) -2)) 0))))
+    ;; SM points at capture slot 204; slot 465 roots the live syntax table.
+    ;; NK: nk_chars_category_member -- Read one category bit from a live set.
+    ;; ARGS: set=tagged bool-vector WORD; category=raw index.
+    ;; RETURNS: 0/1, -2 unsupported. EFFECTS: reads only; no GC/allocation.
+    ;; COST: O(1). GNU: category.h CATEGORY_MEMBER.
+    ;; REF: rxn-category-member in tools/ai/rxnative/refvm.el. ABI: nk-v1.
+    (defun nk_chars_category_member (set category)
+      (if (/= (nl_val_tag set) 10) -2
+        (let* ((box (nl_word_payload set)))
+          (if (>= category (heap-read-u64 box 0)) -2
+            (if (= (logand (heap-read-u8 (heap-read-u64 box 8) (shr category 3))
+                           (shl 1 (logand category 7))) 0) 0 1)))))
+    ;; NK: nk_chars_category_pairs -- GNU category-pair separation predicate.
+    ;; ARGS: left/right=live category sets; pairs=tagged list of category pairs.
+    ;; RETURNS: 0/1; -2 unsupported. PRE: valid category pair list.
+    ;; EFFECTS: reads only; no allocation/GC. COST: O(number of pairs).
+    ;; GNU: category.c word_boundary_p. REF: rxn-category-pairs. ABI: nk-v1.
+    (defun nk_chars_category_pairs (left right pairs)
+      (let* ((rest pairs) (hit 0))
+        (seq
+         (while (and (= hit 0) (= (nl_val_tag rest) 7))
+           (let* ((pair (nl_cons_car_word rest))
+                  (a (nl_cons_car_word pair)) (b (nl_cons_cdr_word pair))
+                  (al (if (= a 3) 1 (nk_chars_category_member left (nl_word_payload a))))
+                  (br (if (= b 3) 1 (nk_chars_category_member right (nl_word_payload b))))
+                  (bl (if (= b 3) 0 (nk_chars_category_member left (nl_word_payload b))))
+                  (ar (if (= a 3) 0 (nk_chars_category_member right (nl_word_payload a)))))
+             (seq
+              (if (or (< al 0) (< br 0) (< bl 0) (< ar 0)) (setq hit -2)
+                (if (and (= al 1) (= br 1) (= bl 0) (= ar 0)) (setq hit 1) 0))
+              (setq rest (nl_cons_cdr_word rest)))))
+         hit)))
+    ;; NK: nk_chars_interval_value -- Predecessor lookup in parallel WORD vectors.
+    ;; ARGS: starts/values=tagged integer vectors; c=raw character.
+    ;; RETURNS: raw integer value at greatest start <= c. PRE: nonempty sorted
+    ;; starts, same lengths, integer values, starts[0] <= c.
+    ;; EFFECTS: reads only; no allocation/GC. COST: O(log length).
+    ;; GNU: generated char-script-table runs. REF: rxn-interval-value. ABI: nk-v1.
+    (defun nk_chars_interval_value (starts values c)
+      (let* ((lo 0) (hi (- (nl_vector_length starts) 1)))
+        (seq (while (< lo hi)
+               (let* ((mid (/ (+ (+ lo hi) 1) 2)))
+                 (if (<= (nl_word_payload (nl_vector_slot_word starts mid)) c)
+                     (setq lo mid) (setq hi (- mid 1)))))
+             (nl_word_payload (nl_vector_slot_word values lo)))))
+    ;; NK: nk_chars_context_value -- Resolve an explicit live variable owner.
+    ;; ARGS: value=tagged value or symbol WORD; env=runtime environment.
+    ;; RETURNS: value WORD, 0 when void. EFFECTS: reads only; no GC.
+    ;; COST: shared symbol-cell lookup. GNU: data.c symbol-value.
+    ;; REF: rxn-context-value. ABI: nk-v1; usable by any live character context.
+    (defun nk_chars_context_value (value env)
+      (if (or (= (nl_val_tag value) 4) (= (nl_val_tag value) 16))
+          (let* ((result (nl_sym_find_value_w env value 0)))
+            (if (= result 2) 0 result)) value))
+    ;; NK: nk_chars_buffer_table -- Resolve a buffer's live table owner.
+    ;; ARGS: context=table or [default table-map current-buffer-symbol]; env.
+    ;; RETURNS: table WORD, 0 unsupported. EFFECTS: no GC; shared
+    ;; hash lookup may repair its index after relocation. No private hash logic.
+    ;; COST: shared eq-hash lookup. GNU: category.h CATEGORY_TABLE.
+    ;; REF: rxn-buffer-table. ABI: nk-v1; descriptor fields declared once.
+    (defun nk_chars_buffer_table (context env)
+      (if (and (= (nl_val_tag context) 8)
+               (= (nl_vector_length context) ,nelisp-nk-table-owner-length))
+          (let* ((tables (nl_vector_slot_word context ,nelisp-nk-table-owner-buffers-slot))
+                 (buffer (nk_chars_context_value
+                          (nl_vector_slot_word context ,nelisp-nk-table-owner-current-slot) env))
+                 (entry (if (= tables 3) 0 (nl_ht_find_in tables buffer))))
+            (if (> entry 0) (nl_ht_entry_value tables entry)
+              (nl_vector_slot_word context ,nelisp-nk-table-owner-default-slot))) context))
+    ;; NK: nk_chars_word_boundary -- GNU script/category boundary between words.
+    ;; ARGS: raw characters; tagged script/category tables and pair lists; env.
+    ;; RETURNS: 0/1, -2 unsupported. EFFECTS: no GC; live owner lookup may
+    ;; delegate hash-index repair to the shared hash implementation.
+    ;; COST: bounded table depth + pair count. GNU: category.c word_boundary_p.
+    ;; REF: rxn-word-boundary. ABI: nk-v1; independent of regexp scratch.
+    (defun nk_chars_word_boundary (left right scripts categories combining separating env)
+      (let* ((categories (nk_chars_buffer_table categories env))
+             (combining (nk_chars_context_value combining env))
+             (separating (nk_chars_context_value separating env))
+             (runs (if (= (nl_val_tag scripts) 8) (= (nl_vector_length scripts) 2) 0))
+             (starts (if (= runs 1) (nl_vector_slot_word scripts 0) 3))
+             (values (if (= runs 1) (nl_vector_slot_word scripts 1) 3))
+             (ls (if (= runs 1) (if (> left 1114111) 1
+                                     (nl_imm_int (shr (nk_chars_interval_value starts values left) 4)))
+                   (nk_chars_table_ref scripts left env)))
+             (rs (if (= runs 1) (if (> right 1114111) 1
+                                     (nl_imm_int (shr (nk_chars_interval_value starts values right) 4)))
+                   (nk_chars_table_ref scripts right env)))
+             (lc (nk_chars_table_ref categories left env))
+             (rc (nk_chars_table_ref categories right env)))
+        (if (or (= ls 0) (= rs 0) (= lc 0) (= rc 0)) -2
+          (let* ((same (= ls rs))
+                 (hit (nk_chars_category_pairs lc rc (if (= same 1) separating combining))))
+            (if (< hit 0) hit (if (= same 1) hit (- 1 hit)))))))
+    ;; GNU filters starts through the live canonical case table. In
+    ;; particular, Unicode -> ASCII mappings cannot be assumed from downcase
+    ;; names or Unicode properties (GNU may leave Kelvin / long s unchanged).
+    ;; NK: nk_chars_fold -- Read a character's live canonical case mapping.
+    ;; ARGS: table=tagged char-table WORD or nil; c=raw char; env=environment.
+    ;; RETURNS: raw canonical character, -2 unsupported. Nil table is identity.
+    ;; EFFECTS: reads only; no allocation/GC. COST: bounded table depth.
+    ;; GNU: regex-emacs.c TRANSLATE. REF: rxn-fold. ABI: nk-v1.
+    (defun nk_chars_fold (table c env)
+      (if (= table 3) c
+        (let* ((value (nk_chars_table_ref table c env)))
+          (if (= value 0) -2
+            (if (= (nl_val_tag value) 2) (nl_word_payload value) c)))))
     ;; NK: nk_chars_extra_slot_native -- Read an existing native extra slot.
     ;; ARGS: tb=native char-table WORD (tag 9); n=raw slot index.
     ;; RETURNS: WORD, nil out of range. EFFECTS: reads only; no allocation/GC.
