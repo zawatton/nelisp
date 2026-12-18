@@ -34,6 +34,8 @@
 (defvar nlre--gcount 0 "Group counter during a parse.")
 (defvar nlre--fold nil "Non-nil while the current match folds case.")
 (defvar nlre--inhibit-search-fastmap nil "Non-nil for direct looking-at matches.")
+(defvar default-text-properties nil
+  "Default text properties; also bound during the standalone bootstrap.")
 (defvar search-spaces-regexp)
 (declare-function nelisp--split-on-char "nelisp-stdlib-regexp" (string char omit-empty))
 (declare-function emacs-char-table-ref "emacs-char-table" (table character))
@@ -3864,40 +3866,42 @@ it; 16 (the exec declines) when that predicate has no answer."
             ((integerp (car e)) (logand (car e) 255))
             (t 16)))))
 
+
+
 (defun nlre--nat-maps-fill (key)
-  "Fill the assertion map (slots 204..331) and the class map (332..459).
-KEY is the current syntax table object.  One read of each ASCII entry feeds
-both maps: class code 2 (word) gives 1 and 3 (symbol) gives 2 in the assertion
-map, any other code gives 0, and code 16 (no answer) asks the predicates.
-The ASCII values come from one bulk read when the table has one."
+  "Fill the assertion map (slots 204..331) and the class map (332..459).\nKEY is the current syntax table object.  One read of each ASCII entry feeds\nboth maps: class code 2 (word) gives 1 and 3 (symbol) gives 2 in the assertion\nmap, any other code gives 0, and code 16 (no answer) asks the predicates.\nThe ASCII values come from one bulk read when the table has one."
   (setq nlre--syntax-table nil)
-  (let* ((table (nlre--setup-syntax-table))
-         (vals (and (not (symbolp table))
-                    (fboundp 'emacs-char-table-ascii-values)
-                    (emacs-char-table-ascii-values table)))
-         (cls (>= (length nlre--nat-caps) 460))
-         (c 0))
+  (let*
+      ((table (nlre--setup-syntax-table))
+       (vals
+	(and (not (symbolp table))
+	     (fboundp 'emacs-char-table-ascii-values)
+	     (emacs-char-table-ascii-values table)))
+       (cls (>= (length nlre--nat-caps) 460)) (c 0))
     (while (< c 128)
-      (let ((code (if vals
-                      (let ((e (aref vals c)))
-                        (cond ((not (consp e)) 0)
-                              ((integerp (car e)) (logand (car e) 255))
-                              (t 16)))
-                    (nlre--nat-cls-code table c))))
-        (if cls (aset nlre--nat-caps (+ 332 c) code))
-        (aset nlre--nat-caps (+ 204 c)
-              (if (= code 2) 1
-                (if (= code 3) 2
-                  (if (= code 16)
-                      (if (nlre--word-p c) 1 (if (nlre--symbol-p c) 2 0))
-                    0)))))
+      (let
+	  ((code
+	    (if vals
+		(let ((e (aref vals c)))
+		  (cond ((not (consp e)) 0)
+			((integerp (car e)) (logand (car e) 255))
+			(t 16)))
+	      (nlre--nat-cls-code table c))))
+	(if cls (aset nlre--nat-caps (+ 332 c) code))
+	(aset nlre--nat-caps (+ 204 c)
+	      (if (= code 2) 1
+		(if (= code 3) 2
+		  (if (= code 16)
+		      (if (nlre--word-p c) 1
+			(if (nlre--symbol-p c) 2 0))
+		    0)))))
       (setq c (1+ c))))
-  (setq nlre--syntax-table nil
-        nlre--nat-syn-key key
-        nlre--nat-syn-gen nlre--syntax-cache-generation)
+  (setq nlre--syntax-table nil nlre--nat-syn-key key nlre--nat-syn-gen
+	nlre--syntax-cache-generation)
   (if (>= (length nlre--nat-caps) 460)
-      (setq nlre--nat-cls-key key
-            nlre--nat-cls-gen nlre--syntax-cache-generation)))
+      (setq nlre--nat-cls-key key nlre--nat-cls-gen
+	    nlre--syntax-cache-generation)))
+
 
 (defun nlre--nat-cls-fill ()
   "Fill the class map of `nlre--nat-caps' for the current syntax table.
@@ -4058,25 +4062,57 @@ Only syntax atoms and assertions need the live interval lookup."
                                                (+ end (if (/= 0 (logand (aref program 8) 16)) 1 0)))
                                         (point-max)))))))))))
 
-(defvar nlre--nat-syntax-state (vector nil 0 0 nil)
-  "Native syntax context: [ROOT LAST-BYTE LAST-CHARACTER SYNTAX-TABLE].
+
+
+(defconst nlre--nat-syntax-default-slot 4)
+(defconst nlre--nat-syntax-codes-slot 5)
+(defconst nlre--nat-syntax-generation-slot 6)
+
+(defvar nlre--nat-syntax-state (vector nil 0 0 nil nil (make-vector 128 nil) 0)
+  "Native syntax context: [ROOT LAST-BYTE LAST-CHARACTER TABLE DEFAULT ASCII-CODES GENERATION].
 The two cursor fields hold tagged fixnums and are reset for each subject.")
 
+
+
 (defun nlre--nat-prepare-syntax-subject (string &optional buffer)
-  "Root the live interval tree and reset its byte/character cursor."
+  "Borrow the live syntax context for one callback-free native call."
   (aset nlre--nat-caps 465
-        (if (not parse-sexp-lookup-properties) -1
-          (let ((root (if buffer (aref buffer 9)
-                        (gethash string nelisp--tp-string-properties))))
-            (if (or root (and (boundp 'default-text-properties)
-                             (plist-get default-text-properties 'syntax-table)))
-                (progn
-                  (aset nlre--nat-syntax-state 0 root)
-                  (aset nlre--nat-syntax-state 1 0)
-                  (aset nlre--nat-syntax-state 2 0)
-                  (aset nlre--nat-syntax-state 3 (syntax-table))
-                  nlre--nat-syntax-state)
-              -1)))))
+	(if (not parse-sexp-lookup-properties) -1
+	  (let
+	      ((root
+		(if buffer (aref buffer 9)
+		  (gethash string nelisp--tp-string-properties))))
+	    (if
+		(or root
+		    (and (boundp 'default-text-properties)
+			 (plist-get default-text-properties
+				    'syntax-table)))
+		(progn
+		  (aset nlre--nat-syntax-state 0 root)
+		  (aset nlre--nat-syntax-state 1 0)
+		  (aset nlre--nat-syntax-state 2 0)
+		  (aset nlre--nat-syntax-state 3 (syntax-table))
+		  (aset nlre--nat-syntax-state
+			nlre--nat-syntax-default-slot
+			(and (boundp 'default-text-properties)
+			     (plist-get default-text-properties
+					'syntax-table)))
+		  (let
+		      ((generation
+			(1+
+			 (aref nlre--nat-syntax-state
+			       nlre--nat-syntax-generation-slot))))
+		    (when (>= generation 16777216)
+		      (fillarray
+		       (aref nlre--nat-syntax-state
+			     nlre--nat-syntax-codes-slot)
+		       nil)
+		      (setq generation 1))
+		    (aset nlre--nat-syntax-state
+			  nlre--nat-syntax-generation-slot generation))
+		  nlre--nat-syntax-state)
+	      -1)))))
+
 
 (defvar-local nlre--nat-property-proof-cache nil
   "Last buffer syntax proof: key, live property snapshot and verdict.")
@@ -4134,7 +4170,7 @@ validate those live values before reusing a property-dependent verdict."
   "Read effective syntax codes per interval, including mutable categories.
 This intentionally rereads cons cars instead of retaining their identity."
   (let ((nodes (and root (list root)))
-        (values (let ((value (and (boundp 'default-text-properties)
+        (nlre-proof-values (let ((value (and (boundp 'default-text-properties)
                            (plist-get default-text-properties 'syntax-table))))
                   (list (if (and (consp value) (integerp (car value)))
                             (logand (car value) 255)
@@ -4142,13 +4178,13 @@ This intentionally rereads cons cars instead of retaining their identity."
     (while nodes
       (let* ((node (pop nodes))
              (value (nelisp--tp-textget (aref node 3) 'syntax-table)))
-        (push (aref node 2) values)
+        (push (aref node 2) nlre-proof-values)
         (push (if (and (consp value) (integerp (car value)))
                   (logand (car value) 255)
-                (and value :unsupported)) values)
+                (and value :unsupported)) nlre-proof-values)
         (when (aref node 0) (push (aref node 0) nodes))
         (when (aref node 1) (push (aref node 1) nodes))))
-    values))
+    nlre-proof-values))
 
 (defun nlre--nat-syntax-properties-scan-p (program &optional search-end)
   "Prove that PROGRAM's global syntax maps equal its effective syntax reads.
@@ -4375,60 +4411,136 @@ word assertions. Unbounded programs retain the portable refusal tracking."
 (defvar nlre--nat-category-ascii nil
   "Table, write epoch and 128 live category-set objects for the native VM.")
 
-(defmacro nlre--nat-category-ensure (entry)
-  "Inline category setup into the already compiled matcher entry points.
-The ASCII memo retains set objects, so raw bool-vector mutations stay live."
-  `(when (>= (aref (car ,entry) 9) 64)
-       (when (< (length nlre--nat-caps) 465)
+(defmacro nlre--nat-category-ensure (entry &optional entry-program)
+  "Inline category setup into the already compiled matcher entry points.\nThe ASCII memo retains set objects, so raw bool-vector mutations stay live."
+  `(when (>= (aref ,(or entry-program `(car ,entry)) 9) 64)
+     (let ((nlre-category-caps nlre--nat-caps))
+       (when (< (length nlre-category-caps) 465)
 	 (setq nlre--nat-caps
-               (vconcat nlre--nat-caps (make-vector (- 465 (length nlre--nat-caps)) -1))))
-       (let* ((table (category-table)) (epoch (nlre--ct-epoch))
-              (memo nlre--nat-category-ascii))
-	 (unless (and memo (= (length memo) 4) (eq table (aref memo 0)) (= epoch (aref memo 1)))
-           (let ((sets (make-vector 128 nil)) (c 0))
-             (while (< c 128)
-               (aset sets c (aref table c))
-               (setq c (1+ c)))
-             (setq memo (vector table epoch sets (nlre--category-bmp-sets table))
-                   nlre--nat-category-ascii memo)))
-	 (aset nlre--nat-caps 461 table)
-	 (aset nlre--nat-caps 462 (aref memo 2))
-	 (aset nlre--nat-caps 463 (aref memo 3))
-	 ;; The public entry has already prepared the live canon. Use the
-	 ;; epoch-aware reader rather than repeating generic char-table checks
-	 ;; for every match. Nil denotes the verified built-in translation.
-	 (aset nlre--nat-caps 464
-               (when (/= 0 (logand (aref (car ,entry) 8) 4))
-                 (let ((translation
-                        (if (and nlre--have-function-epoch
-                                 (eq nelisp--current-buffer nlre--translate-memo-buffer)
-                                 (eq nelisp-casetab--epoch nlre--translate-memo-epoch)
-                                 (eq (nelisp--function-epoch) nlre--translate-memo-function-epoch))
-                            nlre--translate-memo
-                          (nlre--current-translate-table))))
-                   (if translation (aref translation 0)
-                     (or (and (boundp 'nelisp-casetab--builtin-canon)
-                              nelisp-casetab--builtin-canon)
-                         (char-table-extra-slot (current-case-table) 1)))))))
-       t))
+	       (vconcat nlre-category-caps
+			(make-vector
+			 (- 465 (length nlre-category-caps)) -1))
+	       nlre-category-caps nlre--nat-caps))
+       (let*
+	   ((table (category-table)) (epoch (nlre--ct-epoch))
+	    (memo nlre--nat-category-ascii))
+	 (unless
+	     (and memo (= (length memo) 4) (eq table (aref memo 0))
+		  (= epoch (aref memo 1)))
+	   (let ((sets (make-vector 128 nil)) (c 0))
+	     (while (< c 128)
+	       (aset sets c (aref table c)) (setq c (1+ c)))
+	     (setq memo
+		   (vector table epoch sets
+			   (nlre--category-bmp-sets table))
+		   nlre--nat-category-ascii memo)))
+	 (aset nlre-category-caps 461 table)
+	 (aset nlre-category-caps 462 (aref memo 2))
+	 (aset nlre-category-caps 463 (aref memo 3))
+	 (aset nlre-category-caps 464
+	       (when
+		   (/= 0
+		       (logand
+			(aref ,(or entry-program `(car ,entry)) 8) 4))
+		 (let
+		     ((translation
+		       (if
+			   (and nlre--have-function-epoch
+				(eq nelisp--current-buffer
+				    nlre--translate-memo-buffer)
+				(eq nelisp-casetab--epoch
+				    nlre--translate-memo-epoch)
+				(eq (nelisp--function-epoch)
+				    nlre--translate-memo-function-epoch))
+			   nlre--translate-memo
+			 (nlre--current-translate-table))))
+		   (if translation (aref translation 0)
+		     (or
+		      (and (boundp 'nelisp-casetab--builtin-canon)
+			   nelisp-casetab--builtin-canon)
+		      (char-table-extra-slot (current-case-table) 1)))))))
+       t)))
 
-(defun nlre--nat-run (entry string start limit anchored n &optional buffer-hint)
-  "Run ENTRY on STRING, or a buffer subject with BUFFER-HINT non-nil.
-Return t (declined), nil (no match) or the packed span."
-  ;; Keep category-only locals out of the common entry frames.
-  ;; Negative flags also mark a prepared context for a string subject.
-  (when (nlre--nat-category-ensure entry)
-    (setq buffer-hint t))
-  (when (/= 0 (logand (aref (car entry) 8) 48))
-    (nlre--nat-prepare-syntax-subject
-     string (and buffer-hint (vectorp (aref nlre--nat-caps 460))
-                 (aref nlre--nat-caps 460))))
-  (let ((flags (+ (* 2 n) (if anchored 1 0))))
-    (nelisp--rx-exec (car entry) string start limit
-                     (if buffer-hint (- -1 flags) flags)
-                     nlre--nat-caps
-                     (or nlre--nat-scratch
-                         (setq nlre--nat-scratch (make-string 3200000 0))))))
+
+
+(defun nlre--nat-run
+    (entry string start limit anchored n &optional buffer-hint)
+  "Run ENTRY on STRING, or a buffer subject with BUFFER-HINT non-nil.\nReturn t (declined), nil (no match) or the packed span."
+  (if
+      (and parse-sexp-lookup-properties
+	   (or (gethash string nelisp--tp-string-properties)
+	       default-text-properties
+	       (and buffer-hint (vectorp (aref nlre--nat-caps 460))
+		    (aref (aref nlre--nat-caps 460) 9))))
+      (nlre--nat-run-properties entry string start limit anchored n
+				buffer-hint)
+    (let ((nlre-fast-program (car entry)))
+      (when (nlre--nat-category-ensure entry nlre-fast-program)
+	(setq buffer-hint t))
+      (let ((flags (if anchored (1+ (* 2 n)) (* 2 n))))
+	(nelisp--rx-exec nlre-fast-program string start limit
+			 (if buffer-hint (- -1 flags) flags)
+			 nlre--nat-caps
+			 (or nlre--nat-scratch
+			     (setq nlre--nat-scratch
+				   (make-string 3200000 0))))))))
+
+
+(defun nlre--nat-run-buffer (entry buffer text start limit anchored)
+  "Run ENTRY on BUFFER's TEXT, using its cached char/byte position.\nA negative LIMIT encodes a backward search bound as (- -1 BOUND)."
+  (if
+      (and parse-sexp-lookup-properties
+	   (or (aref buffer 9) default-text-properties))
+      (nlre--nat-run-buffer-properties entry buffer text start limit
+				       anchored)
+    (let ((nlre-fast-program (car entry)))
+      (nlre--nat-category-ensure entry nlre-fast-program)
+      (nelisp--rx-exec nlre-fast-program buffer start limit
+		       (if anchored -2 -1) nlre--nat-caps
+		       (or nlre--nat-scratch
+			   (setq nlre--nat-scratch
+				 (make-string 3200000 0)))))))
+
+
+
+
+(defun nlre--nat-run-properties
+    (entry string start limit anchored n &optional buffer-hint)
+  "Run ENTRY on STRING, or a buffer subject with BUFFER-HINT non-nil.\nReturn t (declined), nil (no match) or the packed span."
+  (when (nlre--nat-category-ensure entry) (setq buffer-hint t))
+  (let*
+      ((nlre-property-caps nlre--nat-caps)
+       (nlre-syntax-owned
+	(and (/= 0 (logand (aref (car entry) 8) 48))
+	     (vectorp
+	      (nlre--nat-prepare-syntax-subject string
+						(and buffer-hint
+						     (vectorp
+						      (aref
+						       nlre-property-caps
+						       460))
+						     (aref
+						      nlre-property-caps
+						      460))))))
+       (flags (if anchored (1+ (* 2 n)) (* 2 n))))
+    (let
+	((nlre-syntax-result
+	  (nelisp--rx-exec (car entry) string start limit
+			   (if buffer-hint (- -1 flags) flags)
+			   nlre-property-caps
+			   (or nlre--nat-scratch
+			       (setq nlre--nat-scratch
+				     (make-string 3200000 0))))))
+      (when
+	  (and nlre-syntax-owned
+	       (vectorp (aref nlre-property-caps 465)))
+	(aset nlre-property-caps 465 -1)
+	(aset nlre--nat-syntax-state 0 nil)
+	(aset nlre--nat-syntax-state 3 nil)
+	(aset nlre--nat-syntax-state nlre--nat-syntax-default-slot nil))
+      nlre-syntax-result)))
+
+
 
 (defun nlre--nat-run-start (entry string start limit n)
   "Run plain ENTRY from `nlre--nat-program', without exporting captures.
@@ -4438,27 +4550,33 @@ programs use `nlre--nat-run' with their live context instead."
                    (or nlre--nat-scratch
                        (setq nlre--nat-scratch (make-string 3200000 0)))))
 
-(defun nlre--nat-run-buffer (entry buffer text start limit anchored)
-  "Run ENTRY on BUFFER's TEXT, using its cached char/byte position.
-A negative LIMIT encodes a backward search bound as (- -1 BOUND)."
-  (when (/= 0 (logand (aref (car entry) 8) 48))
-    (nlre--nat-prepare-syntax-subject text buffer))
-  (let ((n (aref buffer 14)))
-    (if (> (length nlre--nat-caps) 460)
-        (let ((scratch (or nlre--nat-scratch
-                           (setq nlre--nat-scratch (make-string 3200000 0)))))
-          ;; Negative flags opt in to the buffer hint. The matcher does not
-          ;; call Lisp, and the slot is cleared on either result.
-          (aset nlre--nat-caps 460 buffer)
-          (let ((answer (if (>= (aref (car entry) 9) 64)
-                            (nlre--nat-run entry text start limit anchored n t)
-                          (nelisp--rx-exec
-                           (car entry) text start limit
-                           (- -1 (+ (* 2 n) (if anchored 1 0)))
-                           nlre--nat-caps scratch))))
-            (aset nlre--nat-caps 460 -1)
-            answer))
-      (nlre--nat-run entry text start limit anchored n))))
+(defun nlre--nat-run-buffer-properties
+    (entry buffer text start limit anchored)
+  "Property-enabled direct-buffer entry, selected by the public guard."
+  (let ((nlre-fast-program (car entry)))
+    (nlre--nat-category-ensure entry nlre-fast-program)
+    (let*
+	((nlre-property-caps nlre--nat-caps)
+	 (nlre-syntax-owned
+	  (and (/= 0 (logand (aref nlre-fast-program 8) 48))
+	       (vectorp (nlre--nat-prepare-syntax-subject text buffer))))
+	 (answer
+	  (nelisp--rx-exec nlre-fast-program buffer start limit
+			   (if anchored -2 -1) nlre-property-caps
+			   (or nlre--nat-scratch
+			       (setq nlre--nat-scratch
+				     (make-string 3200000 0))))))
+      (when
+	  (and nlre-syntax-owned
+	       (vectorp (aref nlre-property-caps 465)))
+	(aset nlre-property-caps 465 -1)
+	(aset nlre--nat-syntax-state 0 nil)
+	(aset nlre--nat-syntax-state 3 nil)
+	(aset nlre--nat-syntax-state nlre--nat-syntax-default-slot nil))
+      answer)))
+
+
+
 
 (defun nlre--nat-publish (ng offset)
   "Store the captures the native matcher left in `nlre--nat-caps' as

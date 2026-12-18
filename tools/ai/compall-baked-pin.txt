@@ -379,3 +379,17 @@ emacs-buffer-builtins--property-hooks-p
 
 # Compile the sequence parser through the same general path as atom/set.
 nlre--parse-seq
+
+# Preserve the live syntax routing helpers across formal regeneration.
+nlre--nat-bsearch-fixed-window
+nlre--nat-inline-properties-ready-p
+nlre--nat-inline-property-program-p
+nlre--nat-looking-at-window
+nlre--nat-prepare-syntax-subject
+nlre--nat-property-proof-values
+nlre--nat-syntax-properties-safe-p
+
+# Property-free routing validates live descriptor witnesses in ordinary Lisp.
+nlre--nat-maps-fill
+nlre--nat-run-properties
+nlre--nat-run-buffer-properties

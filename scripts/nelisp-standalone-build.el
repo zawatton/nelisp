@@ -81697,9 +81697,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; Shared syntax lookup over live intervals. Explicit nil shadows category;
     ;; a category value is reread from its live symbol plist on every lookup.
     ;; Alias routing remains guarded by the Lisp caller.
-    (defun nl_syntax_at_pos (root pos character base table env)
+    (defun nl_syntax_at_pos (root pos character base table defaults codes generation env)
       (let* ((plist (nl_interval_plist_at root pos)) (tail plist)
-             (value 3) (found 0) (category 3) (budget 10000))
+             (value 3) (found 0) (category 3) (budget 10000)
+             (fallback 0) (cached 3) (answer base))
         (seq
          (while (and (= found 0) (= (nl_val_tag tail) 7) (> budget 0))
            (let* ((rest (nl_cons_cdr_word tail)))
@@ -81719,12 +81720,15 @@ retains the checkout default. Application outputs still go to OUTPUT."
                     (if (> entry 0)
                         (setq value (nl_pl_get_w (nl_pl_read entry) 'syntax-table)) 0)) 0)
               (if (= (nl_val_tag value) 0)
-                  (setq value (nl_pl_get_w
-                               (nl_env_lookup_val_w 'default-text-properties env 0)
-                               'syntax-table)) 0)) 0)
+                  (setq value defaults) 0)) 0)
          ;; No syntax property (including explicit nil) uses the live table.
          ;; A raw setcar on a shared syntax cons does not advance any epoch.
-         (if (= (nl_val_tag value) 0) (setq value table) 0)
+         (if (= (nl_val_tag value) 0)
+             (seq (setq fallback 1)
+                  (let* ((stamp (nl_vector_slot_word codes character)))
+                    (if (and (/= stamp 3) (= (sar (nl_word_payload stamp) 5) generation))
+                        (setq cached stamp) 0))
+                  (setq value (if (= cached 3) table cached))) 0)
          (if (= (nl_val_tag value) 9)
              (setq value (nl_char_table_get_raw_w value character 0)) 0)
          (if (= (nl_val_tag value) 8)
@@ -81732,20 +81736,29 @@ retains the checkout default. Application outputs still go to OUTPUT."
                             (nl_lct_owner_ref value character env)
                           (if (= (bf_nemacs_char_table_vector_p value) 1)
                               (nl_lct_ref value character 0) 0))) 0)
-         (if (= value 0) -2
+         (setq answer
+          (if (/= cached 3) (- (logand (nl_word_payload cached) 31) 2)
+           (if (= value 0) -2
           (if (= (nl_val_tag value) 7)
              (let* ((word (nl_cons_car_word value)))
                (if (= (logand word 3) 1)
                    (let* ((code (logand (nl_word_payload word) 255)))
                      (if (< code 16) code -2))
                  base))
-           base)))))
+           base))))
+         (if (= fallback 1)
+             ;; Codes are immediate fixnums: no heap edge or write barrier.
+             (ptr-write-u64 (+ (nl_word_payload codes) 8) (* character 8)
+                            (+ (* (+ (* generation 32) answer 2) 4) 1)) 0)
+         answer)))
     ;; SM points at capture slot 204. Slot 465 roots the syntax context
-    ;; [ROOT LAST-BYTE LAST-CHARACTER SYNTAX-TABLE], or tagged -1 disables properties.
+    ;; [ROOT LAST-BYTE LAST-CHARACTER TABLE DEFAULT ASCII-CODES GENERATION], or tagged -1 disables properties.
     ;; Only the byte range since the last query is decoded, including rewind.
     (defun m5_rx_syntax_at (tp pos b sm huni env)
       (let* ((base (m5_rx_sy (+ sm 1024) b))
-             (state (ptr-read-u64 sm 2088)))
+             (state (ptr-read-u64 sm 2088))
+             ;; Syntax context extension: DEFAULT and immediate ASCII code cache.
+             (syntax-default-slot 4) (syntax-codes-slot 5) (syntax-generation-slot 6))
         (if (= state -3) base
           (let* ((character pos))
             (seq
@@ -81762,7 +81775,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
                   (ptr-write-u64 slots (* 1 8) (+ (* pos 4) 1))
                   (ptr-write-u64 slots (* 2 8) (+ (* character 4) 1)))))
              (nl_syntax_at_pos (nl_vector_slot_word state 0) character b base
-                               (nl_vector_slot_word state 3) env))))))
+                               (nl_vector_slot_word state 3)
+                               (nl_vector_slot_word state syntax-default-slot)
+                               (nl_vector_slot_word state syntax-codes-slot)
+                               (nl_word_payload (nl_vector_slot_word state syntax-generation-slot)) env))))))
     ;; A negative subject pointer names a 24-byte descriptor in scratch:
     ;; physical data, logical gap byte, gap size. Positive pointers retain
     ;; the string path. All program positions remain logical byte offsets.
@@ -82202,14 +82218,6 @@ retains the checkout default. Application outputs still go to OUTPUT."
 								     (if (= st -2) (setq res -2)
 								       (seq (setq pos end) (setq pc (+ pc 5)))))))))
 							   (setq res -2))))))))))))))))))))))))))
-         ;; Failure-only diagnostics; successful shared paths pay no setup.
-         ;; The census clears this reserved scratch area before each call.
-         (if (= res -2)
-             (seq (ptr-write-u64 sc 3160200 (m5_rx_w pp pc))
-                  (ptr-write-u64 sc 3160208 pc)
-                  (ptr-write-u64 sc 3160216 pos)
-                  (ptr-write-u64 sc 3160224 sp)
-                  (ptr-write-u64 sc 3160232 usp)) 0)
          res)))
     ;; Exact wide literal on a multibyte snapshot. A valid leading byte
     ;; cannot start inside another character, so compare the bytes directly.
@@ -82252,8 +82260,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (huni (if (= bytes chars) 1 0))
                  (pflags (m5_rx_w pp 2))
                  (d (+ sc 3160100)) (tp (- 0 d))
-                 (sb (if (= huni 1) start (nl_gb_c2b r data start)))
-                 (lb (if (= huni 1) lim (nl_gb_c2b r data lim))))
+                 (lb (if (= huni 1) lim
+                       (if (= lim chars) bytes (nl_gb_c2b r data lim))))
+                 (sb (if (= huni 1) start (nl_gb_c2b r data start))))
             (if (or (> start chars) (> lim chars) (< sb 0) (< lb 0)
                     (> (m5_rx_w pp 0) 1000)
                     (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
@@ -82289,7 +82298,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                      (m5_rx_g_scan pp tp bytes start sb (if (< lower 0) lb sb)
                                    flags capw sc lower r data huni))))))))))
     (defun m5_rx_search (prog hay start lim flags0 capw scr env)
-      (let* ((rx_syntax_result
+      (let* ((rx_syntax_context -3)
+             (rx_syntax_result
       (let* ((lower (if (< lim 0) (- -1 lim) -1))
              (lim (if (< lim 0) start lim))
              (pt (sexp-tag prog)) (ht (sexp-tag hay)) (st (sexp-tag scr))
@@ -82322,9 +82332,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                         (if (> nreg 1000) -2
                           (if (if (= capw 3) 0 (< (nl_vector_length capw) (* 2 ng))) -2
                            (if (if (= (logand pflags 8) 0) 0 (m5_unibyte_tag_p ht)) -2
-                            (if (if (= (logand pflags 16) 0) 0
-                                  (if (= capw 3) 1 (< (nl_vector_length capw) 466))) -2
-                            (if (if (= (logand pflags 32) 0) 0
+                            (if (if (= (logand pflags 48) 0) 0
                                     (if (= capw 3) 1 (< (nl_vector_length capw) 466))) -2
                             (if (if (= huni 1) (> lim hnb) 0) -2
                               (let* ((data (if (= store 0) 0
@@ -82345,6 +82353,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                   (if (< lb 0) -2
                                     (if (> lb hnb) -2
                                       (seq
+                                       ;; The checks above proved this capture slot exists.
+                                       (if (= (logand pflags 48) 0) 0
+                                         (seq
+                                          (setq rx_syntax_context (nl_vector_slot_word capw 465))
+                                          (if (= rx_syntax_context -3) 0
+                                            (ptr-write-u64 sc 3160016 env))))
                                        (if (= (logand pflags 16384) 0) 0
                                          (seq
                                           (ptr-write-u64 sc 3160000 (nl_vector_slot_word capw 461))
@@ -82352,7 +82366,6 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                           (ptr-write-u64 sc 3160016 env)
                       (ptr-write-u64 sc 3160024 (nl_vector_slot_word capw 463))
                       (ptr-write-u64 sc 3160032 (nl_vector_slot_word capw 464))))
-                                       (ptr-write-u64 sc 3160016 env)
                                        (if (= data 0) 0 (nl_gb_cache r start sb))
                                        ;; Share the forward scan dispatch for bits 512, 1024 and 4096.
                                        (if (if (= (logand pflags 5632) 0) 0
@@ -82373,25 +82386,20 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                      flags capw sc
                                                      (if (if (< lower 0) (/= r 0) 0) -2 lower)
                                                      r data huni)))))))))))))))))))))))
-                      ))
-        ;; The syntax tree/table are borrowed only for this VM call.  Do not
-        ;; retain a killed buffer's interval graph through the global cursor.
+                      )
+        ;; The sentinel keeps ordinary searches free of tagged-context checks.
+        ;; Plain helpers preserve a context prepared by their caller.
         (seq
-         (if (= (nl_val_tag capw) 8)
-             (if (>= (nl_vector_length capw) 466)
-                 (let* ((rx_syntax_context (nl_vector_slot_word capw 465)))
-                   (if (= (nl_val_tag rx_syntax_context) 8)
-                       (if (>= (nl_vector_length rx_syntax_context) 4)
-                           ;; Plain helper searches do not own a syntax context
-                           ;; that their caller may already have prepared.
-                           (if (and (or (/= (nl_vector_slot_word rx_syntax_context 0) 3)
-                                        (/= (nl_vector_slot_word rx_syntax_context 3) 3))
-                                    (= (m5_unibyte_tag_p (sexp-tag prog)) 1)
-                                    (>= (m5_strlen prog) 12)
-                                    (/= (logand (m5_rx_w (nl_bi_strptr prog) 2) 48) 0))
-                               (let* ((rx_syntax_slots (+ (nl_word_payload rx_syntax_context) 8)))
-                                 (seq (ptr-write-u64 rx_syntax_slots 0 3)
-                                      (ptr-write-u64 rx_syntax_slots (* 3 8) 3))) 0) 0) 0)) 0) 0)
+         (if (= rx_syntax_context -3) 0
+           (if (= (nl_val_tag rx_syntax_context) 8)
+               (if (>= (nl_vector_length rx_syntax_context) 4)
+                   (let* ((rx_syntax_slots (+ (nl_word_payload rx_syntax_context) 8))
+                          (syntax-default-slot 4) (syntax-context-slot 465))
+                     (seq (ptr-write-u64 (+ (nl_word_payload capw) 8)
+                                          (* syntax-context-slot 8) -3)
+                          (ptr-write-u64 rx_syntax_slots 0 3)
+                          (ptr-write-u64 rx_syntax_slots (* 3 8) 3)
+                          (ptr-write-u64 rx_syntax_slots (* syntax-default-slot 8) 3))) 0) 0))
          rx_syntax_result)))
     ;; The existing whole-category program also accepts a live two-segment
     ;; subject. It needs no failure stack, only a reusable 24-byte descriptor.
@@ -82870,9 +82878,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (prefix-count (if (= suffix 0) probe-count 0))
              (fold (if (= (logand pflags 4) 0) 0 1))
              (sm (+ (nl_word_payload capw) 1640))
-             (usef (if (or (= (logand pflags 2) 0) (/= (logand flags 1) 0)
-                              (and (/= (logand pflags 48) 0)
-                                   (/= (ptr-read-u64 sm 2088) -3))) 0 1))
+             (usef (if (or (= (logand pflags 2) 0) (/= (logand flags 1) 0)) 0 1))
              (anch (if (= (- flags (* (/ flags 2) 2)) 1) 1 (logand pflags 1))))
         (seq
          (if (= suffix 0) 0
@@ -83017,6 +83023,213 @@ retains the checkout default. Application outputs still go to OUTPUT."
                       (+ (* cs 2147483648) ce)))))))))))
     )))
 
+;; Derive the property-free call graph from the canonical opcode definitions.
+;; Selection at entry avoids a property-context branch per character.
+(defconst nelisp-standalone--rx-capture-base-slot 204)
+(defconst nelisp-standalone--rx-syntax-map-slot 332)
+(defconst nelisp-standalone--rx-syntax-context-slot 465)
+(defconst nelisp-standalone--rx-decline-opcode-offset 3160200
+  "Scratch word reserved for the census's declined opcode.")
+(defconst nelisp-standalone--rx-context-env-offset 3160016
+  "Existing shared syntax/category environment word in regexp scratch.")
+
+;; The direct-buffer entry borrows the same syntax state as the string/hint
+;; entry. Derive its ownership scope from that one definition, not a copy.
+(let* ((search (cl-find 'm5_rx_search nelisp-standalone--applyfn-m5-helpers :key #'cadr))
+       (release (copy-tree (cddr (nth 3 search)))))
+  (setq nelisp-standalone--applyfn-m5-helpers
+        (mapcar
+         (lambda (definition)
+           (if (not (eq (cadr definition) 'm5_rx_buffer_search)) definition
+             (let ((captured nil))
+               (cl-labels
+                   ((walk (form)
+                      (cond
+                       ((atom form) form)
+                       ((and (not captured)
+                             (equal form `(ptr-write-u64 sc ,nelisp-standalone--rx-context-env-offset env)))
+                        (setq captured t)
+                        `(seq
+                          (if (= (logand pflags 48) 0) 0
+                            (setq rx_syntax_context
+                                  (nl_vector_slot_word capw ,nelisp-standalone--rx-syntax-context-slot)))
+                          (if (or (/= rx_syntax_context -3) (/= (logand pflags 16384) 0))
+                              ,form 0)))
+                       ((eq (car form) 'quote) form)
+                       (t (mapcar #'walk form)))))
+                 `(defun ,(cadr definition) ,(nth 2 definition)
+                    (let* ((rx_syntax_context -3)
+                           (rx_syntax_result ,(walk (nth 3 definition))))
+                      ,@(copy-tree release)))))))
+         nelisp-standalone--applyfn-m5-helpers)))
+
+(defun nelisp-standalone--rx-decline-form (form)
+  "Record only declined opcodes, directly on the cold edge of FORM."
+  (cond
+   ((atom form) form)
+   ((equal form '(setq res -2))
+    `(seq (ptr-write-u64 sc ,nelisp-standalone--rx-decline-opcode-offset
+                         (m5_rx_w pp pc))
+          ,form))
+   ((eq (car form) 'quote) form)
+   (t (mapcar #'nelisp-standalone--rx-decline-form form))))
+
+(setq nelisp-standalone--applyfn-m5-helpers
+      (mapcar (lambda (definition)
+                (if (eq (cadr definition) 'm5_rx_run)
+                    (append (cl-subseq definition 0 3)
+                            (mapcar #'nelisp-standalone--rx-decline-form (cdddr definition)))
+                  definition))
+              nelisp-standalone--applyfn-m5-helpers))
+(defvar nelisp-standalone--rx-plain-names nil)
+
+(defun nelisp-standalone--rx-pure-scalar-p (form)
+  "Whether discarding scalar FORM cannot discard a write or call."
+  (or (atom form)
+      (and (memq (car form) '(= /= < <= > >= + - * logand logior))
+           (cl-every #'nelisp-standalone--rx-pure-scalar-p (cdr form)))))
+
+(defun nelisp-standalone--rx-fold-scalars (form)
+  "Fold constants exposed by specialization without discarding effects."
+  (let ((op (car form)) (args (cdr form)))
+    (cond
+     ((and (memq op '(= /= < <= > >=)) args
+           (cl-every (lambda (arg)
+                       (and (integerp arg)
+                            (<= (- (expt 2 63)) arg) (< arg (expt 2 63))))
+                     args))
+      (if (apply op args) 1 0))
+     ((and (eq op 'if) (= (length form) 4) (memq (cadr form) '(0 1)))
+      (if (= (cadr form) 0) (nth 3 form) (nth 2 form)))
+     ((eq op 'or)
+      (let ((rest (cl-remove 0 args :test #'equal)))
+        (if rest (cons op rest) 0)))
+     ((eq op 'and)
+      (let ((rest args) (safe t))
+        (while (and rest (not (equal (car rest) 0)))
+          (unless (nelisp-standalone--rx-pure-scalar-p (car rest))
+            (setq safe nil))
+          (setq rest (cdr rest)))
+        (if (and rest safe) 0
+          (let ((remaining (cl-remove 1 args :test #'equal)))
+            (if remaining (cons op remaining) 1)))))
+     (t form))))
+
+(defun nelisp-standalone--rx-string-name (name)
+  "Normalize a gap NAME to its canonical string-word name."
+  (if (and (symbolp name)
+           (string-prefix-p "m5_rx_g_" (symbol-name name)))
+      (intern (concat "m5_rx_" (substring (symbol-name name) 8)))
+    name))
+
+(defun nelisp-standalone--rx-calls (form)
+  "Collect canonical regexp word calls, excluding literal data."
+  (cond
+   ((atom form) nil)
+   ((eq (car form) 'quote) nil)
+   (t
+    (let ((name (nelisp-standalone--rx-string-name (car form))) calls)
+      (when (and (symbolp name)
+                 (string-prefix-p "m5_rx_" (symbol-name name)))
+        (push name calls))
+      (dolist (part form)
+        (dolist (call (nelisp-standalone--rx-calls part))
+          (cl-pushnew call calls)))
+      calls))))
+
+(defun nelisp-standalone--rx-plain-form (form mapping &optional dispatch)
+  "Specialize FORM using MAPPING, or select a mode once in DISPATCH.
+Byte access, folding, opcodes and other low-level helpers remain shared."
+  (cond
+   ((atom form) form)
+   ((eq (car form) 'quote) form)
+   ((and (not dispatch)
+         (eq (car form) 'ptr-read-u64) (eq (cadr form) 'sm)
+         (equal (nth 2 form)
+                (* 8 (- nelisp-standalone--rx-syntax-context-slot
+                        nelisp-standalone--rx-capture-base-slot))))
+    -3)
+   ((and (not dispatch) (eq (car form) 'm5_rx_syntax_at))
+    (list 'm5_rx_sy
+          (list '+ (nth 4 form)
+                (* 8 (- nelisp-standalone--rx-syntax-map-slot
+                        nelisp-standalone--rx-capture-base-slot)))
+          (nth 3 form)))
+   ((assq (car form) mapping)
+    (let* ((name (nelisp-standalone--rx-string-name (car form)))
+           (args (mapcar
+                  (lambda (part)
+                    (nelisp-standalone--rx-plain-form part mapping dispatch))
+                  (cdr form)))
+           ;; These arguments serve only the removed live adapter.
+           (args (if (memq name '(m5_rx_bnd m5_rx_cls))
+                     (butlast args 2) args))
+           (plain (cons (cdr (assq (car form) mapping)) args)))
+      (if dispatch
+          (list 'if '(= rx_syntax_context -3) plain form)
+        plain)))
+   (t (let ((rewritten
+             (mapcar (lambda (part)
+                       (nelisp-standalone--rx-plain-form part mapping dispatch))
+                     form)))
+        (if dispatch rewritten
+          (nelisp-standalone--rx-fold-scalars rewritten))))))
+
+(let* ((definitions nelisp-standalone--applyfn-m5-helpers)
+       (pending '(m5_rx_search)) reachable
+       (selected '(m5_rx_bnd m5_rx_cls))
+       changed mapping copies)
+  (while pending
+    (let* ((name (pop pending))
+           (definition (cl-find name definitions :key #'cadr :test #'eq)))
+      (unless (memq name reachable)
+        (push name reachable)
+        (when definition
+          (dolist (call (nelisp-standalone--rx-calls (cdddr definition)))
+            (unless (memq call reachable) (push call pending)))))))
+  ;; Clone only reachable callers of syntax atoms or assertions.
+  (setq changed t)
+  (while changed
+    (setq changed nil)
+    (dolist (definition definitions)
+      (let ((name (cadr definition)))
+        (when (and (memq name reachable)
+                   (not (eq name 'm5_rx_search))
+                   (not (memq name selected))
+                   (cl-intersection
+                    selected (nelisp-standalone--rx-calls (cdddr definition))))
+          (push name selected)
+          (setq changed t)))))
+  (dolist (definition definitions)
+    (let ((name (cadr definition)))
+      (when (memq name selected)
+        (let* ((suffix (substring (symbol-name name) 6))
+               (plain (intern (concat "m5_rx_plain_" suffix))))
+          (push (cons name plain) mapping)
+          (push (cons (intern (concat "m5_rx_g_" suffix))
+                      (intern (concat "m5_rx_g_plain_" suffix))) mapping)))))
+  (setq nelisp-standalone--rx-plain-names nil)
+  (dolist (definition definitions)
+    (let ((name (cadr definition)))
+      (when (memq name selected)
+        (let ((copy (nelisp-standalone--rx-plain-form definition mapping)))
+          (setcar (cdr copy) (cdr (assq name mapping)))
+          (when (memq name '(m5_rx_bnd m5_rx_cls))
+            (setcar (cddr copy) (butlast (nth 2 copy) 2)))
+          (push (cadr copy) nelisp-standalone--rx-plain-names)
+          (push copy copies)))))
+  (setq nelisp-standalone--rx-plain-names
+        (nreverse nelisp-standalone--rx-plain-names))
+  (setq nelisp-standalone--applyfn-m5-helpers
+        (append
+         (mapcar
+          (lambda (definition)
+            (if (memq (cadr definition) '(m5_rx_search m5_rx_buffer_search))
+                (nelisp-standalone--rx-plain-form definition mapping t)
+              definition))
+          definitions)
+         (nreverse copies))))
+
 ;; Derive the two-segment executor from the same opcode definitions. This
 ;; keeps the string executor free of subject-kind dispatch per byte.
 (defun nelisp-standalone--rx-gap-form (form names)
@@ -83038,6 +83251,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                 m5_rx_next_bol m5_rx_next_high m5_rx_next_literal
                 m5_rx_scan_buffer m5_rx_scan m5_rx_prev m5_rx_suffix_find m5_rx_category_suffix
                 m5_rx_first_byte m5_rx_category_first m5_rx_category_run))
+       (names (append names nelisp-standalone--rx-plain-names))
        (mapping (mapcar (lambda (name)
                           (cons name (intern (concat "m5_rx_g_" (substring (symbol-name name) 6)))))
                         names))
@@ -83049,6 +83263,48 @@ retains the checkout default. Application outputs still go to OUTPUT."
     (error "Incomplete regexp gap executor: %d/%d" (length copies) (length names)))
   (setq nelisp-standalone--applyfn-m5-helpers
         (append nelisp-standalone--applyfn-m5-helpers (nreverse copies))))
+
+;; Both native subject entries use the complete search plan, including wide
+;; literal and high-byte shortcuts. Only the subject-access mode is different.
+(let (dispatch mapping)
+  (cl-labels
+      ((find-dispatch (form)
+         (when (consp form)
+           (if (and (eq (car form) 'seq)
+                    (member '(if (= data 0) 0 (nl_gb_cache r start sb)) (cdr form)))
+               (setq dispatch (copy-tree (car (last form))))
+             (mapc #'find-dispatch form)))))
+    (find-dispatch (cl-find 'm5_rx_search nelisp-standalone--applyfn-m5-helpers :key #'cadr)))
+  (unless dispatch (error "Missing shared regexp search dispatch"))
+  (dolist (definition nelisp-standalone--applyfn-m5-helpers)
+    (let ((name (cadr definition)))
+      (when (and (symbolp name) (string-prefix-p "m5_rx_g_" (symbol-name name)))
+        (push (cons (nelisp-standalone--rx-string-name name) name) mapping))))
+  (setq nelisp-standalone--applyfn-m5-helpers
+        (mapcar
+         (lambda (definition)
+           (if (not (eq (cadr definition) 'm5_rx_buffer_search)) definition
+             (let ((found nil))
+               (cl-labels
+                   ((walk (form)
+                      (cond
+                       ((atom form) form)
+                       ((and (eq (car form) 'seq) (member '(ptr-write-u64 d 0 data) (cdr form)))
+                        (setq found t)
+                        `(seq
+                          ,@(butlast (cdr form))
+                          (nl_gb_cache r start sb)
+                          (let* ((hnb bytes))
+                            (if (or (= (ptr-read-u64 d 8) 0) (= (ptr-read-u64 d 8) bytes))
+                                (let* ((tp (if (= (ptr-read-u64 d 8) 0)
+                                               (+ data (ptr-read-u64 d 16)) data)))
+                                  ,(copy-tree dispatch))
+                              ,(nelisp-standalone--rx-gap-form (copy-tree dispatch) mapping)))))
+                       ((eq (car form) 'quote) form)
+                       (t (mapcar #'walk form)))))
+                 (prog1 (walk definition)
+                   (unless found (error "Missing direct-buffer subject scope")))))))
+         nelisp-standalone--applyfn-m5-helpers)))
 
 (provide 'nelisp-standalone-build)
 

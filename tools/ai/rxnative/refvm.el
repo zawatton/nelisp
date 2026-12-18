@@ -29,7 +29,7 @@
 
 (defun rxn-alen (op) (cond ((= op 1) 2) ((= op 2) 3) ((= op 3) 1) (t 34)))
 
-(defun rxn-syntax-at-pos (root pos character base table)
+(defun rxn-syntax-at-pos (root pos character base table defaults codes generation)
   "Lisp twin of nl_syntax_at_pos; ROOT is a live interval tree."
   (let ((node root) plist done)
     (while (and node (not done))
@@ -41,16 +41,23 @@
     (let* ((pair (plist-member plist 'syntax-table))
            (value (if pair (cadr pair)
                     (or (get (plist-get plist 'category) 'syntax-table)
-                        (plist-get default-text-properties 'syntax-table)))))
-      (unless value (setq value table))
+                        defaults)))
+           (fallback (null value))
+           (stamp (and fallback (aref codes character)))
+           (cached (and stamp (= (ash stamp -5) generation)
+                        (- (logand stamp 31) 2))))
+      (unless value (setq value (if cached nil table)))
       (when (and value (not (consp value)))
         (setq value (if (char-table-p value) (aref value character)
                       (and (fboundp 'emacs-char-table-ref)
                            (emacs-char-table-ref value character)))))
-      (if (and (consp value) (integerp (car value)))
-          (let ((code (logand (car value) 255)))
-            (if (< code 16) code -2))
-        base))))
+      (let ((answer (or cached
+                        (if (and (consp value) (integerp (car value)))
+                            (let ((code (logand (car value) 255)))
+                              (if (< code 16) code -2))
+                          base))))
+        (when fallback (aset codes character (+ (* generation 32) answer 2)))
+        answer))))
 
 (defun rxn-syntax-at (tp pos b sm uni)
   "Reference VM adapter, including its reversible byte/character cursor."
@@ -65,7 +72,10 @@
                                'utf-8))))
              (character (if uni pos (if (>= pos previous) (+ count delta) (- count delta)))))
         (unless uni (aset state 1 pos) (aset state 2 character))
-        (rxn-syntax-at-pos (aref state 0) character b base (aref state 3))))))
+        (rxn-syntax-at-pos (aref state 0) character b base (aref state 3)
+                           (aref state nlre--nat-syntax-default-slot)
+                           (aref state nlre--nat-syntax-codes-slot)
+                           (aref state nlre--nat-syntax-generation-slot))))))
 
 (defun rxn-bnd (tp n pos op sm &optional uni)
   "Mirror of m5_rx_bnd: 1 holds, 0 fails, -2 decline.  SM holds the syntax map at 204+C."
@@ -316,7 +326,8 @@
   "Return nil (no match), t (decline), or (START . CAPS) with CAPS a list of (s . e)."
   ;; Encoding helpers can themselves use the native matcher. Freeze the
   ;; reference inputs before invoking them, so the two VMs cannot interfere.
-  (let* ((rxn-original-context
+  (let* ((rxn-original-caps sm)
+         (rxn-original-context
           (and sm (>= (length sm) 466) (vectorp (aref sm 465))
                (>= (length (aref sm 465)) 4) (aref sm 465)))
          (rxn-owns-context (and rxn-original-context (>= (length prog) 12)
@@ -324,7 +335,9 @@
     (when (vectorp sm)
       (setq sm (copy-sequence sm))
       (when rxn-original-context
-        (aset sm 465 (copy-sequence rxn-original-context))))
+        (aset sm 465 (copy-sequence rxn-original-context))
+        (aset (aref sm 465) nlre--nat-syntax-codes-slot
+              (copy-sequence (aref rxn-original-context nlre--nat-syntax-codes-slot)))))
   (unwind-protect
   (let* ((w (rxn-words prog)) (nreg (aref w 0)) (ng (aref w 1)) (flags (aref w 2))
          (uni (not (multibyte-string-p text)))
@@ -334,9 +347,6 @@
          (lb (if uni limit (length (encode-coding-string (substring text 0 limit) 'utf-8 t))))
          (regs (make-vector (max nreg 2) -1))
          (i sb) (found nil) (res -3) (done nil))
-    (when (and sm (>= (length sm) 466) (not (eq (aref sm 465) -1))
-               (/= 0 (logand flags 48)))
-      (setq flags (logand flags (lognot (logior 2 131072)))))
     (when (and (/= 0 (logand flags 8)) uni) (setq done t res -2))
     (when (and (/= 0 (logand flags 16)) (or (null sm) (< (length sm) 466))) (setq done t res -2))
     (when (and (/= 0 (logand flags 32)) (or (null sm) (< (length sm) 466))) (setq done t res -2))
@@ -380,9 +390,12 @@
           (setq g (1- g))))
         (cons cs caps)))))
     (when rxn-owns-context
+      (aset rxn-original-caps 465 -1)
       (aset rxn-original-context 0 nil)
-      (aset rxn-original-context 3 nil))
+      (aset rxn-original-context 3 nil)
+      (aset rxn-original-context nlre--nat-syntax-default-slot nil))
     (when (and sm (>= (length sm) 466) (vectorp (aref sm 465))
                (>= (length (aref sm 465)) 4))
       (aset (aref sm 465) 0 nil)
-      (aset (aref sm 465) 3 nil)))))
+      (aset (aref sm 465) 3 nil)
+      (aset (aref sm 465) nlre--nat-syntax-default-slot nil)))))

@@ -423,4 +423,11 @@ nl_native_poll_v2	native-must-stay	GC/evaluator entry (clause 2), authenticated 
 # symbol plist and syntax-table access while the VM retains raw cursors.
 # nl_interval_plist_at / nl_syntax_at_pos / m5_rx_syntax_at: Lisp twins
 # rxn-syntax-at-pos / rxn-syntax-at; differential par-regexp-inline-syntax-properties.
+# nl_syntax_at_pos snapshots default syntax once per VM call and memoizes only
+# immediate ASCII table codes; context is reset per subject (raw cons edits stay live).
 # nl_subject_byte/u64/decode/char_count: promoted existing gap/string access words.
+# m5_rx_plain_{bnd,cls,run,scan_buffer,scan} and m5_rx_g_plain_*:
+# generated context-free forms of the existing VM, using m5_rx_sy and shared
+# nl_subject_*/nl_gb_* access; Lisp twins rxn-bnd/cls/run/exec. No new builtin.
+# m5_rx_buffer_search: existing direct-buffer entry, derived shared search and
+# ownership scopes; nl_gb_c2b/cache and nl_subject_* access; refvm/gap parity.
