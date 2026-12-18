@@ -187,11 +187,15 @@ Used in the closure source check and to reconstruct the providers in
           (setq form (condition-case nil (macroexpand-1 form) (error nil))))
         (compall-gen--defuns form tbl file)))
     tbl))
-(defun compall-gen--sources ()
-  "NAME -> (FILE . DEFUN) entries, the last in file-name order first."
+(defun compall-gen--sources (&optional package-bytecode)
+  "NAME -> (FILE . DEFUN) entries, the last in file-name order first.
+PACKAGE-BYTECODE includes every API package source for reconstructing adopted
+bytecode. Closure validation retains its existing source-owner boundary."
   (let ((tbl (make-hash-table :test 'eq)))
-    (dolist (file (append (directory-files "lisp" t "\\.el\\'")
+    (dolist (file (delete-dups (append (directory-files "lisp" t "\\.el\\'")
                          (directory-files "scripts" t "\\.el\\'")
+                         (when package-bytecode
+                           (directory-files "packages/emacs-lib-core/src" t "\\.el\\'"))
                          '("packages/emacs-lib-core/src/emacs-buffer-builtins.el"
                            "packages/emacs-lib-core/src/emacs-cc-search-1.el"
                            "packages/emacs-lib-core/src/emacs-cc-command-modes-1.el"
@@ -199,7 +203,7 @@ Used in the closure source check and to reconstruct the providers in
                            "packages/emacs-lib-core/src/emacs-minibuffer-builtins.el"
                            "packages/emacs-lib-core/src/emacs-completion-quote.el"
                            "packages/emacs-lib-core/src/emacs-stub.el"
-                           "packages/emacs-lib-core/src/files-standalone-buffer.el")))
+                           "packages/emacs-lib-core/src/files-standalone-buffer.el"))))
       (setq file (expand-file-name file))
       (when (and (not (string-match-p "native-data\\|native-corpus" file))
                  (with-temp-buffer (insert-file-contents file) (search-forward "(defun " nil t)))
@@ -409,7 +413,7 @@ This bypasses bytecode or already-prepared FX lambdas in the seed image.")
        (exclude (make-hash-table :test 'eq))
        (exclude-file (or (getenv "COMPALL_EXCLUDE") "tools/ai/compall2-exclude.txt"))
        (baked (getenv "COMPALL_BASE_ROWS"))
-       (names nil) (rows nil) (skipped 0) (src (compall-gen--sources)) (vsrc (compall-gen--vendor-sources))
+       (names nil) (rows nil) (skipped 0) (src (compall-gen--sources)) (bcsrc (compall-gen--sources t)) (vsrc (compall-gen--vendor-sources))
        ;; The byte-code JIT's dispatcher, which every byte-code call goes through.
        (jit (let ((tbl (make-hash-table :test 'eq)))
               (dolist (f (compall-gen--read-forms "lisp/nelisp-bytecode-jit.el"))
@@ -483,7 +487,7 @@ This bypasses bytecode or already-prepared FX lambdas in the seed image.")
     (setq compall-gen--pinned pin))
   (dolist (name names)
     (let* ((bc (byte-code-function-p (symbol-function name)))
-           (local-sources (gethash name src))
+           (local-sources (gethash name (if bc bcsrc src)))
            (gnu-sources (gethash name vsrc))
            (gnu-forms (and baked bc (compall-gen--provider-forms name gnu-sources t)))
            (vendor (or (memq name compall-gen--vendor-source-probes) gnu-forms))

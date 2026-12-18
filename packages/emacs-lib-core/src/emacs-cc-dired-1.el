@@ -71,9 +71,8 @@ which can repeatedly charge a pending whole-heap collection to completion."
 
 (defun emacs-cc-dired-1--read-batch (buffer pos end remaining visit)
   "Visit up to REMAINING Linux dirent64 records, returning the next offset.
-Bound recursion to keep stack use independent of directory size.  BUFFER is
-an mmap mapping, so interpreted safepoints cannot reclaim the raw storage."
-  (if (or (>= pos end) (= remaining 0)) pos
+BUFFER is an mmap mapping, so safepoints cannot reclaim the raw storage."
+  (while (and (< pos end) (> remaining 0))
     (let* ((header (ptr-read-u32 buffer (+ pos 16)))
            (size (logand header 65535)))
       (unless (and (>= size 20) (<= (+ pos size) end))
@@ -82,8 +81,8 @@ an mmap mapping, so interpreted safepoints cannot reclaim the raw storage."
                          (ptr-read-bytes (+ buffer pos 19) (- size 19)) nil t)))
              (type (ptr-read-u8 buffer (+ pos 18))))
         (funcall visit name type))
-      (emacs-cc-dired-1--read-batch buffer (+ pos size) end
-                                    (1- remaining) visit))))
+      (setq pos (+ pos size) remaining (1- remaining))))
+  pos)
 
 (defun emacs-cc-dired-1--visit-directory (directory visit)
   "Call VISIT with each bare name and directory-entry type in DIRECTORY.

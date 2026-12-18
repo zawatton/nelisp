@@ -39,3 +39,25 @@
     (cl-letf (((symbol-function 'symbol-file)
                (lambda (&rest _) (concat source "c"))))
       (should (equal (compall-gen--provider-forms 'example entries) (list form))))))
+
+;; Exercise the real source census: bytecode providers outside the old short
+;; package allowlist must be available to the ordinary native compiler.
+(with-temp-buffer
+  (insert-file-contents
+   (expand-file-name "../tools/ai/compall-gen.el"
+                     (file-name-directory (or load-file-name buffer-file-name))))
+  (dolist (name '(compall-gen--read-forms compall-gen--defuns
+                  compall-gen--embedded compall-gen--embedded-flush
+                  compall-gen--sources))
+    (goto-char (point-min))
+    (re-search-forward (concat "^(defun " (symbol-name name) " "))
+    (goto-char (match-beginning 0))
+    (eval (read (current-buffer)) t)))
+
+(ert-deftest compall-source-census-includes-directory-providers ()
+  (let* ((sources (compall-gen--sources t))
+         (file (expand-file-name "packages/emacs-lib-core/src/emacs-cc-dired-1.el")))
+    (dolist (name '(emacs-cc-dired-1--read-batch
+                    emacs-cc-dired-1--visit-directory
+                    emacs-cc-dired-1--regexps-p))
+      (should (assoc file (gethash name sources))))))
