@@ -393,3 +393,4 @@ nlre--nat-bsearch-window
 # Shared Unicode range/class helpers use the general compiler.
 nlre--nat-posix-set
 nelisp-unicode-canonical-range-bounds
+nlre--nat-unicode-set-p
