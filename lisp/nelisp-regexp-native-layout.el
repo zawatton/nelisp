@@ -40,4 +40,6 @@ Keep the bit declaration here and return the same literal test everywhere."
 (defconst nelisp-rx-property-free-flag (nelisp-rx-property-free-layout flag))
 (defconst nelisp-rx-property-free-byte (nelisp-rx-property-free-layout byte))
 (defconst nelisp-rx-property-free-mask (nelisp-rx-property-free-layout mask))
+(defconst nelisp-rx-execution-flags-mask (1- nelisp-rx-property-free-flag)
+  "Execution flags only; compiler proofs must not select VM setup paths.")
 (provide 'nelisp-regexp-native-layout)

@@ -189,5 +189,20 @@
   (dolist (fold '(nil t))
     (prin1 (list 'MB mb-count (mb-answer "\\cj+日本語" text fold 0))) (terpri)
     (setq mb-count (1+ mb-count))))
+;; Proof-only header bits must not initialize the category prefix scratch.
+(when (getenv "RX_MB_NATIVE")
+  (let ((pattern "[\200-\377]") (text "(defun foo (x)"))
+    (mb-answer pattern text t 0)
+    (dolist (offset (list nelisp-rx-scratch-prefix-visits-offset
+                          nelisp-rx-scratch-prefix-classes-offset
+                          nelisp-rx-scratch-prefix-stamp-offset))
+      (aset nlre--nat-scratch offset 77))
+    (mb-answer pattern text t 0)
+    (dolist (offset (list nelisp-rx-scratch-prefix-visits-offset
+                          nelisp-rx-scratch-prefix-classes-offset
+                          nelisp-rx-scratch-prefix-stamp-offset))
+      (unless (= (aref nlre--nat-scratch offset) 77)
+        (error "Compiler proof requested category scratch setup: %S" offset))
+      (aset nlre--nat-scratch offset 0))))
 (princ (format "MB-COMPLETE cases=%d declines=%d\n" mb-count mb-declines))
 (when (> mb-declines 0) (kill-emacs 1))

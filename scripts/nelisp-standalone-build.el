@@ -82929,7 +82929,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                        answer))))))))
     (defun m5_rx_scan (pp tp hnb start sb lb flags capw sc lower r data huni)
       (let* ((rb sc)
-             (nreg (m5_rx_w pp 0)) (ng (m5_rx_w pp 1)) (pflags (m5_rx_w pp 2))
+             (nreg (m5_rx_w pp 0)) (ng (m5_rx_w pp 1))
+             ;; Compiler proof bits cannot request category scratch setup.
+             (pflags (logand (m5_rx_w pp 2) ,nelisp-rx-execution-flags-mask))
              (i sb) (c start) (back (if (>= lower 0) 1 0))
              (done 0) (found -1) (endb 0) (rr 0) (j 0)
              (entry (m5_rx_w pp 3)) (first-op (m5_rx_w pp entry))

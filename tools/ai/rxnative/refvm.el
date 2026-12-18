@@ -489,7 +489,7 @@
 
 (defun rxn-exec (prog text start limit anchored &optional sm)
   "Return nil (no match), t (decline), or (START . CAPS) with CAPS a list of (s . e)."
-  (let* ((w (rxn-words prog)) (nreg (aref w 0)) (ng (aref w 1)) (flags (aref w 2))
+  (let* ((w (rxn-words prog)) (nreg (aref w 0)) (ng (aref w 1)) (flags (logand (aref w 2) nelisp-rx-execution-flags-mask))
          (uni (not (multibyte-string-p text)))
          (tp (if uni (vconcat text) (rxn-internal-bytes text)))
          (n (length tp))
