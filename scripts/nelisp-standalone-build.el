@@ -58449,13 +58449,23 @@ top-level form defines NAME that way."
           (nelisp--closure-cons (symbol-function 'set-match-data))))\n"
   "Capture the setter body before wrapping or replaying the regexp provider.")
 
+(defun nelisp-standalone--regexp-context-src ()
+  "Inline character context before regexp installs the first string matcher.
+Loading a new library here would run after-load hooks that already need
+string-match. The layout and generated GNU data remain single-source files."
+  (mapconcat (lambda (relative)
+               (with-temp-buffer
+                 (insert-file-contents (expand-file-name relative nelisp-standalone--repo-root))
+                 (buffer-string)))
+             '("lisp/nelisp-regexp-native-layout.el"
+               "packages/emacs-lib-core/src/emacs-word-boundary-data.el") "\n"))
+
 (defun nelisp-standalone--regexp-bytecode-src ()
   "Return lisp/nelisp-stdlib-regexp.el with admitted defuns as byte-code."
   (let* ((path (expand-file-name "lisp/nelisp-stdlib-regexp.el"
                                  nelisp-standalone--repo-root))
-         (source (with-temp-buffer
-                   (insert-file-contents path)
-                   (buffer-string))))
+         (source (concat (nelisp-standalone--regexp-context-src) "\n"
+                         (with-temp-buffer (insert-file-contents path) (buffer-string)))))
     (if (equal (getenv "NELISP_STANDALONE_PRELUDE_SOURCE_ONLY") "1")
         source
       (require 'bytecomp)
@@ -60028,6 +60038,7 @@ src', defensively, even though that path never actually loads
    ;; in the image and never found, and `compile-runtime-image' rejected
    ;; every well-formed image it was given.  A matcher that guesses is worse
    ;; than one that is absent: absent is a `void-function' at the call site.
+   (nelisp-standalone--regexp-context-src)
    (nelisp-standalone--artifact-runtime-file-src
     "lisp/nelisp-stdlib-regexp.el" inline)
    nelisp-standalone--match-register-owner-source
@@ -81674,19 +81685,30 @@ retains the checkout default. Application outputs still go to OUTPUT."
 ;; written but the scratch and the caller's capture vector).  Opcode 22 SYNCLS
 ;; (class atoms, program flag 32 needing a capture vector of >= 460 slots) is
 ;; mirrored by `rxn-cls' in refvm.el.
+(require 'nelisp-regexp-native-layout)
 (setq nelisp-standalone--applyfn-m5-helpers
       (append
        nelisp-standalone--applyfn-m5-helpers
-       '(
+       `(
     ;; A negative subject pointer names a 24-byte descriptor in scratch:
     ;; physical data, logical gap byte, gap size. Positive pointers retain
     ;; the string path. All program positions remain logical byte offsets.
-    (defun m5_rx_byte (tp pos)
+    ;; NK: nk_text_read_u8 / read_u64 / decode / count_chars
+    ;; ARGS: tp=positive contiguous address or negative gap descriptor address;
+    ;; pos/end/lim=logical byte offsets. Descriptor: base,gap-byte,gap-size u64s.
+    ;; RETURNS: raw byte/word, (character<<3)|width, or character count.
+    ;; PRE: readable bounded text; gap lies between characters.
+    ;; EFFECTS: reads only; no allocation, GC or retained pointers.
+    ;; COST: O(1) except count_chars O(end-pos).
+    ;; GNU: character.h STRING_CHAR_AND_LENGTH, including byte8/five-byte forms.
+    ;; REF: tools/ai/rxnative/refvm.el::rxn-decode
+    ;; ABI: nk-v1; scalar raw arguments/results; decode returns -1 on truncation.
+    (defun nk_text_read_u8 (tp pos)
       (if (> tp 0) (heap-read-u8 tp pos)
         (let* ((d (- 0 tp)) (gap (ptr-read-u64 d 8)))
           (heap-read-u8 (ptr-read-u64 d 0)
                         (if (< pos gap) pos (+ pos (ptr-read-u64 d 16)))))))
-    (defun m5_rx_u64 (tp pos)
+    (defun nk_text_read_u64 (tp pos)
       (if (> tp 0) (ptr-read-u64 tp pos)
         (let* ((d (- 0 tp)) (gap (ptr-read-u64 d 8))
                (base (ptr-read-u64 d 0)) (size (ptr-read-u64 d 16)))
@@ -81694,28 +81716,54 @@ retains the checkout default. Application outputs still go to OUTPUT."
             (if (>= pos gap) (ptr-read-u64 base (+ pos size))
               (let* ((i 0) (word 0))
                 (seq (while (< i 8)
-                       (seq (setq word (logior word (shl (m5_rx_byte tp (+ pos i)) (* i 8))))
+                       (seq (setq word (logior word (shl (nk_text_read_u8 tp (+ pos i)) (* i 8))))
                             (setq i (+ i 1)))) word)))))))
-    (defun m5_rx_dec (tp pos lim)
+    (defun nk_text_decode (tp pos lim)
       (if (> tp 0) (nl_gb_dec tp pos lim)
         (let* ((d (- 0 tp)) (gap (ptr-read-u64 d 8))
                (size (ptr-read-u64 d 16)) (base (ptr-read-u64 d 0)))
           ;; A character never crosses the physical gap.
           (if (< pos gap) (nl_gb_dec base pos (if (< lim gap) lim gap))
             (nl_gb_dec base (+ pos size) (+ lim size))))))
-    (defun m5_rx_leads (tp pos end)
+    (defun nk_text_count_chars (tp pos end)
       (if (> tp 0) (nl_gb_leads tp pos end)
         (let* ((d (- 0 tp)) (gap (ptr-read-u64 d 8))
                (size (ptr-read-u64 d 16)) (base (ptr-read-u64 d 0)))
           (if (<= end gap) (nl_gb_leads base pos end)
             (if (>= pos gap) (nl_gb_leads base (+ pos size) (+ end size))
               (+ (nl_gb_leads base pos gap) (nl_gb_leads base (+ gap size) (+ end size))))))))
+    ;; NK: nk_chars_ranges_contains -- Search sorted inclusive u32 pairs.
+    ;; ARGS: pairs=raw address; count=pair count; c=raw character.
+    ;; RETURNS: 0 or 1. PRE: sorted non-overlapping readable pairs.
+    ;; EFFECTS: reads only; no allocation/GC. COST: O(log count).
+    ;; GNU: regex-emacs.c range table membership.
+    ;; REF: tools/ai/rxnative/refvm.el::rxn-ranges-contains
+    ;; ABI: nk-v1; independent of regexp program and scratch layout.
+    (defun nk_chars_ranges_contains (pairs count c)
+      (let* ((lo 0) (hi (- count 1)) (hit 0))
+        (seq (while (<= lo hi)
+               (let* ((mid (/ (+ lo hi) 2)) (at (* mid 8)))
+                 (if (< c (heap-read-u32 pairs at)) (setq hi (- mid 1))
+                   (if (> c (heap-read-u32 pairs (+ at 4))) (setq lo (+ mid 1))
+                     (seq (setq hit 1) (setq lo (+ hi 1))))))) hit)))
+    ;; NK: nk_chars_table_ref -- Read a live native or owned char-table.
+    ;; ARGS: table=tagged WORD; c=raw character; env=runtime environment.
+    ;; RETURNS: tagged value, 0 if unsupported. PRE: valid character.
+    ;; EFFECTS: reads only. COST: bounded char-table depth.
+    ;; GNU: character.h CHAR_TABLE_REF.
+    ;; REF: tools/ai/rxnative/refvm.el::rxn-table-ref
+    ;; ABI: nk-v1; no regexp state or offsets.
+    (defun nk_chars_table_ref (table c env)
+      (if (= (nl_val_tag table) 9)
+          (nl_ct_get_box_w (nl_word_payload table) c 0)
+        (if (= (bf_nemacs_char_table_owned_vector_p table) 1)
+            (nl_lct_owner_ref table c env) 0)))
     (defun m5_rx_gap_find (tp needle bytes sb last)
       (let* ((i sb) (answer -1))
         (seq
          (while (and (= answer -1) (<= i last))
            (let* ((j 0))
-             (seq (while (and (< j bytes) (= (m5_rx_byte tp (+ i j)) (heap-read-u8 needle j)))
+             (seq (while (and (< j bytes) (= (nk_text_read_u8 tp (+ i j)) (heap-read-u8 needle j)))
                     (setq j (+ j 1)))
                   (if (= j bytes) (setq answer i) (setq i (+ i 1)))))) answer)))
     (defun m5_rx_w (pp i) (heap-read-u32 pp (* i 4)))
@@ -81749,58 +81797,163 @@ retains the checkout default. Application outputs still go to OUTPUT."
                     (ptr-write-u64 (+ rb (* (ptr-read-u64 (+ ub (* u 16)) 0) 8)) 0
                                    (ptr-read-u64 (+ ub (* u 16)) 8))))
              u)))
-    ;; Compare the captured text at S with the text at POS: 1 equal, 2 differ,
-    ;; -2 decline (a non-ASCII byte under case folding).
-    (defun m5_rx_bref (tp s pos len fold)
-      (let* ((i 0) (st 0))
-        (seq (while (= st 0)
-               (if (>= i len) (setq st 1)
-                 (let* ((a (heap-read-u8 tp (+ s i))) (b (heap-read-u8 tp (+ pos i))))
-                   (if (= fold 1)
-                       (if (if (>= a 128) 1 (>= b 128)) (setq st -2)
-                         (seq (if (if (>= a 65) (<= a 90) 0) (setq a (+ a 32)) 0)
-                              (if (if (>= b 65) (<= b 90) 0) (setq b (+ b 32)) 0)
-                              (if (= a b) (setq i (+ i 1)) (setq st 2))))
-                     (if (= a b) (setq i (+ i 1)) (setq st 2))))))
-             st)))
+    ;; Compare captured text at S with text at POS. Return the right end byte,
+    ;; -1 mismatch, or -2 unsupported context. Wide folded captures request
+    ;; the live canonical table; ASCII-only captures retain the short path.
+    (defun m5_rx_bref (tp s pos len fold lim huni canon env)
+      (let* ((lp s) (rp pos) (end (+ s len)) (right-end (+ pos len))
+             (st (if (> right-end lim) -1 0)))
+        (seq
+         (while (and (= st 0) (< lp end))
+           (if (>= rp right-end) (setq st -1)
+             (let* ((a (heap-read-u8 tp lp)) (b (heap-read-u8 tp rp)))
+               (if (= fold 0)
+                   (if (= a b) (seq (setq lp (+ lp 1)) (setq rp (+ rp 1))) (setq st -1))
+                 (if (and (= canon 0) (< a 128) (< b 128))
+                     (seq
+                      (if (and (>= a 65) (<= a 90)) (setq a (+ a 32)) 0)
+                      (if (and (>= b 65) (<= b 90)) (setq b (+ b 32)) 0)
+                      (if (= a b) (seq (setq lp (+ lp 1)) (setq rp (+ rp 1))) (setq st -1)))
+                   (if (= canon 0) (setq st -2)
+                     (let* ((ad (if (= huni 1) (+ (* (if (< a 128) a (+ a 4194048)) 8) 1)
+                                  (nl_gb_dec tp lp end)))
+                            (bd (if (= huni 1) (+ (* (if (< b 128) b (+ b 4194048)) 8) 1)
+                                  (nl_gb_dec tp rp right-end))))
+                       (if (or (< ad 0) (< bd 0)) (setq st -1)
+                         (let* ((af (nk_chars_fold canon (sar ad 3) env))
+                                (bf (nk_chars_fold canon (sar bd 3) env)))
+                           (if (or (< af 0) (< bf 0)) (setq st -2)
+                             (if (/= af bf) (setq st -1)
+                               (seq (setq lp (+ lp (logand ad 7)))
+                                    (setq rp (+ rp (logand bd 7)))))))))))))))
+         (if (= st 0) (if (= rp right-end) rp -1) st))))
     ;; Syntax class of ASCII byte B from the map at SM (tagged ints in the
     ;; capture vector): 1 word constituent, 2 symbol constituent, 0 other.
     (defun m5_rx_sy (sm b)
       (/ (- (ptr-read-u64 (+ sm (* b 8)) 0) 1) 4))
     ;; Zero-width assertion OP (16 \\<, 17 \\>, 18 \\b, 19 \\B, 20 \\_<, 21 \\_>) at
     ;; byte POS of N, as GNU wordbeg/wordend/wordbound/notwordbound/symbeg/
-    ;; symend (regex-emacs.c): 1 holds, 0 fails, -2 decline (a neighbour >= 128).
+    ;; symend (regex-emacs.c): 1 holds, 0 fails, -2 unsupported context.
     ;; \\b holds and \\B fails at either end of the text whatever the neighbour.
-    (defun m5_rx_bnd (tp n pos op sm)
-      (let* ((bb (if (= pos 0) -1 (heap-read-u8 tp (- pos 1))))
-             (ab (if (>= pos n) -1 (heap-read-u8 tp pos))))
+    (defun nk_chars_syntax_code (table c env)
+      (let* ((entry (nk_chars_table_ref table c env)))
+        (if (= entry 0) -2
+          (if (= (nl_val_tag entry) 7)
+              (let* ((code (nl_cons_car_word entry)))
+                (if (= (nl_val_tag code) 2) (logand (nl_word_payload code) 255) -2)) 0))))
+    ;; SM points at capture slot 204; slot 465 roots the live syntax table.
+    ;; NK: nk_chars_category_member -- Read one category bit from a live set.
+    ;; ARGS: set=tagged bool-vector WORD; category=raw index.
+    ;; RETURNS: 0/1, -2 unsupported. EFFECTS: reads only; no GC/allocation.
+    ;; COST: O(1). GNU: category.h CATEGORY_MEMBER.
+    ;; REF: rxn-category-member in tools/ai/rxnative/refvm.el. ABI: nk-v1.
+    (defun nk_chars_category_member (set category)
+      (if (/= (nl_val_tag set) 10) -2
+        (let* ((box (nl_word_payload set)))
+          (if (>= category (heap-read-u64 box 0)) -2
+            (if (= (logand (heap-read-u8 (heap-read-u64 box 8) (shr category 3))
+                           (shl 1 (logand category 7))) 0) 0 1)))))
+    ;; NK: nk_chars_category_pairs -- GNU category-pair separation predicate.
+    ;; ARGS: left/right=live category sets; pairs=tagged list of category pairs.
+    ;; RETURNS: 0/1; -2 unsupported. PRE: valid category pair list.
+    ;; EFFECTS: reads only; no allocation/GC. COST: O(number of pairs).
+    ;; GNU: category.c word_boundary_p. REF: rxn-category-pairs. ABI: nk-v1.
+    (defun nk_chars_category_pairs (left right pairs)
+      (let* ((rest pairs) (hit 0))
+        (seq
+         (while (and (= hit 0) (= (nl_val_tag rest) 7))
+           (let* ((pair (nl_cons_car_word rest))
+                  (a (nl_cons_car_word pair)) (b (nl_cons_cdr_word pair))
+                  (al (if (= a 3) 1 (nk_chars_category_member left (nl_word_payload a))))
+                  (br (if (= b 3) 1 (nk_chars_category_member right (nl_word_payload b))))
+                  (bl (if (= b 3) 0 (nk_chars_category_member left (nl_word_payload b))))
+                  (ar (if (= a 3) 0 (nk_chars_category_member right (nl_word_payload a)))))
+             (seq
+              (if (or (< al 0) (< br 0) (< bl 0) (< ar 0)) (setq hit -2)
+                (if (and (= al 1) (= br 1) (= bl 0) (= ar 0)) (setq hit 1) 0))
+              (setq rest (nl_cons_cdr_word rest)))))
+         hit)))
+    ;; NK: nk_chars_interval_value -- Predecessor lookup in parallel WORD vectors.
+    ;; ARGS: starts/values=tagged integer vectors; c=raw character.
+    ;; RETURNS: raw integer value at greatest start <= c. PRE: nonempty sorted
+    ;; starts, same lengths, integer values, starts[0] <= c.
+    ;; EFFECTS: reads only; no allocation/GC. COST: O(log length).
+    ;; GNU: generated char-script-table runs. REF: rxn-interval-value. ABI: nk-v1.
+    (defun nk_chars_interval_value (starts values c)
+      (let* ((lo 0) (hi (- (nl_vector_length starts) 1)))
+        (seq (while (< lo hi)
+               (let* ((mid (/ (+ (+ lo hi) 1) 2)))
+                 (if (<= (nl_word_payload (nl_vector_slot_word starts mid)) c)
+                     (setq lo mid) (setq hi (- mid 1)))))
+             (nl_word_payload (nl_vector_slot_word values lo)))))
+    ;; NK: nk_chars_word_boundary -- GNU script/category boundary between words.
+    ;; ARGS: raw characters; tagged script/category tables and pair lists; env.
+    ;; RETURNS: 0/1, -2 unsupported. EFFECTS: reads only; no allocation/GC.
+    ;; COST: bounded table depth + pair count. GNU: category.c word_boundary_p.
+    ;; REF: rxn-word-boundary. ABI: nk-v1; independent of regexp scratch.
+    (defun nk_chars_word_boundary (left right scripts categories combining separating env)
+      (let* ((runs (if (= (nl_val_tag scripts) 8) (= (nl_vector_length scripts) 2) 0))
+             (starts (if (= runs 1) (nl_vector_slot_word scripts 0) 3))
+             (values (if (= runs 1) (nl_vector_slot_word scripts 1) 3))
+             (ls (if (= runs 1) (if (> left 1114111) 1
+                                     (nl_imm_int (shr (nk_chars_interval_value starts values left) 4)))
+                   (nk_chars_table_ref scripts left env)))
+             (rs (if (= runs 1) (if (> right 1114111) 1
+                                     (nl_imm_int (shr (nk_chars_interval_value starts values right) 4)))
+                   (nk_chars_table_ref scripts right env)))
+             (lc (nk_chars_table_ref categories left env))
+             (rc (nk_chars_table_ref categories right env)))
+        (if (or (= ls 0) (= rs 0) (= lc 0) (= rc 0)) -2
+          (let* ((same (= ls rs))
+                 (hit (nk_chars_category_pairs lc rc (if (= same 1) separating combining))))
+            (if (< hit 0) hit (if (= same 1) hit (- 1 hit)))))))
+    (defun m5_rx_syntax (sm c sc)
+      (if (< c 128) (m5_rx_sy (+ sm 1024) c)
+        (nk_chars_syntax_code (ptr-read-u64 sm ,(* (- nelisp-rx-context-syntax-slot nelisp-rx-context-map-slot) 8)) c (ptr-read-u64 sc 3160016))))
+    (defun m5_rx_bnd (tp n pos op sm huni sc)
+      (let* ((bb (if (= pos 0) -1
+                     (if (= huni 1)
+                         (let* ((c (heap-read-u8 tp (- pos 1)))) (if (< c 128) c (+ c 4194048)))
+                       (sar (nl_gb_dec tp (m5_rx_prev tp pos huni) pos) 3))))
+             (ab (if (>= pos n) -1
+                     (if (= huni 1)
+                         (let* ((c (heap-read-u8 tp pos))) (if (< c 128) c (+ c 4194048)))
+                       (sar (nl_gb_dec tp pos n) 3)))))
         (if (if (>= op 18) (if (<= op 19) (if (< bb 0) 1 (< ab 0)) 0) 0)
             (if (= op 18) 1 0)
-          (if (if (>= bb 128) 1 (>= ab 128)) -2
-            (let* ((wb (if (< bb 0) 0 (m5_rx_sy sm bb)))
-                   (wa (if (< ab 0) 0 (m5_rx_sy sm ab)))
+          (if (if (>= bb 128) (< (m5_rx_syntax sm bb sc) 0)
+                    (if (>= ab 128) (< (m5_rx_syntax sm ab sc) 0) 0)) -2
+            (let* ((bc (if (< bb 0) 0 (m5_rx_syntax sm bb sc)))
+                   (ac (if (< ab 0) 0 (m5_rx_syntax sm ab sc)))
+                   (wb (if (= bc 2) 1 (if (= bc 3) 2 0)))
+                   (wa (if (= ac 2) 1 (if (= ac 3) 2 0)))
                    (b1 (if (< op 20) (if (= wb 1) 1 0) (if (> wb 0) 1 0)))
-                   (a1 (if (< op 20) (if (= wa 1) 1 0) (if (> wa 0) 1 0))))
-              (if (if (= op 16) 1 (= op 20))
-                  (if (if (= a1 1) (= b1 0) 0) 1 0)
+                   (a1 (if (< op 20) (if (= wa 1) 1 0) (if (> wa 0) 1 0)))
+                   (split (if (and (< op 20) (= wb 1) (= wa 1)
+                                   (or (>= bb 256) (>= ab 256)))
+                              (nk_chars_word_boundary bb ab
+                                (ptr-read-u64 sm ,(* (- nelisp-rx-context-scripts-slot nelisp-rx-context-map-slot) 8))
+                                (ptr-read-u64 sm ,(* (- nelisp-rx-context-categories-slot nelisp-rx-context-map-slot) 8))
+                                (ptr-read-u64 sm ,(* (- nelisp-rx-context-combining-slot nelisp-rx-context-map-slot) 8))
+                                (ptr-read-u64 sm ,(* (- nelisp-rx-context-separating-slot nelisp-rx-context-map-slot) 8))
+                                (ptr-read-u64 sc 3160016)) 0)))
+              (if (< split 0) -2
+                (if (if (= op 16) 1 (= op 20))
+                  (if (if (= a1 1) (or (= b1 0) (= split 1)) 0) 1 0)
                 (if (if (= op 17) 1 (= op 21))
-                    (if (if (= b1 1) (= a1 0) 0) 1 0)
-                  (if (= op 18) (if (= b1 a1) 0 1) (if (= b1 a1) 1 0)))))))))
-    ;; SYNCLS MASK NEG at byte POS of limit LIM (op 22): one ASCII character
-    ;; whose class code (0..15, the map at slots 332.. of the capture vector,
-    ;; SM + 1024 here) has its bit in MASK different from NEG.  1 holds, 0
-    ;; fails, -2 declines (byte >= 128, unfilled map or code outside 0..15).
-    ;; The bit is found by halving: shifts are not linked.
-    (defun m5_rx_cls (tp pos lim mask neg sm)
+                    (if (if (= b1 1) (or (= a1 0) (= split 1)) 0) 1 0)
+                  (if (= op 18) (if (or (/= b1 a1) (= split 1)) 1 0) (if (or (/= b1 a1) (= split 1)) 0 1))))))))))
+    ;; SYNCLS MASK NEG at byte POS (op 22): ASCII uses the cached class map;
+    ;; wide characters read the selected live syntax table. Return byte width,
+    ;; zero for no match, or -2 for an unsupported table/class.
+    (defun m5_rx_cls (tp pos lim mask neg sm huni sc)
       (if (>= pos lim) 0
-        (let* ((b (heap-read-u8 tp pos)))
-          (if (>= b 128) -2
-            (let* ((cls (m5_rx_sy (+ sm 1024) b)))
-              (if (< cls 0) -2
-                (if (>= cls 16) -2
-                  (let* ((m mask) (k cls))
-                    (seq (while (> k 0) (seq (setq m (/ m 2)) (setq k (- k 1))))
-                         (if (= (- m (* (/ m 2) 2)) neg) 0 1)))))))))) 
+        (let* ((dec (if (= huni 1) (let* ((c (heap-read-u8 tp pos)))
+                                   (+ (* (if (< c 128) c (+ c 4194048)) 8) 1))
+                     (nl_gb_dec tp pos lim)))
+               (cls (if (< dec 0) -2 (m5_rx_syntax sm (sar dec 3) sc))))
+          (if (or (< cls 0) (>= cls 16)) -2
+            (if (= (logand (shr mask cls) 1) neg) 0 (logand dec 7))))))
     ;; Character position of byte P (>= FOUND) of the match that starts at
     ;; byte FOUND = character CS; HUNI 1 means one byte per character.
     (defun m5_rx_cp (tp huni found cs p)
@@ -81827,12 +81980,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                     (m5_rx_category_set table (= (nl_val_tag table) 9)
                                         (ptr-read-u64 sc 3160024) c
                                         (ptr-read-u64 sc 3160016)))))
-        (if (= set 0) -2
-        (if (/= (nl_val_tag set) 10) -2
-          (let* ((box (nl_word_payload set)))
-            (if (>= category (heap-read-u64 box 0)) -2
-              (if (= (logand (heap-read-u8 (heap-read-u64 box 8) (shr category 3))
-                             (shl 1 (logand category 7))) 0) 0 1)))))))
+        (if (= set 0) -2 (nk_chars_category_member set category))))
     (defun m5_rx_cat (pp pc tp pos lim huni sc)
       (if (>= pos lim) 0
         (let* ((b (heap-read-u8 tp pos))
@@ -81846,16 +81994,19 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; GNU filters starts through the live canonical case table. In
     ;; particular, Unicode -> ASCII mappings cannot be assumed from downcase
     ;; names or Unicode properties (GNU may leave Kelvin / long s unchanged).
-    (defun m5_rx_cat_fold (sc c)
-      (if (< c 128) (if (and (>= c 65) (<= c 90)) (+ c 32) c)
-        (let* ((canon (ptr-read-u64 sc 3160032))
-               (value (if (= canon 3) 3
-                        (if (= (nl_val_tag canon) 9)
-                            (nl_ct_get_box_w (nl_word_payload canon) c 0)
-                          (if (= (bf_nemacs_char_table_owned_vector_p canon) 1)
-                              (nl_lct_owner_ref canon c (ptr-read-u64 sc 3160016)) 0)))))
+    ;; NK: nk_chars_fold -- Read a character's live canonical case mapping.
+    ;; ARGS: table=tagged char-table WORD or nil; c=raw char; env=environment.
+    ;; RETURNS: raw canonical character, -2 unsupported. Nil table is identity.
+    ;; EFFECTS: reads only; no allocation/GC. COST: bounded table depth.
+    ;; GNU: regex-emacs.c TRANSLATE. REF: rxn-fold. ABI: nk-v1.
+    (defun nk_chars_fold (table c env)
+      (if (= table 3) c
+        (let* ((value (nk_chars_table_ref table c env)))
           (if (= value 0) -2
             (if (= (nl_val_tag value) 2) (nl_word_payload value) c)))))
+    (defun m5_rx_cat_fold (sc c)
+      (if (< c 128) (if (and (>= c 65) (<= c 90)) (+ c 32) c)
+        (nk_chars_fold (ptr-read-u64 sc 3160032) c (ptr-read-u64 sc 3160016))))
     (defun m5_rx_cat_start (pp tp pos lim huni sc)
       (let* ((entry (m5_rx_w pp 3))
              (pc (if (= (m5_rx_w pp entry) 31) (+ entry 2) entry))
@@ -81871,6 +82022,18 @@ retains the checkout default. Application outputs still go to OUTPUT."
           (if (or (< dec 0) (>= folded 128)) 1
             (let* ((bit (m5_rx_cat_bit sc folded (m5_rx_w pp (+ pc 1)))))
               (if (< bit 0) -2 (if (= bit (m5_rx_w pp (+ pc 2))) 0 1))))))))
+    ;; Unicode SET (32): count, 128 ASCII membership bytes, then u32 range pairs.
+    ;; Shared text/character helpers own decoding and interval lookup.
+    (defun m5_rx_uclass (pp pc tp pos lim huni)
+      (if (>= pos lim) 0
+        (let* ((b (heap-read-u8 tp pos)))
+          (if (< b 128) (heap-read-u8 pp (+ (* (+ pc 2) 4) b))
+            (let* ((dec (if (= huni 1) (+ (* (+ b 4194048) 8) 1)
+                          (nl_gb_dec tp pos lim))))
+              (if (< dec 0) 0
+                (if (= (nk_chars_ranges_contains (+ pp (* (+ pc 34) 4))
+                                                 (m5_rx_w pp (+ pc 1)) (sar dec 3)) 0)
+                    0 (logand dec 7))))))))
     ;; Run the program from word PC0 at byte POS0.  Answers the end byte, -1
     ;; (no match here; the registers are restored) or -2 (decline).
     (defun m5_rx_run (pp tp n lim pc0 pos0 sc sm huni)
@@ -81902,7 +82065,47 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                (setq sp (- sp 1))))
                         (setq failing 0))))
              (let* ((op (m5_rx_w pp pc)))
-               (if (= op 0) (setq res pos)
+               (if (= op 33)
+                   (let* ((mn (m5_rx_w pp (+ pc 1))) (mx (m5_rx_w pp (+ pc 2)))
+                          (apc (+ pc 3))
+                          (nxt (+ apc (+ 34 (* (m5_rx_w pp (+ apc 1)) 2))))
+                          (end pos) (minb pos) (k 0) (st 0))
+                     (seq
+                      (while (and (= st 0) (< k mx) (< end lim))
+                        (let* ((width (m5_rx_uclass pp apc tp end lim huni)))
+                          (if (> width 0)
+                              (seq (setq end (+ end width)) (setq k (+ k 1))
+                                   (if (= k mn) (setq minb end) 0))
+                            (setq st 1))))
+                      (if (< k mn) (setq failing 1)
+                        (seq
+                         (if (> k mn)
+                             (if (>= sp 65536) (setq st -2)
+                               (let* ((f (+ fb (* sp 32))) (prev (m5_rx_prev tp end huni)))
+                                 (seq (ptr-write-u64 f 0 (+ nxt 2199023255552))
+                                      (ptr-write-u64 f 8 prev) (ptr-write-u64 f 16 usp)
+                                      (ptr-write-u64 f 24 minb) (setq sp (+ sp 1))))) 0)
+                         (if (= st -2) (setq res -2)
+                           (seq (setq pos end) (setq pc nxt)))))))
+               (if (= op 34)
+                   (if (>= pos lim) (setq failing 1)
+                     (let* ((dec (if (= huni 1) (+ (* (heap-read-u8 tp pos) 8) 1)
+                                   (nl_gb_dec tp pos lim)))
+                            (c (sar dec 3))
+                            (c (if (and (= huni 1) (>= c 128)) (+ c 4194048) c))
+                            (table (ptr-read-u64 sc 3160032))
+                            (env (ptr-read-u64 sc 3160016))
+                            (a (nk_chars_fold table c env))
+                            (b (nk_chars_fold table (m5_rx_w pp (+ pc 1)) env)))
+                       (if (or (< a 0) (< b 0)) (setq res -2)
+                         (if (or (< dec 0) (/= a b)) (setq failing 1)
+                           (seq (setq pos (+ pos (logand dec 7))) (setq pc (+ pc 2)))))))
+               (if (= op 32)
+                   (let* ((width (m5_rx_uclass pp pc tp pos lim huni)))
+                     (if (= width 0) (setq failing 1)
+                       (seq (setq pos (+ pos width))
+                            (setq pc (+ pc (+ 34 (* (m5_rx_w pp (+ pc 1)) 2)))))))
+                 (if (= op 0) (setq res pos)
                  (if (< op 5)
                      (if (>= pos lim) (setq failing 1)
                        (let* ((r (m5_rx_one pp pc (heap-read-u8 tp pos))))
@@ -81951,13 +82154,14 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                          (if (< s 0) (setq failing 1)
                                            (if (< e 0) (setq failing 1)
                                              (if (< e s) (setq res -2)
-                                               (if (> (+ pos (- e s)) lim) (setq failing 1)
-                                                 (let* ((st (m5_rx_bref tp s pos (- e s) fold)))
-                                                   (if (= st 1)
-                                                       (seq (setq pos (+ pos (- e s)))
-                                                            (setq pc (+ pc 2)))
-                                                     (if (= st 2) (setq failing 1)
-                                                       (setq res -2)))))))))
+                                               (if (and (= fold 0) (> (+ pos (- e s)) lim)) (setq failing 1)
+                                                 (let* ((prepared (/= (logand (m5_rx_w pp 2) 16384) 0))
+                                                        (st (m5_rx_bref tp s pos (- e s) fold lim huni
+                                                             (if (= prepared 1) (ptr-read-u64 sc 3160032) 0)
+                                                             (if (= prepared 1) (ptr-read-u64 sc 3160016) 0))))
+                                                   (if (>= st 0)
+                                                       (seq (setq pos st) (setq pc (+ pc 2)))
+                                                     (if (= st -1) (setq failing 1) (setq res -2)))))))))
                                      (if (= op 15)
                                          (let* ((mn (m5_rx_w pp (+ pc 1)))
                                                 (mx (m5_rx_w pp (+ pc 2)))
@@ -81999,12 +82203,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                  (if (= st -2) (setq res -2)
                                                    (seq (setq pos (+ pos k)) (setq pc nxt))))))))
                                        (if (if (>= op 16) (<= op 21) 0)
-                                           (let* ((r (m5_rx_bnd tp n pos op sm)))
+                                           (let* ((r (m5_rx_bnd tp n pos op sm huni sc)))
                                              (if (= r 1) (setq pc (+ pc 1))
                                                (if (= r 0) (setq failing 1) (setq res -2))))
                                          (if (= op 22)
-                                             (let* ((r (m5_rx_cls tp pos lim (m5_rx_w pp (+ pc 1)) (m5_rx_w pp (+ pc 2)) sm)))
-                                               (if (= r 1) (seq (setq pos (+ pos 1)) (setq pc (+ pc 3)))
+                                             (let* ((r (m5_rx_cls tp pos lim (m5_rx_w pp (+ pc 1)) (m5_rx_w pp (+ pc 2)) sm huni sc)))
+                                               (if (> r 0) (seq (setq pos (+ pos r)) (setq pc (+ pc 3)))
                                                  (if (= r 0) (setq failing 1) (setq res -2))))
                                            (if (= op 23)
                                                (let* ((i pos) (end (+ pos (m5_rx_w pp (+ pc 2))))
@@ -82114,7 +82318,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
 									      (setq sp (+ sp 1))))) 0)
 								     (if (= st -2) (setq res -2)
 								       (seq (setq pos end) (setq pc (+ pc 5)))))))))
-							   (setq res -2))))))))))))))))))))))))))
+							   (setq res -2)))))))))))))))))))))))))))))
          res)))
     ;; Exact wide literal on a multibyte snapshot. A valid leading byte
     ;; cannot start inside another character, so compare the bytes directly.
@@ -82148,7 +82352,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
         (if (or (= store 0) (/= (m5_unibyte_tag_p (sexp-tag prog)) 1)
                 (/= (m5_string_tag_p (sexp-tag scr)) 1)
                 (< (m5_strlen scr) 3200000) (= capw 3)
-                (< (nl_vector_length capw) 465) (< start 0)
+                (< (nl_vector_length capw) ,nelisp-rx-context-length) (< start 0)
                 (if (< lower 0) (< lim start) (> lower start))) -2
           (let* ((pp (nl_bi_strptr prog)) (sc (nl_bi_strptr scr))
                  (bytes (sar (ptr-read-u64 r 152) 2))
@@ -82167,6 +82371,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                (ptr-write-u64 d 0 data)
                (ptr-write-u64 d 8 (sar (ptr-read-u64 r 144) 2))
                (ptr-write-u64 d 16 (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes))
+               (if (= (logand pflags 48) 0) 0 (ptr-write-u64 sc 3160016 env))
                (if (= (logand pflags 16384) 0) 0
                  (seq (ptr-write-u64 sc 3160000 (nl_vector_slot_word capw 461))
                       (ptr-write-u64 sc 3160008 (nl_vector_slot_word capw 462))
@@ -82225,9 +82430,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                           (if (if (= capw 3) 0 (< (nl_vector_length capw) (* 2 ng))) -2
                            (if (if (= (logand pflags 8) 0) 0 (m5_unibyte_tag_p ht)) -2
                             (if (if (= (logand pflags 16) 0) 0
-                                  (if (= capw 3) 1 (< (nl_vector_length capw) 332))) -2
+                                  (if (= capw 3) 1 (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
                             (if (if (= (logand pflags 32) 0) 0
-                                    (if (= capw 3) 1 (< (nl_vector_length capw) 460))) -2
+                                    (if (= capw 3) 1 (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
                             (if (if (= huni 1) (> lim hnb) 0) -2
                               (let* ((data (if (= store 0) 0
                                               (if (= (sar (ptr-read-u64 r 152) 2) hnb)
@@ -82247,7 +82452,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                   (if (< lb 0) -2
                                     (if (> lb hnb) -2
                                       (seq
-                                       (if (= (logand pflags 16384) 0) 0
+                                       (if (= (logand pflags 48) 0) 0 (ptr-write-u64 sc 3160016 env))
+               (if (= (logand pflags 16384) 0) 0
                                          (seq
                                           (ptr-write-u64 sc 3160000 (nl_vector_slot_word capw 461))
                                           (ptr-write-u64 sc 3160008 (nl_vector_slot_word capw 462))
@@ -82629,7 +82835,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
 				      (and (>= op 16) (<= op 21)))
 				  (setq pc (+ pc 1)))
 				 ((= op 23) (setq pc (+ pc 3)))
-				 ((= op 14) (setq answer 1))
+				 ((or (= op 14) (= op 32) (= op 33) (= op 34)) (setq answer 1))
 				 ((= op 15)
 				  (let*
 				      ((atom (+ pc 3))
@@ -82832,12 +83038,13 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                 (let* ((b (heap-read-u8 tp i)))
                                   (if (< b 128)
                                       (if (= (heap-read-u8 pp (+ 20 b)) 0) 1 0)
-                                    (if (/= (logand pflags 256) 0) 1
+                                    (if (and (= huni 0) (< b 192)) 1
+                                      (if (/= (logand pflags 256) 0) 1
                                       (if (= (logand pflags 128) 0) 0
                                         ;; Default-fold long s and Kelvin sign
                                         ;; are conservative exceptions.
                                         (if (= fold 0) 1
-                                          (if (= b 197) 0 (if (= b 226) 0 1))))))))
+                                          (if (= b 197) 0 (if (= b 226) 0 1)))))))))
                             0)))
                (if (= skip 2) (setq done 1)
                  (if (= skip 1)
@@ -82867,7 +83074,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                         (if (>= rr 0)
                             (seq (setq found i) (setq endb rr) (setq done 1))
                           (if (= rr -2) (seq (setq found -2) (setq done 1))
-                            (if (= anch 1) (setq done 1) (setq i (+ i 1))))))))))))
+                            (if (= anch 1) (setq done 1) (setq i (+ i (if (or (= huni 1) (>= i lb)) 1 (nl_u8_clen_at (heap-read-u8 tp i)))))))))))))))
          (if (< found 0) found
            (let* ((cs (if (= back 1) c
                        (if (= huni 1) found
@@ -82904,15 +83111,15 @@ retains the checkout default. Application outputs still go to OUTPUT."
    ((atom form) form)
    ((and (eq (cadr form) 'tp)
          (memq (car form) '(heap-read-u8 ptr-read-u64 nl_gb_dec nl_gb_leads m5_string_search_bytes)))
-    (cons (cdr (assq (car form) '((heap-read-u8 . m5_rx_byte)
-                                 (ptr-read-u64 . m5_rx_u64)
-                                 (nl_gb_dec . m5_rx_dec)
-                                 (nl_gb_leads . m5_rx_leads)
+    (cons (cdr (assq (car form) '((heap-read-u8 . nk_text_read_u8)
+                                 (ptr-read-u64 . nk_text_read_u64)
+                                 (nl_gb_dec . nk_text_decode)
+                                 (nl_gb_leads . nk_text_count_chars)
                                  (m5_string_search_bytes . m5_rx_gap_find))))
           (mapcar (lambda (part) (nelisp-standalone--rx-gap-form part names)) (cdr form))))
    (t (mapcar (lambda (part) (nelisp-standalone--rx-gap-form part names)) form))))
 
-(let* ((names '(m5_rx_bref m5_rx_bnd m5_rx_cls m5_rx_cp m5_rx_high_width
+(let* ((names '(m5_rx_uclass m5_rx_bref m5_rx_bnd m5_rx_cls m5_rx_cp m5_rx_high_width
                 m5_rx_cat m5_rx_cat_start m5_rx_run m5_rx_exact m5_rx_probe
                 m5_rx_next_bol m5_rx_next_high m5_rx_next_literal
                 m5_rx_scan_buffer m5_rx_scan m5_rx_prev m5_rx_suffix_find m5_rx_category_suffix
@@ -82928,6 +83135,27 @@ retains the checkout default. Application outputs still go to OUTPUT."
     (error "Incomplete regexp gap executor: %d/%d" (length copies) (length names)))
   (setq nelisp-standalone--applyfn-m5-helpers
         (append nelisp-standalone--applyfn-m5-helpers (nreverse copies))))
+
+(defun nelisp-standalone--validate-native-if-arities (definitions)
+  "Reject extra IF arms in native DEFINITIONS before expensive compilation.
+The native dialect takes one ELSE expression; use seq for several effects."
+  (cl-labels ((walk (form name)
+               (when (consp form)
+                 (unless (eq (car form) 'quote)
+                   (when (and (eq (car form) 'if) (or (< (length form) 3) (> (length form) 4)))
+                     (error "Native IF arity in %s: %d elements (use seq)" name (length form)))
+                   (dolist (part form) (walk part name))))))
+    (dolist (definition definitions)
+      (dolist (body (cdddr definition)) (walk body (cadr definition))))))
+
+(nelisp-standalone--validate-native-if-arities
+ (cl-remove-if-not
+  (lambda (definition)
+    (let ((name (cadr definition)))
+      (and (symbolp name)
+           (or (string-prefix-p "m5_rx_" (symbol-name name))
+               (string-prefix-p "nk_" (symbol-name name))))))
+  nelisp-standalone--applyfn-m5-helpers))
 
 (provide 'nelisp-standalone-build)
 

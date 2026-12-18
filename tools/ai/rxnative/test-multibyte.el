@@ -1,0 +1,80 @@
+;;; test-multibyte.el --- GNU/native/reference multibyte corpus -*- lexical-binding: t; -*-
+;; Run from the repository root with -L lisp. Default: GNU oracle.
+;; RX_MB_REF=1: reference VM; RX_MB_NATIVE=1: standalone native VM.
+;; Compare MB lines, and require the completion marker and zero declines.
+(let ((root (expand-file-name "../../.." (file-name-directory load-file-name))))
+  (when (getenv "RX_MB_REF")
+    (load (expand-file-name "tools/ai/rxnative/host-shim.el" root) nil t)
+    (load (expand-file-name "packages/emacs-lib-core/src/emacs-word-boundary-data.el" root) nil t))
+  (when (and (getenv "RX_MB_NATIVE") (not (fboundp 'nlre--nat-compile)))
+    (load (expand-file-name "lisp/nelisp-stdlib-regexp.el" root) nil t))
+  (when (or (getenv "RX_MB_REF") (getenv "RX_MB_NATIVE"))
+    (require 'nelisp-stdlib-unicode)))
+(defvar mb-count 0)
+(defvar mb-declines 0)
+(defvar mb-compiles 0)
+(defvar mb-programs (make-hash-table :test 'equal))
+(defun mb-answer (pattern text fold start &optional buffer)
+  (let ((case-fold-search fold))
+    (if (or (getenv "RX_MB_REF") (getenv "RX_MB_NATIVE"))
+        (let* ((nlre--nat-allow-syn t) (nlre--nat-allow-cls t)
+               (key (list pattern fold (syntax-table)))
+               (program (or (gethash key mb-programs)
+                            (progn (setq mb-compiles (1+ mb-compiles))
+                              (puthash key (nlre--nat-compile pattern fold) mb-programs)))))
+          (if (not program) (progn (setq mb-declines (1+ mb-declines)) 'compiler-decline)
+            (nlre--nat-cls-fill)
+            (let ((r (if buffer
+                         (let ((b (funcall nlre--current-buffer-function)))
+                           (nlre--nat-run-buffer (cons program (aref program 4)) b b start (length text) nil))
+                       (nlre--nat-run (cons program (aref program 4)) text start (length text) nil (length text)))))
+              (cond ((eq r t) (setq mb-declines (1+ mb-declines)) 'vm-decline)
+                    ((null r) nil)
+                    (t (let ((i 0) (md nil))
+                         (while (< i (* 2 (aref program 4)))
+                           (push (let ((c (aref nlre--nat-caps i))) (and (>= c 0) c)) md)
+                           (setq i (1+ i)))
+                         (nreverse md)))))))
+      (when (string-match pattern text start) (match-data)))))
+(dolist (pattern '("あ+" "あ*い" "k+" "S+" "\\(Ä\\)\\1" "\\(Σ\\)\\1" "\\(.\\)\\1" "\\(\\w\\)\\1" "[ぁ-ん]+" "[^[:ascii:]]+"
+                   "[[:alpha:]]+" "[[:alnum:]]+" "[[:word:]]+"
+                   "[[:upper:]]+" "[[:lower:]]+" "[[:space:]]+" "[[:punct:]]+"
+                   "[[:multibyte:]]+" "[[:nonascii:]]+" "[[:graph:]]+" "[[:print:]]+"
+                   "Ä+" "Σ+" "[ÄΣ]+" "\\w+" "\\W+" "\\sw+" "\\s-+"
+                   "\\<あ\\>" "\\_<あ\\_>" "\\bあ" "あ\\B" "\\cj+" "\\Cj+"
+                   "\\(あ+\\)い" "[[:alpha:]]+ [[:alpha:]]+$"))
+  (dolist (text '("ああいう xyz" "aあb" "Ää" "Σσς" "é" "　\tあ、。" "é123" "“Kſ”kS" "Ⱥⱥ" "ⱥȺ"))
+    (dolist (fold '(nil t))
+      (dolist (start '(0 1))
+        (prin1 (list 'MB mb-count (mb-answer pattern text fold start))) (terpri)
+        (setq mb-count (1+ mb-count))))))
+;; A non-standard syntax table must be read for wide characters as well.
+(with-syntax-table (copy-syntax-table)
+  (modify-syntax-entry ?あ "_")
+  (when (fboundp 'nlre-clear-syntax-cache) (nlre-clear-syntax-cache))
+  (dolist (pattern '("\\w+" "\\s_+" "\\_<あ\\_>" "[[:word:]]+" "[[:punct:]]+"))
+    (prin1 (list 'MB mb-count (mb-answer pattern "ああい" nil 0))) (terpri)
+    (setq mb-count (1+ mb-count))))
+(dolist (text (list (concat "あ" (string-to-multibyte (unibyte-string 128)) "い")
+                    (string #x200000)
+                    (concat "Ä" (string-to-multibyte (unibyte-string 255)) "ä")))
+  (dolist (pattern '("." ".+" "[^[:ascii:]]+" "[[:nonascii:]]+"
+                     "[[:multibyte:]]+" "[[:alpha:]]+" "\\w+" "\\W+"))
+    (dolist (fold '(nil t))
+      (prin1 (list 'MB mb-count (mb-answer pattern text fold 0))) (terpri)
+      (setq mb-count (1+ mb-count)))))
+;; Keep the string corpus's compile-cache check independent of buffer syntax.
+(when (or (getenv "RX_MB_REF") (getenv "RX_MB_NATIVE"))
+  (unless (= mb-compiles 81) (error "Unexpected string compile count: %S" mb-compiles)))
+(let ((text "日本Ääあ é Σσς Ⱥⱥ"))
+  (dolist (gap (list 0 1 2 (1- (length text)) (length text)))
+    (with-temp-buffer
+      (insert text) (goto-char (1+ gap)) (insert "!") (delete-char -1)
+      (dolist (pattern '(".+" "\\w+" "[[:alpha:]]+" "[ぁ-ん]+" "[^[:ascii:]]+"
+                         "\\cj+" "\\(Ä\\)\\1" "\\bあ" "\\(Ⱥ\\)\\1"))
+        (dolist (fold '(nil t))
+          (prin1 (list 'MB mb-count (mb-answer pattern text fold 0
+                                    (and (getenv "RX_MB_NATIVE") t)))) (terpri)
+          (setq mb-count (1+ mb-count)))))))
+(princ (format "MB-COMPLETE cases=%d declines=%d\n" mb-count mb-declines))
+(when (> mb-declines 0) (kill-emacs 1))
