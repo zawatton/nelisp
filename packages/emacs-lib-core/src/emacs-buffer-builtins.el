@@ -1767,7 +1767,7 @@ under the live Magit bridge even when the actual current buffer is valid."
   (emacs-buffer-builtins--call-emacs-buffer
    'emacs-buffer-string-text-property (cons operation (cons string args))))
 
-(defvar buffer-invisibility-spec nil
+(defvar buffer-invisibility-spec t
   "Standalone bridge for Emacs's per-buffer invisibility spec.")
 
 (when (fboundp 'make-variable-buffer-local)
