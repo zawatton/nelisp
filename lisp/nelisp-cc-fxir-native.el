@@ -1321,6 +1321,69 @@ the normal lowerer retains every live guard and checked-region verifier."
 (defvar nelisp-cc-fxir-native--word-only nil
   "Generate rows for the opt-in native value ABI preparation unit.")
 
+(defun nelisp-cc-fxir-native--external-dynamic-p (name)
+  "Whether external source provenance proves NAME has a nil environment."
+  (let ((entry (cl-find 'nelisp-fxir-native-external-data
+                       nelisp-cc-fxir-native--data-files :key #'cdr)))
+    (and entry
+         (cl-some (lambda (group)
+                    (let ((provider (assq name (cdr group))))
+                      (and provider (nth 3 provider))))
+                  (nelisp-cc-fxir-native--read-data
+                   (car entry) 'nelisp-fxir-native-external-providers)))))
+
+(defvar nelisp-cc-fxir-native-specpdl t
+  "Use the shared bytecode/FX specpdl for rows with explicit dynamic bindings.
+Nil retains the general-frame reference lowering for differential checks.")
+
+(defconst nelisp-cc-fxir-native--binding-link-slot 16
+  "Binding-link field of the shared N4 state and bytecode aux ABI.
+See `wf_bytecode_aux_new'; both owners use this existing layout.")
+
+(defconst nelisp-cc-fxir-native--binding-parent-slot 8
+  "Previous-link field of the shared binding-link ABI.")
+
+(defun nelisp-cc-fxir-native--specpdl-form (form dynamic)
+  "For a proven DYNAMIC row, lower bindings in FORM through the shared specpdl.
+Rows without explicit VARBIND retain their original generated form."
+  (let (found)
+    (cl-labels ((scan (x)
+                  (when (consp x)
+                    (if (eq (car x) 'wf_bytecode_varbind) (setq found t)
+                      (mapc #'scan x)))))
+      (scan form))
+    (if (not (and dynamic nelisp-cc-fxir-native-specpdl found)) form
+      (cl-labels
+          ((lower (x)
+             (cond
+              ((atom x) x)
+              ((memq (car x) '(wf_bytecode_varbind nc_late_varbind))
+               `(let* ((bind-name ,(nth 2 x)) (bind-value ,(nth 3 x)))
+                  (seq
+                   (if (and (= aux 0) (= nb 0))
+                       (if (= (m5_fx_lean_candidate bind-name) 1)
+                           (setq aux (wf_bytecode_aux_new env (nl_n4_state env))) 0) 0)
+                   (if (= aux 0) (wf_bytecode_varbind env bind-name bind-value)
+                     (if (= (wf_bytecode_w_lean_bind env bind-name bind-value aux) 0) 0
+                       (let* ((rc (wf_bytecode_varbind env bind-name bind-value)))
+                         (seq (if (= rc 0) (m5_fx_general_event env aux) 0) rc)))))))
+              ((eq (car x) 'nc_unbind_n)
+               `(m5_fx_unbind env aux ,(nth 2 x) nb))
+              ((eq (car x) 'nc_unbind_to)
+               `(if (> nb ,(nth 3 x))
+                    (seq (m5_fx_unbind env aux (- nb ,(nth 3 x)) nb) ,(nth 3 x)) nb))
+              ((and (eq (car x) 'let*) (assq 'mark (cadr x)))
+               (cons 'let* (cons (append (cadr x) '((aux 0))) (mapcar #'lower (cddr x)))))
+              ((equal x '(if (> nb 0) (nc_unbind_n env nb) 0))
+               `(seq
+                 (if (> nb 0) (m5_fx_unbind env aux nb nb) 0)
+                 (if (= aux 0) 0
+                   (ptr-write-u64 (nl_n4_state env) ,nelisp-cc-fxir-native--binding-link-slot
+                     (ptr-read-u64 (ptr-read-u64 (+ aux ,nelisp-cc-fxir-native--binding-link-slot) 0)
+                                   ,nelisp-cc-fxir-native--binding-parent-slot)))))
+              (t (mapcar #'lower x)))))
+        (lower form)))))
+
 (defun nelisp-cc-fxir-native--defun (row &optional body-factory)
   "Generate nc_ID for ROW, optionally replacing only its lowered body.
 BODY-FACTORY receives the original lowering after frame sizing facts are set."
@@ -1448,7 +1511,10 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
         (let ((nelisp-cc-fxir-native-condition-facts nil))
           (nelisp-cc-fxir-native--defun row body-factory))
       (cl-subst (logand (+ (* fsize 8) 31) -32) 'fbytes
-                (cl-subst cbase 'cbase (cl-subst fsize 'fsize form))))))
+                (cl-subst cbase 'cbase
+                          (cl-subst fsize 'fsize
+                                    (nelisp-cc-fxir-native--specpdl-form
+                                     form (nelisp-cc-fxir-native--external-dynamic-p (car row)))))))))
 
 (defun nelisp-cc-fxir-native--dispatch (ids lo hi)
   "Build a row-address resolver over sorted IDS in index range LO..HI."
