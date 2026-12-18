@@ -50,3 +50,26 @@
     (let ((hit (re-search-forward "^foo\\|Zar" nil t)))
       (prin1 (list 'custom-case hit (match-data t)))
       (terpri))))
+
+;; Point assertions cannot use a snapshot's starter proof. Exercise both
+;; branch orders, nested alternatives, bounds, narrowing and live syntax.
+;; Keep non-ASCII text so the multibyte candidate path is eligible.
+(with-temp-buffer
+  (insert "日本 foo\nbody tail\nfoo\n")
+  (dolist (fold '(nil t))
+    (let ((case-fold-search fold))
+      (dolist (narrow '(nil t))
+        (save-restriction
+          (when narrow (narrow-to-region 4 (1- (point-max))))
+          (dolist (other '("^foo" "tail$" "\\`foo" "foo\\'" "\\bbody\\b"))
+            (dolist (regexp (list (concat other "\\|\\=body")
+                                  (concat "\\=body\\|" other)
+                                  (concat "\\(?:" other "\\|\\=body\\)")))
+              (dolist (origin (list (point-min) 8 9 (point-max)))
+                (dolist (bound (list origin (min (point-max) (+ origin 4)) (point-max)))
+                  (goto-char origin)
+                  (set-match-data '(1 1))
+                  (let ((hit (re-search-forward regexp bound t)))
+                    (prin1 (list 'point-alternative fold narrow regexp origin bound
+                                 hit (point) (match-data t)))
+                    (terpri)))))))))))
