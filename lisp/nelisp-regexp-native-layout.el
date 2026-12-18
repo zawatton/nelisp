@@ -26,8 +26,18 @@
 (defconst nelisp-rx-scratch-prefix-classes-offset 3195000)
 (defconst nelisp-rx-scratch-minimum-bytes 3200000)
 (defconst nelisp-rx-scratch-prefix-visit-count 6000)
-(defconst nelisp-rx-property-free-bit 18)
-(defconst nelisp-rx-property-free-flag (ash 1 nelisp-rx-property-free-bit))
-(defconst nelisp-rx-property-free-byte (+ 8 (/ nelisp-rx-property-free-bit 8)))
-(defconst nelisp-rx-property-free-mask (ash 1 (% nelisp-rx-property-free-bit 8)))
+(defmacro nelisp-rx-property-free-layout (part &optional program)
+  "Expand a proof-layout PART without requiring host variable evaluation.
+The prelude compiler imports macro definitions without executing defconsts.
+Keep the bit declaration here and return the same literal test everywhere."
+  (let* ((bit 18) (flag (ash 1 bit)) (byte (+ 8 (/ bit 8)))
+         (mask (ash 1 (% bit 8))))
+    (cond ((eq part 'bit) bit) ((eq part 'flag) flag)
+          ((eq part 'byte) byte) ((eq part 'mask) mask)
+          ((eq part 'test) `(/= 0 (logand (aref ,program ,byte) ,mask)))
+          (t (error "Unknown regexp proof layout part: %S" part)))))
+(defconst nelisp-rx-property-free-bit (nelisp-rx-property-free-layout bit))
+(defconst nelisp-rx-property-free-flag (nelisp-rx-property-free-layout flag))
+(defconst nelisp-rx-property-free-byte (nelisp-rx-property-free-layout byte))
+(defconst nelisp-rx-property-free-mask (nelisp-rx-property-free-layout mask))
 (provide 'nelisp-regexp-native-layout)

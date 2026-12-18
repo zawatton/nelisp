@@ -4064,8 +4064,7 @@ Only programs which actually need the property proof populate this cache.")
   "PROGRAM's compiler proof that it has no syntax-property reads.
 The named layout supplies the bit; expansion adds only a byte/mask test.
 POSIX sets can depend on the syntax TABLE while ignoring its text properties."
-  `(/= 0 (logand (aref ,program ,nelisp-rx-property-free-byte)
-                 ,nelisp-rx-property-free-mask)))
+  `(nelisp-rx-property-free-layout test ,program))
 
 (defun nlre--nat-read-syntax-masks (program)
   "Return (t . MASKS) for a program whose syntax reads can be proved safe."
