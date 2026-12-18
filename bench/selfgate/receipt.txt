@@ -319,3 +319,60 @@ e20fb6465c5118360ae512cde4d42003b5d8db49b808abca95505b07c1cc6bfb  packages/emacs
 0b258f169ae649fd48ed576fbb524d700fc211f867f9ea554b59001f8d21eca0  test/par-source-file-scope.el
 b413af0be82e10ca5340d503ba0c8954b29ae8a6ce48c080476c743534dce77a  test/par-source-file-scope.gnu
 f5e1f047ec61086d8a8582f89df62564f23214c691c5587b35ed72193a510cf9  tools/nelisp-native-inventory.txt
+
+
+c3 split diagnosis and partial repair receipt
+c3-status: FAIL -- requested performance recovery is incomplete. Do not accept as a passing lane.
+c3-parent: 3deb3a97015f181da1f9e12b92a7a7b0983b18ad
+c3-date: 2026-12-18
+c3-model: gpt-6.1-sol; implementation and verification performed locally, no delegation.
+c3-scope: no full gate; split 4 rows, final requested 8 rows, related parity 7/7, tier.
+c3-cpus: sampled CPU19=98%, CPU20=100% idle; builds 19/20, measurements 19.
+c3-memory: all launched Emacs/NeLisp/Python processes inherit ulimit -v 8388608; at most two heavy processes.
+c3-scratch: .lane-tmp/c3; TMPDIR=.lane-tmp/tmp; no /tmp scratch.
+c3-builds: separate detached worktrees .lane-tmp/c3-a and c3-b at dde45ee19 (e50037d52 parent); exact e500 patch split by the requested paths. Both make standalone-reader NELISP_READER_DYNAMIC=1 and make -f mk/emacs-lib.mk bake-runtime-dump succeeded. The first bake attempt omitted -f and failed before doing work; corrected without rebuilding the readers.
+c3-a: emacs-load.el, standalone-build.el and corresponding native inventory justification.
+c3-b: nnheader vendor payload/manifests, preload, harvest and native-load-data edits.
+c3-method: shared measure-ir.sh, PMC backend, same execution tree/HOME/fixture pathname; swap entire target/nelisp.* artifact family plus dump; alternate base/variant, variant/base, base/variant; median of three; streaming SHA256 checks verify restoration. Fresh formal variants retained their generated image metadata; control uses pinned r150 artifacts.
+
+Median Ir/call (separately matched controls):
+| Row | r150 for A | A only | Delta | r150 for B | B only | Delta |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| dcl-elc | 87505993 | 88246878 | +0.847% | 87506586 | 87494681 | -0.014% |
+| rqtr | 1423512590 | 1445458483 | +1.542% | 1423509397 | 1422205649 | -0.092% |
+| acp | 132375730 | 136688586 | +3.258% | 132373861 | 134248918 | +1.416% |
+| rxfo | 4492944579 | 4515953950 | +0.512% | 4492945910 | 4497081948 | +0.092% |
+
+Diagnosis: A alone reproduces all four rises. B alone also raises acp, so this is not an exclusive A-or-B result and the effects must not be added linearly. The two halves interact in image preparation.
+Function-level rqtr Callgrind, N minus N=0: 1423792788 -> 1445746115 (+1.542%). Top self-Ir additions: nl_capture_filter_contains +4687816, nelisp_frame_local_prepend_fresh +1834770, nelisp_frame_captured_decls +1765302, nelisp_symbol_key_equal +1084168. Retained declarations add list scans, marker installs and legacy symbol clones.
+Image checks: nnheader feature and nnheader-parse-nov are absent in A, B, control and GNU snapshots; the existing parity proves on-demand require/source reload. No nnheader preload was added or removed. B's only feature addition against the pinned control is desktop, but A also adds it; this cannot be attributed uniquely to B. GNU -Q does not preload desktop. This fresh-build/pinned-image discrepancy remains to be explained. B changes the generated image and two native loader data rows (12000/12002); the full image byte offsets are not claimed stable or GNU-equivalent. Artifact sizes and hashes are recorded below.
+
+Partial repair: retain the full declaration sequence but write it with the existing shared tagged-cons constructor in the two frame declaration helpers, avoiding legacy Sexp boxes and symbol clones. No function semantics, declaration order or duplicates removed.
+Final matched medians, three alternating samples:
+| Row | r150 | Partial repair | Delta |
+| --- | ---: | ---: | ---: |
+| dcl-elc | 87506011 | 87893272 | +0.443% |
+| rqtr | 1423508741 | 1435378991 | +0.834% |
+| acp | 132372932 | 134829978 | +1.856% |
+| rxfo | 4492943313 | 4506496137 | +0.302% |
+| pe | 332977 | 332891 | -0.026% |
+| ucl | 1702848854 | 1694727312 | -0.477% |
+| sk | 657082259 | 649360065 | -1.175% |
+| ld1 | 813905 | 813851 | -0.007% |
+
+Validation: final related parity ROWS=7 MATCH=7, including time.el and a new GNU differential reference for repeated declarations, reflected order, GC and closure invocation. GNU independently matches the new expected row. Tier PASS: checked=21148 findings=0 promotions=0 allowed=0. Mutation: no row in tools/gate-mutations.txt targets the changed frame helper file or parity files, therefore no static target patterns or live runs apply. git diff --check passes. No full gate or threshold/baseline changes.
+Changed native words/reuse (no new native entries):
+- nelisp_frame_local_prepend_fresh: shared nelisp_cons_construct_w, nl_record_slot_word, record-slot-set. Reusable declaration installation for every captured closure environment.
+- nelisp_frame_local_declare_one: the same shared constructor/record helpers; existing run-marker branches unchanged. Reusable bodyless-defvar declaration storage for source/eval/body scopes.
+GNU eval is the declaration-semantics Lisp reference; par-source-file-scope's new spine case is the differential test.
+Git refused index.lock with Read-only file system; no commit was created. Fix patch, receipt-only patch and exact two-commit plan are in .lane-tmp/c3. Remaining work: remove the retained-declaration and generic-dispatch overhead without discarding GNU-visible metadata; trace A/B acp interaction and the fresh-image desktop load before claiming the GNU preload set matches.
+Evidence: .lane-tmp/c3/{split-results.log,rqtr-diff.tsv,profile,final-results.log,par-fix,par-gnu-final,tier.log,artifact-identities.json}; formal build/bake logs alongside.
+c3-base-target/nelisp: size=39042352 sha256=6bb1e11b9475d9b04eb17629b21016ee031148afc39b82fa4021d6e477c73a2d
+c3-base-build/nemacs-runtime.dump: size=85478260 sha256=463805345ff1bd01b333859164c4ebe29cb210f6cbeb8bef68ced2aac2e0932e
+c3-a-target/nelisp: size=39046504 sha256=62de04c825999bfe1956f938899ea8f716f6f267984305b84bd91d81db0d9b8e
+c3-a-build/nemacs-runtime.dump: size=85815143 sha256=f4b4fea4701896371abf986314a63473278e0c4f496ff6875b12032621bcf43c
+c3-b-target/nelisp: size=39046448 sha256=32d65da7bb0120195672d426c7fd633e9846736585cc97c0f402a8c9758c17d8
+c3-b-build/nemacs-runtime.dump: size=85817994 sha256=ffa7c5bf2b29d3d804d6fce7d6e966a46341d00a7074fbeb8844ec2c696554f7
+c3-final-target/nelisp: size=39046504 sha256=62a09d7d89472e20ec6ed2dbd6ba4bd0f60a63dddc8cf4dbf5ebdc88e0d77968
+c3-final-build/nemacs-runtime.dump: size=85459147 sha256=b913160f8623f8926c2bc58e9fa82c180dadd2eab57a902aeb5fab60904f0999
+c3-token-estimate: approximately 30000 tokens; mostly source/tool/log inspection, with avoidable early oversized exploratory outputs.
