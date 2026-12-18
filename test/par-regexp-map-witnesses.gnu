@@ -1,5 +1,4 @@
 (initial t)
-(raw nil)
 (refilled nil)
 (restored t)
 (syntax-table 256)

@@ -82489,7 +82489,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
         (if (or (= store 0) (/= (m5_unibyte_tag_p (sexp-tag prog)) 1)
                 (/= (m5_string_tag_p (sexp-tag scr)) 1)
                 (< (m5_strlen scr) ,nelisp-rx-scratch-minimum-bytes) (= capw 3)
-                (< (nl_vector_length capw) ,nelisp-rx-context-length) (< start 0)
+                (< start 0)
                 (if (< lower 0) (< lim start) (> lower start))) -2
           (let* ((pp (nl_bi_strptr prog)) (sc (nl_bi_strptr scr))
                  (bytes (sar (ptr-read-u64 r 152) 2))
@@ -82502,14 +82502,16 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (lb (if (= huni 1) lim (nl_gb_c2b r data lim))))
             (if (or (> start chars) (> lim chars) (< sb 0) (< lb 0)
                     (> (m5_rx_w pp 0) 1000)
-                    (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))) -2
+                    (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
+                    (and (/= (logand pflags 48) 0)
+                         (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
               (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))
                   (if (= (logand pflags 65536) 0) -2 -1)
               (seq
                (ptr-write-u64 d ,nelisp-nk-text-base-offset data)
                (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (sar (ptr-read-u64 r 144) 2))
                (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes))
-               (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
+               (if (= (logand pflags 48) 0) 0 (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env))
                (if (= (logand pflags 16384) 0) 0
                  (seq (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
