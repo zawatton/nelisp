@@ -259,3 +259,6 @@ rxfo	1	4422042129	verify
 bls	3	262796958	window
 rxos	200	977858	verify
 rxoh	20000	15187	verify
+
+# Census r150 UTF-8 jisyo, warm linear search; measured below.
+skc	30	1687152	window
