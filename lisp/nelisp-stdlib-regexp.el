@@ -3173,24 +3173,20 @@ work is done once per compiled pattern, never on entry to the native VM."
   "Whether NODE can consume a non-ASCII character in the built-in fold."
   (let ((tag (car node)))
     (cond
-     ((eq tag :lit) (>= (nth 1 node) 128))
+     ((eq tag :lit) (not (< (nth 1 node) 128)))
      ((memq tag '(:any :word :syntax :category)) t)
-     ((eq tag :set)
-      (or (nth 1 node)
-          (catch 'wide
-            (dolist (r (nth 2 node)) (when (>= (cdr r) 128) (throw 'wide t)))
-            (dolist (name (nth 3 node))
-              (unless (member name '("digit" "xdigit" "ascii" "cntrl")) (throw 'wide t))))))
+     ((eq tag :set) (nlre--nat-unicode-set-p node))
      ((eq tag :backref)
       (let ((target (cdr (assq (nth 1 node) nlre--nat-wide-groups))))
         (and target (nlre--nat-capture-wide-p target))))
      ((eq tag :group) (nlre--nat-capture-wide-p (nth 2 node)))
-     ((eq tag :seq)
-      (catch 'wide (dolist (child (nth 1 node))
-                     (when (nlre--nat-capture-wide-p child) (throw 'wide t)))))
-     ((eq tag :alt)
-      (catch 'wide (dolist (branch (nth 1 node))
-                     (when (nlre--nat-capture-wide-p (list :seq branch)) (throw 'wide t)))))
+     ((memq tag '(:seq :alt))
+      (let ((children (nth 1 node)) (wide nil))
+        (while (and children (not wide))
+          (setq wide (nlre--nat-capture-wide-p
+                      (if (eq tag :alt) (list :seq (car children)) (car children))))
+          (setq children (cdr children)))
+        wide))
      ((memq tag '(:star :plus :opt :lazystar :lazyplus :lazyopt :bounded))
       (nlre--nat-capture-wide-p (nth 1 node))))))
 
