@@ -6,12 +6,16 @@
 (require 'emacs-frame-pixels)
 (require 'emacs-cc-fontset-1)
 
+(declare-function ptr-call "ext:nelisp-runtime")
+(declare-function ptr-call-typed "ext:nelisp-runtime")
 (declare-function ptr-read-u64 "ext:nelisp-runtime")
 (declare-function ptr-write-bytes "ext:nelisp-runtime")
 (declare-function ptr-write-u8 "ext:nelisp-runtime")
 (declare-function ptr-write-u32 "ext:nelisp-runtime")
 (declare-function ptr-write-u64 "ext:nelisp-runtime")
 (declare-function nelisp-gui-scrollbar--bounds "nelisp-gui-scrollbar" (window))
+(declare-function nelisp-gui-scrollbar--enabled-p "nelisp-gui-scrollbar" (frame))
+(defvar nelisp-gui-scrollbar--widgets)
 (defvar nelisp-gui-pango-cell-width 12)
 (defvar nelisp-gui-pango-line-height 28)
 (defvar nelisp-gui-pango-font-size (* 113.0 (/ 4.0 30.0)))
@@ -255,7 +259,7 @@ Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
         ;; Configuration precedes renderer creation; retain transient ownership.
         (let ((o (nl-ffi-memory-cstring bytes)))
           (unwind-protect
-              (nelisp-gui-xcb-call "pango_layout_set_text" [:void :pointer :pointer :sint32]
+              (nelisp-gui-xcb-fast-call "pango_layout_set_text" [:void :pointer :pointer :sint32]
                                    layout (nl-ffi-memory-address o) n)
             (nl-ffi-memory-release o)))
       (when (or (null owner) (< (aref cache 1) (1+ n)))
@@ -273,7 +277,7 @@ Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
         (unless (= (ptr-write-bytes p bytes) n)
           (error "Pango: short UTF-8 copy"))
         (ptr-write-u8 p n 0)
-        (nelisp-gui-xcb-call "pango_layout_set_text" [:void :pointer :pointer :sint32] layout p n)))))
+        (nelisp-gui-xcb-fast-call "pango_layout_set_text" [:void :pointer :pointer :sint32] layout p n)))))
 
 (defun nelisp-gui-pango--font-family-runs-untraced (text &optional font-family rules rules-known-p)
   "Return TEXT's configured font families as UTF-8 byte ranges."
@@ -321,7 +325,7 @@ Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
 (defun nelisp-gui-pango--set-font-family-runs (layout runs)
   "Install owned Pango font-family attributes for LAYOUT from RUNS."
   (let ((attrs (and runs
-                    (nelisp-gui-xcb-call "pango_attr_list_new" [:pointer]))))
+                    (nelisp-gui-xcb-fast-call "pango_attr_list_new" [:pointer]))))
     (unwind-protect
         (progn
           (dolist (run runs)
@@ -339,18 +343,18 @@ Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
                     (let ((offset (if (> most-positive-fixnum 4294967295) 8 4)))
                       (ptr-write-u32 attr offset (aref run 1))
                       (ptr-write-u32 attr (+ offset 4) (aref run 2)))
-                    (nelisp-gui-xcb-call "pango_attr_list_insert"
+                    (nelisp-gui-xcb-fast-call "pango_attr_list_insert"
                                          [:void :pointer :pointer] attrs attr)
                     (setq inserted t))
                 (nl-ffi-memory-release owner)
                 (when (and attr (not inserted))
-                  (nelisp-gui-xcb-call "pango_attribute_destroy"
+                  (nelisp-gui-xcb-fast-call "pango_attribute_destroy"
                                        [:void :pointer] attr)))))
           ;; The layout retains the attribute list; unref our local owner.
-          (nelisp-gui-xcb-call "pango_layout_set_attributes"
+          (nelisp-gui-xcb-fast-call "pango_layout_set_attributes"
                                [:void :pointer :pointer] layout (or attrs 0)))
       (when attrs
-        (nelisp-gui-xcb-call "pango_attr_list_unref" [:void :pointer] attrs)))))
+        (nelisp-gui-xcb-fast-call "pango_attr_list_unref" [:void :pointer] attrs)))))
 
 (defun nelisp-gui-pango-fontset-changed (frame)
   "Request a repaint after FRAME's fontset changes."
@@ -381,7 +385,7 @@ Clear the owned cache on capacity pressure; plain typing reuses its layouts.")
     (when renderer (aset renderer 13 o))
     (unwind-protect
         (let ((p (nl-ffi-memory-address o)))
-          (nelisp-gui-xcb-call "pango_layout_get_pixel_size" [:void :pointer :pointer :pointer]
+          (nelisp-gui-xcb-fast-call "pango_layout_get_pixel_size" [:void :pointer :pointer :pointer]
                                layout p (+ p 4))
           (cons (nl-ffi-libffi-u32 p 0) (nl-ffi-libffi-u32 p 4)))
       (unless renderer (nl-ffi-memory-release o)))))
@@ -407,7 +411,7 @@ This uses no display connection.  The map and its families are borrowed;
 only the returned family pointer array and the local output storage are owned."
   (ffi:library "libpangocairo-1.0.so.0")
   (ffi:library "libglib-2.0.so.0")
-  (let* ((map (nelisp-gui-xcb-call "pango_cairo_font_map_get_default" [:pointer]))
+  (let* ((map (nelisp-gui-xcb-fast-call "pango_cairo_font_map_get_default" [:pointer]))
          (out (nl-ffi-memory-allocate 16))
          (p (nl-ffi-memory-address out))
          (families 0)
@@ -418,7 +422,7 @@ only the returned family pointer array and the local output storage are owned."
           (ptr-write-u64 p 0 0)
           (ptr-write-u32 p 8 0)
           (when (> map 0)
-            (nelisp-gui-xcb-call "pango_font_map_list_families"
+            (nelisp-gui-xcb-fast-call "pango_font_map_list_families"
                                  [:void :pointer :pointer :pointer] map p (+ p 8))
             (setq families (ptr-read-u64 p 0)
                   count (nl-ffi-libffi-u32 p 8))
@@ -426,14 +430,14 @@ only the returned family pointer array and the local output storage are owned."
               (while (< i count)
                 (let* ((family (ptr-read-u64 families (* i 8)))
                        (name (and (> family 0)
-                                  (nelisp-gui-xcb-call "pango_font_family_get_name"
+                                  (nelisp-gui-xcb-fast-call "pango_font_family_get_name"
                                                        [:pointer :pointer] family))))
                   (when (and name (> name 0))
                     (push (nl-ffi-get-string name) result)))
                 (setq i (1+ i))))
           (nreverse result)))
       (when (> families 0)
-        (nelisp-gui-xcb-call "g_free" [:void :pointer] families))
+        (nelisp-gui-xcb-fast-call "g_free" [:void :pointer] families))
       (nl-ffi-memory-release out))))
 
 (defun nelisp-gui-pango-color-values (name)
@@ -448,7 +452,7 @@ only the returned family pointer array and the local output storage are owned."
             (unwind-protect
                 (let* ((name-address (nl-ffi-memory-address name-owner))
                        (color-address (nl-ffi-memory-address color-owner))
-                       (parsed (nelisp-gui-xcb-call "pango_color_parse"
+                       (parsed (nelisp-gui-xcb-fast-call "pango_color_parse"
                                                     [:sint32 :pointer :pointer]
                                                     color-address name-address)))
                   (when (> parsed 0)
@@ -910,7 +914,7 @@ The ordered FcFontList projection is cached independently of frame rules."
   "Set DESCRIPTION's family to FAMILY using an owned UTF-8 string."
   (let ((owner (nl-ffi-memory-cstring (encode-coding-string family 'utf-8))))
     (unwind-protect
-        (nelisp-gui-xcb-call "pango_font_description_set_family"
+        (nelisp-gui-xcb-fast-call "pango_font_description_set_family"
                              [:void :pointer :pointer] description
                              (nl-ffi-memory-address owner))
       (nl-ffi-memory-release owner))))
@@ -1038,40 +1042,40 @@ The ordered FcFontList projection is cached independently of frame rules."
           nelisp-gui-pango--font-weight (nth 2 settings)
           nelisp-gui-pango--font-style (nth 3 settings)))
   (dolist (lib '("libpangocairo-1.0.so.0" "libgobject-2.0.so.0")) (ffi:library lib))
-  (let* ((map (nelisp-gui-xcb-call "pango_cairo_font_map_get_default" [:pointer]))
-         (context (nelisp-gui-xcb-call "pango_font_map_create_context" [:pointer :pointer] map))
-         (layout (nelisp-gui-xcb-call "pango_layout_new" [:pointer :pointer] context))
+  (let* ((map (nelisp-gui-xcb-fast-call "pango_cairo_font_map_get_default" [:pointer]))
+         (context (nelisp-gui-xcb-fast-call "pango_font_map_create_context" [:pointer :pointer] map))
+         (layout (nelisp-gui-xcb-fast-call "pango_layout_new" [:pointer :pointer] context))
          (o (nl-ffi-memory-cstring nelisp-gui-pango-font))
-         (desc (nelisp-gui-xcb-call "pango_font_description_from_string" [:pointer :pointer]
+         (desc (nelisp-gui-xcb-fast-call "pango_font_description_from_string" [:pointer :pointer]
                                     (nl-ffi-memory-address o))))
     (unwind-protect
         (progn
           (setq nelisp-gui-pango-dpi dpi
                 nelisp-gui-pango--realized-font-size
                 (* nelisp-gui-pango-font-size (/ dpi 96.0)))
-          (nelisp-gui-xcb-call "pango_cairo_context_set_resolution" [:void :pointer :double]
+          (nelisp-gui-xcb-fast-call "pango_cairo_context_set_resolution" [:void :pointer :double]
                                context (float dpi))
           (nelisp-gui-pango--set-description-family desc nelisp-gui-pango-font)
-          (nelisp-gui-xcb-call "pango_font_description_set_weight"
+          (nelisp-gui-xcb-fast-call "pango_font_description_set_weight"
                                [:void :pointer :sint32] desc
                                nelisp-gui-pango--font-weight)
-          (nelisp-gui-xcb-call "pango_font_description_set_style"
+          (nelisp-gui-xcb-fast-call "pango_font_description_set_style"
                                [:void :pointer :sint32] desc
                                nelisp-gui-pango--font-style)
-          (nelisp-gui-xcb-call "pango_font_description_set_absolute_size" [:void :pointer :double]
+          (nelisp-gui-xcb-fast-call "pango_font_description_set_absolute_size" [:void :pointer :double]
                                desc (* 1024.0 nelisp-gui-pango--realized-font-size))
-          (nelisp-gui-xcb-call "pango_layout_set_font_description" [:void :pointer :pointer] layout desc)
+          (nelisp-gui-xcb-fast-call "pango_layout_set_font_description" [:void :pointer :pointer] layout desc)
           (let ((size (nelisp-gui-pango--cell-metrics layout)))
             (setq nelisp-gui-pango-cell-width
                   (max 1 (car size))
                   nelisp-gui-pango-line-height
                   (max 1 (cdr size))
                   nelisp-gui-pango-baseline
-                  (/ (nelisp-gui-xcb-call "pango_layout_get_baseline" [:sint32 :pointer] layout) 1024.0))))
+                  (/ (nelisp-gui-xcb-fast-call "pango_layout_get_baseline" [:sint32 :pointer] layout) 1024.0))))
       (nl-ffi-memory-release o)
-      (nelisp-gui-xcb-call "pango_font_description_free" [:void :pointer] desc)
-      (nelisp-gui-xcb-call "g_object_unref" [:void :pointer] layout)
-      (nelisp-gui-xcb-call "g_object_unref" [:void :pointer] context)))
+      (nelisp-gui-xcb-fast-call "pango_font_description_free" [:void :pointer] desc)
+      (nelisp-gui-xcb-fast-call "g_object_unref" [:void :pointer] layout)
+      (nelisp-gui-xcb-fast-call "g_object_unref" [:void :pointer] context)))
   (setq nelisp-gui-pango--configured t
         nelisp-gui-pango--color-cache nil)
   (clrhash nelisp-gui-pango--font-height-cache)
@@ -1146,7 +1150,7 @@ The ordered FcFontList projection is cached independently of frame rules."
          (cjk-width (and (stringp text)
                          (> (string-bytes text) (length text))
                          (nelisp-gui-pango--natural-cjk-width text))))
-    (nelisp-gui-xcb-call "pango_layout_set_font_description" [:void :pointer :pointer] layout desc)
+    (nelisp-gui-xcb-fast-call "pango_layout_set_font_description" [:void :pointer :pointer] layout desc)
     (nelisp-gui-pango--text layout text r)
     (let ((size (nelisp-gui-pango--size layout r)))
       (if cjk-width (cons cjk-width (cdr size)) size))))
@@ -1416,21 +1420,21 @@ The ordered FcFontList projection is cached independently of frame rules."
                                         (aref xcb 0) (aref xcb 1) (aref xcb 2)
                                         (emacs-frame-frame-pixel-width frame)
                                         (emacs-frame-frame-pixel-height frame)))
-          (unless (= 0 (nelisp-gui-xcb-call "cairo_surface_status" [:sint32 :pointer] (aref r 0)))
+          (unless (= 0 (nelisp-gui-xcb-fast-call "cairo_surface_status" [:sint32 :pointer] (aref r 0)))
             (error "Cairo XCB surface rejected visual"))
-          (aset r 1 (nelisp-gui-xcb-call "cairo_create" [:pointer :pointer] (aref r 0)))
-          (aset r 2 (nelisp-gui-xcb-call "pango_cairo_create_layout" [:pointer :pointer] (aref r 1)))
+          (aset r 1 (nelisp-gui-xcb-fast-call "cairo_create" [:pointer :pointer] (aref r 0)))
+          (aset r 2 (nelisp-gui-xcb-fast-call "pango_cairo_create_layout" [:pointer :pointer] (aref r 1)))
           (let ((o (nl-ffi-memory-cstring nelisp-gui-pango-font)))
             (unwind-protect
-                (aset r 3 (nelisp-gui-xcb-call "pango_font_description_from_string" [:pointer :pointer]
+                (aset r 3 (nelisp-gui-xcb-fast-call "pango_font_description_from_string" [:pointer :pointer]
                                                (nl-ffi-memory-address o)))
               (nl-ffi-memory-release o)))
-          (nelisp-gui-xcb-call "pango_font_description_set_absolute_size" [:void :pointer :double]
+          (nelisp-gui-xcb-fast-call "pango_font_description_set_absolute_size" [:void :pointer :double]
                                (aref r 3) (* 1024.0 nelisp-gui-pango--realized-font-size))
-          (nelisp-gui-xcb-call "pango_layout_set_font_description" [:void :pointer :pointer]
+          (nelisp-gui-xcb-fast-call "pango_layout_set_font_description" [:void :pointer :pointer]
                                (aref r 2) (aref r 3))
           ;; Editor layout owns wrapping; Pango shapes only the supplied run.
-          (nelisp-gui-xcb-call "pango_layout_set_single_paragraph_mode" [:void :pointer :sint32]
+          (nelisp-gui-xcb-fast-call "pango_layout_set_single_paragraph_mode" [:void :pointer :sint32]
                                (aref r 2) 1)
           (setq complete t) r)
       (unless complete (nelisp-gui-pango-close r)))))
@@ -1524,14 +1528,14 @@ glyph row drawn from pixel LEFT at pixel Y."
               (nelisp-gui-pango--source r '(250 250 250))
               (nelisp-gui-pango--rect r x0 y (- x1 x0) 1)
               (nelisp-gui-pango--rect r x0 y 1 line)
-              (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] cr)
+              (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] cr)
               (nelisp-gui-pango--source r '(102 102 102))
               (nelisp-gui-pango--rect r x0 (+ y line -1) (- x1 x0) 1)
               (nelisp-gui-pango--rect r (1- x1) y 1 line)
-              (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] cr))))))))
+              (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] cr))))))))
 
 (defun nelisp-gui-pango--source (r color)
-  (nelisp-gui-xcb-call "cairo_set_source_rgb" [:void :pointer :double :double :double]
+  (nelisp-gui-xcb-fast-call "cairo_set_source_rgb" [:void :pointer :double :double :double]
                        (aref r 1) (/ (nth 0 color) 255.0) (/ (nth 1 color) 255.0) (/ (nth 2 color) 255.0)))
 
 (defun nelisp-gui-pango--rect (r x y width height)
@@ -1540,11 +1544,11 @@ The scalar ABI carries these two-double calls without allocating libffi
 argument mappings and encoding four doubles for every row/cursor rectangle."
   (let ((cr (aref r 1)) (left (float x)) (top (float y))
         (right (float (+ x width))) (bottom (float (+ y height))))
-    (nelisp-gui-xcb-call "cairo_move_to" [:void :pointer :double :double] cr left top)
-    (nelisp-gui-xcb-call "cairo_line_to" [:void :pointer :double :double] cr right top)
-    (nelisp-gui-xcb-call "cairo_line_to" [:void :pointer :double :double] cr right bottom)
-    (nelisp-gui-xcb-call "cairo_line_to" [:void :pointer :double :double] cr left bottom)
-    (nelisp-gui-xcb-call "cairo_close_path" [:void :pointer] cr)))
+    (nelisp-gui-xcb-fast-call "cairo_move_to" [:void :pointer :double :double] cr left top)
+    (nelisp-gui-xcb-fast-call "cairo_line_to" [:void :pointer :double :double] cr right top)
+    (nelisp-gui-xcb-fast-call "cairo_line_to" [:void :pointer :double :double] cr right bottom)
+    (nelisp-gui-xcb-fast-call "cairo_line_to" [:void :pointer :double :double] cr left bottom)
+    (nelisp-gui-xcb-fast-call "cairo_close_path" [:void :pointer] cr)))
 
 (defun nelisp-gui-pango--frame-rect (r x y width height)
   "Append a one-pixel frame around the WIDTH by HEIGHT cell at X, Y.
@@ -1555,11 +1559,11 @@ pixels as four edge strips with half the scalar calls."
   (when (and (> width 2) (> height 2))
     (let ((cr (aref r 1)) (left (float (1+ x))) (top (float (1+ y)))
           (right (float (+ x width -1))) (bottom (float (+ y height -1))))
-      (nelisp-gui-xcb-call "cairo_move_to" [:void :pointer :double :double] cr left top)
-      (nelisp-gui-xcb-call "cairo_line_to" [:void :pointer :double :double] cr left bottom)
-      (nelisp-gui-xcb-call "cairo_line_to" [:void :pointer :double :double] cr right bottom)
-      (nelisp-gui-xcb-call "cairo_line_to" [:void :pointer :double :double] cr right top)
-      (nelisp-gui-xcb-call "cairo_close_path" [:void :pointer] cr))))
+      (nelisp-gui-xcb-fast-call "cairo_move_to" [:void :pointer :double :double] cr left top)
+      (nelisp-gui-xcb-fast-call "cairo_line_to" [:void :pointer :double :double] cr left bottom)
+      (nelisp-gui-xcb-fast-call "cairo_line_to" [:void :pointer :double :double] cr right bottom)
+      (nelisp-gui-xcb-fast-call "cairo_line_to" [:void :pointer :double :double] cr right top)
+      (nelisp-gui-xcb-fast-call "cairo_close_path" [:void :pointer] cr))))
 
 (defconst nelisp-gui-pango--right-curly-bitmap
   [#x3c #x3e #x03 #x27 #x3f #x3e #x3c #x3e]
@@ -1628,7 +1632,7 @@ pixels as four edge strips with half the scalar calls."
                   (when (< left right)
                     (nelisp-gui-pango--rect r left pixel-y
                                             (- right left) 1)))))))))
-    (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] (aref r 1))))
+    (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1))))
 
 (defun nelisp-gui-pango--paint-right-curly (r x y width height frame)
   "Paint GNU's centered right continuation bitmap at X,Y."
@@ -1652,21 +1656,21 @@ pixels as four edge strips with half the scalar calls."
 
 (defun nelisp-gui-pango--families (r &optional layout)
   "Record actual Pango font runs, including fallback, for diagnostics."
-  (let ((it (nelisp-gui-xcb-call "pango_layout_get_iter" [:pointer :pointer] (or layout (aref r 2)))) (go t))
+  (let ((it (nelisp-gui-xcb-fast-call "pango_layout_get_iter" [:pointer :pointer] (or layout (aref r 2)))) (go t))
     (unwind-protect
         (while go
-          (let ((run (nelisp-gui-xcb-call "pango_layout_iter_get_run_readonly" [:pointer :pointer] it)))
+          (let ((run (nelisp-gui-xcb-fast-call "pango_layout_iter_get_run_readonly" [:pointer :pointer] it)))
             (when (> run 0)
               ;; Public x86-64 PangoGlyphItem.item -> PangoItem.analysis.font.
               (let* ((item (ptr-read-u64 run 0)) (font (ptr-read-u64 item 32))
-                     (desc (nelisp-gui-xcb-call "pango_font_describe" [:pointer :pointer] font)))
+                     (desc (nelisp-gui-xcb-fast-call "pango_font_describe" [:pointer :pointer] font)))
                 (unwind-protect
                     (let ((family (nl-ffi-get-string
-                                   (nelisp-gui-xcb-call "pango_font_description_get_family" [:pointer :pointer] desc))))
+                                   (nelisp-gui-xcb-fast-call "pango_font_description_get_family" [:pointer :pointer] desc))))
                       (unless (member family (aref r 4)) (aset r 4 (cons family (aref r 4)))))
-                  (nelisp-gui-xcb-call "pango_font_description_free" [:void :pointer] desc)))))
-          (setq go (= 1 (nelisp-gui-xcb-call "pango_layout_iter_next_run" [:sint32 :pointer] it))))
-      (nelisp-gui-xcb-call "pango_layout_iter_free" [:void :pointer] it))))
+                  (nelisp-gui-xcb-fast-call "pango_font_description_free" [:void :pointer] desc)))))
+          (setq go (= 1 (nelisp-gui-xcb-fast-call "pango_layout_iter_next_run" [:sint32 :pointer] it))))
+      (nelisp-gui-xcb-fast-call "pango_layout_iter_free" [:void :pointer] it))))
 
 (defun nelisp-gui-pango--font (r face &optional font-family font-size)
   "Return a reusable style font or a sized description for this run."
@@ -1678,11 +1682,11 @@ pixels as four edge strips with half the scalar calls."
          (cache (aref r 11)) (desc (aref cache index)))
     (if (not custom)
         (or desc
-            (let ((styled (nelisp-gui-xcb-call "pango_font_description_copy"
+            (let ((styled (nelisp-gui-xcb-fast-call "pango_font_description_copy"
                                                [:pointer :pointer] (aref r 3))))
-              (nelisp-gui-xcb-call "pango_font_description_set_weight" [:void :pointer :sint32]
+              (nelisp-gui-xcb-fast-call "pango_font_description_set_weight" [:void :pointer :sint32]
                                    styled (if bold 700 nelisp-gui-pango--font-weight))
-              (nelisp-gui-xcb-call "pango_font_description_set_style" [:void :pointer :sint32]
+              (nelisp-gui-xcb-fast-call "pango_font_description_set_style" [:void :pointer :sint32]
                                    styled (if italic 2 nelisp-gui-pango--font-style))
               ;; This is a cached wrapper description realization, not a
               ;; claim that Pango opened or loaded a native font.
@@ -1690,16 +1694,16 @@ pixels as four edge strips with half the scalar calls."
                 (setq nelisp-gui-pango--startup-font-realizations
                       (1+ nelisp-gui-pango--startup-font-realizations)))
               (aset cache index styled) styled))
-      (let ((sized (nelisp-gui-xcb-call "pango_font_description_copy"
+      (let ((sized (nelisp-gui-xcb-fast-call "pango_font_description_copy"
                                         [:pointer :pointer] (or desc (aref r 3)))))
         (when font-family
           (nelisp-gui-pango--set-description-family sized font-family))
-        (nelisp-gui-xcb-call "pango_font_description_set_weight" [:void :pointer :sint32]
+        (nelisp-gui-xcb-fast-call "pango_font_description_set_weight" [:void :pointer :sint32]
                              sized (if bold 700 nelisp-gui-pango--font-weight))
-        (nelisp-gui-xcb-call "pango_font_description_set_style" [:void :pointer :sint32]
+        (nelisp-gui-xcb-fast-call "pango_font_description_set_style" [:void :pointer :sint32]
                              sized (if italic 2 nelisp-gui-pango--font-style))
         (when font-size
-          (nelisp-gui-xcb-call "pango_font_description_set_absolute_size" [:void :pointer :double]
+          (nelisp-gui-xcb-fast-call "pango_font_description_set_absolute_size" [:void :pointer :double]
                                sized (* 1024.0 font-size)))
         sized))))
 
@@ -1727,7 +1731,7 @@ pixels as four edge strips with half the scalar calls."
                  (setq old-key key old-entry entry)))
              table)
     (when old-entry
-      (nelisp-gui-xcb-call "g_object_unref" [:void :pointer] (aref old-entry 1))
+      (nelisp-gui-xcb-fast-call "g_object_unref" [:void :pointer] (aref old-entry 1))
       (remhash old-key table))))
 
 (defun nelisp-gui-pango--layout (r text face x row &optional font-family pixel-advance font-size)
@@ -1768,7 +1772,7 @@ pixels as four edge strips with half the scalar calls."
               (1+ nelisp-gui-pango--trace-runs-shaped)))
       (let* ((family-runs
               (nelisp-gui-pango--font-family-runs text font-family rules t))
-             (layout (nelisp-gui-xcb-call "pango_layout_copy" [:pointer :pointer]
+             (layout (nelisp-gui-xcb-fast-call "pango_layout_copy" [:pointer :pointer]
                                           (aref r 2)))
              (complete nil))
         (unwind-protect
@@ -1778,27 +1782,27 @@ pixels as four edge strips with half the scalar calls."
                                     (and font-size (/= font-size
                                                       (round nelisp-gui-pango--realized-font-size))))))
                 (unwind-protect
-                    (nelisp-gui-xcb-call "pango_layout_set_font_description"
+                    (nelisp-gui-xcb-fast-call "pango_layout_set_font_description"
                                          [:void :pointer :pointer] layout description)
                   (when temporary
-                    (nelisp-gui-xcb-call "pango_font_description_free"
+                    (nelisp-gui-xcb-fast-call "pango_font_description_free"
                                          [:void :pointer] description))))
               ;; A copied template is single-paragraph.  Newline-separated
               ;; gutter blocks need Pango paragraph layout, and live in the
               ;; dedicated multiline cache above.
               (when multiline
-                (nelisp-gui-xcb-call "pango_layout_set_single_paragraph_mode"
+                (nelisp-gui-xcb-fast-call "pango_layout_set_single_paragraph_mode"
                                      [:void :pointer :sint32] layout 0))
               (nelisp-gui-pango--text layout text r)
               (nelisp-gui-pango--set-font-family-runs layout family-runs)
-              (unless (= 0 (nelisp-gui-xcb-call "pango_layout_get_unknown_glyphs_count"
+              (unless (= 0 (nelisp-gui-xcb-fast-call "pango_layout_get_unknown_glyphs_count"
                                                  [:sint32 :pointer] layout))
                 (error "Pango: missing glyphs"))
               (when nelisp-gui-pango-diagnose-families
                 (nelisp-gui-pango--families r layout))
               (let* ((metrics (nelisp-gui-pango--size layout r))
                      (entry (vector key layout
-                                    (/ (nelisp-gui-xcb-call "pango_layout_get_baseline"
+                                    (/ (nelisp-gui-xcb-fast-call "pango_layout_get_baseline"
                                                             [:sint32 :pointer] layout)
                                        1024.0)
                                     (car metrics)
@@ -1817,7 +1821,7 @@ pixels as four edge strips with half the scalar calls."
                 (setq complete t)
                 entry))
           (unless complete
-            (nelisp-gui-xcb-call "g_object_unref" [:void :pointer] layout)))))))
+            (nelisp-gui-xcb-fast-call "g_object_unref" [:void :pointer] layout)))))))
 
 (defun nelisp-gui-pango--clear-layouts (r)
   "Clear the obsolete origin list while retaining content-keyed layouts."
@@ -1829,7 +1833,7 @@ pixels as four edge strips with half the scalar calls."
     (dolist (index '(0 2))
       (let ((table (aref state index)))
         (maphash (lambda (_key entry)
-                   (nelisp-gui-xcb-call "g_object_unref" [:void :pointer]
+                   (nelisp-gui-xcb-fast-call "g_object_unref" [:void :pointer]
                                         (aref entry 1)))
                  table)
         (clrhash table)))
@@ -1878,14 +1882,14 @@ pixels as four edge strips with half the scalar calls."
     (progn
       (when (cdr (assq :reverse face)) (let ((temp fg)) (setq fg bg bg temp)))
       (unless plain-default
-        (nelisp-gui-xcb-call "cairo_save" [:void :pointer] cr)
+        (nelisp-gui-xcb-fast-call "cairo_save" [:void :pointer] cr)
         (nelisp-gui-pango--rect r x y width row-height)
-        (nelisp-gui-xcb-call "cairo_clip" [:void :pointer] cr))
+        (nelisp-gui-xcb-fast-call "cairo_clip" [:void :pointer] cr))
       ;; The row painter already cleared this background.
       (unless (and nelisp-gui-pango--row-cleared
                    (equal bg default-bg))
         (nelisp-gui-pango--source r bg)
-        (nelisp-gui-xcb-call "cairo_paint" [:void :pointer] cr))
+        (nelisp-gui-xcb-fast-call "cairo_paint" [:void :pointer] cr))
       (when box
         (let* ((box-color (nelisp-gui-pango--echo-box-color box fg))
                (edge (max 1 (if (and (listp box) (numberp (plist-get box :line-width)))
@@ -1896,33 +1900,33 @@ pixels as four edge strips with half the scalar calls."
           (nelisp-gui-pango--rect r x (+ y (max 0 (- row-height edge))) width edge)
           (nelisp-gui-pango--rect r x y edge row-height)
           (nelisp-gui-pango--rect r (+ x (max 0 (- width edge))) y edge row-height)
-          (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] cr)))
+          (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] cr)))
       (nelisp-gui-pango--source r fg)
       ;; Baseline is aligned across fonts, rather than each fallback top edge.
       (let* ((baseline (aref entry 2))
              (natural (aref entry 3))
              (advance (aref entry 4)))
         (if plain-default
-            (nelisp-gui-xcb-call "cairo_move_to" [:void :pointer :double :double]
+            (nelisp-gui-xcb-fast-call "cairo_move_to" [:void :pointer :double :double]
                                  cr (float x)
                                  (+ (float y) (- nelisp-gui-pango-baseline baseline)))
           ;; Fallback fonts can have another natural advance. Align the
           ;; shaped run to the shared logical cells instead of clipping it.
-          (nelisp-gui-xcb-call "cairo_translate" [:void :pointer :double :double]
+          (nelisp-gui-xcb-fast-call "cairo_translate" [:void :pointer :double :double]
                                cr (float x) (float y))
           (when (and (> natural 0) (> advance 0) (/= natural advance)
                      (not (and child-frame-p (null font-family))))
-            (nelisp-gui-xcb-call "cairo_scale" [:void :pointer :double :double]
+            (nelisp-gui-xcb-fast-call "cairo_scale" [:void :pointer :double :double]
                                  cr (/ (float advance) natural) 1.0))
-          (nelisp-gui-xcb-call "cairo_move_to" [:void :pointer :double :double]
+          (nelisp-gui-xcb-fast-call "cairo_move_to" [:void :pointer :double :double]
                                cr 0.0 (- nelisp-gui-pango-baseline baseline)))
       )
-      (nelisp-gui-xcb-call "pango_cairo_show_layout" [:void :pointer :pointer] cr layout)
+      (nelisp-gui-xcb-fast-call "pango_cairo_show_layout" [:void :pointer :pointer] cr layout)
       (when (cdr (assq :underline face))
         (nelisp-gui-pango--rect r 0 (+ nelisp-gui-pango-baseline 2) width 1)
-        (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] cr))
+        (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] cr))
       (unless plain-default
-        (nelisp-gui-xcb-call "cairo_restore" [:void :pointer] cr)))))
+        (nelisp-gui-xcb-fast-call "cairo_restore" [:void :pointer] cr)))))
 
 (defun nelisp-gui-pango-glyph-text (glyph)
   (apply #'string (cons (emacs-redisplay-glyph-char glyph)
@@ -2200,7 +2204,7 @@ pixels as four edge strips with half the scalar calls."
             (nelisp-gui-pango--rect
              renderer (+ text-left (* column nelisp-gui-pango-cell-width))
              y nelisp-gui-pango-cell-width height)
-            (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] (aref renderer 1))
+            (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref renderer 1))
             (nelisp-gui-pango-run renderer (char-to-string char) face
                                   (+ (nth 0 edges) column)
                                   (+ (nth 1 edges) row-index) 1)))))
@@ -2269,8 +2273,8 @@ Return non-nil when the rows have uniform geometry suitable for this path."
                  (layouts (make-hash-table :test #'eql)))
             (when reverse
               (let ((temp fg)) (setq fg bg bg temp)))
-            (nelisp-gui-xcb-call "cairo_save" [:void :pointer] cr)
-            (nelisp-gui-xcb-call "cairo_new_path" [:void :pointer] cr)
+            (nelisp-gui-xcb-fast-call "cairo_save" [:void :pointer] cr)
+            (nelisp-gui-xcb-fast-call "cairo_new_path" [:void :pointer] cr)
             ;; Build one clip containing exactly the cells whose character or
             ;; face changed for this group.
             (dolist (entry entries)
@@ -2297,9 +2301,9 @@ Return non-nil when the rows have uniform geometry suitable for this path."
                          (nth 5 entry)
                          nelisp-gui-pango-cell-width
                          (nth 6 entry))))))))
-            (nelisp-gui-xcb-call "cairo_clip" [:void :pointer] cr)
+            (nelisp-gui-xcb-fast-call "cairo_clip" [:void :pointer] cr)
             (nelisp-gui-pango--source renderer bg)
-            (nelisp-gui-xcb-call "cairo_paint" [:void :pointer] cr)
+            (nelisp-gui-xcb-fast-call "cairo_paint" [:void :pointer] cr)
             (nelisp-gui-pango--source renderer fg)
             ;; Draw changed glyphs directly from the warmed per-face cache.
             (dolist (entry entries)
@@ -2335,40 +2339,40 @@ Return non-nil when the rows have uniform geometry suitable for this path."
                           (if (and (> natural 0) (> advance 0)
                                    (/= natural advance))
                               (progn
-                                (nelisp-gui-xcb-call "cairo_save"
+                                (nelisp-gui-xcb-fast-call "cairo_save"
                                                      [:void :pointer] cr)
-                                (nelisp-gui-xcb-call
+                                (nelisp-gui-xcb-fast-call
                                  "cairo_translate"
                                  [:void :pointer :double :double]
                                  cr (float cell-x) (float y))
-                                (nelisp-gui-xcb-call
+                                (nelisp-gui-xcb-fast-call
                                  "cairo_scale"
                                  [:void :pointer :double :double]
                                  cr (/ (float advance) natural) 1.0)
-                                (nelisp-gui-xcb-call
+                                (nelisp-gui-xcb-fast-call
                                  "cairo_move_to"
                                  [:void :pointer :double :double] cr 0.0
                                  (- nelisp-gui-pango-baseline
                                     (aref layout-entry 2)))
-                                (nelisp-gui-xcb-call
+                                (nelisp-gui-xcb-fast-call
                                  "pango_cairo_show_layout"
                                  [:void :pointer :pointer] cr
                                  (aref layout-entry 1))
-                                (nelisp-gui-xcb-call "cairo_restore"
+                                (nelisp-gui-xcb-fast-call "cairo_restore"
                                                      [:void :pointer] cr))
-                            (nelisp-gui-xcb-call
+                            (nelisp-gui-xcb-fast-call
                              "cairo_move_to"
                              [:void :pointer :double :double] cr
                              (float cell-x)
                              (+ (float y)
                                 (- nelisp-gui-pango-baseline
                                    (aref layout-entry 2))))
-                            (nelisp-gui-xcb-call
+                            (nelisp-gui-xcb-fast-call
                              "pango_cairo_show_layout"
                              [:void :pointer :pointer] cr
                              (aref layout-entry 1))))))))))
             (when underline
-              (nelisp-gui-xcb-call "cairo_new_path" [:void :pointer] cr)
+              (nelisp-gui-xcb-fast-call "cairo_new_path" [:void :pointer] cr)
               (dolist (entry entries)
                 (let* ((old (nth 2 entry))
                        (field (nth 3 entry))
@@ -2392,8 +2396,8 @@ Return non-nil when the rows have uniform geometry suitable for this path."
                            (+ text-left (* column nelisp-gui-pango-cell-width))
                            (+ y nelisp-gui-pango-baseline 2)
                            nelisp-gui-pango-cell-width 1)))))))
-              (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] cr))
-            (nelisp-gui-xcb-call "cairo_restore" [:void :pointer] cr)))
+              (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] cr))
+            (nelisp-gui-xcb-fast-call "cairo_restore" [:void :pointer] cr)))
         (nelisp-gui-pango--trace-add-ms 25 paint-start)
         (dolist (entry entries)
           (nelisp-gui-pango--update-number-only-cache
@@ -2482,19 +2486,23 @@ Each row entry is (INDEX TEXT FACE COLUMNS HEIGHT Y-OFFSET)."
     (when layouts-fit-p
       (nelisp-gui-pango--source renderer nelisp-gui-pango-background)
       (nelisp-gui-pango--rect renderer text-left top width height)
-      (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] (aref renderer 1))
+      (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref renderer 1))
       (dolist (run (nth 4 plan))
         (nelisp-gui-pango-run renderer (cdr run) (car run)
                               (nth 0 edges) row columns))
       t)))
 
-(defun nelisp-gui-pango--cursor-cell-for-point (matrix point &optional buffer)
+(defun nelisp-gui-pango--cursor-cell-for-point
+    (matrix point &optional buffer logical-cursor)
   "Return the visual cursor cell for POINT, putting empty source rows at column 0.
 BUFFER lets numbered token rows distinguish an empty source line from a row
-whose line-cache key is not the :source sentinel."
+whose line-cache key is not the :source sentinel.  LOGICAL-CURSOR, when
+non-nil, is the cell `emacs-redisplay--cursor-for-point' already returned for
+POINT on MATRIX's current rows."
   (let* ((cursor
           (if (fboundp 'emacs-redisplay--visual-cursor-for-point)
-              (emacs-redisplay--visual-cursor-for-point matrix point)
+              (emacs-redisplay--visual-cursor-for-point
+               matrix point logical-cursor)
             (emacs-redisplay-glyph-matrix-cursor matrix)))
          (row-index (car-safe cursor))
          (rows (emacs-redisplay-glyph-matrix-rows matrix))
@@ -2507,8 +2515,11 @@ whose line-cache key is not the :source sentinel."
                     (row-kind (car-safe row-input))
                     (start (emacs-redisplay-glyph-row-start-pos row))
                     (end (emacs-redisplay-glyph-row-end-pos row))
+                    ;; Only a row that is not already a :source row needs
+                    ;; the buffer probe below.
                     (empty-numbered-source-row
                      (and buffer
+                          (not (eq row-kind :source))
                           (not (memq row-kind '(:mode :tab :header)))
                           (integerp start) (integerp end)
                           (<= start point) (<= point end)
@@ -2600,20 +2611,20 @@ whose line-cache key is not the :source sentinel."
     (when (and (integerp column) (<= 0 column) (<= x text-right))
       ;; Bar cursors paint only a stripe; box-like cursors may leave ink on any
       ;; cell edge, so those restore the complete cell.
-      (nelisp-gui-xcb-call "cairo_save" [:void :pointer] cr)
-      (nelisp-gui-xcb-call "cairo_new_path" [:void :pointer] cr)
+      (nelisp-gui-xcb-fast-call "cairo_save" [:void :pointer] cr)
+      (nelisp-gui-xcb-fast-call "cairo_new_path" [:void :pointer] cr)
       (nelisp-gui-pango--rect
        renderer restore-x restore-y restore-width restore-height)
-      (nelisp-gui-xcb-call "cairo_clip" [:void :pointer] cr)
+      (nelisp-gui-xcb-fast-call "cairo_clip" [:void :pointer] cr)
       (nelisp-gui-pango--source renderer background)
-      (nelisp-gui-xcb-call "cairo_paint" [:void :pointer] cr)
+      (nelisp-gui-xcb-fast-call "cairo_paint" [:void :pointer] cr)
       ;; A neighbouring glyph can overhang into this stripe.  Redraw the full
       ;; row through the same painter as a full update so that ink on either
       ;; side of the cell boundary is restored under the clip.
       (nelisp-gui-pango-row
        renderer row (nth 0 edges) (+ (nth 1 edges) row-index)
        (min (length glyphs) used))
-      (nelisp-gui-xcb-call "cairo_restore" [:void :pointer] cr))))
+      (nelisp-gui-xcb-fast-call "cairo_restore" [:void :pointer] cr))))
 
 (defun nelisp-gui-pango--cursor-shape (frame buffer)
   "Return normalized cursor drawing mode and thickness for FRAME, BUFFER."
@@ -2626,7 +2637,9 @@ whose line-cache key is not the :source sentinel."
     (when (eq type t)
       (setq type (or (and (fboundp 'emacs-frame-frame-parameter)
                           (emacs-frame-frame-parameter frame 'cursor-type))
+                     ;; A shared frame record already answered above.
                      (and (fboundp 'frame-parameter)
+                          (not (and (fboundp 'emacs-frame-p) (emacs-frame-p frame)))
                           (ignore-errors (frame-parameter frame 'cursor-type)))
                      'box)))
     (when (and (eq type 'box) (not focused))
@@ -2855,17 +2868,17 @@ ITERATION-GUARD, when non-nil, is called once for each visited row."
                              ((and overlay-faces (aref overlay-faces i))
                               (nelisp-gui-pango--merge-paint-face
                                (aref overlay-faces i)
-                               (emacs-redisplay-glyph-realized-face glyph)))
-                             (t (emacs-redisplay-glyph-realized-face glyph))))
-                 (family (emacs-redisplay-glyph-pixel-family glyph))
-                 (size (emacs-redisplay-glyph-pixel-size glyph))
-                 (composition (emacs-redisplay-glyph-composition glyph))
-                 (display (emacs-redisplay-glyph-display-spec glyph))
+                               (emacs-redisplay--glyph-slot glyph realized-face)))
+                             (t (emacs-redisplay--glyph-slot glyph realized-face))))
+                 (family (emacs-redisplay--glyph-slot glyph pixel-family))
+                 (size (emacs-redisplay--glyph-slot glyph pixel-size))
+                 (composition (emacs-redisplay--glyph-slot glyph composition))
+                 (display (emacs-redisplay--glyph-slot glyph display-spec))
                  (chars nil) (run-width 0)
                  (next glyph))
             (while next
-              (let* ((span (max 1 (emacs-redisplay-glyph-width next)))
-                     (advance (emacs-redisplay-glyph-pixel-advance next))
+              (let* ((span (max 1 (emacs-redisplay--glyph-slot next width)))
+                     (advance (emacs-redisplay--glyph-slot next pixel-advance))
                      (cell-span (* span cell-width)))
                 (when (or size display
                           (and advance
@@ -2873,23 +2886,23 @@ ITERATION-GUARD, when non-nil, is called once for each visited row."
                                    (and family
                                         (not (equal family nelisp-gui-pango-font))))))
                   (setq metric-row t))
-                (push (emacs-redisplay-glyph-char next) chars)
+                (push (emacs-redisplay--glyph-slot next char) chars)
                 (setq run-width (+ run-width (or advance cell-span))
                       i (+ i span)))
               (setq next (and (null composition) (null display)
                               (< i content-width) (aref glyphs i)))
-              (unless (and next (null (emacs-redisplay-glyph-composition next))
-                           (null (emacs-redisplay-glyph-display-spec next))
-                           (equal family (emacs-redisplay-glyph-pixel-family next))
-                           (equal size (emacs-redisplay-glyph-pixel-size next))
+              (unless (and next (null (emacs-redisplay--glyph-slot next composition))
+                           (null (emacs-redisplay--glyph-slot next display-spec))
+                           (equal family (emacs-redisplay--glyph-slot next pixel-family))
+                           (equal size (emacs-redisplay--glyph-slot next pixel-size))
                            (equal face
                                   (cond
                                    (decorated (nelisp-gui-pango-glyph-face next))
                                    ((and overlay-faces (aref overlay-faces i))
                                     (nelisp-gui-pango--merge-paint-face
                                      (aref overlay-faces i)
-                                     (emacs-redisplay-glyph-realized-face next)))
-                                   (t (emacs-redisplay-glyph-realized-face next)))))
+                                     (emacs-redisplay--glyph-slot next realized-face)))
+                                   (t (emacs-redisplay--glyph-slot next realized-face)))))
                 (setq next nil)))
             (dolist (char composition) (push char chars))
             (push (list chars face start (- i start) pixel-offset run-width family size) runs)
@@ -3190,7 +3203,7 @@ contains further splits."
                  nelisp-gui-frontend--renderer)
         (nelisp-gui-xcb-resize-width nelisp-gui-frontend--xcb width)
         (nelisp-gui-xcb-resize-height nelisp-gui-frontend--xcb height)
-        (nelisp-gui-xcb-call "cairo_xcb_surface_set_size"
+        (nelisp-gui-xcb-fast-call "cairo_xcb_surface_set_size"
                              [:void :pointer :sint32 :sint32]
                              (aref nelisp-gui-frontend--renderer 0) width height)
         (setq nelisp-gui-frontend--paint-needed t
@@ -3249,24 +3262,24 @@ contains further splits."
                 (nelisp-gui-pango--clear-content-layouts renderer)
                 (dotimes (index 4)
                   (when (aref cache index)
-                    (nelisp-gui-xcb-call "pango_font_description_free"
+                    (nelisp-gui-xcb-fast-call "pango_font_description_free"
                                          [:void :pointer] (aref cache index))
                     (aset cache index nil)))
                 (nelisp-gui-pango--set-description-family description realized-family)
-                (nelisp-gui-xcb-call "pango_font_description_set_weight"
+                (nelisp-gui-xcb-fast-call "pango_font_description_set_weight"
                                      [:void :pointer :sint32] description weight)
-                (nelisp-gui-xcb-call "pango_font_description_set_style"
+                (nelisp-gui-xcb-fast-call "pango_font_description_set_style"
                                      [:void :pointer :sint32] description style)
-                (nelisp-gui-xcb-call "pango_font_description_set_absolute_size"
+                (nelisp-gui-xcb-fast-call "pango_font_description_set_absolute_size"
                                      [:void :pointer :double] description
                                      (* 1024.0 nelisp-gui-pango--realized-font-size))
-                (nelisp-gui-xcb-call "pango_layout_set_font_description"
+                (nelisp-gui-xcb-fast-call "pango_layout_set_font_description"
                                      [:void :pointer :pointer] layout description)
                 (let ((metrics (nelisp-gui-pango--cell-metrics layout renderer)))
                   (setq nelisp-gui-pango-cell-width (max 1 (car metrics))
                         nelisp-gui-pango-line-height (max 1 (cdr metrics))
                         nelisp-gui-pango-baseline
-                        (/ (nelisp-gui-xcb-call "pango_layout_get_baseline"
+                        (/ (nelisp-gui-xcb-fast-call "pango_layout_get_baseline"
                                                 [:sint32 :pointer] layout) 1024.0)))
                 (emacs-frame-set-frame-parameter frame 'char-width
                                                  nelisp-gui-pango-cell-width)
@@ -3431,10 +3444,10 @@ contains further splits."
 
 (defun nelisp-gui-pango--layout-font-metrics (family pixel-size weight style)
   "Measure FAMILY at PIXEL-SIZE and return width, height, baseline, family."
-  (let* ((map (nelisp-gui-xcb-call "pango_cairo_font_map_get_default" [:pointer]))
-         (context (nelisp-gui-xcb-call "pango_font_map_create_context"
+  (let* ((map (nelisp-gui-xcb-fast-call "pango_cairo_font_map_get_default" [:pointer]))
+         (context (nelisp-gui-xcb-fast-call "pango_font_map_create_context"
                                        [:pointer :pointer] map))
-         (layout (nelisp-gui-xcb-call "pango_layout_new" [:pointer :pointer] context))
+         (layout (nelisp-gui-xcb-fast-call "pango_layout_new" [:pointer :pointer] context))
          (desc-owner (nl-ffi-memory-cstring (encode-coding-string family 'utf-8)))
          (description (nelisp-gui-xcb-call
                        "pango_font_description_from_string" [:pointer :pointer]
@@ -3442,21 +3455,21 @@ contains further splits."
          (metrics nil))
     (unwind-protect
         (progn
-          (nelisp-gui-xcb-call "pango_cairo_context_set_resolution"
+          (nelisp-gui-xcb-fast-call "pango_cairo_context_set_resolution"
                                [:void :pointer :double] context
                                (float (or nelisp-gui-pango-dpi 96)))
-          (nelisp-gui-xcb-call "pango_font_description_set_weight"
+          (nelisp-gui-xcb-fast-call "pango_font_description_set_weight"
                                [:void :pointer :sint32] description weight)
-          (nelisp-gui-xcb-call "pango_font_description_set_style"
+          (nelisp-gui-xcb-fast-call "pango_font_description_set_style"
                                [:void :pointer :sint32] description style)
-          (nelisp-gui-xcb-call "pango_font_description_set_absolute_size"
+          (nelisp-gui-xcb-fast-call "pango_font_description_set_absolute_size"
                                [:void :pointer :double] description
                                (* 1024.0 pixel-size (/ nelisp-gui-pango-dpi 96.0)))
-          (nelisp-gui-xcb-call "pango_layout_set_font_description"
+          (nelisp-gui-xcb-fast-call "pango_layout_set_font_description"
                                [:void :pointer :pointer] layout description)
           (nelisp-gui-pango--text layout nelisp-gui-pango--metric-sample)
           (let ((size (nelisp-gui-pango--size layout))
-                (baseline (nelisp-gui-xcb-call "pango_layout_get_baseline"
+                (baseline (nelisp-gui-xcb-fast-call "pango_layout_get_baseline"
                                                [:sint32 :pointer] layout)))
             (setq metrics (list (max 1 (round (/ (float (car size))
                                                  (length nelisp-gui-pango--metric-sample))))
@@ -3465,11 +3478,11 @@ contains further splits."
                                     family)))))
       (nl-ffi-memory-release desc-owner)
       (when (> description 0)
-        (nelisp-gui-xcb-call "pango_font_description_free" [:void :pointer] description))
+        (nelisp-gui-xcb-fast-call "pango_font_description_free" [:void :pointer] description))
       (when (> layout 0)
-        (nelisp-gui-xcb-call "g_object_unref" [:void :pointer] layout))
+        (nelisp-gui-xcb-fast-call "g_object_unref" [:void :pointer] layout))
       (when (> context 0)
-        (nelisp-gui-xcb-call "g_object_unref" [:void :pointer] context)))
+        (nelisp-gui-xcb-fast-call "g_object_unref" [:void :pointer] context)))
     metrics))
 
 (defun nelisp-gui-pango--font-info-copy (info)
@@ -3933,7 +3946,7 @@ is active; the window list leaves that window out, so draw it here."
                                 (- (plist-get geometry :text-right)
                                    (plist-get geometry :text-left))
                                 height)
-        (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] (aref r 1))
+        (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1))
         (let ((nelisp-gui-pango--row-inset (plist-get geometry :text-left)))
           (cl-loop for line in rows for row-index from 0 do
                    (let ((nelisp-gui-pango--body-y-offset
@@ -4137,21 +4150,57 @@ accessor."
   (unless (equal (emacs-window-window-parameter window 'text-pixel-inset) inset)
     (emacs-window-set-window-parameter window 'text-pixel-inset inset)))
 
+(defconst nelisp-gui-pango--scrollbar-pixel-tolerance 0.25
+  "Largest slider end movement, in device pixels, left unconfigured.")
+
+(defun nelisp-gui-pango--scrollbar-slider-fractions (bounds)
+  "Return slider top and bottom fractions for scrollbar BOUNDS.
+This mirrors the adjustment values `nelisp-gui-scrollbar--configure' sends."
+  (let* ((minimum (nth 0 bounds)) (maximum (nth 1 bounds))
+         (start (nth 2 bounds)) (end (nth 3 bounds))
+         (upper (max 1 (- maximum minimum)))
+         (page (max 1 (min upper (- end start))))
+         (value (max 0 (min (- upper page) (- start minimum)))))
+    (cons (/ (float value) upper) (/ (float (+ value page)) upper))))
+
+(defun nelisp-gui-pango--scrollbar-configured-p (window-id bounds)
+  "Whether WINDOW-ID's widget already shows BOUNDS' slider pixels.
+Compare with the range the widget was last configured for, so small edits
+cannot accumulate into a stale slider.  Nil when no widget is configured."
+  (let* ((state (and (boundp 'nelisp-gui-scrollbar--widgets)
+                     (gethash window-id nelisp-gui-scrollbar--widgets)))
+         (model (and (vectorp state) (> (length state) 7) (aref state 6)))
+         (height (and model (aref state 5)))
+         (scale (and model (aref state 4))))
+    (and (consp model) (numberp height) (numberp scale) (consp bounds)
+         (let ((then (nelisp-gui-pango--scrollbar-slider-fractions model))
+               (now (nelisp-gui-pango--scrollbar-slider-fractions bounds))
+               (pixels (* height scale)))
+           (and (< (* pixels (abs (- (car now) (car then))))
+                   nelisp-gui-pango--scrollbar-pixel-tolerance)
+                (< (* pixels (abs (- (cdr now) (cdr then))))
+                   nelisp-gui-pango--scrollbar-pixel-tolerance))))))
+
 (defun nelisp-gui-pango--scrollbar-range-pixel-stable-p (current previous)
-  "Whether a one-character buffer growth leaves scrollbar pixels unchanged."
+  "Whether CURRENT scrollbar ranges leave every configured slider in place.
+A window without a configured widget is stable only when its range is
+unchanged from PREVIOUS."
   (and (listp current) previous (= (length current) (length previous))
        (cl-every
         (lambda (now old)
-          (let ((now-bounds (nth 1 now)) (old-bounds (nth 1 old)))
-            (and (equal (car now) (car old))
-                 (equal (nth 2 now) (nth 2 old))
-                 (equal (car now-bounds) (car old-bounds))
-                 (equal (nth 2 now-bounds) (nth 2 old-bounds))
-                 (= 1 (- (nth 1 now-bounds) (nth 1 old-bounds)))
-                 (= 1 (- (nth 3 now-bounds) (nth 3 old-bounds)))
-                 (= (- (nth 3 now-bounds) (nth 2 now-bounds))
-                    (- (nth 3 old-bounds) (nth 2 old-bounds))))))
+          (and (equal (car now) (car old))
+               (equal (nth 2 now) (nth 2 old))
+               (or (equal (nth 1 now) (nth 1 old))
+                   (nelisp-gui-pango--scrollbar-configured-p
+                    (car now) (nth 1 now)))))
         current previous)))
+
+(defun nelisp-gui-pango--retained-scrollbar-p (window frame)
+  "Whether a retained paint of WINDOW may leave FRAME's scrollbar as is."
+  (or (not (fboundp 'nelisp-gui-scrollbar--enabled-p))
+      (not (nelisp-gui-scrollbar--enabled-p frame))
+      (nelisp-gui-pango--scrollbar-configured-p
+       (emacs-window-id window) (nelisp-gui-scrollbar--bounds window))))
 
 (defun nelisp-gui-pango--dirty-set-empty-p (dirty)
   "Whether DIRTY has no rows marked for repaint."
@@ -4372,7 +4421,7 @@ window, whose resize predicate is false."
       (nelisp-gui-pango--rect r 0 edge edge (max 0 (- height (* 2 edge))))
       (nelisp-gui-pango--rect r (- width edge) edge edge
                               (max 0 (- height (* 2 edge))))
-      (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] (aref r 1)))))
+      (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1)))))
 
 (defun nelisp-gui-pango--cursor-cell-restorable-p (row-input row)
   "Whether ROW has a plain text cell, independent of fringe decorations."
@@ -4388,6 +4437,25 @@ window, whose resize predicate is false."
      (* row-height
         (- (length inputs) (if (eq (car-safe (aref inputs (1- (length inputs)))) :mode)
                                1 0)))))
+
+(defun nelisp-gui-pango--tab-only-row-offsets-p (matrix)
+  "Whether MATRIX's pixel row offsets come only from a taller tab line.
+Row 0 holds the tab line, every later text row carries the same offset,
+and a trailing mode line has none."
+  (let ((offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
+        (inputs (emacs-redisplay-glyph-matrix-line-cache matrix)))
+    (or (null offsets)
+        (and inputs (> (length offsets) 1)
+             (= (length offsets) (length inputs))
+             (eq (car-safe (aref inputs 0)) :tab)
+             (eql (aref offsets 0) 0)
+             (let ((shift (aref offsets 1)) (ok (integerp (aref offsets 1))))
+               (dotimes (i (1- (length offsets)))
+                 (let ((index (1+ i)))
+                   (unless (eql (aref offsets index)
+                                (if (eq (car-safe (aref inputs index)) :mode) 0 shift))
+                     (setq ok nil))))
+               ok)))))
 
 (defun nelisp-gui-pango--draw-cursor (r new-cursor window-scene frame)
   "Draw NEW-CURSOR at its position in WINDOW-SCENE."
@@ -4434,7 +4502,7 @@ window, whose resize predicate is false."
      r (nelisp-gui-pango--configured-color
         'cursor-color nelisp-gui-pango-cursor-color
         nelisp-gui-pango--default-cursor-color))
-    (nelisp-gui-xcb-call "cairo_new_path" [:void :pointer] (aref r 1))
+    (nelisp-gui-xcb-fast-call "cairo_new_path" [:void :pointer] (aref r 1))
     (pcase mode
       ('box
        ;; Keep the glyph readable under a focused block cursor.
@@ -4446,7 +4514,7 @@ window, whose resize predicate is false."
       ('hbar
        (nelisp-gui-pango--rect r x (+ y (max 0 (- cell-height thickness)))
                                cell-width (min cell-height thickness))))
-    (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] (aref r 1))))
+    (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1))))
 )
 
 (defun nelisp-gui-pango--paint-retained-text-row
@@ -4454,7 +4522,8 @@ window, whose resize predicate is false."
   "Repaint text in one unchanged row slot, leaving fringe pixels intact."
   (let* ((text-left (plist-get geometry :text-left))
          (text-right (plist-get geometry :text-right))
-         (top (+ body-top (* row-index row-height)))
+         (top (+ body-top (* row-index row-height)
+                 (or nelisp-gui-pango--row-y-offset 0)))
          (nelisp-gui-pango--row-input input)
          (nelisp-gui-pango--row-inset (plist-get geometry :grid-origin))
          (nelisp-gui-pango--row-pos-delta (emacs-redisplay-glyph-row-pos-delta row))
@@ -4462,7 +4531,7 @@ window, whose resize predicate is false."
          (nelisp-gui-pango--row-cleared t))
     (nelisp-gui-pango--source renderer (cdr nelisp-gui-pango--paint-colors))
     (nelisp-gui-pango--rect renderer text-left top (- text-right text-left) row-height)
-    (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] (aref renderer 1))
+    (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref renderer 1))
     (nelisp-gui-pango-row renderer row (nth 0 edges) (+ row-index (nth 1 edges))
                           (emacs-redisplay-glyph-row-used row))))
 
@@ -4488,10 +4557,10 @@ window, whose resize predicate is false."
               (right (plist-get geometry :right)))
           (nelisp-gui-pango--source renderer (cdr nelisp-gui-pango--paint-colors))
           (nelisp-gui-pango--rect renderer left top (- right left) row-height)
-          (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] (aref renderer 1)))
+          (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref renderer 1)))
         (nelisp-gui-pango--source renderer color)
         (nelisp-gui-pango--rect renderer (car band) top (- (cdr band) (car band)) row-height)
-        (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] (aref renderer 1))
+        (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref renderer 1))
         (nelisp-gui-pango-row renderer row left grid-row
                              (emacs-redisplay-glyph-row-used row))))
     (nelisp-gui-pango--mode-line-hover renderer row (car band) top)
@@ -4514,6 +4583,33 @@ window, whose resize predicate is false."
       (setq index (1+ index)))
     supported))
 
+;; The first key after a `message' clears the echo area.  Keep that key on
+;; the retained paths: repaint the inactive minibuffer window there instead
+;; of falling back to a full frame paint.  Any other echo change (a new
+;; message, which may resize the minibuffer window) still falls back.
+(defun nelisp-gui-pango--retained-echo-state ()
+  "Return the echo state that `nelisp-gui-pango--paint-frame' records."
+  (list (and (boundp 'emacs-special-buffers-echo-message)
+             emacs-special-buffers-echo-message)
+        (and (boundp 'emacs-minibuffer--depth) emacs-minibuffer--depth)))
+
+(defun nelisp-gui-pango--retained-echo-p (previous)
+  "Return non-nil when a retained path can reconcile the echo area.
+PREVIOUS is the renderer's retained state."
+  (let ((message (bound-and-true-p emacs-special-buffers-echo-message)))
+    (or (equal (car (nth 3 previous)) message)
+        (and (or (null message) (equal message ""))
+             (equal (cadr (nth 3 previous))
+                    (cadr (nelisp-gui-pango--retained-echo-state)))
+             (bound-and-true-p emacs-minibuffer--window)))))
+
+(defun nelisp-gui-pango--retained-echo-clear (r previous frame)
+  "Repaint FRAME's echo area on R when it changed since PREVIOUS."
+  (let ((state (nelisp-gui-pango--retained-echo-state)))
+    (unless (equal (car (nth 3 previous)) (car state))
+      (nelisp-gui-pango--paint-echo-area r frame)
+      (setf (nth 3 previous) state))))
+
 (defun nelisp-gui-pango--paint-retained-cursor (r handle)
   "Paint cursor damage directly using the last complete window scene."
   (let* ((previous (aref r 9))
@@ -4530,18 +4626,15 @@ window, whose resize predicate is false."
                (eq old (emacs-redisplay-glyph-matrix-fingerprint matrix))
                (not (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
                (equal (nth 1 window-scene) (emacs-window-window-edges window))
-               ;; Window-end can change during a matrix rebuild, after the
-               ;; main painter sampled the scrollbar. Let it reconcile that
-               ;; range before reusing the rest of the retained frame.
-               (or (not (fboundp 'nelisp-gui-scrollbar--bounds))
-                   (equal (cadar (nth 2 previous))
-                          (nelisp-gui-scrollbar--bounds window)))
+               ;; This path does not repaint the scrollbar.  Let the main
+               ;; painter reconcile a range whose slider has moved.
+               (nelisp-gui-pango--retained-scrollbar-p
+                window (nelisp-gui-pango--current-frame))
                (not (or (bound-and-true-p nelisp-gui-menu--popup)
                         (bound-and-true-p nelisp-gui-menu--dropdowns)
                         (bound-and-true-p nelisp-gui-tooltip--state)
                         (> (or (bound-and-true-p emacs-minibuffer--depth) 0) 0)))
-               (equal (car (nth 3 previous))
-                      (bound-and-true-p emacs-special-buffers-echo-message))
+               (nelisp-gui-pango--retained-echo-p previous)
                (= (nth 3 scene) nelisp-gui-pango-left-fringe)
                (= (nth 4 scene) nelisp-gui-pango-right-fringe)
                (= (nth 5 scene) nelisp-gui-pango-margin)
@@ -4573,7 +4666,11 @@ window, whose resize predicate is false."
                    (nelisp-gui-pango--cursor-cell-restorable-p
                     (aref inputs old-index) (aref rows old-index))
                    (emacs-redisplay--try-xcb-cursor-move handle window))
-          (let* ((cursor (nelisp-gui-pango--cursor-cell-for-point matrix (point) buffer))
+          (let* ((cursor (nelisp-gui-pango--cursor-cell-for-point
+                          matrix (point) buffer
+                          ;; The move above located this same point.
+                          (and (eql (point) (emacs-window-point window))
+                               (emacs-redisplay-glyph-matrix-cursor matrix))))
                  (previous-overlays (cdr (assq window (nth 5 previous))))
                  (overlays (unless (eq emacs-redisplay--xcb-paint-overlay-snapshot :capture)
                              emacs-redisplay--xcb-paint-overlay-snapshot))
@@ -4626,10 +4723,11 @@ window, whose resize predicate is false."
                          index edges geometry body-top row-height))
                       (aset dirty index nil))))
                 (nelisp-gui-pango--draw-cursor r new-cursor window-scene frame)
-                (nelisp-gui-xcb-call "cairo_surface_flush" [:void :pointer] (aref r 0))
-                (unless (= 0 (nelisp-gui-xcb-call "cairo_status" [:sint32 :pointer] (aref r 1)))
+                (nelisp-gui-pango--retained-echo-clear r previous frame)
+                (nelisp-gui-xcb-fast-call "cairo_surface_flush" [:void :pointer] (aref r 0))
+                (unless (= 0 (nelisp-gui-xcb-fast-call "cairo_status" [:sint32 :pointer] (aref r 1)))
                   (error "Cairo paint error"))
-                (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref (aref r 7) 0))
+                (nelisp-gui-xcb-fast-call "xcb_flush" [:sint32 :pointer] (aref (aref r 7) 0))
                 (nelisp-gui-xcb-check (aref r 7))
                 (setf (nth 1 previous) new-cursor
                       (nth 5 previous) (and overlays (list (cons window overlays)))
@@ -4645,6 +4743,21 @@ window, whose resize predicate is false."
                 t))))))))
 
 (defvar nelisp-gui-pango--retained-edit-count 0)
+
+(defun nelisp-gui-pango--retained-edit-overlays-moved-p (old new)
+  "Whether fingerprints OLD and NEW hold the same layout overlays.
+Their bounds may differ only as the one-character edit between OLD's
+point and NEW's point moves them, as when typing at a folded heading."
+  (let ((before (aref old 49)) (after (aref new 49))
+        (from (aref old 2)) (to (aref new 2)))
+    (or (equal before after)
+        (and (integerp from) (integerp to)
+             (cond ((= to (1+ from))
+                    (emacs-redisplay--overlay-fingerprint-shifted-p
+                     before after from from 1))
+                   ((= to (1- from))
+                    (emacs-redisplay--overlay-fingerprint-shifted-p
+                     before after to from -1)))))))
 
 (defun nelisp-gui-pango--paint-retained-edit (r handle)
   "Paint a single-line printable insertion using the retained row cache.
@@ -4675,19 +4788,44 @@ Fall back when the change affects window layout or any row outside the edit."
                window old
                (eq window (car window-scene)) (null (cdr (car scene)))
                (eq window (emacs-window-selected-window))
+               ;; This path does not repaint the scrollbar, so it must not
+               ;; leave a slider that the edit has moved.
+               (nelisp-gui-pango--retained-scrollbar-p
+                window (nelisp-gui-pango--current-frame))
                (eq matrix (emacs-redisplay--get-matrix handle window))
                (emacs-redisplay--fingerprints-equal-except-indices
                 old (nelisp-gui-pango--cached-matrix-fingerprint
                      r (emacs-window-id window)) '(1 2 4 5 7 23 39 51))
-               (not (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
+               (nelisp-gui-pango--tab-only-row-offsets-p matrix)
                (equal (nth 1 window-scene) (emacs-window-window-edges window))
                (not (or (bound-and-true-p nelisp-gui-menu--popup)
                         (bound-and-true-p nelisp-gui-menu--dropdowns)
                         (bound-and-true-p nelisp-gui-tooltip--state)
                         (> (or (bound-and-true-p emacs-minibuffer--depth) 0) 0))))
       (let* ((buffer (aref old 0))
-             (new (emacs-redisplay-glyph-matrix-fingerprint matrix))
              (mode (aref old 16))
+             ;; The command loop paints before any redisplay has rebuilt the
+             ;; matrix for this edit.  Rebuild it here with the painter's
+             ;; pixel context, as the retained cursor path does; the dirty
+             ;; set then names the rows the edit changed.
+             (new (let ((current (emacs-redisplay-glyph-matrix-fingerprint
+                                  matrix)))
+                    (if (and (vectorp current) (> (length current) 2)
+                             (eql (aref current 2)
+                                  (with-current-buffer buffer (point))))
+                        current
+                      (let ((emacs-redisplay--xcb-paint-overlay-layer t)
+                            (emacs-redisplay--pixel-cell-width
+                             nelisp-gui-pango-cell-width)
+                            (emacs-redisplay--pixel-row-capacity (aref old 28))
+                            (emacs-redisplay--pixel-truncation-glyph (aref old 29))
+                            (emacs-redisplay--pixel-truncation-width (aref old 30))
+                            (emacs-redisplay--pixel-left-fringe-hidden (aref old 31))
+                            (emacs-redisplay--pixel-right-fringe-hidden (aref old 32))
+                            (emacs-redisplay--cursor-number-label-only
+                             (memq mode '(t relative))))
+                        (emacs-redisplay-redisplay-window handle window))
+                      (emacs-redisplay-glyph-matrix-fingerprint matrix))))
              (rows (emacs-redisplay-glyph-matrix-rows matrix))
              (inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
              (dirty (emacs-redisplay-glyph-matrix-dirty-set matrix))
@@ -4698,29 +4836,46 @@ Fall back when the change affects window layout or any row outside the edit."
              (header-spans-changed
               (not (equal (cadr old-spans) (cadr new-spans))))
              (stable-inputs
-              (emacs-redisplay--fingerprints-equal-except-indices
-               old new '(1 2 4 5 7 23 39 51)))
+              (and (emacs-redisplay--fingerprints-equal-except-indices
+                    old new '(1 2 4 5 7 23 39 49 51))
+                   (nelisp-gui-pango--retained-edit-overlays-moved-p old new)))
              (single-window-p
               (= 1 (cl-count buffer
                              (mapcar #'emacs-window-window-buffer
                                      (emacs-window-window-list)))))
+             ;; A layout overlay snapshot holds every overlay in the window,
+             ;; all of them rendered into the rebuilt matrix rows, and
+             ;; STABLE-INPUTS proves the edit only moved them.  Without one,
+             ;; paint-only overlays would be drawn after layout, which this
+             ;; path does not do, so the window must have none.  A snapshot
+             ;; of only hiding overlays leaves face-only overlays to paint.
              (no-overlay-p
-              (and (null (aref old 49)) (null (aref new 49))
-                   (null (emacs-redisplay--overlays-in
-                          (aref old 6)
-                          (or (emacs-window-window-parameter
-                               window 'emacs-redisplay-window-end)
-                              (aref new 4))
-                          buffer))))
+              (or (and (aref old 49) (aref new 49)
+                       (or (not (emacs-redisplay--layout-overlays-hide-only-p
+                                 (aref new 49)))
+                           (null (nelisp-gui-pango--paint-spans
+                                  buffer (aref old 6)
+                                  (or (emacs-window-window-parameter
+                                       window 'emacs-redisplay-window-end)
+                                      (aref new 4))))))
+                  (and (null (aref old 49)) (null (aref new 49))
+                       (null (emacs-redisplay--overlays-in
+                              (aref old 6)
+                              (or (emacs-window-window-parameter
+                                   window 'emacs-redisplay-window-end)
+                                  (aref new 4))
+                              buffer)))))
              (text-row nil) (dirty-safe t))
         (when (and (emacs-redisplay--standard-buffer-p buffer)
+                   ;; Paint only a matrix that was rebuilt at point.
+                   (eq matrix (emacs-redisplay--get-matrix handle window))
+                   (vectorp new) (> (length new) 2)
+                   (eql (aref new 2) (with-current-buffer buffer (point)))
                    (not mode) stable-inputs single-window-p no-overlay-p
                    (= (length rows) (length inputs))
-                   (or (null (aref old 48)) (null (aref new 48)))
                    (integerp edit-char) (>= edit-char 32) (<= edit-char 126)
                    (null (nth 5 previous))
-                   (equal (car (nth 3 previous))
-                          (bound-and-true-p emacs-special-buffers-echo-message))
+                   (nelisp-gui-pango--retained-echo-p previous)
                    (= (nth 3 scene) nelisp-gui-pango-left-fringe)
                    (= (nth 4 scene) nelisp-gui-pango-right-fringe)
                    (= (nth 5 scene) nelisp-gui-pango-margin))
@@ -4751,12 +4906,26 @@ Fall back when the change affects window layout or any row outside the edit."
             (setq text-row (cadr old-cursor)))
           (when (and dirty-safe text-row
                      (= text-row (cadr old-cursor))
-                     (= (car (emacs-redisplay-glyph-matrix-cursor matrix)) text-row))
+                     (= (car (emacs-redisplay-glyph-matrix-cursor matrix)) text-row)
+                     ;; Under a taller tab line the last text row is clipped
+                     ;; by the mode line; leave it to the full painter.
+                     (let ((offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets
+                                     matrix))
+                           (frame (nelisp-gui-pango--current-frame)))
+                       (or (null offsets)
+                           (let ((row-height (emacs-frame-frame-char-height frame))
+                                 (body-top (emacs-frame-pixels-body-y
+                                            (nth 1 (nth 1 window-scene)) frame)))
+                             (<= (+ body-top (* (1+ text-row) row-height)
+                                    (aref offsets text-row))
+                                 (nelisp-gui-pango--text-bottom
+                                  inputs body-top row-height))))))
             (let* ((frame (nelisp-gui-pango--current-frame))
                    (edges (nth 1 window-scene))
                    (geometry (nth 2 window-scene))
                    (body-top (emacs-frame-pixels-body-y (nth 1 edges) frame))
                    (row-height (emacs-frame-frame-char-height frame))
+                   (offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
                    (nelisp-gui-pango--paint-colors (nth 7 previous))
                    (nelisp-gui-pango--body-y-offset
                     (emacs-frame-pixels-body-y 0 frame)))
@@ -4773,17 +4942,20 @@ Fall back when the change affects window layout or any row outside the edit."
                       (if (eq (car-safe input) :mode)
                           (nelisp-gui-pango--paint-retained-mode-line
                            r row edges geometry index (+ body-top (* index row-height)) row-height)
-                        (nelisp-gui-pango--paint-retained-text-row
-                         r row input nil index edges geometry body-top row-height))
+                        (let ((nelisp-gui-pango--row-y-offset
+                               (and offsets (aref offsets index))))
+                          (nelisp-gui-pango--paint-retained-text-row
+                           r row input nil index edges geometry body-top row-height)))
                       (aset dirty index nil)))))
               (let* ((cursor (emacs-redisplay-glyph-matrix-cursor matrix))
                      (shape (nelisp-gui-pango--cursor-shape frame buffer))
                      (new-cursor (list window (car cursor) cursor matrix shape)))
                 (nelisp-gui-pango--draw-cursor r new-cursor window-scene frame)
-                (nelisp-gui-xcb-call "cairo_surface_flush" [:void :pointer] (aref r 0))
-                (unless (= 0 (nelisp-gui-xcb-call "cairo_status" [:sint32 :pointer] (aref r 1)))
+                (nelisp-gui-pango--retained-echo-clear r previous frame)
+                (nelisp-gui-xcb-fast-call "cairo_surface_flush" [:void :pointer] (aref r 0))
+                (unless (= 0 (nelisp-gui-xcb-fast-call "cairo_status" [:sint32 :pointer] (aref r 1)))
                   (error "Cairo paint error"))
-                (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref (aref r 7) 0))
+                (nelisp-gui-xcb-fast-call "xcb_flush" [:sint32 :pointer] (aref (aref r 7) 0))
                 (nelisp-gui-xcb-check (aref r 7))
                 (setf (nth 1 previous) new-cursor
                       (nth 5 previous) nil
@@ -4928,24 +5100,15 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                   (and (boundp 'nelisp-gui-tooltip--state)
                        nelisp-gui-tooltip--state
                        (append nelisp-gui-tooltip--state nil)))))
-         (scrollbar-state
-          (and (fboundp 'nelisp-gui-scrollbar--bounds)
-               (mapcar (lambda (w)
-                         (list (emacs-window-id w)
-                               (nelisp-gui-scrollbar--bounds w)
-                               (emacs-window-window-edges w)))
-                       windows)))
+         ;; Read after the window loop, once redisplay has set each window's
+         ;; start and end; a range read here lags one paint behind.
+         (scrollbar-state nil)
          (echo-state (list (and (boundp 'emacs-special-buffers-echo-message)
                                 emacs-special-buffers-echo-message)
                            (and (boundp 'emacs-minibuffer--depth)
                                 emacs-minibuffer--depth)))
          (full (or nelisp-gui-pango-force-paint (not (equal scene (car previous)))))
          (_trace-scene-time (nelisp-gui-pango--trace-add-ms 0 scene-start))
-         (scrollbar-dirty
-          (or full
-              (not (or (equal scrollbar-state (nth 2 previous))
-                       (nelisp-gui-pango--scrollbar-range-pixel-stable-p
-                        scrollbar-state (nth 2 previous))))))
          (echo-dirty (or full (not (equal echo-state (nth 3 previous)))))
          (old-cursor (cadr previous))
          (selected (emacs-window-selected-window))
@@ -4957,7 +5120,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
         (aset r 8 nil)
         (nelisp-gui-pango--clear-layouts r)
         (nelisp-gui-pango--source r nelisp-gui-pango-background)
-        (nelisp-gui-xcb-call "cairo_paint" [:void :pointer] (aref r 1))
+        (nelisp-gui-xcb-fast-call "cairo_paint" [:void :pointer] (aref r 1))
         (nelisp-gui-pango--paint-child-frame-border r frame))
       (nelisp-gui-pango--trace-add-ms 15 clear-start))
     (let ((window-loop-start
@@ -5069,7 +5232,9 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                 (nelisp-gui-pango--cached-matrix-fingerprint
                  r (emacs-window-id w)))
                (window-overlays
-                (and matrix-fingerprint (null (aref matrix-fingerprint 49))
+                (and matrix-fingerprint
+                     (emacs-redisplay--layout-overlays-hide-only-p
+                      (aref matrix-fingerprint 49))
                      (nelisp-gui-pango--paint-spans
                       buffer (aref matrix-fingerprint 6)
                       (emacs-window-window-parameter w 'emacs-redisplay-window-end))))
@@ -5441,7 +5606,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                                             (if retain-fringe (- text-right text-left)
                                               (- pixel-right pixel-left))
                                             display-height)
-                    (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] (aref r 1))
+                    (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1))
                     (when mode-or-header-row
                       ;; Use the realized face the row's glyphs are drawn
                       ;; with, so the band and the text share one colour.
@@ -5461,7 +5626,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                             (nelisp-gui-pango--rect
                              r (car span) y (- (cdr span) (car span))
                              display-height))
-                          (nelisp-gui-xcb-call "cairo_fill" [:void :pointer]
+                          (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer]
                                                (aref r 1)))))
                     (let ((nelisp-gui-pango--row-number-field number-field)
                           (nelisp-gui-pango--row-y-offset row-y-offset)
@@ -5514,11 +5679,11 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
 			  (nelisp-gui-pango--source r '(40 52 64))
 			  (nelisp-gui-pango--rect r left y inset display-height)
 			  (nelisp-gui-pango--rect r (- right right-inset) y right-inset display-height)
-			  (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] (aref r 1))
+			  (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1))
                           (nelisp-gui-pango--source r fringe-background)
 			  (nelisp-gui-pango--rect r left y nelisp-gui-pango-left-fringe display-height)
 			  (nelisp-gui-pango--rect r (- right nelisp-gui-pango-right-fringe) y nelisp-gui-pango-right-fringe display-height)
-			  (nelisp-gui-xcb-call "cairo_fill" [:void :pointer] (aref r 1)))))
+			  (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1)))))
 		  (when (memq 'left fringe-truncation)
 		    (nelisp-gui-pango--paint-left-truncation
 		     r pixel-left y nelisp-gui-pango-left-fringe
@@ -5602,7 +5767,18 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
         (nelisp-gui-pango--paint-echo-area r frame))
       (nelisp-gui-pango--trace-add-ms 7 echo-start))
     (let ((scrollbar-start (and nelisp-gui-pango--trace-fields (float-time))))
-      (when (and scrollbar-dirty (fboundp 'nelisp-gui-scrollbar-paint))
+      (setq scrollbar-state
+            (and (fboundp 'nelisp-gui-scrollbar--bounds)
+                 (mapcar (lambda (w)
+                           (list (emacs-window-id w)
+                                 (nelisp-gui-scrollbar--bounds w)
+                                 (emacs-window-window-edges w)))
+                         windows)))
+      (when (and (or full
+                     (not (or (equal scrollbar-state (nth 2 previous))
+                              (nelisp-gui-pango--scrollbar-range-pixel-stable-p
+                               scrollbar-state (nth 2 previous)))))
+                 (fboundp 'nelisp-gui-scrollbar-paint))
         (nelisp-gui-scrollbar-paint r frame))
       (nelisp-gui-pango--trace-add-ms 6 scrollbar-start))
     (let ((toolbar-start (and nelisp-gui-pango--trace-fields (float-time))))
@@ -5631,9 +5807,9 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
         (nelisp-gui-tooltip-paint r))
       (nelisp-gui-pango--trace-add-ms 20 tooltip-start))
     (let ((flush-start (and nelisp-gui-pango--trace-fields (float-time))))
-      (nelisp-gui-xcb-call "cairo_surface_flush" [:void :pointer] (aref r 0))
-      (unless (= 0 (nelisp-gui-xcb-call "cairo_status" [:sint32 :pointer] (aref r 1))) (error "Cairo paint error"))
-      (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref (aref r 7) 0))
+      (nelisp-gui-xcb-fast-call "cairo_surface_flush" [:void :pointer] (aref r 0))
+      (unless (= 0 (nelisp-gui-xcb-fast-call "cairo_status" [:sint32 :pointer] (aref r 1))) (error "Cairo paint error"))
+      (nelisp-gui-xcb-fast-call "xcb_flush" [:sint32 :pointer] (aref (aref r 7) 0))
       (nelisp-gui-xcb-check (aref r 7))
       (nelisp-gui-pango--trace-add-ms 10 flush-start))
     (let ((fingerprint
@@ -5687,7 +5863,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
       (aset r slot nil)))
   (dotimes (i 4)
     (when (aref (aref r 11) i)
-      (nelisp-gui-xcb-call "pango_font_description_free" [:void :pointer] (aref (aref r 11) i))
+      (nelisp-gui-xcb-fast-call "pango_font_description_free" [:void :pointer] (aref (aref r 11) i))
       (aset (aref r 11) i nil)))
   (dolist (entry '((2 . "g_object_unref") (3 . "pango_font_description_free")
                    (1 . "cairo_destroy") (0 . "cairo_surface_destroy")))
