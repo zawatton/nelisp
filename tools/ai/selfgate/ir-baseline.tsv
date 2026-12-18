@@ -271,6 +271,8 @@ skc	30	1525015	window
 completion-file-prefix	3	131326276
 completion-orderless-forw	3	546001551
 ekbd	1	686574040
+# Dynamic eval of one highlight call over 500 strings; r155 value.
+dynamic-eval-highlight	3	121044867
 eob	1	48211566
 ebp	10000	5146
 edcl	10000	20167

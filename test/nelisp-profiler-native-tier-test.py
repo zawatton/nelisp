@@ -47,6 +47,9 @@ class NativeTierTest(unittest.TestCase):
 (unless (equal (nelisp-profiler-reference profiler-tier-native-object 2) '(nil . 2))
   (error "Reference resolved an object after engine selection"))
 (dotimes (_ 40) (funcall profiler-tier-object))
+(defun profiler-tier-dynamic-leaf () (nelisp--char-table-epoch))
+(defun profiler-tier-dynamic-caller ()
+  (eval '(profiler-tier-dynamic-leaf) nil))
 (nelisp--profiler-control 0)
 (dotimes (_ 1000)
   (nelisp--char-table-epoch)
@@ -54,6 +57,7 @@ class NativeTierTest(unittest.TestCase):
   (profiler-tier-alias)
   (funcall profiler-tier-object)
   (funcall profiler-tier-native-object)
+  (profiler-tier-dynamic-caller)
   (eval '(if t nil nil) t)
   (eval '(aref [1 2] 0) t))
 (nelisp--profiler-control 1)
@@ -68,7 +72,7 @@ class NativeTierTest(unittest.TestCase):
                                     env=env, cwd=ROOT, capture_output=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
             self.assertIn(b'PROFILE-COMPLETE', result.stdout)
-            functions, *_ = profiler.read_profile(raw)
+            functions, edges, *_ = profiler.read_profile(raw)
             by_name = {f[0]: f for f in functions}
             references = dict(line.split('\t') for line in (tmp / 'reference.tsv').read_text().splitlines())
             for name, minimum in [('nelisp--char-table-epoch', 3000), ('funcall', 3000), ('aref', 1000), ('profiler-tier-alias', 1000)]:
@@ -94,6 +98,12 @@ class NativeTierTest(unittest.TestCase):
             self.assertGreaterEqual(by_name['if'][1], 1000)
             self.assertGreater(by_name['if'][4][0], 0)
             self.assertEqual(by_name['if'][4][4], 0)
+            self.assertGreaterEqual(by_name['profiler-tier-dynamic-leaf'][1], 1000)
+            dynamic_edges = {(caller, callee): count for caller, callee, count, _ in edges}
+            self.assertGreaterEqual(dynamic_edges.get(
+                ('profiler-tier-dynamic-leaf', 'nelisp--char-table-epoch'), 0), 1000)
+            self.assertGreaterEqual(dynamic_edges.get(
+                ('eval', 'profiler-tier-dynamic-leaf'), 0), 1000)
 
 if __name__ == '__main__':
     unittest.main()

@@ -25817,12 +25817,41 @@ baked build's own `<'/`>'/`=' arms need it too.")
 ;; P1: the deliberately small native byte-code loop.  Its value stack uses
 ;; addresses reserved on the GC root stack, so values stay live across every
 ;; allocation made while interpreting code or reporting an error.
+(defun nelisp-standalone--callee-mode-forms (forms names)
+  "Give evaluator entrypoints NAMES in FORMS their callee's binding mode.
+Only a dynamic caller takes the cold wrapper.  Tree lambdas establish
+their definition's mode in `nl_n3_apply_mode_w'; compiled code binds its
+own parameters.  Nonlocal exits are explicit results, so the existing
+mode finisher restores the caller on every result, including binding
+errors.  No activation, root, debugger or profiler layout changes."
+  (let (result)
+    (dolist (form forms (nreverse result))
+      (if (not (and (eq (car-safe form) 'defun) (memq (cadr form) names)))
+          (push form result)
+        (let* ((name (cadr form)) (args (nth 2 form))
+               (cold (intern (concat (symbol-name name) "_callee_mode"))))
+          (push `(defun ,cold ,args
+                   (seq
+                    (ptr-write-u64 env 112
+                      (logand (ptr-read-u64 env 112) -2097153))
+                    ;; Keep this edge acyclic: calling NAME here would
+                    ;; make ordinary bytecode entries recursively opaque
+                    ;; to the native inliner. Only the cold path duplicates
+                    ;; the lowered body; the Lisp reference is unchanged.
+                    (nl_n3_apply_mode_finish (seq ,@(cdddr form)) env 2097152 0)))
+                result)
+          (push `(defun ,name ,args
+                   (if (/= (logand (ptr-read-u64 env 112) 2097152) 0)
+                       (,cold ,@args)
+                     (seq ,@(cdddr form)))) result))))))
+
 (defun nelisp-standalone--target-bytecode-helpers ()
   "`nelisp-standalone--applyfn-bytecode-helpers' for the current target.
 Readonly data blobs exist only in Linux x86-64 objects (see
 `nelisp-standalone--copy-lit-u64-defuns'); elsewhere the \"equal\" name
 bytes are written into a fresh 8-byte buffer instead."
-  (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+  (nelisp-standalone--callee-mode-forms
+   (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
       nelisp-standalone--applyfn-bytecode-helpers
     (cons '(defun wf_bytecode_name_equal_addr ()
              (let* ((b (alloc-bytes 8 8)))
@@ -25830,7 +25859,8 @@ bytes are written into a fresh 8-byte buffer instead."
                (seq (ptr-write-u64 b 0 465491554661) b)))
           (cl-remove-if (lambda (f) (memq (cadr f) '(wf_bytecode_name_equal_bytes
                                                      wf_bytecode_name_equal_addr)))
-                        nelisp-standalone--applyfn-bytecode-helpers))))
+                        nelisp-standalone--applyfn-bytecode-helpers)))
+   '(wf_bytecode_function_w wf_bytecode_w_function)))
 
 (defconst nelisp-standalone--callpath-disabled
   (equal (getenv "NELISP_CALLPATH_DISABLE") "1")
@@ -44887,8 +44917,19 @@ bytes are written into a fresh 8-byte buffer instead."
          (result (alloc-bytes 32 8)) (out (alloc-bytes 32 8))
          (statew (nelisp_cons_construct_w 3 3 0))
          (prevcap (heap-read-u64 268436448 0))
-         ;; The stream uses dynamic evaluation. Keep load bookkeeping
-         ;; distinct from that mode, which ordinary `eval' also uses.
+         ;; The loader's implementation is lexical, but SOURCE has the
+         ;; mode selected by its cookie and bound in lexical-binding.
+         (source-mode
+          (if (= compiled 1) 2097152
+            (let* ((bytes (alloc-bytes 16 8)))
+              (seq
+               (ptr-write-u64 bytes 0 3273098108790662508)
+               (ptr-write-u64 bytes 8 29113321536776546)
+               (let* ((symbol (bf_intern_find_w bytes 15))
+                      (value (if (= symbol 3) 2 (bf_dynamic_lookup_w env symbol 0))))
+                 (if (= value 2) (logand (heap-read-u64 env 112) 2097152)
+                   (if (= (nl_val_tag value) 0) 2097152 0)))))))
+         ;; Load bookkeeping is distinct from source evaluation mode.
          (saved (logand (heap-read-u64 env 112)
                         ,(logior 2097152 nelisp-standalone--compiled-load-flag))))
     (seq
@@ -44897,20 +44938,18 @@ bytes are written into a fresh 8-byte buffer instead."
      (ptr-write-u64 cursor 0 2) (ptr-write-u64 cursor 8 start)
      (ptr-write-u64 state 0 statew)
      (ptr-write-u64 268436448 0 cap)
-     (if (= compiled 1)
-         (ptr-write-u64 env 112
-                        (logior (heap-read-u64 env 112)
-                                ,(logior 2097152 nelisp-standalone--compiled-load-flag)))
-       0)
+     (ptr-write-u64 env 112
+       (logior (logand (heap-read-u64 env 112)
+                       ,(lognot (logior 2097152 nelisp-standalone--compiled-load-flag)))
+               (logior source-mode
+                       (if (= compiled 1) ,nelisp-standalone--compiled-load-flag 0))))
      (let* ((word (bf_eval_source_string_loop_w
                    src cursor result pool env out bsym statew compiled)))
        (seq
-        (if (= compiled 1)
-            (ptr-write-u64 env 112
+        (ptr-write-u64 env 112
                            (logior (logand (heap-read-u64 env 112)
                                            ,(lognot (logior 2097152 nelisp-standalone--compiled-load-flag)))
                                    saved))
-          0)
         (if (/= word 0) (wf_dirty) 0)
         (ptr-write-u64 268436448 0 prevcap)
         word)))))
@@ -74100,7 +74139,8 @@ tails run against a private box), and the (rc, OUT) adapter F."
                        (if (= direct-status 2) (seq ,@(cdddr form)) direct-status)))
                   result)
           (push form result))))
-    (nreverse result)))
+    (nelisp-standalone--callee-mode-forms
+     (nreverse result) '(nl_n4_apply_raw_w nl_apply_closure_or_lambda_w))))
 
 ;; Preserve the original lowered evaluator body as the executable reference.
 (setq nelisp-standalone--n4-source

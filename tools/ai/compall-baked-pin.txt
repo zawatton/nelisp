@@ -401,3 +401,5 @@ nelisp--tp-set-intervals
 completion--hilit-from-re
 nelisp--tp-mutate
 nelisp--packed-match-data
+# evalcost4: scan the live branch only after the native conservative scan.
+nelisp--live-loop-p

@@ -1,0 +1,33 @@
+;;; par-fx-loop-admission.el --- Native scan vs Lisp reference -*- lexical-binding: t; -*-
+;; GNU runs the Lisp reference; the standalone image uses installed rows.
+(unless (fboundp 'nelisp--live-loop-p)
+  (let ((source (expand-file-name "../scripts/nelisp-stdlib-prelude.el"
+                                  (file-name-directory load-file-name))))
+    (with-temp-buffer
+      (insert-file-contents source)
+      (dolist (name '(nelisp--fx-loopy-p nelisp--live-loop-p))
+        (goto-char (point-min))
+        (re-search-forward (concat "^(defun " (symbol-name name) " "))
+        (goto-char (match-beginning 0))
+        (eval (read (current-buffer)) t)))))
+(defvar par-fx-loop-flag t)
+(defun par-fx-loop-result (body)
+  (list (and (nelisp--fx-loopy-p body) t)
+        (and (nelisp--fx-loopy-p body) (nelisp--live-loop-p body) t)))
+(dolist (body '(((if t 1 (while nil 2)))
+                ((if nil 1 (while nil 2)))
+                ((if (error "Do not evaluate") nil (while nil 1)))
+                ((if par-fx-loop-unbound nil (dolist (x nil) x)))
+                ((dotimes (_ n) (use _)))
+                ((if t 1 2))))
+  (prin1 (par-fx-loop-result body)) (terpri))
+(let ((par-fx-loop-flag t))
+  (prin1 (par-fx-loop-result '((if par-fx-loop-flag 1 (while nil 2))))) (terpri))
+(let ((par-fx-loop-flag nil))
+  (prin1 (par-fx-loop-result '((if par-fx-loop-flag 1 (while nil 2))))) (terpri))
+(let ((par-fx-loop-flag t))
+  (prin1 (par-fx-loop-result
+          '((pcase-let ((x (get-value)))
+              (when x (if par-fx-loop-flag (use x)
+                        (cl-loop for y in x do (use y))))))))
+  (terpri))
