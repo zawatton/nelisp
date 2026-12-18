@@ -13790,19 +13790,42 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
                   (nelisp-copy-marker buffer (max 1 (min end limit)))
                 (record 'nelisp-marker nil 1)))))))
 
+(defun nelisp--match-data-reuse (caps n buffer reuse reseat)
+  "Fill integer match registers into REUSE without an intermediate spine.
+CAPS has N participating register pairs; BUFFER is the optional final element."
+  (let ((cell reuse) (previous nil) (index 0)
+        (size (+ (* n 2) (if buffer 1 0))))
+    (while (or (< index size) (consp cell))
+      (let ((value (when (< index size)
+                     (if (= index (* n 2)) buffer
+                       (let ((span (aref caps (ash index -1))))
+                         (if (= (logand index 1) 0) (car span) (cdr span)))))))
+        (if (consp cell)
+            (progn
+              (when (and reseat (markerp (car cell))) (set-marker (car cell) nil))
+              (setcar cell value))
+          (setq cell (list value))
+          (setcdr previous cell))
+        (setq previous cell cell (cdr cell) index (1+ index))))
+    reuse))
+
 (defun nelisp--match-data (integers reuse reseat)
   "Return the current regexp registers, building fresh output in one pass."
   (let ((caps nlre--last-caps)
         (buffer nlre--last-buffer))
-    (if (or reuse (null caps) (fixnump caps))
+    (if (or (and reuse (not (and (consp reuse) (or (null caps) (vectorp caps))
+                                               (or integers (null buffer)))))
+            (and (null caps) (not (consp reuse))) (fixnump caps))
         (if (or reuse (null caps))
             (nlre-match-data integers reuse reseat)
           (nelisp--packed-match-data caps integers buffer))
       (let ((n (length caps))
-            (out (and integers buffer (list buffer))))
+            (out (and (null reuse) integers buffer (list buffer))))
         (while (and (> n 0) (null (aref caps (1- n))))
           (setq n (1- n)))
-        (if (or integers (null buffer))
+        (if (consp reuse)
+            (setq out (nelisp--match-data-reuse caps n (and integers buffer) reuse reseat))
+          (if (or integers (null buffer))
             (while (> n 0)
               (setq n (1- n))
               (let ((span (aref caps n)))
@@ -13824,7 +13847,7 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
                                            (nelisp-copy-marker buffer (max 1 (min end limit)))
                                          (record 'nelisp-marker nil 1))))
                             (cons first (cons last out)))
-                        (cons nil (cons nil out))))))))
+                        (cons nil (cons nil out)))))))))
         out))))
 
 (defun nelisp-set-marker (marker pos &optional buf)
@@ -14449,7 +14472,11 @@ no interval it does not change).  Return (NEW-ROOT . CHANGED)."
                          (not (nelisp--tp-has-all props (aref last 3))))))
       (when (and first-lacks (< fs s)) (setq root (nelisp--tp-cut root s)))
       (when (and last-lacks (> le e)) (setq root (nelisp--tp-cut root e))))
-    (if (null (cdr (cdr props)))
+    (if (and (eq first last) (= fs s))
+        ;; Cutting at E keeps FIRST as the left part, including its plist.
+        ;; No second search or span traversal is needed for this one run.
+        (setq changed (nelisp--tp-add-props props first))
+      (if (null (cdr (cdr props)))
         ;; One property (put-text-property): no loop over PROPS.
         (let ((sym (car props)) (val (car (cdr props))))
           (nelisp--tp-do-span (nd st root s e stop)
@@ -14474,7 +14501,7 @@ no interval it does not change).  Return (NEW-ROOT . CHANGED)."
                     (setq changed t))
                 (aset nd 3 (cons sym (cons val (aref nd 3))))
                 (setq changed t)))
-            (setq p (cdr (cdr p)))))))
+            (setq p (cdr (cdr p))))))))
     (cons root changed)))
 
 (defun nelisp--tp-remove (root s e keys plistp)
