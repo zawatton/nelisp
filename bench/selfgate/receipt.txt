@@ -269,3 +269,7 @@ ir-table:
   rxos	977835	977803	-0.00
   rxoh	15187	15189	+0.01
   skc	1525052	1525040	-0.00
+
+coordinator note (2026-12-19): this gate ran on tree 087df59ba. The commit after it adds only
+cl-typep and nelisp--rris to tools/ai/compall-baked-pin.txt; a fresh baked harvest with those
+pins reproduced the gated native row table exactly (970 rows, no changed body).
