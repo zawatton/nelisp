@@ -968,7 +968,92 @@ AUTOLOAD `classify' recognizes a keymap autoload without loading it;
       (setq steps (1+ steps)))
     (or keymap-autoload (and (emacs-keymap-keymapp obj) obj))))
 
-(defun emacs-keymap--active-minor-mode-maps (alist)
+(defvar emacs-keymap--minor-map-generation 0)
+(defvar emacs-keymap--minor-map-watched (make-hash-table :test 'eq))
+;; Entry: alist shape, buffer, function epoch, mode generation, maps,
+;; alias/declaration generation (the compiler's existing generation cell).
+(defvar emacs-keymap--minor-map-cache nil)
+;; Seen entries: (ALIST . [BUFFER CALLS]), bounded to eight recent alists.
+(defvar emacs-keymap--minor-map-seen nil)
+(defvar emacs-keymap--minor-map-cache-calls 128
+  "Internal reuse budget before cache compilation and watcher registration.")
+;; A source reload can follow an older private cache layout.
+(setq emacs-keymap--minor-map-cache nil emacs-keymap--minor-map-seen nil)
+
+(defun emacs-keymap--minor-map-changed (_symbol _value _operation _where)
+  "Invalidate active maps on mode-variable writes, bindings and unbindings."
+  (setq emacs-keymap--minor-map-generation
+        (1+ emacs-keymap--minor-map-generation)))
+
+(defun emacs-keymap--cached-minor-mode-maps (alist)
+  "Return active maps, caching resolutions until their inputs change.
+Mode-variable watchers handle set, makunbound and dynamic bindings. Buffer
+identity handles buffer-local switches. A shallow copy of entries detects
+in-place alist edits; keymaps themselves remain live shared objects. The
+function epoch covers maps named by function symbols."
+  (if (or (not (listp alist)) (null alist)) nil
+    (if (not (fboundp 'add-variable-watcher))
+        (emacs-keymap--collect-minor-mode-maps alist)
+      (let ((buffer (current-buffer))
+            (epoch (and (fboundp 'nelisp--function-epoch)
+                        (nelisp--function-epoch)))
+            (alias-epoch (and (boundp 'nelisp--fx-special-gen)
+                              (aref nelisp--fx-special-gen 0)))
+            (entries emacs-keymap--minor-map-cache) hit)
+        (while (and entries (not hit))
+          (let ((entry (car entries)))
+            (when (and (eq buffer (aref entry 1))
+                       (eq epoch (aref entry 2))
+                       (eq alias-epoch (aref entry 5))
+                       (= emacs-keymap--minor-map-generation (aref entry 3))
+                       (equal alist (aref entry 0)))
+              (setq hit entry)))
+          (setq entries (cdr entries)))
+        (if hit
+            (let ((maps (aref hit 4)) (valid t))
+              ;; Map contents stay live, but destructive removal of the
+              ;; keymap marker must still be noticed like get-keymap does.
+              (dolist (map maps)
+                (unless (emacs-keymap-keymapp map) (setq valid nil)))
+              (if valid (copy-sequence maps)
+                (setq emacs-keymap--minor-map-cache nil)
+                (emacs-keymap--collect-minor-mode-maps alist)))
+          (let (shape symbolic-map local-mode)
+            (dolist (entry alist)
+              (push (if (consp entry) (cons (car entry) (cdr entry)) entry) shape)
+              (when (consp entry)
+                (let* ((var (car entry))
+                       (canonical (if (symbolp var) (indirect-variable var) var)))
+                  (when (and (symbolp var)
+                             (or (local-variable-p canonical)
+                                 ;; GNU has no alias generation to catch
+                                 ;; retargeting after watcher canonicalization.
+                                 (and (not alias-epoch) (not (eq var canonical)))))
+                    (setq local-mode t))
+                  (when (and (symbolp canonical) canonical (not (eq canonical t))
+                             (not (keywordp canonical))
+                             (not (gethash canonical emacs-keymap--minor-map-watched)))
+                    (condition-case nil
+                        (progn
+                          (add-variable-watcher canonical #'emacs-keymap--minor-map-changed)
+                          (puthash canonical t emacs-keymap--minor-map-watched))
+                      ;; Read-only built-in variables are valid alist
+                      ;; keys, but cannot be watched. Keep the reference
+                      ;; lookup when the watcher API declines a key.
+                      (error (setq local-mode t)))))
+                (when (symbolp (cdr entry)) (setq symbolic-map t))))
+            (let ((maps (emacs-keymap--collect-minor-mode-maps alist)))
+              ;; Host Emacs has no function epoch: symbolic maps are resolved
+              ;; afresh there, including autoloads and function aliases.
+              (when (and (not local-mode) (or epoch (not symbolic-map)))
+                (setq emacs-keymap--minor-map-cache
+                      (cons (vector (nreverse shape) buffer epoch
+                                    emacs-keymap--minor-map-generation maps alias-epoch)
+                            (let ((old emacs-keymap--minor-map-cache))
+                              (if (> (length old) 3) (list (car old)) old)))))
+              (copy-sequence maps))))))))
+
+(defun emacs-keymap--collect-minor-mode-maps (alist)
   "Return list of keymaps in ALIST whose VAR symbol-value is non-nil.
 ALIST is a list of (VAR . MAP) entries, as in `minor-mode-map-alist'
 (GNU `current_minor_maps' semantics).  A malformed entry (not a cons)
@@ -987,6 +1072,32 @@ entry whose MAP does not resolve to a keymap is skipped."
                  (let ((map (emacs-keymap--get-keymap (cdr entry))))
                    (when map (push map maps)))))))
          (nreverse maps))))
+
+(defun emacs-keymap--active-minor-mode-maps (alist)
+  "Resolve ALIST directly until repeated use amortizes cache setup.
+The small entry stays compiled even for cold startup callers. Repeated use
+of the same alist in the same buffer admits the watcher-backed cache."
+  (when (consp alist)
+    (let* ((buffer (current-buffer))
+           (entry (assq alist emacs-keymap--minor-map-seen))
+           (seen (cdr entry)))
+      (if (and seen (eq buffer (aref seen 0)))
+          (when (< (aref seen 1) emacs-keymap--minor-map-cache-calls)
+            (aset seen 1 (1+ (aref seen 1))))
+        (setq seen (vector buffer 1))
+        (if entry (setcdr entry seen)
+          (setq emacs-keymap--minor-map-seen
+                (cons (cons alist seen)
+                      (let ((old emacs-keymap--minor-map-seen))
+                        (if (> (length old) 7) (list (car old)) old))))))
+      (if (< (aref seen 1) emacs-keymap--minor-map-cache-calls)
+          (emacs-keymap--collect-minor-mode-maps alist)
+        (emacs-keymap--cached-minor-mode-maps alist)))))
+
+;; This loop-free entry otherwise inherits the cold source-load countdown.
+;; Compile the small dispatcher once, while baking/loading the package.
+(when (fboundp 'nelisp--fx-register)
+  (nelisp--fx-register 'emacs-keymap--active-minor-mode-maps))
 
 (defun emacs-keymap--resolve-emulation-alist (element)
   "Resolve one ELEMENT of `emulation-mode-map-alists' to an alist.
