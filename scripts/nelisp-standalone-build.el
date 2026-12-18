@@ -82259,8 +82259,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                    (nl_gb_dec tp pos lim)))
                             (c (sar dec 3))
                             (c (if (and (= huni 1) (>= c 128)) (+ c 4194048) c))
-                            (table (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset))
-                            (env (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))
+                            (table (if (= fold 0) 3 (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset)))
+                            (env (if (= fold 0) 0 (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)))
                             (a (nk_chars_fold table c env))
                             (b (nk_chars_fold table (m5_rx_w pp (+ pc 1)) env)))
                        (if (or (< a 0) (< b 0)) (setq res -2)
@@ -82320,8 +82320,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (lb (if (= huni 1) lim (nl_gb_c2b r data lim))))
             (if (or (> start chars) (> lim chars) (< sb 0) (< lb 0)
                     (> (m5_rx_w pp 0) 1000)
-                    (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
-                    (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))) -2
+                    (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))) -2
+              (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))
+                  (if (= (logand pflags 65536) 0) -2 -1)
               (seq
                (ptr-write-u64 d ,nelisp-nk-text-base-offset data)
                (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (sar (ptr-read-u64 r 144) 2))
@@ -82350,7 +82351,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                    (if (and (< lower 0) (= (logand flags 1) 0))
                        (m5_rx_g_scan_buffer pp tp bytes start sb lb flags capw sc r data huni)
                      (m5_rx_g_scan pp tp bytes start sb (if (< lower 0) lb sb)
-                                   flags capw sc lower r data huni))))))))))
+                                   flags capw sc lower r data huni)))))))))))
     (defun m5_rx_search (prog hay start lim flags0 capw scr env)
       (let* ((lower (if (< lim 0) (- -1 lim) -1))
              (lim (if (< lim 0) start lim))
@@ -82383,7 +82384,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                    (if (= capw 3) 1 (< (nl_vector_length capw) 465)))) -2
                         (if (> nreg 1000) -2
                           (if (if (= capw 3) 0 (< (nl_vector_length capw) (* 2 ng))) -2
-                           (if (if (= (logand pflags 8) 0) 0 (m5_unibyte_tag_p ht)) -2
+                           (if (if (= (logand pflags 8) 0) 0 (m5_unibyte_tag_p ht))
+                               (if (= (logand pflags 65536) 0) -2 -1)
                             (if (if (= (logand pflags 16) 0) 0
                                   (if (= capw 3) 1 (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
                             (if (if (= (logand pflags 32) 0) 0

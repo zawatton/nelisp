@@ -177,5 +177,17 @@
                            (let ((offset (point-min)))
                              (mapcar (lambda (p) (and p (- p offset))) (match-data))))))))
               (terpri) (setq mb-count (1+ mb-count)))))))))
+;; Table-only context also covers nullable and optional Unicode classes.
+(dolist (pattern '("[[:word:]]*" "[[:space:]]*" "[[:punct:]]*" "[[:word:]]?"
+                   "[[:space:]]?" "[[:word:]]*a" "[[:space:]]*あ" "[[:word:]]+\\w"))
+  (dolist (text '("" "あa " "　 " "Äあ" "aあ"))
+    (dolist (fold '(nil t))
+      (prin1 (list 'MB mb-count (mb-answer pattern text fold 0))) (terpri)
+      (setq mb-count (1+ mb-count)))))
+;; A mandatory caseless category suffix cannot occur in unibyte text.
+(dolist (text (list "" "abc" (unibyte-string 128)))
+  (dolist (fold '(nil t))
+    (prin1 (list 'MB mb-count (mb-answer "\\cj+日本語" text fold 0))) (terpri)
+    (setq mb-count (1+ mb-count))))
 (princ (format "MB-COMPLETE cases=%d declines=%d\n" mb-count mb-declines))
 (when (> mb-declines 0) (kill-emacs 1))

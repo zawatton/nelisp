@@ -344,7 +344,7 @@
         (let ((op (aref w pc)))
           (cond
            ((= op 34)
-            (let* ((dec (rxn-decode tp pos lim uni)) (table (aref sm 464))
+            (let* ((dec (rxn-decode tp pos lim uni)) (table (and fold (aref sm 464)))
                    (c (ash dec -3)) (c (if (and uni (>= c 128)) (+ c #x3fff00) c)))
               (if (or (< dec 0) (/= (rxn-fold table c)
                                      (rxn-fold table (aref w (1+ pc)))))
@@ -497,7 +497,8 @@
          (lb (if uni limit (string-bytes (substring text 0 limit))))
          (regs (make-vector (max nreg 2) -1))
          (i sb) (found nil) (res -3) (done nil))
-    (when (and (/= 0 (logand flags 8)) uni) (setq done t res -2))
+    (when (and (/= 0 (logand flags 8)) uni)
+      (setq done t res (if (= 0 (logand flags 65536)) -2 -1)))
     (when (and (/= 0 (logand flags 16)) (or (null sm) (< (length sm) 470))) (setq done t res -2))
     (when (and (/= 0 (logand flags 32)) (or (null sm) (< (length sm) 470))) (setq done t res -2))
     (when (and (/= 0 (logand flags 1)) (> sb 0)) (setq done t))

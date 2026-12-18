@@ -2905,7 +2905,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; 31 CATEGORY-REP MIN MAX MNEMONIC NEG uses one backtrack frame for a run.
 ;; 32 UNICODE-SET COUNT ASCII-BITMAP RANGE-PAIRS uses sorted inclusive u32 pairs.
 ;; 33 UNICODE-REP MIN MAX UNICODE-SET... repeats characters with one frame.
-;; 34 FOLDED-CHAR C compares canonical characters through the live case table.
+;; 34 CHAR C decodes one character; folded programs use the live case table.
 ;; 35 POSIX-CLASS MASK NEG ASCII-BITMAP reads shared GNU facts/live wide tables.
 ;; 33 can repeat an embedded 32 or 35, with the same character backtracking.
 ;; Header bits 16384/32768 request category context / a leading category's
@@ -3024,24 +3024,21 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
   "Immutable empty ASCII bitmap for a character-valued literal.")
 
 (defun nlre--nat-emit-char (c)
-  "Compile a wide literal; folded literals read the live canonical table.
-Byte8 and non-Unicode internal characters use character SETs rather than
-assuming their bytes have the UTF-8 representation of a Unicode scalar."
-  (let* ((multibyte (multibyte-string-p nlre--nat-pattern))
-         (c (if multibyte c (+ c #x3fff00))))
-    (cond
-     ((or (not multibyte)
-          (and (not nlre--nat-fold)
-               (or (> c #x10ffff) (<= #xd800 c #xdfff))))
-      (nlre--nat-emit 32 1 nlre--nat-empty-bitmap c c))
-     ;; The caller admits the built-in case table. Its proved caseless
-     ;; ranges retain byte literals and the category/suffix scanner.
-     ((or (not nlre--nat-fold) (nlre--nat-caseless-p c))
-      (nlre--nat-emit-utf8 c))
-     (t
-      (unless (consp nlre--nat-nonascii)
-        (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil)))
-      (nlre--nat-emit 34 c)))))
+  "Emit a character literal, including Emacs internal and byte8 characters.
+Opcode 34 compares scalar characters and uses the live canon only for
+folded programs. Keep the established category/suffix byte-search plan."
+  (if (not (multibyte-string-p nlre--nat-pattern))
+      (nlre--nat-emit 32 1 nlre--nat-empty-bitmap (+ c #x3fff00) (+ c #x3fff00))
+    (if (and (consp nlre--nat-nonascii) (= nlre--nat-ng 1)
+             (> (length nlre--nat-pattern) 4)
+             (eq (aref nlre--nat-pattern 0) ?\\)
+             (memq (aref nlre--nat-pattern 1) '(?c ?C))
+             (nlre--category-suffix-plan nlre--nat-pattern))
+        (nlre--nat-emit-utf8 c)
+      (when nlre--nat-fold
+        (unless (consp nlre--nat-nonascii)
+          (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil))))
+      (nlre--nat-emit 34 c))))
 
 (defun nlre--nat-wide-set-p (node)
   "Whether NODE excludes only ASCII characters with no wide fold partners."
