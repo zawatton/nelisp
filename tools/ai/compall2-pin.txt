@@ -390,3 +390,8 @@ nlre--nat-bsearch-lines
 nlre--nat-bsearch-deferred
 # Compile the cached window dispatcher through the general FXIR compiler.
 nlre--nat-bsearch-window
+
+# rxcore4: general compiled leading disjoint-run scan
+nlre--disjoint-run-plan
+nlre--disjoint-run-match
+nlre--compile-pattern

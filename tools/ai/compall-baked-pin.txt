@@ -340,3 +340,8 @@ nelisp--read-buffer-scan
 string=
 nelisp--rd-numeric-token-p
 nelisp--prn-scan
+
+# rxcore4: general compiled leading disjoint-run scan
+nlre--disjoint-run-plan
+nlre--disjoint-run-match
+nlre--compile-pattern

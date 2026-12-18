@@ -1672,6 +1672,33 @@ can reuse the latest parse when it needs portable matching plans."
         (setq nlre--parse-tree-last
               (vector pattern multibyte spaces source ast (1+ (min nlre--gcount 255))))))))
 
+(defun nlre--disjoint-run-plan (ast)
+  "Recognize a leading greedy run whose continuation cannot consume it.
+As with GNU's on_failure_keep_string_jump, later starts inside a failed
+run have the same continuation and cannot produce an earlier match."
+  (let* ((nodes (nlre--seq-nodes ast))
+         (repeat (car nodes)) (atom (nth 1 repeat)))
+    (when (and (memq (car repeat) '(:plus :star))
+               (memq (car-safe atom) '(:lit :any :set))
+               (nlre--mutually-exclusive-p atom (cdr nodes)))
+      (vector :disjoint-run atom (cdr nodes) (eq (car repeat) :plus)))))
+
+(defun nlre--disjoint-run-match (plan string start n caps)
+  "Search leading runs once, preserving the earliest start and captures."
+  (let ((atom (aref plan 1)) (rest (aref plan 2))
+        (required (aref plan 3)) (i start)
+        (limit nlre--match-end-limit) hit)
+    (while (and (not hit) (<= i limit))
+      (let ((end i) next)
+        (while (setq next (nlre--match-atom1 atom string end n))
+          (setq end next))
+        (when (or (not required) (> end i))
+          (when (> (length caps) 1) (nlre--caps-clear caps))
+          (let ((finish (nlre--match-list rest string end n)))
+            (when finish (aset caps 0 (cons i finish)) (setq hit i))))
+        (setq i (1+ end))))
+    hit))
+
 (defun nlre--compile-pattern (pat fold &optional spaces)
   (let* ((nlre--syntax-table nil)
          (nlre--fold fold)
@@ -1692,6 +1719,8 @@ can reuse the latest parse when it needs portable matching plans."
              (atom (vector :atom atom))
              (t (or (nlre--syntax-run-plan ast)
                     (nlre--setrun-plan ast fold)
+                    (let ((nlre--translate-table nil))
+                      (nlre--disjoint-run-plan ast))
                     (nlre--greedy-suffix-plan ast ng fold)
                     (nlre--suffix-plan ast ng fold)))))
             ;; The prefilter's character strings use Unicode, so they cannot
@@ -1712,9 +1741,13 @@ can reuse the latest parse when it needs portable matching plans."
                                 (nlre--ascii-fold-text prefix)
                                 (nlre--ascii-text-p prefix)))
             nlre--pattern-multibyte portable
-            (and (not plan) (nlre--quick-reject-plan (or portable pre)))
+            ;; This scan replaces candidate iteration only; retain the generic
+            ;; absence proof and fallback map for guarded-out calls.
+            (and (or (not plan) (eq (aref plan 0) :disjoint-run))
+                 (nlre--quick-reject-plan (or portable pre)))
             ;; Slot 8: ASCII first-character map for the generic scan.
-            (and (not plan) (nlre--first-map ast fold))
+            (and (or (not plan) (eq (aref plan 0) :disjoint-run))
+                 (nlre--first-map ast fold))
             ;; Slot 9 is filled on first use by the multibyte scan.
             nil)))
 
@@ -2785,7 +2818,7 @@ Return end-pos or nil."
           (nlre--match-list rest s pos n)))))
 
 (defun nlre--mutually-exclusive-p (x rest)
-  "Prove portable atom X disjoint from REST's first required literal.
+  "Prove portable atom X disjoint from REST's first literal or end assertion.
 Groups and capture sentinels consume nothing. Unknown/optional prefixes and
 custom canonical tables retain ordinary backtracking. Unicode preimages of
 an ASCII literal are tested with the same canonical ASCII set bitmap."
@@ -2794,13 +2827,19 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
       (while (and todo (not done))
         (let ((node (car todo)))
           (cond
-           ((memq (car node) '(:savestart :saveend :bos :eos :bol :eol :wordb :wordedge :symedge))
+           ((memq (car node) '(:savestart :saveend :bos :bol :wordb :wordedge :symedge))
             (setq todo (cdr todo)))
            ((eq (car node) :seq) (setq todo (append (nth 1 node) (cdr todo))))
            ((eq (car node) :group)
             (setq todo (append (nlre--seq-nodes (nth 2 node)) (cdr todo))))
            (t (setq first node done t)))))
-      (when (and (eq (car first) :lit) (< (nth 1 first) 128))
+      (cond
+       ;; Earlier splits cannot reach EOS. EOL is equivalent to a required
+       ;; newline for this proof, as in GNU's mutually_exclusive_one.
+       ((eq (car first) :eos) t)
+       ((eq (car first) :eol)
+        (nlre--mutually-exclusive-p x '((:lit 10))))
+       ((and (eq (car first) :lit) (< (nth 1 first) 128))
         (let* ((c (nth 1 first))
                (c (if (and nlre--fold (>= c ?A) (<= c ?Z)) (+ c 32) c)))
           (cond
@@ -2810,7 +2849,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
            ((and (eq (car x) :lit) (< (nth 1 x) 128))
             (not (nlre--literal-char-equal-p (nth 1 x) t c t)))
            ((eq (car x) :any) (= c 10))
-           (t nil)))))))
+           (t nil))))))))
 
 (defun nlre--match-one (x s pos n)
   "Match exactly one X (atom or group) at POS, no rest; return end or nil."
@@ -5203,6 +5242,9 @@ of STRING.  Sets `nlre--match-data' as usual."
 		  (nlre--plan-set-caps caps (cdr result) suffix-start n)
 		  (aset caps 0 (cons 0 n))
 		  (aset caps (aref plan 4) (cons 0 suffix-start)))))))
+	 ((and (not nlre--boundary-properties) plan (eq (aref plan 0) :disjoint-run)
+               (null nlre--translate-table))
+          (setq hit (nlre--disjoint-run-match plan string i n caps)))
 	 ((and (not nlre--boundary-properties) plan (eq (aref plan 0) :setrun)
                (null nlre--translate-table))
 	  (let ((r (nlre--setrun-match plan string i limit)))
