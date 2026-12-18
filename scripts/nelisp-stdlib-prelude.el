@@ -27749,7 +27749,9 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
   ;; replacement, advance -- with the empty-match guard that stops it looping.
   (defun nelisp--rris-expand (rep string literal)
     "Expand \\N / \\& / \\\\ in REP against the current match on STRING."
-    (if literal
+    ;; Rebuilding unescaped text character by character loses its properties
+    ;; and can change an unibyte replacement into a multibyte string.
+    (if (or literal (not (string-search "\\" rep)))
         rep
       (let ((i 0) (n (length rep)) (out ""))
         (while (< i n)
