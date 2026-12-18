@@ -197,6 +197,7 @@ Used in the closure source check and to reconstruct the providers in
                            "packages/emacs-lib-core/src/emacs-cc-command-modes-1.el"
                            "packages/emacs-lib-core/src/emacs-char-table.el"
                            "packages/emacs-lib-core/src/emacs-minibuffer-builtins.el"
+                           "packages/emacs-lib-core/src/emacs-completion-quote.el"
                            "packages/emacs-lib-core/src/emacs-stub.el"
                            "packages/emacs-lib-core/src/files-standalone-buffer.el")))
       (setq file (expand-file-name file))
@@ -206,14 +207,21 @@ Used in the closure source check and to reconstruct the providers in
           (compall-gen--defuns form tbl file)
           (when (string-match-p "standalone-build" file) (compall-gen--embedded form tbl file)))))
     tbl))
-(defun compall-gen--provider-forms (name entries)
-  "Return the source forms in ENTRIES from NAME's baked provider."
+(defun compall-gen--provider-forms (name entries &optional bytecode-mirror)
+  "Return source forms in ENTRIES from NAME's baked provider.
+BYTECODE-MIRROR admits the bootstrap's repository-relative bytecode paths."
   (let* ((load-history compall-gen--image-load-history)
          (file (and entries (symbol-file name 'defun))))
     (when file
       (setq file (expand-file-name file))
       (when (string-suffix-p ".elc" file)
         (setq file (substring file 0 -1)))
+      ;; The bootstrap bytecode tree mirrors repository-relative provider
+      ;; paths. Resolve that mirror before comparing with the source census.
+      (let ((mirror (string-match "\\.bytecode/" file)))
+        (when (and bytecode-mirror mirror
+                   (string-prefix-p (expand-file-name "build/") file))
+          (setq file (expand-file-name (substring file (+ mirror 10))))))
       (mapcar #'cdr (cl-remove-if-not (lambda (entry) (equal (car entry) file))
                                       entries)))))
 
@@ -471,10 +479,12 @@ This bypasses bytecode or already-prepared FX lambdas in the seed image.")
     (setq compall-gen--pinned pin))
   (dolist (name names)
     (let* ((bc (byte-code-function-p (symbol-function name)))
-           (vendor (memq name compall-gen--vendor-source-probes))
            (local-sources (gethash name src))
            (gnu-sources (gethash name vsrc))
-           (forms (mapcar #'cdr (or local-sources (and vendor gnu-sources))))
+           (gnu-forms (and baked bc (compall-gen--provider-forms name gnu-sources t)))
+           (vendor (or (memq name compall-gen--vendor-source-probes) gnu-forms))
+           (forms (if local-sources (mapcar #'cdr local-sources)
+                    (and vendor (or gnu-forms (mapcar #'cdr gnu-sources)))))
            ;; Check reader source candidates only when the image holds
            ;; their provider. GNU-only rows use their existing harvest path.
            (sources (when local-sources
