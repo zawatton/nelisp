@@ -64,14 +64,47 @@ during the build, where `format' made encoding the units cost ~8.5 s.")
 (defun nelisp-native-rooted-build-evidence-unit-string (unit)
   "Serialize UNIT for the rooted prelink readers."
   (let ((encoded (copy-sequence unit))
-        (print-circle nil)
+        (print-circle t)
         (print-length nil)
-        (print-level nil))
+        (print-level nil)
+        (strings (make-hash-table :test #'equal))
+        (nodes (make-hash-table :test #'equal)))
+    ;; Canonicalise sharing before printing: compiled and cache-read units
+    ;; have different object identities. Share only metadata strings, never
+    ;; section hex (the bounded prelink scanner reads that literal directly).
+    ;; Fresh spines discard incidental sharing; equal strings and bounded
+    ;; metadata forms share in first traversal order. Reader labels preserve
+    ;; the complete unit, including repeated stack-map source expressions.
+    (cl-labels ((canonical (value)
+                  (cond ((stringp value)
+                         (or (gethash value strings)
+                             (puthash value (copy-sequence value) strings)))
+                        ((consp value)
+                         (let ((tail value) (count 0) result answer)
+                           (while (consp tail)
+                             (push (canonical (car tail)) result)
+                             (setq tail (cdr tail)))
+                           (setq answer (canonical tail))
+                           ;; Do not hash long spines: repeated equal-prefix
+                           ;; hashing of a relocation list would be quadratic.
+                           (dolist (head result)
+                             (setq answer (cons head answer) count (1+ count))
+                             (when (<= count 32)
+                               (setq answer (or (gethash answer nodes)
+                                                (puthash answer answer nodes)))))
+                           answer))
+                        ((vectorp value)
+                         (let ((result (vconcat (mapcar #'canonical value))))
+                           (if (> (length result) 32) result
+                             (or (gethash result nodes) (puthash result result nodes)))))
+                        (t value))))
+      (setq encoded (canonical encoded)))
     (plist-put encoded :sections
                (mapcar (lambda (section)
                          (if (stringp (cdr section))
                              (list (car section) :nelisp-cache-bytes-hex
-                                   (nelisp-native-rooted-build-evidence--hex (cdr section)))
+                                   (copy-sequence
+                                    (nelisp-native-rooted-build-evidence--hex (cdr section))))
                            section))
                        (plist-get unit :sections)))
     (prin1-to-string encoded)))
@@ -123,12 +156,8 @@ evidence before compiling the driver. Unknown or ambiguous inputs are refused."
         (unless (and (<= size 16777216) (<= total 33554432))
           (error "Active unit byte input bound"))
         (let ((path (expand-file-name (concat name ".unit") directory)))
-          ;; `print-circle' stays off: a freshly compiled unit shares one
-          ;; name string between :symbols and :stackmap, the same unit read
-          ;; back from the unit cache does not, and `#1=' labels made the
-          ;; file (and so the driver's key) differ between the two, so the
-          ;; build after any recompile recompiled driver.o (~12 s).  Units
-          ;; are acyclic; a cycle would signal here, not loop.
+          ;; Unit serialization canonicalises metadata sharing so fresh and
+          ;; cache-read objects produce identical reader labels and hashes.
           ;; Printed text is ASCII (hex sections, plain names), so its bytes
           ;; are known before writing: write them unconverted and hash them
           ;; directly instead of `with-temp-file' plus reading the file back

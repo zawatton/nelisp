@@ -394,6 +394,10 @@ macros. A source defun found elsewhere therefore cannot make them eligible."
 
 (defconst compall-gen--vendor-source-probes
   '(forward-sexp-default-function
+    ;; The dump prepares these providers' callback sites as marker lambdas.
+    ;; Harvest their exact source just like the other prepared GNU providers.
+    minibuffer--double-dollars emacs-completion-quote--double-dollars
+    completion--file-name-table
     macroexpand--all-toplevel cl--loop-handle-accum rx--generate-alt
     byte-compile-fdefinition byte-optimize-let-form
     byte-compile-variable-ref byte-compile-out)

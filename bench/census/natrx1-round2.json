@@ -1,0 +1,4254 @@
+{
+  "lane": "natrx1 round 2",
+  "base": "8dbf5bc91",
+  "implementation_model": "gpt-6.1-sol",
+  "delegated": false,
+  "cpu": [
+    22,
+    23
+  ],
+  "memory_cap_gib": 8,
+  "tmpdir": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/natrx1/.lane-tmp/tmp",
+  "status": "FAIL for integration: property-routing implementation and scoped correctness checks pass; performance regressions remain",
+  "stages": {
+    "base": {
+      "primary_routes": {
+        ":native": [
+          18155,
+          0.6702141761779785
+        ],
+        "nlre--nat-class-properties-safe-p": [
+          5005,
+          1.3896958827972412
+        ],
+        ":other-fast-path": [
+          154,
+          0.0012102127075195312
+        ],
+        "nlre--nat-string-properties-safe-p": [
+          145,
+          1.0735487937927246
+        ],
+        "nlre--nat-syntax-properties-safe-p": [
+          9416,
+          5.872586965560913
+        ],
+        ":vm-op-4": [
+          130,
+          0.09195470809936523
+        ],
+        ":unsupported-node": [
+          1,
+          0.00036406517028808594
+        ]
+      },
+      "primary_entries": {
+        ":portable-backtracker-entry": 14654,
+        ":lisp-backtracker-entry": 25722,
+        "(:compiler-throw :class-context)": 17,
+        ":class-context": 17,
+        "(:compiler-throw :syntax-context)": 8,
+        ":syntax-context": 8,
+        "(:compiler-throw :unsupported-node)": 11,
+        ":unsupported-node": 11,
+        ":vm-op-4": 231
+      },
+      "remaining_primary_vm_calls": [
+        {
+          "phase": "org-font-lock",
+          "reason": ":vm-op-4",
+          "pattern_b64": "XChbLVs6c3BhY2U6XSgnIntdXHxeXClcKFt+PSovXytdXCk=",
+          "calls": 100,
+          "seconds": 0.0796506404876709,
+          "pattern": "\\([-[:space:]('\"{]\\|^\\)\\([~=*/_+]\\)"
+        },
+        {
+          "phase": "org-typing",
+          "reason": ":vm-op-4",
+          "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+          "calls": 30,
+          "seconds": 0.012304067611694336,
+          "pattern": "^\\*+ \\|\\\\end{[A-Za-z0-9*]+}[ \t]*$\\|^[ \t]*\\(?:#\\+END\\(?:_\\|:?[ \t]*$\\)\\|^[ \t]*\\(\\(?:[-+*]\\|\\(?:[0-9]+\\|[A-Za-z]\\)[.)]\\)\\(?:[ \t]+\\|$\\)\\)\\(?:\\[@\\(?:start:\\)?\\([0-9]+\\|[A-Za-z]\\)\\][ \t]*\\)?\\(?:\\(\\[[ X-]\\]\\)\\(?:[ \t]+\\|$\\)\\)?\\(?:\\(.*\\)[ \t]+::\\(?:[ \t]+\\|$\\)\\)?\\|:\\(?: \\|$\\)\\|:\\(?:\\w\\|[-_]\\)+:[ \t]*$\\)"
+        }
+      ],
+      "raw_evidence": ".lane-tmp/r2/census-base.json",
+      "raw_sha256": "e072b2b5fe03d17093982f342df28fe3af1e8ffe241b352b6b5fca5764ff26d9",
+      "all_event_totals": {
+        ":compiler-decline": 7,
+        ":vm-preflight-or-uninstrumented": 32,
+        ":class-context": 28,
+        ":vm-op-22": 4,
+        ":category-context": 1,
+        ":lisp-backtracker-entry": 26055,
+        "(:compiler-throw :syntax-context)": 12,
+        ":vm-op-14": 2,
+        "(:compiler-throw :category-context)": 1,
+        ":vm-op-4": 431,
+        ":unibyte-pattern": 3,
+        ":vm-op-15": 26,
+        ":syntax-context": 12,
+        "(:compiler-throw :class-context)": 28,
+        "(:compiler-throw :unsupported-node)": 19,
+        ":vm-op-24": 1,
+        ":portable-backtracker-entry": 14694,
+        ":unsupported-node": 19,
+        "(:compiler-throw :unibyte-pattern)": 3
+      }
+    },
+    "step1-final": {
+      "primary_routes": {
+        ":native": [
+          18155,
+          0.6565439701080322
+        ],
+        "nlre--nat-class-properties-safe-p": [
+          5005,
+          1.584702491760254
+        ],
+        ":other-fast-path": [
+          154,
+          0.00096893310546875
+        ],
+        "nlre--nat-string-properties-safe-p": [
+          145,
+          1.0269935131072998
+        ],
+        "nlre--nat-syntax-properties-safe-p": [
+          9416,
+          6.117620944976807
+        ],
+        ":vm-op-4": [
+          130,
+          0.09018468856811523
+        ],
+        ":unsupported-node": [
+          1,
+          0.00038909912109375
+        ]
+      },
+      "primary_entries": {
+        ":portable-backtracker-entry": 14654,
+        ":lisp-backtracker-entry": 25722,
+        "(:compiler-throw :class-context)": 17,
+        ":class-context": 17,
+        "(:compiler-throw :syntax-context)": 8,
+        ":syntax-context": 8,
+        "(:compiler-throw :unsupported-node)": 11,
+        ":unsupported-node": 11,
+        ":vm-op-4": 231
+      },
+      "remaining_primary_vm_calls": [
+        {
+          "phase": "org-font-lock",
+          "reason": ":vm-op-4",
+          "pattern_b64": "XChbLVs6c3BhY2U6XSgnIntdXHxeXClcKFt+PSovXytdXCk=",
+          "calls": 100,
+          "seconds": 0.0778799057006836,
+          "pattern": "\\([-[:space:]('\"{]\\|^\\)\\([~=*/_+]\\)"
+        },
+        {
+          "phase": "org-typing",
+          "reason": ":vm-op-4",
+          "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+          "calls": 30,
+          "seconds": 0.01230478286743164,
+          "pattern": "^\\*+ \\|\\\\end{[A-Za-z0-9*]+}[ \t]*$\\|^[ \t]*\\(?:#\\+END\\(?:_\\|:?[ \t]*$\\)\\|^[ \t]*\\(\\(?:[-+*]\\|\\(?:[0-9]+\\|[A-Za-z]\\)[.)]\\)\\(?:[ \t]+\\|$\\)\\)\\(?:\\[@\\(?:start:\\)?\\([0-9]+\\|[A-Za-z]\\)\\][ \t]*\\)?\\(?:\\(\\[[ X-]\\]\\)\\(?:[ \t]+\\|$\\)\\)?\\(?:\\(.*\\)[ \t]+::\\(?:[ \t]+\\|$\\)\\)?\\|:\\(?: \\|$\\)\\|:\\(?:\\w\\|[-_]\\)+:[ \t]*$\\)"
+        }
+      ],
+      "raw_evidence": ".lane-tmp/r2/census-step1-final.json",
+      "raw_sha256": "d0b65307ac5d3911ac3fb02a431f314b0b0bb31ff0ec286dab0c0430e7934d14",
+      "all_event_totals": {
+        ":compiler-decline": 7,
+        ":vm-preflight-or-uninstrumented": 32,
+        ":class-context": 28,
+        ":vm-op-22": 4,
+        ":category-context": 1,
+        ":lisp-backtracker-entry": 26055,
+        "(:compiler-throw :syntax-context)": 12,
+        ":vm-op-14": 2,
+        "(:compiler-throw :category-context)": 1,
+        ":vm-op-4": 431,
+        ":unibyte-pattern": 3,
+        ":vm-op-15": 26,
+        ":syntax-context": 12,
+        "(:compiler-throw :class-context)": 28,
+        "(:compiler-throw :unsupported-node)": 19,
+        ":vm-op-24": 1,
+        ":portable-backtracker-entry": 14694,
+        ":unsupported-node": 19,
+        "(:compiler-throw :unibyte-pattern)": 3
+      }
+    },
+    "final-owned": {
+      "primary_routes": {
+        ":native": [
+          32720,
+          3.5871007442474365
+        ],
+        ":other-fast-path": [
+          154,
+          0.001016855239868164
+        ],
+        ":vm-op-20": [
+          2,
+          0.03872108459472656
+        ],
+        ":vm-op-4": [
+          130,
+          0.09608960151672363
+        ]
+      },
+      "primary_entries": {
+        ":portable-backtracker-entry": 133,
+        "(:compiler-throw :class-context)": 13,
+        ":class-context": 13,
+        ":vm-op-20": 2,
+        ":lisp-backtracker-entry": 270,
+        "(:compiler-throw :unsupported-node)": 9,
+        ":unsupported-node": 9,
+        ":vm-op-4": 231
+      },
+      "remaining_primary_vm_calls": [
+        {
+          "phase": "el-font-lock",
+          "reason": ":vm-op-20",
+          "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+          "calls": 1,
+          "seconds": 0.032675981521606445,
+          "pattern": "\\_<:\\(?:\\w\\|\\s_\\|\\\\.\\)+\\_>"
+        },
+        {
+          "phase": "el-font-lock",
+          "reason": ":vm-op-20",
+          "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+          "calls": 1,
+          "seconds": 0.006045103073120117,
+          "pattern": "\\_<&\\(?:\\w\\|\\s_\\|\\\\.\\)+\\_>"
+        },
+        {
+          "phase": "org-font-lock",
+          "reason": ":vm-op-4",
+          "pattern_b64": "XChbLVs6c3BhY2U6XSgnIntdXHxeXClcKFt+PSovXytdXCk=",
+          "calls": 100,
+          "seconds": 0.08293676376342773,
+          "pattern": "\\([-[:space:]('\"{]\\|^\\)\\([~=*/_+]\\)"
+        },
+        {
+          "phase": "org-typing",
+          "reason": ":vm-op-4",
+          "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+          "calls": 30,
+          "seconds": 0.013152837753295898,
+          "pattern": "^\\*+ \\|\\\\end{[A-Za-z0-9*]+}[ \t]*$\\|^[ \t]*\\(?:#\\+END\\(?:_\\|:?[ \t]*$\\)\\|^[ \t]*\\(\\(?:[-+*]\\|\\(?:[0-9]+\\|[A-Za-z]\\)[.)]\\)\\(?:[ \t]+\\|$\\)\\)\\(?:\\[@\\(?:start:\\)?\\([0-9]+\\|[A-Za-z]\\)\\][ \t]*\\)?\\(?:\\(\\[[ X-]\\]\\)\\(?:[ \t]+\\|$\\)\\)?\\(?:\\(.*\\)[ \t]+::\\(?:[ \t]+\\|$\\)\\)?\\|:\\(?: \\|$\\)\\|:\\(?:\\w\\|[-_]\\)+:[ \t]*$\\)"
+        }
+      ],
+      "raw_evidence": ".lane-tmp/r2/census-final-owned.json",
+      "raw_sha256": "b637b459da95df3107fb0760ea9596b43a18b62fc8a4625fec1ad0d04d90969e",
+      "all_event_totals": {
+        ":compiler-decline": 7,
+        ":vm-preflight-or-uninstrumented": 32,
+        ":class-context": 24,
+        ":vm-op-22": 4,
+        ":category-context": 1,
+        ":lisp-backtracker-entry": 603,
+        "(:compiler-throw :syntax-context)": 4,
+        ":vm-op-14": 2,
+        "(:compiler-throw :category-context)": 1,
+        ":vm-op-4": 431,
+        ":unibyte-pattern": 3,
+        ":vm-op-15": 26,
+        ":syntax-context": 4,
+        "(:compiler-throw :class-context)": 24,
+        "(:compiler-throw :unsupported-node)": 17,
+        ":vm-op-20": 2,
+        ":vm-op-24": 1,
+        ":portable-backtracker-entry": 173,
+        ":unsupported-node": 17,
+        "(:compiler-throw :unibyte-pattern)": 3
+      },
+      "remaining_public_routes": [
+        {
+          "phase": "el-font-lock",
+          "reason": ":vm-op-20",
+          "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+          "calls": 1,
+          "seconds": 0.032675981521606445
+        },
+        {
+          "phase": "el-font-lock",
+          "reason": ":vm-op-20",
+          "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+          "calls": 1,
+          "seconds": 0.006045103073120117
+        },
+        {
+          "phase": "org-font-lock",
+          "reason": ":vm-op-4",
+          "pattern_b64": "XChbLVs6c3BhY2U6XSgnIntdXHxeXClcKFt+PSovXytdXCk=",
+          "calls": 100,
+          "seconds": 0.08293676376342773
+        },
+        {
+          "phase": "org-typing",
+          "reason": ":vm-op-4",
+          "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+          "calls": 30,
+          "seconds": 0.013152837753295898
+        },
+        {
+          "phase": "japanese",
+          "reason": ":vm-op-15",
+          "pattern_b64": "W1s6YWxudW06XV0rIFtbOmFscGhhOl1dKyQ=",
+          "calls": 20,
+          "seconds": 0.07366609573364258
+        },
+        {
+          "phase": "parity-large-buffer",
+          "reason": ":vm-op-24",
+          "pattern_b64": "LuacrA==",
+          "calls": 1,
+          "seconds": 0.0008728504180908203
+        },
+        {
+          "phase": "parity-large-buffer",
+          "reason": ":routing",
+          "pattern_b64": "Zm9v",
+          "calls": 2,
+          "seconds": 0.00035691261291503906
+        },
+        {
+          "phase": "parity-large-buffer",
+          "reason": ":routing",
+          "pattern_b64": "YWJjJA==",
+          "calls": 1,
+          "seconds": 0.00017023086547851562
+        },
+        {
+          "phase": "parity-large-buffer",
+          "reason": ":routing",
+          "pattern_b64": "XChbYS16MC05XStcKT1cKFthLXowLTldK1wp",
+          "calls": 1,
+          "seconds": 0.00047707557678222656
+        },
+        {
+          "phase": "parity-large-buffer",
+          "reason": ":routing",
+          "pattern_b64": "5pel5pys",
+          "calls": 1,
+          "seconds": 0.0001499652862548828
+        },
+        {
+          "phase": "parity-large-buffer",
+          "reason": ":routing",
+          "pattern_b64": "XuaXpeacrA==",
+          "calls": 1,
+          "seconds": 0.00024199485778808594
+        },
+        {
+          "phase": "parity-large-buffer",
+          "reason": ":vm-op-15",
+          "pattern_b64": "W+OBgS3jgpPjgqEt44Oz5LiALem+pV0r",
+          "calls": 1,
+          "seconds": 0.0006809234619140625
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":compiler-decline",
+          "pattern_b64": "",
+          "calls": 3,
+          "seconds": 0.0005521774291992188
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":routing",
+          "pattern_b64": "",
+          "calls": 19,
+          "seconds": 0.000850677490234375
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-22",
+          "pattern_b64": "XHcr",
+          "calls": 2,
+          "seconds": 0.0004649162292480469
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-22",
+          "pattern_b64": "XHN3Kw==",
+          "calls": 2,
+          "seconds": 0.0004150867462158203
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-15",
+          "pattern_b64": "W1s6YWxwaGE6XV0r",
+          "calls": 2,
+          "seconds": 0.0006279945373535156
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-preflight-or-uninstrumented",
+          "pattern_b64": "w6Q=",
+          "calls": 16,
+          "seconds": 0.0016350746154785156
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-preflight-or-uninstrumented",
+          "pattern_b64": "z4M=",
+          "calls": 16,
+          "seconds": 0.001628875732421875
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":unibyte-pattern",
+          "pattern_b64": "wb8=",
+          "calls": 1,
+          "seconds": 0.00029277801513671875
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":routing",
+          "pattern_b64": "YSBi",
+          "calls": 1,
+          "seconds": 0.00020194053649902344
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":routing",
+          "pattern_b64": "IA==",
+          "calls": 20,
+          "seconds": 0.0008821487426757812
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":routing",
+          "pattern_b64": "XCggXCk=",
+          "calls": 1,
+          "seconds": 0.00015115737915039062
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":routing",
+          "pattern_b64": "XGBcKCBcKVwn",
+          "calls": 2,
+          "seconds": 0.0002110004425048828
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-4",
+          "pattern_b64": "W1s6YWxwaGE6XV0=",
+          "calls": 20,
+          "seconds": 0.0018889904022216797
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-4",
+          "pattern_b64": "W1s6YWxudW06XV0=",
+          "calls": 20,
+          "seconds": 0.0018126964569091797
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-4",
+          "pattern_b64": "W1s6d29yZDpdXQ==",
+          "calls": 20,
+          "seconds": 0.0021495819091796875
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-4",
+          "pattern_b64": "W1s6dXBwZXI6XV0=",
+          "calls": 20,
+          "seconds": 0.002786874771118164
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-4",
+          "pattern_b64": "W1s6bG93ZXI6XV0=",
+          "calls": 20,
+          "seconds": 0.0029501914978027344
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-4",
+          "pattern_b64": "W1s6c3BhY2U6XV0=",
+          "calls": 20,
+          "seconds": 0.002150297164916992
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-4",
+          "pattern_b64": "W1s6Ymxhbms6XV0=",
+          "calls": 20,
+          "seconds": 0.0017306804656982422
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-4",
+          "pattern_b64": "W1s6cHVuY3Q6XV0=",
+          "calls": 20,
+          "seconds": 0.0023696422576904297
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-4",
+          "pattern_b64": "W1s6Z3JhcGg6XV0=",
+          "calls": 20,
+          "seconds": 0.0018703937530517578
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-4",
+          "pattern_b64": "W1s6cHJpbnQ6XV0=",
+          "calls": 20,
+          "seconds": 0.0018694400787353516
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":routing",
+          "pattern_b64": "QQ==",
+          "calls": 3,
+          "seconds": 0.00044798851013183594
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":routing",
+          "pattern_b64": "W0FdKw==",
+          "calls": 1,
+          "seconds": 0.00021982192993164062
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":routing",
+          "pattern_b64": "W1s6dXBwZXI6XV0=",
+          "calls": 1,
+          "seconds": 0.00023794174194335938
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":routing",
+          "pattern_b64": "W8G/XQ==",
+          "calls": 2,
+          "seconds": 0.0001380443572998047
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":routing",
+          "pattern_b64": "W1s6d29yZDpdXQ==",
+          "calls": 1,
+          "seconds": 8.606910705566406e-05
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-14",
+          "pattern_b64": "XCguXClcMQ==",
+          "calls": 2,
+          "seconds": 0.027931690216064453
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":routing",
+          "pattern_b64": "W1s6bG93ZXI6XV0=",
+          "calls": 2,
+          "seconds": 0.0005891323089599609
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":routing",
+          "pattern_b64": "eFtbOmxvd2VyOl1d",
+          "calls": 1,
+          "seconds": 0.00021195411682128906
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":routing",
+          "pattern_b64": "W0Fd",
+          "calls": 2,
+          "seconds": 0.0001633167266845703
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-15",
+          "pattern_b64": "XGBcKFtea10qXClrXCc=",
+          "calls": 1,
+          "seconds": 0.0007369518280029297
+        },
+        {
+          "phase": "parity-public",
+          "reason": ":vm-op-15",
+          "pattern_b64": "XGBcKFtBLVpdKlwpYlwn",
+          "calls": 1,
+          "seconds": 0.0005660057067871094
+        }
+      ]
+    }
+  },
+  "native_surface": {
+    "new_reader_builtins": 0,
+    "new_literal_arms": 0,
+    "justification": "Internal no-allocation tagged interval/plist/table access while the VM holds raw cursors (clause1). Shared low-level helpers, Lisp twins and differential tests retained; no reader builtin or literal arm added.",
+    "catalog": "docs/native-kit-catalog.md"
+  },
+  "native_words": [
+    {
+      "word": "nl_interval_plist_at",
+      "helpers": "nl_vector_slot_word, nl_word_payload",
+      "reuse": "Shared zero-based live interval lookup; reusable outside regexp.",
+      "reference": "tools/ai/rxnative/refvm.el",
+      "differential": "test/par-regexp-inline-syntax-properties.el"
+    },
+    {
+      "word": "nl_syntax_at_pos",
+      "helpers": "nl_interval_plist_at, nl_pl_entry/read/get_w, nl_char_table_get_raw_w, nl_lct_owner_ref/ref",
+      "reuse": "Shared property-aware syntax code lookup; no regexp or scratch dependency.",
+      "reference": "tools/ai/rxnative/refvm.el",
+      "differential": "test/par-regexp-inline-syntax-properties.el"
+    },
+    {
+      "word": "m5_rx_syntax_at",
+      "helpers": "nl_syntax_at_pos, nl_subject_char_count, nl_vector_slot_word",
+      "reuse": "Thin VM adapter with rooted reversible byte/character cursor.",
+      "reference": "tools/ai/rxnative/refvm.el",
+      "differential": "test/par-regexp-inline-syntax-properties.el"
+    },
+    {
+      "word": "nl_subject_byte",
+      "helpers": "heap-read-u8, descriptor layout",
+      "reuse": "Former m5_rx_byte promoted to one shared logical subject byte accessor.",
+      "reference": "tools/ai/rxnative/refvm.el",
+      "differential": "test/par-regexp-inline-syntax-properties.el"
+    },
+    {
+      "word": "nl_subject_u64",
+      "helpers": "nl_subject_byte, ptr-read-u64",
+      "reuse": "Former m5_rx_u64 promoted to one gap-safe shared word reader.",
+      "reference": "tools/ai/rxnative/refvm.el",
+      "differential": "test/par-regexp-inline-syntax-properties.el"
+    },
+    {
+      "word": "nl_subject_decode",
+      "helpers": "nl_gb_dec",
+      "reuse": "Former m5_rx_dec promoted to shared gap-aware decoder.",
+      "reference": "tools/ai/rxnative/refvm.el",
+      "differential": "test/par-regexp-inline-syntax-properties.el"
+    },
+    {
+      "word": "nl_subject_char_count",
+      "helpers": "nl_gb_leads",
+      "reuse": "Former m5_rx_leads promoted to shared gap-aware character counter.",
+      "reference": "tools/ai/rxnative/refvm.el",
+      "differential": "test/par-regexp-inline-syntax-properties.el"
+    },
+    {
+      "word": "m5_rx_gap_find",
+      "helpers": "nl_subject_byte",
+      "reuse": "Existing gap search now calls the shared reader.",
+      "reference": "tools/ai/rxnative/refvm.el",
+      "differential": "test/par-regexp-inline-syntax-properties.el"
+    },
+    {
+      "word": "m5_rx_bnd",
+      "helpers": "m5_rx_syntax_at",
+      "reuse": "Word/symbol boundary uses the same syntax helper as class atoms.",
+      "reference": "tools/ai/rxnative/refvm.el",
+      "differential": "test/par-regexp-inline-syntax-properties.el"
+    },
+    {
+      "word": "m5_rx_cls",
+      "helpers": "m5_rx_syntax_at",
+      "reuse": "Class atom uses the shared syntax helper.",
+      "reference": "tools/ai/rxnative/refvm.el",
+      "differential": "test/par-regexp-inline-syntax-properties.el"
+    },
+    {
+      "word": "m5_rx_run",
+      "helpers": "m5_rx_bnd, m5_rx_cls",
+      "reuse": "Threads Unicode/environment context into shared lookups.",
+      "reference": "tools/ai/rxnative/refvm.el",
+      "differential": "test/par-regexp-inline-syntax-properties.el"
+    },
+    {
+      "word": "m5_rx_buffer_search",
+      "helpers": "existing capture/context helpers",
+      "reuse": "Roots property context and reuses the pre-existing category environment scratch slot.",
+      "reference": "tools/ai/rxnative/refvm.el",
+      "differential": "test/par-regexp-inline-syntax-properties.el"
+    },
+    {
+      "word": "m5_rx_search",
+      "helpers": "existing capture/context helpers; nl_vector_slot_word, nl_vector_length, nl_word_payload, existing pointer stores",
+      "reuse": "Shared string/environment context plumbing; releases only its own syntax-tree/table borrow while plain helper searches preserve caller-prepared context.",
+      "reference": "tools/ai/rxnative/refvm.el",
+      "differential": "test/par-regexp-inline-syntax-properties.el"
+    },
+    {
+      "word": "m5_rx_scan",
+      "helpers": "existing fastmap helpers",
+      "reuse": "Disables stale syntax-derived fastmap while live syntax properties are active.",
+      "reference": "tools/ai/rxnative/refvm.el",
+      "differential": "test/par-regexp-inline-syntax-properties.el"
+    }
+  ],
+  "stage1_note": "Disabled-property case is O(1) and the differential test proves zero scans for ten calls; cached positive proofs avoid character rescans and revalidate live property values. Real workloads have properties enabled, so stage1 alone does not change their decline counts or improve their measured time.",
+  "semantics": "GNU POSIX word/space classes use the compiled global syntax bitmap; they do not use syntax-table text properties. Dynamic syntax atoms and assertions read properties inline. Explicit nil shadows categories; category plists, syntax conses and the base table remain live.",
+  "timing_note": "Census route seconds include advice and the whole search; the original approximately 5.6 s was not predicate-body time. Predicate-only samples are in census-checks-base.out and census-final-matched.out. These are diagnostic measurements, not wall benchmark medians.",
+  "predicate_body_seconds": {
+    "base": {
+      "syntax": 1.371307,
+      "class": 1.184678,
+      "string": 0.024941
+    },
+    "stage1": {
+      "syntax": 1.809064,
+      "class": 1.400224,
+      "string": 0.023525
+    },
+    "before_followup": {
+      "syntax_calls": 0,
+      "class": 0.097326,
+      "string": 0.00206
+    },
+    "final": {
+      "syntax_calls": 0,
+      "class_calls": 16133,
+      "class": 0.09380578994750977,
+      "string_calls": 408,
+      "string": 0.001306772232055664
+    }
+  },
+  "benchmark_limitations": [
+    "Three alternating fresh-process pairs on idle CPU23/sibling7, bytecode drivers, equal result checks. Inner high-minus-low medians are used; process subtraction is noisy.",
+    "Quote low/high2/10 is resolution-sensitive; final medians are equal. Narrowed property case is1.7523x the matched round1 baseline."
+  ],
+  "remaining_reasons": {
+    "opcode4": "Multibyte charset atom; 130 primary calls, belongs to natmb1 VM coverage.",
+    "opcode20": "Multibyte neighbour at symbol boundary; 2 primary calls, belongs to natmb1 VM coverage.",
+    "opcode15": "Japanese alpha/alnum repeat remains declined in this lane. natmb1 already implements Unicode repeat/charset coverage; do not duplicate.",
+    "generic_entry_note": "270 Lisp entries = opcode4 261 + opcode20 9; 133 generic entries = opcode4 130 + opcode20 2 + one font-lock-default-fontify-syntactically -> nlre--compiled-match-at-ending -> nlre--match-candidate direct generic call. This last call bypasses the public entry point and has no VM decline."
+  },
+  "natmb1": {
+    "read_only": true,
+    "head": "6594d6839",
+    "coverage": "Unicode class/repeat opcode 15 already present",
+    "declines_before_merge": {
+      "Japanese alnum/alpha combined": 20,
+      "Japanese range repeat": 1,
+      "alpha": 2,
+      "folded negative K and A-Z": 2
+    },
+    "extra_opcode15_attempts": 1,
+    "integration_note": "Shared nl_syntax_at_pos accepts a decoded codepoint and character offset. The current VM adapter is called only after ASCII guards; natmb1 Unicode paths should use the shared helper with decoded characters and reuse nl_subject_decode/char_count instead of restoring private gap readers.",
+    "head_observed_final": "b4839bbdb5dee7e19189fc066b1c408352b3e532",
+    "final_diff_note": "Only three compall pin additions remained uncommitted at final inspection; Unicode set/range and repeat coverage is committed. No opcode15 implementation duplicated here."
+  },
+  "generated_gap_variants": [
+    "m5_rx_g_syntax_at",
+    "m5_rx_g_bref",
+    "m5_rx_g_bnd",
+    "m5_rx_g_cls",
+    "m5_rx_g_cp",
+    "m5_rx_g_high_width",
+    "m5_rx_g_cat",
+    "m5_rx_g_cat_start",
+    "m5_rx_g_run",
+    "m5_rx_g_exact",
+    "m5_rx_g_probe",
+    "m5_rx_g_next_bol",
+    "m5_rx_g_next_high",
+    "m5_rx_g_next_literal",
+    "m5_rx_g_scan_buffer",
+    "m5_rx_g_scan",
+    "m5_rx_g_prev",
+    "m5_rx_g_suffix_find",
+    "m5_rx_g_category_suffix",
+    "m5_rx_g_first_byte",
+    "m5_rx_g_category_first",
+    "m5_rx_g_category_run"
+  ],
+  "context_layout": {
+    "capture_slot": 465,
+    "vector": [
+      "interval-root",
+      "last-byte",
+      "last-character",
+      "syntax-table"
+    ],
+    "disabled": -1,
+    "new_raw_scratch_offsets": 0,
+    "environment": "reuses existing category environment slot 3160016"
+  },
+  "checks": {
+    "par7": {
+      "par-regexp-entry-controls": {
+        "exit": 0,
+        "completed": true,
+        "matches_gnu": true,
+        "elapsed_seconds": 0.059074659991892986,
+        "source_sha256": "adb0c43fcc0cd56553b17e27e60c34b8f0e270f48749a76e6840cec8db89caba",
+        "golden_sha256": "f5b6b5a443dc85a8029d2c44bfdfb6d89717cdba6d77ac47f0edea4c6570c16a",
+        "binary_sha256": "942e4f91105168528763c98fdc340887a21791023b089fa31c3529e85065e250",
+        "dump_sha256": "25f35542dccd509348e50007b258baf351130218a907df80217cad8021a78e67",
+        "actual_rows": 9,
+        "expected_rows": 9,
+        "source_unchanged": true
+      },
+      "par-regexp-finite-wide-set": {
+        "exit": 0,
+        "completed": true,
+        "matches_gnu": true,
+        "elapsed_seconds": 0.08014118099526968,
+        "source_sha256": "4aadf460918530e71dd5e858ff5c8d6b1c1fcb4f27afaf38c6281e246edef696",
+        "golden_sha256": "19dff6c0ad2e659ccc1cf7b2503aaba8a1639ed8203bcd3bd60df76b34f958ca",
+        "binary_sha256": "942e4f91105168528763c98fdc340887a21791023b089fa31c3529e85065e250",
+        "dump_sha256": "25f35542dccd509348e50007b258baf351130218a907df80217cad8021a78e67",
+        "actual_rows": 55,
+        "expected_rows": 55,
+        "source_unchanged": true
+      },
+      "par-regexp-fresh-compile": {
+        "exit": 0,
+        "completed": true,
+        "matches_gnu": true,
+        "elapsed_seconds": 0.054314675988280214,
+        "source_sha256": "b92111f033c3181cdcd0b28871408a812931675de0239e7a7c23e6c5b0cc988d",
+        "golden_sha256": "41c309c98c85198ca2e1466adc1e9b6c9ae7ffa6efe3e66d8b3e9a84d5c764bc",
+        "binary_sha256": "942e4f91105168528763c98fdc340887a21791023b089fa31c3529e85065e250",
+        "dump_sha256": "25f35542dccd509348e50007b258baf351130218a907df80217cad8021a78e67",
+        "actual_rows": 7,
+        "expected_rows": 7,
+        "source_unchanged": true
+      },
+      "par-regexp-inline-syntax-properties": {
+        "exit": 0,
+        "completed": true,
+        "matches_gnu": true,
+        "elapsed_seconds": 0.15592629899038002,
+        "source_sha256": "cc6d3fe53cda8606ef03ee3cdab49613ef1e00d4b90245a8d747d9dacbf46762",
+        "golden_sha256": "563764c1129ca72eca0025fe1035041da492bfb3e42c51fec7ef8e393d1d7c92",
+        "binary_sha256": "942e4f91105168528763c98fdc340887a21791023b089fa31c3529e85065e250",
+        "dump_sha256": "25f35542dccd509348e50007b258baf351130218a907df80217cad8021a78e67",
+        "actual_rows": 93,
+        "expected_rows": 93,
+        "source_unchanged": true
+      },
+      "par-regexp-narrowed-syntax-proof": {
+        "exit": 0,
+        "completed": true,
+        "matches_gnu": true,
+        "elapsed_seconds": 0.04685644699202385,
+        "source_sha256": "85fbca4e11fa90f9862d492a3fef19cc622c5e95fc196bef14bf9465026474d3",
+        "golden_sha256": "e4e8c01d34ced0c71d9ce54449b497a4ecc00529e93e2af702a4ec2918d4d624",
+        "binary_sha256": "942e4f91105168528763c98fdc340887a21791023b089fa31c3529e85065e250",
+        "dump_sha256": "25f35542dccd509348e50007b258baf351130218a907df80217cad8021a78e67",
+        "actual_rows": 2,
+        "expected_rows": 2,
+        "source_unchanged": true
+      },
+      "par-regexp-property-proof-cache": {
+        "exit": 0,
+        "completed": true,
+        "matches_gnu": true,
+        "elapsed_seconds": 0.047868737994576804,
+        "source_sha256": "4d5a57e0e07270c7edfa872910c4aaeb56e7aedcc5e23c73c0e4e1fe72caadb1",
+        "golden_sha256": "c8b96071332ef0daae009716298ce8f52471cf96edb120f2eb70029f7ac2fb56",
+        "binary_sha256": "942e4f91105168528763c98fdc340887a21791023b089fa31c3529e85065e250",
+        "dump_sha256": "25f35542dccd509348e50007b258baf351130218a907df80217cad8021a78e67",
+        "actual_rows": 1,
+        "expected_rows": 1,
+        "source_unchanged": true
+      },
+      "par-regexp-syntax-props-program": {
+        "exit": 0,
+        "completed": true,
+        "matches_gnu": true,
+        "elapsed_seconds": 0.12313222500961274,
+        "source_sha256": "3eccbe3ca564ca74ad0c1828fb90bee98db959ce00f096e709d84e886a5d007e",
+        "golden_sha256": "5813dfeab37c1120c9bac12edafea50fd9eafcfbd975b6db5400e33c58ca6e3a",
+        "binary_sha256": "942e4f91105168528763c98fdc340887a21791023b089fa31c3529e85065e250",
+        "dump_sha256": "25f35542dccd509348e50007b258baf351130218a907df80217cad8021a78e67",
+        "actual_rows": 240,
+        "expected_rows": 240,
+        "source_unchanged": true
+      }
+    },
+    "tier_before_followup": "PASS: checked 21150, findings 0, promotions 9",
+    "mutation": "43 static rows checked against base; no new pattern-count changes and no matched line within 20 lines of source edits; no live rows required",
+    "full_selfgate": ".lane-tmp/r2/selfgate-final.log",
+    "full_selfgate_evidence": ".lane-tmp/selfgate.oFBI0U",
+    "followup": {
+      "par": {
+        "par-regexp-inline-syntax-properties": {
+          "exit": 0,
+          "completed": true,
+          "matches_gnu": true,
+          "elapsed_seconds": 0.1488560419966234,
+          "timeout_seconds": 180,
+          "source_sha256": "cc6d3fe53cda8606ef03ee3cdab49613ef1e00d4b90245a8d747d9dacbf46762",
+          "golden_sha256": "563764c1129ca72eca0025fe1035041da492bfb3e42c51fec7ef8e393d1d7c92",
+          "binary_sha256": "51fd96b900d7bfcf3a7e736db4732472d1eebb5b7c13e0d6887ccf16129590e6",
+          "dump_sha256": "2d258ad869bbb8db0385302b62bc575cf672dd9f1bc5e76b6480d74d0a180cd3",
+          "source_unchanged": true,
+          "actual_rows": 93,
+          "expected_rows": 93,
+          "actual": [
+            "(word \"\\\\w\" 0 (0 1))",
+            "(word \"\\\\sw\" 0 (0 1))",
+            "(word \"\\\\s_\" 2 (2 3))",
+            "(word \"\\\\s.\" 3 (3 4))",
+            "(word \"\\\\s@\" nil nil)",
+            "(word \"[[:space:]]\" nil nil)",
+            "(word \"[-_[:word:]]+\" 1 (1 3))",
+            "(word \"[^-_[:word:]]+\" 0 (0 1))",
+            "(word \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(word \"\\\\_<a\" nil nil)",
+            "(word \"\\\\b!\" 0 (0 1))",
+            "(symbol \"\\\\w\" 1 (1 2))",
+            "(symbol \"\\\\sw\" 1 (1 2))",
+            "(symbol \"\\\\s_\" 0 (0 1))",
+            "(symbol \"\\\\s.\" 3 (3 4))",
+            "(symbol \"\\\\s@\" nil nil)",
+            "(symbol \"[[:space:]]\" nil nil)",
+            "(symbol \"[-_[:word:]]+\" 1 (1 3))",
+            "(symbol \"[^-_[:word:]]+\" 0 (0 1))",
+            "(symbol \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(symbol \"\\\\_<a\" nil nil)",
+            "(symbol \"\\\\b!\" 0 (0 1))",
+            "(space \"\\\\w\" 1 (1 2))",
+            "(space \"\\\\sw\" 1 (1 2))",
+            "(space \"\\\\s_\" 2 (2 3))",
+            "(space \"\\\\s.\" 3 (3 4))",
+            "(space \"\\\\s@\" nil nil)",
+            "(space \"[[:space:]]\" nil nil)",
+            "(space \"[-_[:word:]]+\" 1 (1 3))",
+            "(space \"[^-_[:word:]]+\" 0 (0 1))",
+            "(space \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(space \"\\\\_<a\" 1 (1 2))",
+            "(space \"\\\\b!\" 0 (0 1))",
+            "(punctuation \"\\\\w\" 1 (1 2))",
+            "(punctuation \"\\\\sw\" 1 (1 2))",
+            "(punctuation \"\\\\s_\" 2 (2 3))",
+            "(punctuation \"\\\\s.\" 0 (0 1))",
+            "(punctuation \"\\\\s@\" nil nil)",
+            "(punctuation \"[[:space:]]\" nil nil)",
+            "(punctuation \"[-_[:word:]]+\" 1 (1 3))",
+            "(punctuation \"[^-_[:word:]]+\" 0 (0 1))",
+            "(punctuation \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(punctuation \"\\\\_<a\" 1 (1 2))",
+            "(punctuation \"\\\\b!\" 0 (0 1))",
+            "(inherit \"\\\\w\" 1 (1 2))",
+            "(inherit \"\\\\sw\" 1 (1 2))",
+            "(inherit \"\\\\s_\" 2 (2 3))",
+            "(inherit \"\\\\s.\" 3 (3 4))",
+            "(inherit \"\\\\s@\" 0 (0 1))",
+            "(inherit \"[[:space:]]\" nil nil)",
+            "(inherit \"[-_[:word:]]+\" 1 (1 3))",
+            "(inherit \"[^-_[:word:]]+\" 0 (0 1))",
+            "(inherit \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(inherit \"\\\\_<a\" 1 (1 2))",
+            "(inherit \"\\\\b!\" 0 (0 1))",
+            "(table \"\\\\w\" 0 (0 1))",
+            "(table \"\\\\sw\" 0 (0 1))",
+            "(table \"\\\\s_\" 2 (2 3))",
+            "(table \"\\\\s.\" 3 (3 4))",
+            "(table \"\\\\s@\" nil nil)",
+            "(table \"[[:space:]]\" nil nil)",
+            "(table \"[-_[:word:]]+\" 1 (1 3))",
+            "(table \"[^-_[:word:]]+\" 0 (0 1))",
+            "(table \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(table \"\\\\_<a\" nil nil)",
+            "(table \"\\\\b!\" 0 (0 1))",
+            "(category \"\\\\w\" 0 (0 1))",
+            "(category \"\\\\sw\" 0 (0 1))",
+            "(category \"\\\\s_\" 2 (2 3))",
+            "(category \"\\\\s.\" 3 (3 4))",
+            "(category \"\\\\s@\" nil nil)",
+            "(category \"[[:space:]]\" nil nil)",
+            "(category \"[-_[:word:]]+\" 1 (1 3))",
+            "(category \"[^-_[:word:]]+\" 0 (0 1))",
+            "(category \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(category \"\\\\_<a\" nil nil)",
+            "(category \"\\\\b!\" 0 (0 1))",
+            "(category-mutated 1)",
+            "(explicit-nil \"\\\\w\" 1 (1 2))",
+            "(explicit-nil \"\\\\sw\" 1 (1 2))",
+            "(explicit-nil \"\\\\s_\" 2 (2 3))",
+            "(explicit-nil \"\\\\s.\" 0 (0 1))",
+            "(explicit-nil \"\\\\s@\" nil nil)",
+            "(explicit-nil \"[[:space:]]\" nil nil)",
+            "(explicit-nil \"[-_[:word:]]+\" 1 (1 3))",
+            "(explicit-nil \"[^-_[:word:]]+\" 0 (0 1))",
+            "(explicit-nil \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(explicit-nil \"\\\\_<a\" 1 (1 2))",
+            "(explicit-nil \"\\\\b!\" 0 (0 1))",
+            "(gap-narrow 10 #(\"!aa\" 0 1 (syntax-table (2))))",
+            "(multibyte-prefix \"\\\\sw\\\\{3\\\\}\" 1)",
+            "(multibyte-prefix \"\\\\(?:\\\\sw\\\\{3\\\\}$\\\\|\\\\sw\\\\{2\\\\}a\\\\)\" 1)",
+            "(multibyte-gap t \"!aa\")"
+          ],
+          "expected": [
+            "(word \"\\\\w\" 0 (0 1))",
+            "(word \"\\\\sw\" 0 (0 1))",
+            "(word \"\\\\s_\" 2 (2 3))",
+            "(word \"\\\\s.\" 3 (3 4))",
+            "(word \"\\\\s@\" nil nil)",
+            "(word \"[[:space:]]\" nil nil)",
+            "(word \"[-_[:word:]]+\" 1 (1 3))",
+            "(word \"[^-_[:word:]]+\" 0 (0 1))",
+            "(word \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(word \"\\\\_<a\" nil nil)",
+            "(word \"\\\\b!\" 0 (0 1))",
+            "(symbol \"\\\\w\" 1 (1 2))",
+            "(symbol \"\\\\sw\" 1 (1 2))",
+            "(symbol \"\\\\s_\" 0 (0 1))",
+            "(symbol \"\\\\s.\" 3 (3 4))",
+            "(symbol \"\\\\s@\" nil nil)",
+            "(symbol \"[[:space:]]\" nil nil)",
+            "(symbol \"[-_[:word:]]+\" 1 (1 3))",
+            "(symbol \"[^-_[:word:]]+\" 0 (0 1))",
+            "(symbol \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(symbol \"\\\\_<a\" nil nil)",
+            "(symbol \"\\\\b!\" 0 (0 1))",
+            "(space \"\\\\w\" 1 (1 2))",
+            "(space \"\\\\sw\" 1 (1 2))",
+            "(space \"\\\\s_\" 2 (2 3))",
+            "(space \"\\\\s.\" 3 (3 4))",
+            "(space \"\\\\s@\" nil nil)",
+            "(space \"[[:space:]]\" nil nil)",
+            "(space \"[-_[:word:]]+\" 1 (1 3))",
+            "(space \"[^-_[:word:]]+\" 0 (0 1))",
+            "(space \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(space \"\\\\_<a\" 1 (1 2))",
+            "(space \"\\\\b!\" 0 (0 1))",
+            "(punctuation \"\\\\w\" 1 (1 2))",
+            "(punctuation \"\\\\sw\" 1 (1 2))",
+            "(punctuation \"\\\\s_\" 2 (2 3))",
+            "(punctuation \"\\\\s.\" 0 (0 1))",
+            "(punctuation \"\\\\s@\" nil nil)",
+            "(punctuation \"[[:space:]]\" nil nil)",
+            "(punctuation \"[-_[:word:]]+\" 1 (1 3))",
+            "(punctuation \"[^-_[:word:]]+\" 0 (0 1))",
+            "(punctuation \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(punctuation \"\\\\_<a\" 1 (1 2))",
+            "(punctuation \"\\\\b!\" 0 (0 1))",
+            "(inherit \"\\\\w\" 1 (1 2))",
+            "(inherit \"\\\\sw\" 1 (1 2))",
+            "(inherit \"\\\\s_\" 2 (2 3))",
+            "(inherit \"\\\\s.\" 3 (3 4))",
+            "(inherit \"\\\\s@\" 0 (0 1))",
+            "(inherit \"[[:space:]]\" nil nil)",
+            "(inherit \"[-_[:word:]]+\" 1 (1 3))",
+            "(inherit \"[^-_[:word:]]+\" 0 (0 1))",
+            "(inherit \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(inherit \"\\\\_<a\" 1 (1 2))",
+            "(inherit \"\\\\b!\" 0 (0 1))",
+            "(table \"\\\\w\" 0 (0 1))",
+            "(table \"\\\\sw\" 0 (0 1))",
+            "(table \"\\\\s_\" 2 (2 3))",
+            "(table \"\\\\s.\" 3 (3 4))",
+            "(table \"\\\\s@\" nil nil)",
+            "(table \"[[:space:]]\" nil nil)",
+            "(table \"[-_[:word:]]+\" 1 (1 3))",
+            "(table \"[^-_[:word:]]+\" 0 (0 1))",
+            "(table \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(table \"\\\\_<a\" nil nil)",
+            "(table \"\\\\b!\" 0 (0 1))",
+            "(category \"\\\\w\" 0 (0 1))",
+            "(category \"\\\\sw\" 0 (0 1))",
+            "(category \"\\\\s_\" 2 (2 3))",
+            "(category \"\\\\s.\" 3 (3 4))",
+            "(category \"\\\\s@\" nil nil)",
+            "(category \"[[:space:]]\" nil nil)",
+            "(category \"[-_[:word:]]+\" 1 (1 3))",
+            "(category \"[^-_[:word:]]+\" 0 (0 1))",
+            "(category \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(category \"\\\\_<a\" nil nil)",
+            "(category \"\\\\b!\" 0 (0 1))",
+            "(category-mutated 1)",
+            "(explicit-nil \"\\\\w\" 1 (1 2))",
+            "(explicit-nil \"\\\\sw\" 1 (1 2))",
+            "(explicit-nil \"\\\\s_\" 2 (2 3))",
+            "(explicit-nil \"\\\\s.\" 0 (0 1))",
+            "(explicit-nil \"\\\\s@\" nil nil)",
+            "(explicit-nil \"[[:space:]]\" nil nil)",
+            "(explicit-nil \"[-_[:word:]]+\" 1 (1 3))",
+            "(explicit-nil \"[^-_[:word:]]+\" 0 (0 1))",
+            "(explicit-nil \"[[:word:][:space:]]+\" 1 (1 2))",
+            "(explicit-nil \"\\\\_<a\" 1 (1 2))",
+            "(explicit-nil \"\\\\b!\" 0 (0 1))",
+            "(gap-narrow 10 #(\"!aa\" 0 1 (syntax-table (2))))",
+            "(multibyte-prefix \"\\\\sw\\\\{3\\\\}\" 1)",
+            "(multibyte-prefix \"\\\\(?:\\\\sw\\\\{3\\\\}$\\\\|\\\\sw\\\\{2\\\\}a\\\\)\" 1)",
+            "(multibyte-gap t \"!aa\")"
+          ]
+        },
+        "par-regexp-set-classes": {
+          "exit": 0,
+          "completed": true,
+          "matches_gnu": true,
+          "elapsed_seconds": 0.06388610400608741,
+          "timeout_seconds": 180,
+          "source_sha256": "23de247bc1c85ec5328a42b33a71c17bb2f4544b3e9a6985227e131f82105661",
+          "golden_sha256": "e17d21cd801e48397f7a4a4432bc9a119fb29de7c3747a3b3dc10de50ca674b9",
+          "binary_sha256": "51fd96b900d7bfcf3a7e736db4732472d1eebb5b7c13e0d6887ccf16129590e6",
+          "dump_sha256": "2d258ad869bbb8db0385302b62bc575cf672dd9f1bc5e76b6480d74d0a180cd3",
+          "source_unchanged": true,
+          "actual_rows": 14,
+          "expected_rows": 14,
+          "actual": [
+            "(1 (1 3))",
+            "(2 (2 4))",
+            "(1 (1 5))",
+            "(3 (3 5))",
+            "(2 (2 4))",
+            "(1 (1 4))",
+            "(1 (1 2))",
+            "(1 (1 2))",
+            "(syntax-mutation nil 0 nil nil)",
+            "(native-forward t (1 8))",
+            "(ascii-cache nil nil 0 0)",
+            "(native-multibyte-offset 1 (1 3))",
+            "(syntax-property-guard t)",
+            "(table-switch nil (0 3) nil)"
+          ],
+          "expected": [
+            "(1 (1 3))",
+            "(2 (2 4))",
+            "(1 (1 5))",
+            "(3 (3 5))",
+            "(2 (2 4))",
+            "(1 (1 4))",
+            "(1 (1 2))",
+            "(1 (1 2))",
+            "(syntax-mutation nil 0 nil nil)",
+            "(native-forward t (1 8))",
+            "(ascii-cache nil nil 0 0)",
+            "(native-multibyte-offset 1 (1 3))",
+            "(syntax-property-guard t)",
+            "(table-switch nil (0 3) nil)"
+          ]
+        },
+        "par-regexp-syntax-proof-live": {
+          "exit": 0,
+          "completed": true,
+          "matches_gnu": true,
+          "elapsed_seconds": 0.08470924600260332,
+          "timeout_seconds": 180,
+          "source_sha256": "e47b45c3bc8c62fe2c59fbcad796c72ebdcbed36c5788b2c0438fb8fa1f4bb68",
+          "golden_sha256": "7c1c944570cdb2dca74a480ea8eb05307ebe50af31213f869f88c2dcdc07e7c0",
+          "binary_sha256": "51fd96b900d7bfcf3a7e736db4732472d1eebb5b7c13e0d6887ccf16129590e6",
+          "dump_sha256": "2d258ad869bbb8db0385302b62bc575cf672dd9f1bc5e76b6480d74d0a180cd3",
+          "source_unchanged": true,
+          "actual_rows": 6,
+          "expected_rows": 6,
+          "actual": [
+            "(compatible 2 (1 2))",
+            "(raw-cons nil nil)",
+            "(raw-table nil nil)",
+            "(category nil nil)",
+            "(category-raw-cons nil nil)",
+            "(explicit-nil nil nil)"
+          ],
+          "expected": [
+            "(compatible 2 (1 2))",
+            "(raw-cons nil nil)",
+            "(raw-table nil nil)",
+            "(category nil nil)",
+            "(category-raw-cons nil nil)",
+            "(explicit-nil nil nil)"
+          ]
+        }
+      },
+      "tier": "PASS checked21150 findings0 promotions9",
+      "anchor": "GNU matches golden; candidate, exact round1 and r150 actual rows identical. Inherited environment difference."
+    },
+    "bare_cache_limit": "Bare image property-only modified tick does not advance; reproduced unchanged in r150. Full runtime proof cache test passes.",
+    "mutation_details": {
+      "rows": 43,
+      "unique": 32,
+      "inherited_nonunique": [
+        {
+          "row": 85,
+          "gate": "generated-source-parse",
+          "file": "scripts/nelisp-standalone-build.el",
+          "matches": [
+            60100,
+            60322,
+            60740
+          ],
+          "near": false
+        },
+        {
+          "row": 141,
+          "gate": "ert-full",
+          "file": "scripts/nelisp-standalone-build.el",
+          "matches": [
+            10666,
+            11310
+          ],
+          "near": false
+        },
+        {
+          "row": 153,
+          "gate": "ert-full",
+          "file": "scripts/nelisp-standalone-build.el",
+          "matches": [
+            22121,
+            22122,
+            22123
+          ],
+          "near": false
+        },
+        {
+          "row": 278,
+          "gate": "standalone-reader-form-location-smoke",
+          "file": "scripts/nelisp-standalone-build.el",
+          "matches": [
+            59488,
+            59580
+          ],
+          "near": false
+        },
+        {
+          "row": 314,
+          "gate": "standalone-reader-bignum-smoke",
+          "file": "scripts/nelisp-standalone-build.el",
+          "matches": [],
+          "near": false
+        },
+        {
+          "row": 396,
+          "gate": "standalone-reader-frame-stack-pop-desync-smoke",
+          "file": "scripts/nelisp-standalone-build.el",
+          "matches": [
+            44585,
+            44759
+          ],
+          "near": false
+        },
+        {
+          "row": 415,
+          "gate": "standalone-midform-gc-bounded",
+          "file": "scripts/nelisp-standalone-build.el",
+          "matches": [
+            8410,
+            8640
+          ],
+          "near": false
+        },
+        {
+          "row": 449,
+          "gate": "precise-root-coverage",
+          "file": "scripts/nelisp-standalone-build.el",
+          "matches": [
+            14259,
+            73295
+          ],
+          "near": false
+        },
+        {
+          "row": 814,
+          "gate": "standalone-reader-regexp-lead-filter-smoke",
+          "file": "lisp/nelisp-stdlib-regexp.el",
+          "matches": [
+            5425,
+            5426,
+            5427
+          ],
+          "near": false
+        },
+        {
+          "row": 931,
+          "gate": "symbol-identity",
+          "file": "scripts/nelisp-standalone-build.el",
+          "matches": [
+            22340,
+            22341,
+            22650
+          ],
+          "near": false
+        },
+        {
+          "row": 1314,
+          "gate": "standalone-reader-bignum-smoke",
+          "file": "scripts/nelisp-standalone-build.el",
+          "matches": [
+            19458,
+            42532
+          ],
+          "near": false
+        }
+      ],
+      "near_diff": [],
+      "baseline_count_differences": []
+    },
+    "final_owned_par": {
+      "par-regexp-inline-syntax-properties": {
+        "exit": 0,
+        "completed": true,
+        "matches_gnu": true,
+        "elapsed_seconds": 0.1440432040108135,
+        "source_sha256": "0e9ad7345dfed1e964babfd204cf88e8adf4903999ede70b3cd213c2644a2adf",
+        "golden_sha256": "563764c1129ca72eca0025fe1035041da492bfb3e42c51fec7ef8e393d1d7c92",
+        "binary_sha256": "1612e629054f896ced31a6403227283a73b25b1d30e88127107576bab12f2e8b",
+        "dump_sha256": "491590da87e1f3b39cc1b488be9d815926d7ea14123d6880465cf4abdea1276a",
+        "actual_rows": 93,
+        "expected_rows": 93,
+        "source_unchanged": true
+      },
+      "par-regexp-set-classes": {
+        "exit": 0,
+        "completed": true,
+        "matches_gnu": true,
+        "elapsed_seconds": 0.05948933798936196,
+        "source_sha256": "23de247bc1c85ec5328a42b33a71c17bb2f4544b3e9a6985227e131f82105661",
+        "golden_sha256": "e17d21cd801e48397f7a4a4432bc9a119fb29de7c3747a3b3dc10de50ca674b9",
+        "binary_sha256": "1612e629054f896ced31a6403227283a73b25b1d30e88127107576bab12f2e8b",
+        "dump_sha256": "491590da87e1f3b39cc1b488be9d815926d7ea14123d6880465cf4abdea1276a",
+        "actual_rows": 14,
+        "expected_rows": 14,
+        "source_unchanged": true
+      },
+      "par-regexp-syntax-proof-live": {
+        "exit": 0,
+        "completed": true,
+        "matches_gnu": true,
+        "elapsed_seconds": 0.08245241199620068,
+        "source_sha256": "e47b45c3bc8c62fe2c59fbcad796c72ebdcbed36c5788b2c0438fb8fa1f4bb68",
+        "golden_sha256": "7c1c944570cdb2dca74a480ea8eb05307ebe50af31213f869f88c2dcdc07e7c0",
+        "binary_sha256": "1612e629054f896ced31a6403227283a73b25b1d30e88127107576bab12f2e8b",
+        "dump_sha256": "491590da87e1f3b39cc1b488be9d815926d7ea14123d6880465cf4abdea1276a",
+        "actual_rows": 6,
+        "expected_rows": 6,
+        "source_unchanged": true
+      }
+    },
+    "final_owned_tier": "PASS checked21150 findings0 promotions9",
+    "final_corpus": {
+      "large": {
+        "equals_round1": true,
+        "equals_gnu": true,
+        "gnu_reference": ".lane-tmp/large-corpus.gnu",
+        "diff": []
+      },
+      "public": {
+        "equals_round1": true,
+        "equals_gnu": false,
+        "gnu_reference": ".lane-tmp/parity50.gnu",
+        "diff": [
+          "--- \n",
+          "+++ \n",
+          "@@ -279 +279 @@\n",
+          "-class nil \"space\" (t nil t nil nil nil nil t nil nil nil nil nil nil t nil nil)",
+          "+class nil \"space\" (t t t nil nil nil nil t nil nil nil nil nil nil t nil nil)",
+          "@@ -290 +290 @@\n",
+          "-class t \"space\" (t nil t nil nil nil nil t nil nil nil nil nil nil t nil nil)",
+          "+class t \"space\" (t t t nil nil nil nil t nil nil nil nil nil nil t nil nil)"
+        ]
+      }
+    },
+    "canonical_smoke": "PASS canonical-property-root-ok",
+    "commit1_snapshot_cache": "PASS exact round1 runtime + measured four stage-one definitions + commit1 cache test"
+  },
+  "commit_plan": [
+    {
+      "title": "Regexp routing: constant disabled-property proof and buffer proof cache",
+      "files": [
+        "lisp/nelisp-stdlib-regexp.el",
+        "test/par-regexp-property-proof-cache.el",
+        "test/par-regexp-property-proof-cache.gnu"
+      ],
+      "body": "Return safe without scanning when parse-sexp-lookup-properties is nil. Cache property proofs by modified/chars ticks, region and syntax table, revalidating live values for positive proofs. Stage-one real-workload decline counts remain unchanged; no speedup claim."
+    },
+    {
+      "title": "Regexp VM: shared live syntax lookup and GNU-correct POSIX routing",
+      "files": [
+        "lisp/nelisp-stdlib-regexp.el",
+        "scripts/nelisp-standalone-build.el",
+        "lisp/nelisp-fxir-native-data.el",
+        "tools/ai/rxnative/refvm.el",
+        "tools/nelisp-native-inventory.txt",
+        "docs/native-kit-catalog.md",
+        "test/par-regexp-narrowed-syntax-proof.el",
+        "test/par-regexp-syntax-props-program.el",
+        "test/par-regexp-inline-syntax-properties.el",
+        "test/par-regexp-inline-syntax-properties.gnu",
+        "test/par-regexp-property-proof-cache.el",
+        "test/par-regexp-set-classes.el",
+        "test/par-regexp-syntax-proof-live.el"
+      ],
+      "body": "Remove property-routing declines with shared property-aware syntax lookup. Clause 1: internal no-allocation tagged interval/plist/table access, no new reader builtin or literal arm. Reuse existing gap/Unicode/property helpers; Lisp reference and GNU/native differential tests included. POSIX bitmaps retain GNU global syntax semantics. See commit3 report for timings and real performance regressions. Syntax entries release borrowed roots on return while plain helpers preserve foreign contexts. The Lisp reference freezes input maps/cursor to isolate it from host matcher calls."
+    },
+    {
+      "title": "Record property-routing census and natmb1 opcode 15 ownership",
+      "files": [
+        "bench/census/natrx1-round2.json"
+      ],
+      "body": "Record exact fallback entry reasons, primary census, paired GNU benchmarks, matched r150 control, and natmb1 opcode15 ownership. Preserve measured regressions and inherited check failures."
+    },
+    {
+      "title": "Self-gate receipt",
+      "files": [
+        "bench/selfgate/receipt.txt",
+        "bench/selfgate/natrx1-round2-followup.json"
+      ],
+      "body": "One full selfgate receipt plus scoped followup evidence. The worktree index is read-only, so source-uncommitted cannot be cleared here. Do not claim PASS for actual Ir regressions."
+    }
+  ],
+  "git": "Index lock write refused for the worktree metadata. Whole-file snapshots supplied per authorized fallback; no commits claimed.",
+  "tokens": {
+    "approximate_context_range": [
+      200000,
+      300000
+    ],
+    "method": "Rough generated/read context estimate; cumulative billing counter unavailable.",
+    "main_cost": "Build/cohort/dynamic-FFI skew, native rebuilds, matched-control fixture/path repair, borrowed-root lifetime and reference-model isolation debugging."
+  },
+  "final_artifacts": {
+    "copied": [
+      "nelisp.cold.digest",
+      "nelisp.artifact.cold",
+      "nelisp-artifact-runtime.el.nelc",
+      "nelisp.buffer-local-bytecode.tsv",
+      "nelisp.native-startup.el",
+      "nelisp.version.json",
+      "nelisp.cold",
+      "nelisp.build-stamp.inputs",
+      "nelisp",
+      "nelisp.variable-alias-bytecode.tsv",
+      "nelisp-artifact-runtime.el.nelc.manifest.el",
+      "nelisp-artifact-runtime.el.nelc.enable",
+      "nelisp-artifact-runtime.el"
+    ],
+    "binary_sha256": "1612e629054f896ced31a6403227283a73b25b1d30e88127107576bab12f2e8b",
+    "dump_sha256": "491590da87e1f3b39cc1b488be9d815926d7ea14123d6880465cf4abdea1276a",
+    "preserved_fullgate_artifacts": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/natrx1/.lane-tmp/r2/fullgate-artifacts",
+    "tested_origin": ".lane-tmp/r2/owned-final",
+    "stamp_note": "The tested variant files were copied byte-for-byte. The canonical old reader stamp is not forged; integration rebuilds after committing."
+  },
+  "summary_ja": "主要33006検索のプロパティ安全性による辞退は14566回から0回。Lisp入口270回・generic入口133回（全コーパス603回・173回）。関連parityとtierは通過。最終対照はfl+34.59%、tpf+21.98%、jlo+14.38%、gcl-3.64%。引用符は基準同等、narrowing+propertiesは1.7523倍。self-gateはFAILで統合可能とは判定しない。Magit/Evilの初期化2件は基準・候補ともライブラリ未配置。",
+  "remaining_primary_entries": [
+    {
+      "kind": ":generic",
+      "phase": "el-font-lock",
+      "pattern_is_string": null,
+      "pattern_b64": "",
+      "reason": "nil",
+      "native_attempts": 88,
+      "lisp_entries_in_call": 0,
+      "calls": 1,
+      "reason_detail": "Direct internal font-lock compiled-match-at-ending call; bypasses public/native dispatcher."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 2,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 3,
+      "calls": 1
+    },
+    {
+      "kind": ":generic",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 3,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 4,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 5,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 2,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 3,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 4,
+      "calls": 1
+    },
+    {
+      "kind": ":generic",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 4,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "org-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XChbLVs6c3BhY2U6XSgnIntdXHxeXClcKFt+PSovXytdXCk=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 100
+    },
+    {
+      "kind": ":lisp",
+      "phase": "org-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XChbLVs6c3BhY2U6XSgnIntdXHxeXClcKFt+PSovXytdXCk=",
+      "reason": ":vm-op-4",
+      "native_attempts": 2,
+      "lisp_entries_in_call": 2,
+      "calls": 100
+    },
+    {
+      "kind": ":generic",
+      "phase": "org-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XChbLVs6c3BhY2U6XSgnIntdXHxeXClcKFt+PSovXytdXCk=",
+      "reason": ":vm-op-4",
+      "native_attempts": 2,
+      "lisp_entries_in_call": 2,
+      "calls": 100
+    },
+    {
+      "kind": ":lisp",
+      "phase": "org-typing",
+      "pattern_is_string": true,
+      "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 30
+    },
+    {
+      "kind": ":lisp",
+      "phase": "org-typing",
+      "pattern_is_string": true,
+      "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 2,
+      "calls": 30
+    },
+    {
+      "kind": ":generic",
+      "phase": "org-typing",
+      "pattern_is_string": true,
+      "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+      "reason": ":vm-op-4",
+      "native_attempts": 2,
+      "lisp_entries_in_call": 2,
+      "calls": 30
+    },
+    {
+      "kind": ":lisp",
+      "phase": "org-typing",
+      "pattern_is_string": true,
+      "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+      "reason": ":vm-op-4",
+      "native_attempts": 4,
+      "lisp_entries_in_call": 3,
+      "calls": 1
+    }
+  ],
+  "matched_r150_control": {
+    "artifacts": {
+      "binary": "6bb1e11b9475d9b04eb17629b21016ee031148afc39b82fa4021d6e477c73a2d",
+      "dump": "463805345ff1bd01b333859164c4ebe29cb210f6cbeb8bef68ced2aac2e0932e"
+    },
+    "evidence": ".lane-tmp/r2/final-pin/.lane-tmp/control2",
+    "rows": "row\tpin1\tcandidate1\tpct\tclass\nla\t48905\t49808\t+1.8464\tregression\nfl\t396469476\t533386438\t+34.5340\tregression\nrmj\t23738913\t25011149\t+5.3593\tregression\nrmj4\t94861313\t99951414\t+5.3658\tregression\nrcj\t1227921\t1287853\t+4.8808\tregression\nftr\t6647063\t6647294\t+0.0035\twithin-limit\ndfr\t1010830\t1010929\t+0.0098\twithin-limit\nrxos\t22142222\t974932\t-95.5970\twithin-limit\n",
+    "note": "Same harness, equal argv lengths, HOME/TMPDIR and fixture interval paths; export ir_tools for the extracted runner. First attempt failed before measurement with unbound ir_tools and is discarded.",
+    "additional_controls": {
+      "control3": "row\tpin1\tcandidate1\tpct\tclass\nld1\t946273\t825036\t-12.8121\twithin-limit\nldsw\t1099044\t968542\t-11.8741\twithin-limit\nsbr\t3553727\t3768874\t+6.0541\tregression\nprl\t132828347\t133392104\t+0.4244\tregression\nrxd\t10509089\t10767887\t+2.4626\tregression\neth\t44983\t44554\t-0.9537\twithin-limit\netn\t207802\t207839\t+0.0178\twithin-limit\nfth\t227584\t227581\t-0.0013\twithin-limit\nfta\t135939\t135933\t-0.0044\twithin-limit\n",
+      "control4": "row\tpin1\tcandidate1\tpct\tclass\nrjp\t26626143\t26740608\t+0.4299\tregression\ngcl\t342379607\t371272690\t+8.4389\tregression\ntpf\t165355018\t201675562\t+21.9652\tregression\ndrd\t\t339731477\tNA\tERROR\n",
+      "control5": "row\tpin1\tcandidate1\tpct\tclass\nld1\t916679\t799320\t-12.8026\twithin-limit\nftr\t117961\t117964\t+0.0025\twithin-limit\neth\t44312\t44315\t+0.0068\twithin-limit\netn\t205927\t205966\t+0.0189\twithin-limit\nfth\t221174\t221175\t+0.0005\twithin-limit\nfta\t131141\t131137\t-0.0031\twithin-limit\ndrd\t\t331723227\tNA\tERROR\n",
+      "control6": "row\tpin1\tcandidate1\tpct\tclass\ndrd\t331136440\t331650343\t+0.1552\twithin-limit\n",
+      "control7": "row\tpin1\tcandidate1\tpct\tclass\noag\t\t\tNA\tERROR\noep\t525340572\t540132544\t+2.8157\tregression\njpl\t634619611\t643982963\t+1.4754\tregression\nucl\t1702847122\t1786976668\t+4.9405\tregression\nskn\t\t\tNA\tERROR\nvcd\t267397206\t267536814\t+0.0522\twithin-limit\ndired-500\t\t\tNA\tERROR\norgjp\t41638347\t41988167\t+0.8401\tregression\norgen\t24389881\t24688691\t+1.2251\tregression\norg-ascii-300\t4890815544\t4973126166\t+1.6830\tregression\njlo\t625096814\t714702270\t+14.3347\tregression\nindreg\t2117977066\t2146290690\t+1.3368\tregression\nindreg2x\t3579369320\t3642946643\t+1.7762\tregression\ndired-first-change-500\t\t\tNA\tERROR\n"
+    },
+    "fixture_note": "File/Tramp rows in control2/3 used fallback temporary fixture paths. Effective file results are superseded by control5 with fixed SELFGATE_FIXTURE_ROOT. drd requires common absolute GNU library paths (control6). control7 uses captured load-path, but its relative paths break when fixtures change default-directory; ERROR rows are not evidence and need the absolute-path authoritative harness."
+  },
+  "all_fallback_entries": [
+    {
+      "kind": ":generic",
+      "phase": "el-font-lock",
+      "pattern_is_string": null,
+      "pattern_b64": "",
+      "reason": "nil",
+      "native_attempts": 88,
+      "lisp_entries_in_call": 0,
+      "calls": 1,
+      "reason_detail": "Direct internal font-lock compiled-match-at-ending call; bypasses public/native dispatcher."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 2,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 3,
+      "calls": 1
+    },
+    {
+      "kind": ":generic",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 3,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 4,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 5,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 2,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 3,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 4,
+      "calls": 1
+    },
+    {
+      "kind": ":generic",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 4,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "org-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XChbLVs6c3BhY2U6XSgnIntdXHxeXClcKFt+PSovXytdXCk=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 100
+    },
+    {
+      "kind": ":lisp",
+      "phase": "org-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XChbLVs6c3BhY2U6XSgnIntdXHxeXClcKFt+PSovXytdXCk=",
+      "reason": ":vm-op-4",
+      "native_attempts": 2,
+      "lisp_entries_in_call": 2,
+      "calls": 100
+    },
+    {
+      "kind": ":generic",
+      "phase": "org-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XChbLVs6c3BhY2U6XSgnIntdXHxeXClcKFt+PSovXytdXCk=",
+      "reason": ":vm-op-4",
+      "native_attempts": 2,
+      "lisp_entries_in_call": 2,
+      "calls": 100
+    },
+    {
+      "kind": ":lisp",
+      "phase": "org-typing",
+      "pattern_is_string": true,
+      "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 30
+    },
+    {
+      "kind": ":lisp",
+      "phase": "org-typing",
+      "pattern_is_string": true,
+      "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 2,
+      "calls": 30
+    },
+    {
+      "kind": ":generic",
+      "phase": "org-typing",
+      "pattern_is_string": true,
+      "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+      "reason": ":vm-op-4",
+      "native_attempts": 2,
+      "lisp_entries_in_call": 2,
+      "calls": 30
+    },
+    {
+      "kind": ":lisp",
+      "phase": "org-typing",
+      "pattern_is_string": true,
+      "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+      "reason": ":vm-op-4",
+      "native_attempts": 4,
+      "lisp_entries_in_call": 3,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "japanese",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6YWxudW06XV0rIFtbOmFscGhhOl1dKyQ=",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":generic",
+      "phase": "japanese",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6YWxudW06XV0rIFtbOmFscGhhOl1dKyQ=",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "LuacrA==",
+      "reason": ":vm-op-24",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "LuacrA==",
+      "reason": ":vm-op-24",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "Zm9v",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 2,
+      "reason_detail": "Count/bound/match-data API control enters the Lisp dispatcher before repeated native work; no VM decline recorded at entry."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "YWJjJA==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Count/bound/match-data API control enters the Lisp dispatcher before repeated native work; no VM decline recorded at entry."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "XChbYS16MC05XStcKT1cKFthLXowLTldK1wp",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Count/bound/match-data API control enters the Lisp dispatcher before repeated native work; no VM decline recorded at entry."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "5pel5pys",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Count/bound/match-data API control enters the Lisp dispatcher before repeated native work; no VM decline recorded at entry."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "XuaXpeacrA==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Count/bound/match-data API control enters the Lisp dispatcher before repeated native work; no VM decline recorded at entry."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "W+OBgS3jgpPjgqEt44Oz5LiALem+pV0r",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "W+OBgS3jgpPjgqEt44Oz5LiALem+pV0r",
+      "reason": ":vm-op-15",
+      "native_attempts": 2,
+      "lisp_entries_in_call": 2,
+      "calls": 1
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "W+OBgS3jgpPjgqEt44Oz5LiALem+pV0r",
+      "reason": ":vm-op-15",
+      "native_attempts": 2,
+      "lisp_entries_in_call": 2,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": null,
+      "pattern_b64": "",
+      "reason": "nil",
+      "native_attempts": 713,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Direct internal/API validation path; no public regexp string or VM decline is active."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "",
+      "reason": ":compiler-decline",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 3
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 19,
+      "reason_detail": "Empty regexp or argument/error control enters the Lisp dispatcher before matching."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XHcr",
+      "reason": ":vm-op-22",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 2
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XHcr",
+      "reason": ":vm-op-22",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 2
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XHN3Kw==",
+      "reason": ":vm-op-22",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 2
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XHN3Kw==",
+      "reason": ":vm-op-22",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 2
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6YWxwaGE6XV0r",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 2
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "w6Q=",
+      "reason": ":vm-preflight-or-uninstrumented",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 16
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "z4M=",
+      "reason": ":vm-preflight-or-uninstrumented",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 16
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "wb8=",
+      "reason": ":unibyte-pattern",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "YSBi",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "search-spaces-regexp substitution controls intentionally use the Lisp routing path."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "YSBi",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "search-spaces-regexp substitution controls intentionally use the Lisp routing path."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "IA==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 20,
+      "reason_detail": "search-spaces-regexp substitution controls intentionally use the Lisp routing path."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XCggXCk=",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "search-spaces-regexp substitution controls intentionally use the Lisp routing path."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XCggXCk=",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "search-spaces-regexp substitution controls intentionally use the Lisp routing path."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XGBcKCBcKVwn",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 2,
+      "reason_detail": "search-spaces-regexp substitution controls intentionally use the Lisp routing path."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "",
+      "reason": ":compiler-decline",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 2,
+      "calls": 1,
+      "reason_detail": "Empty regexp or argument/error control enters the Lisp dispatcher before matching."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 0,
+      "calls": 1,
+      "reason_detail": "Empty regexp or argument/error control enters the Lisp dispatcher before matching."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6YWxwaGE6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6YWxudW06XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6d29yZDpdXQ==",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6dXBwZXI6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6bG93ZXI6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6c3BhY2U6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6Ymxhbms6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6cHVuY3Q6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6Z3JhcGg6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6cHJpbnQ6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "QQ==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 3,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W0FdKw==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W0FdKw==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6dXBwZXI6XV0=",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6dXBwZXI6XV0=",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W8G/XQ==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 2,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6d29yZDpdXQ==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XCguXClcMQ==",
+      "reason": ":vm-op-14",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 2
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XCguXClcMQ==",
+      "reason": ":vm-op-14",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 2
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6bG93ZXI6XV0=",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 2,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "eFtbOmxvd2VyOl1d",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "eFtbOmxvd2VyOl1d",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6bG93ZXI6XV0=",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W0Fd",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 2,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W0Fd",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 2,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XGBcKFtea10qXClrXCc=",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XGBcKFtea10qXClrXCc=",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XGBcKFtBLVpdKlwpYlwn",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XGBcKFtBLVpdKlwpYlwn",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    }
+  ],
+  "all_entry_reason_counts": {
+    ":generic nil": 10,
+    ":lisp :vm-op-20": 9,
+    ":generic :vm-op-20": 2,
+    ":lisp :vm-op-4": 461,
+    ":generic :vm-op-4": 130,
+    ":lisp :vm-op-15": 26,
+    ":generic :vm-op-15": 23,
+    ":lisp :vm-op-24": 1,
+    ":generic :vm-op-24": 1,
+    ":lisp nil": 64,
+    ":lisp :compiler-decline": 3,
+    ":lisp :vm-op-22": 4,
+    ":generic :vm-op-22": 4,
+    ":lisp :vm-preflight-or-uninstrumented": 32,
+    ":lisp :unibyte-pattern": 1,
+    ":generic :compiler-decline": 1,
+    ":lisp :vm-op-14": 2,
+    ":generic :vm-op-14": 2
+  },
+  "entry_counter_note": "A Lisp-entry counter counts entry to an API dispatcher, including validation, error and count/bound controls and before a later native attempt. A nil at-entry reason is not a VM decline. Fixture-based reason details and exact raw phase/pattern/counters are preserved per row.",
+  "corpus_comparison": {
+    "large": {
+      "candidate_equals_exact_round1": true,
+      "candidate_equals_gnu": true,
+      "gnu_diff": [],
+      "gnu_reference": ".lane-tmp/large-corpus.gnu"
+    },
+    "parity": {
+      "candidate_equals_exact_round1": true,
+      "candidate_equals_gnu": false,
+      "gnu_diff": [
+        "--- \n",
+        "+++ \n",
+        "@@ -279 +279 @@\n",
+        "-class nil \"space\" (t nil t nil nil nil nil t nil nil nil nil nil nil t nil nil)",
+        "+class nil \"space\" (t t t nil nil nil nil t nil nil nil nil nil nil t nil nil)",
+        "@@ -290 +290 @@\n",
+        "-class t \"space\" (t nil t nil nil nil nil t nil nil nil nil nil nil t nil nil)",
+        "+class t \"space\" (t t t nil nil nil nil t nil nil nil nil nil nil t nil nil)"
+      ],
+      "gnu_reference": ".lane-tmp/parity50.gnu"
+    }
+  },
+  "corpus_comparison_note": "GNU reference outputs are reused from round1 because the GNU executable and corpus sources are unchanged. Large corpus76 cases match exactly; public parity has the same two inherited space-class output differences as the exact round1 binary.",
+  "base_artifacts": {
+    ".lane-tmp/r2/base/target/nelisp": "543b6b914f0f9d1388fb2cfd3609acff3c4ec8ac01f5a775379a136d10aa230b",
+    ".lane-tmp/r2/base/build/nemacs-runtime.dump": "b532e7cb8cc8f59ba186cec2b0621b03cf6fc815972e735de4a2a4187332ff3f"
+  },
+  "full_gate": {
+    "status": "FAIL",
+    "completed_ir_rows": 225,
+    "receipt": "bench/selfgate/receipt.txt",
+    "receipt_sha256": "437d0d8e52fe7b558de2d12a6c55d270671b08c2adf147aa84766028b3fc5bbd",
+    "evidence": ".lane-tmp/selfgate.oFBI0U",
+    "artifact_scope": "binary942e4f911051..., before narrow live-base and borrowed-root followups",
+    "source_dirty": "Git index lock write refused; whole-file commit fallback authorized",
+    "par_losses": [
+      "anchor-starters",
+      "set-classes",
+      "syntax-proof-live"
+    ],
+    "par_followup": "last two fixed and pass final owned build; anchor identical in exact round1 and r150."
+  },
+  "controls_before_lifetime_fix": {
+    "la": {
+      "row": "la",
+      "pin1": "48905",
+      "candidate1": "49808",
+      "pct": "+1.8464",
+      "class": "regression",
+      "evidence": "control2"
+    },
+    "fl": {
+      "row": "fl",
+      "pin1": "396469476",
+      "candidate1": "533386438",
+      "pct": "+34.5340",
+      "class": "regression",
+      "evidence": "control2"
+    },
+    "rmj": {
+      "row": "rmj",
+      "pin1": "23738913",
+      "candidate1": "25011149",
+      "pct": "+5.3593",
+      "class": "regression",
+      "evidence": "control2"
+    },
+    "rmj4": {
+      "row": "rmj4",
+      "pin1": "94861313",
+      "candidate1": "99951414",
+      "pct": "+5.3658",
+      "class": "regression",
+      "evidence": "control2"
+    },
+    "rcj": {
+      "row": "rcj",
+      "pin1": "1227921",
+      "candidate1": "1287853",
+      "pct": "+4.8808",
+      "class": "regression",
+      "evidence": "control2"
+    },
+    "ftr": {
+      "row": "ftr",
+      "pin1": "117961",
+      "candidate1": "117964",
+      "pct": "+0.0025",
+      "class": "within-limit",
+      "evidence": "control5"
+    },
+    "dfr": {
+      "row": "dfr",
+      "pin1": "1010830",
+      "candidate1": "1010929",
+      "pct": "+0.0098",
+      "class": "within-limit",
+      "evidence": "control2"
+    },
+    "rxos": {
+      "row": "rxos",
+      "pin1": "22142222",
+      "candidate1": "974932",
+      "pct": "-95.5970",
+      "class": "within-limit",
+      "evidence": "control2"
+    },
+    "ld1": {
+      "row": "ld1",
+      "pin1": "916679",
+      "candidate1": "799320",
+      "pct": "-12.8026",
+      "class": "within-limit",
+      "evidence": "control5"
+    },
+    "ldsw": {
+      "row": "ldsw",
+      "pin1": "1099044",
+      "candidate1": "968542",
+      "pct": "-11.8741",
+      "class": "within-limit",
+      "evidence": "control3"
+    },
+    "sbr": {
+      "row": "sbr",
+      "pin1": "3553727",
+      "candidate1": "3768874",
+      "pct": "+6.0541",
+      "class": "regression",
+      "evidence": "control3"
+    },
+    "prl": {
+      "row": "prl",
+      "pin1": "132828347",
+      "candidate1": "133392104",
+      "pct": "+0.4244",
+      "class": "regression",
+      "evidence": "control3"
+    },
+    "rxd": {
+      "row": "rxd",
+      "pin1": "10509089",
+      "candidate1": "10767887",
+      "pct": "+2.4626",
+      "class": "regression",
+      "evidence": "control3"
+    },
+    "eth": {
+      "row": "eth",
+      "pin1": "44312",
+      "candidate1": "44315",
+      "pct": "+0.0068",
+      "class": "within-limit",
+      "evidence": "control5"
+    },
+    "etn": {
+      "row": "etn",
+      "pin1": "205927",
+      "candidate1": "205966",
+      "pct": "+0.0189",
+      "class": "within-limit",
+      "evidence": "control5"
+    },
+    "fth": {
+      "row": "fth",
+      "pin1": "221174",
+      "candidate1": "221175",
+      "pct": "+0.0005",
+      "class": "within-limit",
+      "evidence": "control5"
+    },
+    "fta": {
+      "row": "fta",
+      "pin1": "131141",
+      "candidate1": "131137",
+      "pct": "-0.0031",
+      "class": "within-limit",
+      "evidence": "control5"
+    },
+    "rjp": {
+      "row": "rjp",
+      "pin1": "26626143",
+      "candidate1": "26740608",
+      "pct": "+0.4299",
+      "class": "regression",
+      "evidence": "control4"
+    },
+    "gcl": {
+      "row": "gcl",
+      "pin1": "342379607",
+      "candidate1": "371272690",
+      "pct": "+8.4389",
+      "class": "regression",
+      "evidence": "control4"
+    },
+    "tpf": {
+      "row": "tpf",
+      "pin1": "165355018",
+      "candidate1": "201675562",
+      "pct": "+21.9652",
+      "class": "regression",
+      "evidence": "control4"
+    },
+    "drd": {
+      "row": "drd",
+      "pin1": "331136440",
+      "candidate1": "331650343",
+      "pct": "+0.1552",
+      "class": "within-limit",
+      "evidence": "control6"
+    },
+    "oep": {
+      "row": "oep",
+      "pin1": "525340572",
+      "candidate1": "540132544",
+      "pct": "+2.8157",
+      "class": "regression",
+      "evidence": "control7"
+    },
+    "jpl": {
+      "row": "jpl",
+      "pin1": "634619611",
+      "candidate1": "643982963",
+      "pct": "+1.4754",
+      "class": "regression",
+      "evidence": "control7"
+    },
+    "ucl": {
+      "row": "ucl",
+      "pin1": "1702847122",
+      "candidate1": "1786976668",
+      "pct": "+4.9405",
+      "class": "regression",
+      "evidence": "control7"
+    },
+    "vcd": {
+      "row": "vcd",
+      "pin1": "267397206",
+      "candidate1": "267536814",
+      "pct": "+0.0522",
+      "class": "within-limit",
+      "evidence": "control7"
+    },
+    "orgjp": {
+      "row": "orgjp",
+      "pin1": "41638347",
+      "candidate1": "41988167",
+      "pct": "+0.8401",
+      "class": "regression",
+      "evidence": "control7"
+    },
+    "orgen": {
+      "row": "orgen",
+      "pin1": "24389881",
+      "candidate1": "24688691",
+      "pct": "+1.2251",
+      "class": "regression",
+      "evidence": "control7"
+    },
+    "org-ascii-300": {
+      "row": "org-ascii-300",
+      "pin1": "4890815544",
+      "candidate1": "4973126166",
+      "pct": "+1.6830",
+      "class": "regression",
+      "evidence": "control7"
+    },
+    "jlo": {
+      "row": "jlo",
+      "pin1": "625096814",
+      "candidate1": "714702270",
+      "pct": "+14.3347",
+      "class": "regression",
+      "evidence": "control7"
+    },
+    "indreg": {
+      "row": "indreg",
+      "pin1": "2117977066",
+      "candidate1": "2146290690",
+      "pct": "+1.3368",
+      "class": "regression",
+      "evidence": "control7"
+    },
+    "indreg2x": {
+      "row": "indreg2x",
+      "pin1": "3579369320",
+      "candidate1": "3642946643",
+      "pct": "+1.7762",
+      "class": "regression",
+      "evidence": "control7"
+    },
+    "oag": {
+      "row": "oag",
+      "pin1": 328148424,
+      "candidate1": 331742513,
+      "pct": 1.0952632214988212,
+      "class": "regression",
+      "evidence": "control9"
+    },
+    "skn": {
+      "row": "skn",
+      "pin1": 164453033,
+      "candidate1": 164578971,
+      "pct": 0.07657991932565889,
+      "class": "within-limit",
+      "evidence": "control9"
+    },
+    "dired-500": {
+      "row": "dired-500",
+      "pin1": 134538413,
+      "candidate1": 134713090,
+      "pct": 0.12983429498309995,
+      "class": "within-limit",
+      "evidence": "control9"
+    },
+    "org300": {
+      "row": "org300",
+      "pin1": 2745317200,
+      "candidate1": 2795620613,
+      "pct": 1.832335185165479,
+      "class": "regression",
+      "evidence": "control9"
+    },
+    "rxla": {
+      "row": "rxla",
+      "pin1": 17784,
+      "candidate1": 18694,
+      "pct": 5.116959064327475,
+      "class": "regression",
+      "evidence": "control9"
+    },
+    "rxsb": {
+      "row": "rxsb",
+      "pin1": 19292137,
+      "candidate1": 20442249,
+      "pct": 5.9615583281416695,
+      "class": "regression",
+      "evidence": "control9"
+    },
+    "rxpy": {
+      "row": "rxpy",
+      "pin1": 269635421,
+      "candidate1": 433311883,
+      "pct": 60.70287849903815,
+      "class": "regression",
+      "evidence": "control9"
+    },
+    "orgel": {
+      "row": "orgel",
+      "pin1": 1940070333,
+      "candidate1": 1973504845,
+      "pct": 1.7233659744850138,
+      "class": "regression",
+      "evidence": "control9"
+    },
+    "orgag": {
+      "row": "orgag",
+      "pin1": 16279612257,
+      "candidate1": 16504004886,
+      "pct": 1.3783659306966234,
+      "class": "regression",
+      "evidence": "control9"
+    },
+    "unc3k": {
+      "row": "unc3k",
+      "pin1": 10769091885,
+      "candidate1": 11046523277,
+      "pct": 2.576181863453386,
+      "class": "regression",
+      "evidence": "control9"
+    },
+    "ind3k": {
+      "row": "ind3k",
+      "pin1": 21802449110,
+      "candidate1": 22062402822,
+      "pct": 1.192314270238426,
+      "class": "regression",
+      "evidence": "control9"
+    },
+    "rxoh": {
+      "row": "rxoh",
+      "pin1": 15175,
+      "candidate1": 16072,
+      "pct": 5.911037891268545,
+      "class": "regression",
+      "evidence": "control9"
+    },
+    "dired-first-change-500": {
+      "row": "dired-first-change-500",
+      "pin1": 134540846,
+      "candidate1": 134612170,
+      "pct": 0.053012896916082575,
+      "class": "within-limit",
+      "evidence": "control10"
+    }
+  },
+  "borrowed_root_fix": {
+    "scope": "m5_rx_search releases active roots only for a syntax program; plain helpers preserve caller-prepared state. No evaluator/collector/reader/dump implementation changed.",
+    "reference": "rxn-exec privately snapshots maps/cursor before host helpers, then releases its owned original context.",
+    "checks": "GNU93 rows plus native/reference release, foreign-context preservation and invalid-opcode decline assertions PASS; live-cons6/class14 rows PASS; tier21150 findings0 promotions9.",
+    "negative_retention": ".lane-tmp/r2/par/root-negative/old",
+    "negative_foreign_owner": ".lane-tmp/r2/par/owner-negative2/unowned",
+    "bake_seconds": 49.03
+  },
+  "final_fallback_entries": [
+    {
+      "kind": ":generic",
+      "phase": "el-font-lock",
+      "pattern_is_string": null,
+      "pattern_b64": "",
+      "reason": "nil",
+      "native_attempts": 88,
+      "lisp_entries_in_call": 0,
+      "calls": 1,
+      "reason_detail": "Direct internal font-lock compiled-match-at-ending call; bypasses public/native dispatcher."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 2,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 3,
+      "calls": 1
+    },
+    {
+      "kind": ":generic",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 3,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 4,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88OlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 5,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 2,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 3,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 4,
+      "calls": 1
+    },
+    {
+      "kind": ":generic",
+      "phase": "el-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XF88JlwoPzpcd1x8XHNfXHxcXC5cKStcXz4=",
+      "reason": ":vm-op-20",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 4,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "org-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XChbLVs6c3BhY2U6XSgnIntdXHxeXClcKFt+PSovXytdXCk=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 100
+    },
+    {
+      "kind": ":lisp",
+      "phase": "org-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XChbLVs6c3BhY2U6XSgnIntdXHxeXClcKFt+PSovXytdXCk=",
+      "reason": ":vm-op-4",
+      "native_attempts": 2,
+      "lisp_entries_in_call": 2,
+      "calls": 100
+    },
+    {
+      "kind": ":generic",
+      "phase": "org-font-lock",
+      "pattern_is_string": true,
+      "pattern_b64": "XChbLVs6c3BhY2U6XSgnIntdXHxeXClcKFt+PSovXytdXCk=",
+      "reason": ":vm-op-4",
+      "native_attempts": 2,
+      "lisp_entries_in_call": 2,
+      "calls": 100
+    },
+    {
+      "kind": ":lisp",
+      "phase": "org-typing",
+      "pattern_is_string": true,
+      "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 30
+    },
+    {
+      "kind": ":lisp",
+      "phase": "org-typing",
+      "pattern_is_string": true,
+      "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 2,
+      "calls": 30
+    },
+    {
+      "kind": ":generic",
+      "phase": "org-typing",
+      "pattern_is_string": true,
+      "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+      "reason": ":vm-op-4",
+      "native_attempts": 2,
+      "lisp_entries_in_call": 2,
+      "calls": 30
+    },
+    {
+      "kind": ":lisp",
+      "phase": "org-typing",
+      "pattern_is_string": true,
+      "pattern_b64": "XlwqKyBcfFxcZW5ke1tBLVphLXowLTkqXSt9WyAJXSokXHxeWyAJXSpcKD86I1wrRU5EXCg/Ol9cfDo/WyAJXSokXClcfF5bIAldKlwoXCg/OlstKypdXHxcKD86WzAtOV0rXHxbQS1aYS16XVwpWy4pXVwpXCg/OlsgCV0rXHwkXClcKVwoPzpcW0BcKD86c3RhcnQ6XCk/XChbMC05XStcfFtBLVphLXpdXClcXVsgCV0qXCk/XCg/OlwoXFtbIFgtXVxdXClcKD86WyAJXStcfCRcKVwpP1woPzpcKC4qXClbIAldKzo6XCg/OlsgCV0rXHwkXClcKT9cfDpcKD86IFx8JFwpXHw6XCg/Olx3XHxbLV9dXCkrOlsgCV0qJFwp",
+      "reason": ":vm-op-4",
+      "native_attempts": 4,
+      "lisp_entries_in_call": 3,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "japanese",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6YWxudW06XV0rIFtbOmFscGhhOl1dKyQ=",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":generic",
+      "phase": "japanese",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6YWxudW06XV0rIFtbOmFscGhhOl1dKyQ=",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "LuacrA==",
+      "reason": ":vm-op-24",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "LuacrA==",
+      "reason": ":vm-op-24",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "Zm9v",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 2,
+      "reason_detail": "Count/bound/match-data API control enters the Lisp dispatcher before repeated native work; no VM decline recorded at entry."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "YWJjJA==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Count/bound/match-data API control enters the Lisp dispatcher before repeated native work; no VM decline recorded at entry."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "XChbYS16MC05XStcKT1cKFthLXowLTldK1wp",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Count/bound/match-data API control enters the Lisp dispatcher before repeated native work; no VM decline recorded at entry."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "5pel5pys",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Count/bound/match-data API control enters the Lisp dispatcher before repeated native work; no VM decline recorded at entry."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "XuaXpeacrA==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Count/bound/match-data API control enters the Lisp dispatcher before repeated native work; no VM decline recorded at entry."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "W+OBgS3jgpPjgqEt44Oz5LiALem+pV0r",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "W+OBgS3jgpPjgqEt44Oz5LiALem+pV0r",
+      "reason": ":vm-op-15",
+      "native_attempts": 2,
+      "lisp_entries_in_call": 2,
+      "calls": 1
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": true,
+      "pattern_b64": "W+OBgS3jgpPjgqEt44Oz5LiALem+pV0r",
+      "reason": ":vm-op-15",
+      "native_attempts": 2,
+      "lisp_entries_in_call": 2,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-large-buffer",
+      "pattern_is_string": null,
+      "pattern_b64": "",
+      "reason": "nil",
+      "native_attempts": 713,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Direct internal/API validation path; no public regexp string or VM decline is active."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "",
+      "reason": ":compiler-decline",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 3
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 19,
+      "reason_detail": "Empty regexp or argument/error control enters the Lisp dispatcher before matching."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XHcr",
+      "reason": ":vm-op-22",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 2
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XHcr",
+      "reason": ":vm-op-22",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 2
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XHN3Kw==",
+      "reason": ":vm-op-22",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 2
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XHN3Kw==",
+      "reason": ":vm-op-22",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 2
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6YWxwaGE6XV0r",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 2
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "w6Q=",
+      "reason": ":vm-preflight-or-uninstrumented",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 16
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "z4M=",
+      "reason": ":vm-preflight-or-uninstrumented",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 16
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "wb8=",
+      "reason": ":unibyte-pattern",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "YSBi",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "search-spaces-regexp substitution controls intentionally use the Lisp routing path."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "YSBi",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "search-spaces-regexp substitution controls intentionally use the Lisp routing path."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "IA==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 20,
+      "reason_detail": "search-spaces-regexp substitution controls intentionally use the Lisp routing path."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XCggXCk=",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "search-spaces-regexp substitution controls intentionally use the Lisp routing path."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XCggXCk=",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "search-spaces-regexp substitution controls intentionally use the Lisp routing path."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XGBcKCBcKVwn",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 2,
+      "reason_detail": "search-spaces-regexp substitution controls intentionally use the Lisp routing path."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "",
+      "reason": ":compiler-decline",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 2,
+      "calls": 1,
+      "reason_detail": "Empty regexp or argument/error control enters the Lisp dispatcher before matching."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 0,
+      "calls": 1,
+      "reason_detail": "Empty regexp or argument/error control enters the Lisp dispatcher before matching."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6YWxwaGE6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6YWxudW06XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6d29yZDpdXQ==",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6dXBwZXI6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6bG93ZXI6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6c3BhY2U6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6Ymxhbms6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6cHVuY3Q6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6Z3JhcGg6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6cHJpbnQ6XV0=",
+      "reason": ":vm-op-4",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 20
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "QQ==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 3,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W0FdKw==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W0FdKw==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6dXBwZXI6XV0=",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6dXBwZXI6XV0=",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W8G/XQ==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 2,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6d29yZDpdXQ==",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XCguXClcMQ==",
+      "reason": ":vm-op-14",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 2
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XCguXClcMQ==",
+      "reason": ":vm-op-14",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 2
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6bG93ZXI6XV0=",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 2,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "eFtbOmxvd2VyOl1d",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "eFtbOmxvd2VyOl1d",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W1s6bG93ZXI6XV0=",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 1,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W0Fd",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 2,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "W0Fd",
+      "reason": "nil",
+      "native_attempts": 0,
+      "lisp_entries_in_call": 1,
+      "calls": 2,
+      "reason_detail": "Custom case-table/cross-byte-fold/unibyte controls enter the Lisp dispatcher before a VM attempt; see regex-speed-parity.el."
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XGBcKFtea10qXClrXCc=",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XGBcKFtea10qXClrXCc=",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":lisp",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XGBcKFtBLVpdKlwpYlwn",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    },
+    {
+      "kind": ":generic",
+      "phase": "parity-public",
+      "pattern_is_string": true,
+      "pattern_b64": "XGBcKFtBLVpdKlwpYlwn",
+      "reason": ":vm-op-15",
+      "native_attempts": 1,
+      "lisp_entries_in_call": 1,
+      "calls": 1
+    }
+  ],
+  "instrumentation_note": "census-final-live.out includes a diagnostic backtrace that itself adds two native searches. Its timings and route totals are discarded. census-final-clean.out removes backtrace and has exactly33006 primary calls; same raw fallback-entry totals. No runtime source changed between these samples.",
+  "benchmarks_before_lifetime_fix": {
+    "quotes": {
+      "cpu": 22,
+      "sibling_util_before": {
+        "6": 0.0,
+        "22": 0.0
+      },
+      "low": 2,
+      "high": 10,
+      "reps": 3,
+      "engines": {
+        "base": {
+          "path": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/natrx1/.lane-tmp/r2/nl-base",
+          "inner_ns_per_step": {
+            "median": 15000.0,
+            "min": 14375.0,
+            "max": 16375.0,
+            "raw": [
+              14375.0,
+              16375.0,
+              15000.0
+            ],
+            "ratio_to_base": 1.0,
+            "pairs_faster_than_base": 0
+          },
+          "process_ns_per_step": {
+            "median": -245916.375,
+            "min": -372766.625,
+            "max": 24459.0,
+            "raw": [
+              -372766.625,
+              24459.0,
+              -245916.375
+            ]
+          }
+        },
+        "candidate": {
+          "path": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/natrx1/.lane-tmp/r2/nl-candidate",
+          "inner_ns_per_step": {
+            "median": 15125.0,
+            "min": 15000.0,
+            "max": 15500.0,
+            "raw": [
+              15000.0,
+              15500.0,
+              15125.0
+            ],
+            "ratio_to_base": 1.0083333333333333,
+            "pairs_faster_than_base": 1
+          },
+          "process_ns_per_step": {
+            "median": -317240.375,
+            "min": -844773.5,
+            "max": -159253.875,
+            "raw": [
+              -159253.875,
+              -844773.5,
+              -317240.375
+            ]
+          }
+        },
+        "gnu": {
+          "path": "/usr/local/bin/emacs-31.1",
+          "inner_ns_per_step": {
+            "median": 8125.0,
+            "min": 7625.0,
+            "max": 8250.0,
+            "raw": [
+              8250.0,
+              7625.0,
+              8125.0
+            ],
+            "ratio_to_base": 0.5416666666666666,
+            "pairs_faster_than_base": 3
+          },
+          "process_ns_per_step": {
+            "median": -35720.25,
+            "min": -75495.375,
+            "max": 61735.125,
+            "raw": [
+              -35720.25,
+              -75495.375,
+              61735.125
+            ]
+          }
+        }
+      }
+    },
+    "narrowed": {
+      "cpu": 22,
+      "sibling_util_before": {
+        "6": 0.0,
+        "22": 0.0
+      },
+      "low": 200,
+      "high": 2000,
+      "reps": 3,
+      "engines": {
+        "base": {
+          "path": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/natrx1/.lane-tmp/r2/nl-base",
+          "inner_ns_per_step": {
+            "median": 30849.444444444445,
+            "min": 30154.444444444445,
+            "max": 31597.777777777777,
+            "raw": [
+              30154.444444444445,
+              30849.444444444445,
+              31597.777777777777
+            ],
+            "ratio_to_base": 1.0,
+            "pairs_faster_than_base": 0
+          },
+          "process_ns_per_step": {
+            "median": 31216.40388888889,
+            "min": 31050.059444444443,
+            "max": 31410.115,
+            "raw": [
+              31216.40388888889,
+              31050.059444444443,
+              31410.115
+            ]
+          }
+        },
+        "candidate": {
+          "path": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/natrx1/.lane-tmp/r2/nl-candidate",
+          "inner_ns_per_step": {
+            "median": 47814.444444444445,
+            "min": 47767.77777777778,
+            "max": 48433.88888888889,
+            "raw": [
+              47767.77777777778,
+              47814.444444444445,
+              48433.88888888889
+            ],
+            "ratio_to_base": 1.549928865997947,
+            "pairs_faster_than_base": 0
+          },
+          "process_ns_per_step": {
+            "median": 47080.12611111111,
+            "min": 47070.36388888889,
+            "max": 48682.182222222225,
+            "raw": [
+              47070.36388888889,
+              47080.12611111111,
+              48682.182222222225
+            ]
+          }
+        },
+        "gnu": {
+          "path": "/usr/local/bin/emacs-31.1",
+          "inner_ns_per_step": {
+            "median": 185.55555555555554,
+            "min": 185.55555555555554,
+            "max": 186.66666666666666,
+            "raw": [
+              186.66666666666666,
+              185.55555555555554,
+              185.55555555555554
+            ],
+            "ratio_to_base": 0.006014875110302724,
+            "pairs_faster_than_base": 3
+          },
+          "process_ns_per_step": {
+            "median": 1091.9627777777778,
+            "min": -321.97833333333335,
+            "max": 2915.7255555555557,
+            "raw": [
+              1091.9627777777778,
+              -321.97833333333335,
+              2915.7255555555557
+            ]
+          }
+        }
+      }
+    },
+    "narrowed_final": {
+      "cpu": 23,
+      "sibling_util_before": {
+        "7": 0.0,
+        "23": 0.0
+      },
+      "low": 200,
+      "high": 2000,
+      "reps": 3,
+      "engines": {
+        "base": {
+          "path": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/natrx1/.lane-tmp/r2/nl-base",
+          "inner_ns_per_step": {
+            "median": 28978.333333333332,
+            "min": 28613.333333333332,
+            "max": 30255.555555555555,
+            "raw": [
+              28978.333333333332,
+              30255.555555555555,
+              28613.333333333332
+            ],
+            "ratio_to_base": 1.0,
+            "pairs_faster_than_base": 0
+          },
+          "process_ns_per_step": {
+            "median": 29878.633333333335,
+            "min": 28178.435555555556,
+            "max": 29913.105555555554,
+            "raw": [
+              29913.105555555554,
+              29878.633333333335,
+              28178.435555555556
+            ]
+          }
+        },
+        "candidate": {
+          "path": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/natrx1/.lane-tmp/r2/nl-final",
+          "inner_ns_per_step": {
+            "median": 50821.666666666664,
+            "min": 50246.11111111111,
+            "max": 51327.77777777778,
+            "raw": [
+              50246.11111111111,
+              51327.77777777778,
+              50821.666666666664
+            ],
+            "ratio_to_base": 1.7537815609363316,
+            "pairs_faster_than_base": 0
+          },
+          "process_ns_per_step": {
+            "median": 50999.71333333333,
+            "min": 50770.47833333333,
+            "max": 51004.535,
+            "raw": [
+              50770.47833333333,
+              51004.535,
+              50999.71333333333
+            ]
+          }
+        },
+        "gnu": {
+          "path": "/usr/local/bin/emacs-31.1",
+          "inner_ns_per_step": {
+            "median": 178.88888888888889,
+            "min": 176.11111111111111,
+            "max": 180.0,
+            "raw": [
+              180.0,
+              176.11111111111111,
+              178.88888888888889
+            ],
+            "ratio_to_base": 0.006173194532313415,
+            "pairs_faster_than_base": 3
+          },
+          "process_ns_per_step": {
+            "median": 361.38388888888886,
+            "min": -637.4566666666667,
+            "max": 644.2738888888889,
+            "raw": [
+              -637.4566666666667,
+              644.2738888888889,
+              361.38388888888886
+            ]
+          }
+        }
+      }
+    }
+  },
+  "benchmarks": {
+    "quotes": {
+      "cpu": 23,
+      "sibling_util_before": {
+        "7": 0.0,
+        "23": 0.0
+      },
+      "low": 2,
+      "high": 10,
+      "reps": 3,
+      "engines": {
+        "base": {
+          "path": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/natrx1/.lane-tmp/r2/nl-base",
+          "inner_ns_per_step": {
+            "median": 13875.0,
+            "min": 13875.0,
+            "max": 14125.0,
+            "raw": [
+              14125.0,
+              13875.0,
+              13875.0
+            ],
+            "ratio_to_base": 1.0,
+            "pairs_faster_than_base": 0
+          },
+          "process_ns_per_step": {
+            "median": 628.625,
+            "min": -197059.875,
+            "max": 255423.75,
+            "raw": [
+              628.625,
+              255423.75,
+              -197059.875
+            ]
+          }
+        },
+        "candidate": {
+          "path": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/natrx1/.lane-tmp/r2/nl-owned",
+          "inner_ns_per_step": {
+            "median": 13875.0,
+            "min": 13875.0,
+            "max": 14250.0,
+            "raw": [
+              13875.0,
+              14250.0,
+              13875.0
+            ],
+            "ratio_to_base": 1.0,
+            "pairs_faster_than_base": 1
+          },
+          "process_ns_per_step": {
+            "median": 44352.75,
+            "min": -226802.5,
+            "max": 468138.625,
+            "raw": [
+              44352.75,
+              468138.625,
+              -226802.5
+            ]
+          }
+        },
+        "gnu": {
+          "path": "/usr/local/bin/emacs-31.1",
+          "inner_ns_per_step": {
+            "median": 8125.0,
+            "min": 7250.0,
+            "max": 8375.0,
+            "raw": [
+              8375.0,
+              8125.0,
+              7250.0
+            ],
+            "ratio_to_base": 0.5855855855855856,
+            "pairs_faster_than_base": 3
+          },
+          "process_ns_per_step": {
+            "median": 3974.875,
+            "min": -736740.0,
+            "max": 91762.5,
+            "raw": [
+              3974.875,
+              91762.5,
+              -736740.0
+            ]
+          }
+        }
+      }
+    },
+    "narrowed": {
+      "cpu": 23,
+      "sibling_util_before": {
+        "7": 0.0,
+        "23": 2.0
+      },
+      "low": 200,
+      "high": 2000,
+      "reps": 3,
+      "engines": {
+        "base": {
+          "path": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/natrx1/.lane-tmp/r2/nl-base",
+          "inner_ns_per_step": {
+            "median": 28970.555555555555,
+            "min": 28915.555555555555,
+            "max": 28971.666666666668,
+            "raw": [
+              28915.555555555555,
+              28970.555555555555,
+              28971.666666666668
+            ],
+            "ratio_to_base": 1.0,
+            "pairs_faster_than_base": 0
+          },
+          "process_ns_per_step": {
+            "median": 28774.87,
+            "min": 28404.898333333334,
+            "max": 29021.798333333332,
+            "raw": [
+              28774.87,
+              28404.898333333334,
+              29021.798333333332
+            ]
+          }
+        },
+        "candidate": {
+          "path": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/natrx1/.lane-tmp/r2/nl-owned",
+          "inner_ns_per_step": {
+            "median": 50766.11111111111,
+            "min": 50593.88888888889,
+            "max": 50885.0,
+            "raw": [
+              50885.0,
+              50593.88888888889,
+              50766.11111111111
+            ],
+            "ratio_to_base": 1.7523347460064818,
+            "pairs_faster_than_base": 0
+          },
+          "process_ns_per_step": {
+            "median": 50589.403333333335,
+            "min": 50522.01944444444,
+            "max": 51009.025,
+            "raw": [
+              51009.025,
+              50589.403333333335,
+              50522.01944444444
+            ]
+          }
+        },
+        "gnu": {
+          "path": "/usr/local/bin/emacs-31.1",
+          "inner_ns_per_step": {
+            "median": 180.55555555555554,
+            "min": 177.77777777777777,
+            "max": 186.11111111111111,
+            "raw": [
+              186.11111111111111,
+              177.77777777777777,
+              180.55555555555554
+            ],
+            "ratio_to_base": 0.006232381536809404,
+            "pairs_faster_than_base": 3
+          },
+          "process_ns_per_step": {
+            "median": 172.4,
+            "min": -777.3772222222223,
+            "max": 1006.8,
+            "raw": [
+              172.4,
+              1006.8,
+              -777.3772222222223
+            ]
+          }
+        }
+      }
+    }
+  },
+  "final_scoped_ir": {
+    "fl": {
+      "r150": 396477203,
+      "candidate": 533631090,
+      "percent": 34.59313321477402,
+      "status": "regression"
+    },
+    "gcl": {
+      "r150": 385451979,
+      "candidate": 371430792,
+      "percent": -3.6375963190994565,
+      "status": "within-limit"
+    },
+    "tpf": {
+      "r150": 165358774,
+      "candidate": 201711331,
+      "percent": 21.984050873526684,
+      "status": "regression"
+    },
+    "jlo": {
+      "r150": 625088689,
+      "candidate": 714971898,
+      "percent": 14.379272986652936,
+      "status": "regression"
+    }
+  },
+  "ir_scope_note": "One full225-row gate, then only failed-row matched controls and affected rows for the narrow followups. The final owned-root build is remeasured for fl/gcl/tpf/jlo; other tables retain their explicit pre-followup scope. Integration remeasures the complete set.",
+  "workload_limitations": {
+    "same_in_base_and_final": [
+      "init-magit: magit-section library missing",
+      "init-evil: evil library missing"
+    ],
+    "repository_search": "Neither library source exists under vendor/ or packages/. No package installation performed.",
+    "interpretation": "33006 is the premise-compatible census, including require attempts. It does not prove Magit/Evil init completion; staged integration replay remains required."
+  },
+  "done_criteria": {
+    "property_safety_declines": 0,
+    "primary_lisp_entries": 270,
+    "primary_generic_entries": 133,
+    "portfolio_lisp_entries": 603,
+    "portfolio_generic_entries": 173,
+    "all_regexps_native": false,
+    "remaining_primary_vm_declines": {
+      "opcode4": 130,
+      "opcode20": 2
+    },
+    "new_relevant_par_failures": 0,
+    "tier_demotions": 0,
+    "integration_ready": false
+  },
+  "native_conditions": "Dynamic buffer syntax programs require prepared propertization, no overlays and no syntax-table aliases. These guards remain. Strings use their own property tree. Pure POSIX bitmaps keep GNU global syntax semantics.",
+  "implementation_source_sha256": {
+    "lisp/nelisp-stdlib-regexp.el": "cee2c12059f430bdccf338d6b50a72b4d326d8e8aa726f09fe5b11141a069459",
+    "scripts/nelisp-standalone-build.el": "d515935050194e45cda9055a1269e4ec15dfd6a998f5fb8ea3102129ea3d9ca7",
+    "lisp/nelisp-fxir-native-data.el": "e9d9569e1b58db98ceca1a10be201444f090c0474a78c41b12049bcd94e368a4",
+    "tools/ai/rxnative/refvm.el": "1798a400aa5d481715ff3eff8738faff77ddf84e7c00520008c6c9f02a711aac",
+    "tools/nelisp-native-inventory.txt": "c40366c9b62ba9daaef485734697ddce0ca2ac959922a2c5f267a2376199576b",
+    "docs/native-kit-catalog.md": "2f1ffecbb667e9bbb0a3a713edc15643cb01291f343e50aee643326a007bff11",
+    "test/par-regexp-narrowed-syntax-proof.el": "85fbca4e11fa90f9862d492a3fef19cc622c5e95fc196bef14bf9465026474d3",
+    "test/par-regexp-syntax-props-program.el": "3eccbe3ca564ca74ad0c1828fb90bee98db959ce00f096e709d84e886a5d007e",
+    "test/par-regexp-inline-syntax-properties.el": "0e9ad7345dfed1e964babfd204cf88e8adf4903999ede70b3cd213c2644a2adf",
+    "test/par-regexp-inline-syntax-properties.gnu": "563764c1129ca72eca0025fe1035041da492bfb3e42c51fec7ef8e393d1d7c92",
+    "test/par-regexp-property-proof-cache.el": "4d5a57e0e07270c7edfa872910c4aaeb56e7aedcc5e23c73c0e4e1fe72caadb1",
+    "test/par-regexp-set-classes.el": "23de247bc1c85ec5328a42b33a71c17bb2f4544b3e9a6985227e131f82105661",
+    "test/par-regexp-syntax-proof-live.el": "e47b45c3bc8c62fe2c59fbcad796c72ebdcbed36c5788b2c0438fb8fa1f4bb68"
+  },
+  "native_kit_integration_aliases": {
+    "nl_subject_byte": {
+      "natmb1_name": "nk_text_read_u8",
+      "identical_after_rename": true
+    },
+    "nl_subject_u64": {
+      "natmb1_name": "nk_text_read_u64",
+      "identical_after_rename": true
+    },
+    "nl_subject_decode": {
+      "natmb1_name": "nk_text_decode",
+      "identical_after_rename": true
+    },
+    "nl_subject_char_count": {
+      "natmb1_name": "nk_text_count_chars",
+      "identical_after_rename": true
+    }
+  },
+  "final_followup_receipt": "bench/selfgate/natrx1-round2-followup.json"
+}

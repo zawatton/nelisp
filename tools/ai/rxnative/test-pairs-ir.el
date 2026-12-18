@@ -3,6 +3,7 @@
 ;; RX_PAIRS_SOURCE selects a source variant for an against-the-bug check.
 ;; This checks the real dialect form against its reference, not emitted code.
 (require 'cl-lib)
+(require 'nelisp-standalone-build)
 (load (expand-file-name "refvm.el" (file-name-directory load-file-name)) nil t)
 (defvar rxni-objects (make-hash-table :test 'eql))
 (defvar rxni-next -1)
@@ -33,11 +34,13 @@
       (_ (mapcar #'rxni-lower form)))))
 (let* ((root (expand-file-name "../../.." (file-name-directory load-file-name)))
        (source (expand-file-name (or (getenv "RX_PAIRS_SOURCE") "scripts/nelisp-standalone-build.el") root))
-       (definition (with-temp-buffer
+       (definition (if (not (getenv "RX_PAIRS_SOURCE"))
+                       (cl-find 'nk_chars_category_pairs nelisp-standalone--applyfn-m5-helpers :key #'cadr)
+                     (with-temp-buffer
                      (insert-file-contents source)
                      (goto-char (point-min))
                      (search-forward "(defun nk_chars_category_pairs ")
-                     (goto-char (match-beginning 0)) (read (current-buffer))))
+                     (goto-char (match-beginning 0)) (read (current-buffer)))))
        (function (eval `(lambda ,(nth 2 definition) ,@(mapcar #'rxni-lower (cdddr definition))) t))
        (models '(((nil . 94) (94) (67 . 72) (67 . 75)) ((72 . 75))
                  ((nil . 94)) ((72) (nil)) nil))

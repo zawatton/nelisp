@@ -306,7 +306,6 @@ emacs-syntax-table--parse-subject
 nlre--nat-bsearch-window
 command-modes
 forward-sexp-default-function
-
 emacs-buffer-builtins--insert-args-nonempty-p
 emacs-buffer-builtins--unshared-insert
 emacs-buffer-builtins--public-insert
@@ -318,26 +317,21 @@ emacs-cc-chartab-1--property-table
 emacs-cc-coding--get-spec
 emacs-fileio--embedded-absolute-p
 emacs-fileio--first-embedded-absolute
-
 # c10: measured FX VM costs, compiled by the general native backend.
 emacs-syntax-table-char-syntax
 emacs-buffer-builtins--whole-buffer-size
-
 # c10: shared helpers selected from residual regression profiles.
 emacs-buffer-builtins-prn-to-string
 emacs-buffer-builtins-bridge-buffer-modified-tick
 emacs-syntax-table-string-to-syntax
 emacs-syntax-table--check-table
 nelisp--load-rewrite-target-present-p
-
 # c10: variable write notification is a shared restored FX hot path.
 emacs-parity-misc--notify
-
 # c10: remaining char-table and buffer-state VM costs measured against r147.
 emacs-char-table--owner-optimize-node
 emacs-char-table--topology--set-range-contents
 files--set-buffer-modified-value
-
 # c10: major-mode entry residual profile, through the general native backend.
 emacs-fileio--buffer-live-p
 nelisp-buffer-local--bound-in-frame-p
@@ -347,7 +341,6 @@ nelisp--read-buffer-scan
 string=
 nelisp--rd-numeric-token-p
 nelisp--prn-scan
-
 # natcost4: r150 profile, descending self time per estimated metadata byte.
 # General native compilation only; keep the metadata and IR ceilings fixed.
 buffer-substring
@@ -383,15 +376,12 @@ emacs-syntax-table--backward-comment-1
 nlre--nat-atom-words
 emacs-buffer-builtins--position
 emacs-buffer-builtins--property-hooks-p
-
 # Compile the sequence parser through the same general path as atom/set.
 nlre--parse-seq
-
 # Buffer compatibility wrappers: preserve Lisp and use the general compiler.
 get-buffer
 nelisp-ec-buffer-killed-p
 nelisp-ec-buffer-p
-
 match-substitute-replacement
 emacs-cc-dired-1--read-batch
 nelisp--rris-expand
@@ -404,3 +394,14 @@ nelisp--tp-set-intervals
 completion--hilit-from-re
 nelisp--tp-mutate
 nelisp--packed-match-data
+# Preserve the live syntax routing helpers across formal regeneration.
+nlre--nat-bsearch-fixed-window
+nlre--nat-inline-properties-ready-p
+nlre--nat-inline-property-program-p
+nlre--nat-looking-at-window
+nlre--nat-prepare-syntax-subject
+nlre--nat-syntax-properties-safe-p
+# Property-free routing validates live descriptor witnesses in ordinary Lisp.
+nlre--nat-maps-fill
+nlre--nat-run-properties
+nlre--nat-run-buffer-properties

@@ -41,7 +41,7 @@
           (dolist (pattern '("\\cq" "\\(\\cq\\)" "\\(?:\\cq\\|a\\)" "\\cq+"
                               "\\(?:\\cq\\)+?" "\\cq*a" "\\cq?a" "x\\cq"
                               "\\(?:\\cq*\\)*a" "\\cq[0-9]+" "[a-z]\\|\\cq"))
-            (let ((entry (nlre--nat-program pattern fold nil)))
+            (let ((entry (nlre--nat-program-syn pattern fold)))
               (unless entry (error "Missing first-map program: %S" pattern))
               (nlre--nat-category-ensure entry)
               (setq rxf-program (car entry) rxf-words (rxn-words (car entry)))

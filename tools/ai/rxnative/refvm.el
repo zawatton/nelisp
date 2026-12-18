@@ -98,6 +98,54 @@
 
 (defun rxn-alen (op) (cond ((= op 1) 2) ((= op 2) 3) ((= op 3) 1) (t 34)))
 
+(defun rxn-syntax-at-pos (root pos character base table defaults codes generation)
+  "Lisp twin of nl_syntax_at_pos; ROOT is a live interval tree."
+  (let ((node root) plist done)
+    (while (and node (not done))
+      (let* ((left (aref node 0)) (before (if left (aref left 4) 0)))
+        (cond ((< pos before) (setq node left))
+              ((< pos (+ before (aref node 2)))
+               (setq plist (aref node 3) done t))
+              (t (setq pos (- pos before (aref node 2)) node (aref node 1))))))
+    (let* ((pair (plist-member plist 'syntax-table))
+           (value (if pair (cadr pair)
+                    (or (get (plist-get plist 'category) 'syntax-table)
+                        defaults)))
+           (fallback (null value))
+           (stamp (and fallback (< character 128) (aref codes character)))
+           (cached (and stamp (= (ash stamp -5) generation)
+                        (- (logand stamp 31) 2))))
+      (unless value (setq value (if cached nil table)))
+      (when (and value (not (consp value)))
+        (setq value (if (char-table-p value) (aref value character)
+                      (and (fboundp 'emacs-char-table-ref)
+                           (emacs-char-table-ref value character)))))
+      (let ((answer (or cached
+                        (if (and (consp value) (integerp (car value)))
+                            (let ((code (logand (car value) 255)))
+                              (if (< code 16) code -2))
+                          base))))
+        (when (and fallback (< character 128)) (aset codes character (+ (* generation 32) answer 2)))
+        answer))))
+
+(defun rxn-syntax-at (tp pos b sm uni)
+  "Reference VM adapter, including its reversible byte/character cursor."
+  (let ((base (rxn-syntax sm b)))
+    (if (or (< (length sm) nelisp-rx-context-length) (eq (aref sm nelisp-rx-context-syntax-state-slot) -1)) base
+      (let* ((state (aref sm nelisp-rx-context-syntax-state-slot)) (previous (aref state 1))
+             (count (aref state 2))
+             (lo (min previous pos)) (hi (max previous pos))
+             (delta (if uni (- hi lo)
+                      (let ((i lo) (n 0))
+                        (while (< i hi)
+                          (setq i (+ i (logand (rxn-decode tp i hi) 7)) n (1+ n))) n)))
+             (character (if uni pos (if (>= pos previous) (+ count delta) (- count delta)))))
+        (unless uni (aset state 1 pos) (aset state 2 character))
+        (rxn-syntax-at-pos (aref state 0) character b base (aref state 3)
+                           (aref state nlre--nat-syntax-default-slot)
+                           (aref state nlre--nat-syntax-codes-slot)
+                           (aref state nlre--nat-syntax-generation-slot))))))
+
 (defun rxn-category-member (set category) (if (aref set category) 1 0))
 (defun rxn-category-pairs (left right pairs)
   (if (catch 'hit
@@ -146,8 +194,8 @@
          (ab (if (>= pos n) -1 (ash (rxn-decode tp pos n uni) -3)))
          (ab (if (and uni (>= ab 128)) (+ ab #x3fff00) ab)))
     (if (and (<= 18 op 19) (or (< bb 0) (< ab 0))) (if (= op 18) 1 0)
-      (let* ((wb (if (< bb 0) 0 (rxn-syntax sm bb)))
-             (wa (if (< ab 0) 0 (rxn-syntax sm ab)))
+      (let* ((wb (if (< bb 0) 0 (rxn-syntax-at tp prev bb sm uni)))
+             (wa (if (< ab 0) 0 (rxn-syntax-at tp pos ab sm uni)))
              (b1 (if (< op 20) (= wb 2) (memq wb '(2 3))))
              (a1 (if (< op 20) (= wa 2) (memq wa '(2 3))))
              (split (and (< op 20) (= wb 2) (= wa 2) (or (>= bb 256) (>= ab 256))
@@ -161,7 +209,7 @@
   (if (>= pos lim) 0
     (let* ((dec (rxn-decode tp pos lim uni))
            (c (ash dec -3)) (c (if (and uni (>= c 128)) (+ c #x3fff00) c))
-           (cls (if (< dec 0) -2 (rxn-syntax sm c))))
+           (cls (if (< dec 0) -2 (rxn-syntax-at tp pos c sm uni))))
       (if (not (<= 0 cls 15)) -2
         (if (= (logand (ash mask (- cls)) 1) neg) 0 (logand dec 7))))))
 
@@ -528,6 +576,21 @@
 
 (defun rxn-exec (prog text start limit anchored &optional sm)
   "Return nil (no match), t (decline), or (START . CAPS) with CAPS a list of (s . e)."
+  ;; Encoding helpers can themselves use the native matcher. Freeze the
+  ;; reference inputs before invoking them, so the two VMs cannot interfere.
+  (let* ((rxn-original-caps sm)
+         (rxn-original-context
+          (and sm (>= (length sm) nelisp-rx-context-length) (vectorp (aref sm nelisp-rx-context-syntax-state-slot))
+               (>= (length (aref sm nelisp-rx-context-syntax-state-slot)) 4) (aref sm nelisp-rx-context-syntax-state-slot)))
+         (rxn-owns-context (and rxn-original-context (>= (length prog) 12)
+                                (/= 0 (logand (aref prog 8) 48)))))
+    (when (vectorp sm)
+      (setq sm (copy-sequence sm))
+      (when rxn-original-context
+        (aset sm nelisp-rx-context-syntax-state-slot (copy-sequence rxn-original-context))
+        (aset (aref sm nelisp-rx-context-syntax-state-slot) nlre--nat-syntax-codes-slot
+              (copy-sequence (aref rxn-original-context nlre--nat-syntax-codes-slot)))))
+  (unwind-protect
   (let* ((w (rxn-words prog)) (nreg (aref w 0)) (ng (aref w 1)) (flags (logand (aref w 2) nelisp-rx-execution-flags-mask))
          (uni (not (multibyte-string-p text)))
          (tp (if uni (vconcat text) (rxn-internal-bytes text)))
@@ -538,12 +601,17 @@
          (i sb) (found nil) (res -3) (done nil))
     (when (and (/= 0 (logand flags 8)) uni)
       (setq done t res (if (= 0 (logand flags 65536)) -2 -1)))
-    (when (and (/= 0 (logand flags 16)) (or (null sm) (< (length sm) 470))) (setq done t res -2))
-    (when (and (/= 0 (logand flags 32)) (or (null sm) (< (length sm) 470))) (setq done t res -2))
+    (when (and (/= 0 (logand flags 48))
+               (or (null sm) (< (length sm) nelisp-rx-context-length)))
+      (setq done t res -2))
+    (when (and (/= 0 (logand flags 16384)) (or (null sm) (< (length sm) 465)))
+      (setq done t res -2))
     (when (and (/= 0 (logand flags 1)) (> sb 0)) (setq done t))
     (while (and (not done) (<= i lb))
       (let ((skip nil))
-        (when (and (not anchored) (/= 0 (logand flags 2)))
+        (when (and (not anchored) (/= 0 (logand flags 2))
+                   (or (= 0 (logand flags 48))
+                       (null sm) (< (length sm) nelisp-rx-context-length) (eq (aref sm nelisp-rx-context-syntax-state-slot) -1)))
           (if (>= i lb) (setq skip t done t)
             (let ((b (aref tp i)))
               (when (if (< b 128)
@@ -576,4 +644,14 @@
           (let ((s (if (= g 0) i (aref regs (* 2 g)))) (e (if (= g 0) res (aref regs (1+ (* 2 g))))))
             (setq caps (cons (if (and (>= s 0) (>= e 0)) (cons (cp s) (cp e)) nil) caps)))
           (setq g (1- g))))
-        (cons cs caps))))))
+        (cons cs caps)))))
+    (when rxn-owns-context
+      (aset rxn-original-caps nelisp-rx-context-syntax-state-slot -1)
+      (aset rxn-original-context 0 nil)
+      (aset rxn-original-context 3 nil)
+      (aset rxn-original-context nlre--nat-syntax-default-slot nil))
+    (when (and sm (>= (length sm) nelisp-rx-context-length) (vectorp (aref sm nelisp-rx-context-syntax-state-slot))
+               (>= (length (aref sm nelisp-rx-context-syntax-state-slot)) 4))
+      (aset (aref sm nelisp-rx-context-syntax-state-slot) 0 nil)
+      (aset (aref sm nelisp-rx-context-syntax-state-slot) 3 nil)
+      (aset (aref sm nelisp-rx-context-syntax-state-slot) nlre--nat-syntax-default-slot nil)))))

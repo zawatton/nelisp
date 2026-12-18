@@ -1,7 +1,10 @@
 ;;; -*- lexical-binding: t -*-
 (let ((root (expand-file-name "../../.." (file-name-directory load-file-name))))
   (load (expand-file-name "tools/ai/rxnative/host-shim.el" root) nil t))
-(let ((nlre--nat-allow-syn t) (nlre--nat-allow-cls t) (count 0))
+(let ((nlre--nat-allow-syn t) (nlre--nat-allow-cls t)
+      ;; Exercise the range/bitmap payload, rather than finite alternatives
+      ;; which have no bitmap whose dependency could be refused.
+      (nlre--nat-finite-wide-enable nil) (count 0))
  (dolist (regexp '("[Ä-Ö]\\sw" "[Ä-Ö]+\\sw" "[`‘']\\(\\(?:\\w\\|\\s_\\|\\\\.\\)+\\)['’]"))
   (let ((p (nlre--nat-compile regexp nil)))
    (unless (and p (nlre--nat-read-syntax-masks p)) (error "Literal SET proof failed %S" regexp))
