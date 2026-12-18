@@ -1,0 +1,23 @@
+;;; par-buffer-invisibility-default.el --- Default invisibility spec -*- lexical-binding: t; -*-
+(defun par-inv (tag value) (princ (format "%s %S\n" tag value)))
+(par-inv 'default (default-value 'buffer-invisibility-spec))
+(with-temp-buffer
+  (par-inv 'fresh buffer-invisibility-spec)
+  (insert "ab\ncd\nef")
+  (put-text-property 4 6 'invisible t)
+  (put-text-property 1 2 'invisible 'par-inv-tag)
+  (par-inv 'plain (list (and (invisible-p 4) t) (and (invisible-p 1) t) (and (invisible-p 7) t)))
+  (add-to-invisibility-spec 'par-inv-other)
+  (par-inv 'added (list buffer-invisibility-spec (and (invisible-p 4) t) (and (invisible-p 1) t)))
+  (remove-from-invisibility-spec 'par-inv-other)
+  (par-inv 'removed buffer-invisibility-spec)
+  (add-to-invisibility-spec '(par-inv-tag . t))
+  (par-inv 'ellipsis (list buffer-invisibility-spec (invisible-p 1)))
+  (setq buffer-invisibility-spec nil)
+  (par-inv 'none (and (invisible-p 4) t))
+  (par-inv 'default-kept (default-value 'buffer-invisibility-spec))
+  (kill-all-local-variables)
+  (par-inv 'reset buffer-invisibility-spec))
+(with-temp-buffer
+  (remove-from-invisibility-spec 'par-inv-absent)
+  (par-inv 'remove-first buffer-invisibility-spec))

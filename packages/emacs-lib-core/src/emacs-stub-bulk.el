@@ -302,7 +302,7 @@ Forwarder to `forward-char' with negated count."
       (put --s-- 'emacs-stub-bulk t))))
 
 (let ((--stub-defvars--
-       '(after-change-functions after-load-alist before-change-functions buffer-invisibility-spec buffer-list-update-hook buffer-read-only case-fold-search cl--generic-derived-generalizer
+       '(after-change-functions after-load-alist before-change-functions buffer-list-update-hook buffer-read-only case-fold-search cl--generic-derived-generalizer
     cl--generic-eql-generalizer cl--generic-head-generalizer cl--generic-oclosure-generalizer cl--generic-t-generalizer cl--generic-typeof-generalizer command-debug-status command-error-function comp-enable-subr-trampolines
     current-load-list cursor-in-echo-area data-directory debugger debug-ignored-errors debug-on-error default-directory defun-declarations-alist
     delayed-after-hook-functions delayed-mode-hooks delayed-warnings-list echo-keystrokes emacs-basic-display emacs-startup-hook enable-recursive-minibuffers executing-kbd-macro features
