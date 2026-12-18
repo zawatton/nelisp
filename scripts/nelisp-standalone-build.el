@@ -35040,11 +35040,9 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun m5_ascii_only_p (p)
       (m5_ascii_bytes_p p 0 (m5_strlen p)))
     (defun m5_count_chars (p from to)
-      (let* ((i from) (c 0))
-        (seq (while (< i to)
-               (seq (if (= (logand (m5_byte_at p i) 192) 128) 0 (setq c (+ c 1)))
-                    (setq i (+ i 1))))
-             c)))
+      ;; Share the bounded UTF-8 lead-byte counter with gap-buffer motion.
+      ;; Resolve the string backing pointer once, rather than once per byte.
+      (nl_gb_leads (nl_bi_strptr p) from to))
     (defun m5_string_search_chars (needle hay startp)
       (let* ((nt (sexp-tag needle)) (ht (sexp-tag hay))
              (st (sexp-tag startp)))
