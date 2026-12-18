@@ -5,8 +5,9 @@
 This is an inventory and migration design, not an installed library. Stage 1
 changes only docs and tools. In particular, it does not change
 =scripts/nelisp-standalone-build.el=, load order, emitted IR, symbols or binary.
-Migration step 2 was attempted but not accepted: even the unchanged baseline
-produces different fresh cold dumps (see the reproducibility blocker below).
+Migration step 2 was originally blocked by differing fresh baseline dumps.
+The nkit3 section below defines a bounded structural-noise alternative;
+strict executable and ordered-form identity remain mandatory.
 Baseline: =origin/cloud/rxcore3-local=, commit =da4f009fde29c1b17eed3f0de9e297a3c308021b=.
 The build file contains 406 textual =m5_= definitions, but is not the whole
 native implementation: =nl_gb_dec= and =nl_gb_leads= live in
@@ -337,10 +338,10 @@ dumps differed starting at byte 9; no bytes were normalized or ignored:
 | 1 | 25368719 | abad5ae1546780d64876f7199019a0796f55655bc239e7d95fda8e70f513a643 |
 | 2 | 25370496 | bf47ecdd34f2812892ff542956df6d2608a0468acaaaac89a3fcb3aa793c9ad7 |
 
-This establishes a baseline reproducibility failure, not its internal cause.
-Investigating GC/image internals is outside this migration lane. Restore a
-reproducible baseline dump before retrying step 2. The unused scaffold and
-test draft are preserved only in ignored =target/nkit2/=, not installed.
+This is the historical nkit2 record. Its original raw-byte requirement remains
+a red control; nkit3 below supplies the explicitly requested alternative.
+The artifacts left by the interrupted subsequent attempt have different
+hashes/sizes, so the table above must not be used to authenticate those files.
 
 Step 3 has a separate known obstacle: the existing
 =nelisp-standalone--native-cache-source-identity= hashes complete top-level
@@ -349,17 +350,139 @@ or required comment header changes that form even if the arena forms match.
 Do not bypass that identity to claim byte equality; resolving it requires a
 separate source-identity policy decision.
 
-* S2 Unaccepted scaffolding migration
+* Dump classification and acceptance (nkit3, 2026-12-18)
+Byte 9 (one based) is the low byte of the little-endian u64 arena length
+at file offset 8, written by =bf_arena_dump_image_stream_body_w=.
+It is not a timestamp. Header offsets 16 and 24 hold intern extent and
+relocation count; 32/40/48 are image root offsets. The v5 base and intern
+addresses at 72/80 are fixed. File length also depends on the compressed
+relocation stream. The 48-byte trailer contains version and executable build
+digest, and must stay identical.
+
+The remaining artifacts were classified in two unchanged-code pairs. The
+baseline-matched and unused-scaffold bakes have identical ordered forms and
+the same executable (=d82410fa655c87fd66a7d20ccd03d88b7bf7806ec33d54142d9e45ab1b4b6338=).
+No native module was loaded by that scaffold. The second pair is the two
+direct redumps of that executable. These are the files actually read by nkit3:
+
+| Pair | Left bytes | Right bytes | Arena delta | Relocation counts |
+|------+------------+-------------+-------------+-------------------|
+| base-matched / unused scaffold | 25370501 | 25368714 | -1728 | 895159 / 895100 |
+| direct redump 1 / 2 | 25370571 | 25370567 | 0 | 895162 / 895162 |
+
+Every unequal byte interval, including length tails, is emitted immediately
+by =tools/ai/native-kit-dump-diff.py --regions FILE.csv.gz=. Coordinates are
+zero based and section relative alignment is explicit on both sides. The
+categories distinguish header words, relocation fields, hash metadata/index/
+hash/next vectors, string header/data regions, bootstrap state and ordinary
+block kind tags. Ordinary tags are structural labels, not inferred Lisp types:
+raw scratch and cons payloads can coincidentally have the same first word.
+No interval is silently discarded. Neither the classifier nor the acceptance
+tool modifies or normalizes a dump on disk.
+
+| Region | Observation and source-supported explanation |
+|--------+----------------------------------------------|
+| header | first pair differs only in arena length and relocation count; second pair equal |
+| arena relocated fields | image offsets change when allocation/packing order changes; entry tags remain checked |
+| arena bootstrap state | raw mmap addresses remain in non-relocated state (e.g. arena +184) |
+| arena hash storage | =bf_identity_hash= hashes boxed addresses; =nl_ht_reindex= stores derived buckets/hashes and metadata address/epoch stamps |
+| arena ordinary blocks | relocation-neutral block multisets separate placement from scalar/layout differences; counts/kinds are retained, not declared semantically equal |
+| arena strings | header and byte-area order changes with enumeration/allocation order; this causes broad aligned differences even for displaced equal strings |
+| intern | pair 1 equal; pair 2 swaps two generated 37-byte names, with 44 name bytes and two sparse-record pointer bytes different |
+| trailer | identical in both pairs; no executable build-digest difference allowed |
+| relocations | sorted field-offset/tag LEB128 stream; layout moves alter deltas and compressed size, not a random stream seed |
+
+The registrar =nelisp--fx-register-prelude= enumerates a pending hash table.
+Conservative GC and packing preserve different live layouts; a 1728-byte
+arena delta and 59-entry relocation delta show this is more than ASLR bias.
+The native =nl_gc_time_finish= also installs a measured elapsed-time Float;
+the ASLR-disabled pair contains one unmatched true Float (left value
+0.380584765). No fixed wall-clock seed, build path or random hash-seed field
+was found in the header. These observations identify multiple noise sources;
+they do not prove which conservative root first changed the live set.
+
+A controlled =setarch x86_64 -R= pair, same binary and bake expression, still
+differs: 25368783 / 25368777 bytes, first differing byte 5401. Header and intern
+are equal. Neutral block mismatches fall from 1158 to 40 per side: 31 metadata
+vectors, six hash backing vectors, one Float and the two packed string areas.
+Thus disabling ASLR alone is insufficient. Making GC roots, timed state and
+registration/packing order canonical requires a separate owner-reviewed
+runtime change. No runtime, FX, GC, allocator or regexp implementation is
+changed by nkit3; no startup/tier improvement is claimed.
+
+The classifier uses mmap, one compact byte per arena word for relocation
+flags, 64 KiB comparison slices and one temporary block. It never constructs
+per-byte Python lists/dicts or runs a sequence matcher. The initial bounded
+comparison took 4.386 s / 90280 KiB RSS. Full structural classification took
+13.527 s / 97944 KiB; compressed all-region output took 46.531 s / 98572 KiB
+on the other pair. These replace the externally reported 47 GB/OOM attempt;
+that failed run has no valid completion timing. All commands used the 8 GiB
+address-space cap. Large CSVs are compressed to 12/20 MiB immediately.
+
+For step 2 and strict-code-identity moves, use the following alternative:
+1. =forms.el= and =nelisp= must be byte-identical, using streamed comparison.
+   Source-identity metadata is included; it has no exception.
+2. Parse both complete v5 dumps; refuse malformed headers, blocks, relocation
+   varints/counts or unclassified trailing data. Require identical trailers.
+3. Each unequal physical region/kind family and section-length delta must be
+   within the union of the two base-pair reports. Compare marginal kinds on
+   either side, because displacement can create a previously unseen pairing
+   of two already observed kinds. Hash backing roles are one storage family;
+   ordinary raw/cons first-word bits are not semantic types. Exact role pairs
+   remain in the report. Length deltas may be no larger than the largest
+   observed absolute delta.
+4. The relocation-neutral unmatched blocks must use only raw first-word kinds
+   already present in the base-pair remainders. Exact sizes and counts remain
+   diagnostics: different garbage retention and allocation order already vary
+   those quantities on unchanged code. No new calibration pair is added to
+   excuse a candidate failure.
+
+This is structural noise acceptance conditioned on identical code, not
+object-graph isomorphism or permission for semantic/native changes. In
+particular, it cannot distinguish every scalar change inside an already noisy
+vector kind. Do not reuse it for a changed executable, changed emitted forms,
+dedup, source-identity policy change or altered bake environment.
+
+#+begin_src sh
+ulimit -v 8388608
+taskset -c CPU python3 test/nelisp-native-kit-dump-diff-test.py
+taskset -c CPU python3 tools/ai/native-kit-accept.py \
+  target/nkit3/base-profile.json BASE_EVIDENCE CANDIDATE_EVIDENCE \
+  --calibration target/nkit3/noisy-summary.json --report target/nkit3/accept.json
+#+end_src
+Both evidence directories contain =forms.el=, =nelisp= and =nelisp.cold=.
+Use the pinned nkit2 capture identity/environment above. Calibration files
+are local evidence, not portable golden images. Their SHA256s are:
+=49653e18f2294c9d1e7ffdc12717368e743b3d441c9f5cb84d4cdb85975d80ec=
+(base-profile.json),
+=afc9f7afb4fbf1e555c50aaad55306cf22235944626670b5d318a168e5411925=
+(noisy-summary.json). Region artifacts are =target/nkit3/base-regions.csv.gz=
+and =target/nkit3/noisy-regions.csv.gz=. Six checker controls cover exact
+identity, new header/trailer noise, unknown block kinds, malformed relocation
+counts, changed code bytes and complete compressed-output shutdown. This
+tooling introduces no native words.
+
+* S1 Dump diagnosis and conservative alternative
+** S1.1 Classifier and rejection controls execute
+cmd: ulimit -v 8388608; python3 test/nelisp-native-kit-dump-diff-test.py
+** S1.2 Raw baseline dump byte identity (retained red control)
+cmd: cmp target/nkit2/redump-1.cold target/nkit2/redump-2.cold
+** S1.3 Both full region classifications are preserved
+evidence: target/nkit3/base-profile.json sha256=49653e18f2294c9d1e7ffdc12717368e743b3d441c9f5cb84d4cdb85975d80ec
+evidence: target/nkit3/noisy-summary.json sha256=afc9f7afb4fbf1e555c50aaad55306cf22235944626670b5d318a168e5411925
+
+* S2 Scaffolding migration
 ** S2.1 Ordered cached-unit forms and executable match
 cmd: cmp target/nkit2/base-matched/forms.el target/nkit2/scaffold/forms.el && cmp target/nkit2/base-matched/nelisp target/nkit2/scaffold/nelisp
-** S2.2 Unchanged baseline fresh dumps are byte-identical
-cmd: cmp target/nkit2/redump-1.cold target/nkit2/redump-2.cold
+** S2.2 Fresh scaffold bake meets the calibrated alternative
+pending
 
 * S3 Deferred memory/value extraction
 ** S3.1 Small family commits meet the complete byte-identity contract
 pending
 
-The ledger portion is the tail starting at =* S2=; extract that tail before
+The ledger portion is the tail starting at =* S1 Dump=; extract that tail before
 passing it to the progress meter (the preceding design prose is not a ledger).
-The recorded result is 1 PASS, 1 FAIL and 1 PENDING: 33.3% of three defined
-criteria, with S2 at 50% and S3 at 0%. Neither migration step is accepted.
+The historical raw-byte failure remains visible even when the explicitly
+authorized alternative passes. Criteria were expanded from three to six in
+nkit3; only the meter's current output is a progress result.
