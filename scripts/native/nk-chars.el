@@ -224,19 +224,19 @@ The source is the generated GNU table, never a second Unicode database."
           (heap-read-u32 (+ data ,nelisp-nk-class-table-header-bytes)
                         (+ at ,nelisp-nk-class-table-value-offset)))))
     ;; NK: nk_chars_case_table -- Select a prepared live case map.
-    ;; ARGS: table=case-table WORD; mode=0 downcase/1 upcase.
+    ;; ARGS: table=case-table WORD; mode=0 downcase/1 upcase/2 canonical.
     ;; RETURNS: table WORD, nil if repair is needed. EFFECTS: reads only.
     ;; GNU: casefiddle.c live derived tables. REF: rxn-case-table.
     ;; ABI: nk-v1; shared by string casing and character classification.
     (defun nk_chars_case_table (table mode)
       (if (= (nl_val_tag table) 9)
           (if (= (nl_val_tag (nk_chars_extra_slot_native table 1)) 0) 3
-            (if (= mode 1) (nk_chars_extra_slot_native table 0) table))
+            (if (= mode 0) table (nk_chars_extra_slot_native table (- mode 1))))
         (if (= (bf_nemacs_char_table_owned_vector_p table) 1)
             (let* ((extra (nl_vector_slot_word table 6)))
               (if (and (= (nl_val_tag extra) 8) (> (vector-len extra) 1)
                        (/= (nl_val_tag (nl_vector_slot_word extra 1)) 0))
-                  (if (= mode 1) (nl_vector_slot_word extra 0) table)
+                  (if (= mode 0) table (nl_vector_slot_word extra (- mode 1)))
                 3)) 3)))
     ;; NK: nk_chars_posix -- GNU wide character classes with explicit owners.
     ;; ARGS: raw c/mask/fold; syntax/canonical/case-owner WORDs; env.
@@ -244,6 +244,9 @@ The source is the generated GNU table, never a second Unicode database."
     ;; COST: shared property/syntax/case lookups. REF: rxn-posix.
     ;; ABI: nk-v1; no regexp scratch offsets or program representation.
     (defun nk_chars_posix (c mask fold syntax canon case-owner env)
+      (let* ((canon (if (= canon 0)
+                        (nk_chars_case_table (nk_chars_buffer_table case-owner env) 2)
+                      canon)))
       (if (>= c 4194176) 0
         (let* ((ch (if (or (= fold 0) (= canon 3)) c (nk_chars_fold canon c env)))
                (hit (if (and (/= (logand mask 128) 0) (>= ch 128) (< ch 4194176)) 1 0))
@@ -269,7 +272,7 @@ The source is the generated GNU table, never a second Unicode database."
                              (or (and (/= (logand mask 8) 0) (/= c lower))
                                  (and (/= (logand mask 16) 0) (= c lower) (/= c upper))))
                            (setq hit 1) 0))))) 0)
-           (if (< status 0) status hit))))))))
+           (if (< status 0) status hit)))))))))
    (error "Unknown native character word: %s" name))))
 
 (provide 'nelisp-native-chars)

@@ -81971,8 +81971,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                 (nk_chars_posix (sar dec 3) mask
                                   (if (= (logand (m5_rx_w pp 2) 4) 0) 0 1)
                                   (if (= dynamic 0) 3 (ptr-read-u64 sm ,(* (- nelisp-rx-context-syntax-slot nelisp-rx-context-map-slot) 8)))
-                                  (if (= dynamic 0) 3 (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset))
-                                  (if (= (logand mask ,nelisp-nk-class-case-mask) 0) 3
+                                  (if (= dynamic 0) 3 0)
+                                  (if (= dynamic 0) 3
                                     (ptr-read-u64 sm ,(* (- nelisp-rx-context-case-owner-slot nelisp-rx-context-map-slot) 8)))
                                   (if (= dynamic 0) 0 (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)))
                               (nk_chars_ranges_contains (+ pp (* (+ pc 34) 4))

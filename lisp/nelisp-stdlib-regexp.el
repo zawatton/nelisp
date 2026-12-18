@@ -3077,15 +3077,11 @@ folded programs. Keep the established category/suffix byte-search plan."
     (when (/= 0 (logand mask nelisp-nk-class-syntax-mask))
       (unless nlre--nat-allow-cls (nlre--nat-decline))
       (unless nlre--nat-needs-cls (setq nlre--nat-needs-cls 'table))
-      (setq nlre--nat-syntax-bitmap t)
-      (when nlre--nat-fold
-        (unless (consp nlre--nat-nonascii)
-          (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil)))))
-    (when (/= 0 (logand mask nelisp-nk-class-case-mask))
-      ;; The existing prepared-context protocol requires a real cap vector
-      ;; and supplies the environment without imposing syntax properties.
-      (unless (consp nlre--nat-nonascii)
-        (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil)))
+      (setq nlre--nat-syntax-bitmap t))
+    (when (/= 0 (logand mask (logior nelisp-nk-class-syntax-mask nelisp-nk-class-case-mask)))
+      ;; Only a wide character needs the live case owner. Keep POSIX sets
+      ;; out of the per-search category setup, including on ASCII subjects.
+      (unless nlre--nat-needs-cls (setq nlre--nat-needs-cls 'table))
       (when (< (length nlre--nat-caps) nelisp-rx-context-length)
         (setq nlre--nat-caps (vconcat nlre--nat-caps (make-vector (- nelisp-rx-context-length (length nlre--nat-caps)) -1))))
       (aset nlre--nat-caps nelisp-rx-context-case-owner-slot
