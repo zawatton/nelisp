@@ -41,3 +41,14 @@
           (let ((hit (string-match re text start)))
             (prin1 (list 'end-assertion fold (append re nil) (append text nil)
                          start hit (and hit (match-data t)))) (terpri)))))))
+;; Exercise the Lisp matcher even when the native VM accepts the ASCII case.
+(defvar nlre--nat-have)
+(defvar nlre--nat-cls-enable)
+(let ((nlre--nat-have nil) (nlre--nat-cls-enable nil))
+  (dolist (re '("[[:alpha:]]+ [[:alpha:]]+$" "[[:alpha:]]+\\(\\'\\)"
+                "[[:alpha:]]+\\($\\)" "[^!]+$" "[^!]+\\($\\)\n" ".+\\'"))
+    (dolist (text '("aaa bbb" "漢字 abc!" "aaa\nbbb!" "aaa\naaa"))
+      (dolist (start '(0 1 2))
+        (let ((hit (string-match re text start)))
+          (prin1 (list 'lisp-route (append re nil) (append text nil) start hit
+                       (and hit (match-data t)))) (terpri))))))
