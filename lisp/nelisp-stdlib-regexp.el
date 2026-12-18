@@ -2068,6 +2068,115 @@ edits (`aset', parent-table changes) stay visible to the predicates."
         (or (and (>= member 128) (= member target))
             (and (>= translated 128) (= translated target)))))))
 
+(defvar nlre--fold-image-cache (make-hash-table :test 'eq :weakness 'key)
+  "Private range list -> [live canon, write epoch, translated range image].")
+
+(defun nlre--fold-image-add (image lo hi)
+  "Add translated interval LO..HI to IMAGE's bitmap and wide ranges."
+  (when (<= lo hi)
+    (let ((c (max 0 lo)) (end (min 127 hi)))
+      (while (<= c end)
+        (aset (aref image 0) c 1)
+        (setq c (1+ c))))
+    (when (and (<= lo #x3fffff) (>= hi #x3fff80))
+      (aset image 1 (cons (cons (max lo #x3fff80) (min hi #x3fffff))
+                         (aref image 1))))
+    (when (>= hi 128)
+      (aset image 2 (cons (cons (max lo 128) hi) (aref image 2))))))
+
+(defun nlre--fold-image-raw (ranges image)
+  "Retain GNU's raw wide/byte8 members and translate at most 128 ASCII codes."
+  (dolist (range ranges)
+    (let ((lo (car range)) (hi (cdr range)))
+      (when (and (<= lo #x3fff7f) (>= hi 128))
+        (aset image 2 (cons (cons (max lo 128) (min hi #x3fff7f)) (aref image 2))))
+      (when (and (<= lo #x3fffff) (>= hi #x3fff80))
+        (aset image 1 (cons (cons (max lo #x3fff80) (min hi #x3fffff)) (aref image 1))))
+      (let ((c (max 0 lo)) (end (min hi 127)))
+        (while (<= c end)
+          (let* ((translated (nlre--fold-char c)) (byte (nlre--character-byte translated)))
+            ;; GNU retains an ASCII source in the bitmap when its image
+            ;; is not a byte; that image also belongs to the wide ranges.
+            (if byte (nlre--fold-image-add image translated translated)
+              (nlre--fold-image-add image c c)
+              (when (>= translated 128)
+                (nlre--fold-image-add image translated translated))))
+          (setq c (1+ c)))))))
+
+(defun nlre--fold-image-unicode (ranges image)
+  "Intersect RANGES with sparse affine intervals of the built-in canon."
+  (require 'nelisp-stdlib-unicode)
+  (let ((table nelisp--unicode-canonical-ranges) (i 0))
+    (while (< i (length table))
+      (let ((lo (aref table i)) (hi (aref table (1+ i)))
+            (step (aref table (+ i 2))) (delta (aref table (+ i 3))))
+        (dolist (range ranges)
+          (let ((a (max 128 lo (car range))) (b (min #x3fff7f hi (cdr range))))
+            (when (<= a b)
+              (if (= step 1)
+                  (nlre--fold-image-add image (+ a delta) (+ b delta))
+                ;; Only stepped mapping members are visited, never every
+                ;; character of an uncased range such as the CJK block.
+                (setq a (+ a (mod (- lo a) step)))
+                (while (<= a b)
+                  (nlre--fold-image-add image (+ a delta) (+ a delta))
+                  (setq a (+ a step))))))))
+      (setq i (+ i 4)))))
+
+(defun nlre--fold-image-table-entry (ranges image key value)
+  "Add the constant VALUE image of one live char-table interval KEY."
+  (when (and (integerp value) (>= value 0))
+    (let ((lo (max 128 (if (consp key) (car key) key)))
+          (hi (min #x3fff7f (if (consp key) (cdr key) key)))
+          (rs ranges) found)
+      (while (and rs (not found))
+        (when (and (<= lo hi) (<= lo (cdar rs)) (<= (caar rs) hi))
+          (setq found t))
+        (setq rs (cdr rs)))
+      (when found (nlre--fold-image-add image value value)))))
+
+(defvar nlre--fold-image-live-ranges nil)
+(defvar nlre--fold-image-live-target nil)
+
+(defun nlre--fold-image-live-entry (key value)
+  "Named map callback; dynamic owners avoid allocating a capturing closure."
+  (nlre--fold-image-table-entry nlre--fold-image-live-ranges
+                              nlre--fold-image-live-target key value))
+
+(defun nlre--fold-image-live (ranges image)
+  "Map the current table once under a reentrant, dynamically scoped owner."
+  (let ((nlre--fold-image-live-ranges ranges)
+        (nlre--fold-image-live-target image))
+    (map-char-table #'nlre--fold-image-live-entry (aref nlre--translate-table 0))))
+
+(defun nlre--fold-image-build (ranges)
+  "Build GNU's translated bitmap/byte8/wide image without a range-sized walk."
+  (let ((image (vector (make-vector 128 0) nil nil)))
+    (nlre--fold-image-raw ranges image)
+    (if (null nlre--translate-table)
+        (nlre--fold-image-unicode ranges image)
+      (nlre--fold-image-live ranges image))
+    image))
+
+(defun nlre--fold-image (ranges)
+  "Return RANGES' image for the current canon, invalidating on live writes.
+The built-in Unicode mapping is immutable. Custom owners include the native
+char-table write epoch, so a raw canon edit and buffer-local table switches
+invalidate even when their canonical table object retains its identity.
+GNU reference runs have no native write counter: do not memoize custom owners."
+  (let* ((canon (and nlre--translate-table (aref nlre--translate-table 0)))
+         (epoch (and canon (nlre--ct-epoch)))
+         (cacheable (or (null canon) nlre--ct-epoch-native))
+         (memo (and cacheable (gethash ranges nlre--fold-image-cache))))
+    (if (and memo (eq canon (aref memo 0)) (eql epoch (aref memo 1)))
+        (aref memo 2)
+      (let ((image (nlre--fold-image-build ranges)))
+        (when cacheable
+          (when (>= (hash-table-count nlre--fold-image-cache) 2048)
+            (clrhash nlre--fold-image-cache))
+          (puthash ranges (vector canon epoch image) nlre--fold-image-cache))
+        image))))
+
 (defun nlre--set-match (neg ranges classes c &optional unibyte ascii-ranges)
   ;; A translated unibyte character that cannot become a byte retains its
   ;; original code, but uses the range table, not the bitmap (GNU execute_charset).
@@ -2088,17 +2197,12 @@ edits (`aset', parent-table changes) stay visible to the predicates."
             names (cdr names)))
     (when (and portable (not hit) (>= target ?a) (<= target ?z))
       (setq hit (nlre--set-in-ranges ranges (- target 32))))
-    (when (and nlre--fold (not portable) (not hit))
-      ;; Canonicalization is deliberately deferred.  Enumerating the raw
-      ;; ranges honors even direct edits to a canonical table without a
-      ;; synchronized equivalence-cycle table.
-      (let ((rs ranges))
-        (while (and rs (not hit))
-          (let ((member (car (car rs))) (end (cdr (car rs))))
-            (while (and (<= member end) (not hit))
-              (setq hit (nlre--range-member-match-p member target bitmap)
-                    member (1+ member))))
-          (setq rs (cdr rs)))))
+    (when (and ranges nlre--fold (not portable) (not hit))
+      (let ((image (nlre--fold-image ranges)))
+        (setq hit (if bitmap
+                      (if (< target 128) (= (aref (aref image 0) target) 1)
+                        (nlre--set-in-ranges (aref image 1) target))
+                    (nlre--set-in-ranges (aref image 2) target)))))
     (if neg (not hit) hit)))
 
 (defvar nlre--category-byte-fastmap nil)

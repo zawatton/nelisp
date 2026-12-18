@@ -270,3 +270,6 @@ skc	30	1525018	window
 # compl4 synthetic nonempty rows; r153 ctl, median of three PMC pairs, CPU 12.
 completion-file-prefix	3	131343231
 completion-orderless-forw	3	545838823
+
+# Cold first folded wide-range search; r154 matched instruction count.
+rxrange-first	1	37558638874

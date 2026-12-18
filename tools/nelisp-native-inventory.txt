@@ -431,3 +431,15 @@ nl_native_poll_v2	native-must-stay	GC/evaluator entry (clause 2), authenticated 
 # nk_text_*/nl_gb_* access; Lisp twins rxn-bnd/cls/run/exec. No new builtin.
 # m5_rx_buffer_search: existing direct-buffer entry, derived shared search and
 # ownership scopes; nl_gb_c2b/cache and nk_text_* access; refvm/gap parity.
+
+# Compiler-produced ordinary Lisp rows (no new reader builtin/native arm).
+# Interval fold-image source: lisp/nelisp-stdlib-regexp.el; retained scalar
+# reference: nlre--range-member-match-p; differential test-fold-image.el.
+# nlre--fold-image-add
+# nlre--fold-image-raw
+# nlre--fold-image-unicode
+# nlre--fold-image-table-entry
+# nlre--fold-image-live-entry
+# nlre--fold-image-live
+# nlre--fold-image-build
+# nlre--fold-image

@@ -405,3 +405,13 @@ nlre--nat-syntax-properties-safe-p
 nlre--nat-maps-fill
 nlre--nat-run-properties
 nlre--nat-run-buffer-properties
+
+# Ordinary Lisp interval fold images; preserve these compiler-produced rows.
+nlre--fold-image-add
+nlre--fold-image-raw
+nlre--fold-image-unicode
+nlre--fold-image-table-entry
+nlre--fold-image-live-entry
+nlre--fold-image-live
+nlre--fold-image-build
+nlre--fold-image
