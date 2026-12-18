@@ -324,7 +324,6 @@ authoritative.  No source generation or global state changes occur here."
     (dolist (relative '("lisp/nelisp-cc-fxir-native.el" "lisp/nelisp-cc-fxir-analysis.el"
                         "lisp/nelisp-cc-fxir-admission.el" "scripts/nelisp-standalone-build.el"
                         "scripts/nelisp-fxir-native-install.el" "scripts/nelisp-fxir-native-install-tail.el"
-                        "scripts/nelisp-fxir-native-external.el" "tools/ai/compall-external-gen.el"
                         "tools/ai/nc1-harvest.el" "scripts/nelisp-stdlib-prelude.el" "test/nelisp-fxir-eval.el"))
       (push (nelisp-cc-fxir-admission--pin (expand-file-name relative nelisp-cc-fxir-admission--root) 8388608) pins))
     (dolist (fc nelisp-cc-fxir-native--data-files)

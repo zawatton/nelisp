@@ -405,7 +405,6 @@ def main():
                    "(nemacs-runtime-dump-reinit--finish-path-state t)",
                    # Reclaim absolute filename strings replaced above; warming
                    # can be a no-op, so its conditional collection is insufficient.
-                   "(when (fboundp 'nelisp-nc--external-install) (nelisp-nc--external-install))",
                    "(garbage-collect)"]
     stages = [
         preload + [f"(nemacs-runtime-image-setup-paths {root})"],

@@ -58172,7 +58172,6 @@ resolved fine.  Same feature, different answer per entry point."
          (insert-file-contents (expand-file-name file nelisp-standalone--repo-root))
          (buffer-string)))
      '("scripts/nelisp-fxir-native-install.el"
-       "scripts/nelisp-fxir-native-external.el"
        "scripts/nelisp-fxir-native-install-tail.el")
      "\n"))
    (nelisp-vendor-source-forms

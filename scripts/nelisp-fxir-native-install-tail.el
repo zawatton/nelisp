@@ -6,8 +6,6 @@
 (when (and (boundp 'nelisp-nc--table) nelisp-nc--table (fboundp 'nelisp--fx-active-p)
            (nelisp--fx-active-p) (not (fboundp 'nelisp-nc--orig-register-fn)))
   (fset 'nelisp-nc--orig-register-fn (symbol-function 'nelisp--fx-register-fn))
-  (when (fboundp 'nelisp-nc--external-data)
-    (add-hook 'after-load-functions #'nelisp-nc--external-install))
   ;; Native code calls a closure callee without the first-call hook, so a
   ;; callee that has no record would stay interpreted (F43/F50): register the
   ;; callees of a converted function now (each goes through the wrapper below,
