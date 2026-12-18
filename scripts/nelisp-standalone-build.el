@@ -6730,11 +6730,14 @@ it shares with cons and symbol blocks.")
                   (seq (if (= c 0) 0 (nl_symbol_mark_cell c)) 1))
               0))))))))
 
+(load (expand-file-name "native/nk-loader.el"
+                        (file-name-directory load-file-name)) nil t)
+
 (defconst nelisp-standalone--arena-source
   (append
    `(seq
     (defun nl_seq2 (_a b) b)
-    (defun nl_align_up (n a) (logand (+ n (- a 1)) (- 0 a)))
+    ,@(nk-registry-forms 'mem-align)
     ;; BLOCK_TOTAL for a request of SIZE bytes: 16-byte header + object
     ;; padded up to an 8-byte multiple, with a MINIMUM 8-byte payload so the
     ;; free-list `next' link (written at obj+0 on free) always lands inside
