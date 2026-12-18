@@ -394,3 +394,4 @@ nlre--nat-bsearch-window
 nlre--nat-posix-set
 nelisp-unicode-canonical-range-bounds
 nlre--nat-unicode-set-p
+nlre--nat-syntax-properties-safe-p

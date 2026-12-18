@@ -26,4 +26,8 @@
 (defconst nelisp-rx-scratch-prefix-classes-offset 3195000)
 (defconst nelisp-rx-scratch-minimum-bytes 3200000)
 (defconst nelisp-rx-scratch-prefix-visit-count 6000)
+(defconst nelisp-rx-property-free-bit 18)
+(defconst nelisp-rx-property-free-flag (ash 1 nelisp-rx-property-free-bit))
+(defconst nelisp-rx-property-free-byte (+ 8 (/ nelisp-rx-property-free-bit 8)))
+(defconst nelisp-rx-property-free-mask (ash 1 (% nelisp-rx-property-free-bit 8)))
 (provide 'nelisp-regexp-native-layout)

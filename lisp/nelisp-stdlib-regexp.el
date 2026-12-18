@@ -2930,7 +2930,8 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
   "Non-nil while compiling for a caller that fills the syntax map first.")
 (defvar nlre--nat-allow-cls nil
   "Non-nil while compiling for a caller that also fills the class map.")
-(defvar nlre--nat-needs-cls nil)
+(defvar nlre--nat-needs-cls nil
+  "Context needed; the symbol properties marks an actual syntax-property read.")
 (defvar nlre--nat-syntax-bitmap nil
   "Non-nil when the native program has a syntax-dependent ASCII bitmap.")
 (defvar nlre--nat-set-maps nil)
@@ -3073,7 +3074,8 @@ assuming their bytes have the UTF-8 representation of a Unicode scalar."
     ;; classes need live case roots, but must not request a syntax proof.
     (when (/= 0 (logand mask nelisp-nk-class-syntax-mask))
       (unless nlre--nat-allow-cls (nlre--nat-decline))
-      (setq nlre--nat-needs-cls t nlre--nat-syntax-bitmap t)
+      (unless nlre--nat-needs-cls (setq nlre--nat-needs-cls t))
+      (setq nlre--nat-syntax-bitmap t)
       (when nlre--nat-fold
         (unless (consp nlre--nat-nonascii)
           (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil)))))
@@ -3328,7 +3330,7 @@ Unicode ranges use character SETs, including on unibyte ASCII subjects."
       (nlre--nat-emit 24 nlre--nat-wide-dot-map))
      ((memq tag '(:word :syntax))
       (unless (and nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline))
-      (setq nlre--nat-needs-cls t)
+      (setq nlre--nat-needs-cls 'properties)
       (nlre--nat-emit 22 (nlre--nat-cls-mask node)
                       (if (nth (if (eq tag :word) 1 2) node) 1 0)))
      ((eq tag :category)
@@ -3687,6 +3689,10 @@ Unicode ranges use character SETs, including on unibyte ASCII subjects."
           (when nlre--nat-nonascii (setq flags (logior flags 8)))
           (when nlre--nat-needs-syn (setq flags (logior flags 16)))
           (when nlre--nat-needs-cls (setq flags (logior flags 32)))
+          ;; POSIX sets read the syntax table, but GNU ignores syntax-table
+          ;; text properties for them. Only assertions and SYNCLS read those.
+          (unless (or nlre--nat-needs-syn (eq nlre--nat-needs-cls 'properties))
+            (setq flags (logior flags nelisp-rx-property-free-flag)))
           (when nlre--nat-syntax-bitmap (setq flags (logior flags 64)))
           (when (eq (car-safe (car top)) :bos) (setq flags (logior flags 1)))
           (let ((header (nlre--nat-words-string
@@ -4051,6 +4057,13 @@ range/category programs retain the conservative refusal.")
   "Immutable native program -> (CLASS-SIGNATURES . MASKS), or :no.
 Only programs which actually need the property proof populate this cache.")
 
+(defmacro nlre--nat-property-independent-p (program)
+  "PROGRAM's compiler proof that it has no syntax-property reads.
+The named layout supplies the bit; expansion adds only a byte/mask test.
+POSIX sets can depend on the syntax TABLE while ignoring its text properties."
+  `(/= 0 (logand (aref ,program ,nelisp-rx-property-free-byte)
+                 ,nelisp-rx-property-free-mask)))
+
 (defun nlre--nat-read-syntax-masks (program)
   "Return (t . MASKS) for a program whose syntax reads can be proved safe."
   (when (and (>= (length program) (* 4 nlre--nat-header))
@@ -4154,7 +4167,8 @@ Read category symbol plists and syntax cons cells live, including raw edits."
   "Prove that PROGRAM's global syntax maps equal its effective syntax reads.
 No propertizer may run during the native match. Changes within the other
 syntax classes are allowed only when every consuming mask is unchanged."
-  (when (and (boundp 'nelisp--current-buffer) nelisp--current-buffer)
+  (or (nlre--nat-property-independent-p program)
+    (when (and (boundp 'nelisp--current-buffer) nelisp--current-buffer)
     (let ((end (if (integerp search-end)
                    (min (1+ (aref nelisp--current-buffer 14))
 			(max 1
@@ -4216,7 +4230,7 @@ syntax classes are allowed only when every consuming mask is unchanged."
                                             (setq masks (cdr masks))))))
                                     (setq p (1+ p)))))))
 			  (setq p next)))
-                      safe)))))))))
+                      safe))))))))))
 
 (defun nlre--nat-class-properties-safe-p (program)
   "Whether the native class program can use buffer-global syntax."
@@ -4228,7 +4242,9 @@ syntax classes are allowed only when every consuming mask is unchanged."
                     (null (aref nelisp--current-buffer 9)))
                (not (text-property-not-all (point-min) (point-max)
                                            'syntax-table nil))))
-      (and (stringp program) (nlre--nat-syntax-properties-safe-p program))))
+      (and (stringp program)
+           (or (nlre--nat-property-independent-p program)
+               (nlre--nat-syntax-properties-safe-p program)))))
 
 (defun nlre--nat-cls-ensure (entry)
   "Ready the syntax maps ENTRY's program reads; nil when it must not run natively."
@@ -4241,7 +4257,8 @@ syntax classes are allowed only when every consuming mask is unchanged."
 Only the immutable program signatures are cached. Property values, category
 plists and subject characters are reread so raw edits stay visible. Buffer
 narrowing and an unfinished buffer propertizer do not govern this subject."
-  (let ((proof (nlre--nat-syntax-masks program)))
+  (or (nlre--nat-property-independent-p program)
+    (let ((proof (nlre--nat-syntax-masks program)))
     (when (and proof (>= (length nlre--nat-caps) 460))
       (nlre--nat-cls-fill)
       (let ((classes (car proof)) (position 0) (limit (length string)) (safe t))
@@ -4264,7 +4281,7 @@ narrowing and an unfinished buffer propertizer do not govern this subject."
                               (setq safe nil)))))
                       (setq p (1+ p)))))))
             (setq position next)))
-        safe))))
+        safe)))))
 
 (defun nlre--nat-bounded-ast-width (node)
   "Return an upper character width for finite NODE, or nil.
