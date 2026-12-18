@@ -376,3 +376,6 @@ emacs-syntax-table--backward-comment-1
 nlre--nat-atom-words
 emacs-buffer-builtins--position
 emacs-buffer-builtins--property-hooks-p
+
+# Compile the sequence parser through the same general path as atom/set.
+nlre--parse-seq

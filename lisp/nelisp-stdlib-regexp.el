@@ -804,7 +804,7 @@ the interval and parse the opening brace as a literal."
       (if (and (< (+ i 2) n) (eq (aref pat (1+ i)) ?-) (not (eq (aref pat (+ i 2)) ?\])))
           (setq ranges (cons (cons ?\] (aref pat (+ i 2))) ranges) i (+ i 3))
         (setq ranges (cons (cons ?\] ?\]) ranges) i (1+ i))))
-    (let ((cont t))
+    (let ((cont t) class-end)
       (while (and cont (< i n))
         (let ((c (aref pat i)))
           (cond
@@ -813,15 +813,16 @@ the interval and parse the opening brace as a literal."
            ;; regex-emacs.c re_wctype_parse: without a later ":]" the `['
            ;; is an ordinary member; with one, NAME must be a known class.
            ((and (eq c ?\[) (< (1+ i) n) (eq (aref pat (1+ i)) ?:)
-                 (let ((j (+ i 2)))
-                   (while (and (< (1+ j) n)
-                               (not (and (eq (aref pat j) ?:) (eq (aref pat (1+ j)) ?\]))))
-                     (setq j (1+ j)))
-                   (< (1+ j) n)))
-            (let ((j (+ i 2)))
-              (while (and (< (1+ j) n)
-                          (not (and (eq (aref pat j) ?:) (eq (aref pat (1+ j)) ?\]))))
-                (setq j (1+ j)))
+                 ;; Keep the terminator found by the validity probe: parsing
+                 ;; the same class name need not scan its characters twice.
+                 (progn
+                   (setq class-end (+ i 2))
+                   (while (and (< (1+ class-end) n)
+                               (not (and (eq (aref pat class-end) ?:)
+                                         (eq (aref pat (1+ class-end)) ?\]))))
+                     (setq class-end (1+ class-end)))
+                   (< (1+ class-end) n)))
+            (let ((j class-end))
               (let ((name (substring pat (+ i 2) j)))
                 (unless (member name '("digit" "xdigit" "ascii" "nonascii" "multibyte" "unibyte"
                                        "alpha" "alnum" "word" "upper" "lower"
