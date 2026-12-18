@@ -3018,15 +3018,28 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
    (t (nlre--nat-emit 1 (logior #xf0 (/ c 262144)) 1 (logior #x80 (logand (/ c 4096) 63))
                       1 (logior #x80 (logand (/ c 64) 63)) 1 (logior #x80 (logand c 63))))))
 
+(defconst nlre--nat-empty-bitmap (make-string 128 0)
+  "Immutable empty ASCII bitmap for a character-valued literal.")
+
 (defun nlre--nat-emit-char (c)
-  "Compile a wide literal; folded literals read the live canonical table."
-  (unless (multibyte-string-p nlre--nat-pattern) (nlre--nat-decline))
-  ;; The caller admits the built-in case table. Its proved caseless ranges
-  ;; retain byte literals, including the existing category/suffix scanner.
-  (if (or (not nlre--nat-fold) (nlre--nat-caseless-p c)) (nlre--nat-emit-utf8 c)
-    (unless (consp nlre--nat-nonascii)
-      (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil)))
-    (nlre--nat-emit 34 c)))
+  "Compile a wide literal; folded literals read the live canonical table.
+Byte8 and non-Unicode internal characters use character SETs rather than
+assuming their bytes have the UTF-8 representation of a Unicode scalar."
+  (let* ((multibyte (multibyte-string-p nlre--nat-pattern))
+         (c (if multibyte c (+ c #x3fff00))))
+    (cond
+     ((or (not multibyte)
+          (and (not nlre--nat-fold)
+               (or (> c #x10ffff) (<= #xd800 c #xdfff))))
+      (nlre--nat-emit 32 1 nlre--nat-empty-bitmap c c))
+     ;; The caller admits the built-in case table. Its proved caseless
+     ;; ranges retain byte literals and the category/suffix scanner.
+     ((or (not nlre--nat-fold) (nlre--nat-caseless-p c))
+      (nlre--nat-emit-utf8 c))
+     (t
+      (unless (consp nlre--nat-nonascii)
+        (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil)))
+      (nlre--nat-emit 34 c)))))
 
 (defun nlre--nat-wide-set-p (node)
   "Whether NODE excludes only ASCII characters with no wide fold partners."

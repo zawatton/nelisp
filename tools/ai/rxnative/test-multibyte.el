@@ -130,5 +130,17 @@
     (dolist (fold '(nil t))
       (prin1 (list 'MB mb-count (mb-answer pattern text fold 0))) (terpri)
       (setq mb-count (1+ mb-count)))))
+;; Emacs internal characters include surrogate/five-byte codes and byte8.
+(defvar mb-internal-glyphs
+  (list (string #xd800) (string #x110000) (string #x200000)
+        (string-to-multibyte (unibyte-string 128))
+        (string-to-multibyte (unibyte-string 255)) (unibyte-string 128)))
+(dolist (glyph mb-internal-glyphs)
+  (dolist (suffix '("" "+"))
+    (dolist (text (append mb-internal-glyphs
+                          (list (concat "a" glyph glyph) "ascii" (string #x80))))
+      (dolist (fold '(nil t))
+        (prin1 (list 'MB mb-count (mb-answer (concat glyph suffix) text fold 0)))
+        (terpri) (setq mb-count (1+ mb-count))))))
 (princ (format "MB-COMPLETE cases=%d declines=%d\n" mb-count mb-declines))
 (when (> mb-declines 0) (kill-emacs 1))
