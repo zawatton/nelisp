@@ -18,6 +18,17 @@
                  (equal load-path (reverse expected))))
     (terpri)))
 
+(prin1 (list 'startup-buffer-directories
+             (let ((valid t))
+               (dolist (buffer (buffer-list))
+                 (let ((directory (buffer-local-value 'default-directory buffer)))
+                   (unless (and (stringp directory)
+                                (file-name-absolute-p directory)
+                                (equal directory (file-name-as-directory directory)))
+                     (setq valid nil))))
+               valid)))
+(terpri)
+
 (let* ((fixture (make-temp-file "par-startup-reinit1-" t))
        (process-environment (copy-sequence process-environment))
        ;; Reinit rebinds host subrs. Their trampoline compiler cannot load
