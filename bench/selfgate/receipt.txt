@@ -267,3 +267,55 @@ ir-table:
   rxfe	773127461	772707754	-0.05
   rxfo	4488588292	4510862901	+0.50
   bls	262562694	262621204	+0.02
+
+c2-follow-up receipt (narrow checks only)
+c2-status: FAIL -- four matched performance rises remain; not a passing intake receipt.
+c2-fix-commit: 46379eac1 (git index.lock rejected: read-only filesystem)
+c2-parent: b3c1c21d029eed79c0609a1d986821955652e519
+c2-date: 2026-12-18
+c2-build: NELISP_READER_DYNAMIC=1; linux-x86_64; linkage=dynamic
+c2-cpus: 19 measurements/parity/tier; 20 builds; both sampled idle among 16-21.
+c2-memory: 8 GiB virtual-memory limit; observed available memory 41-49 GiB.
+c2-scratch: .lane-tmp/c2; TMPDIR=.lane-tmp/tmp; no /tmp scratch.
+c2-scope: no full gate; only requested eight Ir rows (median of three), seven related parity rows, host loader ERT, static mutation applicability and tier.
+c2-method: shared measure-ir.sh, normal PMC backend; same cwd, HOME and exclusive fixture pathname for r150/candidate; artifact families and dump swapped together, candidate restoration verified by SHA256.
+c2-base-binary-sha256: 6bb1e11b9475d9b04eb17629b21016ee031148afc39b82fa4021d6e477c73a2d
+c2-base-dump-sha256: 463805345ff1bd01b333859164c4ebe29cb210f6cbeb8bef68ced2aac2e0932e
+c2-candidate-binary-sha256: 70cc15685ab2adca02d60a56de4ba48f639182e0bb58545029569f0931e1e7c9
+c2-candidate-dump-sha256: 90660ab796f71d5b5bdfc57976bbb359616ab1d0d2a1cf5926b0033533404fd6
+
+Notes table: median Ir/call against matched r150 control
+| Row | r150 | Candidate | Change | Note |
+| --- | ---: | ---: | ---: | --- |
+| dcl-elc | 87516228 | 88254532 | +0.844% | Unresolved rise |
+| rqtr | 1424013459 | 1447080754 | +1.620% | Unresolved rise |
+| acp | 132371901 | 134821306 | +1.850% | Unresolved rise |
+| rxfo | 4493451681 | 4510992166 | +0.390% | Unresolved rise |
+| pe | 332959 | 332962 | +0.001% | Within +0.3% |
+| ucl | 1702856375 | 1694792403 | -0.474% | Within +0.3% |
+| sk | 657139468 | 649421855 | -1.174% | Within +0.3% |
+| ld1 | 822498 | 822220 | -0.034% | Within +0.3% |
+
+Matched original r150/b3c1c21d0 Callgrind diagnosis (N minus N=0):
+rqtr 1423795451 -> 1446813576 (+1.617%); acp 132374371 -> 134856511.5 (+1.875%).
+rqtr local-special walk calls are identical (49317 each), but inclusive Ir rises by 8062225; filter-contains self Ir rises by 4698892. Existing walks scan longer declaration lists. Captured-decls calls rise 30728 -> 32432; eval-alist bind calls 137 -> 211. This is not a newly added per-reference lookup or per-let hook.
+acp eval-alist bind calls are 0 on both sides; captured-decls calls/call rise 3 -> 55, cap-env-match 131.5 -> 262, and run-cap-cells 155.5 -> 335.5. Its increase includes closure/dispatcher structure created during image preparation, not per-load state reconstruction in the timed interval. Recursive inclusive costs are not additive.
+There was also a private eval-source-form predicate ahead of ordinary env-globals variable operations; it is now after them.
+The candidate removes per-form alist reinstall/capture, retaining the actual declaration chain in the load/eval-buffer context and putting it directly into the interpreter scope. It preserves GNU declaration order and file/member isolation. Ordinary variable lookups and let binders are unchanged. Closure metadata/dispatcher effects are still visible in the four real rises; zero hot-path overhead has not been demonstrated.
+
+Validation: related parity ROWS=7 MATCH=7 (21 output rows), including time.el and the added GNU declaration-order assertion; GNU-host loader/macro-alias ERT 7/7.
+Mutation: 40/41 target patterns match; pre-existing bignum pattern remains unmatched. No matched edit is within 20 lines of the final diff; no live mutation applicable.
+Tier: PASS; GATE-COUNT checked=21148 findings=0 promotions=0 allowed=0. Evidence .lane-tmp/tier.faMSCv.
+No thresholds, tier comparator or historical baselines changed.
+The earlier static-reader build/measurements were mismatched (original metadata is dynamic) and are excluded. Freshness guards rejected intermediate builds/replays edited during generation; only the frozen final dynamic build and dump produced the values above.
+
+Changed native words / reuse:
+nl_n3_eval_source_form_w: existing minimal-native clause 2 evaluator entry. Reuses nl_root_mark/words/release, nelisp_frame_scope_push/nl_env_pop_frame and record/vector slot helpers. GNU-host nelisp--load-note-local-specials remains the Lisp reference; source-scope parity is the differential check.
+nl_apply_do_globals_op_w: shared existing operation dispatcher; only branch order changes, reusing wf_arg_word, sexp-name-eq and the existing variable operation helpers. No new builtin, :lit arm, private access helper or scratch layout.
+
+Evidence: .lane-tmp/c2/{profile,final-dynamic,par-dynamic,mutation-final.json}; source file SHA256s for the pending fix commit:
+e20fb6465c5118360ae512cde4d42003b5d8db49b808abca95505b07c1cc6bfb  packages/emacs-lib-core/src/emacs-load.el
+21a811998c6a305a100b1b3c52475bbb2b3403a73002c32c9dc3b5f6e99621f0  scripts/nelisp-standalone-build.el
+0b258f169ae649fd48ed576fbb524d700fc211f867f9ea554b59001f8d21eca0  test/par-source-file-scope.el
+b413af0be82e10ca5340d503ba0c8954b29ae8a6ce48c080476c743534dce77a  test/par-source-file-scope.gnu
+f5e1f047ec61086d8a8582f89df62564f23214c691c5587b35ed72193a510cf9  tools/nelisp-native-inventory.txt
