@@ -3071,9 +3071,8 @@ folded programs. Keep the established category/suffix byte-search plan."
 
 (defmacro nlre--nat-publish-syntax (table)
   "Root TABLE already read by cache validation, without changing ASCII-map keys."
-  `(when (and (vectorp nlre--nat-case-owner)
-              (= (length nlre--nat-case-owner)
-                 (nelisp-nk-table-owner-layout payload-length)))
+  ;; The sole writer below creates the private owner at the declared size.
+  `(when nlre--nat-case-owner
      (aset nlre--nat-case-owner (nelisp-nk-table-owner-layout payload-slot) ,table)))
 
 (defun nlre--nat-posix-set (node &optional words-only)
@@ -4286,10 +4285,8 @@ syntax classes are allowed only when every consuming mask is unchanged."
 (defun nlre--nat-cls-ensure (entry)
   "Ready the syntax maps ENTRY reads; POSIX uses its validated cache owner."
   (if (nlre--nat-property-independent-p (car entry))
-      (and (>= (length nlre--nat-caps) nelisp-rx-context-length)
-           (or (and (vectorp nlre--nat-case-owner)
-                    (= (length nlre--nat-case-owner) nelisp-rx-case-owner-length))
-               (progn (nlre--nat-cls-fill) t)))
+      ;; Compilation installed the owner; cache validation refreshes its key.
+      t
     (and (>= (length nlre--nat-caps) 460)
          (nlre--nat-class-properties-safe-p (car entry))
          (progn (nlre--nat-cls-fill) t))))
@@ -5148,10 +5145,7 @@ and dependencies out of the shared current-memo entry."
                    (nlre--nat-class-properties-safe-p program)
                    (and search-end (nlre--nat-syntax-properties-safe-p program search-end)))
                (progn (nlre--nat-syn-ensure) t)))
-      (or (and (nlre--nat-property-independent-p program)
-               (>= (length nlre--nat-caps) nelisp-rx-context-length)
-               (vectorp nlre--nat-case-owner)
-               (= (length nlre--nat-case-owner) nelisp-rx-case-owner-length))
+      (or (nlre--nat-property-independent-p program)
           (nlre--nat-cls-ensure entry)
           (and search-end (nlre--nat-syntax-properties-safe-p program search-end)
                (progn (nlre--nat-cls-fill) t))))))
