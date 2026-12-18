@@ -2885,14 +2885,15 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; symbeg/symend, regex-emacs.c).  They read the syntax class of the two bytes
 ;; around the position from a 128-entry map held in the capture vector after
 ;; the 204 capture slots (`nlre--nat-syn-ensure' fills the map before the run).
-;; A non-ASCII neighbour makes the VM decline.  22 SYNCLS MASK NEG matches one
-;; character of an ASCII syntax class (\w \W \sC \SC): the class code 0..15
+;; Wide neighbours read the live syntax/script/category tables rooted in
+;; slots 465..469. 22 SYNCLS MASK NEG matches one character of a syntax class
+;; (\w \W \sC \SC): the class code 0..15
 ;; (GNU syntax.h order) of the byte is read from a second 128-entry map at caps
 ;; slots 332..459 (`nlre--nat-cls-fill'), it matches iff bit CODE of MASK
-;; differs from NEG; a byte >= 128 or a code outside 0..15 declines.  Header
-;; flag 32 marks such a program: the exec declines it when the caps vector is
-;; shorter than 460.  A literal non-ASCII character compiles to the CHAR
-;; ops of its UTF-8 bytes (outside repetition), as GNU matches the bytes of a
+;; differs from NEG; wide codes come from the live syntax table. Header
+;; flag 32 marks such a program; the context vector must have 470 slots.
+;; An exact non-ASCII literal compiles to CHAR ops of its internal bytes,
+;; using a general character-sequence loop for repetition, as GNU matches a
 ;; multibyte pattern.  23 REQUIRE BYTE WIDTH rejects the current branch if
 ;; BYTE is absent in the next WIDTH bytes, without consuming text.
 ;; 24 WIDE-SET m0..m31 (128 bytes) consumes a character outside an ASCII set.
@@ -2902,6 +2903,9 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; 27 HIGH-CLASS CLASS matches [^[:ascii:]] (0) or [[:nonascii:]] (1).
 ;; 30 CATEGORY MNEMONIC NEG reads the raw character's live category set.
 ;; 31 CATEGORY-REP MIN MAX MNEMONIC NEG uses one backtrack frame for a run.
+;; 32 UNICODE-SET COUNT ASCII-BITMAP RANGE-PAIRS uses sorted inclusive u32 pairs.
+;; 33 UNICODE-REP MIN MAX UNICODE-SET... repeats characters with one frame.
+;; 34 FOLDED-CHAR C compares canonical characters through the live case table.
 ;; Header bits 16384/32768 request category context / a leading category's
 ;; live fastmap. Bit 131072 requests a category-dependent prefix union;
 ;; bit 65536 preserves the category/literal suffix search plan. Captures slots 461..464 root table, ASCII sets, BMP sets
@@ -2973,7 +2977,7 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
           (when slot (aset plan slot span))
           span)))))
 
-(defun nlre--nat-set-hf (node map)
+(defun nlre--nat-set-hf (node _map)
   "Non-zero when a byte >= 128 must make the native matcher decline."
   (let ((hf 0) (ranges (nth 2 node)) (classes (nth 3 node)))
     (when (nth 1 node) (setq hf 1))
@@ -2986,11 +2990,8 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
         (setq nlre--nat-syntax-bitmap t))
       (unless (member (car classes) '("digit" "xdigit" "ascii" "cntrl")) (setq hf 1))
       (setq classes (cdr classes)))
-    ;; K and S have non-ASCII case partners (KELVIN SIGN, LONG S).
-    (when (and nlre--nat-fold
-               (or (= 1 (aref map ?k)) (= 1 (aref map ?K))
-                   (= 1 (aref map ?s)) (= 1 (aref map ?S))))
-      (setq hf 1))
+    ;; GNU's built-in canonical table has no wide preimages of ASCII.
+    ;; Custom case tables are excluded by the native program's caller.
     hf))
 
 ;; Default-fold identities available even before the Unicode table loads.
@@ -3564,7 +3565,8 @@ Use ordinary ASCII SETs instead of the VM's conservative FCHAR decline.")
         (aset prefix 19 probe-length)
         (while (< i probe-length)
           (let ((c (aref pattern i)))
-            (aset prefix (+ 16 i) (if (and fold (nlre--nat-letter-p c)) (logior c 32) c)))
+            (aset prefix (+ 16 (- probe-length i 1))
+                  (if (and fold (nlre--nat-letter-p c)) (logior c 32) c)))
           (setq i (1+ i)))))
     (apply #'concat prefix instructions)))
 

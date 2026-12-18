@@ -36,14 +36,14 @@
                            (setq i (1+ i)))
                          (nreverse md)))))))
       (when (string-match pattern text start) (match-data)))))
-(dolist (pattern '("あ+" "あ*い" "k+" "S+" "\\(Ä\\)\\1" "\\(Σ\\)\\1" "\\(.\\)\\1" "\\(\\w\\)\\1" "[ぁ-ん]+" "[^[:ascii:]]+"
+(dolist (pattern '("foo" "a0b" "KSK" "[A-Za-z]+" "あ+" "あ*い" "k+" "S+" "\\(Ä\\)\\1" "\\(Σ\\)\\1" "\\(.\\)\\1" "\\(\\w\\)\\1" "[ぁ-ん]+" "[^[:ascii:]]+"
                    "[[:alpha:]]+" "[[:alnum:]]+" "[[:word:]]+"
                    "[[:upper:]]+" "[[:lower:]]+" "[[:space:]]+" "[[:punct:]]+"
                    "[[:multibyte:]]+" "[[:nonascii:]]+" "[[:graph:]]+" "[[:print:]]+"
                    "Ä+" "Σ+" "[ÄΣ]+" "\\w+" "\\W+" "\\sw+" "\\s-+"
                    "\\<あ\\>" "\\_<あ\\_>" "\\bあ" "あ\\B" "\\cj+" "\\Cj+"
                    "\\(あ+\\)い" "[[:alpha:]]+ [[:alpha:]]+$"))
-  (dolist (text '("ああいう xyz" "aあb" "Ää" "Σσς" "é" "　\tあ、。" "é123" "“Kſ”kS" "Ⱥⱥ" "ⱥȺ"))
+  (dolist (text '("xx foo yy a0b KSK 日本語" "ああいう xyz" "aあb" "Ää" "Σσς" "é" "　\tあ、。" "é123" "“Kſ”kS" "Ⱥⱥ" "ⱥȺ"))
     (dolist (fold '(nil t))
       (dolist (start '(0 1))
         (prin1 (list 'MB mb-count (mb-answer pattern text fold start))) (terpri)
@@ -65,7 +65,21 @@
       (setq mb-count (1+ mb-count)))))
 ;; Keep the string corpus's compile-cache check independent of buffer syntax.
 (when (or (getenv "RX_MB_REF") (getenv "RX_MB_NATIVE"))
-  (unless (= mb-compiles 81) (error "Unexpected string compile count: %S" mb-compiles)))
+  (unless (= mb-compiles 89) (error "Unexpected string compile count: %S" mb-compiles)))
+(with-temp-buffer
+  (let ((table (make-category-table)))
+    (define-category ?q "Byte8 translated prefix" table)
+    (dolist (c '(?A #x3fff80 #x3fffff)) (aset table c (make-category-set "q")))
+    (set-category-table table)
+    (dolist (fold '(nil t))
+      (dolist (text (list (unibyte-string 128) (unibyte-string 255)))
+        (prin1 (list 'MB mb-count (mb-answer "\\(\\cq\\|[[:alpha:]]\\)" text fold 0)))
+        (terpri) (setq mb-count (1+ mb-count))))))
+(load (expand-file-name "../selfgate/ir-rxos-row.el" (file-name-directory load-file-name)) nil t)
+(dolist (fold '(nil t))
+  (let ((text (selfgate-rxos-body)))
+    (prin1 (list 'MB mb-count (mb-answer selfgate-rxos-regexp text fold 0)))
+    (terpri) (setq mb-count (1+ mb-count))))
 (let ((text "日本Ääあ é Σσς Ⱥⱥ"))
   (dolist (gap (list 0 1 2 (1- (length text)) (length text)))
     (with-temp-buffer
