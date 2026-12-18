@@ -603,10 +603,12 @@
     ;; `defvar' in a body or an alist eval (`nelisp_frame_local_declare_one').
     (defun nelisp_frame_local_prepend_fresh (frame name)
       (if (> (record-slot-count frame) 3)
-          (let* ((names (record-slot-ref-ptr frame 3))
-                 (new-names (alloc-bytes 32 8)))
-            (seq (cons-make-with-clone name names new-names)
-                 (record-slot-set frame 3 new-names) 0))
+          ;; Keep declaration spines in the shared tagged-cons representation.
+          ;; Readers already accept both layouts; this avoids cloning each
+          ;; symbol into a legacy Sexp box on every closure invocation.
+          (let* ((names (nl_record_slot_word frame 3))
+                 (new-names (nelisp_cons_construct_w name names 0)))
+            (seq (record-slot-set frame 3 new-names) 0))
         1))
 
     ;; Slot 3 run marker (F402).  GNU Fdefvar pushes a bare marker with no
@@ -643,10 +645,9 @@
               (if (= kind 2)
                   (let* ((nw (nelisp_cons_construct_w 5 names 0)))
                     (seq (record-slot-set frame 3 nw) 0))
-                (let* ((old (record-slot-ref-ptr frame 3))
-                       (new-names (alloc-bytes 32 8)))
-                  (seq (cons-make-with-clone name old new-names)
-                       (record-slot-set frame 3 new-names) 0)))))
+                (let* ((old (nl_record_slot_word frame 3))
+                       (new-names (nelisp_cons_construct_w name old 0)))
+                  (seq (record-slot-set frame 3 new-names) 0)))))
         1))
 
     (defun nelisp_frame_local_declare_walk (backing i name)

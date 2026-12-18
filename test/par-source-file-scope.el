@@ -73,3 +73,23 @@
          (list (eq (car par-source-result) 'par-source-order-b)
                (eq (cadr par-source-result) 'par-source-order-a))))
     (delete-file file)))
+
+;; Differential reference for declaration spine layout: GNU's evaluator
+;; preserves adjacent repeats and order when a closure installs its env.
+(par-source-scope-print
+ 'spine
+ (eval '(progn
+          (defvar par-source-spine-a)
+          (defvar par-source-spine-a)
+          (defvar par-source-spine-b)
+          (let* ((fn (function
+                      (lambda ()
+                        (let ((par-source-spine-a 59) (par-source-spine-b 61))
+                          (list (eval 'par-source-spine-a t)
+                                (eval 'par-source-spine-b t))))))
+                 (env (aref fn 2)))
+            (garbage-collect)
+            (list (eq (car env) 'par-source-spine-b)
+                  (eq (cadr env) 'par-source-spine-a)
+                  (eq (car (cddr env)) 'par-source-spine-a)
+                  (funcall fn)))) t))
