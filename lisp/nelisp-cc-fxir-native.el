@@ -2226,14 +2226,19 @@ caller).")
   "Source text of the native install table and its abbreviation dictionary.
 Each row is (NAME ID TEXT [:mutant]).  TEXT stores (CALLEES IR ARITY)
 as a string to keep the install data off the collector's cons walk."
-  (let ((print-length nil) (print-level nil))
-    (format "(defconst nelisp-nc--install-tokens %S)\n(defconst nelisp-nc--table '%S)\n"
+  (let ((print-length nil) (print-level nil) (print-circle t) (print-gensym t)
+        (print-escape-multibyte t) (print-escape-nonascii t))
+    (format "(defconst nelisp-nc--install-tokens %S)\n(defconst nelisp-nc--table '%S)\n(defun nelisp-nc--external-data () '%S)\n"
             nelisp-cc-fxir-native--install-tokens
             (mapcar (lambda (r)
                       (append (list (nth 0 r) (nth 1 r)
                                     (nelisp-cc-fxir-native--install-row-text r))
                               (and (nth 6 r) (list (nth 6 r)))))
-                    (nelisp-cc-fxir-native-all-rows)))))
+                    (nelisp-cc-fxir-native-all-rows))
+            (let ((entry (cl-find 'nelisp-fxir-native-external-data
+                                  nelisp-cc-fxir-native--data-files :key #'cdr)))
+              (and entry (nelisp-cc-fxir-native--read-data
+                          (car entry) 'nelisp-fxir-native-external-providers))))))
 
 ;; Stage 1 (doc 231): static call-cost census.  Diagnostic only; nothing on
 ;; the lowering path calls it.

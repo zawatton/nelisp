@@ -238,6 +238,23 @@ With MARKER-ONLY, prepare only closures without captured bindings."
               (setq nelisp-nc--last-row row)
               t)))))))
 
+(defun nelisp-fxir-native-function-p (function)
+  "Non-nil when FUNCTION has a native FXIR row for its source closure shape.
+This backend retains source closure objects, unlike GNU ELN subrs."
+  (let* ((closure (nelisp-nc--closure-list function))
+         (head (and (eq (car-safe closure) 'closure)
+                    (gethash (nthcdr 3 closure) nelisp--fx-table)))
+         (records (and (vectorp head)
+                       (cons head (and (> (length head) 10) (aref head 10)))))
+         found)
+    (while (and records (not found))
+      (let ((record (car records)))
+        (setq found (and (> (length record) 9) (<= (aref record 1) -16)
+                         (nelisp--fx-same-list-p (nth 1 closure) (aref record 8))
+                         (nelisp--fx-same-list-p (nth 2 closure) (aref record 9)))))
+      (setq records (cdr records)))
+    found))
+
 (defun nelisp-nc-select (name mode)
   "Run NAME's record on MODE: `native', `vm' or `mutant'.  Answers non-nil on success.
 For transcripts (tools/ai/nc1-native-check.sh): `vm' gives the record back

@@ -35330,18 +35330,20 @@ bytes are written into a fresh 8-byte buffer instead."
                 (seq (ptr-write-u64 xw 0 def)
                      (m5_fx_funcall_value name 0 def argp argc argc resw env))
               -3)
-          (if (if (> argc 255) 1
-                (/= (logand (ptr-read-u64 env 112) 2097152) 0))
+          (if (> argc 255)
               -3
           (let* ((rec (m5_fx_prepared_hit box)))
             (if (= rec 0) -3
+              (if (if (= (logand (ptr-read-u64 env 112) 2097152) 0) 0
+                    (if (< (nl_vector_length rec) 10) 1
+                      (/= (nl_val_tag (nl_vector_slot_word rec 8)) 0))) -3
               (let* ((arity (m5_fx_prepared_callout_arity rec argc))
                      (kind (ptr-read-u64 box 24)))
                 (if (< arity 0) -3
                   (seq (ptr-write-u64 xw 0 def)
                        (if (>= kind 9)
                            (m5_fx_native_callout_row rec kind name argp argc env resw arity)
-                         (m5_fx_call_words_entry rec name argp argc env 0 resw arity kind)))))))))))
+                         (m5_fx_call_words_entry rec name argp argc env 0 resw arity kind))))))))))))
     (defun m5_fx_native_callout_prepared (def name argp argc env resw)
       ;; The native caller already read the symbol's live function cell.
       ;; Keep its staged operands and the callee rooted in the old slots.
@@ -35471,7 +35473,7 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; the record lookup in `nelisp--fx-table'.  The cached pair is used only
     ;; while FN is the live definition (a redefinition, `fset' or advice
     ;; changes the cell, hence FN), the record is not retired, the arity fits
-    ;; and the evaluator is not in dynamic-binding mode (`m5_fx_covered_rec').
+    ;; The record, rather than the caller's interpreter mode, owns bindings.
     (defun m5_fx_site_rec (cache fn argc env)
       (if (= (m5_fx_prepared_box fn) 0)
           (m5_fx_site_rec_legacy cache fn argc env)
@@ -35558,7 +35560,10 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= (nl_vector_slot_word cache 1) fn) (sar (nl_vector_slot_word cache 2) 2)
           (let* ((kind (m5_fx_callout_kind fn argc)))
             (seq
-             (if (>= (nl_vector_length cache) 3)
+             ;; Classify an unresolved autoload without publishing it as a
+             ;; resolved cell. The ordinary resolver still owns its load.
+             (if (if (>= (nl_vector_length cache) 3)
+                     (if (= kind 0) (/= (nl_autoload_cell_p fn) 1) 1) 0)
                  (seq (wf_dirty_escape)
                       (ptr-write-u64 (+ (nl_word_payload cache) 24) 0 (+ (shl kind 2) 1))
                       (ptr-write-u64 (+ (nl_word_payload cache) 16) 0 fn))
@@ -35822,10 +35827,16 @@ bytes are written into a fresh 8-byte buffer instead."
               (let* ((captured (ptr-read-u64 c1 -2))
                      (formals (ptr-read-u64 c2 -2))
                      (body (ptr-read-u64 c2 6))
-                     (head (if (if (= (logand body 7) 2) (= (m5_fx_env_ok captured 0) 1) 0)
+                     ;; Dynamic source is admitted to native code, not the
+                     ;; slower FX VM. Compilation itself accepts nil capture.
+                     (head (if (if (= (logand body 7) 2)
+                                   (if (= (nl_val_tag captured) 0) 1
+                                     (= (m5_fx_env_ok captured 0) 1)) 0)
                                (if (= (nl_fx_disabled) 1) 1 (m5_fx_peek_body_in body table)) 0))
                      (rec (if (> head 1) (m5_fx_rec_valid head captured formals) 0)))
                 (if (or (= rec 0)
+                        (if (= (nl_val_tag captured) 0)
+                            (> (wf_bytecode_w_int (nl_vector_slot_word rec 1)) -16) 0)
                         (/= (nl_vector_slot_word rec 7) 3)
                         (= (m5_fx_prepare_table table) 0)
                         (= (m5_fx_watch_variant head rec) 0)
@@ -35844,14 +35855,18 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; existing records: a miss must not advance its compile countdown.
       ;; Leave cold refusals at kind 3. Other call paths use that state to
       ;; enable preparation after a later first-call compilation succeeds.
-      (if (or (/= (logand (ptr-read-u64 env 112) 2097152) 0)
-              (= (nl_fx_disabled) 1)
+      (if (or (= (nl_fx_disabled) 1)
               (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
         (let* ((box (m5_fx_prepared_box fn)))
           (if (= box 0) 0
-            (if (= (ptr-read-u64 box 24) 3)
+            (let* ((rec (if (= (ptr-read-u64 box 24) 3)
                 (m5_fx_prepare_rec box env (nl_fx_table_word env 0))
-              (m5_fx_prepared_rec box env))))))
+              (m5_fx_prepared_rec box env))))
+              (if (if (= rec 0) 0
+                    (if (= (logand (ptr-read-u64 env 112) 2097152) 0) 0
+                      (if (< (nl_vector_length rec) 10) 1
+                        (/= (nl_val_tag (nl_vector_slot_word rec 8)) 0))))
+                  0 rec))))))
     (defun m5_fx_prepared_entry_kind (rec env)
       (let* ((nlocals (wf_bytecode_w_int (nl_vector_slot_word rec 1)))
              (code (nl_vector_slot_word rec 0)))
@@ -35868,7 +35883,14 @@ bytes are written into a fresh 8-byte buffer instead."
                 13 9)
           5)))
     (defun m5_fx_covered_rec (fn0 env scratch _pad)
-      (if (/= (logand (ptr-read-u64 env 112) 2097152) 0) 0
+      ;; Extend dynamic callers only to proven dynamic records. Keep the
+      ;; existing lexical-call policy, owned by the general evaluator.
+      (if (if (= (logand (ptr-read-u64 env 112) 2097152) 0) 1
+            (let* ((fn (nl_cl_unwrap fn0))
+                   (tail (if (= (heap-sexp-tag-word fn) 7)
+                             (nl_cons_cdr_word fn) 3)))
+              (if (= (m5_fx_word_cons_p tail 0) 1)
+                  (= (nl_val_tag (nl_cons_car_word tail)) 0) 0)))
         (if (= (nl_fx_disabled) 1) 0
           (let* ((box (m5_fx_prepared_box fn0))
                  (cached (if (= box 0) 0 (m5_fx_prepared_rec box env))))
@@ -35883,7 +35905,8 @@ bytes are written into a fresh 8-byte buffer instead."
                           (= (ptr-read-u64 box 24) 3)
                           (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
                      (ptr-write-u64 box 24 1) 0)
-                 rec)))))))
+                 rec)))))
+        0))
     ;; FN = (HEAD . C1) read as WORDs (Doc 215): the cells' own child
     ;; pointers, durable, so nothing is materialised and no later lookup can
     ;; clobber them.  A closure is (closure (t) ARGS . BODY).
@@ -35915,8 +35938,9 @@ bytes are written into a fresh 8-byte buffer instead."
                  (if (= (nl_val_tag w) 0) 1 (m5_fx_env_ok_legacy w))
                0))))))
     (defun m5_fx_env_ok_legacy (lst)
-      (if (= (nl_val_tag lst) 0) 1
-        (if (/= (m5_fx_word_cons_p lst 0) 1) 0
+      ;; VM environments retain their existing marker-list rule. Nil
+      ;; environments use the native-only prepared admission above.
+      (if (/= (m5_fx_word_cons_p lst 0) 1) 0
         (let* ((w lst) (r 2))
           (seq
            (while (= r 2)
@@ -35928,7 +35952,7 @@ bytes are written into a fresh 8-byte buffer instead."
                            (if (= (heap-sexp-tag-word e) 4) 1 0)))
                        (setq w (nl_cons_cdr_word w))
                      (setq r 0))))))
-           r)))))
+           r))))
     ;; Shape of the environment before trying the captured-argument VM path.
     ;; The Lisp compiler verifies the symbols and rejects duplicate names.
     (defun m5_fx_cap_count (lst _pad)
@@ -58149,6 +58173,7 @@ resolved fine.  Same feature, different answer per entry point."
          (insert-file-contents (expand-file-name file nelisp-standalone--repo-root))
          (buffer-string)))
      '("scripts/nelisp-fxir-native-install.el"
+       "scripts/nelisp-fxir-native-external.el"
        "scripts/nelisp-fxir-native-install-tail.el")
      "\n"))
    (nelisp-vendor-source-forms

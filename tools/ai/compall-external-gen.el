@@ -1,0 +1,138 @@
+;;; compall-external-gen.el --- Harvest exact external providers -*- lexical-binding: t; -*-
+;; SPDX-License-Identifier: GPL-3.0-or-later
+;; HOST: GNU Emacs with COMPALL_EXTERNAL_CONFIG and COMPALL_EXTERNAL_WITNESS.
+;; ROWS: the standalone dump with the same variables and COMPALL_EXTERNAL_OUT.
+;; SEAL: GNU Emacs with PHASE=seal, preserving the witness's object identity.
+;; Config is literal (:directory DIR :libraries (NAME...) :names (SYMBOL...)).
+(require 'cl-lib)
+(load (expand-file-name "scripts/nelisp-fxir-native-external.el") nil t t)
+
+(defun compall-external--read (file)
+  (with-temp-buffer (insert-file-contents file) (read (current-buffer))))
+
+(let* ((config (compall-external--read (getenv "COMPALL_EXTERNAL_CONFIG")))
+       (directory (plist-get config :directory))
+       (names (plist-get config :names))
+       (witness (getenv "COMPALL_EXTERNAL_WITNESS"))
+       (print-length nil) (print-level nil) (print-circle t) (print-gensym t)
+       (print-escape-multibyte t) (print-escape-nonascii t)
+       (coding-system-for-write 'utf-8-unix))
+  (add-to-list 'load-path directory)
+  ;; Harvest the original .elc, even when regenerating inside a native image.
+  (remove-hook 'after-load-functions #'nelisp-nc--external-after-load)
+  (let ((busy (get 'nelisp-nc--external-after-load 'busy)))
+    (unwind-protect
+        (progn
+          (put 'nelisp-nc--external-after-load 'busy t)
+          (dolist (library (plist-get config :libraries)) (require (intern library))))
+      (put 'nelisp-nc--external-after-load 'busy busy)))
+  (if (equal (getenv "COMPALL_EXTERNAL_PHASE") "host")
+      (let (definitions groups)
+        (require 'bytecomp)
+        (dolist (file (directory-files directory t "\\.el\\'"))
+          (with-temp-buffer
+            (insert-file-contents file)
+            (condition-case nil
+                (while t
+                  (let ((form (read (current-buffer))))
+                    (when (and (memq (car-safe form) '(defun defsubst))
+                               (memq (cadr form) names))
+                      (push (list (cadr form) file form) definitions))))
+              (end-of-file nil))))
+        (dolist (name names)
+          (let* ((definition (assq name definitions))
+                 (file (nth 1 definition)) (form (nth 2 definition))
+                 (original (and (fboundp name) (symbol-function name)))
+                 (signature (nelisp-nc--external-signature original))
+                 (dynamic (and signature (listp (car signature))))
+                 (probe (make-symbol "external-source-proof")))
+            (unless (and definition signature) (error "No source/bytecode pair: %s" name))
+            (eval (cons 'defun (cons probe (cddr form))) (not dynamic))
+            (unless (nelisp-nc--external-same-p
+                     signature (nelisp-nc--external-signature
+                                (byte-compile (symbol-function probe))))
+              (error "Source does not reproduce GNU bytecode: %s" name))
+            (let* ((basename (concat (file-name-base file) ".elc"))
+                   (group (assoc basename groups))
+                   (provider (list name signature
+                                   (prin1-to-string (cons 'defun (cdr form))) dynamic)))
+              (if group (setcdr group (append (cdr group) (list provider)))
+                (push (list basename provider) groups)))))
+        (let (notices)
+          (dolist (file (delete-dups (mapcar (lambda (name) (nth 1 (assq name definitions))) names)))
+            (with-temp-buffer
+              (insert-file-contents file)
+              (emacs-lisp-mode)
+              (goto-char (point-min)) (forward-comment (point-max))
+              (push (list (file-name-nondirectory file)
+                          (buffer-substring-no-properties (point-min) (point))
+                          (secure-hash 'sha256 (current-buffer))) notices)))
+          (with-temp-file witness
+            (prin1 (list :providers (nreverse groups) :notices (nreverse notices)) (current-buffer))
+            (insert "\n")))
+        (princ (format "EXTERNAL-PROOF GNU=%s providers=%d\n" emacs-version (length names))))
+    (if (equal (getenv "COMPALL_EXTERNAL_PHASE") "seal")
+        (let* ((payload (compall-external--read witness))
+               (output (or (getenv "COMPALL_EXTERNAL_OUT") "lisp/nelisp-fxir-native-external-data.el"))
+               (row-form (compall-external--read output)))
+          (unless (and (eq (car-safe row-form) 'defconst)
+                       (eq (cadr row-form) 'nelisp-fxir-native-external-data))
+            (error "Missing external row data"))
+          (with-temp-file output
+            (insert ";;; Generated exact external providers; do not edit rows.\n"
+                    ";; SPDX-License-Identifier: GPL-3.0-or-later\n")
+            (dolist (notice (plist-get payload :notices))
+              (insert (format ";; Upstream %s SHA256 %s\n" (car notice) (nth 2 notice))
+                      (nth 1 notice) "\n"))
+            (prin1 row-form (current-buffer)) (insert "\n")
+            (let ((groups (copy-tree (plist-get payload :providers))))
+              (dolist (group groups)
+                (let ((file (car group)) feature)
+                  (dolist (entry load-history)
+                    (when (and (stringp (car entry))
+                               (equal (file-name-nondirectory (car entry)) file))
+                      (dolist (item (cdr entry))
+                        (when (eq (car-safe item) 'provide) (setq feature (cdr item))))))
+                  (when feature (setcar group (cons file feature)))))
+              (prin1 (list 'defconst 'nelisp-fxir-native-external-providers
+                           (list 'quote groups)) (current-buffer)))
+            (insert "\n(provide 'nelisp-fxir-native-external-data)\n"))
+          (princ "EXTERNAL-SEALED GNU literal writer\n"))
+    (progn
+    (require 'nelisp-cc-fxir-rows)
+    (let* ((payload (compall-external--read witness))
+           (groups (plist-get payload :providers))
+           (nelisp-cc-fxir-native--data-files
+            (cl-remove-if (lambda (entry) (eq (cdr entry) 'nelisp-fxir-native-external-data))
+                          nelisp-cc-fxir-native--data-files))
+           (id (1+ (apply #'max (mapcar #'cadr (nelisp-cc-fxir-native-all-rows)))))
+           rows)
+      (dolist (group groups)
+        (dolist (provider (cdr group))
+          (let* ((name (car provider)) (form (car (read-from-string (nth 2 provider))))
+                 (probe (make-symbol "external-harvest")))
+            (unless (nelisp-nc--external-same-p
+                     (nelisp-nc--external-signature (symbol-function name)) (nth 1 provider))
+              (error "Standalone bytecode differs from GNU witness: %s" name))
+            (eval (cons 'defun (cons probe (cddr form))) (not (nth 3 provider)))
+            (let* ((function (symbol-function probe))
+                   (_ (nelisp--fx-register-fn name function t))
+                   (record (gethash (nthcdr 3 (nelisp-nc--closure-list function)) nelisp--fx-table))
+                   (compiled (nelisp-nc--recompile function)))
+              (unless (and (vectorp record) compiled (nth 2 compiled))
+                (error "External FX admission failed: %s" name))
+              (push (list name id (cadr compiled)
+                          (nelisp-nc--callees (nth 2 compiled) (car compiled))
+                          (nth 2 compiled) (list (aref record 2) (aref record 5) (aref record 6))) rows)
+              (setq id (1+ id))))))
+      (setq rows (nreverse rows))
+      (with-temp-file (or (getenv "COMPALL_EXTERNAL_OUT") "lisp/nelisp-fxir-native-external-data.el")
+        (insert ";;; Generated exact external providers; do not edit rows.\n"
+                ";; SPDX-License-Identifier: GPL-3.0-or-later\n")
+        (dolist (notice (plist-get payload :notices))
+          (insert (format ";; Upstream %s SHA256 %s\n" (car notice) (nth 2 notice))
+                  (nth 1 notice) "\n"))
+        (prin1 (list 'defconst 'nelisp-fxir-native-external-data (list 'quote rows)) (current-buffer))
+        (insert "\n")
+        (insert "\n(provide 'nelisp-fxir-native-external-data)\n"))
+      (princ (format "EXTERNAL-ROWS providers=%d\n" (length rows))))))))

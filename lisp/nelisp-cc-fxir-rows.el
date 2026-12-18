@@ -22,7 +22,8 @@
                                                              default-directory)))
                   (intern f)))
           '("nelisp-fxir-native-data" "nelisp-fxir-native-corpus-data"
-            "nelisp-fxir-native-load-data" "nelisp-fxir-native-keymap-data"))
+            "nelisp-fxir-native-load-data" "nelisp-fxir-native-keymap-data"
+            "nelisp-fxir-native-external-data"))
   "Harvested rows for the prelude, FX corpus, and package kernels.
 The fx corpus functions
 \(test/nelisp-fx-adopt-corpus.el) whose native transcripts

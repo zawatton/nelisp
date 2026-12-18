@@ -31,6 +31,49 @@
 (defconst nfns--root
   (file-name-directory (directory-file-name (file-name-directory load-file-name))))
 
+(ert-deftest nfns-autoload-never-poisons-resolved-site-cache ()
+  "Cache resolved zero-kind closures, but never an unresolved autoload."
+  (let ((kind 0) (autoload 1) writes definition call)
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name "scripts/nelisp-standalone-build.el" nfns--root))
+      (search-forward "(defun m5_fx_site_kind (")
+      (goto-char (match-beginning 0))
+      (setq definition (read (current-buffer))))
+    ;; The lowered language uses integer booleans. Evaluate its actual body
+    ;; with that convention, without allocating a fake native heap.
+    (cl-labels ((walk (form)
+                  (cond
+                   ((atom form) form)
+                   ((eq (car form) 'if)
+                    `(if (let ((value ,(walk (cadr form))))
+                           (and value (not (eql value 0))))
+                         ,(walk (nth 2 form)) ,(walk (nth 3 form))))
+                   ((memq (car form) '(= /= < <= > >=))
+                    `(if (,(car form) ,@(mapcar #'walk (cdr form))) 1 0))
+                   ((eq (car form) 'seq) (cons 'progn (mapcar #'walk (cdr form))))
+                   (t (mapcar #'walk form)))))
+      (setq call (eval (cons 'lambda (cons (nth 2 definition)
+                                         (mapcar #'walk (cdddr definition)))) t)))
+    (cl-letf (((symbol-function 'nl_sb_worker_p) (lambda (_) 0))
+              ((symbol-function 'nl_vector_slot_word) (lambda (&rest _) 0))
+              ((symbol-function 'nl_vector_length) (lambda (_) 3))
+              ((symbol-function 'nl_word_payload) #'identity)
+              ((symbol-function 'm5_fx_callout_kind) (lambda (&rest _) kind))
+              ((symbol-function 'nl_autoload_cell_p) (lambda (_) autoload))
+              ((symbol-function 'wf_dirty_escape) #'ignore)
+              ((symbol-function 'ptr-write-u64) (lambda (&rest args) (push args writes) 0))
+              ((symbol-function 'shl) #'ash))
+      (should (= (funcall call 200 100 1 0) 0))
+      (should-not writes)
+      (setq autoload 0)
+      (should (= (funcall call 200 100 1 0) 0))
+      (should (= (length writes) 2))
+      (setq writes nil kind 5)
+      (cl-letf (((symbol-function 'nl_autoload_cell_p)
+                 (lambda (_) (ert-fail "Positive kind checked as autoload"))))
+        (should (= (funcall call 200 100 1 0) 5)))
+      (should (= (length writes) 2)))))
+
 (ert-deftest nfns-install-packing-roundtrips-medium-and-escaped-records ()
   "Use the shipped unpacker, including all real native installation rows."
   (let* ((nelisp-nc--install-tokens nelisp-cc-fxir-native--install-tokens)

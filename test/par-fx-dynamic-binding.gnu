@@ -5,3 +5,6 @@
 caught
 (error "condition")
 (100 nil nil nil nil)
+(8 7 nil)
+(nil nil)
+((b a) (a))

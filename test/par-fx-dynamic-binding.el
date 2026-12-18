@@ -27,6 +27,20 @@
     (unless (vectorp (gethash (nthcdr 3 (nelisp--closure-cons (symbol-function name)))
                              nelisp--fx-table))
       (error "Dynamic function declined: %s" name))))
+;; Exercise the dynamic IR itself even when cost admission keeps an
+;; unconverted dynamic source closure interpreted.
+(when (fboundp 'nelisp--fx-run)
+  (eval '(defun fx-dynamic-direct-let ()
+           (let ((fx-dynamic-x 7) (fx-dynamic-local 19) (fx-dynamic-global 31))
+             (list (fx-dynamic-reader) fx-dynamic-global))) nil)
+  (nelisp--fx-register-fn 'fx-dynamic-direct-let
+                          (symbol-function 'fx-dynamic-direct-let) t)
+  (dolist (entry '((fx-dynamic-direct-let ((7 19) 31))
+                   (fx-dynamic-condition-handler (error "condition"))))
+    (let* ((c (nelisp--closure-cons (symbol-function (car entry))))
+           (record (gethash (nthcdr 3 c) nelisp--fx-table)))
+      (unless (equal (nelisp--fx-run (aref record 0) (aref record 1)) (cadr entry))
+        (error "Dynamic IR differs: %s" (car entry))))))
 (prin1 (fx-dynamic-run 7 8 9 10)) (terpri)
 (prin1 (fx-dynamic-run 4)) (terpri)
 (prin1 (fx-dynamic-parallel 11)) (terpri)
@@ -36,3 +50,32 @@
 (prin1 (list fx-dynamic-global (boundp 'fx-dynamic-x)
              (boundp 'fx-dynamic-local) (boundp 'fx-dynamic-y)
              (boundp 'fx-dynamic-condition))) (terpri)
+
+;; Keep the caller interpreted: the callee must retain its own scope even
+;; while the evaluator's dynamic-mode flag belongs to that caller.
+(eval '(defun fx-scope-lexical (fx-scope-x)
+         (let ((fx-scope-local fx-scope-x))
+           (list fx-scope-x (symbol-value 'fx-scope-x)
+                 (boundp 'fx-scope-local)))) t)
+(eval '(defun fx-scope-caller (fx-scope-x)
+         (fx-scope-lexical (1+ fx-scope-x))) nil)
+(when (fboundp 'nelisp--fx-register-fn)
+  (nelisp--fx-register-fn 'fx-scope-lexical (symbol-function 'fx-scope-lexical) t)
+  (puthash (nthcdr 3 (nelisp--closure-cons (symbol-function 'fx-scope-caller)))
+           'none nelisp--fx-table))
+(prin1 (fx-scope-caller 7)) (terpri)
+(prin1 (list (boundp 'fx-scope-x) (boundp 'fx-scope-local))) (terpri)
+
+;; A lexical callback mutates the parent's cell even when an interpreted
+;; dynamic caller entered the compiled function. Its mode must also unwind.
+(eval '(defun fx-scope-cell ()
+         (let ((collected nil))
+           (mapc (lambda (item) (push item collected)) '(a b))
+           (list collected (memq 'a collected)))) t)
+(when (fboundp 'nelisp--fx-register-fn)
+  (nelisp--fx-register-fn 'fx-scope-cell (symbol-function 'fx-scope-cell) t)
+  (dolist (name '(fx-scope-lexical fx-scope-cell))
+    (unless (vectorp (gethash (nthcdr 3 (nelisp--closure-cons (symbol-function name)))
+                             nelisp--fx-table))
+      (error "Lexical callee declined: %s" name))))
+(prin1 (eval '(fx-scope-cell) nil)) (terpri)

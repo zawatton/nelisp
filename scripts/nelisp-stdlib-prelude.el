@@ -35563,7 +35563,18 @@ its behalf. A decline keeps the compiler's ordinary `none' state."
     (nelisp--fx-rewarm-retired)
     (if (equal (getenv "NELISP_FX_DUMP") "all")
         (nelisp--fx-register-prelude)
-      (dolist (n (nelisp--fx-profile-names))
+      (let ((names (nelisp--fx-profile-names)))
+        ;; Inlined record constructors can lose every observed direct call.
+        ;; Prepare their allocation entry without eagerly admitting field
+        ;; accessors and unrelated compiler-macro-backed functions.
+        (maphash (lambda (_body name)
+                   (when (and (get name 'compiler-macro) (fboundp name)
+                              (eq (car-safe (car (nthcdr 3
+                                      (nelisp--closure-cons (symbol-function name)))))
+                                  'record))
+                     (push name names)))
+                 nelisp--fx-pending)
+      (dolist (n names)
         (let ((fn (and (symbolp n) (fboundp n) (nelisp--closure-cons (symbol-function n)))))
           (when (and (eq (car-safe fn) 'closure)
                      (let ((state (gethash (nthcdr 3 fn) nelisp--fx-table)))
@@ -35578,7 +35589,7 @@ its behalf. A decline keeps the compiler's ordinary `none' state."
                                           nl-ffi-memory-release))))))
             (remhash (nthcdr 3 fn) nelisp--fx-table)
             (remhash (nthcdr 3 fn) nelisp--fx-pending)
-            (nelisp--fx-register n)))))
+            (nelisp--fx-register n))))))
     (- (nelisp--fx-count) before)))
 
 (when (and (fboundp 'nelisp--arena-dump-image-stream)
