@@ -2924,7 +2924,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 (defvar nlre--nat-nonascii nil
   "Wide-literal flag, or (WIDE . FIRST-CATEGORY) while compiling categories.
 The cons is allocated only for category programs; ordinary compiles use nil/t.")
-(defvar nlre--nat-needs-syn nil)
+(defvar nlre--nat-needs-syn nil
+  "Table context needed; properties marks actual syntax-property reads.")
 (defvar nlre--nat-pattern nil)
 (defvar nlre--nat-allow-syn nil
   "Non-nil while compiling for a caller that fills the syntax map first.")
@@ -3077,8 +3078,8 @@ assuming their bytes have the UTF-8 representation of a Unicode scalar."
     ;; Syntax properties affect only the syntax predicates. Case-only
     ;; classes need live case roots, but must not request a syntax proof.
     (when (/= 0 (logand mask nelisp-nk-class-syntax-mask))
-      (unless nlre--nat-allow-cls (nlre--nat-decline))
-      (unless nlre--nat-needs-cls (setq nlre--nat-needs-cls t))
+      (unless (or nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline))
+      (unless nlre--nat-needs-syn (setq nlre--nat-needs-syn 'table))
       (setq nlre--nat-syntax-bitmap t)
       (when nlre--nat-fold
         (unless (consp nlre--nat-nonascii)
@@ -3103,15 +3104,15 @@ assuming their bytes have the UTF-8 representation of a Unicode scalar."
   "Emit sorted disjoint character ranges (opcode 32).
 Partition at GNU Unicode, case, syntax and explicit range boundaries. This
 work is done once per compiled pattern, never on entry to the native VM."
+  (if (not (catch 'wide
+             (dolist (range (nth 2 node))
+               (when (>= (cdr range) 128) (throw 'wide t)))))
+      (nlre--nat-posix-set node)
   ;; Plain/syntax-only program caches deliberately skip syntax validation.
   ;; Keep dependent bitmaps in the class cache, as ASCII SET already does.
   (when (or (member "word" (nth 3 node)) (member "space" (nth 3 node))
             (member "punct" (nth 3 node)))
     (unless nlre--nat-allow-cls (nlre--nat-decline)))
-  (if (not (catch 'wide
-             (dolist (range (nth 2 node))
-               (when (>= (cdr range) 128) (throw 'wide t)))))
-      (nlre--nat-posix-set node)
       (require 'nelisp-stdlib-unicode)
   (let ((bounds (list 0 128 256 1114112 4194176 4194304)) (i 0) (runs nil))
     (dolist (r (nth 2 node))
@@ -3342,9 +3343,9 @@ Unicode ranges use character SETs, including on unibyte ASCII subjects."
       (unless (consp nlre--nat-nonascii)
         (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil)))
       (nlre--nat-emit 30 (nth 1 node) (if (nth 2 node) 1 0)))
-     ((eq tag :wordedge) (unless nlre--nat-allow-syn (nlre--nat-decline)) (setq nlre--nat-needs-syn t) (nlre--nat-emit (if (nth 1 node) 17 16)))
-     ((eq tag :wordb) (unless nlre--nat-allow-syn (nlre--nat-decline)) (setq nlre--nat-needs-syn t) (nlre--nat-emit (if (nth 1 node) 19 18)))
-     ((eq tag :symedge) (unless nlre--nat-allow-syn (nlre--nat-decline)) (setq nlre--nat-needs-syn t) (nlre--nat-emit (if (nth 1 node) 21 20)))
+     ((eq tag :wordedge) (unless nlre--nat-allow-syn (nlre--nat-decline)) (setq nlre--nat-needs-syn 'properties) (nlre--nat-emit (if (nth 1 node) 17 16)))
+     ((eq tag :wordb) (unless nlre--nat-allow-syn (nlre--nat-decline)) (setq nlre--nat-needs-syn 'properties) (nlre--nat-emit (if (nth 1 node) 19 18)))
+     ((eq tag :symedge) (unless nlre--nat-allow-syn (nlre--nat-decline)) (setq nlre--nat-needs-syn 'properties) (nlre--nat-emit (if (nth 1 node) 21 20)))
      ((eq tag :bol) (nlre--nat-emit 5))
      ((eq tag :eol) (nlre--nat-emit 6))
      ((eq tag :bos) (nlre--nat-emit 7))
@@ -3695,7 +3696,8 @@ Unicode ranges use character SETs, including on unibyte ASCII subjects."
           (when nlre--nat-needs-cls (setq flags (logior flags 32)))
           ;; POSIX sets read the syntax table, but GNU ignores syntax-table
           ;; text properties for them. Only assertions and SYNCLS read those.
-          (unless (or nlre--nat-needs-syn (eq nlre--nat-needs-cls 'properties))
+          (unless (or (eq nlre--nat-needs-syn 'properties)
+                      (eq nlre--nat-needs-cls 'properties))
             (setq flags (logior flags nelisp-rx-property-free-flag)))
           (when nlre--nat-syntax-bitmap (setq flags (logior flags 64)))
           (when (eq (car-safe (car top)) :bos) (setq flags (logior flags 1)))
