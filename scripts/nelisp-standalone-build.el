@@ -35888,12 +35888,12 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; pointers, durable, so nothing is materialised and no later lookup can
     ;; clobber them.  A closure is (closure (t) ARGS . BODY).
     (defun m5_fx_word_cons_p (w _pad) (if (= (logand w 1) 1) 0 (if (= (nl_val_tag w) 7) 1 0)))
-    ;; prim lane: a captured environment the VM takes -- a non-empty list
+    ;; prim lane: a captured environment the VM takes -- nil or a list
     ;; whose elements are all `t' or symbols (bare local special declarations
     ;; such as a file's `(defvar NAME)'), with no (NAME . VALUE) binding.
     ;; The VM reads and sets every free variable through `symbol-value' /
     ;; `set', as the interpreter does for a declared name nothing binds; the
-    ;; compiler (`nelisp--fx-declared') refuses bodies that bind one.  Was:
+    ;; compiler (`nelisp--fx-declared') emits specbindings for them.  Was:
     ;; exactly (t), which left every library function defined after a
     ;; declaration interpreted.  LST is a WORD or a cons view; 1 or 0.
     (defun m5_fx_env_ok (lst _pad)
@@ -35915,7 +35915,8 @@ bytes are written into a fresh 8-byte buffer instead."
                  (if (= (nl_val_tag w) 0) 1 (m5_fx_env_ok_legacy w))
                0))))))
     (defun m5_fx_env_ok_legacy (lst)
-      (if (/= (m5_fx_word_cons_p lst 0) 1) 0
+      (if (= (nl_val_tag lst) 0) 1
+        (if (/= (m5_fx_word_cons_p lst 0) 1) 0
         (let* ((w lst) (r 2))
           (seq
            (while (= r 2)
@@ -35927,7 +35928,7 @@ bytes are written into a fresh 8-byte buffer instead."
                            (if (= (heap-sexp-tag-word e) 4) 1 0)))
                        (setq w (nl_cons_cdr_word w))
                      (setq r 0))))))
-           r))))
+           r)))))
     ;; Shape of the environment before trying the captured-argument VM path.
     ;; The Lisp compiler verifies the symbols and rejects duplicate names.
     (defun m5_fx_cap_count (lst _pad)

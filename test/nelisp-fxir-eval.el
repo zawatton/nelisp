@@ -226,11 +226,13 @@ published, and the fx table is not touched."
                          'not-a-function))))
      ((not (nelisp--fx-env-ok-p env)) (setq reason 'unsupported-environment))
      (t
-      (let ((nelisp--fx-declared (remq t env)))
+      (let ((nelisp--fx-declared (remq t env))
+            (nelisp--fx-dynamic (null env)))
         (setq shape (nelisp--fx-arglist-shape (plist-get parts :arglist)))
         (cond
          ((null shape) (setq reason 'unsupported-arglist))
-         ((cl-some #'nelisp--fx-special-p (car shape))
+         ((and (not nelisp--fx-dynamic)
+               (cl-some #'nelisp--fx-special-p (car shape)))
           (setq reason 'special-arguments))
          ((nelisp--fx-hopeless-p body) (setq reason 'unsupported-body))
          (t

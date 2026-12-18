@@ -228,10 +228,12 @@ probe defun of the raw source would compile `setf' differently."
         (t (let ((r nil) (c x))
              (while (consp c) (push (compall-gen--expand-setf (car c)) r) (setq c (cdr c)))
              (nconc (nreverse r) c)))))
-(defun compall-gen--closure-of (form &optional probe expand-macros)
+(defun compall-gen--closure-of (form &optional probe expand-macros dynamic)
   "The closure source defun FORM defines, as `defun' installs it, under a probe
 name PROBE (the real name keeps its image definition); nil if not a closure.
 With EXPAND-MACROS, reconstruct a provider whose loader expanded its body.
+DYNAMIC preserves a dynamic provider's binding discipline, including .elc
+functions whose argument descriptor is a list.
 The function object is returned unchanged; only validated source
 representations are admitted (never byte code or malformed objects)."
   (let ((probe (or probe (make-symbol "compall-gen-probe"))))
@@ -239,7 +241,7 @@ representations are admitted (never byte code or malformed objects)."
         (let* ((args (nth 2 form))
                (body (compall-gen--expand-setf (nthcdr 3 form)))
                (body (if expand-macros (mapcar #'macroexpand-all body) body)))
-          (eval (cons 'defun (cons probe (cons args body))) t)
+          (eval (cons 'defun (cons probe (cons args body))) (not dynamic))
           (let* ((fn (symbol-function probe))
                  (parts (nelisp-function--source-parts fn)))
             (and parts
@@ -326,7 +328,9 @@ for nested lambdas carry different lists of load-time special variables."
   (let ((ok nil))
     (dolist (f forms)
       (unless ok
-        (let* ((fn (compall-gen--closure-of f nil expand-macros))
+        (let* ((fn (compall-gen--closure-of
+                    f nil expand-macros
+                    (and live (not (plist-get (nelisp-function--source-parts live) :lexical-p)))))
                (c (and fn (equal (compall-gen--fn-part fn :arglist) args)
                        (ignore-errors (nelisp-fxir-recompile fn)))))
           (when (and c (compall-gen--same-p (nth 2 c) ir)
@@ -490,7 +494,9 @@ This bypasses bytecode or already-prepared FX lambdas in the seed image.")
                        (= (length forms) 1) (make-symbol "compall-gen-probe")))
            ;; Lisp-backed primitives report as subrs to function-info. Use
            ;; their canonical backing closure, including its live fx key.
-           (fn (cond (probe (compall-gen--closure-of (car forms) probe))
+           (fn (cond (probe (compall-gen--closure-of
+                                   (car forms) probe nil
+                                   (and bc (listp (aref (symbol-function name) 0)))))
                      (bc nil)
                      (t (compall-gen--fn (symbol-function name)))))
            (rec (and fn (compall-gen--fx-record (or probe name) fn)))

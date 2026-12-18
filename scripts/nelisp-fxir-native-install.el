@@ -27,10 +27,11 @@
   "(CODE NLOCALS IR) of closure FN compiled as `nelisp--fx-register-fn' does."
   (setq fn (nelisp-nc--closure-list fn))
   (when (and (eq (car-safe fn) 'closure) (nelisp--fx-env-ok-p (nth 1 fn)))
-    (let* ((args (nth 2 fn)) (body (nthcdr 3 fn))
+    (let* ((nelisp--fx-dynamic (null (nth 1 fn)))
+           (args (nth 2 fn)) (body (nthcdr 3 fn))
            (nelisp--fx-declared (remq t (nth 1 fn)))
            (shape (nelisp--fx-arglist-shape args)))
-      (when (and shape (not (cl-some #'nelisp--fx-special-p (car shape)))
+      (when (and shape (or nelisp--fx-dynamic (not (cl-some #'nelisp--fx-special-p (car shape))))
                  (not (nelisp--fx-hopeless-p body)))
         (let* ((nelisp--fx-missing nil) (nelisp--fx-called nil) (inhibit-message t)
                (macros (nelisp--fx-macros-used body))

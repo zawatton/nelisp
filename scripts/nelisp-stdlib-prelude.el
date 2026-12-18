@@ -33324,13 +33324,12 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
 A closure whose captured environment holds only `t' and symbols -- local
 special declarations, such as a file's `(defvar NAME)' -- runs on the VM
 \(see `nelisp--fx-env-ok-p'); binding one of these names would be dynamic
-there, so the compiler treats them as special and leaves such a body to
-the interpreter.")
+there, so the compiler emits VARBIND/UNBIND for their bindings.")
 
 (defun nelisp--fx-env-ok-p (env)
   "Non-nil when ENV, a closure's captured environment, is one the VM takes:
-a non-empty list of `t' and symbols, with no (NAME . VALUE) binding."
-  (and (consp env)
+nil (dynamic binding), or a list of `t' and symbols without value pairs."
+  (and (listp env)
        (let ((ok t))
          (while (and ok env)
            (if (and (consp env) (car env) (symbolp (car env)))
@@ -33364,6 +33363,9 @@ name, or more than `nelisp--fx-cap-max' pairs yield nil."
               (t (setq ok nil))))
       (setq env (cdr env)))
     (and ok (null env) (> n 0) (<= n nelisp--fx-cap-max) (nreverse names))))
+
+(defvar nelisp--fx-dynamic nil
+  "Non-nil while compiling a dynamically scoped closure.")
 
 (defun nelisp--fx-special-p (sym)
   (or (and nelisp--fx-declared (memq sym nelisp--fx-declared) t)
@@ -33677,6 +33679,20 @@ the variables a closure and the compiled code must share."
         (setq forms (cdr forms)))
       (if (cdr vals) (cons :seq (nreverse vals)) (car vals)))))
 
+(defun nelisp--fxc-condition-body (var slot forms)
+  "Compile FORMS with the landed condition in SLOT bound to VAR."
+  (if (null var)
+      (progn (nelisp--fxc-emit 11) (nelisp--fxc-body forms))
+    (nelisp--fxc-emit 3 slot)
+    (let ((saved nelisp--fxc-vars)
+          (name (if nelisp--fx-dynamic (make-symbol "condition-value") var)))
+      (push (cons name slot) nelisp--fxc-vars)
+      (prog1
+          (if nelisp--fx-dynamic
+              (nelisp--fxc-comp (cons 'let (cons (list (list var name)) forms)))
+            (nelisp--fxc-body forms))
+        (setq nelisp--fxc-vars saved)))))
+
 (defun nelisp--fxc-comp (x)
   (cond
    ((and (symbolp x) (not (keywordp x)) x (not (eq x t)))
@@ -33736,7 +33752,7 @@ the variables a closure and the compiled code must share."
           (dolist (b (cadr x))
             (let* ((name (if (consp b) (car b) b))
                    (dyn (and name (symbolp name)
-                             (or (memq name nelisp--fx-declared)
+                             (or nelisp--fx-dynamic (memq name nelisp--fx-declared)
                                  (and (fboundp 'special-variable-p)
                                       (special-variable-p name))))))
               (unless (and name (symbolp name) (not (eq name t)) (not (keywordp name))
@@ -33993,7 +34009,7 @@ the variables a closure and the compiled code must share."
           (unless (and (consp (cdr x)) (consp (cddr x)) (symbolp var)
                        (not (eq var t)) (not (keywordp var)))
             (nelisp--fxc-unsupported x))
-          (when (and var (nelisp--fx-special-p var)) (nelisp--fxc-unsupported x))
+          (when (and var (not nelisp--fx-dynamic) (nelisp--fx-special-p var)) (nelisp--fxc-unsupported x))
           (when (and var (memq var nelisp--fxc-boxed)) (nelisp--fxc-unsupported x))
           (dolist (c (nthcdr 3 x))
             (unless (and (consp c) (listp (cdr c))) (nelisp--fxc-unsupported x))
@@ -34009,7 +34025,8 @@ the variables a closure and the compiled code must share."
             (setq recs (nreverse recs) lands (nreverse lands))
             (when var
               (setq vs nelisp--fxc-nloc nelisp--fxc-nloc (1+ nelisp--fxc-nloc))
-              (unless (memq var nelisp--fxc-lexlets) (push var nelisp--fxc-lexlets)))
+              (unless (or nelisp--fx-dynamic (memq var nelisp--fxc-lexlets))
+                (push var nelisp--fxc-lexlets)))
             (setq i (1- n))
             (while (>= i 0)
               (let ((k (nelisp--fxc-emit 23 (nth i recs) 0 (car (nth i handlers)))))
@@ -34020,16 +34037,15 @@ the variables a closure and the compiled code must share."
             (dotimes (_j n) (nelisp--fxc-emit 24))
             (let ((saved nelisp--fxc-vars))
               (when success
-                (if var (progn (nelisp--fxc-emit 3 vs) (push (cons var vs) nelisp--fxc-vars)) (nelisp--fxc-emit 11))
-                (setq sv (nelisp--fxc-body (cdr success)))
+                (setq sv (nelisp--fxc-condition-body var vs (cdr success)))
                 (setq nelisp--fxc-vars saved))
               (nelisp--fxc-jump 8 end)
               (setq i 0)
               (while (< i n)
                 (nelisp--fxc-place (nth i lands))
                 (dotimes (_j (- n i 1)) (nelisp--fxc-emit 24))
-                (if var (progn (nelisp--fxc-emit 3 vs) (push (cons var vs) nelisp--fxc-vars)) (nelisp--fxc-emit 11))
-                (push (list (nth i ks) (nelisp--fxc-body (cdr (nth i handlers)))) hv)
+                (push (list (nth i ks) (nelisp--fxc-condition-body
+                                         var vs (cdr (nth i handlers)))) hv)
                 (setq nelisp--fxc-vars saved)
                 (nelisp--fxc-jump 8 end)
                 (setq i (1+ i))))
@@ -34509,7 +34525,9 @@ The walk is `nelisp--fxc-comp' over the `nelisp--fxc-' state bound here."
         ;; Innermost first, like the interpreter's environment: its
         ;; parameters are pushed in order, so the last one is first.
         (nelisp--fxc-vars (let ((i 0) (r nil))
-                            (dolist (p params) (push (cons p i) r) (setq i (1+ i)))
+                            (dolist (p params)
+                              (unless nelisp--fx-dynamic (push (cons p i) r))
+                              (setq i (1+ i)))
                             r)))
     (when (eq (catch 'nelisp--fx-unsupported
                 ;; Entry check, filled in below: see `nelisp--fx-special-gen'.
@@ -34519,7 +34537,7 @@ The walk is `nelisp--fxc-comp' over the `nelisp--fxc-' state bound here."
                                            form)))
                                   ;; Remove non-escaping local closures so a
                                   ;; mutated captured variable needs no copy.
-                                  (if nelisp-fx-inline-local-lambdas
+                                  (if (and nelisp-fx-inline-local-lambdas (not nelisp--fx-dynamic))
                                       (car (nelisp--fx-inline-local-lambdas
                                             e nelisp--fx-declared))
                                     e))))
@@ -34545,7 +34563,21 @@ The walk is `nelisp--fxc-comp' over the `nelisp--fxc-' state bound here."
                             (nelisp--fxc-emit 12) (nelisp--fxc-emit 3 i) (nelisp--fxc-emit 11)
                             (push (list :setslot i v) pre))))
                       (setq i (1+ i)))
-                    (setq nelisp--fxc-ir (nelisp--fxc-comp expanded))
+                    ;; Dynamic arguments enter through rooted slots, then use the
+                    ;; same specbinding instructions as dynamic LET bindings.
+                    (let ((bindings nil) (slot 0))
+                      (when nelisp--fx-dynamic
+                        (dolist (p params)
+                          (nelisp--fxc-emit 2 slot)
+                          (push (list :varbind (nelisp--fxc-emit 20 p)
+                                      (list :slot slot)) bindings)
+                          (setq slot (1+ slot))))
+                      (setq nelisp--fxc-ir (nelisp--fxc-comp expanded))
+                      (when bindings
+                        (nelisp--fxc-emit 21 (length bindings))
+                        (setq nelisp--fxc-ir
+                              (list :let (reverse bindings) nelisp--fxc-ir
+                                    (length bindings)))))
                     (when pre
                       (setq nelisp--fxc-ir (cons :seq (append (nreverse pre) (list nelisp--fxc-ir)))))))
                 (nelisp--fxc-emit 0) 'ok)
@@ -34945,6 +34977,7 @@ meanwhile would otherwise record `none' again behind the compilation)."
              (consp fn) (eq (car fn) 'closure))
     (let* ((env (nth 1 fn))
            (markers-only (nelisp--fx-env-ok-p env))
+           (nelisp--fx-dynamic (null env))
            (capnames (and (not markers-only) (null name)
                           (nelisp--fx-cap-names env))))
       (when (or markers-only capnames)
@@ -34953,7 +34986,8 @@ meanwhile would otherwise record `none' again behind the compilation)."
                (shape (nelisp--fx-arglist-shape args)))
           (when (and shape
                      (not (cl-some #'nelisp--fx-special-p capnames))
-                     (not (cl-some #'nelisp--fx-special-p (car shape)))
+                     (or nelisp--fx-dynamic
+                         (not (cl-some #'nelisp--fx-special-p (car shape))))
                      (let ((cur (gethash body nelisp--fx-table)))
                        (or (null cur) (and force (eq cur 'none)))))
             (if (nelisp--fx-hopeless-p body)
@@ -35038,10 +35072,12 @@ The compile bindings are those of `nelisp--fx-register-fn' for a
 marker-only environment."
   (let ((shape (nelisp--fx-arglist-shape formals)))
     (when shape
-      (let ((nelisp--fx-declared (let ((r nil))
+      (let ((nelisp--fx-dynamic (null captured))
+            (nelisp--fx-declared (let ((r nil))
                                    (dolist (e (remq t captured)) (unless (consp e) (push e r)))
                                    (nreverse r))))
-        (when (not (cl-some #'nelisp--fx-special-p (car shape)))
+        (when (or nelisp--fx-dynamic
+                  (not (cl-some #'nelisp--fx-special-p (car shape))))
           (let* ((nelisp--fx-missing nil) (nelisp--fx-called nil)
                  (inhibit-message t)
                  (macros (nelisp--fx-macros-used body))
