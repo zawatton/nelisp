@@ -99,8 +99,9 @@
             (delete-overlay overlay)))
         (save-restriction
           (narrow-to-region 2 8)
-          (when (nlre--nat-class-properties-safe-p (car entry))
-            (error "Narrowed context incorrectly admitted")))
+          ;; Equivalent properties within the accessible region remain safe.
+          (unless (nlre--nat-class-properties-safe-p (car entry))
+            (error "Equivalent narrowed context incorrectly declined")))
         (put-text-property 2 3 'syntax-table (string-to-syntax "."))
         (when (nlre--nat-class-properties-safe-p (car entry))
           (error "Changed word membership incorrectly admitted"))))))
