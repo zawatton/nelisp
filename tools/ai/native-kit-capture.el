@@ -6,6 +6,9 @@
 ;; Compare forms.el, nelisp and nelisp.cold with the preceding accepted build.
 ;; This records every requested cached-unit input, including cache hits, in
 ;; insertion order.  It does not claim source census equals linked coverage.
+;; A later move must not prune the source-keyed units needed to reconstruct
+;; an earlier candidate's startup evidence. This changes retention only.
+(setenv "NELISP_STANDALONE_UNIT_CACHE_NOPRUNE" "1")
 (require 'cl-lib)
 (require 'nelisp-standalone-build)
 (defvar nk-capture--forms nil)
@@ -27,12 +30,24 @@
   (unwind-protect
       (progn
         (nelisp-standalone-build-reader)
+        (with-temp-file (expand-file-name "arena.el" directory)
+          (let ((print-length nil) (print-level nil) (print-escape-nonascii t)
+                (print-circle t))
+            (prin1 nelisp-standalone--arena-source (current-buffer))))
         (with-temp-file (expand-file-name "forms.el" directory)
           (let ((print-length nil) (print-level nil))
             (prin1 (nreverse nk-capture--forms) (current-buffer))))
-        (dolist (name '("nelisp" "nelisp.cold"))
+        (dolist (name '("nelisp" "nelisp.cold" "nelisp.native-startup.el"))
           (let ((source (expand-file-name (concat "target/" name))))
             (unless (> (file-attribute-size (file-attributes source)) 0)
               (error "Missing build output: %s" source))
-            (copy-file source (expand-file-name name directory) t))))
+            (copy-file source (expand-file-name name directory) t)))
+        (with-temp-buffer
+          (unless (eql 0 (call-process
+                          "python3" nil (current-buffer) nil
+                          (expand-file-name "tools/ai/native-kit-executable.py"
+                                            nelisp-standalone--repo-root)
+                          "--write-receipt" directory "--source-root"
+                          nelisp-standalone--repo-root))
+            (error "Source-derived executable receipt failed: %s" (buffer-string)))))
     (advice-remove 'nelisp-standalone--cached-unit #'nk-capture--record)))

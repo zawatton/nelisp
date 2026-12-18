@@ -15,8 +15,8 @@ export TMPDIR=$work
 cpus=${SELFGATE_CPUS:-1,2}
 cpu=${cpus%%[,-]*}
 case "$cpu" in
-  0|1|2|3|4|5|6|7|8|15|16|17|18|19|20|21|22|23|31) ;;
-  *) echo 'tier: FAIL select a CPU among 0-8, 15-23, 31' >&2; exit 2 ;;
+  0|1|2|3|4|5|6|7|8|10|12|13|14|15|16|17|18|19|20|21|22|23|31) ;;
+  *) echo 'tier: FAIL select a CPU among 0-8, 10, 12-23, 31' >&2; exit 2 ;;
 esac
 # The snapshot records the normal speed-line configuration only.
 if [ "${NELISP_FX_DISABLE:-0}" != 0 ] || [ -n "${NELISP_FX_RANGE:-}" ]; then

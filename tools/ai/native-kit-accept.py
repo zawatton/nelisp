@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Accept code-identical migrations only within a calibrated dump-noise profile.
+"""Accept pure moves with authenticated source checksums and calibrated dump noise.
 
 This is deliberately a structural noise check, not graph isomorphism. It
-requires identical ordered forms and executable bytes as independent gates.
+requires identical ordered forms/arena and all executable bytes outside three
+authenticated source-derived fields.
 No transformed image is written. Use under ulimit -v 8388608.
 """
 import argparse
@@ -10,6 +11,11 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+
+exe_spec = importlib.util.spec_from_file_location(
+    "executable", Path(__file__).with_name("native-kit-executable.py"))
+exe = importlib.util.module_from_spec(exe_spec)
+exe_spec.loader.exec_module(exe)
 
 spec = importlib.util.spec_from_file_location(
     'dump_diff', Path(__file__).with_name('native-kit-dump-diff.py'))
@@ -27,7 +33,7 @@ def identical(a, b):
                 return True
 
 
-def validate(profile, report):
+def validate(profile, report, derived_trailer=False):
     """Reject new region/kind families; ordering and multiplicity may vary."""
     errors = []
     def family(label):
@@ -40,7 +46,11 @@ def validate(profile, report):
             return 'arena.hash-storage'
         return label
 
+    if len(profile['sections']) != len(report['sections']):
+        return ['section count changed']
     for old, new in zip(profile['sections'], report['sections']):
+        if derived_trailer and old['name'] == new['name'] == 'trailer':
+            continue
         if old['name'] != new['name']:
             errors.append('section order changed')
             continue
@@ -88,20 +98,37 @@ def main():
     parser.add_argument('--report', type=Path, required=True)
     parser.add_argument('--calibration', action='append', type=Path, default=[],
                         help='additional unchanged-base classifier report')
+    parser.add_argument('--source-root', type=Path,
+                        help='candidate source checkout; authenticated against its capture')
     args = parser.parse_args()
-    for name in ('forms.el', 'nelisp'):
+    for name in (('forms.el', 'arena.el') if args.source_root else ('forms.el', 'nelisp')):
         if not identical(args.left / name, args.right / name):
             print(f'FAIL: {name} differs; no dump-noise exception for code', file=sys.stderr)
             return 1
+    executable = None
+    if args.source_root:
+        executable = exe.compare(args.left, args.right, args.source_root)
+        # The only trailer exception is the verified executable's own raw digest.
+        for directory, side in ((args.left, 'left'), (args.right, 'right')):
+            data, sections, _, _ = diff.image(directory / 'nelisp.cold')
+            _, start, end = next(s for s in sections if s[0] == 'trailer')
+            expected = bytes.fromhex(executable[side]['digest']['value'])
+            if end-start != 48 or data[start+16:end] != expected:
+                raise ValueError('cold trailer does not carry authenticated binary digest')
+            data.close()
     profiles = [json.loads(p.read_text()) for p in [args.profile, *args.calibration]]
     if any(not p['sections'][3]['equal'] for p in profiles):
         raise ValueError('calibrations must have identical build-digest trailers')
     profile = merge_profiles(profiles)
     report = diff.compare(args.left / 'nelisp.cold', args.right / 'nelisp.cold')
-    errors = validate(profile, report)
+    errors = validate(profile, report, derived_trailer=bool(executable))
+    report['executable'] = executable
     report['acceptance_errors'] = errors
     args.report.write_text(json.dumps(report, indent=2) + '\n')
-    print('native-kit: ' + ('FAIL ' + '; '.join(errors[:6]) if errors else 'PASS forms, executable, calibrated dump noise'))
+    passed = ('ordered forms/arena, source-derived executable slots' if executable
+              else 'forms, exact executable')
+    print('native-kit: ' + ('FAIL ' + '; '.join(errors[:6]) if errors
+                            else 'PASS ' + passed + ', calibrated dump noise'))
     return bool(errors)
 
 

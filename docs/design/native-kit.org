@@ -2,12 +2,13 @@
 #+STATUS: PROPOSED
 
 * Scope and reproducible census
-This is an inventory and migration design, not an installed library. Stage 1
-changes only docs and tools. In particular, it does not change
+This records the inventory, migration design and extraction acceptance. Stage 1
+changed only docs and tools. In particular, it did not change
 =scripts/nelisp-standalone-build.el=, load order, emitted IR, symbols or binary.
 Migration step 2 was originally blocked by differing fresh baseline dumps.
 The nkit3 section below defines a bounded structural-noise alternative;
-strict executable and ordered-form identity remain mandatory.
+nkit5 below defines the current three-checksum executable exception.
+Ordered forms and every other executable byte remain identical.
 Baseline: =origin/cloud/rxcore3-local=, commit =da4f009fde29c1b17eed3f0de9e297a3c308021b=.
 The build file contains 406 textual =m5_= definitions, but is not the whole
 native implementation: =nl_gb_dec= and =nl_gb_leads= live in
@@ -591,6 +592,43 @@ non-single-match patterns remain. No matched edit is within 20 lines of the
 move. Live mutation rows, full self-gate and parity were not run for this
 rejected candidate. Changing the executable-byte rule or redesigning the
 cache-fingerprint policy requires a separate owner decision.
+
+* Second acceptance decision (nkit5, 2026-12-18)
+The owner now permits executable differences ONLY in three source-derived
+fields: source-compatibility fingerprint, native-startup source checksum,
+and build digest. This supersedes the strict executable identity requirement
+above; it does not permit arbitrary rodata or instruction changes.
+=tools/ai/native-kit-executable.py= derives file offsets from ELF64 symbol
+and section tables, locates the two named source bindings within their
+literal symbols, and uses the declared =nl_build_digest= marker layout.
+It reconstructs the startup companion from candidate sources in a separate
+host process without linking or dumping, compares it by streaming, and
+recomputes the source census/serialization hash, companion source SHA256,
+and binary SHA256 with its digest slot zeroed. Candidate receipts must match
+the current source checkout. A streamed comparison rejects every unequal
+byte outside these exact fields, including bytes in the same literal symbol.
+The capture records complete ordered arena data as well as ordered emitted
+unit hashes, the generated startup source, and source-hash receipts. Neither
+binary nor dump is rewritten by acceptance. Dump acceptance retains the
+unchanged-base noise classes and the earlier definition-provenance exception;
+the trailer must carry exactly the independently verified executable digest.
+Every pure-move commit must also compare =pe sk ucl ld1= against the base:
+median of three Ir measurements each, absolute change <=0.05%. Use identical
+fixture paths on both sides; retain raw counts and artifact identities.
+=tools/ai/native-kit-perf.py= checks all four rows, exactly three repeats,
+matched iteration counts and rational medians from raw PMC counts. It hashes
+the binary, runtime dump and raw TSV for both sides.
+The tier runner's CPU guard rejected the owner's allowed CPU 10 before
+collecting/comparing any rows. Its guard now also permits 10 and 12-14;
+comparison logic is unchanged. The recorded-map control went from immediate
+rejection to 21161 checked rows, zero findings (0.07 seconds).
+Capture retains old unit-cache keys with the existing NOPRUNE option.
+Otherwise a later builder hash prunes the earlier candidate's units and a
+source-only startup reconstruction can require a full recompilation. The
+reconstruction stops immediately after writing startup source, before the
+unrelated driver preparation. No cache authenticity rule is weakened.
+No native body, reader builtin, FX/GC or regexp implementation changes are
+part of these moves. Existing contracts/reference headers remain attached.
 
 * S1 Dump diagnosis and conservative alternative
 ** S1.1 Classifier and rejection controls execute
