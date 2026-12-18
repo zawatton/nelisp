@@ -2025,7 +2025,11 @@ edits (`aset', parent-table changes) stay visible to the predicates."
             names (cdr names)))
     (when (and portable (not hit) (>= target ?a) (<= target ?z))
       (setq hit (nlre--set-in-ranges ranges (- target 32))))
-    (when (and nlre--fold (not portable) (not hit))
+    (when (and nlre--fold (not portable) (not hit)
+               ;; Standard folding keeps every ASCII range member in ASCII.
+               ;; A wide target therefore has no preimage in these ranges.
+               ;; Dynamic POSIX predicates above still see the live character.
+               (or nlre--translate-table (not ascii-ranges)))
       ;; Canonicalization is deliberately deferred.  Enumerating the raw
       ;; ranges honors even direct edits to a canonical table without a
       ;; synchronized equivalence-cycle table.
