@@ -81911,49 +81911,68 @@ retains the checkout default. Application outputs still go to OUTPUT."
       (if (< c 128) (m5_rx_sy (+ sm 1024) c)
         (nk_chars_syntax_code (ptr-read-u64 sm ,(* (- nelisp-rx-context-syntax-slot nelisp-rx-context-map-slot) 8)) c (ptr-read-u64 sc 3160016))))
     (defun m5_rx_bnd (tp n pos op sm huni sc)
-      (let* ((bb (if (= pos 0) -1
-                     (if (= huni 1)
-                         (let* ((c (heap-read-u8 tp (- pos 1)))) (if (< c 128) c (+ c 4194048)))
-                       (sar (nl_gb_dec tp (m5_rx_prev tp pos huni) pos) 3))))
-             (ab (if (>= pos n) -1
-                     (if (= huni 1)
-                         (let* ((c (heap-read-u8 tp pos))) (if (< c 128) c (+ c 4194048)))
-                       (sar (nl_gb_dec tp pos n) 3)))))
+      (let* ((bb (if (= pos 0) -1 (heap-read-u8 tp (- pos 1))))
+             (ab (if (>= pos n) -1 (heap-read-u8 tp pos))))
         (if (if (>= op 18) (if (<= op 19) (if (< bb 0) 1 (< ab 0)) 0) 0)
             (if (= op 18) 1 0)
-          (if (if (>= bb 128) (< (m5_rx_syntax sm bb sc) 0)
-                    (if (>= ab 128) (< (m5_rx_syntax sm ab sc) 0) 0)) -2
-            (let* ((bc (if (< bb 0) 0 (m5_rx_syntax sm bb sc)))
-                   (ac (if (< ab 0) 0 (m5_rx_syntax sm ab sc)))
-                   (wb (if (= bc 2) 1 (if (= bc 3) 2 0)))
-                   (wa (if (= ac 2) 1 (if (= ac 3) 2 0)))
+          (if (if (>= bb 128) 1 (>= ab 128))
+                  (let* ((bb (if (= pos 0) -1
+                           (if (= huni 1)
+                               (let* ((c (heap-read-u8 tp (- pos 1)))) (if (< c 128) c (+ c 4194048)))
+                                 (sar (nl_gb_dec tp (m5_rx_prev tp pos huni) pos) 3))))
+                         (ab (if (>= pos n) -1
+                           (if (= huni 1)
+                               (let* ((c (heap-read-u8 tp pos))) (if (< c 128) c (+ c 4194048)))
+                                 (sar (nl_gb_dec tp pos n) 3)))))
+                (if (if (>= op 18) (if (<= op 19) (if (< bb 0) 1 (< ab 0)) 0) 0)
+                        (if (= op 18) 1 0)
+                  (if (if (>= bb 128) (< (m5_rx_syntax sm bb sc) 0)
+                        (if (>= ab 128) (< (m5_rx_syntax sm ab sc) 0) 0)) -2
+                        (let* ((bc (if (< bb 0) 0 (m5_rx_syntax sm bb sc)))
+                           (ac (if (< ab 0) 0 (m5_rx_syntax sm ab sc)))
+                           (wb (if (= bc 2) 1 (if (= bc 3) 2 0)))
+                           (wa (if (= ac 2) 1 (if (= ac 3) 2 0)))
+                           (b1 (if (< op 20) (if (= wb 1) 1 0) (if (> wb 0) 1 0)))
+                           (a1 (if (< op 20) (if (= wa 1) 1 0) (if (> wa 0) 1 0)))
+                           (split (if (and (< op 20) (= wb 1) (= wa 1)
+                                           (or (>= bb 256) (>= ab 256)))
+                                          (nk_chars_word_boundary bb ab
+                                                                  (ptr-read-u64 sm ,(* (- nelisp-rx-context-scripts-slot nelisp-rx-context-map-slot) 8))
+                                                                  (ptr-read-u64 sm ,(* (- nelisp-rx-context-categories-slot nelisp-rx-context-map-slot) 8))
+                                                                  (ptr-read-u64 sm ,(* (- nelisp-rx-context-combining-slot nelisp-rx-context-map-slot) 8))
+                                                                  (ptr-read-u64 sm ,(* (- nelisp-rx-context-separating-slot nelisp-rx-context-map-slot) 8))
+                                                                  (ptr-read-u64 sc 3160016)) 0)))
+                          (if (< split 0) -2
+                        (if (if (= op 16) 1 (= op 20))
+                                (if (if (= a1 1) (or (= b1 0) (= split 1)) 0) 1 0)
+                          (if (if (= op 17) 1 (= op 21))
+                                  (if (if (= b1 1) (or (= a1 0) (= split 1)) 0) 1 0)
+                                (if (= op 18) (if (or (/= b1 a1) (= split 1)) 1 0) (if (or (/= b1 a1) (= split 1)) 0 1)))))))))
+            (let* ((wb (if (< bb 0) 0 (m5_rx_sy sm bb)))
+                   (wa (if (< ab 0) 0 (m5_rx_sy sm ab)))
                    (b1 (if (< op 20) (if (= wb 1) 1 0) (if (> wb 0) 1 0)))
-                   (a1 (if (< op 20) (if (= wa 1) 1 0) (if (> wa 0) 1 0)))
-                   (split (if (and (< op 20) (= wb 1) (= wa 1)
-                                   (or (>= bb 256) (>= ab 256)))
-                              (nk_chars_word_boundary bb ab
-                                (ptr-read-u64 sm ,(* (- nelisp-rx-context-scripts-slot nelisp-rx-context-map-slot) 8))
-                                (ptr-read-u64 sm ,(* (- nelisp-rx-context-categories-slot nelisp-rx-context-map-slot) 8))
-                                (ptr-read-u64 sm ,(* (- nelisp-rx-context-combining-slot nelisp-rx-context-map-slot) 8))
-                                (ptr-read-u64 sm ,(* (- nelisp-rx-context-separating-slot nelisp-rx-context-map-slot) 8))
-                                (ptr-read-u64 sc 3160016)) 0)))
-              (if (< split 0) -2
-                (if (if (= op 16) 1 (= op 20))
-                  (if (if (= a1 1) (or (= b1 0) (= split 1)) 0) 1 0)
+                   (a1 (if (< op 20) (if (= wa 1) 1 0) (if (> wa 0) 1 0))))
+              (if (if (= op 16) 1 (= op 20))
+                  (if (if (= a1 1) (= b1 0) 0) 1 0)
                 (if (if (= op 17) 1 (= op 21))
-                    (if (if (= b1 1) (or (= a1 0) (= split 1)) 0) 1 0)
-                  (if (= op 18) (if (or (/= b1 a1) (= split 1)) 1 0) (if (or (/= b1 a1) (= split 1)) 0 1))))))))))
+                    (if (if (= b1 1) (= a1 0) 0) 1 0)
+                  (if (= op 18) (if (= b1 a1) 0 1) (if (= b1 a1) 1 0)))))))))
     ;; SYNCLS MASK NEG at byte POS (op 22): ASCII uses the cached class map;
     ;; wide characters read the selected live syntax table. Return byte width,
     ;; zero for no match, or -2 for an unsupported table/class.
     (defun m5_rx_cls (tp pos lim mask neg sm huni sc)
       (if (>= pos lim) 0
-        (let* ((dec (if (= huni 1) (let* ((c (heap-read-u8 tp pos)))
-                                   (+ (* (if (< c 128) c (+ c 4194048)) 8) 1))
-                     (nl_gb_dec tp pos lim)))
-               (cls (if (< dec 0) -2 (m5_rx_syntax sm (sar dec 3) sc))))
-          (if (or (< cls 0) (>= cls 16)) -2
-            (if (= (logand (shr mask cls) 1) neg) 0 (logand dec 7))))))
+        (let* ((b (heap-read-u8 tp pos)))
+          (if (< b 128)
+              (let* ((cls (m5_rx_sy (+ sm 1024) b)))
+                (if (or (< cls 0) (>= cls 16)) -2
+                  (if (= (logand (shr mask cls) 1) neg) 0 1)))
+                (let* ((dec (if (= huni 1) (let* ((c (heap-read-u8 tp pos)))
+                                         (+ (* (if (< c 128) c (+ c 4194048)) 8) 1))
+                          (nl_gb_dec tp pos lim)))
+                   (cls (if (< dec 0) -2 (m5_rx_syntax sm (sar dec 3) sc))))
+              (if (or (< cls 0) (>= cls 16)) -2
+                (if (= (logand (shr mask cls) 1) neg) 0 (logand dec 7))))))))
     ;; Character position of byte P (>= FOUND) of the match that starts at
     ;; byte FOUND = character CS; HUNI 1 means one byte per character.
     (defun m5_rx_cp (tp huni found cs p)
