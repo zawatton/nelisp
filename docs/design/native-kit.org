@@ -528,6 +528,70 @@ two-commit plan and cached-index patches are in =target/nkit3/commit-plan.sh=,
 the working tree already contains their final content. Draft extraction is
 excluded from both commits.
 
+* Step 3 owner acceptance (nkit4, 2026-12-18)
+The owner permits embedded source-identity records to change in a pure move,
+subject to all three independent checks:
+1. Ordered emitted arena forms are identical.
+2. =target/nelisp= is byte-identical (streamed comparison).
+3. Every dump difference belongs either to the already calibrated
+   base-versus-base noise classes or to separately audited source-identity
+   records. List every changed identity record as old file:position to new
+   file:position, for exactly the moved definitions and no others.
+This extends the nkit3 contract for definition provenance only; it does not
+authorize changing native bodies, FX/GC internals or regexp implementations.
+
+The existing blocker needs a distinction: the known changed prelude form is
+=nelisp-native-cache--build-source-identity=, an opaque SHA256 of complete
+top-level =src/=, =lisp/=, =scripts/= source files and one vendor input.
+It is a runtime/compiler cache compatibility fence, not a definition's
+file:position provenance record. Its producer is
+=nelisp-standalone--native-cache-source-identity=; its consumer is
+=nelisp-standalone--reader-repl-prelude-source=. The digest cannot truthfully
+be listed as an old/new definition position. Do not pin it to an old value
+or silently classify its changes as calibrated dump noise. An explicit
+answer about this separate fingerprint is required before accepting a move
+that changes it. Preparation and exact-arena probes may proceed meanwhile.
+
+The baseline fingerprint is also present verbatim in the executable, at
+zero-based byte offset 26856371 in =target/nkit3/scaffold/nelisp=, and at
+offset 19404976 in its cold image (bounded mmap search, no rewriting).
+Consequently a dump-only exception must not be assumed to preserve the
+executable-byte condition; check the candidate executable independently.
+
+The nkit4 alignment-only candidate was built with the same pinned identity,
+capture harness and warm-cache policy. Both its complete arena tree and its
+=forms.el= match the scaffold baseline exactly. Host kit ERT passed 2/2.
+The five immediate-value forms were also probed together with alignment and
+preserve the complete arena tree; that second proposal was not built.
+
+The alignment executable fails the mandatory streamed byte comparison:
+baseline SHA256 =d82410fa655c87fd66a7d20ccd03d88b7bf7806ec33d54142d9e45ab1b4b6338=,
+candidate =bf113ab4e468396a4dfb847e96e91ea48f3f83eafd1f8d9a2c4baf5e248dd2ea=.
+Both are 38168424 bytes. All 155 changed bytes are within three checksum
+slots (zero-based offsets): source-cache fingerprint at 26856371 (64 bytes),
+native-startup source checksum at 32948918 (64 bytes), and the stamped
+=nl_build_digest= payload at 37827266 (32 bytes). These are not definition
+file:position records. =target/nkit4/executable-diff.json= lists every unequal
+interval and the exact old/new source-cache fingerprint. The acceptance
+tool rejects this candidate before dump classification: =nelisp differs=.
+No dump normalization or expanded noise calibration was attempted.
+
+Therefore no production move is accepted. Production sources, executable
+and ordinary cold image were restored to the scaffold baseline; the rejected
+capture remains under =target/nkit4/mem/=. Generated startup/artifact caches
+from the experiment are not accepted baseline evidence. Independent proposed
+mem/value patches and static locations remain under =target/nkit4/=, clearly
+marked unaccepted. Only this design update is proposed for commit. Git
+refused =index.lock= as read-only; =target/nkit4/commit-plan.sh= provides the
+documentation commit plan. No rx/FX/GC internals or native bodies changed.
+No UTF-8/text/chars module was installed, leaving natmb1's files untouched.
+The 41 mutation rows targeting the builder were statically checked on base
+and candidate: per-row substitution effects are unchanged; ten pre-existing
+non-single-match patterns remain. No matched edit is within 20 lines of the
+move. Live mutation rows, full self-gate and parity were not run for this
+rejected candidate. Changing the executable-byte rule or redesigning the
+cache-fingerprint policy requires a separate owner decision.
+
 * S1 Dump diagnosis and conservative alternative
 ** S1.1 Classifier and rejection controls execute
 cmd: ulimit -v 8388608; python3 test/nelisp-native-kit-dump-diff-test.py
