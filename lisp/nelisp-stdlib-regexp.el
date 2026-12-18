@@ -3058,11 +3058,15 @@ assuming their bytes have the UTF-8 representation of a Unicode scalar."
   "Whether NODE needs character membership rather than an ASCII bitmap."
   (and (eq (car node) :set)
        (or (nth 1 node)
-           (catch 'class
-             (dolist (name (nth 3 node))
-               (unless (member name '("digit" "xdigit" "ascii" "cntrl")) (throw 'class t))))
-           (catch 'wide
-             (dolist (r (nth 2 node)) (when (>= (cdr r) 128) (throw 'wide t)))))))
+           (let ((names (nth 3 node)) (ranges (nth 2 node)) (widep nil))
+             (while (and names (not widep))
+               (unless (member (car names) '("digit" "xdigit" "ascii" "cntrl"))
+                 (setq widep t))
+               (setq names (cdr names)))
+             (while (and ranges (not widep))
+               (when (>= (cdr (car ranges)) 128) (setq widep t))
+               (setq ranges (cdr ranges)))
+             widep))))
 
 (defvar nlre--nat-case-owner nil)
 (defun nlre--nat-posix-set (node)
