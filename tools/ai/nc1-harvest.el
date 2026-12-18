@@ -19,7 +19,14 @@
                    (nelisp-nc--closure-list cell)
                  cell))
            (rec (and (eq (car-safe fn) 'closure)
-                     (progn (nelisp--fx-register name) (gethash (nthcdr 3 fn) nelisp--fx-table))))
+                     (progn
+                       ;; Fresh definitions can still hold a first-call heat
+                       ;; counter. Explicit harvesting must compile that body.
+                       (let ((state (gethash (nthcdr 3 fn) nelisp--fx-table)))
+                         (when (or (integerp state) (eq state 'none))
+                           (remhash (nthcdr 3 fn) nelisp--fx-table)))
+                       (nelisp--fx-register name)
+                       (gethash (nthcdr 3 fn) nelisp--fx-table))))
            (c (and (vectorp rec) (/= (aref rec 1) -1) (if (fboundp 'nelisp-nc--recompile)
                   (nelisp-nc--recompile fn)
                 (nelisp-fxir-recompile fn)))))

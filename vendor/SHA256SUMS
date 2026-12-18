@@ -2188,3 +2188,4 @@ d5252d08e2e03cc9ea8f2c212c9a56bfab064faefd81baf57d41a4018b567b38  vendor/emacs-e
 605256d2f53afef55fc32a5b41446c0956dc56dc6c8e34cb2e03f9f7970b3038  vendor/emacs-etc/charsets/VSCII.map
 d7e0d61d46729f9cedb4180b7d0fe986889e454a48f0d7a18751e1d6b918d826  vendor/emacs-etc/charsets/stdenc.map
 5e52dfe696cfd34309520b7f9b608d678424bd7b61d2ee2e8b4c021d9639e48c  vendor/emacs-etc/charsets/symbol.map
+3690083d2853d5c5ee56d4b1abaf8731c268a8b26dc367e239f979781b507268  vendor/emacs-lisp/gnus/nnheader.el

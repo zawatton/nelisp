@@ -925,12 +925,10 @@ Quoted data and bare function references are not executable subforms."
             found))))))
 
   (defvar nelisp--load-file-local-specials nil
-    "Symbols declared by initializer-free top-level `defvar' in this file.
-GNU `load' evaluates a whole lexical file in one interpreter environment,
-and `(defvar SYM)' adds SYM to it, so later forms of the same file bind
-SYM dynamically.  Each form here is evaluated separately, so the loader
-carries these declarations forward in the environment it passes to `eval'.
-`nelisp--load-eval-source-incremental' rebinds this to nil per file.")
+    "One-slot evaluator context retained between source forms in this file.
+Its slot holds GNU eval's lexical environment (nil for dynamic evaluation).
+The evaluator records executed local declarations before unwinding each
+form's scope; file and bundle-member boundaries discard the context.")
 
   (defun emacs-load--bundle-member-boundary-p (gap)
     "Return non-nil when the skipped text GAP holds a bundle member marker.
@@ -941,17 +939,25 @@ scripts/build-nelisp-bootstrap.el writes `;;; >>> FILE' before and
         (string-prefix-p ";;; >>> " gap)
         (string-prefix-p ";;; <<< " gap)))
 
-  (defun nelisp--load-note-local-specials (form)
-    "Record initializer-free `defvar' declarations in top-level FORM."
-    (cond
-     ((and (eq (car-safe form) 'defvar)
-           (consp (cdr form))
-           (null (cddr form))
-           (symbolp (cadr form)))
-      (unless (memq (cadr form) nelisp--load-file-local-specials)
-        (push (cadr form) nelisp--load-file-local-specials)))
-     ((eq (car-safe form) 'progn)
-      (mapc #'nelisp--load-note-local-specials (cdr form)))))
+  (defvar nelisp--load-native-context-eval
+    (fboundp 'nelisp--env-globals-op)
+    "Whether the process supplies the private file evaluator entry.
+Select once; GNU host tests use the Lisp reference below.")
+
+  (defun nelisp--load-note-local-specials (form context)
+    "Lisp reference: evaluate FORM and retain its executed declarations.
+GNU host evaluation uses a closure to read the environment before eval
+unwinds it.  The native evaluator captures only when declarations change."
+    ;; Standalone file callers supply a context; direct host tests may not.
+    (unless context
+      (setq context (vector (and (boundp 'lexical-binding) lexical-binding))))
+    (if (null (aref context 0))
+        (eval form nil)
+      (let ((nelisp--load-file-local-specials context))
+        (eval (list 'prog1 form
+                    '(aset nelisp--load-file-local-specials 0
+                           (aref (function (lambda () nil)) 2)))
+              (aref context 0)))))
 
   (defun nelisp--load-eval-one-form (form)
     "Evaluate FORM, treating a top-level `cc-provide' as `provide'.
@@ -970,12 +976,10 @@ In a lexical file, FORM sees the file's earlier initializer-free
     ;; retains nested aliases such as `cl-flet*' as ordinary calls.
     (when (emacs-load--macro-alias-form-p form)
       (setq form (macroexpand-all form)))
-    (let ((lexical (and (boundp 'lexical-binding) lexical-binding)))
-      (prog1 (eval form (if (and lexical nelisp--load-file-local-specials)
-                            (append nelisp--load-file-local-specials '(t))
-                          lexical))
-        (when lexical
-          (nelisp--load-note-local-specials form)))))
+    (if nelisp--load-native-context-eval
+        (nelisp--env-globals-op 'eval-source-form form
+                                nelisp--load-file-local-specials)
+      (nelisp--load-note-local-specials form nelisp--load-file-local-specials)))
 
   (defun emacs-load--source-lexical-binding (source)
     "Return the `lexical-binding' value SOURCE's first-line cookie selects.
@@ -1184,12 +1188,12 @@ avoiding a whole-tail fallback for one large container.
 Runtimes without the native probe continue through the original per-form
 scan unchanged."
     (setq source (emacs-load--byte-indexed-source source))
-    (let ((lexical-binding (emacs-load--source-lexical-binding source))
+    (let* ((lexical-binding (emacs-load--source-lexical-binding source))
           (pos 0)
           (len (length source))
           (last nil)
           (count 0)
-          (nelisp--load-file-local-specials nil)
+          (nelisp--load-file-local-specials (vector lexical-binding))
           (native-probe-available (fboundp 'nelisp--read-all-from-string-native))
           (byte-source (not (multibyte-string-p source)))
           ;; The source is private to this load. Check the byte encoding and
@@ -1202,9 +1206,10 @@ scan unchanged."
                ;; A generated bundle concatenates many files; GNU would load
                ;; each separately, so its declarations end at a member marker.
                (when (and nelisp--load-file-local-specials
+                          (consp (aref nelisp--load-file-local-specials 0))
                           (emacs-load--bundle-member-boundary-p
                            (substring source before pos)))
-                 (setq nelisp--load-file-local-specials nil))
+                 (setq nelisp--load-file-local-specials (vector lexical-binding)))
                (< pos len))
         (let ((probe (and native-probe-available
                            (emacs-load--native-read-one
@@ -1275,7 +1280,8 @@ scan unchanged."
            (len (length source))
            (pos 0)
            (count 0)
-           (nelisp--load-file-local-specials nil))
+           (nelisp--load-file-local-specials
+            (vector (and (boundp 'lexical-binding) lexical-binding))))
       (while (< (setq pos (nelisp--rd-skip-ws source pos len)) len)
         (let ((result (read-from-string source pos)))
           (setq pos (cdr result))

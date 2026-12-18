@@ -722,10 +722,17 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
     (dotimes (_ (1+ nelisp--fx-anon-calls))
       (goto-char (point-max))
       (search-backward "b" nil t)))
-  ;; Deferring the optional frontend must not leave the GNU sequence
-  ;; dispatcher interpreted merely because it was no longer exercised.
-  (when (interpreted-function-p (symbol-function 'seq-take-while))
-    (byte-compile 'seq-take-while))
+  ;; Deferring the optional frontend must not leave GNU sequence
+  ;; dispatchers interpreted. Executed file-local declarations also make
+  ;; source generalizer closures distinct from prefilled constants, so the
+  ;; full seq dispatchers can survive instead of their bytecode methods.
+  ;; Prepare those through the general compiler at this existing boundary.
+  (dolist (name '(seq-take-while seq-do seq-every-p seq-some))
+    ;; Materialize GNU's lazy dispatcher first; compiling the lazy closure
+    ;; alone would install a fresh interpreted dispatcher on its first call.
+    (funcall name #'ignore nil)
+    (when (interpreted-function-p (symbol-function name))
+      (byte-compile name)))
   ;; GNU inline expansion may byte-compile this shared predicate while
   ;; preparing other providers. Restore only its authenticated native row.
   (nemacs-runtime-image-preload--install-bytecomp-rows repo-root '(autoloadp))
