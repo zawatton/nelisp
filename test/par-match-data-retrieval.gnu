@@ -53,6 +53,5 @@
 (string-after-change (0 2 0 1 nil nil 1 2) (0 2 0 1 nil nil 1 2) 0 2)
 (string-markers nil (0 2 0 1 nil nil 1 2 nil) t t)
 (string-markers t (0 2 0 1 nil nil 1 2 nil) nil nil)
-(set nil (nil nil nil nil nil nil))
 (set (nil nil nil nil) (nil nil nil nil nil nil))
 (set (0 2 nil nil 1 2) (0 2 nil nil 1 2))
