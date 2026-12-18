@@ -7412,11 +7412,7 @@ it shares with cons and symbol blocks.")
     ;; the AOT `shift' IR (opcode 67).  Int decode = (sar v 2): v=(n<<2)|1, so
     ;; an arithmetic right-shift by 2 recovers n (sign-preserving, validated for
     ;; +/- n).  Encode is n*4+1 (no shift needed).  Nil/T use direct compare.
-    (defun nl_val_is_imm (v) (logand v 1))
-    (defun nl_val_int (v) (sar v 2))
-    (defun nl_imm_int (n) ,(nelisp-value-layout-fixnum 'n))
-    (defun nl_imm_nil () ,(nelisp-value-layout-constant :nil))
-    (defun nl_imm_t () ,(nelisp-value-layout-constant :t))
+    ,@(nk-registry-forms 'value-immediate)
     ;; Doc 216: pointer WORDs dispatch on their low three bits -- 000 a
     ;; legacy view, 010 a direct cons (payload | 2), 110 a vectorlike.
     (defun nl_val_tag (v)
