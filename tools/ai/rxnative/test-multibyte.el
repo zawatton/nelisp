@@ -189,6 +189,17 @@
   (dolist (fold '(nil t))
     (prin1 (list 'MB mb-count (mb-answer "\\cj+日本語" text fold 0))) (terpri)
     (setq mb-count (1+ mb-count))))
+;; A table-only class proof must avoid traversing unrelated text properties.
+(when (getenv "RX_MB_NATIVE")
+  (with-temp-buffer
+    (insert "a") (put-text-property 1 2 'face 'bold)
+    (let* ((parse-sexp-lookup-properties t) (syntax-propertize-function nil)
+           (nlre--nat-allow-syn t) (nlre--nat-allow-cls t)
+           (program (nlre--nat-compile "[[:word:]]" nil)))
+      (cl-letf (((symbol-function 'text-property-not-all)
+                 (lambda (&rest _) (error "Table-only proof traversed properties"))))
+        (unless (nlre--nat-class-properties-safe-p program)
+          (error "Missing table-only class proof"))))))
 ;; Proof-only header bits must not initialize the category prefix scratch.
 (when (getenv "RX_MB_NATIVE")
   (let ((pattern "[\200-\377]") (text "(defun foo (x)"))

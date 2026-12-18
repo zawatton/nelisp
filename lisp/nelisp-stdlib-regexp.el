@@ -4237,6 +4237,7 @@ syntax classes are allowed only when every consuming mask is unchanged."
 (defun nlre--nat-class-properties-safe-p (program)
   "Whether the native class program can use buffer-global syntax."
   (or (not parse-sexp-lookup-properties)
+      (and (stringp program) (nlre--nat-property-independent-p program))
       (and (not (and (boundp 'syntax-propertize-function) syntax-propertize-function))
            (or (and (boundp 'nelisp--current-buffer)
                     nelisp--current-buffer
@@ -4244,9 +4245,7 @@ syntax classes are allowed only when every consuming mask is unchanged."
                     (null (aref nelisp--current-buffer 9)))
                (not (text-property-not-all (point-min) (point-max)
                                            'syntax-table nil))))
-      (and (stringp program)
-           (or (nlre--nat-property-independent-p program)
-               (nlre--nat-syntax-properties-safe-p program)))))
+      (and (stringp program) (nlre--nat-syntax-properties-safe-p program))))
 
 (defun nlre--nat-cls-ensure (entry)
   "Ready the syntax maps ENTRY's program reads; nil when it must not run natively."
