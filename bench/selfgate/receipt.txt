@@ -1,144 +1,64 @@
 selfgate-receipt v1
-status: PASS (scoped c5 checks only; full gate not run)
-commit: UNCOMMITTED (Git index.lock refused: read-only filesystem)
-parent: 0f64b8acd8596a5551a318014004ac958a22b914
+status: PASS (scoped c6 checks; no full gate)
+commit: UNCOMMITTED (index.lock refused: read-only filesystem)
 tree: UNCOMMITTED
-regexp-source-sha256: 9256d52449694a6e6e2d16c5077e9c844f300c7f6e9598e1134a57e40e3838e9
-native-table-sha256: e803f65e8393f56632f2ba47e693395802268eed7378b11c0ab3d8388159d3e9
 base: dde45ee1922189936b45e4bb71f51e38a3ade95a
-starting-head: 0f64b8acd (gui-scroll merge already reverted)
-date: 2026-12-18T04:56:24.852020+00:00
-binary-sha256: 0df02888964b78d5eecba0e111ee2fbf08f24651da2360b066c42af06b118ac3
-dump-sha256: 6efe619b624744dee96f866cd32f14d3a3de4be1c61ec5d97ccd74533051b8e5
+starting-head: 6a0d956824e64725b772f0eef76293be0f7b63b4
+date: 2026-12-18T05:56:33.030866+00:00
+binary-sha256: ae121a2f99f64e6e31ab97dc422b23df3776d37c564e582a4fee6cc893dfe128
+dump-sha256: 061df599ee40c372c1693e62ba23202ca118b1c844e50773173caaf5039a8fd0
+regexp-source-sha256: eee196950274e136278955ba0c5ce73c47f27d55481c5414871ce16b361c591b
+native-table-sha256: 44a0142b55fad5aa8c85d7ce5279ccc0e346708c59b9183d277cf15ce1202935
 
-r151 candidate c5 notes table (Ir/call; percent against r150):
+r151 candidate c6: point assertions in alternatives
+
+Attribution correction: this is also present on r150. The supplied
+integ-receipt/r151/par/r150/par-regexp-anchor-starters.out has the same
+four buffer failures as r151. A fresh original-row run on r150pin agrees.
+The r150pin binary SHA is 6bb1e11b9475d9b04eb17629b21016ee031148afc39b82fa4021d6e477c73a2d.
+Git bisect --first-parent was started in an isolated worktree, then stopped
+and reset when the purported good endpoint failed. No first bad commit can
+be attributed within the requested r150..r151 interval with this oracle.
+
+Root cause: the Lisp parser read \= as a literal equals sign. Introduce
+the :point zero-width node, compare against the live window's point offset,
+and cache 'none for snapshot starter programs requiring point context.
+Syntax and line/buffer assertions retain their full subject/current-table
+context; syntax properties already decline the snapshot route.
+GNU string matching never satisfies the point assertion.
+
+No new or changed handwritten native word, reader builtin, private gap
+helper or scratch offset. Ordinary Lisp remains the reference. The same
+standalone compall compiler refreshed only three rows, preserving all 960:
+nc_4871 parse-atom: existing shared list/string/parser helpers; reused by all parsers.
+nc_4821 match-atom1: shared eq/position and existing matching helpers; all atom callers.
+nc_4901 window-search: shared max/arithmetic/buffer-substring and matcher helpers;
+the point context is available to every Lisp assertion in a buffer window.
+Build: dynamic native rebuild + runtime dump; final non-native context
+predicate refinement required only a dump refresh (probe confirmed it).
+
+Parity: 49/49 runnable par-regexp-* rows match GNU; one timing/cost
+row excluded by the harness. Anchor companion: 1370/1370 records match,
+including 720 new records for point alternatives with ^, $, bos, eos and
+word boundaries, branch order, nesting, bounds, narrowing and case folding.
+Golden generated with GNU Emacs 31.1, fresh HOME and local TMPDIR.
+Mutation: all four patterns for the changed target file match once; all
+are >20 lines from the diff. No live mutation row required.
+Diff whitespace check passed. No full gate or unrelated integration checks.
+
+Matched Ir/call: same bwrap pathname, HOME, TMPDIR, fixture path and harness;
+PMC, CPU16, strict base/candidate alternation, median of three each.
+All helpers/builds/checks limited to 8 GiB virtual memory, CPUs16/17,
+at most two heavy processes, no /tmp scratch.
+
 row	control	candidate	percent
-prim1-regexp-miss	454098	453495	-0.1328
-rfc	1451670	1432961	-1.2888
-rxos	22143434	970015	-95.6194
-rcj	1250514	1250626	+0.0090
-nclst	2711883	2711933	+0.0018
-ld1	799578	799286	-0.0365
-gelc	140568165	140712004	+0.1023
-bcf	2336886975	2319864847	-0.7284
+rfc	1451674	1433397	-1.2590
+rxos	22143429	977888	-95.5838
+prim1-regexp-miss	454105	453541	-0.1242
+rcj	1250730	1250653	-0.0062
+nclst	2711995	2711951	-0.0016
 
-Method: same pathname via bwrap at .lane-tmp/matched-root; same HOME,
-TMPDIR, fixture pathname and harness; PMC backend; CPU 21; strict
-base/candidate/base/candidate/base/candidate; median of 3 each.
-Fixture: .lane-tmp/c5-fixtures. Build, compiler, benchmark and Python helpers limited to 8 GiB virtual memory;
-no more than two heavy processes. No /tmp scratch and no prohibited CPU requested for builds or measurements.
-
-Attribution: matched Callgrind N=500 minus N=0 reproduces the c3 miss
-rise 453655.38 -> 455880.34 (+0.490%). Increased nreverse and native call
-preparation costs, rather than evidence of an extra parse/compile pass.
-The fix reverses the freshly built sequence-list spine inside parse-seq,
-using finished loop state and shared cdr/setcdr/cons primitives. It avoids
-the generic nreverse dispatch and its additional local bindings. All
-regexp parsing callers benefit; no new builtin, hand-written m5_* word,
-private byte helper, or scratch offset. The ordinary Lisp definition is
-the implementation/reference, compiled through the general compall path.
-Generated words: nc_4872 (parse-seq), shared cons/cdr/setcdr; nc_4873
-(parse-set), shared existing range/class parsing and nreverse. Both
-serve all regexp parsing callers; no hand-written native word changed.
-Empty class lists bypass nreverse in parse-set. The c3 atom/set promotions and POSIX terminator reuse remain in place.
-
-Verification: spine-reversal two-pass build: 960 providers, META-FIT yes,
-DONE34. Final fixed-character follow-up: source definition evaluated in the
-same standalone compiler context, compall regeneration retained 960 rows
-and changed only parse-seq and parse-set; then native rebuild and runtime dump bake.
-No compiler or prelude macro changes; seed harvest was not repeated. Related host ERT: 8/8. Mutation table rows 788 and 814 contain
-four edit patterns; each still matches exactly once, all >20 lines from
-the diff, hence no live mutation rows. The generated native table has no
-mutation target rows. No full gate, full parity, SKK, init replay or
-integration smoke repeated, per lane check scope.
-Tier uses the tiertool check/map/allow files copied under .lane-tmp;
-only the CPU whitelist was extended to permit CPU 21. Comparison logic
-and allowlist are unchanged.
-
-Raw alternating samples:
-[
-  {
-    "tag": "base",
-    "rows": {
-      "rcj": 1250514,
-      "ld1": 799578,
-      "nclst": 2712018,
-      "rfc": 1451678,
-      "bcf": 2336877852,
-      "gelc": 140569037,
-      "prim1-regexp-miss": 454099,
-      "rxos": 22143411
-    }
-  },
-  {
-    "tag": "candidate",
-    "rows": {
-      "rcj": 1250812,
-      "ld1": 799247,
-      "nclst": 2711889,
-      "rfc": 1432944,
-      "bcf": 2319864180,
-      "gelc": 140702832,
-      "prim1-regexp-miss": 453488,
-      "rxos": 970015
-    }
-  },
-  {
-    "tag": "base",
-    "rows": {
-      "rcj": 1250441,
-      "ld1": 799547,
-      "nclst": 2711852,
-      "rfc": 1451670,
-      "bcf": 2336886975,
-      "gelc": 140562590,
-      "prim1-regexp-miss": 454087,
-      "rxos": 22143467
-    }
-  },
-  {
-    "tag": "candidate",
-    "rows": {
-      "rcj": 1250490,
-      "ld1": 799286,
-      "nclst": 2711933,
-      "rfc": 1432961,
-      "bcf": 2319864847,
-      "gelc": 140712004,
-      "prim1-regexp-miss": 453495,
-      "rxos": 969998
-    }
-  },
-  {
-    "tag": "base",
-    "rows": {
-      "rcj": 1250830,
-      "ld1": 799603,
-      "nclst": 2711883,
-      "rfc": 1451665,
-      "bcf": 2336894126,
-      "gelc": 140568165,
-      "prim1-regexp-miss": 454098,
-      "rxos": 22143434
-    }
-  },
-  {
-    "tag": "candidate",
-    "rows": {
-      "rcj": 1250626,
-      "ld1": 799298,
-      "nclst": 2711951,
-      "rfc": 1432963,
-      "bcf": 2319877449,
-      "gelc": 140716043,
-      "prim1-regexp-miss": 453495,
-      "rxos": 970036
-    }
-  }
-]
-
-Tier:
-tier evidence: /home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/r151b/.lane-tmp/c5-tier-tools/tools/ai/selfgate/../../../.lane-tmp/tier.abHpr4
+tier evidence: /home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/r151b/tools/ai/selfgate/../../../.lane-tmp/tier.kvusnY
 PROMOTION	buffer-modified-p	fx -> native
 PROMOTION	buffer-substring	bytecode -> native
 PROMOTION	emacs-buffer--buffer-substring	bytecode -> native
@@ -187,21 +107,6 @@ PROMOTION	syntax-after	fx -> native
 GATE-COUNT checked=21148 findings=0 promotions=45 allowed=0
 tier: PASS
 
-Final matched Callgrind:
-# row Ir: 453655.38 -> 453040.27 (-0.136%)
-# top 5 absolute deltas sorted by self Ir
-owner	base_self	candidate_self	delta_self	base_inclusive	candidate_inclusive	delta_inclusive
-VM:wf_bytecode_w_fast_run	97426.35	70917.03	-26509.32	188047.88	211805.12	23757.24
-FX:nlre--parse-seq	0.00	4865.57	4865.57	0.00	37236.42	37236.42
-VM:wf_bytecode_execute_frame	19567.43	16147.41	-3420.02	234921.38	243426.73	8505.35
-runtime:m5_fx_run_body	54041.85	51428.96	-2612.89	828399.36	822189.86	-6209.49
-runtime:nc_call	3537.32	6038.10	2500.78	465313.88	492882.63	27568.75
-# top 5 absolute deltas sorted by inclusive Ir
-owner	base_self	candidate_self	delta_self	base_inclusive	candidate_inclusive	delta_inclusive
-AOT:nlre--nat-sm [nc_d_4832]	226.00	0.00	-226.00	390058.96	0.00	-390058.96
-AOT:nlre--nat-sm [nc_d_4861]	0.00	226.00	226.00	0.00	389452.13	389452.13
-AOT:nlre--nat-cache-entry [nc_d_4813]	226.00	0.00	-226.00	381709.21	0.00	-381709.21
-AOT:nlre--nat-cache-entry [nc_d_4838]	0.00	226.00	226.00	0.00	381139.32	381139.32
-runtime:nc_run	525.35	825.22	299.87	460249.28	519304.04	59054.76
-
-Evidence: .lane-tmp/c5 and .lane-tmp/evidence/c5-final-*; formal logs in .lane-tmp/logs.
+Evidence: .lane-tmp/c6, .lane-tmp/evidence/c6-paired-*,
+especially base-original.log, bisect-history-valid.log, par/final/summary.json,
+refresh2.log, buildpoint-native.log, buildcontext-dump.log, matched.log.
