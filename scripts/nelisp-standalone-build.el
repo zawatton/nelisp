@@ -66249,12 +66249,7 @@ correctly."
     ,@(nelisp-standalone--reader-os-source-forms)
     ,@(nelisp-standalone--reader-cold-source-forms)
     ,@(nelisp-boot-image-native-forms)
-    (defun nl_cstr_len_loop (ptr n)
-      (if (= (heap-read-u8 ptr n) 0)
-          n
-        (nl_cstr_len_loop ptr (+ n 1))))
-    (defun nl_cstr_len (ptr)
-      (if (= ptr 0) 0 (nl_cstr_len_loop ptr 0)))
+    ,@(nk-registry-forms 'mem-cstr)
     (defun nl_cstr_starts_dash_p (ptr)
       (if (= ptr 0) 0
         (if (= (heap-read-u8 ptr 0) 45) 1 0)))
@@ -77041,12 +77036,7 @@ baked driver of its own, so it gets the very same forms as a separate unit."
   (nelisp-standalone--cached-unit
    "eval-os.o"
    `(seq
-     (defun nl_cstr_len_loop (ptr n)
-       (if (= (heap-read-u8 ptr n) 0)
-           n
-         (nl_cstr_len_loop ptr (+ n 1))))
-     (defun nl_cstr_len (ptr)
-       (if (= ptr 0) 0 (nl_cstr_len_loop ptr 0)))
+     ,@(nk-registry-forms 'mem-cstr)
      ,@(nelisp-standalone--reader-os-source-forms)
      ,@(nelisp-standalone--reader-cold-source-forms)
      ;; Windows' cold loader opens the image through the pinned boot-image

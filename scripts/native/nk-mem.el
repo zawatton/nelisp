@@ -14,4 +14,13 @@
     ;; ABI: nk-v1; raw scalar arguments/result
     (defun nl_align_up (n a) (logand (+ n (- a 1)) (- 0 a)))))
 (nk-registry-register 'mem-align #'nk-mem--alignment-forms)
+(defun nk-mem--cstr-forms ()
+  "Return the existing NUL-terminated byte-length family."
+  '((defun nl_cstr_len_loop (ptr n)
+       (if (= (heap-read-u8 ptr n) 0)
+           n
+         (nl_cstr_len_loop ptr (+ n 1))))
+     (defun nl_cstr_len (ptr)
+       (if (= ptr 0) 0 (nl_cstr_len_loop ptr 0)))))
+(nk-registry-register 'mem-cstr #'nk-mem--cstr-forms)
 (provide 'nk-mem)
