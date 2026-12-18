@@ -392,3 +392,5 @@ nelisp-ec-buffer-p
 match-substitute-replacement
 emacs-cc-dired-1--read-batch
 nelisp--rris-expand
+cl-typep
+nelisp--rris
