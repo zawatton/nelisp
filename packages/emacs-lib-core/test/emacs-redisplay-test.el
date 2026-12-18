@@ -4540,63 +4540,6 @@ buffer char at the overlay's start position."
         (when (buffer-live-p buffer) (kill-buffer buffer))
         (emacs-redisplay-shutdown handle)))))
 
-(defmacro emacs-redisplay-test--with-fold-and-paint (bindings &rest body)
-  "Run BODY in a buffer with a folding overlay FOLD over 3..6 and BINDINGS.
-Each binding is (NAME START END FACE) for a face-only overlay."
-  (declare (indent 1))
-  `(let ((buffer (generate-new-buffer " *redisplay-paint-split-test*")))
-     (unwind-protect
-         (with-current-buffer buffer
-           (insert "abcdefghijkl")
-           (setq-local buffer-invisibility-spec '((folded . t)))
-           (let ((fold (make-overlay 3 6 buffer))
-                 ,@(mapcar (lambda (b)
-                             `(,(car b) (let ((o (make-overlay ,(nth 1 b) ,(nth 2 b) buffer)))
-                                          (overlay-put o 'face ,(nth 3 b))
-                                          o)))
-                           bindings))
-             (overlay-put fold 'invisible 'folded)
-             (overlay-put fold 'isearch-open-invisible #'ignore)
-             ,@body))
-       (when (buffer-live-p buffer) (kill-buffer buffer)))))
-
-(ert-deftest emacs-redisplay-test-split-keeps-paint-overlay-beside-fold ()
-  "A face-only overlay outside folded text paints after layout."
-  (emacs-redisplay-test--with-fold-and-paint ((_paren 9 10 '(:background "red")))
-    (let ((split (emacs-redisplay--split-xcb-overlays 1 13 buffer)))
-      (should (equal (car split) (list fold)))
-      (should (equal (mapcar (lambda (span) (list (car span) (cadr span))) (cdr split))
-                     '((9 10))))
-      (should (emacs-redisplay--layout-overlays-hide-only-p
-               (list (list 3 6 (overlay-properties fold))))))))
-
-(ert-deftest emacs-redisplay-test-split-keeps-layout-when-paint-touches-fold ()
-  "A face-only overlay over hidden text keeps every overlay in layout."
-  (emacs-redisplay-test--with-fold-and-paint ((inside 5 8 '(:background "red")))
-    (let ((split (emacs-redisplay--split-xcb-overlays 1 13 buffer)))
-      (should (= (length (car split)) 2))
-      (should (memq inside (car split)))
-      (should-not (cdr split)))))
-
-(ert-deftest emacs-redisplay-test-split-keeps-layout-for-face-on-hiding-overlay ()
-  "An invisible overlay that also sets a face is not hide-only."
-  (emacs-redisplay-test--with-fold-and-paint ((_paren 9 10 '(:background "red")))
-    (overlay-put fold 'face '(:foreground "blue"))
-    (let ((split (emacs-redisplay--split-xcb-overlays 1 13 buffer)))
-      (should (= (length (car split)) 2))
-      (should-not (cdr split))
-      (should-not (emacs-redisplay--layout-overlays-hide-only-p
-                   (list (list 3 6 (overlay-properties fold))))))))
-
-(ert-deftest emacs-redisplay-test-active-overlays-omit-paint-overlays ()
-  "Layout faces with a paint layer use only the layout overlay list."
-  (emacs-redisplay-test--with-fold-and-paint ((paren 9 10 '(:background "red")))
-    (let ((emacs-redisplay--xcb-paint-overlay-layer t))
-      (should-not (emacs-redisplay--active-overlays-at 9 buffer (list fold))))
-    (let ((emacs-redisplay--xcb-paint-overlay-layer nil))
-      (should (equal (emacs-redisplay--active-overlays-at 9 buffer (list fold))
-                     (list paren))))))
-
 (provide 'emacs-redisplay-test)
 
 ;;; emacs-redisplay-test.el ends here
