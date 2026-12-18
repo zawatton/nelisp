@@ -3810,10 +3810,10 @@ The ordinary ASCII path needs no buffer/list identity checks or setter wrapper."
   ;; Bitmap identity and its live wide owner must come from the same read.
   (or (= (length entry) 3)
       (and (= (aref entry 3) nlre--syntax-cache-generation)
-           (let ((key (nlre--nat-syntax-key)))
-             (when (eq (aref entry 4) key)
-               (nlre--nat-publish-syntax key)
-               t)))))
+           (eq (aref entry 4) (nlre--nat-syntax-key))
+           (progn
+             (nlre--nat-publish-syntax (aref entry 4))
+             t))))
 
 (defun nlre--nat-wide-literal-program (pattern)
   "Compile a short exact wide PATTERN for the native byte scanner."
@@ -3847,7 +3847,8 @@ An entry is [TABLE PRIVATE-PATTERN ANSWER ...]; nil ANSWER records a decline.
 KNOWN-MISS skips lookup when the caller already probed the same table."
   (let ((last (unless known-miss nlre--nat-last)))
     (if (and last (eq table (aref last 0)) (equal re (aref last 1))
-             (nlre--nat-cache-valid-p last))
+             ;; Plain entries have no live bitmap owner to validate.
+             (or (= (length last) 3) (nlre--nat-cache-valid-p last)))
         (aref last 2)
       (let ((cached (unless known-miss (gethash re table))))
         (unless (and cached (nlre--nat-cache-valid-p cached))
@@ -3877,9 +3878,11 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
             (when (>= (hash-table-count table) 2000) (clrhash table))
             (setq cached
                   (if (and answer (> (logand (aref prog 8) 64) 0))
-                      (let ((syntax (nlre--nat-syntax-key)))
-                        (nlre--nat-publish-syntax syntax)
-                        (vector table key answer nlre--syntax-cache-generation syntax))
+                      (progn
+                        ;; SRC is dead after compilation; keep the hit frame small.
+                        (setq src (nlre--nat-syntax-key))
+                        (nlre--nat-publish-syntax src)
+                        (vector table key answer nlre--syntax-cache-generation src))
                     (vector table key answer)))
             (puthash key cached table)))
         (setq nlre--nat-last cached)
