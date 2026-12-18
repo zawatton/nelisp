@@ -1,0 +1,38 @@
+{
+  "base_commit": "dde45ee19",
+  "date": "2026-12-18",
+  "display": ":94",
+  "screen": "1024x768x24",
+  "xvfb_glx": false,
+  "gui_cpu": 24,
+  "xvfb_cpu": 26,
+  "virtual_memory_limit_KiB": 8388608,
+  "gnu_build": "VERSION=31.1 PGTK=t FEATURES=CAIRO DBUS FREETYPE GLIB GMP GNUTLS GSETTINGS HARFBUZZ JPEG LIBSYSTEMD MODULES NATIVE_COMP NOTIFY INOTIFY PDUMPER PGTK PNG SECCOMP SOUND SQLITE3 THREADS TIFF TOOLKIT_SCROLL_BARS TREE_SITTER WEBP XIM GTK3 ZLIB",
+  "notes": [
+    "GNU is PGTK; GDK_BACKEND=x11; no GNU Xlib binary installed",
+    "NeLisp uses XCB",
+    "3 warmup +15 measured keys per scenario/mode",
+    "plain,trace,profile,ffi are separate processes",
+    "runtime sources unmodified"
+  ],
+  "sha256": {
+    "target/nelisp": "6bb1e11b9475d9b04eb17629b21016ee031148afc39b82fa4021d6e477c73a2d",
+    "build/nemacs-runtime.dump": "463805345ff1bd01b333859164c4ebe29cb210f6cbeb8bef68ced2aac2e0932e",
+    ".lane-tmp/fixture.el": "5fdeabcc1e8d01e87903c730284a469e5659138ad06c5316c4895a29ef0e81a9",
+    ".lane-tmp/fixture.org": "9d90d08875b5a097a9e1969ee57e1f181e1bec6ae094ea1b737873b0d59c1d79",
+    ".lane-tmp/mode-driver.el": "cd57f46873f6062c5cf3fd1610d763bbcc52ecb71d7b36be6e1629e3560f7c42",
+    "../../tiertool/tools/ai/selfgate/tier-map.el": "dcb3b74754611fa2dc125d4130c0b59fe6f1c3ce8c55550b820a039b9e423f94",
+    "../nkit1/docs/native-kit-catalog.md": "0fb337296099c69f8587c8cacea5f8ab3e0ba452face67853fd1ad3e201295a7",
+    ".lane-tmp/tiers-gui.tsv": "5ec3540f948c1b44ae39cf7696de3bf17de2059c2b30e406a238696bc9e7d970",
+    ".lane-tmp/split-other.prof": "b7a78583bbc0eb2eaac0251160d20d3f3e3018fcc97e5ac88c4b75a57bd72ca0",
+    ".lane-tmp/insert-org.prof": "8ad79b3a5a38261b17e132335402cd3e7fd5a342565a0fbebe5cfd1753511bd6",
+    ".lane-tmp/scroll-up.prof": "31d32506ca1100e02041220dd62202e0cd55c75a4717034a965aed849cb75278",
+    ".lane-tmp/japanese.prof": "cac74fefe706a5c6097122581316c549912ae20e457f62c69ee67e134a08e702",
+    ".lane-tmp/mode-line.prof": "cf79f20f5e1df9d093dcddf12bb6842f9ef74e501c6d9882e156ee0c843271d4",
+    ".lane-tmp/jump-start.prof": "343e80325d9b7fbf52f2bb36357365a073386d6c491ddc1d91ff3efddba1acd4",
+    ".lane-tmp/insert-elisp.prof": "f90014e70753feecb7c59e61fdac8c73b7fa52a729250adb9a53d9b5f45b5779",
+    ".lane-tmp/next-line.prof": "029aa5fe25b9e5d89e25db51b64013780014e0567580505e75534232962d512b",
+    ".lane-tmp/jump-end.prof": "3013df05e6558ca6a958e9bedc0eb4488b724813a525be2512052b329b7779e6"
+  },
+  "tier_snapshot": "GUI frontend required, then tiertool buffer-warm snapshot; not the full gate"
+}

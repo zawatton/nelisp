@@ -1,0 +1,92 @@
+[
+  {
+    "scenario": "insert-elisp",
+    "dropped_calls": 11333,
+    "dropped_edges": 0,
+    "accounting_ns": 853044543,
+    "elapsed_ns": 2375335717,
+    "clock_floor_ns": 210,
+    "recovered_frames": 0,
+    "total_calls": 1481239
+  },
+  {
+    "scenario": "insert-org",
+    "dropped_calls": 9349,
+    "dropped_edges": 0,
+    "accounting_ns": 829187810,
+    "elapsed_ns": 2103842051,
+    "clock_floor_ns": 220,
+    "recovered_frames": 0,
+    "total_calls": 1504350
+  },
+  {
+    "scenario": "next-line",
+    "dropped_calls": 7464,
+    "dropped_edges": 0,
+    "accounting_ns": 892071279,
+    "elapsed_ns": 2258551464,
+    "clock_floor_ns": 220,
+    "recovered_frames": 0,
+    "total_calls": 1607601
+  },
+  {
+    "scenario": "scroll-up",
+    "dropped_calls": 147857,
+    "dropped_edges": 0,
+    "accounting_ns": 2348862779,
+    "elapsed_ns": 6013407207,
+    "clock_floor_ns": 210,
+    "recovered_frames": 0,
+    "total_calls": 4373151
+  },
+  {
+    "scenario": "jump-end",
+    "dropped_calls": 63689,
+    "dropped_edges": 0,
+    "accounting_ns": 4530595698,
+    "elapsed_ns": 11538383469,
+    "clock_floor_ns": 210,
+    "recovered_frames": 0,
+    "total_calls": 8332662
+  },
+  {
+    "scenario": "jump-start",
+    "dropped_calls": 71328,
+    "dropped_edges": 0,
+    "accounting_ns": 4903930836,
+    "elapsed_ns": 12620045257,
+    "clock_floor_ns": 220,
+    "recovered_frames": 0,
+    "total_calls": 9129442
+  },
+  {
+    "scenario": "split-other",
+    "dropped_calls": 21631,
+    "dropped_edges": 0,
+    "accounting_ns": 2757454829,
+    "elapsed_ns": 7108260589,
+    "clock_floor_ns": 220,
+    "recovered_frames": 0,
+    "total_calls": 5020127
+  },
+  {
+    "scenario": "japanese",
+    "dropped_calls": 21889,
+    "dropped_edges": 0,
+    "accounting_ns": 1791049775,
+    "elapsed_ns": 4454189503,
+    "clock_floor_ns": 210,
+    "recovered_frames": 0,
+    "total_calls": 3284538
+  },
+  {
+    "scenario": "mode-line",
+    "dropped_calls": 14495,
+    "dropped_edges": 0,
+    "accounting_ns": 1718807161,
+    "elapsed_ns": 4516587911,
+    "clock_floor_ns": 220,
+    "recovered_frames": 0,
+    "total_calls": 3137458
+  }
+]
