@@ -1,0 +1,17 @@
+;;; nelisp-native-kit-test.el --- Host-only kit checks -*- lexical-binding: t; -*-
+(require 'ert)
+(load (expand-file-name "../scripts/native/nk-loader.el"
+                        (file-name-directory (or load-file-name buffer-file-name))) nil t)
+(ert-deftest nk-registry-delays-construction ()
+  (let ((nk-registry--providers nil) calls)
+    (nk-registry-register 'test (lambda (x) (push x calls) (list x)))
+    (should-not calls)
+    (should (equal '(7) (nk-registry-forms 'test 7)))
+    (should (equal '(7) calls))
+    (should-error (nk-registry-register 'test #'ignore))
+    (should-error (nk-registry-forms 'absent))))
+(ert-deftest nk-layout-rejects-invalid-regions ()
+  (should (nk-layout-validate-region 24 8 '((base 0 8) (gap 8 8) (len 16 8))))
+  (dolist (fields '(((a 0 8) (b 4 8)) ((a 24 8)) ((a 1 8))
+                    ((a 0 8) (a 8 8))))
+    (should-error (nk-layout-validate-region 24 8 fields))))

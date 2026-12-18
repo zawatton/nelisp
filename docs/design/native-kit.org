@@ -462,6 +462,72 @@ identity, new header/trailer noise, unknown block kinds, malformed relocation
 counts, changed code bytes and complete compressed-output shutdown. This
 tooling introduces no native words.
 
+* Scaffolding result and extraction boundary (nkit3)
+The unused =scripts/native/nk-loader.el= loads registry and declarative WORD
+layout only. Registry registration never calls its builder; construction
+happens at an explicitly named insertion site. The region validator rejects
+invalid dimensions, duplicate names, overlap, misalignment and out-of-bounds
+fields. No production builder loads the scaffold yet.
+
+Fresh =target/nkit3/scaffold/= capture, same pinned environment and warm unit
+cache, has forms SHA256
+=63ad22f7d1abde44625c6a9c22dfd0e58cb8ee95e5f195d13ca2b66cfbcb02c7=
+and executable SHA256
+=d82410fa655c87fd66a7d20ccd03d88b7bf7806ec33d54142d9e45ab1b4b6338=,
+both exactly equal to =target/nkit2/base-matched/=. Its fresh dump is 25370566
+bytes, SHA256
+=7e75ebbd22d40b17b3d9f246a2e626cf2f5f7d1e3d30fb26111ba48726c50570=.
+Against that base its arena delta is 64 bytes and relocation-stream delta
+is one byte; trailer and intern data are equal. The calibrated region/kind
+alternative passes. Host ERT is 2/2; inventory =--check= reports 669 files,
+5133 definitions, 417 reusable candidates, with unchanged generated outputs.
+
+The first checker draft compared exact left/right kind pairs and bounded
+per-size mismatch counts. That falsely rejected this unchanged executable:
+displacement creates new combinations of observed raw kinds, and conservative
+retention changes counts/sizes. The final checker implements the requested
+same-region/same-kind contract above. The full detailed pair/count report is
+retained; a broader semantic equivalence claim is deliberately not made.
+
+Step 3 has been concretely probed, not installed. Independent drafts for
+=nl_align_up= and the five =nl_val_is_imm / nl_val_int / nl_imm_int /
+nl_imm_nil / nl_imm_t= immediate forms are in ignored
+=target/nkit3/move-drafts/=. Each provider is called at the old insertion
+site, keeps the old symbol and order, and delays layout-helper evaluation.
+The host probe evaluates each complete candidate build source and compares
+the entire resulting arena form tree with the original: both are exactly
+equal. Its source-identity control substitutes the candidate's exact UTF-8
+bytes into the existing source-identity algorithm; it does not bypass it.
+
+| Source | Embedded source identity |
+|--------+--------------------------|
+| scaffold/base | ea3fda22725f5acd5e3e7db8ffb6ac21a8ab1f0628e838410c0b70ebb63813c2 |
+| alignment move draft | 736e322f1e26f0226b84327987271975424120f257a9521da8720af4cee64e14 |
+| immediate-value move draft | 52d525909984c509d6c946ff7a5411240fe1c1dad46135df460fa846a41bbb9a |
+
+The changed =defvar nelisp-native-cache--build-source-identity= is itself an
+emitted prelude form, so full emitted-form identity already fails before an
+expensive link. Source digests are runtime compiler/cache compatibility fences;
+pinning them to old values would hide a real source change. No move was put
+into production and no unchanged-binary claim is made for either draft.
+Continuation needs an explicit source-identity policy decision (allow verified
+metadata-only changes, or first design a relocation-aware canonical source
+identity). The current acceptance does not authorize either exception.
+
+No native word, reader builtin, FX/GC/allocator body or rx section changed.
+No gate-mutation target file changed, so no static/live mutation run is due.
+No startup row, parity, tier or full self-gate was rerun: this accepted step
+has identical emitted forms/executable and the dump-noise alternative above;
+no determinism fix or shared runtime change was shipped. The integration
+owner retains the complete runtime campaign.
+
+Git staging and commit were attempted and failed creating the shared
+worktree's =index.lock= (read-only filesystem). Per the brief, the reviewable
+two-commit plan and cached-index patches are in =target/nkit3/commit-plan.sh=,
+=01-noise.patch= and =02-scaffold.patch=. Apply those to the index only;
+the working tree already contains their final content. Draft extraction is
+excluded from both commits.
+
 * S1 Dump diagnosis and conservative alternative
 ** S1.1 Classifier and rejection controls execute
 cmd: ulimit -v 8388608; python3 test/nelisp-native-kit-dump-diff-test.py
@@ -473,9 +539,9 @@ evidence: target/nkit3/noisy-summary.json sha256=afc9f7afb4fbf1e555c50aaad55306c
 
 * S2 Scaffolding migration
 ** S2.1 Ordered cached-unit forms and executable match
-cmd: cmp target/nkit2/base-matched/forms.el target/nkit2/scaffold/forms.el && cmp target/nkit2/base-matched/nelisp target/nkit2/scaffold/nelisp
+cmd: cmp target/nkit2/base-matched/forms.el target/nkit3/scaffold/forms.el && cmp target/nkit2/base-matched/nelisp target/nkit3/scaffold/nelisp
 ** S2.2 Fresh scaffold bake meets the calibrated alternative
-pending
+cmd: ulimit -v 8388608; taskset -c "$NK_CPU" python3 tools/ai/native-kit-accept.py target/nkit3/base-profile.json target/nkit2/base-matched target/nkit3/scaffold --calibration target/nkit3/noisy-summary.json --report target/nkit3/scaffold-accept.json
 
 * S3 Deferred memory/value extraction
 ** S3.1 Small family commits meet the complete byte-identity contract
