@@ -1,0 +1,15 @@
+;;; nelisp-native-char-layout.el --- Shared Unicode character ABI -*- lexical-binding: t; -*-
+(defconst nelisp-nk-class-bits
+  '(("alpha" . 1) ("alnum" . 2) ("word" . 4) ("upper" . 8)
+    ("lower" . 16) ("space" . 32) ("punct" . 64)
+    ("multibyte" . 128) ("nonascii" . 128)
+    ("graph" . 512) ("print" . 1024) ("blank" . 2048)
+    ("digit" . 0) ("xdigit" . 0) ("ascii" . 0) ("cntrl" . 0)
+    ("unibyte" . 0)))
+(defconst nelisp-nk-class-syntax-mask 100)
+(defconst nelisp-nk-class-case-mask 24)
+(defconst nelisp-nk-class-table-header-bytes 8)
+(defconst nelisp-nk-class-table-count-offset 0)
+(defconst nelisp-nk-class-table-stride 12)
+(defconst nelisp-nk-class-table-value-offset 8)
+(provide 'nelisp-native-char-layout)

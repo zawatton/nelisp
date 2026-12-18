@@ -1918,4 +1918,10 @@
 (MB 1917 (4 5))
 (MB 1918 nil)
 (MB 1919 nil)
-MB-COMPLETE cases=1920 declines=0
+(MB 1920 (0 1))
+(MB 1921 nil)
+(MB 1922 nil)
+(MB 1923 nil)
+(MB 1924 (0 1))
+(MB 1925 (0 1))
+MB-COMPLETE cases=1926 declines=0

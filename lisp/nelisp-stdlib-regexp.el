@@ -2891,7 +2891,7 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; (GNU syntax.h order) of the byte is read from a second 128-entry map at caps
 ;; slots 332..459 (`nlre--nat-cls-fill'), it matches iff bit CODE of MASK
 ;; differs from NEG; wide codes come from the live syntax table. Header
-;; flag 32 marks such a program; the context vector must have 470 slots.
+;; flag 32 marks such a program; the context vector must have 471 slots.
 ;; An exact non-ASCII literal compiles to CHAR ops of its internal bytes,
 ;; using a general character-sequence loop for repetition, as GNU matches a
 ;; multibyte pattern.  23 REQUIRE BYTE WIDTH rejects the current branch if
@@ -2906,6 +2906,8 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 ;; 32 UNICODE-SET COUNT ASCII-BITMAP RANGE-PAIRS uses sorted inclusive u32 pairs.
 ;; 33 UNICODE-REP MIN MAX UNICODE-SET... repeats characters with one frame.
 ;; 34 FOLDED-CHAR C compares canonical characters through the live case table.
+;; 35 POSIX-CLASS MASK NEG ASCII-BITMAP reads shared GNU facts/live wide tables.
+;; 33 can repeat an embedded 32 or 35, with the same character backtracking.
 ;; Header bits 16384/32768 request category context / a leading category's
 ;; live fastmap. Bit 131072 requests a category-dependent prefix union;
 ;; bit 65536 preserves the category/literal suffix search plan. Captures slots 461..464 root table, ASCII sets, BMP sets
@@ -3019,18 +3021,18 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
 (defun nlre--nat-emit-char (c)
   "Compile a wide literal; folded literals read the live canonical table."
   (unless (multibyte-string-p nlre--nat-pattern) (nlre--nat-decline))
-  (if (not nlre--nat-fold) (nlre--nat-emit-utf8 c)
+  ;; The caller admits the built-in case table. Its proved caseless ranges
+  ;; retain byte literals, including the existing category/suffix scanner.
+  (if (or (not nlre--nat-fold) (nlre--nat-caseless-p c)) (nlre--nat-emit-utf8 c)
     (unless (consp nlre--nat-nonascii)
       (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil)))
     (nlre--nat-emit 34 c)))
 
 (defun nlre--nat-wide-set-p (node)
   "Whether NODE excludes only ASCII characters with no wide fold partners."
+  ;; The built-in canonical table has no wide preimages of ASCII.
   (and (eq (car node) :set) (nth 1 node) (nth 4 node)
-       (not (nth 3 node))
-       (or (not nlre--nat-fold)
-           (let ((map (nlre--nat-set-map node)))
-             (and (= 1 (aref map ?k)) (= 1 (aref map ?s)))))))
+       (not (nth 3 node))))
 
 (defun nlre--nat-high-class (node)
   "Return the native operand for a set containing only a non-ASCII class."
@@ -3048,11 +3050,46 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
            (catch 'wide
              (dolist (r (nth 2 node)) (when (>= (cdr r) 128) (throw 'wide t)))))))
 
+(defvar nlre--nat-case-owner nil)
+(defun nlre--nat-posix-set (node)
+  "Emit fixed-size GNU class opcode 35; only ASCII membership is compiled."
+  (let ((mask 0))
+    (dolist (name (nth 3 node))
+      (setq mask (logior mask (or (cdr (assoc name nelisp-nk-class-bits)) 0))))
+    (when (/= 0 (logand mask (logior nelisp-nk-class-case-mask nelisp-nk-class-syntax-mask)))
+      (unless nlre--nat-allow-cls (nlre--nat-decline))
+      (setq nlre--nat-needs-cls t)
+      (when (/= 0 (logand mask nelisp-nk-class-syntax-mask))
+        (setq nlre--nat-syntax-bitmap t))
+      (when nlre--nat-fold
+        (unless (consp nlre--nat-nonascii)
+          (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil)))))
+    (when (/= 0 (logand mask nelisp-nk-class-case-mask))
+      (when (< (length nlre--nat-caps) nelisp-rx-context-length)
+        (setq nlre--nat-caps (vconcat nlre--nat-caps (make-vector (- nelisp-rx-context-length (length nlre--nat-caps)) -1))))
+      (aset nlre--nat-caps nelisp-rx-context-case-owner-slot
+            (or nlre--nat-case-owner
+                (setq nlre--nat-case-owner
+                      (vector (standard-case-table)
+                              (and (boundp 'nelisp-casetab--buffer-tables) nelisp-casetab--buffer-tables)
+                              (and (boundp 'nelisp-casetab--buffer-tables) 'nelisp--current-buffer))))))
+    (nlre--nat-emit 35 mask (if (nth 1 node) 1 0)
+                    (nlre--nat-set-bytes node (nlre--nat-set-map node)))))
+
 (defun nlre--nat-unicode-set (node)
   "Emit sorted disjoint character ranges (opcode 32).
 Partition at GNU Unicode, case, syntax and explicit range boundaries. This
 work is done once per compiled pattern, never on entry to the native VM."
-  (require 'nelisp-stdlib-unicode)
+  ;; Plain/syntax-only program caches deliberately skip syntax validation.
+  ;; Keep dependent bitmaps in the class cache, as ASCII SET already does.
+  (when (or (member "word" (nth 3 node)) (member "space" (nth 3 node))
+            (member "punct" (nth 3 node)))
+    (unless nlre--nat-allow-cls (nlre--nat-decline)))
+  (if (not (catch 'wide
+             (dolist (range (nth 2 node))
+               (when (>= (cdr range) 128) (throw 'wide t)))))
+      (nlre--nat-posix-set node)
+      (require 'nelisp-stdlib-unicode)
   (let ((bounds (list 0 128 256 1114112 4194176 4194304)) (i 0) (runs nil))
     (dolist (r (nth 2 node))
       (push (car r) bounds) (push (1+ (cdr r)) bounds))
@@ -3088,16 +3125,10 @@ work is done once per compiled pattern, never on entry to the native VM."
     (setq runs (nreverse runs))
     (nlre--nat-emit 32 (length runs)
                     (nlre--nat-set-bytes node (nlre--nat-set-map node)))
-    (dolist (r runs) (nlre--nat-emit (car r) (cdr r)))))
+    (dolist (r runs) (nlre--nat-emit (car r) (cdr r))))))
 
-(defconst nlre--nat-fold-ks-bitmaps
-  (let ((k (make-string 128 0)) (s (make-string 128 0)))
-    (aset k ?K 1) (aset k ?k 1) (aset s ?S 1) (aset s ?s 1)
-    (vector (string-as-unibyte k) (string-as-unibyte s)))
-  "GNU built-in K/S folds have no non-ASCII preimages.
-Use ordinary ASCII SETs instead of the VM's conservative FCHAR decline.")
-
-(defvar nlre--nat-wide-groups nil)
+(defvar nlre--nat-wide-groups nil
+  "Closed group ASTs, inspected only when a folded backreference needs them.")
 (defun nlre--nat-capture-wide-p (node)
   "Whether NODE can consume a non-ASCII character in the built-in fold."
   (let ((tag (car node)))
@@ -3110,7 +3141,9 @@ Use ordinary ASCII SETs instead of the VM's conservative FCHAR decline.")
             (dolist (r (nth 2 node)) (when (>= (cdr r) 128) (throw 'wide t)))
             (dolist (name (nth 3 node))
               (unless (member name '("digit" "xdigit" "ascii" "cntrl")) (throw 'wide t))))))
-     ((eq tag :backref) (cdr (assq (nth 1 node) nlre--nat-wide-groups)))
+     ((eq tag :backref)
+      (let ((target (cdr (assq (nth 1 node) nlre--nat-wide-groups))))
+        (and target (nlre--nat-capture-wide-p target))))
      ((eq tag :group) (nlre--nat-capture-wide-p (nth 2 node)))
      ((eq tag :seq)
       (catch 'wide (dolist (child (nth 1 node))
@@ -3131,11 +3164,9 @@ Use ordinary ASCII SETs instead of the VM's conservative FCHAR decline.")
         ;; Wide literals need the character sequence emitted by nat-node.
         ;; A byte-repeat would quantify only their leading UTF-8 byte.
         (when (< c 128)
-          (if (and nlre--nat-fold (memq c '(?K ?k ?S ?s)))
-              (list 4 0 (aref nlre--nat-fold-ks-bitmaps (if (memq c '(?K ?k)) 0 1)))
-            (if (and nlre--nat-fold (nlre--nat-letter-p c))
+          (if (and nlre--nat-fold (nlre--nat-letter-p c))
               (list 2 (if (<= c ?Z) (+ c 32) c) (if (>= c ?a) (- c 32) c))
-            (list 1 c))))))
+            (list 1 c)))))
      ((eq tag :category)
       (unless (or nlre--nat-allow-syn nlre--nat-allow-cls) (nlre--nat-decline))
       (unless (consp nlre--nat-nonascii)
@@ -3246,8 +3277,6 @@ Use ordinary ASCII SETs instead of the VM's conservative FCHAR decline.")
         (cond
          ((or (not (integerp c)) (< c 0)) (nlre--nat-decline))
          ((>= c 128) (nlre--nat-emit-char c))
-         ((and nlre--nat-fold (memq c '(?K ?k ?S ?s)))
-          (apply #'nlre--nat-emit (nlre--nat-atom-words node)))
          (t
           (let* ((fold (and nlre--nat-fold (nlre--nat-letter-p c)))
                  (pc nlre--nat-pc)
@@ -3319,11 +3348,11 @@ Use ordinary ASCII SETs instead of the VM's conservative FCHAR decline.")
         (nlre--nat-node (nth 2 node))
         (nlre--nat-emit 9 (1+ (* 2 g)))
         (when nlre--nat-fold
-          (push (cons g (nlre--nat-capture-wide-p (nth 2 node))) nlre--nat-wide-groups))
+          (push (cons g (nth 2 node)) nlre--nat-wide-groups))
         (setq nlre--nat-closed (cons g nlre--nat-closed))))
      ((eq tag :backref)
       (unless (memq (nth 1 node) nlre--nat-closed) (nlre--nat-decline))
-      (when (and nlre--nat-fold (cdr (assq (nth 1 node) nlre--nat-wide-groups)))
+      (when (and nlre--nat-fold (nlre--nat-capture-wide-p node))
         (unless (consp nlre--nat-nonascii)
           (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil))))
       (nlre--nat-emit 14 (nth 1 node)))
@@ -3530,13 +3559,10 @@ Use ordinary ASCII SETs instead of the VM's conservative FCHAR decline.")
       (let ((literal (unibyte-string 1 0 0 0 c 0 0 0)))
         (aset exact c literal)
         (aset folded c
-              (if (memq c '(?K ?k ?S ?s))
-                  (concat (unibyte-string 4 0 0 0 0 0 0 0)
-                          (aref nlre--nat-fold-ks-bitmaps (if (memq c '(?K ?k)) 0 1)))
-                (if (nlre--nat-letter-p c)
+              (if (nlre--nat-letter-p c)
                   (let ((lower (logior c 32)))
                     (unibyte-string 2 0 0 0 lower 0 0 0 (- lower 32) 0 0 0))
-                literal)))))
+                literal))))
     (vector exact folded))
   "Immutable native VM instructions for plain ASCII literal characters.")
 
@@ -3566,7 +3592,7 @@ Use ordinary ASCII SETs instead of the VM's conservative FCHAR decline.")
         (while (< i probe-length)
           (let ((c (aref pattern i)))
             (aset prefix (+ 16 (- probe-length i 1))
-                  (if (and fold (nlre--nat-letter-p c)) (logior c 32) c)))
+                  (if (and fold (>= c ?A) (<= c ?Z)) (+ c 32) c)))
           (setq i (1+ i)))))
     (apply #'concat prefix instructions)))
 
@@ -3693,7 +3719,8 @@ then the 128-entry syntax map read by the word and symbol assertions (204..331)
 and the 128-entry class-code map read by SYNCLS (332..459).  An image whose
 vector is shorter (a defvar does not resize it) never runs class programs.
 Slot 460 is the transient buffer hint; 461..464 root live category context.
-Slots 465..469 root live Unicode syntax, script and word-boundary context.")
+Slots 465..469 root live Unicode syntax, script and word-boundary context;
+slot 470 roots the live case-table owner descriptor.")
 (defvar nlre--nat-script-data nil)
 ;; The cold prelude can match before emacs-edit-builtins declares these.
 ;; Declare GNU's special variables here so dynamic bindings remain visible.
@@ -3998,11 +4025,12 @@ string fallback, whose subject has independently checked syntax properties."
                          fold nil t t))
 
 (defconst nlre--nat-proof-widths
-  [1 2 3 1 34 1 1 1 1 2 3 2 2 3 2 0 1 1 1 1 1 1 3 3 33 1 4 2 4 0 0 0]
+  [1 2 3 1 34 1 1 1 1 2 3 2 2 3 2 0 1 1 1 1 1 1 3 3 33 1 4 2 4 0 0 0 0 0 2 35]
   "Instruction widths for the syntax-property proof; zero means decline.
 Word assertions use the proved membership; non-ASCII neighbours decline
 in the native VM. Category fastmaps still decline this proof.
-REPEAT 15 is decoded separately.")
+REPEAT 15 and a class-35 REPEAT 33 are decoded separately. Other wide
+range/category programs retain the conservative refusal.")
 
 (defvar nlre--nat-syntax-proofs (make-hash-table :test 'eq)
   "Immutable native program -> (CLASS-SIGNATURES . MASKS), or :no.
@@ -4016,7 +4044,11 @@ Only programs which actually need the property proof populate this cache.")
           (masks nil) (valid t))
       (while (and valid (< pc end))
         (let* ((op (aref program (* 4 pc)))
-               (width (if (< op 32) (aref nlre--nat-proof-widths op) 0)))
+               (width (if (< op 36) (aref nlre--nat-proof-widths op) 0)))
+          (when (= op 33)
+            (setq width (if (and (< (+ pc 3) end)
+                                 (= (aref program (* 4 (+ pc 3))) 35))
+                            (+ 3 nelisp-rx-posix-words) 0)))
           (when (= op 15)
             (let ((atom (and (< (+ pc 3) end)
                              (aref program (* 4 (+ pc 3))))))

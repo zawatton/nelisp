@@ -113,5 +113,12 @@
           (prin1 (list 'MB mb-count (mb-answer pattern text fold 0
                                     (and (getenv "RX_MB_NATIVE") t)))) (terpri)
           (setq mb-count (1+ mb-count)))))))
+;; Raw syntax-table edits must also affect an already compiled wide class.
+(with-syntax-table (copy-syntax-table)
+  (dotimes (changed 2)
+    (when (= changed 1) (aset (syntax-table) ?あ (string-to-syntax " ")))
+    (dolist (pattern '("\\`[[:word:]]\\'" "\\`[[:space:]]\\'" "\\`[[:punct:]]\\'"))
+      (prin1 (list 'MB mb-count (mb-answer pattern "あ" nil 0))) (terpri)
+      (setq mb-count (1+ mb-count)))))
 (princ (format "MB-COMPLETE cases=%d declines=%d\n" mb-count mb-declines))
 (when (> mb-declines 0) (kill-emacs 1))
