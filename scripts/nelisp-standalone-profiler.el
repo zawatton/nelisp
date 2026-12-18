@@ -3,8 +3,10 @@
 ;; The process-local pointer is in the driver BSS. The mapping contains no
 ;; Lisp pointers other than its owning EvalCtx. Copy symbol names while the
 ;; activation roots them, so compaction never has to visit the profiler.
+(require 'nelisp-cc-env-lookup-function)
+
 (defconst nelisp-standalone--profiler-forms
-  '((defun nl_prof_clock_floor ()
+  `((defun nl_prof_clock_floor ()
       ;; The minimum adjacent reading filters out preemption during calibration.
       ;; Each timed segment crosses one clock return and one clock entry.
       (let* ((floor 1000000000) (i 0) (first 0) (span 0))
@@ -100,17 +102,38 @@
             (let* ((now (nl_os_monotonic_ns 0))
                    (depth (nl_prof_reconcile p frame now))
                    (fn (ptr-read-u64 frame 0))
-                   (tag (if (= fn 0) 0 (nl_val_tag fn)))
+                   ;; This hook runs only with profiling enabled. Reuse the
+                   ;; bounded, side-effect-free callable resolver: observing
+                   ;; a function must not autoload it or signal on alias cycles.
+                   (resolved (if (or (= fn 0) (/= tier 0)) 0
+                               (bf_commandp_resolve_w fn env)))
+                   (callee (nl_cl_unwrap resolved))
+                   ;; Live cells use the compact Subr representation. Share
+                   ;; the public lookup conversion instead of copying its layout.
+                   (builtin-object ,(nelisp-cc-env-lookup-function--legacy-form 'callee))
+                   ;; Unlike a generic builtin-name test, the evaluator's
+                   ;; classifier excludes special forms' unevaluated subrs.
+                   (builtin-name (if (= callee 0) 0 (nl_eic_builtin_name builtin-object)))
+                   (actual-tier (if (and (= tier 0) (/= callee 0)
+                                         (or (= (nl_val_tag callee) 18)
+                                             (/= builtin-name 0))) 4 tier))
+                   ;; Exposed Lisp primitives already carry a stable name.
+                   ;; Keep genuine anonymous closures in the unnamed bucket.
+                   (primitive-name (if (= fn 0) 0 (nl_k23_name fn)))
+                   (display (if (= fn 0) 0
+                              (if (or (= (nl_val_tag fn) 4) (= (nl_val_tag fn) 16)) fn
+                                (if (/= primitive-name 0) primitive-name builtin-name))))
+                   (tag (if (= display 0) 0 (nl_val_tag display)))
                    (idx (if (or (= tag 4) (= tag 16))
-                            (let* ((n (heap-sexp-length fn)))
+                            (let* ((n (heap-sexp-length display)))
                               (if (if (> n 0) (<= n 184) 0)
-                                  (nl_prof_fn p (heap-sexp-data fn) n) 0)) 0))
+                                  (nl_prof_fn p (heap-sexp-data display) n) 0)) 0))
                    (top (+ p (+ 64 (* depth 32)))))
               (seq
                (nl_prof_charge p depth now)
                (if (= idx 0) (ptr-write-u64 p 16 (+ (ptr-read-u64 p 16) 1)) 0)
                (ptr-write-u64 top 0 frame)
-               (ptr-write-u64 top 8 (+ (* tier 32768) (if (= idx 0) 1 idx)))
+               (ptr-write-u64 top 8 (+ (* actual-tier 32768) (if (= idx 0) 1 idx)))
                (ptr-write-u64 top 16 0)
                (ptr-write-u64 top 24 0)
                (ptr-write-u64 p 8 (+ depth 1))
