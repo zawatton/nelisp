@@ -4784,30 +4784,10 @@ retained matrix."
          (equal (nelisp-gui-pango--cursor-shape
                  (nelisp-gui-pango--current-frame) buffer)
                 (nth 4 old-cursor))
-         (let* ((emacs-redisplay--xcb-window-p
-                 (emacs-redisplay--window-xcb-p window))
-                (emacs-redisplay-truncate-lines
-                 (or truncate-lines
-                     (emacs-redisplay--truncate-partial-width-p
-                      window (emacs-window-total-cols window))))
-                (emacs-redisplay-word-wrap word-wrap)
-                (emacs-redisplay-default-tab-width tab-width)
-                (emacs-redisplay--xcb-paint-overlay-layer t)
-                (emacs-redisplay--xcb-paint-overlay-snapshot :capture)
-                (emacs-redisplay--pixel-cell-width nelisp-gui-pango-cell-width)
-                (emacs-redisplay--pixel-row-capacity (aref old 28))
-                (emacs-redisplay--pixel-truncation-glyph (aref old 29))
-                (emacs-redisplay--pixel-truncation-width (aref old 30))
-                (emacs-redisplay--pixel-left-fringe-hidden (aref old 31))
-                (emacs-redisplay--pixel-right-fringe-hidden (aref old 32))
-                (new (emacs-redisplay--snapshot-fingerprint
-                      window buffer (emacs-window-window-width window)
-                      (emacs-window-window-height window) t))
-                (overlays (unless (eq emacs-redisplay--xcb-paint-overlay-snapshot
-                                      :capture)
-                            emacs-redisplay--xcb-paint-overlay-snapshot)))
-           (and (emacs-redisplay--cursor-only-inputs-equal-p old new)
-                (equal overlays (cdr (assq window (nth 5 previous)))))))))
+         (let ((inputs (emacs-redisplay--xcb-window-inputs-unchanged-p
+                        window old nelisp-gui-pango-cell-width)))
+           (and inputs
+                (equal (car inputs) (cdr (assq window (nth 5 previous)))))))))
 
 (defvar nelisp-gui-pango--retained-edit-count 0)
 

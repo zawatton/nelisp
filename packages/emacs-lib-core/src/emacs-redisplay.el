@@ -9635,6 +9635,33 @@ The current buffer must be WINDOW's buffer."
                   (run-hook-with-args 'emacs-redisplay-window-branch-hook window 'cursor))
                 matrix))))))))
 
+(defun emacs-redisplay--xcb-window-inputs-unchanged-p (window old cell-width)
+  "Whether the selected WINDOW's redisplay inputs still equal fingerprint OLD.
+The current buffer must be OLD's buffer and point must be unchanged.  The
+line formats are not evaluated.  CELL-WIDTH is the frame's cell width in
+pixels.  Return a list of the paint overlay snapshot when equal, else nil."
+  (let* ((emacs-redisplay--xcb-window-p (emacs-redisplay--window-xcb-p window))
+         (emacs-redisplay-truncate-lines
+          (or truncate-lines
+              (emacs-redisplay--truncate-partial-width-p
+               window (emacs-window-total-cols window))))
+         (emacs-redisplay-word-wrap word-wrap)
+         (emacs-redisplay-default-tab-width tab-width)
+         (emacs-redisplay--xcb-paint-overlay-layer t)
+         (emacs-redisplay--xcb-paint-overlay-snapshot :capture)
+         (emacs-redisplay--pixel-cell-width cell-width)
+         (emacs-redisplay--pixel-row-capacity (aref old 28))
+         (emacs-redisplay--pixel-truncation-glyph (aref old 29))
+         (emacs-redisplay--pixel-truncation-width (aref old 30))
+         (emacs-redisplay--pixel-left-fringe-hidden (aref old 31))
+         (emacs-redisplay--pixel-right-fringe-hidden (aref old 32))
+         (new (emacs-redisplay--snapshot-fingerprint
+               window (aref old 0) (emacs-window-window-width window)
+               (emacs-window-window-height window) t)))
+    (and (emacs-redisplay--cursor-only-inputs-equal-p old new)
+         (list (unless (eq emacs-redisplay--xcb-paint-overlay-snapshot :capture)
+                 emacs-redisplay--xcb-paint-overlay-snapshot)))))
+
 ;;;###autoload
 (defun emacs-redisplay-redisplay-window (handle window)
   "Run a redisplay pass on WINDOW under HANDLE.
