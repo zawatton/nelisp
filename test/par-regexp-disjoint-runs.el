@@ -31,3 +31,13 @@
       (dolist (text '("aaa bb!" "aaa!" "aa bb cc!"))
         (let ((hit (string-match "[[:alpha:]]+ [[:alpha:]]+!" text)))
           (prin1 (list 'custom text hit (and hit (match-data t)))) (terpri))))))
+;; End assertions allow no shorter split except when the loop can eat newline.
+(dolist (fold '(nil t))
+  (let ((case-fold-search fold))
+    (dolist (re '("[[:alpha:]]+$" "[[:alpha:]]+\\'" ".+$" ".+\\'"
+                  "[^!]+$" "[^!]+\\'" "[a\n]+$" "[a\n]+\\'"))
+      (dolist (text '("abc\nxyz!" "aaa\naaa" "漢字\nかな!" "\naaa\n"))
+        (dolist (start '(0 1 2))
+          (let ((hit (string-match re text start)))
+            (prin1 (list 'end-assertion fold (append re nil) (append text nil)
+                         start hit (and hit (match-data t)))) (terpri)))))))
