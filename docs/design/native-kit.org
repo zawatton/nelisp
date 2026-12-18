@@ -1,10 +1,12 @@
-#+TITLE: Native kit: reusable low-level words, stage 1
+#+TITLE: Native kit: reusable low-level words
 #+STATUS: PROPOSED
 
 * Scope and reproducible census
 This is an inventory and migration design, not an installed library. Stage 1
 changes only docs and tools. In particular, it does not change
 =scripts/nelisp-standalone-build.el=, load order, emitted IR, symbols or binary.
+Migration step 2 was attempted but not accepted: even the unchanged baseline
+produces different fresh cold dumps (see the reproducibility blocker below).
 Baseline: =origin/cloud/rxcore3-local=, commit =da4f009fde29c1b17eed3f0de9e297a3c308021b=.
 The build file contains 406 textual =m5_= definitions, but is not the whole
 native implementation: =nl_gb_dec= and =nl_gb_leads= live in
@@ -289,3 +291,75 @@ New native surface still needs the minimal-native clause, reference twin,
 native-inventory entry and criterion ledger measurements (census ns/call,
 S1.4 and 55-second criteria). A pure move introduces no new native privilege.
 No timing result or Ir neutrality is claimed by this design document.
+
+* Migration checks (nkit2)
+Use =tools/ai/native-kit-capture.el= for ordered cached-unit input hashes,
+including cache hits, and fresh binary/cold-dump copies. Pin
+=NELISP_REPRODUCIBLE_BUILD=1=, =NELISP_SOURCE_REVISION=2e08e8531= and
+=NELISP_VERSION=nkit2-byte-identity= identically on both sides. This pins
+embedded metadata, not source or compiled code. Use the same checkout path,
+host Emacs 31.1, target, environment and cache policy. The tool forces a fresh
+cold dump rather than accepting an unchanged-image shortcut. Compare all
+three files with =cmp= and =sha256sum= before accepting each migration.
+
+* Reproducibility blocker (2026-12-18)
+Step 2 scaffolding was implemented and its two host-only tests passed;
+the inventory check remained at 5133 definitions. It was then withdrawn
+because the required fresh dump comparison failed. No production insertion
+site or native definition was changed. No step 3/4 move was attempted.
+
+The first comparison used different capture harnesses and a cold versus warm
+unit cache; it is invalid evidence for a migration and was discarded. With
+the same =tools/ai/native-kit-capture.el= harness and warm content-addressed
+cache, the original production sources (scaffolding absent) and unused
+scaffolding candidate have equal ordered cached-unit input hashes and equal
+executables:
+
+| Artifact | Both SHA256 |
+|----------+-------------|
+| forms.el | 63ad22f7d1abde44625c6a9c22dfd0e58cb8ee95e5f195d13ca2b66cfbcb02c7 |
+| nelisp | d82410fa655c87fd66a7d20ccd03d88b7bf7806ec33d54142d9e45ab1b4b6338 |
+
+To isolate the dump failure from the migration and build caches, the exact
+same baseline executable was dumped twice with no intervening build or
+source change. Both host processes used Emacs 31.1, CPUs 12/13, an 8 GiB
+address-space cap, the same =TMPDIR= and the same command:
+#+begin_src elisp
+(nelisp-standalone--build-cold-image-1
+ (expand-file-name "target/nelisp")
+ (expand-file-name "target/nelisp.cold") nil)
+#+end_src
+The builder's normal scrubbed dump environment was retained. The two fresh
+dumps differed starting at byte 9; no bytes were normalized or ignored:
+
+| Dump | Bytes | SHA256 |
+|------+-------+--------|
+| 1 | 25368719 | abad5ae1546780d64876f7199019a0796f55655bc239e7d95fda8e70f513a643 |
+| 2 | 25370496 | bf47ecdd34f2812892ff542956df6d2608a0468acaaaac89a3fcb3aa793c9ad7 |
+
+This establishes a baseline reproducibility failure, not its internal cause.
+Investigating GC/image internals is outside this migration lane. Restore a
+reproducible baseline dump before retrying step 2. The unused scaffold and
+test draft are preserved only in ignored =target/nkit2/=, not installed.
+
+Step 3 has a separate known obstacle: the existing
+=nelisp-standalone--native-cache-source-identity= hashes complete top-level
+=scripts/= source bytes and embeds the result in the reader prelude. A move
+or required comment header changes that form even if the arena forms match.
+Do not bypass that identity to claim byte equality; resolving it requires a
+separate source-identity policy decision.
+
+* S2 Unaccepted scaffolding migration
+** S2.1 Ordered cached-unit forms and executable match
+cmd: cmp target/nkit2/base-matched/forms.el target/nkit2/scaffold/forms.el && cmp target/nkit2/base-matched/nelisp target/nkit2/scaffold/nelisp
+** S2.2 Unchanged baseline fresh dumps are byte-identical
+cmd: cmp target/nkit2/redump-1.cold target/nkit2/redump-2.cold
+
+* S3 Deferred memory/value extraction
+** S3.1 Small family commits meet the complete byte-identity contract
+pending
+
+The ledger portion is the tail starting at =* S2=; extract that tail before
+passing it to the progress meter (the preceding design prose is not a ledger).
+The recorded result is 1 PASS, 1 FAIL and 1 PENDING: 33.3% of three defined
+criteria, with S2 at 50% and S3 at 0%. Neither migration step is accepted.
