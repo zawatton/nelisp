@@ -1,0 +1,11 @@
+# row Ir: 335719149.42 -> 336860064.00 (+0.340%)
+# top 3 increase deltas sorted by self Ir
+owner	base_self	candidate_self	delta_self	base_inclusive	candidate_inclusive	delta_inclusive
+runtime:m5_fx_run_body	17781058.42	18223431.17	442372.75	1310332231.33	1517576328.50	207244097.17
+runtime:m5_fx_call_subr_resolved	6354723.50	6493340.00	138616.50	192733773.00	193107282.92	373509.92
+runtime:nl_directcall_invoke_id	3592613.42	3693007.08	100393.67	7508235.33	7736066.67	227831.33
+# top 3 increase deltas sorted by inclusive Ir
+owner	base_self	candidate_self	delta_self	base_inclusive	candidate_inclusive	delta_inclusive
+runtime:m5_fx_callout_prepared	462974.17	498290.75	35316.58	193134847.08	531092194.00	337957346.92
+runtime:m5_fx_run_body	17781058.42	18223431.17	442372.75	1310332231.33	1517576328.50	207244097.17
+runtime:nl_n4_apply_raw_w_callee_mode	0.00	230.00	230.00	0.00	111097591.83	111097591.83

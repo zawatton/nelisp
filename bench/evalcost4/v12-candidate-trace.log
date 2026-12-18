@@ -1,0 +1,3 @@
+test/fixtures/completion-packages/vertico.el: Warning: ‘when-let’ is an obsolete macro (as of 31.1); use ‘when-let*’ or ‘and-let*’ instead.
+IR-ROW-COMPLETE
+ORDERLESS-FX (20 orderless-all-completions)
