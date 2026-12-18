@@ -1369,3 +1369,40 @@ defcustom and defun evaluation."
 (defun selfgate-pf-markers (n)
   (selfgate-primitive-buffer n '(lambda (n) (dotimes (_ n) (insert "x")))
                              (lambda (n) (list (+ 8 n) (+ 3 n) nil)) 1000))
+
+(defun selfgate-ekbd (n)
+  "Execute a 1000-character keyboard macro N times."
+  (with-temp-buffer
+    (switch-to-buffer (current-buffer))
+    (fundamental-mode)
+    (let ((keys (make-string 1000 ?a)))
+      (dotimes (_ n)
+        (erase-buffer)
+        (execute-kbd-macro keys)
+        (unless (= (buffer-size) 1000) (error "Keyboard macro lost input"))))))
+
+(defun selfgate-eob (n)
+  "Enumerate commands from the live obarray, with an empty prefix."
+  (dotimes (_ n)
+    (setq selfgate-sink (all-completions "" obarray #'commandp))))
+
+(defvar selfgate-ebp-value nil)
+(defun selfgate-ebp (n)
+  "Query bound and void value/function cells N times."
+  (dotimes (_ n)
+    (setq selfgate-sink
+          (list (boundp 'selfgate-ebp-value) (boundp 'selfgate-ebp-void)
+                (fboundp 'car) (fboundp 'selfgate-ebp-void)))))
+
+(defvar selfgate-edcl-value 0)
+(defun selfgate-edcl-call (value)
+  "Read an existing special through a source-created declared binding."
+  (defvar selfgate-edcl-value)
+  (let ((selfgate-edcl-value value))
+    (symbol-value 'selfgate-edcl-value)))
+(defun selfgate-edcl (n)
+  "Call a runtime-created closure with an existing special declaration."
+  (dotimes (_ n)
+    (unless (= (selfgate-edcl-call 37) 37)
+      (error "Lost special declaration binding")))
+  (unless (= selfgate-edcl-value 0) (error "Leaked special binding")))
