@@ -401,5 +401,3 @@ nelisp--tp-set-intervals
 completion--hilit-from-re
 nelisp--tp-mutate
 nelisp--packed-match-data
-nelisp--match-data-reuse
-emacs-buffer-builtins--mirror-string-mutation
