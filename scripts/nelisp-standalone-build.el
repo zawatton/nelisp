@@ -35851,22 +35851,19 @@ bytes are written into a fresh 8-byte buffer instead."
                    rec)))
             0))))
     (defun m5_fx_prepared_apply_rec (fn env)
-      ;; The evaluator still owns the compact closure here. Probe only
-      ;; existing records: a miss must not advance its compile countdown.
-      ;; Leave cold refusals at kind 3. Other call paths use that state to
-      ;; enable preparation after a later first-call compilation succeeds.
-      (if (or (= (nl_fx_disabled) 1)
-              (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
-        (let* ((box (m5_fx_prepared_box fn)))
-          (if (= box 0) 0
-            (let* ((rec (if (= (ptr-read-u64 box 24) 3)
-                (m5_fx_prepare_rec box env (nl_fx_table_word env 0))
-              (m5_fx_prepared_rec box env))))
-              (if (if (= rec 0) 0
-                    (if (= (logand (ptr-read-u64 env 112) 2097152) 0) 0
-                      (if (< (nl_vector_length rec) 10) 1
-                        (/= (nl_val_tag (nl_vector_slot_word rec 8)) 0))))
-                  0 rec))))))
+      ;; Keep the lexical caller's original admission path. Dynamic callers
+      ;; share the nil-environment proof with the ordinary covered entry,
+      ;; before preparing or watching any unrelated lexical closure.
+      (if (/= (logand (ptr-read-u64 env 112) 2097152) 0)
+          (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0
+            (m5_fx_covered_rec fn env 0 0))
+        (if (or (= (nl_fx_disabled) 1)
+                (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
+          (let* ((box (m5_fx_prepared_box fn)))
+            (if (= box 0) 0
+              (if (= (ptr-read-u64 box 24) 3)
+                  (m5_fx_prepare_rec box env (nl_fx_table_word env 0))
+                (m5_fx_prepared_rec box env)))))))
     (defun m5_fx_prepared_entry_kind (rec env)
       (let* ((nlocals (wf_bytecode_w_int (nl_vector_slot_word rec 1)))
              (code (nl_vector_slot_word rec 0)))
@@ -35886,11 +35883,13 @@ bytes are written into a fresh 8-byte buffer instead."
       ;; Extend dynamic callers only to proven dynamic records. Keep the
       ;; existing lexical-call policy, owned by the general evaluator.
       (if (if (= (logand (ptr-read-u64 env 112) 2097152) 0) 1
-            (let* ((fn (nl_cl_unwrap fn0))
-                   (tail (if (= (heap-sexp-tag-word fn) 7)
-                             (nl_cons_cdr_word fn) 3)))
-              (if (= (m5_fx_word_cons_p tail 0) 1)
-                  (= (nl_val_tag (nl_cons_car_word tail)) 0) 0)))
+            ;; Prepared boxes own compact cons words. Inspect the capture
+            ;; directly; do not materialize/unwrap views merely to decline.
+            (let* ((box (m5_fx_prepared_box fn0))
+                   (fn (if (= box 0) 3 (ptr-read-u64 box 8)))
+                   (tail (if (= (logand fn 7) 2) (ptr-read-u64 fn 6) 3)))
+              (if (= (logand tail 7) 2)
+                  (= (ptr-read-u64 tail -2) 3) 0)))
         (if (= (nl_fx_disabled) 1) 0
           (let* ((box (m5_fx_prepared_box fn0))
                  (cached (if (= box 0) 0 (m5_fx_prepared_rec box env))))
