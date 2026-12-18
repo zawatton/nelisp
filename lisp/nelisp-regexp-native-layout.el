@@ -11,6 +11,8 @@
 (defconst nelisp-rx-context-separating-slot 469)
 (defconst nelisp-rx-context-case-owner-slot 470)
 (defconst nelisp-rx-context-length 471)
+(defconst nelisp-rx-case-owner-syntax-slot nelisp-nk-table-owner-payload-slot)
+(defconst nelisp-rx-case-owner-length nelisp-nk-table-owner-payload-length)
 (defconst nelisp-rx-posix-words 35)
 ;; Raw scratch regions; offsets and capacities are declared only here.
 (defconst nelisp-rx-scratch-undo-offset 8192)

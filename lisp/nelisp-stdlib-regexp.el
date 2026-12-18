@@ -3067,6 +3067,14 @@ folded programs. Keep the established category/suffix byte-search plan."
              widep))))
 
 (defvar nlre--nat-case-owner nil)
+(require 'nelisp-regexp-native-layout)
+
+(defmacro nlre--nat-publish-syntax (table)
+  "Root TABLE already read by cache validation, without changing ASCII-map keys."
+  `(when (and (vectorp nlre--nat-case-owner)
+              (= (length nlre--nat-case-owner) ,nelisp-rx-case-owner-length))
+     (aset nlre--nat-case-owner ,nelisp-rx-case-owner-syntax-slot ,table)))
+
 (defun nlre--nat-posix-set (node)
   "Emit fixed-size GNU class opcode 35; only ASCII membership is compiled."
   (let ((mask 0))
@@ -3085,13 +3093,18 @@ folded programs. Keep the established category/suffix byte-search plan."
       (when (< (length nlre--nat-caps) nelisp-rx-context-length)
         (setq nlre--nat-caps (vconcat nlre--nat-caps (make-vector (- nelisp-rx-context-length (length nlre--nat-caps)) -1))))
       (aset nlre--nat-caps nelisp-rx-context-case-owner-slot
-            (or nlre--nat-case-owner
+            (if (and (vectorp nlre--nat-case-owner)
+                     (= (length nlre--nat-case-owner) nelisp-rx-case-owner-length))
+                nlre--nat-case-owner
                 (setq nlre--nat-case-owner
                       (vector (standard-case-table)
                               (and (boundp 'nelisp-casetab--buffer-tables) nelisp-casetab--buffer-tables)
-                              (and (boundp 'nelisp-casetab--buffer-tables) 'nelisp--current-buffer))))))
-    (nlre--nat-emit 35 mask (if (nth 1 node) 1 0)
-                    (nlre--nat-set-bytes node (nlre--nat-set-map node)))))
+                              (and (boundp 'nelisp-casetab--buffer-tables) 'nelisp--current-buffer)
+                              nil)))))
+    (prog1 (nlre--nat-emit 35 mask (if (nth 1 node) 1 0)
+                         (nlre--nat-set-bytes node (nlre--nat-set-map node)))
+      (when (/= 0 (logand mask nelisp-nk-class-syntax-mask))
+        (nlre--nat-publish-syntax (nlre--nat-syntax-key))))))
 
 (defun nlre--nat-unicode-set (node)
   "Emit sorted disjoint character ranges (opcode 32).
@@ -3784,13 +3797,15 @@ The ordinary ASCII path needs no buffer/list identity checks or setter wrapper."
 (defun nlre--nat-syntax-key ()
   (and nlre--syntax-table-reader (funcall nlre--syntax-table-reader)))
 
+
 (defun nlre--nat-cache-valid-p (entry)
-  ;; GNU compiles ASCII [:space:] and [:word:] membership into a bitmap.
-  ;; A raw char-table write leaves that bitmap cached.  A syntax-table
-  ;; switch or modify-syntax-entry invalidates it.
+  ;; Bitmap identity and its live wide owner must come from the same read.
   (or (= (length entry) 3)
       (and (= (aref entry 3) nlre--syntax-cache-generation)
-           (eq (aref entry 4) (nlre--nat-syntax-key)))))
+           (let ((key (nlre--nat-syntax-key)))
+             (when (eq (aref entry 4) key)
+               (nlre--nat-publish-syntax key)
+               t)))))
 
 (defun nlre--nat-wide-literal-program (pattern)
   "Compile a short exact wide PATTERN for the native byte scanner."
@@ -3854,8 +3869,9 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
             (when (>= (hash-table-count table) 2000) (clrhash table))
             (setq cached
                   (if (and answer (> (logand (aref prog 8) 64) 0))
-                      (vector table key answer nlre--syntax-cache-generation
-                              (nlre--nat-syntax-key))
+                      (let ((syntax (nlre--nat-syntax-key)))
+                        (nlre--nat-publish-syntax syntax)
+                        (vector table key answer nlre--syntax-cache-generation syntax))
                     (vector table key answer)))
             (puthash key cached table)))
         (setq nlre--nat-last cached)
@@ -4022,6 +4038,7 @@ The ASCII values come from one bulk read when the table has one."
 A refill also fills the assertion map (`nlre--nat-maps-fill')."
   (nlre--install-syntax-cache-hook)
   (let ((key (and nlre--syntax-table-reader (funcall nlre--syntax-table-reader))))
+    (nlre--nat-publish-syntax key)
     (unless (and (eq key nlre--nat-cls-key)
                  (= nlre--syntax-cache-generation nlre--nat-cls-gen))
       (nlre--nat-maps-fill key))))
@@ -4255,10 +4272,15 @@ syntax classes are allowed only when every consuming mask is unchanged."
       (and (stringp program) (nlre--nat-syntax-properties-safe-p program))))
 
 (defun nlre--nat-cls-ensure (entry)
-  "Ready the syntax maps ENTRY's program reads; nil when it must not run natively."
-  (and (>= (length nlre--nat-caps) 460)
-       (nlre--nat-class-properties-safe-p (car entry))
-       (progn (nlre--nat-cls-fill) t)))
+  "Ready the syntax maps ENTRY reads; POSIX uses its validated cache owner."
+  (if (nlre--nat-property-independent-p (car entry))
+      (and (>= (length nlre--nat-caps) nelisp-rx-context-length)
+           (or (and (vectorp nlre--nat-case-owner)
+                    (= (length nlre--nat-case-owner) nelisp-rx-case-owner-length))
+               (progn (nlre--nat-cls-fill) t)))
+    (and (>= (length nlre--nat-caps) 460)
+         (nlre--nat-class-properties-safe-p (car entry))
+         (progn (nlre--nat-cls-fill) t))))
 
 (defun nlre--nat-string-properties-safe-p (program string)
   "Prove that STRING's live syntax properties preserve PROGRAM's classes.
@@ -5114,7 +5136,11 @@ and dependencies out of the shared current-memo entry."
                    (nlre--nat-class-properties-safe-p program)
                    (and search-end (nlre--nat-syntax-properties-safe-p program search-end)))
                (progn (nlre--nat-syn-ensure) t)))
-      (or (nlre--nat-cls-ensure entry)
+      (or (and (nlre--nat-property-independent-p program)
+               (>= (length nlre--nat-caps) nelisp-rx-context-length)
+               (vectorp nlre--nat-case-owner)
+               (= (length nlre--nat-case-owner) nelisp-rx-case-owner-length))
+          (nlre--nat-cls-ensure entry)
           (and search-end (nlre--nat-syntax-properties-safe-p program search-end)
                (progn (nlre--nat-cls-fill) t))))))
 

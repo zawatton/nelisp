@@ -81974,7 +81974,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
                        (hit (if (= op 35)
                                 (nk_chars_posix (sar dec 3) mask
                                   (if (= (logand (m5_rx_w pp 2) 4) 0) 0 1)
-                                  (if (= dynamic 0) 3 (ptr-read-u64 sm ,(* (- nelisp-rx-context-syntax-slot nelisp-rx-context-map-slot) 8)))
+                                  (if (= (logand mask ,nelisp-nk-class-syntax-mask) 0) 3
+                                    (let* ((owner (ptr-read-u64 sm ,(* (- nelisp-rx-context-case-owner-slot nelisp-rx-context-map-slot) 8))))
+                                      (if (and (= (nl_val_tag owner) 8)
+                                               (= (nl_vector_length owner) ,nelisp-rx-case-owner-length))
+                                          (nl_vector_slot_word owner ,nelisp-rx-case-owner-syntax-slot)
+                                        (ptr-read-u64 sm ,(* (- nelisp-rx-context-syntax-slot nelisp-rx-context-map-slot) 8)))))
                                   (if (= dynamic 0) 3 0)
                                   (if (= dynamic 0) 3
                                     (ptr-read-u64 sm ,(* (- nelisp-rx-context-case-owner-slot nelisp-rx-context-map-slot) 8)))

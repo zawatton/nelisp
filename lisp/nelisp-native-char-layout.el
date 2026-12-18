@@ -17,4 +17,6 @@
 (defconst nelisp-nk-table-owner-buffers-slot 1)
 (defconst nelisp-nk-table-owner-current-slot 2)
 (defconst nelisp-nk-table-owner-length 3)
+(defconst nelisp-nk-table-owner-payload-slot 3)
+(defconst nelisp-nk-table-owner-payload-length 4)
 (provide 'nelisp-native-char-layout)

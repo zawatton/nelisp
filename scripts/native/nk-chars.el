@@ -4,6 +4,15 @@
 (require 'nelisp-native-char-layout)
 (require 'nelisp-stdlib-unicode)
 
+(defun nelisp-nk-chars--owner-lookup-form ()
+  "One lookup body for legacy owners and owners with an opaque payload."
+  `(let* ((tables (nl_vector_slot_word context ,nelisp-nk-table-owner-buffers-slot))
+                 (buffer (nk_chars_context_value
+                          (nl_vector_slot_word context ,nelisp-nk-table-owner-current-slot) env))
+                 (entry (if (= tables 3) 0 (nl_ht_find_in tables buffer))))
+            (if (> entry 0) (nl_ht_entry_value tables entry)
+              (nl_vector_slot_word context ,nelisp-nk-table-owner-default-slot))))
+
 (defvar nelisp-nk-chars--class-bytes nil)
 (defun nelisp-nk-chars-unicode-bytes ()
   "GNU category facts as sorted inclusive u32 [lo hi flags] intervals.
@@ -144,12 +153,11 @@ The source is the generated GNU table, never a second Unicode database."
     (defun nk_chars_buffer_table (context env)
       (if (and (= (nl_val_tag context) 8)
                (= (nl_vector_length context) ,nelisp-nk-table-owner-length))
-          (let* ((tables (nl_vector_slot_word context ,nelisp-nk-table-owner-buffers-slot))
-                 (buffer (nk_chars_context_value
-                          (nl_vector_slot_word context ,nelisp-nk-table-owner-current-slot) env))
-                 (entry (if (= tables 3) 0 (nl_ht_find_in tables buffer))))
-            (if (> entry 0) (nl_ht_entry_value tables entry)
-              (nl_vector_slot_word context ,nelisp-nk-table-owner-default-slot))) context))
+          ,(nelisp-nk-chars--owner-lookup-form)
+        (if (and (= (nl_val_tag context) 8)
+                 (= (nl_vector_length context) ,nelisp-nk-table-owner-payload-length)
+                 (= (bf_nemacs_char_table_owned_vector_p context) 0))
+            ,(nelisp-nk-chars--owner-lookup-form) context)))
     ;; NK: nk_chars_word_boundary -- GNU script/category boundary between words.
     ;; ARGS: raw characters; tagged script/category tables and pair lists; env.
     ;; RETURNS: 0/1, -2 unsupported. EFFECTS: no GC; live owner lookup may
