@@ -34095,7 +34095,16 @@ the variables a closure and the compiled code must share."
        ((and (symbolp op)
              (or (memq op nelisp--fx-native-heads)
                  (special-form-p op)))
-        (nelisp--fxc-unsupported x))
+        ;; A bare declaration of an already globally special variable has
+        ;; no value-cell or binding-classification effect. Unknown local
+        ;; declarations stay interpreted. Keep this in the existing special
+        ;; form branch so other AST nodes pay no extra admission check.
+        (if (and (eq op 'defvar) (consp (cdr x)) (null (cddr x))
+                 (symbolp (cadr x)) (cadr x) (not (eq (cadr x) t))
+                 (not (keywordp (cadr x)))
+                 (fboundp 'special-variable-p) (special-variable-p (cadr x)))
+            (nelisp--fxc-irk :const (nelisp--fxc-emit 1 (cadr x)))
+          (nelisp--fxc-unsupported x)))
        ((and (symbolp op) (assq op nelisp--fx-inline-ops)
              (= (length (cdr x)) (cddr (assq op nelisp--fx-inline-ops))))
         (let ((args nil))
