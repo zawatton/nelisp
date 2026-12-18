@@ -630,6 +630,89 @@ unrelated driver preparation. No cache authenticity rule is weakened.
 No native body, reader builtin, FX/GC or regexp implementation changes are
 part of these moves. Existing contracts/reference headers remain attached.
 
+* Accepted nkit5 moves and final validation
+Both prepared moves meet the second acceptance decision, independently:
+=nl_align_up= in =nk-mem=, then the five immediate words in =nk-value=.
+No native body or emitted form changed. The regenerated source census still
+has 5133 definitions; the complete multiset of (name, arguments, body SHA256)
+is identical to HEAD, including platform variants and duplicates.
+
+Offsets were obtained from ELF symbols and section layouts by the tool:
+source fingerprint and startup checksum are bindings inside
+=nl_driver_lit_pool= (26856371/64 and 32948918/64, offset/length); the digest
+is =nl_build_digest= + its declared marker (37827266/32).
+Mem changes 155 bytes (61/62/32); value changes 147 bytes (57/59/31).
+All remaining executable bytes are identical. Each candidate startup source
+was independently reconstructed from its sources and selected helper units;
+the normal source-keyed preparation path was used without linking/dumping.
+Both complete arena serializations and ordered cached-unit forms match base.
+Both dump reports introduce no new calibrated noise family, and each dump
+trailer contains exactly its executable's independently recomputed digest.
+
+| Move | pe delta % | sk delta % | ucl delta % | ld1 delta % |
+|------+------------+------------+-------------+-------------|
+| mem | -0.008472 | -0.000943 | +0.003950 | -0.013154 |
+| value | -0.010086 | -0.001812 | +0.004161 | -0.024494 |
+
+These are medians of three matched PMC runs of the canonical rows against
+the freshly baked base runtime, with one identical fixture pathname on both
+sides. All are within +/-0.05%. Reports retain raw counts and binary/dump/TSV
+identities. Base binary is d82410fa655c87fd66a7d20ccd03d88b7bf7806ec33d54142d9e45ab1b4b6338;
+mem is bf113ab4e468396a4dfb847e96e91ea48f3f83eafd1f8d9a2c4baf5e248dd2ea;
+value is d3e78a3e9fe3b5d0cf2e9a94f94952119873be8634de195d117775462787cb5c.
+
+No new native word was introduced. Existing words moved with their contracts:
+| Word | Existing shared machinery | Reuse note |
+|------+---------------------------+------------|
+| nl_align_up | arithmetic/bitwise IR | One alignment definition for all existing callers. |
+| nl_val_is_imm | bitwise IR | Common immediate classification remains shared. |
+| nl_val_int | sar IR | Common signed fixnum decode remains shared. |
+| nl_imm_int | nelisp-value-layout-fixnum | Every producer retains the canonical layout emitter. |
+| nl_imm_nil | nelisp-value-layout-constant :nil | One declared nil representation. |
+| nl_imm_t | nelisp-value-layout-constant :t | One declared true representation. |
+No private gap/character helper, scratch offset, reader builtin or :lit arm
+was added. No rx, FX, evaluator or GC body changed.
+
+Host kit ERT passed 2/2 for each move. Classifier controls passed 6/6;
+executable identity plus five rejection controls passed (including an
+outside-slot mutation with its digest correctly restamped). Ir comparison
+controls accept exactly +/-0.05% and reject the adjacent outside values.
+The 41 builder mutation rows were statically checked. The same 31 produce
+one changed line; ten pre-existing non-single effects remain (85, 141, 153,
+278, 314, 396, 415, 449, 931, 1314). No matched edit is within 20 lines of
+the extraction, so no live mutation row was run.
+
+The full final self-gate ran once and is RED, not an intake receipt:
+- Git's read-only index prevents source commits. The receipt rejects dirty
+  source as designed. Separate, checked patches and a commit plan are saved.
+- Tier passed 21161 rows with zero findings, before and after follow-up.
+- Seven parity rows were reported as losses by the historical known-failure
+  list. Narrow actual-base controls show all seven already fail on the
+  freshly baked base: comp-limple-unit, comp-subr-x-census,
+  native-comp-jit-redefinition, native-comp-load-swap, process-environment,
+  process-spawn and regexp-anchor-starters (all prefixed par-). Outputs and
+  errors match; process-spawn's sole raw output difference is its row HOME.
+  No historical golden or known-failure list was relaxed.
+- Restoring exact historical source snapshots advanced source mtimes. The
+  source bytes were checked against the capture hashes before restoring
+  their input age. The size recheck then reached the real caps: .text
+  26507033 and payload 11661391, both above historical caps. These sizes
+  are identical to the accepted base. No size cap was raised.
+- The full Ir runner stopped during ldsw fixture setup: native compiler
+  unavailable. Focused setup controls reproduce the same failure on base
+  and candidate. Therefore the full ordered Ir table did not execute; the
+  four mandatory matched rows above did execute and pass.
+- Rebuilding the candidate bootstrap produced an identical runtime dump
+  (dfc42bfbdc85fa7b2bcae14070249084b0b1e19af96449de0ed4ed77169f1ed6).
+  Unchanged measurements were not repeated. Bare boot, vendor, Rust and pins
+  checks passed. Full parity and Ir were not repeated after the narrow checks.
+
+Helpers used the 8 GiB virtual-memory cap and CPUs 10/13, checked idle first;
+MemAvailable exceeded 16 GiB before builds. No /tmp path was used. Missing
+historical unit caches caused an extra source reconstruction; retention is
+now explicit in capture. Further families were deferred to spend the lane
+budget on the required source derivation and final-gate diagnosis.
+
 * S1 Dump diagnosis and conservative alternative
 ** S1.1 Classifier and rejection controls execute
 cmd: ulimit -v 8388608; python3 test/nelisp-native-kit-dump-diff-test.py
@@ -645,12 +728,21 @@ cmd: cmp target/nkit2/base-matched/forms.el target/nkit3/scaffold/forms.el && cm
 ** S2.2 Fresh scaffold bake meets the calibrated alternative
 cmd: ulimit -v 8388608; taskset -c "$NK_CPU" python3 tools/ai/native-kit-accept.py target/nkit3/base-profile.json target/nkit2/base-matched target/nkit3/scaffold --calibration target/nkit3/noisy-summary.json --report target/nkit3/scaffold-accept.json
 
-* S3 Deferred memory/value extraction
-** S3.1 Small family commits meet the complete byte-identity contract
-pending
+* S3 Memory/value extraction
+** S3.1 Alignment extraction meets the second acceptance decision
+evidence: target/nkit5/mem-accept.json sha256=8e5eec7c91b95c510ccdbc2984ef6ac5d1b2fc014046eb25340e1d672b4503ae
+** S3.2 Immediate extraction meets the second acceptance decision
+evidence: target/nkit5/value-accept.json sha256=262e546b17fc4107d27a7bd46102bfccf32233167d804dd8255b2e3fb079928f
+** S3.3 All four matched Ir rows pass for both moves
+evidence: target/nkit5/results.json sha256=9b3f9f632a1a85865923b8a576930be92e6b50923d95e5fa42f0eaf7d88fdba6
+** S3.4 Final self-gate (retained red; no invalid intake receipt)
+cmd: grep -qx 'status: PASS' target/nkit5/selfgate-receipt
 
 The ledger portion is the tail starting at =* S1 Dump=; extract that tail before
 passing it to the progress meter (the preceding design prose is not a ledger).
 The historical raw-byte failure remains visible even when the explicitly
 authorized alternative passes. Criteria were expanded from three to six in
 nkit3; only the meter's current output is a progress result.
+
+S3 was split into two artifact checks, one matched-performance check and one
+final-gate check in nkit5. Historical S1.2 remains a real red control.
