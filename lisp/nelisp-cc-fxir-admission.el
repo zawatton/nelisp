@@ -221,15 +221,15 @@ inline arithmetic, mutable reads and fixed parameters charge window sites."
     (list minimum (if (< rest 0) fixed -1) rest)))
 
 (defun nelisp-cc-fxir-admission--source-bindings (sources rows)
-  "Bind every ROW to exactly one literal top-level lexical source defun."
+  "Bind every ROW to one literal source defun, preserving its binding mode."
   (unless (and (proper-list-p sources) (<= 1 (length sources) 32))
     (error "Missing source-binding files"))
   (let (definitions pins bindings)
     (dolist (file (sort (delete-dups (mapcar #'file-truename sources)) #'string<))
       (let* ((bytes (nelisp-cc-fxir-admission--bytes file))
-             (pin (list :file file :sha256 (secure-hash 'sha256 bytes) :limit 1048576)))
-        (unless (string-match-p "lexical-binding:[ \t]*t" (substring bytes 0 (min 256 (length bytes))))
-          (error "Source module must declare lexical binding"))
+             (pin (list :file file :sha256 (secure-hash 'sha256 bytes) :limit 1048576))
+             (lexical (and (string-match-p "lexical-binding:[ \t]*t"
+                                          (substring bytes 0 (min 256 (length bytes)))) t)))
         (push pin pins)
         (dolist (form (nelisp-cc-fxir-admission--forms bytes))
           (when (and (eq (car-safe form) 'defun) (assq (cadr form) rows))
@@ -237,13 +237,14 @@ inline arithmetic, mutable reads and fixed parameters charge window sites."
             (unless (equal (nelisp-cc-fxir-admission--arity (nth 2 form))
                            (nth 5 (assq (cadr form) rows)))
               (error "Source/row arity mismatch"))
-            (push (list (cadr form) pin (nelisp-cc-fxir-admission--digest form)) definitions)))))
+            (push (list (cadr form) pin (nelisp-cc-fxir-admission--digest form) lexical) definitions)))))
     (dolist (row rows)
       (let ((definition (assq (car row) definitions)))
         (unless definition (error "Missing source definition for %S" (car row)))
         (push (list :name (car row) :id (cadr row)
                     :row-sha256 (nelisp-cc-fxir-admission--digest row)
-                    :source (nth 1 definition) :form-sha256 (nth 2 definition)) bindings)))
+                    :source (nth 1 definition) :form-sha256 (nth 2 definition)
+                    :lexical-binding (nth 3 definition)) bindings)))
     (list (nreverse pins) (nreverse bindings))))
 
 (defun nelisp-cc-fxir-admission--binding-receipt (file constant sources producer)
@@ -270,7 +271,7 @@ inline arithmetic, mutable reads and fixed parameters charge window sites."
 
 (defun nelisp-cc-fxir-admission-capture-receipt (file constant sources producer output)
   "Write a deterministic provenance receipt for existing harvester output.
-SOURCES are the actual lexical source modules.  PRODUCER supplies :binary,
+SOURCES are the actual source modules.  PRODUCER supplies :binary,
 :cold, :build-manifest and :stdout artifact paths from the completed harvest.
 This captures supplied evidence, and does not attest that a command ran.
 Return the (:file FILE :sha256 HASH) descriptor accepted by `prepare'."

@@ -230,10 +230,14 @@
          res)))
     ;; First physical byte in [LO, HI] equal to C scanning up, or -1.
     (defun nl_gb_fscan (d lo hi c)
-      (let* ((p lo) (res -1) (go 1) (k (* c 16843009)))
+      (let* ((p lo) (res -1) (go 1) (k (* c 72340172838076673)))
         (seq
          (while (if (= go 1) (<= (+ p 7) hi) 0)
-           (if (= (logior (nl_gb_hasb (ptr-read-u32 d p) k) (nl_gb_hasb (ptr-read-u32 d (+ p 4)) k)) 0)
+           ;; One bounded word load. A possible hit switches to the scalar
+           ;; tail once; substring search reuses this scanner for each candidate.
+           (if (let* ((x (logxor (ptr-read-u64 d p) k)))
+                 (= (logand (logand (- x 72340172838076673) (logxor x -1))
+                            -9187201950435737472) 0))
                (setq p (+ p 8))
              (setq go 0)))
          (while (if (= res -1) (<= p hi) 0)

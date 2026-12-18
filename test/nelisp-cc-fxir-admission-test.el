@@ -117,6 +117,19 @@
     (dolist (args '((a &rest) (a &key b) (a a) (&rest x y)))
       (should-error (nelisp-cc-fxir-admission--arity args)))))
 
+(ert-deftest nfa-admission-dynamic-source-mode-is-pinned ()
+  (nfa-admission--fixture
+    (dolist (binding (cadr (nelisp-cc-fxir-admission--source-bindings (list source-file) rows)))
+      (should (eq (plist-get binding :lexical-binding) t)))
+    (dolist (header '(";;; -*- lexical-binding: nil; -*-\n" ""))
+      (nfa-admission--write source-file
+       (concat header "(defun application-leaf (x) x)\n(defun application-caller (x) (application-leaf x))\n"))
+      (let ((bindings (cadr (nelisp-cc-fxir-admission--source-bindings (list source-file) rows))))
+        (should (= (length bindings) 2))
+        (dolist (binding bindings)
+          (should (plist-member binding :lexical-binding))
+          (should-not (plist-get binding :lexical-binding)))))))
+
 (ert-deftest nfa-admission-literal-file-never-evaluated ()
   (nfa-admission--fixture
     (let ((executed nil))

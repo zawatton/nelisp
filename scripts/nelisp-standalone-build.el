@@ -34338,25 +34338,20 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= (heap-read-u8 hdata (+ hpos npos)) (heap-read-u8 ndata npos))
             (m5_strmatch_at hdata hpos ndata (+ npos 1) nlen)
           0)))
+    ;; Shared contiguous byte search. The Lisp reference is
+    ;; tools/ai/search-bytes-reference.el. Use the text kit's bounded scanner
+    ;; instead of rechecking a hit-bearing word at every following byte.
+    ;; Both string-search and the regexp exact-literal plan use this word.
     (defun m5_string_search_bytes (hdata ndata nlen start end)
-      (let* ((first (ptr-read-u8 ndata 0))
-             (spread (* first 72340172838076673)) ; 0x0101010101010101
-             (i start) (found -2))
+      (let* ((first (ptr-read-u8 ndata 0)) (i start) (found -2))
         (seq
          (while (and (<= i end) (< found 0))
-           ;; A word can be skipped if XOR with the repeated first
-           ;; byte leaves no zero byte. Load only within the candidate
-           ;; range, and check bytes individually in a possible hit.
-           (if (and (<= (+ i 7) end)
-                    (let* ((x (logxor (ptr-read-u64 hdata i) spread)))
-                      (= (logand (logand (- x 72340172838076673) (logxor x -1))
-                                 -9187201950435737472) ; 0x8080808080808080
-                         0)))
-               (setq i (+ i 8))
-             (if (and (= (ptr-read-u8 hdata i) first)
-                      (or (= nlen 1) (= (m5_strmatch_at hdata i ndata 1 nlen) 1)))
-                 (setq found i)
-               (setq i (+ i 1)))))
+           (seq
+            (setq i (nl_gb_fscan hdata i end first))
+            (if (< i 0) (setq i (+ end 1))
+              (if (or (= nlen 1) (= (m5_strmatch_at hdata i ndata 1 nlen) 1))
+                  (setq found i)
+                (setq i (+ i 1))))))
          found)))
     (defun m5_string_search (hay needle start)
       (let* ((nlen (m5_strlen needle))
@@ -35045,11 +35040,9 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun m5_ascii_only_p (p)
       (m5_ascii_bytes_p p 0 (m5_strlen p)))
     (defun m5_count_chars (p from to)
-      (let* ((i from) (c 0))
-        (seq (while (< i to)
-               (seq (if (= (logand (m5_byte_at p i) 192) 128) 0 (setq c (+ c 1)))
-                    (setq i (+ i 1))))
-             c)))
+      ;; Share the bounded UTF-8 lead-byte counter with gap-buffer motion.
+      ;; Resolve the string backing pointer once, rather than once per byte.
+      (nl_gb_leads (nl_bi_strptr p) from to))
     (defun m5_string_search_chars (needle hay startp)
       (let* ((nt (sexp-tag needle)) (ht (sexp-tag hay))
              (st (sexp-tag startp)))
@@ -35337,18 +35330,20 @@ bytes are written into a fresh 8-byte buffer instead."
                 (seq (ptr-write-u64 xw 0 def)
                      (m5_fx_funcall_value name 0 def argp argc argc resw env))
               -3)
-          (if (if (> argc 255) 1
-                (/= (logand (ptr-read-u64 env 112) 2097152) 0))
+          (if (> argc 255)
               -3
           (let* ((rec (m5_fx_prepared_hit box)))
             (if (= rec 0) -3
+              (if (if (= (logand (ptr-read-u64 env 112) 2097152) 0) 0
+                    (if (< (nl_vector_length rec) 10) 1
+                      (/= (nl_val_tag (nl_vector_slot_word rec 8)) 0))) -3
               (let* ((arity (m5_fx_prepared_callout_arity rec argc))
                      (kind (ptr-read-u64 box 24)))
                 (if (< arity 0) -3
                   (seq (ptr-write-u64 xw 0 def)
                        (if (>= kind 9)
                            (m5_fx_native_callout_row rec kind name argp argc env resw arity)
-                         (m5_fx_call_words_entry rec name argp argc env 0 resw arity kind)))))))))))
+                         (m5_fx_call_words_entry rec name argp argc env 0 resw arity kind))))))))))))
     (defun m5_fx_native_callout_prepared (def name argp argc env resw)
       ;; The native caller already read the symbol's live function cell.
       ;; Keep its staged operands and the callee rooted in the old slots.
@@ -35478,7 +35473,7 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; the record lookup in `nelisp--fx-table'.  The cached pair is used only
     ;; while FN is the live definition (a redefinition, `fset' or advice
     ;; changes the cell, hence FN), the record is not retired, the arity fits
-    ;; and the evaluator is not in dynamic-binding mode (`m5_fx_covered_rec').
+    ;; The record, rather than the caller's interpreter mode, owns bindings.
     (defun m5_fx_site_rec (cache fn argc env)
       (if (= (m5_fx_prepared_box fn) 0)
           (m5_fx_site_rec_legacy cache fn argc env)
@@ -35565,7 +35560,10 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= (nl_vector_slot_word cache 1) fn) (sar (nl_vector_slot_word cache 2) 2)
           (let* ((kind (m5_fx_callout_kind fn argc)))
             (seq
-             (if (>= (nl_vector_length cache) 3)
+             ;; Classify an unresolved autoload without publishing it as a
+             ;; resolved cell. The ordinary resolver still owns its load.
+             (if (if (>= (nl_vector_length cache) 3)
+                     (if (= kind 0) (/= (nl_autoload_cell_p fn) 1) 1) 0)
                  (seq (wf_dirty_escape)
                       (ptr-write-u64 (+ (nl_word_payload cache) 24) 0 (+ (shl kind 2) 1))
                       (ptr-write-u64 (+ (nl_word_payload cache) 16) 0 fn))
@@ -35895,12 +35893,12 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; pointers, durable, so nothing is materialised and no later lookup can
     ;; clobber them.  A closure is (closure (t) ARGS . BODY).
     (defun m5_fx_word_cons_p (w _pad) (if (= (logand w 1) 1) 0 (if (= (nl_val_tag w) 7) 1 0)))
-    ;; prim lane: a captured environment the VM takes -- a non-empty list
+    ;; prim lane: a captured environment the VM takes -- nil or a list
     ;; whose elements are all `t' or symbols (bare local special declarations
     ;; such as a file's `(defvar NAME)'), with no (NAME . VALUE) binding.
     ;; The VM reads and sets every free variable through `symbol-value' /
     ;; `set', as the interpreter does for a declared name nothing binds; the
-    ;; compiler (`nelisp--fx-declared') refuses bodies that bind one.  Was:
+    ;; compiler (`nelisp--fx-declared') emits specbindings for them.  Was:
     ;; exactly (t), which left every library function defined after a
     ;; declaration interpreted.  LST is a WORD or a cons view; 1 or 0.
     (defun m5_fx_env_ok (lst _pad)
@@ -35922,6 +35920,8 @@ bytes are written into a fresh 8-byte buffer instead."
                  (if (= (nl_val_tag w) 0) 1 (m5_fx_env_ok_legacy w))
                0))))))
     (defun m5_fx_env_ok_legacy (lst)
+      ;; VM environments retain their existing marker-list rule. Nil
+      ;; environments use the native-only prepared admission above.
       (if (/= (m5_fx_word_cons_p lst 0) 1) 0
         (let* ((w lst) (r 2))
           (seq

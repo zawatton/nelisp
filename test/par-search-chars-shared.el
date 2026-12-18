@@ -1,0 +1,18 @@
+;;; par-search-chars-shared.el --- Character search differential -*- lexical-binding: t; -*-
+(load (expand-file-name "../tools/ai/search-bytes-reference.el"
+                        (file-name-directory load-file-name)) nil t)
+(let ((checked 0))
+  (dolist (unit '("a" "かな" "aかな𠮷" "éあz"))
+    (dotimes (padding 8)
+      (let ((hay (concat (make-string padding ?x)
+                         (apply #'concat (make-list 37 unit)) "終")))
+        (dolist (needle '("" "終" "かな" "a" "𠮷" "éあ" "ない"))
+          (dotimes (start (1+ (length hay)))
+            (let ((ref (nelisp-search-chars-reference needle hay start))
+                  (got (if (fboundp 'nelisp--string-search-chars)
+                           (nelisp--string-search-chars needle hay start)
+                         (string-match (regexp-quote needle) hay start))))
+              (unless (equal ref got)
+                (error "Character search mismatch: %S" (list unit padding needle start ref got)))
+              (setq checked (1+ checked))))))))
+  (prin1 (list 'character-search checked)) (terpri))

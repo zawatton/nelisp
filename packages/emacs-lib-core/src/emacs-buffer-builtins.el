@@ -2713,8 +2713,12 @@ buffers when this polyfill is active there)."
 	(if (nelisp-ec-buffer-killed-p buffer-or-name)
             nil
           buffer-or-name))
-       ((and (stringp buffer-or-name) (assoc buffer-or-name nelisp-ec--buffers))
-	(cdr (assoc buffer-or-name nelisp-ec--buffers)))
+       ((stringp buffer-or-name)
+        ;; Resolve once: the compatibility registry may contain many buffers.
+        (let ((entry (assoc buffer-or-name nelisp-ec--buffers)))
+          (if entry (cdr entry)
+            (when emacs-buffer-builtins--native-get-buffer
+              (funcall emacs-buffer-builtins--native-get-buffer buffer-or-name)))))
        (emacs-buffer-builtins--native-get-buffer
 	(funcall emacs-buffer-builtins--native-get-buffer buffer-or-name))
        (t nil)))))

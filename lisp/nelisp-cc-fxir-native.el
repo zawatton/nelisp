@@ -1448,7 +1448,9 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
         (let ((nelisp-cc-fxir-native-condition-facts nil))
           (nelisp-cc-fxir-native--defun row body-factory))
       (cl-subst (logand (+ (* fsize 8) 31) -32) 'fbytes
-                (cl-subst cbase 'cbase (cl-subst fsize 'fsize form))))))
+                (cl-subst cbase 'cbase
+                          (cl-subst fsize 'fsize
+                                    form))))))
 
 (defun nelisp-cc-fxir-native--dispatch (ids lo hi)
   "Build a row-address resolver over sorted IDS in index range LO..HI."
@@ -2226,7 +2228,8 @@ caller).")
   "Source text of the native install table and its abbreviation dictionary.
 Each row is (NAME ID TEXT [:mutant]).  TEXT stores (CALLEES IR ARITY)
 as a string to keep the install data off the collector's cons walk."
-  (let ((print-length nil) (print-level nil))
+  (let ((print-length nil) (print-level nil) (print-circle t) (print-gensym t)
+        (print-escape-multibyte t) (print-escape-nonascii t))
     (format "(defconst nelisp-nc--install-tokens %S)\n(defconst nelisp-nc--table '%S)\n"
             nelisp-cc-fxir-native--install-tokens
             (mapcar (lambda (r)

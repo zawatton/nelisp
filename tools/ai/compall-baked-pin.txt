@@ -379,3 +379,8 @@ emacs-buffer-builtins--property-hooks-p
 
 # Compile the sequence parser through the same general path as atom/set.
 nlre--parse-seq
+
+# Buffer compatibility wrappers: preserve Lisp and use the general compiler.
+get-buffer
+nelisp-ec-buffer-killed-p
+nelisp-ec-buffer-p
