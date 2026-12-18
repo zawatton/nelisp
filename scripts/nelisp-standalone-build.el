@@ -34338,25 +34338,20 @@ bytes are written into a fresh 8-byte buffer instead."
         (if (= (heap-read-u8 hdata (+ hpos npos)) (heap-read-u8 ndata npos))
             (m5_strmatch_at hdata hpos ndata (+ npos 1) nlen)
           0)))
+    ;; Shared contiguous byte search. The Lisp reference is
+    ;; tools/ai/search-bytes-reference.el. Use the text kit's bounded scanner
+    ;; instead of rechecking a hit-bearing word at every following byte.
+    ;; Both string-search and the regexp exact-literal plan use this word.
     (defun m5_string_search_bytes (hdata ndata nlen start end)
-      (let* ((first (ptr-read-u8 ndata 0))
-             (spread (* first 72340172838076673)) ; 0x0101010101010101
-             (i start) (found -2))
+      (let* ((first (ptr-read-u8 ndata 0)) (i start) (found -2))
         (seq
          (while (and (<= i end) (< found 0))
-           ;; A word can be skipped if XOR with the repeated first
-           ;; byte leaves no zero byte. Load only within the candidate
-           ;; range, and check bytes individually in a possible hit.
-           (if (and (<= (+ i 7) end)
-                    (let* ((x (logxor (ptr-read-u64 hdata i) spread)))
-                      (= (logand (logand (- x 72340172838076673) (logxor x -1))
-                                 -9187201950435737472) ; 0x8080808080808080
-                         0)))
-               (setq i (+ i 8))
-             (if (and (= (ptr-read-u8 hdata i) first)
-                      (or (= nlen 1) (= (m5_strmatch_at hdata i ndata 1 nlen) 1)))
-                 (setq found i)
-               (setq i (+ i 1)))))
+           (seq
+            (setq i (nl_gb_fscan hdata i end first))
+            (if (< i 0) (setq i (+ end 1))
+              (if (or (= nlen 1) (= (m5_strmatch_at hdata i ndata 1 nlen) 1))
+                  (setq found i)
+                (setq i (+ i 1))))))
          found)))
     (defun m5_string_search (hay needle start)
       (let* ((nlen (m5_strlen needle))
