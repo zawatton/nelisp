@@ -29,14 +29,54 @@
 
 (defun rxn-alen (op) (cond ((= op 1) 2) ((= op 2) 3) ((= op 3) 1) (t 34)))
 
-(defun rxn-bnd (tp n pos op sm)
+(defun rxn-syntax-at-pos (root pos character base table)
+  "Lisp twin of nl_syntax_at_pos; ROOT is a live interval tree."
+  (let ((node root) plist done)
+    (while (and node (not done))
+      (let* ((left (aref node 0)) (before (if left (aref left 4) 0)))
+        (cond ((< pos before) (setq node left))
+              ((< pos (+ before (aref node 2)))
+               (setq plist (aref node 3) done t))
+              (t (setq pos (- pos before (aref node 2)) node (aref node 1))))))
+    (let* ((pair (plist-member plist 'syntax-table))
+           (value (if pair (cadr pair)
+                    (or (get (plist-get plist 'category) 'syntax-table)
+                        (plist-get default-text-properties 'syntax-table)))))
+      (unless value (setq value table))
+      (when (and value (not (consp value)))
+        (setq value (if (char-table-p value) (aref value character)
+                      (and (fboundp 'emacs-char-table-ref)
+                           (emacs-char-table-ref value character)))))
+      (if (and (consp value) (integerp (car value)))
+          (let ((code (logand (car value) 255)))
+            (if (< code 16) code -2))
+        base))))
+
+(defun rxn-syntax-at (tp pos b sm uni)
+  "Reference VM adapter, including its reversible byte/character cursor."
+  (let ((base (aref sm (+ 332 b))))
+    (if (or (< (length sm) 466) (eq (aref sm 465) -1)) base
+      (let* ((state (aref sm 465)) (previous (aref state 1))
+             (count (aref state 2))
+             (lo (min previous pos)) (hi (max previous pos))
+             (delta (if uni (- hi lo)
+                      (length (decode-coding-string
+                               (apply #'unibyte-string (append (substring tp lo hi) nil))
+                               'utf-8))))
+             (character (if uni pos (if (>= pos previous) (+ count delta) (- count delta)))))
+        (unless uni (aset state 1 pos) (aset state 2 character))
+        (rxn-syntax-at-pos (aref state 0) character b base (aref state 3))))))
+
+(defun rxn-bnd (tp n pos op sm &optional uni)
   "Mirror of m5_rx_bnd: 1 holds, 0 fails, -2 decline.  SM holds the syntax map at 204+C."
   (let* ((bb (if (= pos 0) -1 (aref tp (1- pos))))
          (ab (if (>= pos n) -1 (aref tp pos))))
     (cond
      ((and (>= op 18) (<= op 19) (or (< bb 0) (< ab 0))) (if (= op 18) 1 0))
      ((or (>= bb 128) (>= ab 128)) -2)
-     (t (let* ((wb (if (< bb 0) 0 (aref sm (+ 204 bb)))) (wa (if (< ab 0) 0 (aref sm (+ 204 ab))))
+     (t (let* ((wb (if (< bb 0) 0 (let ((code (rxn-syntax-at tp (1- pos) bb sm uni)))
+                                                      (cond ((= code 2) 1) ((= code 3) 2) (t 0))))) (wa (if (< ab 0) 0 (let ((code (rxn-syntax-at tp pos ab sm uni)))
+                                                      (cond ((= code 2) 1) ((= code 3) 2) (t 0)))))
                (b1 (if (< op 20) (if (= wb 1) 1 0) (if (> wb 0) 1 0)))
                (a1 (if (< op 20) (if (= wa 1) 1 0) (if (> wa 0) 1 0))))
           (cond ((or (= op 16) (= op 20)) (if (and (= a1 1) (= b1 0)) 1 0))
@@ -47,11 +87,11 @@
 ;; Mirror of m5_rx_cls: SYNCLS MASK NEG at byte POS.  The class code of byte B is
 ;; read from the map at SM slot 332+B (tagged ints in the build, plain here).
 ;; 1 holds, 0 fails, -2 declines (byte >= 128, code outside 0..15 or unfilled).
-(defun rxn-cls (tp pos lim mask neg sm)
+(defun rxn-cls (tp pos lim mask neg sm &optional uni)
   (if (>= pos lim) 0
     (let ((b (aref tp pos)))
       (if (>= b 128) -2
-        (let ((cls (aref sm (+ 332 b))))
+        (let ((cls (rxn-syntax-at tp pos b sm uni)))
           (if (or (< cls 0) (>= cls 16)) -2
             (let ((m mask) (k cls))
               (while (> k 0) (setq m (/ m 2) k (1- k)))
@@ -236,10 +276,10 @@
                        (if (= st -2) (setq res -2)
                          (setq pos (+ pos k) pc nxt))))))
            ((and (>= op 16) (<= op 21))
-            (let ((r (rxn-bnd tp n pos op sm)))
+            (let ((r (rxn-bnd tp n pos op sm uni)))
               (cond ((= r 1) (setq pc (1+ pc))) ((= r 0) (setq failing t)) (t (setq res -2)))))
            ((= op 22)
-            (let ((r (rxn-cls tp pos lim (aref w (+ pc 1)) (aref w (+ pc 2)) sm)))
+            (let ((r (rxn-cls tp pos lim (aref w (+ pc 1)) (aref w (+ pc 2)) sm uni)))
               (cond ((= r 1) (setq pos (1+ pos) pc (+ pc 3))) ((= r 0) (setq failing t)) (t (setq res -2)))))
            ((= op 23)
             (let ((i pos) (end (min lim (+ pos (aref w (+ pc 2)))))
@@ -274,6 +314,18 @@
 
 (defun rxn-exec (prog text start limit anchored &optional sm)
   "Return nil (no match), t (decline), or (START . CAPS) with CAPS a list of (s . e)."
+  ;; Encoding helpers can themselves use the native matcher. Freeze the
+  ;; reference inputs before invoking them, so the two VMs cannot interfere.
+  (let* ((rxn-original-context
+          (and sm (>= (length sm) 466) (vectorp (aref sm 465))
+               (>= (length (aref sm 465)) 4) (aref sm 465)))
+         (rxn-owns-context (and rxn-original-context (>= (length prog) 12)
+                                (/= 0 (logand (aref prog 8) 48)))))
+    (when (vectorp sm)
+      (setq sm (copy-sequence sm))
+      (when rxn-original-context
+        (aset sm 465 (copy-sequence rxn-original-context))))
+  (unwind-protect
   (let* ((w (rxn-words prog)) (nreg (aref w 0)) (ng (aref w 1)) (flags (aref w 2))
          (uni (not (multibyte-string-p text)))
          (tp (if uni (vconcat text) (vconcat (encode-coding-string text 'utf-8 t))))
@@ -282,13 +334,18 @@
          (lb (if uni limit (length (encode-coding-string (substring text 0 limit) 'utf-8 t))))
          (regs (make-vector (max nreg 2) -1))
          (i sb) (found nil) (res -3) (done nil))
+    (when (and sm (>= (length sm) 466) (not (eq (aref sm 465) -1))
+               (/= 0 (logand flags 48)))
+      (setq flags (logand flags (lognot (logior 2 131072)))))
     (when (and (/= 0 (logand flags 8)) uni) (setq done t res -2))
-    (when (and (/= 0 (logand flags 16)) (or (null sm) (< (length sm) 332))) (setq done t res -2))
-    (when (and (/= 0 (logand flags 32)) (or (null sm) (< (length sm) 460))) (setq done t res -2))
+    (when (and (/= 0 (logand flags 16)) (or (null sm) (< (length sm) 466))) (setq done t res -2))
+    (when (and (/= 0 (logand flags 32)) (or (null sm) (< (length sm) 466))) (setq done t res -2))
     (when (and (/= 0 (logand flags 1)) (> sb 0)) (setq done t))
     (while (and (not done) (<= i lb))
       (let ((skip nil))
-        (when (and (not anchored) (/= 0 (logand flags 2)))
+        (when (and (not anchored) (/= 0 (logand flags 2))
+                   (or (= 0 (logand flags 48))
+                       (null sm) (< (length sm) 466) (eq (aref sm 465) -1)))
           (if (>= i lb) (setq skip t done t)
             (let ((b (aref tp i)))
               (when (if (< b 128)
@@ -321,4 +378,11 @@
           (let ((s (if (= g 0) i (aref regs (* 2 g)))) (e (if (= g 0) res (aref regs (1+ (* 2 g))))))
             (setq caps (cons (if (and (>= s 0) (>= e 0)) (cons (cp s) (cp e)) nil) caps)))
           (setq g (1- g))))
-        (cons cs caps))))))
+        (cons cs caps)))))
+    (when rxn-owns-context
+      (aset rxn-original-context 0 nil)
+      (aset rxn-original-context 3 nil))
+    (when (and sm (>= (length sm) 466) (vectorp (aref sm 465))
+               (>= (length (aref sm 465)) 4))
+      (aset (aref sm 465) 0 nil)
+      (aset (aref sm 465) 3 nil)))))

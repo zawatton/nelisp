@@ -26,6 +26,16 @@
                        (aref nelisp--current-buffer 9) (point-max) (car proof))
                       (eq phase 'compatible))
             (error "Fast proof ignored a live syntax cons")))))
+    ;; `string-to-syntax' may share a cons with the base table.  A raw
+    ;; setcar must be observed at positions without a property as well.
+    (when (fboundp 'nlre--nat-prepare-syntax-subject)
+      (load (expand-file-name "tools/ai/rxnative/refvm.el" (getenv "NELISP_HOME")) nil t t)
+      (let* ((text (buffer-substring (point-min) (point-max)))
+             (entry (nlre--nat-program-cls "\\w+" nil)))
+        (nlre--nat-prepare-syntax-subject text)
+        (unless (equal (car (rxn-exec (car entry) text 0 (length text) nil nlre--nat-caps))
+                       (nlre--nat-sm-cls "\\w+" text 0 nil))
+          (error "Live base syntax differs from the reference VM"))))
     (put-text-property 1 2 'syntax-table (string-to-syntax "w"))
     (aset table ?a (string-to-syntax "."))
     (goto-char 1)
