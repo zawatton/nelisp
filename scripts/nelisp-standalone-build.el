@@ -83149,6 +83149,15 @@ Byte access, folding, opcodes and other low-level helpers remain shared."
                 (* 8 (- nelisp-standalone--rx-syntax-context-slot
                         nelisp-standalone--rx-capture-base-slot))))
     -3)
+   ;; The assertion helper maps a syntax code to word (1) or symbol (2); the
+   ;; global word/symbol map already holds that class, as in the r151 matcher.
+   ((and (not dispatch) (eq (car form) 'let*)
+         (equal (nth 2 form) '(if (= code 2) 1 (if (= code 3) 2 0)))
+         (consp (cadr form)) (null (cdr (cadr form)))
+         (eq (car (car (cadr form))) 'code)
+         (eq (car (cadr (car (cadr form)))) 'm5_rx_syntax_at))
+    (let ((call (cadr (car (cadr form)))))
+      (list 'm5_rx_sy (nth 4 call) (nth 3 call))))
    ((and (not dispatch) (eq (car form) 'm5_rx_syntax_at))
     (list 'm5_rx_sy
           (list '+ (nth 4 form)

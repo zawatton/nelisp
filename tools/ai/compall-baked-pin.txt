@@ -386,7 +386,6 @@ nlre--nat-inline-properties-ready-p
 nlre--nat-inline-property-program-p
 nlre--nat-looking-at-window
 nlre--nat-prepare-syntax-subject
-nlre--nat-property-proof-values
 nlre--nat-syntax-properties-safe-p
 
 # Property-free routing validates live descriptor witnesses in ordinary Lisp.
