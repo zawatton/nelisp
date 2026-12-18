@@ -737,6 +737,7 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; GNU inline expansion may byte-compile this shared predicate while
   ;; preparing other providers. Restore only its authenticated native row.
   (nemacs-runtime-image-preload--install-bytecomp-rows repo-root '(autoloadp))
+  (require 'emacs-completion-quote)
   (nemacs-runtime-image-preload--retry-stale-fx)
   ;; The reconvert compiles can record a fresh `none' behind them; one more
   ;; bounded pass (itself at most 4 rounds) repairs those.

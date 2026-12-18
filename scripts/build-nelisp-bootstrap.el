@@ -997,6 +997,19 @@ RELATIVE is its logical name in the bundle.  DIRECTORY is the output root."
           (error "Missing wid-edit definitions in compiler output: %S"
                  (mapcar #'car definitions)))))))
 
+(defun nelisp-bootstrap--native-pin-names (&optional baked-only)
+  "Return explicitly selected native provider names.
+BAKED-ONLY selects providers harvested from the runtime image.  Boot pins
+can name different prelude definitions and do not select GNU vendor source."
+  (let ((names (make-hash-table :test #'eq)))
+    (dolist (pin (if baked-only '("tools/ai/compall-baked-pin.txt")
+                  '("tools/ai/compall-baked-pin.txt" "tools/ai/compall2-pin.txt")))
+      (with-temp-buffer
+        (insert-file-contents (expand-file-name pin nelisp-bootstrap-repo-root))
+        (while (re-search-forward "^[ \t]*\\([^#; \t\n][^ \t\n]*\\)" nil t)
+          (puthash (intern (match-string 1)) t names))))
+    names))
+
 (defun nelisp-bootstrap--package-fxir-names ()
   "Return (OWNERS . CALLEES) for the harvested FXIR rows and pins."
   (let ((load-path (cons (expand-file-name "lisp" nelisp-bootstrap-repo-root)
@@ -1008,11 +1021,8 @@ RELATIVE is its logical name in the bundle.  DIRECTORY is the output root."
       (puthash (car row) t owners)
       (dolist (callee (nth 3 row))
         (puthash callee t callees)))
-    (dolist (pin '("tools/ai/compall-baked-pin.txt" "tools/ai/compall2-pin.txt"))
-      (with-temp-buffer
-        (insert-file-contents (expand-file-name pin nelisp-bootstrap-repo-root))
-        (while (re-search-forward "^[ \t]*\\([^#; \t\n][^ \t\n]*\\)" nil t)
-          (puthash (intern (match-string 1)) t owners))))
+    (maphash (lambda (name _) (puthash name t owners))
+             (nelisp-bootstrap--native-pin-names))
     ;; The dump also prepares FX records for the initial Lisp workload.
     (with-temp-buffer
       (insert-file-contents
@@ -1239,6 +1249,7 @@ Regular calls continue to use the runtime accessor function cells."
                    (read (current-buffer)))))
     (pcase-let ((`(,vendor ,core ,package-paths) request))
       (let ((fxir (nelisp-bootstrap--package-fxir-names))
+            (native-pins (nelisp-bootstrap--native-pin-names t))
             (nelisp-bootstrap--fx-providers (nelisp-bootstrap--read-fx-providers)))
         ;; Captured aliases must see the source provider at their original
         ;; installation point, even if its public cell is replaced later.
@@ -1258,10 +1269,20 @@ Regular calls continue to use the runtime accessor function cells."
                                    ((equal (file-name-nondirectory source) "wid-edit.el")
                                     (nelisp-bootstrap--compile-wid-edit source))
                                    (t
-                                    (let ((write (symbol-function 'byte-compile-output-file-form)))
+                                    (let ((write (symbol-function 'byte-compile-output-file-form))
+                                          (compile-form (symbol-function 'byte-compile-toplevel-file-form)))
                                       (cl-letf (((symbol-function 'byte-compile-output-file-form)
                                                  (lambda (form)
-                                                   (funcall write (nelisp-bootstrap--prefer-fx-provider form)))))
+                                                   (funcall write (nelisp-bootstrap--prefer-fx-provider form))))
+                                               ((symbol-function 'byte-compile-toplevel-file-form)
+                                                (lambda (form)
+                                                  (let ((name (nelisp-bootstrap--package-definition-name form)))
+                                                    (funcall compile-form
+                                                     (if (and (equal byte-compile-current-file source)
+                                                              name (gethash name native-pins))
+                                                         (nelisp-bootstrap--preserve-package-definition
+                                                          form (car fxir) (cdr fxir) nil)
+                                                       form))))))
                                         (byte-compile-file source)))))
                             (error "Could not compile bootstrap member %s" source))))))
           (compile-members vendor nil)

@@ -1,6 +1,10 @@
 emacs-buffer-builtins--indirect-kill
 emacs-buffer-builtins--kill-one
 emacs-minibuffer-builtins--check-arity
+minibuffer--double-dollars
+emacs-completion-quote--double-dollars
+completion--file-name-table
+completion--embedded-envvar-table
 emacs-minibuffer-builtins--completion-match-p
 emacs-minibuffer-builtins--completion-name
 regexp-opt
@@ -384,3 +388,9 @@ nlre--parse-seq
 get-buffer
 nelisp-ec-buffer-killed-p
 nelisp-ec-buffer-p
+
+match-substitute-replacement
+emacs-cc-dired-1--read-batch
+nelisp--rris-expand
+cl-typep
+nelisp--rris

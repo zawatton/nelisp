@@ -38088,6 +38088,10 @@ bytes are written into a fresh 8-byte buffer instead."
 (defconst nelisp-standalone--compiled-load-flag 2
   "Bit 1 of EvalCtx+112 while evaluating a compiled load stream.")
 
+(defconst nelisp-standalone--intern-walk-cache-layout
+  '(:base 68157440 :removals 0 :revision 8 :count 16 :entries 24 :stride 4)
+  "Intern arena's shared offset cache; revision zero means unpublished.")
+
 (defconst nelisp-standalone--applyfn-bf-helpers
   `(;; symbol-name str-bytes -> Symbol(tag4).  A Str (tag5) keeps ptr@16/len@24,
     ;; a MutStr (tag6) wraps NlStr* @8 with ptr@8/len@16.  nl_alloc_symbol takes
@@ -38521,24 +38525,24 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; insertion already advances the name-arena bump. Adding the removal
     ;; count gives a revision that advances on both membership changes.
     (defun wf_obarray_cache_init (base end cursor)
-      (let* ((cache (+ base 68157440)))
+      (let* ((cache (+ base ,(plist-get nelisp-standalone--intern-walk-cache-layout :base))))
         (seq
          (ptr-write-u64 cursor 0 0)
          (if (or (= base 0) (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
-           (let* ((revision (+ (ptr-read-u64 268436296 0) (ptr-read-u64 cache 0))))
+           (let* ((revision (+ (ptr-read-u64 268436296 0) (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :removals)))))
              (seq
-              (if (/= revision (ptr-read-u64 cache 8))
+              (if (/= revision (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :revision)))
                   (let* ((count 0) (slot (wf_obarray_next_public_slot base base end)))
                     (seq
                      (while (< slot end)
                        (seq
-                        (ptr-write-u32 cache (+ 24 (* count 4)) (- slot base))
+                        (ptr-write-u32 cache (+ ,(plist-get nelisp-standalone--intern-walk-cache-layout :entries) (* count ,(plist-get nelisp-standalone--intern-walk-cache-layout :stride))) (- slot base))
                         (setq count (+ count 1))
                         (setq slot (wf_obarray_next_public_slot (+ slot 16) base end))))
-                     (ptr-write-u64 cache 16 count)
-                     (ptr-write-u64 cache 8 revision))) 0)
-              (ptr-write-u64 cursor 8 (+ cache 24))
-              (ptr-write-u64 cursor 16 (+ (+ cache 24) (* (ptr-read-u64 cache 16) 4)))
+                     (ptr-write-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :count) count)
+                     (ptr-write-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :revision) revision))) 0)
+              (ptr-write-u64 cursor 8 (+ cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :entries)))
+              (ptr-write-u64 cursor 16 (+ (+ cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :entries)) (* (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :count)) ,(plist-get nelisp-standalone--intern-walk-cache-layout :stride))))
               (ptr-write-u64 cursor 0 revision)))))))
     (defun wf_obarray_cached_next (slot base end cursor)
       (let* ((revision (ptr-read-u64 cursor 0)))
@@ -38755,7 +38759,9 @@ bytes are written into a fresh 8-byte buffer instead."
             (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
               (let* ((base (ptr-read-u64 268436288 0))
                      (slot base) (end (+ base 16777216))
-                     (fast 1) (failed 0))
+                     (fast 1) (failed 0) (cursor (alloc-bytes 24 8))
+                     (cache (+ base ,(plist-get nelisp-standalone--intern-walk-cache-layout :base)))
+                     (revision 0) (building 0) (count 0))
                 (seq
                  (ptr-write-u64 roots 0 (nl_vector_slot_word request 0))
                  (ptr-write-u64 roots 8 request)
@@ -38763,6 +38769,22 @@ bytes are written into a fresh 8-byte buffer instead."
                  (ptr-write-u64 roots 40 string)
                  (ptr-write-u64 roots 64 3)
                  (ptr-write-u64 roots 72 (alloc-bytes 32 8))
+                 ;; Reuse the shared offset cursor, never a symbol snapshot.
+                 ;; Prefix searches retain their cheap direct byte scan.
+                 (ptr-write-u64 cursor 0 0)
+                 (if (and (= n 0) (/= base 0)
+                          (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+                     (seq
+                      (setq revision (+ (ptr-read-u64 268436296 0)
+                                        (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :removals))))
+                      (if (= revision (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :revision)))
+                          (wf_obarray_cache_init base end cursor)
+                        (seq
+                         ;; Build during the live walk, not in a second scan.
+                         ;; Callbacks may continue only while the name revision
+                         ;; is stable and no nested walker has published a cache.
+                         (ptr-write-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :revision) 0)
+                         (setq building 1)))) 0)
                  ;; The immediate symbols have no command in the live
                  ;; function-cell classifier.  The remaining candidates
                  ;; can be accepted in slot order without a symbol list.
@@ -38771,13 +38793,22 @@ bytes are written into a fresh 8-byte buffer instead."
                     (setq slot
                           (if (if (= fast 1) (> n 0) 0)
                               (wf_obarray_next_match slot end bytes n (ptr-read-u8 bytes 0))
-                            (wf_obarray_next_symbol_slot slot base end)))
+                            (if (= building 1)
+                                (wf_obarray_next_symbol_slot slot base end)
+                              (wf_obarray_cached_next slot base end cursor))))
                     (if (>= slot end) 0
                       (seq
                        (if (= (nl_intern_slot_unbound_marker_p slot) 1) 0
-                         (let* ((symbol (wf_obarray_symbol
+                         (let* ((symbol (seq
+                                         (if (= building 1)
+                                             (if (= (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :revision)) 0)
+                                                 (seq
+                                                  (ptr-write-u32 cache (+ ,(plist-get nelisp-standalone--intern-walk-cache-layout :entries) (* count ,(plist-get nelisp-standalone--intern-walk-cache-layout :stride))) (- slot base))
+                                                  (setq count (+ count 1)))
+                                               (setq building 0)) 0)
+                                         (wf_obarray_symbol
                                          (ptr-read-u64 slot 8)
-                                         (- (ptr-read-u64 slot 0) 1) roots))
+                                         (- (ptr-read-u64 slot 0) 1) roots)))
                                 (name (wf_obarray_command_name_w symbol roots env fast)))
                            (if (= name 0) (setq failed 1)
                              (if (= name 3) 0
@@ -38792,9 +38823,22 @@ bytes are written into a fresh 8-byte buffer instead."
                                 (setq fast
                                       (if (= (nl_vector_slot_word
                                               (ptr-read-u64 roots 8) 1) 7)
-                                          (wf_cmpl_ascii_p bytes n) 0)))
+                                          (wf_cmpl_ascii_p bytes n) 0))
+                                (if (and (= building 1)
+                                         (or (> n 0)
+                                             (/= (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :revision)) 0)
+                                             (/= revision (+ (ptr-read-u64 268436296 0) (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :removals))))
+                                             (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)))
+                                    (setq building 0) 0))
                          (if (> n 0)
                              (setq bytes (nl_bi_strptr (ptr-read-u64 roots 40))) 0))))))
+                 (if (and (= building 1) (= failed 0)
+                          (= (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :revision)) 0)
+                          (= revision (+ (ptr-read-u64 268436296 0) (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :removals))))
+                          (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+                     (seq
+                      (ptr-write-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :count) count)
+                      (ptr-write-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :revision) revision)) 0)
                  (let* ((result (if (= failed 1) 0
                                   (wf_cmpl_nreverse (ptr-read-u64 roots 16)))))
                    (seq (nl_root_release env mark) result)))))))))
@@ -42943,10 +42987,11 @@ bytes are written into a fresh 8-byte buffer instead."
                 0))
              ((= tag 18) (bf_commandp_no_slot_w original fun specs property env))
              (t 0))))))
-    (defun bf_commandp_w (args env _pad)
-      (let* ((original (wf_arg_word args 0))
-             (fun (bf_commandp_resolve_w original env))
-             (answer (bf_commandp_common_w fun (wf_arg_word args 1))))
+    ;; Shared pure argv/list classifier; Lisp twin: nelisp--commandp-reference.
+    ;; Zero declines BEFORE calling Lisp, for OClosures and unusual cells.
+    (defun bf_commandp_values_w (original keyboard env)
+      (let* ((fun (bf_commandp_resolve_w original env))
+             (answer (bf_commandp_common_w fun keyboard)))
         (if (/= answer 0) answer
           (let* ((view (nl_call_scratch env))
                  (outw (frame-alloc-or-heap 8 :word)))
@@ -42957,10 +43002,13 @@ bytes are written into a fresh 8-byte buffer instead."
                     (keys (wf_cmpl_var_w env 3255381746650998126 8098719394645765987
                                         495957928749 21))
                     (detail (bf_commandp_detail_w original fun specs keys env)))
-               (if (/= detail 0) detail
-                 ;; nelisp--commandp-reference
-                 (wf_slow_named_w args env 3255381746650998126 8098719394645765987
-                                  7954890096655036973 25955 26))))))))
+               detail))))))
+    (defun bf_commandp_w (args env _pad)
+      (let* ((answer (bf_commandp_values_w (wf_arg_word args 0)
+                                          (wf_arg_word args 1) env)))
+        (if (/= answer 0) answer
+          (wf_slow_named_w args env 3255381746650998126 8098719394645765987
+                           7954890096655036973 25955 26))))
     ;; GNU Ffunctionp inspects tagged callable objects and follows symbol
     ;; indirection without loading autoloads (native surface clauses 1, 2).
     ;; Carry one Brent checkpoint for aliases so malformed internal cycles
@@ -74602,6 +74650,8 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     ("bufferp" 130) ("markerp" 131)
     ("nelisp--local-file-test" 132) ("nelisp--expand-clean-file-name" 133)
     ("nelisp--rx-exec" 134)
+    ;; Existing native command classifier, shared by every callback caller.
+    ("commandp" 135)
     ;; bufnative: the buffer read path (WORD bodies in `nl_buf_leaf_run').
     ("point" 40) ("point-min" 41) ("point-max" 42) ("goto-char" 43)
     ("buffer-size" 45) ("bobp" 46) ("eobp" 47) ("narrow-to-region" 48) ("widen" 49)
@@ -75120,7 +75170,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ,(if nelisp-standalone--callpath-disabled
              '(if (or (= id 1) (= id 87) (= id 88)
                       (and (>= id 90) (<= id 102))
-                      (and (>= id 123) (<= id 134))) 1 0)
+                      (and (>= id 123) (<= id 135))) 1 0)
            (let ((small (apply #'logior
                                (mapcar (lambda (entry) (ash 1 (+ entry 16)))
                                        '(-16 1 3 4 7 10 11))))
@@ -75131,7 +75181,7 @@ remains the reference. No production hit/fallback counters are emitted."
                   (if (< id -16) 0 (logand (shr ,small (+ id 16)) 1))
                 (if (< id 112)
                     (if (< id 87) 0 (logand (shr ,middle (- id 87)) 1))
-                  (if (< id 123) 0 (<= id 134)))))))
+                  (if (< id 123) 0 (<= id 135)))))))
       (defun nl_directcall_length_w (value)
         ;; Count only direct proper lists on the fast path. The checked
         ;; sequence implementation handles cycles, other kinds and errors.
@@ -75198,15 +75248,22 @@ remains the reference. No production hit/fallback counters are emitted."
          ((or (= id 1) (and (>= id 105) (<= id 111)))
           (nl_directcall_callback_run id base argc result))
          ((>= id 126)
-          (if (= id 134)
-              ;; The descriptor checks arity before reaching this leaf.
-              ;; Use the same body as the ordinary argument-array entry.
-              (m5_fx_take
-               ,(nelisp-argframe-lower
-                 (cddr (assoc '(:lit "nelisp--rx-exec")
-                              nelisp-standalone--applyfn-dispatch-table))
-                 'base 7)
-               result)
+          (if (>= id 134)
+              ;; Keep new high IDs inside the existing range branch: ordinary
+              ;; primitives must not pay another comparison for commandp.
+              (if (= id 135)
+                  (let* ((word (bf_commandp_values_w
+                                (ptr-read-u64 base 0)
+                                (if (= argc 2) (ptr-read-u64 base 8) 3) env)))
+                    (if (= word 0) -3 (m5_fx_take word result)))
+                ;; The descriptor checks arity before reaching this leaf.
+                ;; Use the same body as the ordinary argument-array entry.
+                (m5_fx_take
+                 ,(nelisp-argframe-lower
+                   (cddr (assoc '(:lit "nelisp--rx-exec")
+                                nelisp-standalone--applyfn-dispatch-table))
+                   'base 7)
+                 result))
             (let* ((word (nl_directcall_leaf_value id (ptr-read-u64 base 0) 3 env)))
               (if (= word 0) -3 (m5_fx_take word result)))))
          ((>= id 112) (nl_directcall_alloc_run id base argc result))

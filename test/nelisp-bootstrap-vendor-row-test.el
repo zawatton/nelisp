@@ -1,0 +1,68 @@
+;;; -*- lexical-binding: t; -*-
+(require 'ert)
+(require 'cl-lib)
+(require 'build-nelisp-bootstrap)
+(when-let ((source (getenv "BOOTSTRAP_TEST_SOURCE")))
+  (with-temp-buffer
+    (insert-file-contents source)
+    (goto-char (point-min))
+    (re-search-forward "^(defun nelisp-bootstrap--compile-bytecode-batch ")
+    (goto-char (match-beginning 0))
+    (eval (read (current-buffer)) t)))
+
+(ert-deftest bootstrap-vendor-row-preserves-selected-definition ()
+  (let* ((directory (make-temp-file "vendor-row" t))
+         (source (expand-file-name "provider.el" directory))
+         (elc (concat source "c"))
+         (request (expand-file-name "request.eld" directory))
+         (owners (cons (make-hash-table :test #'eq) (make-hash-table :test #'eq)))
+         (native-pins (make-hash-table :test #'eq))
+         (command-line-args-left (list request)))
+    (unwind-protect
+        (progn
+          (puthash 'bootstrap-vendor-row--picked t (car owners))
+          (puthash 'bootstrap-vendor-row--other t (car owners))
+          (puthash 'bootstrap-vendor-row--picked t native-pins)
+          (with-temp-file source
+            (insert ";;; -*- lexical-binding: t; -*-\n"
+                    "(defun bootstrap-vendor-row--picked (x) (+ x 1))\n"
+                    "(defun bootstrap-vendor-row--other (x) (+ x 2))\n"))
+          (with-temp-file request
+            (prin1 (list (list (cons source elc)) nil nil) (current-buffer)))
+          (cl-letf (((symbol-function 'nelisp-bootstrap--package-fxir-names)
+                     (lambda () owners))
+                    ((symbol-function 'nelisp-bootstrap--native-pin-names)
+                     (lambda (&optional baked-only)
+                       (should baked-only)
+                       native-pins))
+                    ((symbol-function 'nelisp-bootstrap--read-fx-providers) (lambda () nil))
+                    ((symbol-function 'nelisp-bootstrap--package-follow-captured-aliases) #'ignore)
+                    ((symbol-function 'nelisp-bootstrap--install-compiler-core-record-places) #'ignore))
+            (nelisp-bootstrap--compile-bytecode-batch))
+          (load elc nil t t)
+          (should (= (bootstrap-vendor-row--picked 4) 5))
+          (should (= (bootstrap-vendor-row--other 4) 6))
+          (should-not (byte-code-function-p (symbol-function 'bootstrap-vendor-row--picked)))
+          (should (byte-code-function-p (symbol-function 'bootstrap-vendor-row--other))))
+      (fmakunbound 'bootstrap-vendor-row--picked)
+      (fmakunbound 'bootstrap-vendor-row--other)
+      (delete-directory directory t))))
+
+(ert-deftest bootstrap-native-pins-separate-runtime-and-boot-providers ()
+  (let* ((directory (make-temp-file "native-pins" t))
+         (nelisp-bootstrap-repo-root directory)
+         (pins (expand-file-name "tools/ai/" directory)))
+    (unwind-protect
+        (progn
+          (make-directory pins t)
+          (with-temp-file (expand-file-name "compall-baked-pin.txt" pins)
+            (insert "# runtime provider\nbootstrap-runtime-provider\n"))
+          (with-temp-file (expand-file-name "compall2-pin.txt" pins)
+            (insert "; boot provider\nbootstrap-boot-provider\n"))
+          (let ((all (nelisp-bootstrap--native-pin-names))
+                (runtime (nelisp-bootstrap--native-pin-names t)))
+            (should (gethash 'bootstrap-runtime-provider all))
+            (should (gethash 'bootstrap-boot-provider all))
+            (should (gethash 'bootstrap-runtime-provider runtime))
+            (should-not (gethash 'bootstrap-boot-provider runtime))))
+      (delete-directory directory t))))

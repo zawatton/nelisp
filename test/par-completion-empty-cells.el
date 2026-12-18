@@ -1,0 +1,62 @@
+;;; -*- lexical-binding: t; -*-
+;; Direct empty-cell classification must agree with the Lisp reference,
+;; including nil cells with misleading interactive-form properties.
+(let* ((prefix "par-completion-empty-cells-")
+       (empty (intern (concat prefix "empty")))
+       (alias (intern (concat prefix "alias")))
+       (command (intern (concat prefix "command")))
+       (completion-ignore-case nil)
+       (completion-regexp-list nil))
+  (fset empty nil)
+  (put empty 'interactive-form '(interactive))
+  (fset alias empty)
+  (fset command '(lambda () (interactive)))
+  (let ((expected (all-completions prefix obarray
+                                    (if (fboundp 'nelisp--commandp-reference)
+                                        #'nelisp--commandp-reference #'commandp))))
+    (prin1 (list (sort (all-completions prefix obarray #'commandp) #'string<)
+                 (equal (sort expected #'string<)
+                        (sort (all-completions prefix obarray #'commandp) #'string<))))
+    (terpri))
+  (fset empty '(lambda () (interactive)))
+  (prin1 (sort (all-completions prefix obarray #'commandp) #'string<))
+  (terpri)
+  (let ((completion-ignore-case t)
+        (completion-regexp-list '("COMMAND\\'")))
+    (prin1 (list (all-completions (upcase prefix) obarray #'commandp)
+                 (try-completion (upcase prefix) obarray #'commandp)
+                 (test-completion (concat prefix "command") obarray #'commandp)))
+    (terpri)))
+
+;; Exercise both callback designators and the optional argument bridge.
+(let* ((objects (list nil 'car 'find-file "abc" [97]
+                      '(lambda () (interactive)) '(lambda () nil)))
+       (reference (if (fboundp 'nelisp--commandp-reference)
+                      #'nelisp--commandp-reference #'commandp)))
+  (prin1 (list (mapcar #'commandp objects)
+               (equal (mapcar #'commandp objects)
+                      (mapcar reference objects))
+               (equal (mapcar (symbol-function 'commandp) objects)
+                      (mapcar reference objects))
+               (mapcar (lambda (object) (commandp object t)) objects)))
+  (terpri))
+
+(defun par-completion--command-walk-reference (prefix)
+  "Lisp twin for command walks, independent of the native offset cache."
+  (let ((symbols (if (fboundp 'nelisp--intern-table-symbols)
+                     (nelisp--intern-table-symbols)
+                   (let (snapshot)
+                     (mapatoms (lambda (symbol) (push symbol snapshot)))
+                     snapshot))))
+    (all-completions prefix symbols
+                     (if (fboundp 'nelisp--commandp-reference)
+                         #'nelisp--commandp-reference #'commandp))))
+
+(let* ((completion-ignore-case nil) (completion-regexp-list nil)
+       (expected (sort (par-completion--command-walk-reference "") #'string<))
+       (cold (all-completions "" obarray #'commandp))
+       (warm (all-completions "" obarray #'commandp)))
+  (prin1 (list (equal (sort (copy-sequence cold) #'string<) expected)
+               (equal (sort (copy-sequence warm) #'string<) expected)
+               (equal cold warm)))
+  (terpri))
