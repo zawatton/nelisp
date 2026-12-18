@@ -3695,6 +3695,22 @@ vector is shorter (a defvar does not resize it) never runs class programs.
 Slot 460 is the transient buffer hint; 461..464 root live category context.
 Slots 465..469 root live Unicode syntax, script and word-boundary context.")
 (defvar nlre--nat-script-data nil)
+;; The cold prelude can match before emacs-edit-builtins declares these.
+;; Declare GNU's special variables here so dynamic bindings remain visible.
+(defvar word-combining-categories '((nil . ?^) (?^) (?C . ?H) (?C . ?K)))
+(defvar word-separating-categories '((?H . ?K)))
+(defun nlre--nat-context-fill ()
+  "Root the live owners once; wide native boundaries read their current values.
+The ordinary ASCII path needs no buffer/list identity checks or setter wrapper."
+  (aset nlre--nat-caps nelisp-rx-context-categories-slot
+        (if (boundp 'nelisp--category-buffer-tables)
+            (vector (standard-category-table) nelisp--category-buffer-tables
+                    'nelisp--current-buffer)
+          ;; The reference twin resolves GNU's opaque buffer-local table.
+          (vector (category-table) nil nil)))
+  (aset nlre--nat-caps nelisp-rx-context-combining-slot 'word-combining-categories)
+  (aset nlre--nat-caps nelisp-rx-context-separating-slot 'word-separating-categories))
+
 (defvar nlre--nat-syn-key nil
   "The syntax table `nlre--nat-caps' slots 204..331 were filled from.")
 (defvar nlre--nat-syn-gen -1
@@ -3931,12 +3947,7 @@ The ASCII values come from one bulk read when the table has one."
                   (setq nlre--nat-script-data (vector emacs-word-boundary-data-starts
                                                      emacs-word-boundary-data-codes)))
             (and (boundp 'char-script-table) char-script-table)))
-    (aset nlre--nat-caps nelisp-rx-context-categories-slot (category-table))
-    (aset nlre--nat-caps nelisp-rx-context-combining-slot
-          (if (boundp 'word-combining-categories) word-combining-categories
-            '((nil . ?^) (?^) (?C . ?H) (?C . ?K))))
-    (aset nlre--nat-caps nelisp-rx-context-separating-slot
-          (if (boundp 'word-separating-categories) word-separating-categories '((?H . ?K))))
+    (nlre--nat-context-fill)
     (while (< c 128)
       (let ((code (if vals
                       (let ((e (aref vals c)))

@@ -9,4 +9,9 @@
 (defconst nelisp-rx-context-combining-slot 468)
 (defconst nelisp-rx-context-separating-slot 469)
 (defconst nelisp-rx-context-length 470)
+;; Live category owner descriptor: explicit table map and buffer symbol.
+(defconst nelisp-rx-category-default-slot 0)
+(defconst nelisp-rx-category-buffers-slot 1)
+(defconst nelisp-rx-category-current-slot 2)
+(defconst nelisp-rx-category-context-length 3)
 (provide 'nelisp-regexp-native-layout)

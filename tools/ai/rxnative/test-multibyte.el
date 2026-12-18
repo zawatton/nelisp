@@ -80,6 +80,29 @@
   (let ((text (selfgate-rxos-body)))
     (prin1 (list 'MB mb-count (mb-answer selfgate-rxos-regexp text fold 0)))
     (terpri) (setq mb-count (1+ mb-count))))
+;; Cached syntax maps must not freeze buffer/category or pair-list context.
+(defun mb-word-context (text)
+  (prin1 (list 'MB mb-count (mb-answer (concat (substring text 0 1) "\\b" (substring text 1)) text nil 0)))
+  (terpri) (setq mb-count (1+ mb-count)))
+(with-temp-buffer
+  (let ((standard (category-table)) (empty (make-category-table)))
+    (dolist (table (list standard empty standard))
+      (set-category-table table) (mb-word-context "漢あ"))
+    (let ((word-combining-categories nil)) (mb-word-context "漢あ"))
+    (mb-word-context "漢あ")
+    (define-category ?q "left" empty) (define-category ?r "right" empty)
+    (modify-category-entry ?漢 ?q empty) (modify-category-entry ?字 ?r empty)
+    (set-category-table empty)
+    (mb-word-context "漢字")
+    (let ((word-separating-categories '((?q . ?r)))) (mb-word-context "漢字"))
+    (mb-word-context "漢字")
+    (let ((other (generate-new-buffer " mb-word-context")))
+      (unwind-protect
+          (progn
+            (with-current-buffer other (set-category-table standard) (mb-word-context "漢あ"))
+            (mb-word-context "漢あ")
+            (with-current-buffer other (mb-word-context "漢あ")))
+        (kill-buffer other)))))
 (let ((text "日本Ääあ é Σσς Ⱥⱥ"))
   (dolist (gap (list 0 1 2 (1- (length text)) (length text)))
     (with-temp-buffer

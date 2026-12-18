@@ -81886,13 +81886,41 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (if (<= (nl_word_payload (nl_vector_slot_word starts mid)) c)
                      (setq lo mid) (setq hi (- mid 1)))))
              (nl_word_payload (nl_vector_slot_word values lo)))))
+    ;; NK: nk_chars_context_value -- Resolve an explicit live variable owner.
+    ;; ARGS: value=tagged value or symbol WORD; env=runtime environment.
+    ;; RETURNS: value WORD, 0 when void. EFFECTS: reads only; no GC.
+    ;; COST: shared symbol-cell lookup. GNU: data.c symbol-value.
+    ;; REF: rxn-context-value. ABI: nk-v1; usable by any live character context.
+    (defun nk_chars_context_value (value env)
+      (if (or (= (nl_val_tag value) 4) (= (nl_val_tag value) 16))
+          (let* ((result (nl_sym_find_value_w env value 0)))
+            (if (= result 2) 0 result)) value))
+    ;; NK: nk_chars_category_context -- Resolve a buffer's live category owner.
+    ;; ARGS: context=table or [default table-map current-buffer-symbol]; env.
+    ;; RETURNS: category table WORD, 0 unsupported. EFFECTS: no GC; shared
+    ;; hash lookup may repair its index after relocation. No private hash logic.
+    ;; COST: shared eq-hash lookup. GNU: category.h CATEGORY_TABLE.
+    ;; REF: rxn-category-context. ABI: nk-v1; descriptor fields declared once.
+    (defun nk_chars_category_context (context env)
+      (if (and (= (nl_val_tag context) 8)
+               (= (nl_vector_length context) ,nelisp-rx-category-context-length))
+          (let* ((tables (nl_vector_slot_word context ,nelisp-rx-category-buffers-slot))
+                 (buffer (nk_chars_context_value
+                          (nl_vector_slot_word context ,nelisp-rx-category-current-slot) env))
+                 (entry (if (= tables 3) 0 (nl_ht_find_in tables buffer))))
+            (if (> entry 0) (nl_ht_entry_value tables entry)
+              (nl_vector_slot_word context ,nelisp-rx-category-default-slot))) context))
     ;; NK: nk_chars_word_boundary -- GNU script/category boundary between words.
     ;; ARGS: raw characters; tagged script/category tables and pair lists; env.
-    ;; RETURNS: 0/1, -2 unsupported. EFFECTS: reads only; no allocation/GC.
+    ;; RETURNS: 0/1, -2 unsupported. EFFECTS: no GC; live owner lookup may
+    ;; delegate hash-index repair to the shared hash implementation.
     ;; COST: bounded table depth + pair count. GNU: category.c word_boundary_p.
     ;; REF: rxn-word-boundary. ABI: nk-v1; independent of regexp scratch.
     (defun nk_chars_word_boundary (left right scripts categories combining separating env)
-      (let* ((runs (if (= (nl_val_tag scripts) 8) (= (nl_vector_length scripts) 2) 0))
+      (let* ((categories (nk_chars_category_context categories env))
+             (combining (nk_chars_context_value combining env))
+             (separating (nk_chars_context_value separating env))
+             (runs (if (= (nl_val_tag scripts) 8) (= (nl_vector_length scripts) 2) 0))
              (starts (if (= runs 1) (nl_vector_slot_word scripts 0) 3))
              (values (if (= runs 1) (nl_vector_slot_word scripts 1) 3))
              (ls (if (= runs 1) (if (> left 1114111) 1
@@ -82093,49 +82121,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                          (if (= r 1)
                              (seq (setq pos (+ pos 1)) (setq pc (+ pc (m5_rx_alen op))))
                            (if (= r 0) (setq failing 1) (setq res -2)))))
-                   (if (> op 31)
-                     (if (= op 33)
-                   (let* ((mn (m5_rx_w pp (+ pc 1))) (mx (m5_rx_w pp (+ pc 2)))
-                          (apc (+ pc 3))
-                          (nxt (+ apc (+ 34 (* (m5_rx_w pp (+ apc 1)) 2))))
-                          (end pos) (minb pos) (k 0) (st 0))
-                     (seq
-                      (while (and (= st 0) (< k mx) (< end lim))
-                        (let* ((width (m5_rx_uclass pp apc tp end lim huni)))
-                          (if (> width 0)
-                              (seq (setq end (+ end width)) (setq k (+ k 1))
-                                   (if (= k mn) (setq minb end) 0))
-                            (setq st 1))))
-                      (if (< k mn) (setq failing 1)
-                        (seq
-                         (if (> k mn)
-                             (if (>= sp 65536) (setq st -2)
-                               (let* ((f (+ fb (* sp 32))) (prev (m5_rx_prev tp end huni)))
-                                 (seq (ptr-write-u64 f 0 (+ nxt 2199023255552))
-                                      (ptr-write-u64 f 8 prev) (ptr-write-u64 f 16 usp)
-                                      (ptr-write-u64 f 24 minb) (setq sp (+ sp 1))))) 0)
-                         (if (= st -2) (setq res -2)
-                           (seq (setq pos end) (setq pc nxt)))))))
-               (if (= op 34)
-                   (if (>= pos lim) (setq failing 1)
-                     (let* ((dec (if (= huni 1) (+ (* (heap-read-u8 tp pos) 8) 1)
-                                   (nl_gb_dec tp pos lim)))
-                            (c (sar dec 3))
-                            (c (if (and (= huni 1) (>= c 128)) (+ c 4194048) c))
-                            (table (ptr-read-u64 sc 3160032))
-                            (env (ptr-read-u64 sc 3160016))
-                            (a (nk_chars_fold table c env))
-                            (b (nk_chars_fold table (m5_rx_w pp (+ pc 1)) env)))
-                       (if (or (< a 0) (< b 0)) (setq res -2)
-                         (if (or (< dec 0) (/= a b)) (setq failing 1)
-                           (seq (setq pos (+ pos (logand dec 7))) (setq pc (+ pc 2)))))))
-               (if (= op 32)
-                   (let* ((width (m5_rx_uclass pp pc tp pos lim huni)))
-                     (if (= width 0) (setq failing 1)
-                       (seq (setq pos (+ pos width))
-                            (setq pc (+ pc (+ 34 (* (m5_rx_w pp (+ pc 1)) 2)))))))
-                 (setq res -2))))
-                     (if (= op 5)
+                   (if (= op 5)
                        (if (= pos 0) (setq pc (+ pc 1))
                          (if (= (heap-read-u8 tp (- pos 1)) 10) (setq pc (+ pc 1))
                            (setq failing 1)))
@@ -82341,7 +82327,47 @@ retains the checkout default. Application outputs still go to OUTPUT."
 									      (setq sp (+ sp 1))))) 0)
 								     (if (= st -2) (setq res -2)
 								       (seq (setq pos end) (setq pc (+ pc 5)))))))))
-							   (setq res -2)))))))))))))))))))))))))))
+							   (if (= op 33)
+                   (let* ((mn (m5_rx_w pp (+ pc 1))) (mx (m5_rx_w pp (+ pc 2)))
+                          (apc (+ pc 3))
+                          (nxt (+ apc (+ 34 (* (m5_rx_w pp (+ apc 1)) 2))))
+                          (end pos) (minb pos) (k 0) (st 0))
+                     (seq
+                      (while (and (= st 0) (< k mx) (< end lim))
+                        (let* ((width (m5_rx_uclass pp apc tp end lim huni)))
+                          (if (> width 0)
+                              (seq (setq end (+ end width)) (setq k (+ k 1))
+                                   (if (= k mn) (setq minb end) 0))
+                            (setq st 1))))
+                      (if (< k mn) (setq failing 1)
+                        (seq
+                         (if (> k mn)
+                             (if (>= sp 65536) (setq st -2)
+                               (let* ((f (+ fb (* sp 32))) (prev (m5_rx_prev tp end huni)))
+                                 (seq (ptr-write-u64 f 0 (+ nxt 2199023255552))
+                                      (ptr-write-u64 f 8 prev) (ptr-write-u64 f 16 usp)
+                                      (ptr-write-u64 f 24 minb) (setq sp (+ sp 1))))) 0)
+                         (if (= st -2) (setq res -2)
+                           (seq (setq pos end) (setq pc nxt)))))))
+               (if (= op 34)
+                   (if (>= pos lim) (setq failing 1)
+                     (let* ((dec (if (= huni 1) (+ (* (heap-read-u8 tp pos) 8) 1)
+                                   (nl_gb_dec tp pos lim)))
+                            (c (sar dec 3))
+                            (c (if (and (= huni 1) (>= c 128)) (+ c 4194048) c))
+                            (table (ptr-read-u64 sc 3160032))
+                            (env (ptr-read-u64 sc 3160016))
+                            (a (nk_chars_fold table c env))
+                            (b (nk_chars_fold table (m5_rx_w pp (+ pc 1)) env)))
+                       (if (or (< a 0) (< b 0)) (setq res -2)
+                         (if (or (< dec 0) (/= a b)) (setq failing 1)
+                           (seq (setq pos (+ pos (logand dec 7))) (setq pc (+ pc 2)))))))
+               (if (= op 32)
+                   (let* ((width (m5_rx_uclass pp pc tp pos lim huni)))
+                     (if (= width 0) (setq failing 1)
+                       (seq (setq pos (+ pos width))
+                            (setq pc (+ pc (+ 34 (* (m5_rx_w pp (+ pc 1)) 2)))))))
+                 (setq res -2)))))))))))))))))))))))))))))
          res)))
     ;; Exact wide literal on a multibyte snapshot. A valid leading byte
     ;; cannot start inside another character, so compare the bytes directly.

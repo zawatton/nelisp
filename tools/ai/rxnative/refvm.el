@@ -3,6 +3,7 @@
 ;; program compiler (nlre--nat-compile) can be checked against GNU Emacs in a
 ;; host Emacs without a standalone build.
 (require 'cl-lib)
+(require 'nelisp-regexp-native-layout)
 (defconst rxn-fcap 65536)
 (defconst rxn-ucap 65536)
 (defvar rxn--frames nil)
@@ -117,11 +118,23 @@
   (if (and (vectorp scripts) (= (length scripts) 2))
       (if (> c #x10ffff) 0 (ash (rxn-interval-value (aref scripts 0) (aref scripts 1) c) -4))
     (aref scripts c)))
+(defun rxn-context-value (value)
+  "Resolve a symbol owner with GNU's live dynamic/buffer-local binding."
+  (if (and value (symbolp value)) (symbol-value value) value))
+(defun rxn-category-context (context)
+  "Resolve the native owner descriptor, or GNU's opaque buffer-local owner."
+  (if (and (vectorp context) (= (length context) nelisp-rx-category-context-length))
+      (let ((tables (aref context nelisp-rx-category-buffers-slot)))
+        (if tables
+            (or (gethash (rxn-context-value (aref context nelisp-rx-category-current-slot)) tables)
+                (aref context nelisp-rx-category-default-slot))
+          (category-table))) context))
 (defun rxn-word-boundary (left right sm)
-  (let ((lc (aref (aref sm 467) left)) (rc (aref (aref sm 467) right)))
+  (let* ((table (rxn-category-context (aref sm 467)))
+         (lc (aref table left)) (rc (aref table right)))
     (if (eq (rxn-script (aref sm 466) left) (rxn-script (aref sm 466) right))
-        (rxn-category-pairs lc rc (aref sm 469))
-      (- 1 (rxn-category-pairs lc rc (aref sm 468))))))
+        (rxn-category-pairs lc rc (rxn-context-value (aref sm 469)))
+      (- 1 (rxn-category-pairs lc rc (rxn-context-value (aref sm 468)))))))
 
 (defun rxn-bnd (tp n pos op sm &optional uni)
   (let* ((prev (1- pos))
