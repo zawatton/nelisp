@@ -4742,6 +4742,73 @@ PREVIOUS is the renderer's retained state."
                 (emacs-redisplay--clear-frame-line-span-cache)
                 t))))))))
 
+(defun nelisp-gui-pango-retained-current-p (r handle)
+  "Whether R's last complete paint still shows HANDLE's selected window.
+The frontend asks after timers ran while no paint was pending.  A paint
+would then draw nothing when the selected window is the frame's only
+window and its inputs, paint overlays, cursor shape and echo area are
+unchanged.  The mode line is not evaluated again: as in GNU Emacs, code
+that changes its inputs calls `force-mode-line-update', which drops the
+retained matrix."
+  (let* ((previous (and (vectorp r) (aref r 9)))
+         (scene (car previous))
+         (old-cursor (nth 1 previous))
+         (window (car old-cursor))
+         (window-scene (car (car scene)))
+         (matrix (nth 3 old-cursor))
+         (old (nth 6 previous))
+         (buffer (and (vectorp old) (aref old 0))))
+    (and window matrix buffer (not nelisp-gui-pango-force-paint)
+         (buffer-live-p buffer)
+         (eq buffer (current-buffer))
+         (eq window (emacs-window-selected-window))
+         (eq buffer (emacs-window-window-buffer window))
+         (eq window (car window-scene)) (null (cdr (car scene)))
+         (eq matrix (emacs-redisplay--get-matrix handle window))
+         (eq old (emacs-redisplay-glyph-matrix-fingerprint matrix))
+         (not (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
+         (not (cl-some #'identity (emacs-redisplay-glyph-matrix-dirty-set matrix)))
+         (eql (point) (aref old 2))
+         (eql (emacs-window-point window) (aref old 7))
+         (eql (emacs-window-start window) (aref old 6))
+         (equal (nth 1 window-scene) (emacs-window-window-edges window))
+         (equal (nth 3 previous) (nelisp-gui-pango--retained-echo-state))
+         (not (or (bound-and-true-p nelisp-gui-menu--popup)
+                  (bound-and-true-p nelisp-gui-menu--dropdowns)
+                  (bound-and-true-p nelisp-gui-tooltip--state)))
+         (= (nth 3 scene) nelisp-gui-pango-left-fringe)
+         (= (nth 4 scene) nelisp-gui-pango-right-fringe)
+         (= (nth 5 scene) nelisp-gui-pango-margin)
+         (nelisp-gui-pango--retained-scrollbar-p
+          window (nelisp-gui-pango--current-frame))
+         (equal (nelisp-gui-pango--cursor-shape
+                 (nelisp-gui-pango--current-frame) buffer)
+                (nth 4 old-cursor))
+         (let* ((emacs-redisplay--xcb-window-p
+                 (emacs-redisplay--window-xcb-p window))
+                (emacs-redisplay-truncate-lines
+                 (or truncate-lines
+                     (emacs-redisplay--truncate-partial-width-p
+                      window (emacs-window-total-cols window))))
+                (emacs-redisplay-word-wrap word-wrap)
+                (emacs-redisplay-default-tab-width tab-width)
+                (emacs-redisplay--xcb-paint-overlay-layer t)
+                (emacs-redisplay--xcb-paint-overlay-snapshot :capture)
+                (emacs-redisplay--pixel-cell-width nelisp-gui-pango-cell-width)
+                (emacs-redisplay--pixel-row-capacity (aref old 28))
+                (emacs-redisplay--pixel-truncation-glyph (aref old 29))
+                (emacs-redisplay--pixel-truncation-width (aref old 30))
+                (emacs-redisplay--pixel-left-fringe-hidden (aref old 31))
+                (emacs-redisplay--pixel-right-fringe-hidden (aref old 32))
+                (new (emacs-redisplay--snapshot-fingerprint
+                      window buffer (emacs-window-window-width window)
+                      (emacs-window-window-height window) t))
+                (overlays (unless (eq emacs-redisplay--xcb-paint-overlay-snapshot
+                                      :capture)
+                            emacs-redisplay--xcb-paint-overlay-snapshot)))
+           (and (emacs-redisplay--cursor-only-inputs-equal-p old new)
+                (equal overlays (cdr (assq window (nth 5 previous)))))))))
+
 (defvar nelisp-gui-pango--retained-edit-count 0)
 
 (defun nelisp-gui-pango--retained-edit-overlays-moved-p (old new)
