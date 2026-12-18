@@ -926,9 +926,9 @@ Quoted data and bare function references are not executable subforms."
 
   (defvar nelisp--load-file-local-specials nil
     "One-slot evaluator context retained between source forms in this file.
-Its slot holds GNU eval's lexical environment (nil for dynamic evaluation).
-The evaluator records executed local declarations before unwinding each
-form's scope; file and bundle-member boundaries discard the context.")
+The native evaluator retains its scope declaration chain directly; the
+GNU host reference retains its lexical environment. Nil selects dynamic
+evaluation. File and bundle-member boundaries discard the context.")
 
   (defun emacs-load--bundle-member-boundary-p (gap)
     "Return non-nil when the skipped text GAP holds a bundle member marker.

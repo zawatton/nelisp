@@ -71052,43 +71052,39 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
         (seq (bf_wrong_number_of_args op count) 0)))))
 
 (defun nl_n3_eval_source_form_w (form context env _pad)
-  ;; Existing evaluator entry (minimal-native clause 2), with a private
-  ;; mutable context instead of GNU eval's deliberately isolated environment.
-  ;; No ordinary eval/let/lookup path pays for context capture.
+  ;; Evaluator entry (minimal-native clause 2). Retain the file's actual
+  ;; interpreter scope, rather than capture and reinstall its declarations
+  ;; after every form. Only source evaluation reads this context; ordinary
+  ;; eval, variable access, compiled code and native code have no new check.
+  ;; Slot 0 is nil for dynamic mode, t for an empty lexical scope, or its
+  ;; declaration chain. The ordinary vector slot keeps the chain GC-visible.
   (if (if (= (nl_val_tag context) 8) (= (nl_vector_length context) 1) 0)
-      (let* ((mark (nl_root_mark env)) (roots (nl_root_words env 3))
+      (let* ((mark (nl_root_mark env)) (roots (nl_root_words env 2))
              (lexw (nl_vector_slot_word context 0))
-             (lex-tag (nl_val_tag lexw))
              (saved (logand (heap-read-u64 env 112) 2097152)))
         (seq
          (ptr-write-u64 roots 0 context)
          (nelisp_frame_scope_push (+ env 32))
+         (record-slot-set
+          (nl_vector_slot_word (nl_record_slot_word (+ env 32) 0)
+           (- (sar (nelisp_frame_slot_raw_word (+ env 32) 1) 2) 1))
+          3 (if (= (nl_val_tag lexw) 7) lexw 3))
          (ptr-write-u64 env 112
            (logior (logand (heap-read-u64 env 112) -2097153)
-                   (if (= lex-tag 0) 2097152 0)))
-         (if (= lex-tag 7) (nl_n3_eval_bind_pairs lexw (+ env 32)) 0)
-         (ptr-write-u64 (+ roots 8) 0
-           (nl_record_slot_word
-            (nl_vector_slot_word (nl_record_slot_word (+ env 32) 0)
-             (- (sar (nelisp_frame_slot_raw_word (+ env 32) 1) 2) 1)) 3))
+                   (if (= (nl_val_tag lexw) 0) 2097152 0)))
          (let* ((word (nelisp_eval_call_w form env 0)))
            (seq
-            (if (/= word 0) (ptr-write-u64 (+ roots 16) 0 word) 0)
-            ;; Slot 3 changes only when a local declaration was executed in
-            ;; this lexical scope. Nested lets/calls/eval unwind their own.
-            (if (and (/= word 0) (/= lex-tag 0))
+            (if (/= word 0) (ptr-write-u64 (+ roots 8) 0 word) 0)
+            (if (/= (nl_val_tag lexw) 0)
                 (let* ((names (nl_record_slot_word
                         (nl_vector_slot_word (nl_record_slot_word (+ env 32) 0)
                          (- (sar (nelisp_frame_slot_raw_word (+ env 32) 1) 2) 1)) 3)))
-                  (if (/= names (heap-read-u64 (+ roots 8) 0))
-                      (let* ((captured (nl_env_capture_lexical_with_filter_w env 3 1 0)))
-                        (if (= captured 0) (setq word 0)
-                          (vector-slot-set (heap-read-u64 roots 0) 0
-                            (if (= captured 3) 7 captured)))) 0)) 0)
+                  (vector-slot-set (heap-read-u64 roots 0) 0
+                    (if (= names 3) 7 names))) 0)
             (nl_env_pop_frame env)
             (ptr-write-u64 env 112
               (logior (logand (heap-read-u64 env 112) -2097153) saved))
-            (let* ((result (if (= word 0) 0 (heap-read-u64 (+ roots 16) 0))))
+            (let* ((result (if (= word 0) 0 (heap-read-u64 (+ roots 8) 0))))
               (seq (nl_root_release env mark) result))))))
     (seq (nl_apply_stash_wta env (wf_word_view context)) 0)))
 
@@ -71125,7 +71121,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
 
 (defun nl_apply_do_globals_op_w (args env _pad)
   ;; Keep the canonical WORD, not a transient argument view, across tests.
-  ;; Source evaluation need not walk the unrelated variable commands.
+  ;; Ordinary variable operations never test the private source evaluator.
   (let* ((op (wf_arg_word args 0)))
   (if (= (sexp-name-eq op "frame-stack-stats") 1)
       (nl_frame_stack_stats_w env 0)
@@ -71136,8 +71132,6 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
             (if (= (nl_symbol_intern_remove s) 1) 7 3)
           3))
 
-  (if (= (sexp-name-eq op "eval-source-form") 1)
-      (nl_n3_eval_source_form_w (wf_arg_word args 1) (wf_arg_word args 2) env 0)
   (if (or (= (sexp-name-eq op "indirect-variable") 1)
           (= (sexp-name-eq op "variable-special-p") 1)
           (= (sexp-name-eq op "variable-entry-slot") 1)
@@ -71167,7 +71161,9 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
         (nl_n3_globals_toplevel_raw_w args env)
       (if (= (sexp-name-eq op "backtrace") 1)
           (nl_n4_frame_op_w args env 0)
-        (nl_n3_globals_raw_w args env 0))))))))))
+        (if (= (sexp-name-eq op "eval-source-form") 1)
+            (nl_n3_eval_source_form_w (wf_arg_word args 1) (wf_arg_word args 2) env 0)
+          (nl_n3_globals_raw_w args env 0))))))))))
 
 (defun nl_n4_snapshot_w (env _pad)
       (seq (nl_frame_stack_promote_env env 0)

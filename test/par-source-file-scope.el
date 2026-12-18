@@ -56,3 +56,20 @@
   (display-time-update)
   (par-source-scope-print 'time (and (stringp display-time-string)
                                      (= (length display-time-string) 4))))
+
+;; Keep the interpreter's declaration order across separate source forms.
+;; Rebuilding an eval alist must not reverse earlier defvar pushes.
+(let ((file (make-temp-file "par-source-order-" nil ".el")))
+  (unwind-protect
+      (progn
+        (with-temp-file file
+          (insert ";;; -*- lexical-binding: t; -*-\n"
+                  "(defvar par-source-order-a)\n"
+                  "(defvar par-source-order-b)\n"
+                  "(setq par-source-result (aref (function (lambda () nil)) 2))\n"))
+        (load file nil t t)
+        (par-source-scope-print
+         'order
+         (list (eq (car par-source-result) 'par-source-order-b)
+               (eq (cadr par-source-result) 'par-source-order-a))))
+    (delete-file file)))
