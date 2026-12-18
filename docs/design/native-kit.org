@@ -1,0 +1,291 @@
+#+TITLE: Native kit: reusable low-level words, stage 1
+#+STATUS: PROPOSED
+
+* Scope and reproducible census
+This is an inventory and migration design, not an installed library. Stage 1
+changes only docs and tools. In particular, it does not change
+=scripts/nelisp-standalone-build.el=, load order, emitted IR, symbols or binary.
+Baseline: =origin/cloud/rxcore3-local=, commit =da4f009fde29c1b17eed3f0de9e297a3c308021b=.
+The build file contains 406 textual =m5_= definitions, but is not the whole
+native implementation: =nl_gb_dec= and =nl_gb_leads= live in
+=lisp/nelisp-cc-fx-call-primitives.el=. The broader census is intentional.
+
+Regenerate from the repository root, choosing an allowed idle CPU first:
+#+begin_src sh
+ulimit -v 8388608
+taskset -c CPU emacs -Q --batch -l tools/ai/native-inventory.el -f nk-inventory-main
+taskset -c CPU emacs -Q --batch -l tools/ai/native-inventory.el -f nk-inventory-main --check
+#+end_src
+The recipe evaluates only the inventory tool, never the target source. Paths
+resolve relative to the tool, so invocation from another directory also works.
+=tools/ai/native-inventory.tsv= is the machine-readable census;
+=docs/native-kit-catalog.md= is generated from adjacent comment headers and
+the classification. This is separate from =tools/nelisp-native-inventory.txt=,
+which governs the minimal Lisp-visible native surface, not internal words.
+
+The scanner reads all .el files recursively under =scripts/=, =lisp/= and
+=src/=. It uses Emacs syntax state to reject strings/comments and reads each
+literal =defun= with prefix =m5_, nl_, wf_, bf_, nc_, nk_=. These are the
+handwritten dialect families in these production roots. Conditional platform
+variants, override stubs and template-contained literal names remain separate
+rows, identified by file and line. This is a source census, not linked code
+coverage; do not sum its source bytes to predict binary size.
+
+Columns record name, start/end line, inclusive source lines, UTF-8 source bytes,
+argument list, classification/module/basis, static callers/callees, normalized
+body SHA256, duplicate evidence and adjacent source header. Source size includes
+comments inside the definition; it is not instruction count or compiled size.
+Callers use =name@file:line=, including recursion; =<form>@file:line= names a
+literal call outside a static native definition (e.g. a builtin dispatch arm).
+All variants of a name share its possible callers. =-= denotes an empty TSV
+field; in the callers column it means no literal
+call head was found, not unreachable. Symbol-valued references, external ABI
+exports, runtime dispatch, backquote expansion and generated renamings require
+inspection. For example =nelisp-standalone--rx-gap-form= remaps call heads to
+=m5_rx_*=; an empty direct caller set for those wrappers is expected.
+
+Computed names such as =(defun ,name ...)= are recorded separately in
+=tools/ai/native-inventory-templates.tsv= (source range, name expression,
+arguments and literal callees), not counted as concrete words. Generated
+=nc_ID= instances need a build-specific emitted-unit census before a later
+migration; their handwritten literal helpers are in the main TSV.
+Ordinary Lisp and host build functions are outside this native census. A new
+dialect prefix must be added to =nk-inventory-prefix=; it is not silently inferred.
+
+Classification is conservative, reproducible name-family triage. Generic rows
+are *candidates*, not contracts approved for exposure: e.g. a buffer mutator
+needs marker/cache ownership review, and a hash-table operation may belong
+to its subsystem. Unrecognized families retain their current owner. Source
+headers can describe a surrounding section rather than a complete contract;
+the catalog explicitly flags missing headers. Promotion requires the header
+and reference evidence below. No header is added to production code in stage 1.
+
+* Proposed module boundaries and order
+Host files under =scripts/native/= return dialect forms; they must not execute
+target memory operations on host Emacs. Keep OS selection in the existing host
+builder. The public kit is an internal static-link interface, not new reader
+builtins or new =(:lit ...)= arms. Minimal-native clauses still apply.
+
+| Order | Module | Responsibility / examples from current census |
+|-------+--------+----------------------------------------------|
+| 0 | nk-layout | named object/scratch constants and ABI version; no emitted functions |
+| 1 | nk-mem | alignment, zero/copy/compare spans, bounded raw reads; nl_align_up |
+| 2 | nk-value | tagged WORD access, raw integer/limb helpers; nl_val_int, nl_bignum_mag_cmp |
+| 3 | nk-alloc | allocation and string/vector builders using existing allocator; nl_alloc_bytes |
+| 4 | nk-utf8 | internal Emacs encoding decode/encode/count; nl_gb_dec, nl_gb_leads |
+| 5 | nk-text | contiguous/gap spans, byte/char conversion, narrowing; nl_gb_c2b, nl_gb_b2c |
+| 6 | nk-chars | syntax/category/class/case table access, explicit table/context inputs |
+| 7 | nk-hash | byte/integer hashes with specified seed and width, no table ownership |
+| 8 | nk-search | bounded byte/char search and comparisons over text spans |
+
+These are dependency layers, not an excuse to reorder the emitted unit. nk-alloc
+calls existing allocator/GC services through a declared import boundary;
+collector mark/sweep, freelists, image relocation, FX dispatch, regexp opcodes,
+printer rendering and completion policy stay with their owners. Avoid a cycle
+by keeping encoder's byte emission separate from allocating a result string.
+The UTF layer takes contiguous physical spans; nk-text splits at the gap.
+Buffer adapters translate buffer positions/narrowing once, then call span
+operations; no per-byte conversion to Lisp objects. Do not allocate or rebuild
+maps on every shared-helper call. Cache construction is lazy, invalidation
+belongs to a named buffer/pattern/table owner, and the unused path is cheap.
+
+During pure extraction, fixed-order host loading populates a registry of forms.
+Existing insertion sites fetch those forms in exactly the old order. Simply
+loading all nk files at the top and appending their definitions would reorder
+code and is not a byte-identical move. Preserve old symbols initially; only
+after extraction has evidence should stable nk names replace them. A module
+must not override a pinned/FX/native definition merely because it loads later.
+
+* Names, headers and contracts
+Use =nk_<module>_<verb>[_<representation>]=, e.g. =nk_utf8_decode_span=,
+=nk_text_read_u8=, =nk_search_bytes=. Use =_w= only for tagged WORD results,
+=_rc= for status returns, =_raw= for an explicitly documented raw value.
+Position names carry =_byte= or =_char=; lengths carry =_bytes= or =_chars=.
+Private subsystem helpers keep their own prefix. No public helper takes a
+regexp VM's scratch pointer just to obtain text state.
+
+Each promoted definition must have a machine-readable adjacent header:
+#+begin_example
+;; NK: nk_utf8_decode_span -- Decode one bounded internal character.
+;; ARGS: data=raw address; pos_byte=physical byte offset; end_byte=exclusive limit
+;; RETURNS: raw (codepoint << 3) | consumed_bytes; -1 on truncated sequence
+;; PRE: pos_byte < end_byte; live readable span; accepted internal encoding specified
+;; EFFECTS: reads only; no allocation, GC, signal, cache mutation or retained pointers
+;; COST: O(1), at most five byte loads
+;; GNU: src/character.h STRING_CHAR_AND_LENGTH (semantic counterpart, not C ABI)
+;; REF: tools/ai/native-kit/ref-utf8.el::nk-ref-utf8-decode-span
+;; DIFF: tools/ai/native-kit/utf8-cases.el; target adapter identity required
+;; ABI: nk-v1; scalar raw arguments/results
+#+end_example
+The example is the current decoder's packed convention, not strict Unicode UTF-8.
+Keep malformed-input behavior and Emacs raw-byte/five-byte character handling
+explicit. A new standards-only decoder needs a distinct name and reference.
+The catalog generator currently consumes legacy comment headers. When real
+NK headers arrive, teach the same tool to require/parse these fields and emit
+the NK summary verbatim. Missing mandatory fields must fail promotion checks;
+do not generate promises from function names.
+
+* ABI and calling convention
+The dialect is an internal compiler language: =seq= sequences effects, =let*=
+binds raw machine values, =shl= and =sar= are native shifts. Ordinary Lisp's
+=ash= or tagged arithmetic cannot be substituted blindly. =heap-read-u8= and
+=ptr-read-u64= are compiler operations, not native defuns in this census.
+Calls resolve dialect symbols at link time. Argument count/order comes from
+the defun; there is no universal six-argument signature for all words.
+Do not infer the physical register ABI from an OS C calling convention: let
+the target backend lower calls, stack arguments and preservation rules.
+
+Distinguish raw address, legacy 32-byte view, tagged WORD, raw signed scalar,
+logical byte offset, physical byte offset and character position. A WORD's
+fixnum is =(n << 2) | 1=, decoded by =sar 2=; nil is 3 and t is 7. Pointer
+forms include direct cons/tag 2, vectorlike/tag 6, strings/tag 4 and legacy
+views/tag 0. These are different from =nl_val_tag='s semantic type tags.
+Use value-layout helpers and =nl_word_data= instead of duplicating masks or
+assuming every WORD is a dereferenceable view. The authorities are
+=scripts/nelisp-standalone-build.el= (value helpers around line 7400) and
+=lisp/nelisp-value-layout.el=; preserve platform/width variants.
+
+Borrowed data addresses are valid only for the documented lifetime. A
+no-allocation read helper must not start signalling or allocating. Across a
+GC-capable call, root tagged live inputs/results with the existing root-frame
+protocol and reacquire derived data addresses. The FX native compiler already
+stages arguments/results in a rooted window; see the opening contract in
+=lisp/nelisp-cc-fxir-native.el=. Failures use the caller's existing status and
+pending-signal protocol. WORD result 0 can mean stashed error, raw 0 can be a
+successful count, and regexp -2 means decline: never unify these by naming alone.
+
+* Scratch ownership
+Create one layout declaration per region, with name, owner, base/alignment,
+size, field offsets/widths, lifetime, capacity and overflow behavior. Generate
+constants for host construction, dialect code and reference twin from that
+declaration. Validate alignment, bounds and non-overlap mechanically at host
+load. A field offset is relative to its explicitly named owner base; record
+layout versions in descriptors. No new magic global offsets or hidden global
+scratch. Nested/reentrant calls receive separate caller-owned contexts.
+
+Record the regexp regions without changing them in stage 1:
+| Owner | Relative byte interval [start,end) | Role |
+|-------+-----------------------------------+------|
+| regexp match | [0,8192) | register reservation |
+| regexp match | [8192,1056768) | 65536 undo entries, stride 16 |
+| regexp match | [1056768,3153920) | 65536 backtrack frames, stride 32 |
+| regexp context | base 3160000 | category context, field extent to be audited |
+| regexp prefix | base 3160080 | prefix stamp, field extent to be audited |
+| regexp text | [3160100,3160124) | physical base, logical gap byte, gap bytes (3 u64) |
+| regexp prefix | [3170000,3176000) | visit bytes |
+| regexp first | [3195000,3195256) | first-byte results |
+The source requests at least 3200000 scratch bytes. Unknown context/stamp
+extents are deliberately not presented as verified non-overlap. Their owner
+must enumerate every read/write before a layout assertion is accepted.
+Shared nk-text should take an explicit descriptor, not embed these offsets.
+
+* Duplicate evidence and semantic differences
+The TSV's =arg-normalized-body-equal= groups equal read Lisp bodies after
+renaming formal parameters only. Constants, callees, locals and ordering
+remain significant. This is a candidate test, not proof of ABI/effect equality:
+zero-return platform stubs can have equal bodies for unrelated reasons.
+Backquote context/unquotes may make equal templates emit different code.
+
+| ID | Pair | Concrete evidence and required separation |
+|----+------+-------------------------------------------|
+| N1 | m5_rx_byte / heap-read-u8, m5_byte_at | rx at 81672 uses heap-read-u8 directly for tp>0, otherwise reads descriptor +0,+8,+16 and translates pos; m5_byte_at at 33256 first calls nl_bi_strptr. Pointer/view and gap semantics differ. |
+| N2 | m5_rx_u64 / ptr-read-u64 | rx at 81677 delegates for contiguous bytes or either side of gap; crossing path assembles eight m5_rx_byte calls with shifts i*8. Preserve little-endian result and span bounds. |
+| N3 | m5_rx_dec / nl_gb_dec | rx at 81687 calls shared decoder on positive tp; gap path shifts positions and clips lim to gap boundary. Decoder at lisp/nelisp-cc-fx-call-primitives.el:392 packs codepoint*8+width and can return -1. This is an adapter, not a second independent decoder. |
+| N4 | m5_rx_leads / nl_gb_leads | rx at 81694 delegates one span or sums spans across gap. Shared word at lisp/nelisp-cc-fx-call-primitives.el:149 counts non-continuation bytes four at a time. |
+| N5 | m5_count_chars / nl_gb_leads | m5 at 35047 tests (byte & 192)==128 per byte through m5_byte_at; nl_gb_leads uses the same predicate in its scalar tail plus a four-byte loop on raw memory. Same valid-span count; different representation and load strategy. |
+| E1 | nl_gb_blen / nl_u8_clen_at | Bodies match under formal-argument normalization (lisp/nelisp-cc-fx-call-primitives.el:126 and build:37408); the same leading-byte width decision tree is a candidate for nk-utf8. |
+| E2 | nl_char_table_set_raw_w / nl_char_table_set_range_raw_w | Both bodies are (extern-call nl_abi_fail 1 0), at lisp/nelisp-cc-evalport-nonenv-char-table.el:217 and :223. Four versus five arguments and refusal-only behavior make this a deliberate negative control for automatic dedup. |
+
+The rx remapper at the end of the build file rewrites heap-read-u8,
+ptr-read-u64, nl_gb_dec, nl_gb_leads and m5_string_search_bytes into gap-aware
+calls. Audit that transform and emitted names before changing a call graph;
+textual callers alone miss it. The future shared text adapter should replace
+this private remapping, with contiguous fast path and split-span boundary tests.
+Do not merge syntax/category helpers with different defaults, table inheritance,
+case-canonicalization or decline behavior just because their names resemble.
+
+* Lisp reference twins and differential evidence
+Every promoted handwritten word has an executable ordinary Lisp twin, explicit
+representation adapters and a differential case file. Generalize the useful
+pattern in =tools/ai/rxnative/refvm.el=, keeping its VM owner separate. Reference
+implementations use Lisp strings/vectors/integers, not calls back into the
+same native primitive. Low-level allocation/OS words need an abstract state
+model and injectable adapter; do not pretend an unsafe pointer read can run
+inside host Emacs. Keep the twin in-tree so demotion remains possible.
+
+Compare returns, modified bytes, status/signal, and relevant cache/owner state.
+Cases include empty/max bounds, every gap crossing within an 8-byte read,
+narrowed nonzero origin, multi-byte/internal raw-byte characters, truncated
+sequences, case/syntax/category table defaults, overlap for memmove, alignment,
+allocation failure and integer overflow. Fixed seeds make randomized cases
+replayable. Record source and executable hashes and target configuration.
+A host reference pass alone never establishes that the native path executed.
+
+* Ordinary Lisp first: compall / natcost
+Most new subsystem logic stays ordinary Lisp. =tools/ai/compall-gen.el= harvests
+selected live definitions and call metadata into the FX native data table;
+=lisp/nelisp-cc-fxir-native.el= lowers those rows and
+=scripts/nelisp-fxir-native-install.el= installs guarded definitions. Preserve
+selection, pinned identities, call guards, metadata/IR budgets and error paths.
+The natcost work is the profitability/tier path, not permission to add a
+private fast native implementation of a single Lisp caller.
+
+An nk primitive is not automatically callable from Lisp. A later bridge must
+declare its Lisp operation, arity/type checks, representation conversions,
+effects (allocation/GC/signal), roots and result/status protocol. Teach general
+FXIR lowering/call primitives to use that bridge, retaining generic fallback
+when guards fail. Reuse existing Lisp operations such as aref, char-table
+lookup and buffer access where their contracts match. Improve general lowering
+or tier cost rules if these patterns compile poorly; every caller then benefits.
+Do not add a new reader builtin solely to make nk names visible to Lisp.
+
+* Migration sequence and acceptance
+Each following step is a separate reviewable change, with base/candidate
+identities, target-specific evidence and rollback limited to that step.
+
+1. Stage 1 (this change): regenerate census/catalog, check determinism and
+   scanner fixtures. Only docs/tools; no build, self-gate or mutation rows.
+2. Add loader/registry scaffolding and nk-layout declarations unused by code.
+   Demonstrate identical emitted forms and binary on the same build inputs.
+   No allocator, evaluator, rx or pinned-word relocation yet.
+3. Pure-move leaf memory/value forms into modules, one small family per commit.
+   Keep original insertion order, symbol names, template environment, platform
+   guards and unquote evaluation timing. Capture lexical free variables as
+   explicit builder parameters. Reject byte changes; do not excuse them as
+   harmless without a distinct dedup proposal. Census before/after must show
+   one definition per active name and the same caller bodies.
+4. Move UTF helpers from the existing FX-call-primitives generator, then text
+   access, then chars/hash/search, then allocation builders. Keep buffer mutation
+   policy and allocator internals with their owners. Attach headers, twins and
+   differential evidence per batch. Check both source locations and emission
+   multiplicity; source overrides are not independently linked words.
+5. Dedup non-rx consumers only after their ABI/effects match. A true dedup can
+   change addresses and size, so require owner-defined Ir-neutral acceptance
+   for affected rows; never label it byte-identical by assumption. Avoid
+   wrappers that introduce per-call overhead. Keep unrelated pinned names at
+   their required original locations until their owner approves relocation.
+6. After natrx1/rxcore4 agree a stable rx base, coordinate N1-N5 text adapters,
+   scratch constants and the call-head remapper in their lane. Those owners
+   retain rx words and nlre--nat-* throughout current work. Regenerate inventory
+   on their merged head and use their reference/differential corpus. No edits
+   to their active rx section are part of the earlier steps.
+7. Rename approved exported symbols to nk names in small batches; preserve
+   link order and guard/pin identities as explicit migration inputs. Finally
+   enable ordinary-Lisp lowering bridges, which are behavior/compiler changes
+   and require their own focused semantic and profitability evidence.
+
+For byte-identical moves compare emitted unit/form hashes first and the actual
+binary SHA256 (including deterministic build metadata policy) second. Changed
+source digests can themselves change an artifact; report that limitation, do
+not equate it to neutrality. For dedups the existing Ir row definitions and
+owner limits are authoritative. List affected shared functions and rows before
+building; measure only relevant/expected-to-move rows, with a few non-target
+shared-path controls. Do not rerun integration's full parity/performance suite.
+For later binary-changing steps run the final self-gate once; statically check
+mutation patterns only in changed target files, live-run only matching edits
+within 20 lines (maximum six). Stage 1 changes none of those target files.
+
+New native surface still needs the minimal-native clause, reference twin,
+native-inventory entry and criterion ledger measurements (census ns/call,
+S1.4 and 55-second criteria). A pure move introduces no new native privilege.
+No timing result or Ir neutrality is claimed by this design document.
