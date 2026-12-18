@@ -81,6 +81,12 @@ def render(raw, report):
 
     function_header = ("function", "calls", "self_ns", "inclusive_ns", "dominant_tier", "native_row")
     edge_header = ("caller", "callee", "calls", "inclusive_ns")
+    # Anonymous FX/native closures have no stable symbol identity. Show the
+    # recorded caller context without inventing a callee name or assigning
+    # inclusive edge time to that caller's self bucket. Do not truncate this
+    # view with the general top-edge list: short unnamed edges matter too.
+    unnamed_contexts = [edge for edge in edges
+                        if edge[1] == "[unattributed]"]
     report.write_text(
         f"NeLisp profile (monotonic wall time)\n"
         f"Session wall time: {elapsed_ns} ns; measured accounting windows: {accounting_ns} ns\n"
@@ -92,7 +98,9 @@ def render(raw, report):
         + "\nTop 200 functions by inclusive time\n"
         + tsv([function_header, *(row[:6] for row in by_inclusive[:200])])
         + "\nTop 300 edges by inclusive time\n"
-        + tsv([edge_header, *edges[:300]]),
+        + tsv([edge_header, *edges[:300]])
+        + "\nUnattributed activations by caller (inclusive edges; overlapping)\n"
+        + tsv([edge_header, *unnamed_contexts]),
         encoding="utf-8",
     )
     # One rectangular table, with a record type column. Keep tier breakdowns
