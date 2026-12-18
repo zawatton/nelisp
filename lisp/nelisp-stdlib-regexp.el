@@ -4049,8 +4049,8 @@ string fallback, whose subject has independently checked syntax properties."
   "Instruction widths for the syntax-property proof; zero means decline.
 Word assertions use the proved membership; non-ASCII neighbours decline
 in the native VM. Category fastmaps still decline this proof.
-REPEAT 15 and a class-35 REPEAT 33 are decoded separately. Other wide
-range/category programs retain the conservative refusal.")
+REPEAT 15 and variable-width literal SET/REPEAT 32/33 are decoded separately.
+Syntax-dependent range bitmaps and category programs remain conservative.")
 
 (defvar nlre--nat-syntax-proofs (make-hash-table :test 'eq)
   "Immutable native program -> (CLASS-SIGNATURES . MASKS), or :no.
@@ -4071,10 +4071,21 @@ POSIX sets can depend on the syntax TABLE while ignoring its text properties."
       (while (and valid (< pc end))
         (let* ((op (aref program (* 4 pc)))
                (width (if (< op 36) (aref nlre--nat-proof-widths op) 0)))
-          (when (= op 33)
-            (setq width (if (and (< (+ pc 3) end)
-                                 (= (aref program (* 4 (+ pc 3))) 35))
-                            (+ 3 nelisp-rx-posix-words) 0)))
+          (when (or (= op 32) (= op 33))
+            (let* ((at (if (= op 33) (+ pc 3) pc))
+                   (atom (and (< at end) (aref program (* 4 at)))))
+              (setq width
+                    (cond
+                     ((eq atom 35) (+ 3 nelisp-rx-posix-words))
+                     ((and (eq atom 32) (< (1+ at) end)
+                           (= 0 (logand (aref program 8) 64)))
+                      (let* ((p (* 4 (1+ at)))
+                             (count (logior (aref program p)
+                                            (ash (aref program (+ p 1)) 8)
+                                            (ash (aref program (+ p 2)) 16)
+                                            (ash (aref program (+ p 3)) 24))))
+                        (+ (- at pc) 34 (* 2 count))))
+                     (t 0)))))
           (when (= op 15)
             (let ((atom (and (< (+ pc 3) end)
                              (aref program (* 4 (+ pc 3))))))
