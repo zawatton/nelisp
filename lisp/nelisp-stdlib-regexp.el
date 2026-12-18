@@ -3192,6 +3192,11 @@ work is done once per compiled pattern, never on entry to the native VM."
       (unless (consp nlre--nat-nonascii)
         (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil)))
       (list 30 (nth 1 node) (if (nth 2 node) 1 0)))
+     ;; A positive ASCII-only range has neither wide members nor table
+     ;; predicates. Its shared plan already contains the default fold.
+     ((and (eq tag :set) (nth 4 node) (not (nth 1 node)) (null (nth 3 node)))
+      (let ((map (nlre--nat-set-map node)))
+        (list 4 0 (nlre--nat-set-bytes node map))))
      ((and (eq tag :set) (not (nlre--nat-unicode-set-p node))
            (not (nlre--nat-wide-set-p node))
            (not (nlre--nat-wide-range node))
