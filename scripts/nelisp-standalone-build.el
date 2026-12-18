@@ -82115,6 +82115,14 @@ retains the checkout default. Application outputs still go to OUTPUT."
 								     (if (= st -2) (setq res -2)
 								       (seq (setq pos end) (setq pc (+ pc 5)))))))))
 							   (setq res -2))))))))))))))))))))))))))
+         ;; Failure-only diagnostics; successful shared paths pay no setup.
+         ;; The census clears this reserved scratch area before each call.
+         (if (= res -2)
+             (seq (ptr-write-u64 sc 3160200 (m5_rx_w pp pc))
+                  (ptr-write-u64 sc 3160208 pc)
+                  (ptr-write-u64 sc 3160216 pos)
+                  (ptr-write-u64 sc 3160224 sp)
+                  (ptr-write-u64 sc 3160232 usp)) 0)
          res)))
     ;; Exact wide literal on a multibyte snapshot. A valid leading byte
     ;; cannot start inside another character, so compare the bytes directly.
