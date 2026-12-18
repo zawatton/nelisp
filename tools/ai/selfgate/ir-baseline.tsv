@@ -266,3 +266,7 @@ rxoh	20000	15189	verify
 
 # Census r150 UTF-8 jisyo, warm linear search; measured below.
 skc	30	1525016	window
+
+# compl4 synthetic nonempty rows; r153 ctl, median of three PMC pairs, CPU 12.
+completion-file-prefix	3	184817889
+completion-orderless-forw	3	599267999

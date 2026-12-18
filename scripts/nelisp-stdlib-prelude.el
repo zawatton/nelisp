@@ -22983,12 +22983,24 @@ Keep the change result for `put' too; public callers mask its return value."
         ;; Validation leaves its offsets unchanged for an empty range.
         (unless (= (nelisp--w202-position start) (nelisp--w202-position end))
           (let ((result
-                 (if (and (eq operation 'put) (null root) (stringp object)
-                          (= lo 0) (= hi (length object)))
-                     (progn
-                       (nelisp--tp-set-intervals
-                        object (nelisp--tp-node hi (list payload value)))
-                       nil)
+                 (if (and (memq operation '(put add)) (null root) (stringp object))
+                     ;; Build the first property run directly.  Starting with a
+                     ;; full plain node and cutting it twice allocates discarded
+                     ;; nodes and traverses a tree whose contents are known.
+                     (let ((tree (nelisp--tp-node
+                                  (- hi lo)
+                                  (if (eq operation 'add) nil (list payload value)))))
+                       ;; Use the shared merge to preserve GNU plist order,
+                       ;; duplicate-key handling and ownership of the cons cells.
+                       (when (eq operation 'add)
+                         (nelisp--tp-add-props payload tree))
+                       (when (> lo 0)
+                         (setq tree (nelisp--tp-join (nelisp--tp-node lo nil) tree)))
+                       (when (< hi (length object))
+                         (setq tree (nelisp--tp-join
+                                     tree (nelisp--tp-node (- (length object) hi) nil))))
+                       (nelisp--tp-set-intervals object tree)
+                       (eq operation 'add))
                    (nelisp--tp-apply-mutation operation object root lo hi payload value))))
             (when (and (stringp object)
                        (fboundp 'emacs-buffer-builtins--mirror-string-mutation))
