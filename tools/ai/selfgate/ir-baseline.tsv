@@ -1,4 +1,8 @@
 # row	iterations	baseline Ir per call on origin/lane/speed-base-r58 (r58 binary, rows loaded from source).
+# slowcensus1 completion operations; r150 dde45ee19, median of three PMC pairs (CPU 4).
+obarray-empty	3	47508526
+vertico-empty	3	462704296
+completion-files	3	74340771
 # Repeat runs agree within 1 Ir.  Small rows use 20000 iterations so the per-call noise stays under 0.1%.
 mapc	2000	78185
 la	2000	49026
