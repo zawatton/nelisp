@@ -1,0 +1,41 @@
+;;; -*- lexical-binding: t; -*-
+(require 'ert)
+(require 'cl-lib)
+(defvar compall-gen--image-load-history nil)
+(with-temp-buffer
+  (insert-file-contents
+   (or (getenv "COMPALL_TEST_SOURCE")
+       (expand-file-name "../tools/ai/compall-gen.el"
+                         (file-name-directory (or load-file-name buffer-file-name)))))
+  (goto-char (point-min))
+  (re-search-forward "^(defun compall-gen--provider-forms ")
+  (goto-char (match-beginning 0))
+  (eval (read (current-buffer)) t))
+
+(ert-deftest compall-provider-path-bootstrap-mirror ()
+  (let* ((source (expand-file-name "vendor/staged-emacs-lisp/minibuffer.el"))
+         (form '(defun example (x) x))
+         (entries (list (cons source form))))
+    (cl-letf (((symbol-function 'symbol-file)
+               (lambda (&rest _)
+                 (expand-file-name
+                  "build/nemacs-bootstrap.el.bytecode/vendor/staged-emacs-lisp/minibuffer.elc"))))
+      (should-not (compall-gen--provider-forms 'example entries))
+      (should (equal (compall-gen--provider-forms 'example entries t) (list form))))))
+
+(ert-deftest compall-provider-path-keeps-owner-boundary ()
+  (let* ((source (expand-file-name "vendor/staged-emacs-lisp/minibuffer.el"))
+         (form '(defun example (x) x))
+         (entries (list (cons source form))))
+    (cl-letf (((symbol-function 'symbol-file)
+               (lambda (&rest _) "/unrelated/vendor/staged-emacs-lisp/minibuffer.elc")))
+      (should-not (compall-gen--provider-forms 'example entries)))
+    (cl-letf (((symbol-function 'symbol-file) (lambda (&rest _) nil)))
+      (should-not (compall-gen--provider-forms 'example entries)))
+    (cl-letf (((symbol-function 'symbol-file)
+               (lambda (&rest _)
+                 "/unrelated/build/foreign.bytecode/vendor/staged-emacs-lisp/minibuffer.elc")))
+      (should-not (compall-gen--provider-forms 'example entries t)))
+    (cl-letf (((symbol-function 'symbol-file)
+               (lambda (&rest _) (concat source "c"))))
+      (should (equal (compall-gen--provider-forms 'example entries) (list form))))))
