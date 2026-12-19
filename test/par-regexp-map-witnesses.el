@@ -58,14 +58,14 @@
     ;; A valid wide literal on a unibyte subject now correctly returns no match.
     (aset program (* 4 nlre--nat-header) 255)
     (nlre--nat-cls-fill)
-    (unless (eq t (nlre--nat-run-properties (cons program 1) text 0 3 nil 3))
+    (unless (eq t (nlre--nat-run-properties (cons program 1) text 0 3 6))
       (error "Unsupported opcode did not decline"))
     (unless (and (eq (aref nlre--nat-caps nelisp-rx-context-syntax-state-slot) -1)
                  (null (aref nlre--nat-syntax-state 0))
                  (null (aref nlre--nat-syntax-state 3))
                  (null (aref nlre--nat-syntax-state 4)))
       (error "Early decline retained its borrowed context"))))
-(when (fboundp 'nlre--nat-run-buffer-properties)
+(when (fboundp 'nlre--nat-run-properties)
   (with-temp-buffer
     (set-buffer-multibyte nil)
     (insert "aaa")
@@ -75,8 +75,8 @@
            (program (nlre--nat-compile "\\w+あ" nil)))
       (aset program (* 4 nlre--nat-header) 255)
       (nlre--nat-cls-fill)
-      (unless (eq t (nlre--nat-run-buffer-properties
-                     (cons program 1) (current-buffer) (buffer-string) 0 3 nil))
+      (unless (eq t (nlre--nat-run-properties
+                     (cons program 1) (current-buffer) 0 3 0 (buffer-string) (current-buffer)))
         (error "Direct unsupported opcode did not decline"))
       (unless (and (eq (aref nlre--nat-caps nelisp-rx-context-syntax-state-slot) -1)
                    (null (aref nlre--nat-syntax-state 0))

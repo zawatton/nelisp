@@ -397,21 +397,22 @@ nelisp--packed-match-data
 # Preserve the live syntax routing helpers across formal regeneration.
 nlre--nat-bsearch-fixed-window
 nlre--nat-inline-properties-ready-p
-nlre--nat-inline-property-program-p
 nlre--nat-looking-at-window
 nlre--nat-prepare-syntax-subject
 nlre--nat-syntax-properties-safe-p
 # Property-free routing validates live descriptor witnesses in ordinary Lisp.
 nlre--nat-maps-fill
 nlre--nat-run-properties
-nlre--nat-run-buffer-properties
 
 # Ordinary Lisp interval fold images; preserve these compiler-produced rows.
 nlre--fold-image-add
 nlre--fold-image-raw
 nlre--fold-image-unicode
-nlre--fold-image-table-entry
 nlre--fold-image-live-entry
-nlre--fold-image-live
-nlre--fold-image-build
 nlre--fold-image
+nlre--nat-syntax-keys-absent-p
+nlre--nat-syntax-span-safe-p
+emacs-buffer-builtins--text-properties-at-private
+nlre--nat-props-run
+nlre--nat-props-run-buffer
+nlre--nat-props-sm-cls
