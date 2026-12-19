@@ -220,7 +220,7 @@
         (vmp-movzx8 vmp-rdx (list 'M vmp-rsi -6)) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 17) (dj 'ne)
         (vmp--label 'c-have)
         (vmp-ld vmp-rdx vmp-rsi -6) (vmp-mov vmp-rcx vmp-rdx) (vmp-shri vmp-rcx 8) (vmp-cmpi vmp-rcx 4) (dj 'b)
-        (vmp-testi8 vmp-rdx 64) (dj 'ne) (vmp-testi8 vmp-rdx 128) (dj 'e)
+        (vmp-testi8 vmp-rdx 64) (dj 'ne) (vmp-testi8 vmp-rdx 128) (vmp-jcc 'e 'c-prep)
         (vmp-cmpi (list 'M vmp-rsi 10) 1) (dj 'ne)
         (vmp-ld vmp-rdi vmp-rsi 34) (vmp-mov-load vmp-rcx vmp-rdi) (vmp-andi32 vmp-rcx 3) (vmp-cmpi vmp-rcx 1) (dj 'ne)
         (vmp-sari vmp-rdi 2) (vmp-cmpi32 vmp-rdi 131063) (dj 'g)
@@ -267,6 +267,11 @@
         (vmp-ld vmp-r13 vmp-r8 20) (vmp-mov vmp-r12 vmp-r13)
         (vmp-lea vmp-r14 (list 'M vmp-r11 32)) (vmp-mov vmp-rbx vmp-r14)
         (vmp-addm1 vmp-r15 8 1) (vmp--dispatch))
+        ;; callee not prepared: verify it here (refused objects are remembered by wf_vl_ready2),
+        ;; then run the call op again; a refusal declines as before (reason 11), once per call.
+        (vmp--label 'c-prep)
+        (vmp-subi vmp-rsp 16) (vmp-mov vmp-rdi vmp-rsi) (vmp-call-sym "wf_vl_ready2") (vmp-addi vmp-rsp 16)
+        (vmp--op nil #x85 0 0) (vmp-dj 'e 11) (vmp-subi vmp-r12 1) (vmp--dispatch)
         (dolist (k (reverse stubs)) (vmp--label (intern (format "d32_%d" k))) (vmp-sti vmp-r15 2112 k) (vmp-addm1 vmp-r15 (+ 2176 (* 8 k)) 1) (vmp-jmp 'exit1)))))
       ;; return from an activation this loop pushed (op 135); depth 0 returns through the dispatcher
       (vmp--handler 135 (lambda ()

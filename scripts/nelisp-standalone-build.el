@@ -279,7 +279,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
       '(wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
     '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
              (/= (heap-read-u64 foot 0) 3)
-             (= (wf_vl_ready (if (= (logand pre 7) 6) pre 0)) 0))
+             (= (wf_vl_ready2 (if (= (logand pre 7) 6) pre 0)) 0))
          (wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
        (seq
         (ptr-write-u64 (data-addr nl_vmproto_mode) 8 pc)
@@ -30444,6 +30444,18 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (/= (logand h 128) 0) 1
                 (if (/= (wf_bytecode_verify fn) 0) 0
                   (seq (ptr-write-u8 fn -6 (logior (ptr-read-u8 fn -6) 128)) 1))))))))
+    ;; Like `wf_vl_ready', but a refused object is remembered in a 256-slot table (block +6144,
+    ;; keyed by address bits 4..11) so the checker is not run again on every entry.  A stale or
+    ;; colliding slot can only make the fast loop skip an object (time), never run an unchecked one.
+    (defun wf_vl_ready2 (fn)
+      (let* ((slot (+ (data-addr nl_vmproto_mode) (+ 6144 (* 8 (logand (shr fn 4) 255))))))
+        (if (and (= (logand fn 7) 6) (>= fn 4096)
+                 (= (logand (ptr-read-u64 fn -6) 63) 17)
+                 (/= (logand (ptr-read-u64 fn -6) 128) 0))
+            1
+          (if (= (ptr-read-u64 slot 0) fn) 0
+            (if (= (wf_vl_ready fn) 1) 1
+              (seq (ptr-write-u64 slot 0 fn) 0))))))
     (defun wf_vl_prepare_w (fn)
       (+ (shl (wf_vl_ready fn) 2) 1))
     (defun wf_vl_prepared_p_w (fn)
