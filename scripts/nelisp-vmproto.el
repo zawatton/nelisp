@@ -36,7 +36,11 @@
           (vmp--b (logior (ash (pcase scale (1 0) (2 1) (4 2) (8 3)) 6)
                           (ash (logand (or index 4) 7) 3) (logand base 7))))
         (pcase mod (1 (vmp--b disp)) (2 (vmp--d32 disp)))))
-    (when imm8 (vmp--b imm8))))
+    (when imm8
+      ;; The 83 group sign-extends its byte: a larger constant would be cut silently.
+      (when (and (eql opc #x83) (not (<= -128 imm8 127)))
+        (error "vmproto: constant %d does not fit a sign-extended byte" imm8))
+      (vmp--b imm8))))
 
 (defmacro vmp--def (name w opc &optional imm)
   `(defun ,name (reg rm ,@(if imm '(imm))) (vmp--op ,w ,opc reg rm ,@(if imm '(imm)))))
@@ -331,10 +335,10 @@ wf_vl_unbind): K is the embedded index or `byte' for a one-byte operand.  A refu
       (vmp-cmpi (list 'M vmp-r15 40) 0)
       (if (= width 0) (vmp-dj 'ne 101) (vmp-jcc 'ne rare))
       (vmp-mov-load vmp-rcx 0) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx 6) (vmp-jcc 'ne vr)
-      (vmp-ld vmp-rdx 0 -6) (vmp-and32i32 vmp-rdx 831) (vmp-cmpi vmp-rdx 4) (vmp-jcc 'e vok) (vmp-cmpi vmp-rdx 772) (vmp-jcc 'e vok)
+      (vmp-ld vmp-rdx 0 -6) (vmp-and32i32 vmp-rdx 831) (vmp-cmpi vmp-rdx 4) (vmp-jcc 'e vok) (vmp-cmpi32 vmp-rdx 772) (vmp-jcc 'e vok)
       ;; vmloop11: a localized symbol (516) reads the selected buffer's cell through wf_vl_lref (the lean arm's route);
       ;; 0 (no local cell, checks refused) takes the generic arm.
-      (vmp-cmpi vmp-rdx 516) (vmp-jcc 'ne vr)
+      (vmp-cmpi32 vmp-rdx 516) (vmp-jcc 'ne vr)
       (vmp-subi vmp-rsp 16) (vmp-st vmp-rsp 0 vmp-r8) (vmp-ld vmp-rdi vmp-r15 24) (vmp-mov vmp-rsi 0)
       (vmp-call-sym "wf_vl_lref") (vmp-ld vmp-r8 vmp-rsp 0) (vmp-addi vmp-rsp 16)
       (vmp--op t #x85 0 0) (vmp-jcc (quote e) vr) (vmp-jmp vval)
