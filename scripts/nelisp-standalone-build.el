@@ -56303,6 +56303,8 @@ dispatch arm in `nelisp-standalone--applyfn-dispatch-table'.")
                     "GetFileAttributesW"
                     ;; `nl_os_win_chmod' (same windows case): `set-file-modes'.
                     "SetFileAttributesW"
+                    ;; `nl_os_utimes_path' (same windows case): `set-file-times'.
+                    "SetFileTime"
                     ;; Doc 201 §4 item 2, same windows case:
                     ;; `nl_os_stat_path'/`nl_os_lstat_path' (file-attributes)
                     ;; and `nl_os_open_dir'/`nl_os_getdents64'/
@@ -62569,7 +62571,24 @@ boundary (Doc 151 Phase B):
               pos))))
        (defun nl_os_close_dir (st)
          (if (< st 0) 0 (nl_seq2 (extern-call FindClose (heap-read-u64 st 0)) 0)))
-       (defun nl_os_utimes_path (_cpath _buf) (- 0 38))
+       (defun nl_win_put_filetime (ft pos sec nsec)
+         ;; The inverse of `nl_win_filetime_unix': 100ns ticks from 1601.
+         (ptr-write-u64 ft pos (+ (+ (* sec 10000000) (/ nsec 100))
+                                  116444736000000000)))
+       ;; BUF is the callers' {atime.sec, 0, mtime.sec, 0}.
+       ;; FILE_WRITE_ATTRIBUTES, share everything, OPEN_EXISTING;
+       ;; FILE_FLAG_BACKUP_SEMANTICS also opens directories.
+       (defun nl_os_utimes_path (cpath buf)
+         (let* ((wpath (nl_win_utf8_wcs_dup cpath))
+                (h (extern-call CreateFileW wpath 256 7 0 3 33554432 0)))
+           (if (= h -1) (nl_os_win_errno)
+             (let* ((ft (alloc-bytes 16 8)))
+               (seq
+                (nl_win_put_filetime ft 0 (heap-read-u64 buf 0) (heap-read-u64 buf 8))
+                (nl_win_put_filetime ft 8 (heap-read-u64 buf 16) (heap-read-u64 buf 24))
+                (let* ((ok (extern-call SetFileTime h 0 ft (+ ft 8)))
+                       (rc (if (= ok 0) (nl_os_win_errno) 0)))
+                  (nl_seq2 (extern-call CloseHandle h) rc)))))))
        (defun nl_os_statx_path (_cpath _flags _buf) (- 0 38))
        ;; Doc 213: kernel32 Sleep takes milliseconds.  A positive request
        ;; below 1 ms sleeps 1 ms rather than Sleep(0), which only yields

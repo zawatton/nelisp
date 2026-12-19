@@ -62,18 +62,24 @@ decompress files ending in .gz before hashing their contents."
                 (emacs-cc-census-files-w101--contents-hash path compressed)))
           (concat base "-" name-hash "-" contents-hash ".eln"))))))
 
+(defvar emacs-cc-census-files--windows-modes #o777
+  "Default file modes on Windows, which has no mask system call.
+GNU fileio.c keeps the mask in `realumask' as well; the C runtime's starts at 0.")
+
 (unless (fboundp 'default-file-modes)
   (defun default-file-modes ()
     "Return the default permission bits for newly created files."
-    (let* ((os (nelisp--target-os-code))
-           (arch (nelisp--target-arch-code))
-           (number (cond ((= os 1) #x200003c)
-                         ((= os 0) (if (= arch 1) 166 95))
-                         (t (error "The process creation mask is unavailable"))))
-           (mask (syscall-direct number 0 0 0 0 0 0)))
-      (unwind-protect
-          (logand (lognot mask) #o777)
-        (syscall-direct number mask 0 0 0 0 0)))))
+    (if (eq system-type 'windows-nt)
+        emacs-cc-census-files--windows-modes
+      (let* ((os (nelisp--target-os-code))
+             (arch (nelisp--target-arch-code))
+             (number (cond ((= os 1) #x200003c)
+                           ((= os 0) (if (= arch 1) 166 95))
+                           (t (error "The process creation mask is unavailable"))))
+             (mask (syscall-direct number 0 0 0 0 0 0)))
+        (unwind-protect
+            (logand (lognot mask) #o777)
+          (syscall-direct number mask 0 0 0 0 0))))))
 
 (unless (fboundp 'file-newer-than-file-p)
   (defun file-newer-than-file-p (file1 file2)
