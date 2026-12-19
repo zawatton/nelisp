@@ -35,12 +35,23 @@ N must stay below 36 to keep it on one 80-column row."
   ;; Opening the renderer sets this for the default font.  Without it every
   ;; character is measured alone, which a real frame does not do.
   (setq nelisp-gui-pango--default-monospace-p t)
+  ;; The renderer also sets the cell size from the font; the stub frame's
+  ;; characters are 8 by 16 pixels.
+  (defvar nelisp-gui-pango-cell-width)
+  (defvar nelisp-gui-pango-line-height)
+  (setq nelisp-gui-pango-cell-width 8 nelisp-gui-pango-line-height 16)
+  ;; The frontend holds its connection here.  Without it redisplay takes the
+  ;; window for a terminal's and runs other code than the GUI does.
+  (defvar nelisp-gui-frontend--xcb)
+  (setq nelisp-gui-frontend--xcb (make-vector 8 0))
   (let ((buffer (get-buffer-create "selfgate-tkr"))
         (handle (emacs-redisplay-init))
         (window (emacs-window-selected-window))
         (renderer (vector 0 0 0 0 nil 80 25 (vector 0)
                           nil nil nil (make-vector 4 nil)))
         (last-command-event ?x))
+    (unless (emacs-redisplay--window-xcb-p window)
+      (error "The window is not taken for a GUI window"))
     (switch-to-buffer buffer)
     (dotimes (i 60)
       (insert (format ";; Function %d does a thing.\n(defun ty-fn-%d (x &optional y)\n  \"Docstring %d with `quoted' text.\"\n  (let ((s \"string\") (n %d))\n    (when (and x y) (message \"%%s %%d\" s n))))\n\n" i i i i)))
