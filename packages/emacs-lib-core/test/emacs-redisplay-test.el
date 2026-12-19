@@ -4394,6 +4394,41 @@ buffer char at the overlay's start position."
       (with-current-buffer buffer (set-buffer-modified-p nil))
       (kill-buffer buffer))))
 
+(ert-deftest emacs-redisplay-test-line-property-spans-are-never-stale ()
+  "Kept line properties equal a new read after any change."
+  (with-temp-buffer
+    (dotimes (i 12) (insert (format "line %d of the text\n" i)))
+    (setq-local char-property-alias-alist '((face font-lock-face)))
+    (put 'emacs-redisplay-test-category 'face 'bold)
+    (random "line-property-spans")
+    (let ((steps 0) (same 0))
+      (dotimes (_ 400)
+        (let* ((a (1+ (random (1- (point-max)))))
+               (b (min (point-max) (+ a 1 (random 30))))
+               (value (nth (random 4) '(bold italic nil (:weight bold)))))
+          (pcase (random 8)
+            (0 (put-text-property a b 'face value))
+            (1 (put-text-property a b 'font-lock-face value))
+            (2 (put-text-property a b 'invisible value))
+            (3 (remove-text-properties a b '(face nil invisible nil)))
+            (4 (with-silent-modifications (put-text-property a b 'face value)))
+            (5 (goto-char a) (insert "x\n"))
+            (6 (delete-region a (min (point-max) (+ a 2))))
+            (7 (put-text-property a b 'category 'emacs-redisplay-test-category)
+               (put 'emacs-redisplay-test-category 'face value))))
+        (goto-char (point-min))
+        (while (not (eobp))
+          (let ((from (point)))
+            (forward-line 1)
+            (setq steps (1+ steps))
+            (let ((new (emacs-redisplay--source-property-spans
+                        (current-buffer) from (point))))
+              (dotimes (_ 2)
+                (when (equal new (emacs-redisplay--line-property-spans
+                                  (current-buffer) from (point)))
+                  (setq same (1+ same))))))))
+      (should (= same (* 2 steps))))))
+
 (ert-deftest emacs-redisplay-test-fontification-function-cannot-stop-redisplay ()
   "A function that fails, or marks nothing, is called once and left."
   (let ((buffer (generate-new-buffer " *redisplay-jit-error-test*")) (calls 0))

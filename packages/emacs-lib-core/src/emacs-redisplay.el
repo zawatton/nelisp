@@ -8654,7 +8654,7 @@ are in buffer order and cover START..END."
                               (search-forward "\n" stop t))
                             stop)))
                 (push (list (list pos (buffer-substring-no-properties pos to)
-                                  (emacs-redisplay--source-property-spans
+                                  (emacs-redisplay--line-property-spans
                                    buffer pos to)))
                       out)
                 (setq pos to)))
@@ -10030,7 +10030,13 @@ needs no row count: the painted rows still show point's line."
   "Return the start that puts POINT in the middle of HEIGHT rows of WINDOW.
 The current buffer must be WINDOW's.  When a line above point wraps, GNU
 31.1 leaves one row more above point if HEIGHT is odd, or if point ends the
-buffer and the middle row begins a line.  This follows what it displays."
+buffer and the middle row begins a line."
+  ;; This rule is fitted to GNU's output, not taken from xdisp.c.  It was
+  ;; fitted to windows of 20, 21, 22 and 25 rows over 200 short lines, each
+  ;; third one followed by a line of 190 characters (and the same without the
+  ;; long lines, or folded), with point sent to the end, the middle, and just
+  ;; above and below the window; and to the end of a 22-row window over 120
+  ;; pairs of a short and a 104 to 384 character line.
   (let* ((rows (/ height 2))
          (start (car (emacs-window-builtins--gui-motion-scan point (- rows) window)))
          (line (and (or (= 1 (% height 2))
@@ -11576,26 +11582,75 @@ The window's cached layout state is left as it was."
       (when (> (nth 2 (emacs-window-window-edges w)) right) (setq found t)))
     found))
 
+(defvar emacs-redisplay--property-spans-inherited nil
+  "Set when `emacs-redisplay--source-property-spans' reads a `category'.")
+
+(defvar-local emacs-redisplay--line-property-spans-cache nil
+  "Vector [TICK ALIASES TABLE] of rendering properties by line start, or nil.
+TABLE maps a start to (END . SPANS) while the buffer's tick stays TICK.")
+
+(defun emacs-redisplay--line-property-spans (buffer start end)
+  "Like `emacs-redisplay--source-property-spans' for one line START..END.
+A paint reads each line more than once and a scroll shows mostly known
+lines, so keep the answers until the buffer's text or properties change."
+  (if (or (not (emacs-redisplay--standard-buffer-p buffer)) default-text-properties)
+      (emacs-redisplay--source-property-spans buffer start end)
+    (with-current-buffer buffer
+      (let* ((tick (buffer-modified-tick))
+             (cache emacs-redisplay--line-property-spans-cache)
+             (table (and cache (eql (aref cache 0) tick)
+                         (eq (aref cache 1) char-property-alias-alist)
+                         (aref cache 2)))
+             (known (and table (gethash start table))))
+        (if (and known (= (car known) end))
+            (cdr known)
+          (let* ((emacs-redisplay--property-spans-inherited nil)
+                 (spans (emacs-redisplay--source-property-spans buffer start end)))
+            ;; A category's properties change without a buffer tick.
+            (unless emacs-redisplay--property-spans-inherited
+              (cond ((null table)
+                     (setq table (make-hash-table :test 'eql)
+                           emacs-redisplay--line-property-spans-cache
+                           (vector tick char-property-alias-alist table)))
+                    ((> (hash-table-count table) 512) (clrhash table)))
+              (puthash start (cons end spans) table))
+            spans))))))
+
 (defun emacs-redisplay--source-property-spans (buffer start end)
   "Rendering properties with positions relative to START, including category inheritance."
   (if (emacs-redisplay--standard-buffer-p buffer)
       (with-current-buffer buffer
-        (let ((pos start) out)
+        (let ((pos start) (out nil)
+              ;; Font Lock makes `font-lock-face' stand for `face'.
+              (aliases (apply #'append (mapcar #'cdr char-property-alias-alist))))
           (while (< pos end)
             (let* ((next (next-property-change pos nil end)) (props nil)
                    ;; One plist read per span.  A property missing from the
                    ;; plist may still come from `category', an alias or the
                    ;; defaults, so only then ask `get-text-property'.
                    (here (text-properties-at pos buffer))
-                   (inherit (or (plist-member here 'category)
-                                default-text-properties)))
-              (dolist (property '(face mouse-face display invisible line-prefix wrap-prefix))
-                (let ((value (if (plist-member here property)
-                                 (plist-get here property)
-                               (and (or inherit
-                                        (assq property char-property-alias-alist))
-                                    (get-text-property pos property buffer)))))
-                  (when value (setq props (plist-put props property value)))))
+                   (inherit default-text-properties)
+                   (rest here) (count 0))
+              ;; Most spans have one rendering property or none; one walk
+              ;; over the plist then gives the result.
+              (while rest
+                (let ((name (car rest)))
+                  (cond ((memq name '(face mouse-face display invisible
+                                      line-prefix wrap-prefix))
+                         (when (cadr rest)
+                           (setq count (1+ count) props (list name (cadr rest)))))
+                        ((eq name 'category)
+                         (setq inherit t emacs-redisplay--property-spans-inherited t))
+                        ((memq name aliases) (setq inherit t))))
+                (setq rest (cddr rest)))
+              (when (or inherit (> count 1))
+                (setq props nil)
+                (dolist (property '(face mouse-face display invisible line-prefix wrap-prefix))
+                  (let ((value (if (plist-member here property)
+                                   (plist-get here property)
+                                 (and inherit
+                                      (get-text-property pos property buffer)))))
+                    (when value (setq props (plist-put props property value))))))
               (when props (push (list (- pos start) (- next start) props) out))
               (setq pos next)))
           (nreverse out)))
@@ -12702,7 +12757,7 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                             emacs-redisplay-word-wrap emacs-redisplay-default-tab-width
                             emacs-redisplay--face-generation
                             (and (not property-free)
-                                 (emacs-redisplay--source-property-spans
+                                 (emacs-redisplay--line-property-spans
                                   buffer origin (+ start limit)))
                             (and mark-region
                                  (list (- (car mark-region) origin)
