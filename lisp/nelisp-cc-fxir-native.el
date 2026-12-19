@@ -1281,7 +1281,7 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                                                (seq (setq st (nc_late_varbind env ,name ,init))
                                                     (if (= st 0)
                                                         (seq (setq ,slot 2) (setq nb (+ nb 1)))
-                                                      0)))))))))))))
+                                                      0))))))))))))
        (let ((body (nelisp-cc-fxir-native--lower (nth 2 n))))
          (if (and (null depth) (= nspec 0))
              (cons (append stmts (car body)) (cdr body))
