@@ -433,28 +433,43 @@ this bridge when a public wrapper is installed."
   (make-hash-table :test 'eq :weakness 'key)
   "Native buffer owner to (TEXT-TICK . PROPERTY-DELTA) before a property edit.")
 
+(defun emacs-buffer--bump-valid-ext-tick (ext count)
+  "Add COUNT to the property modification tick of EXT, already known to be an ext.
+The callers have run one checked accessor on EXT, so the slot is read and
+written directly instead of through a second type check."
+  (if (fboundp 'nelisp--record-set)
+      (nelisp--record-set ext 4 (+ (nelisp--record-ref ext 4) (or count 1)))
+    (setf (emacs-buffer--ext-modified-tick ext)
+          (+ (emacs-buffer--ext-modified-tick ext) (or count 1)))))
+
 (defun emacs-buffer--native-property-mutation-committed (buffer changed &optional count)
   "Record a successful native property mutation on BUFFER.
 CHANGED says whether the property mapping changed, as GNU's modified tick
 does.  COUNT is the number of committed changes, defaulting to one.
-Native intervals are authoritative, so this does not mirror them."
+Native intervals are authoritative, so this does not mirror them.
+The first accessor call on each ext is the type check; later slot reads of
+the same ext go straight to the record."
   (let* ((ext (emacs-buffer--ensure-text-property-ext buffer))
          (base (emacs-buffer--ext-base-buffer ext))
+         (fast (fboundp 'nelisp--record-ref))
          (owner-ext (if base (emacs-buffer--ensure-text-property-ext base) ext)))
-    (when (emacs-buffer--ext-text-props ext)
+    (when (if fast (nelisp--record-ref ext 3) (emacs-buffer--ext-text-props ext))
       (emacs-buffer--set-ext-text-props ext nil))
     (when (and (not (eq owner-ext ext))
                (emacs-buffer--ext-text-props owner-ext))
       (emacs-buffer--set-ext-text-props owner-ext nil))
-    (emacs-buffer--increment-ext-modified-tick ext count)
+    (emacs-buffer--bump-valid-ext-tick ext count)
     (when changed
       (let* ((owner (or base buffer))
              (tick (nelisp-buffer-tick owner))
              (snapshot (gethash owner emacs-buffer--native-char-tick-snapshots))
-             (delta (emacs-buffer--ext-property-delta owner-ext)))
+             (delta (if fast (nelisp--record-ref owner-ext 8)
+                      (emacs-buffer--ext-property-delta owner-ext))))
         (unless (and snapshot (= (car snapshot) tick))
           (puthash owner (cons tick delta) emacs-buffer--native-char-tick-snapshots))
-        (setf (emacs-buffer--ext-property-delta owner-ext) (+ delta (or count 1))))
+        (if fast
+            (nelisp--record-set owner-ext 8 (+ delta (or count 1)))
+          (setf (emacs-buffer--ext-property-delta owner-ext) (+ delta (or count 1)))))
       (setq emacs-buffer--char-props-seen t))
     nil))
 
