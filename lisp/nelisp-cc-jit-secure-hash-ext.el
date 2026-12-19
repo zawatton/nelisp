@@ -342,8 +342,8 @@
        (nl_sha256_compress buf)))
 
     ;; ---- Write hex for 32-bit word at hex-buf[offset..offset+7] ---------
-    ;; One hex-digit writer for the SHA-256, SHA-512 and MD5 words of this object.
-    ;; The SHA1 object keeps its own copy: objects must not depend on each other.
+    ;; Reuses nl_sha1_hex_nibble from the SHA1 object (already loaded).
+    ;; Define local equivalent to avoid cross-object dependency.
     (defun nl_sha256_hex_nibble (hex-buf offset nibble)
       (ptr-write-u8 hex-buf offset
         (if (< nibble 10)
@@ -835,24 +835,30 @@
        (nl_sha512_compress buf)))
 
     ;; ---- Hex encode 64-bit word as 16 hex chars -------------------------
+    (defun nl_sha512_hex_nibble (hex-buf offset nibble)
+      (ptr-write-u8 hex-buf offset
+        (if (< nibble 10)
+            (+ nibble 48)
+          (+ nibble 87))))
+
     (defun nl_sha512_hex_word64 (hex-buf offset word)
       (and
-       (nl_sha256_hex_nibble hex-buf offset       (logand (nl_h64_lsr word 60) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 1) (logand (nl_h64_lsr word 56) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 2) (logand (nl_h64_lsr word 52) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 3) (logand (nl_h64_lsr word 48) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 4) (logand (nl_h64_lsr word 44) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 5) (logand (nl_h64_lsr word 40) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 6) (logand (nl_h64_lsr word 36) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 7) (logand (nl_h64_lsr word 32) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 8) (logand (nl_h64_lsr word 28) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 9) (logand (nl_h64_lsr word 24) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 10) (logand (nl_h64_lsr word 20) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 11) (logand (nl_h64_lsr word 16) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 12) (logand (nl_h64_lsr word 12) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 13) (logand (nl_h64_lsr word 8) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 14) (logand (nl_h64_lsr word 4) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 15) (logand word 15))))
+       (nl_sha512_hex_nibble hex-buf offset       (logand (nl_h64_lsr word 60) 15))
+       (nl_sha512_hex_nibble hex-buf (+ offset 1) (logand (nl_h64_lsr word 56) 15))
+       (nl_sha512_hex_nibble hex-buf (+ offset 2) (logand (nl_h64_lsr word 52) 15))
+       (nl_sha512_hex_nibble hex-buf (+ offset 3) (logand (nl_h64_lsr word 48) 15))
+       (nl_sha512_hex_nibble hex-buf (+ offset 4) (logand (nl_h64_lsr word 44) 15))
+       (nl_sha512_hex_nibble hex-buf (+ offset 5) (logand (nl_h64_lsr word 40) 15))
+       (nl_sha512_hex_nibble hex-buf (+ offset 6) (logand (nl_h64_lsr word 36) 15))
+       (nl_sha512_hex_nibble hex-buf (+ offset 7) (logand (nl_h64_lsr word 32) 15))
+       (nl_sha512_hex_nibble hex-buf (+ offset 8) (logand (nl_h64_lsr word 28) 15))
+       (nl_sha512_hex_nibble hex-buf (+ offset 9) (logand (nl_h64_lsr word 24) 15))
+       (nl_sha512_hex_nibble hex-buf (+ offset 10) (logand (nl_h64_lsr word 20) 15))
+       (nl_sha512_hex_nibble hex-buf (+ offset 11) (logand (nl_h64_lsr word 16) 15))
+       (nl_sha512_hex_nibble hex-buf (+ offset 12) (logand (nl_h64_lsr word 12) 15))
+       (nl_sha512_hex_nibble hex-buf (+ offset 13) (logand (nl_h64_lsr word 8) 15))
+       (nl_sha512_hex_nibble hex-buf (+ offset 14) (logand (nl_h64_lsr word 4) 15))
+       (nl_sha512_hex_nibble hex-buf (+ offset 15) (logand word 15))))
 
     ;; ---- SHA512 H init ---------------------------------------------------
     ;; H[0..7] for sha512 (FIPS 180-4).
@@ -1301,19 +1307,25 @@
 
     ;; ---- Hex helpers for MD5 little-endian output -----------------------
     ;; MD5 outputs 4 words as little-endian hex.
+    (defun nl_md5_hex_nibble (hex-buf offset nibble)
+      (ptr-write-u8 hex-buf offset
+        (if (< nibble 10)
+            (+ nibble 48)
+          (+ nibble 87))))
+
     ;; One 32-bit word in little-endian hex order (LSB byte first, each byte hi-nib first).
     ;; byte 0 = bits 0..7, byte 1 = bits 8..15, etc.
     ;; hex for byte = high nibble (bits 4..7) then low nibble (bits 0..3).
     (defun nl_md5_hex_word_le (hex-buf offset word)
       (and
-       (nl_sha256_hex_nibble hex-buf offset       (logand (sar word 4)  15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 1) (logand word          15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 2) (logand (sar word 12) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 3) (logand (sar word 8)  15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 4) (logand (sar word 20) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 5) (logand (sar word 16) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 6) (logand (sar word 28) 15))
-       (nl_sha256_hex_nibble hex-buf (+ offset 7) (logand (sar word 24) 15))))
+       (nl_md5_hex_nibble hex-buf offset       (logand (sar word 4)  15))
+       (nl_md5_hex_nibble hex-buf (+ offset 1) (logand word          15))
+       (nl_md5_hex_nibble hex-buf (+ offset 2) (logand (sar word 12) 15))
+       (nl_md5_hex_nibble hex-buf (+ offset 3) (logand (sar word 8)  15))
+       (nl_md5_hex_nibble hex-buf (+ offset 4) (logand (sar word 20) 15))
+       (nl_md5_hex_nibble hex-buf (+ offset 5) (logand (sar word 16) 15))
+       (nl_md5_hex_nibble hex-buf (+ offset 6) (logand (sar word 28) 15))
+       (nl_md5_hex_nibble hex-buf (+ offset 7) (logand (sar word 24) 15))))
 
     ;; ---- MD5 main computation -------------------------------------------
     ;; H init: a=0x67452301=1732584193, b=0xefcdab89=(+ (shl 1 31) 1875749769)
