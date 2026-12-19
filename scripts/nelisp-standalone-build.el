@@ -82533,12 +82533,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                    (nl_gb_dec tp pos lim)))
                             (c (sar dec 3))
                             (c (if (and (= huni 1) (>= c 128)) (+ c 4194048) c))
-                            ;; Only header bit 16384 makes the entry write the two
-                            ;; table words.  A folded program without it lists
-                            ;; every case variant itself, so it compares exactly.
-                            (exact (if (= fold 0) 1 (if (= (logand (m5_rx_w pp 2) 16384) 0) 1 0)))
-                            (table (if (= exact 1) 3 (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset)))
-                            (env (if (= exact 1) 0 (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)))
+                            (table (if (= fold 0) 3 (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset)))
+                            (env (if (= fold 0) 0 (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)))
                             (a (nk_chars_fold table c env))
                             (b (nk_chars_fold table (m5_rx_w pp (+ pc 1)) env)))
                        (if (or (< a 0) (< b 0)) (setq res -2)
@@ -82607,11 +82603,13 @@ retains the checkout default. Application outputs still go to OUTPUT."
                (ptr-write-u64 d ,nelisp-nk-text-base-offset data)
                (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (sar (ptr-read-u64 r 144) 2))
                (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes))
-               (if (= (logand pflags 48) 0) 0 (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env))
-               (if (= (logand pflags 16384) 0) 0
+               ;; Both words are written on every entry: the readers do not
+               ;; test the header bits, and the scratch keeps stale words.
+               ;; A nil canonical table (3) compares characters exactly.
+               (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
+               (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
                  (seq (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
-                      (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-wide-offset (nl_vector_slot_word capw 463))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset (nl_vector_slot_word capw 464))))
                ;; At either edge the virtual subject is already one
@@ -82692,13 +82690,13 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                        ;; The checks above proved this capture slot exists.
                                        (if (= (logand pflags 48) 0) 0
                                          (seq
-                                          (setq rx_syntax_context (nl_vector_slot_word capw ,nelisp-rx-context-syntax-state-slot))
-                                          (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)))
-                                       (if (= (logand pflags 16384) 0) 0
+                                          (setq rx_syntax_context (nl_vector_slot_word capw ,nelisp-rx-context-syntax-state-slot))))
+                                       ;; Always written; see `m5_rx_buffer_search'.
+                                       (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
+                                       (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
                                          (seq
                                           (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
                                           (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
-                                          (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-wide-offset (nl_vector_slot_word capw 463))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset (nl_vector_slot_word capw 464))))
                                        (if (= data 0) 0 (nl_gb_cache r start sb))
@@ -83460,8 +83458,7 @@ for the wide repeat body, shared here and by the gap executor."
                           (if (= (logand pflags 48) 0) 0
                             (setq rx_syntax_context
                                   (nl_vector_slot_word capw ,nelisp-standalone--rx-syntax-context-slot)))
-                          (if (or (/= rx_syntax_context -3) (/= (logand pflags 16384) 0))
-                              ,form 0)))
+                          ,form))
                        ((eq (car form) 'quote) form)
                        (t (mapcar #'walk form)))))
                  `(defun ,(cadr definition) ,(nth 2 definition)
