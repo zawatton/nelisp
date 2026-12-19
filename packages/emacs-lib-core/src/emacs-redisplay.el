@@ -118,11 +118,6 @@
 
 ;; Forward declarations for special variables that are defined further
 ;; down but referenced or set by earlier functions.
-;; The bundle's package compile does not take a `defcustom' as a special
-;; declaration.  Without these two, its .elc binds them lexically, the cursor
-;; path compares a wrong fingerprint and every cursor key redraws the window.
-(defvar emacs-redisplay-truncate-lines)
-(defvar emacs-redisplay-default-tab-width)
 (defvar emacs-redisplay--ml-trace-active)
 (defvar emacs-redisplay--ml-trace-path)
 (defvar emacs-redisplay--mode-line-window)

@@ -1106,9 +1106,14 @@ SOURCE-NAMES select definitions that depend on the bootstrap boundary."
      ((or (memq head '(defgroup defcustom defface))
           (and name (or (memq name source-names)
                         (gethash name owners))))
-      (if (and (eq head 'defmacro) (not (macrop name)))
-          `(eval-and-compile (eval ',form ,lexical-binding))
-        `(eval ',form ,lexical-binding)))
+      (cond
+       ((and (eq head 'defmacro) (not (macrop name)))
+        `(eval-and-compile (eval ',form ,lexical-binding)))
+       ;; The compiler cannot see the option inside the quoted form.  Declare
+       ;; it, or a later `let' of it would compile to a lexical binding.
+       ((and (eq head 'defcustom) (symbolp (nth 1 form)))
+        `(progn (defvar ,(nth 1 form)) (eval ',form ,lexical-binding)))
+       (t `(eval ',form ,lexical-binding))))
      ;; An installer may close over lexical values established by its let.
      ;; Evaluate that scope as source so the published closure keeps them.
      ((memq head '(let let* dolist))
