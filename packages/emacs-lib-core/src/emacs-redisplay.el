@@ -5951,12 +5951,18 @@ UNIBYTE means character codes 128 through 255 are raw bytes."
    ((and (or (< char 32) (= char 127)) (/= char ?\t) (/= char ?\n))
     (if caret (string ?^ (logxor char 64)) (format "\\%03o" char)))))
 
+(defvar emacs-redisplay--hidden-before-text nil
+  "Visibility state of the text just before the text being tokenized.
+Bound when a line is laid out alone: hidden text that began on an earlier
+line has drawn its ellipsis there.")
+
 (defun emacs-redisplay--display-tokens-current
     (text start buffer overlays &optional suppress-end-event)
   "Convert TEXT to glyph/newline tokens before choosing visual row breaks.
 Visible characters are processed in runs bounded by property and overlay
 changes.  Source positions remain absolute even when display text shrinks."
-  (let* ((out nil) (i 0) (col 0) (hidden-before nil) (previous nil)
+  (let* ((out nil) (i 0) (col 0) (previous nil)
+         (hidden-before emacs-redisplay--hidden-before-text)
          (emacs-redisplay--token-pixel-x
           (and (numberp emacs-redisplay--pixel-cell-width)
                (> emacs-redisplay--pixel-cell-width 0) 0))
@@ -8745,7 +8751,7 @@ answer is nil unless the last key was typed in that row and recorded the text
 around it at TICK."
   (let ((state (emacs-window-window-parameter
                 window 'emacs-redisplay-text-outside-row)))
-    (and (vectorp state) (eql (aref state 0) tick)
+    (and (vectorp state) (aref state 5) (eql (aref state 0) tick)
          (eql (aref state 2) row-start) (eql (aref state 3) old-row-end)
          (with-current-buffer buffer
            (and (<= (point-min) (aref state 1))
@@ -8760,14 +8766,17 @@ around it at TICK."
     (window buffer rows old-tick new-tick row-start row-end)
   "Keep BUFFER's visible text around the row ROW-START..ROW-END of WINDOW.
 ROWS now show the buffer at NEW-TICK.  A record of the same row from OLD-TICK
-was just found unchanged, so it only moves by the inserted character."
+was just found unchanged, so it only moves by the inserted character.  The
+row's own text is always kept, the text around it only when it is short."
   (let ((state (emacs-window-window-parameter
                 window 'emacs-redisplay-text-outside-row)))
-    (if (and (vectorp state) (eql (aref state 0) old-tick)
+    (if (and (vectorp state) (aref state 5) (eql (aref state 0) old-tick)
              (eql (aref state 2) row-start) (eql (aref state 3) (1- row-end)))
         (progn (aset state 0 new-tick)
                (aset state 3 row-end)
-               (aset state 4 (1+ (aref state 4))))
+               (aset state 4 (1+ (aref state 4)))
+               (aset state 7 (with-current-buffer buffer
+                               (buffer-substring row-start row-end))))
       (let ((from row-start) (to row-end) (index 0))
         (while (< index (length rows))
           (let* ((row (aref rows index))
@@ -8780,11 +8789,54 @@ was just found unchanged, so it only moves by the inserted character."
          window 'emacs-redisplay-text-outside-row
          (with-current-buffer buffer
            (setq from (max from (point-min)) to (min to (point-max)))
-           (and (<= (- to from) emacs-redisplay--text-outside-row-limit)
-                (<= from row-start) (<= row-end to)
-                (vector new-tick from row-start row-end to
-                        (buffer-substring from row-start)
-                        (buffer-substring row-end to)))))))))
+           (and (<= from row-start) (<= row-end to)
+                (let ((short (<= (- to from)
+                                 emacs-redisplay--text-outside-row-limit)))
+                  (vector new-tick from row-start row-end to
+                          (and short (buffer-substring from row-start))
+                          (and short (buffer-substring row-end to))
+                          (buffer-substring row-start row-end))))))))))
+
+(defun emacs-redisplay--keep-unchanged-text-tick (window buffer matrix old-fp)
+  "Advance OLD-FP to BUFFER's tick when WINDOW's text did not change.
+`jit-lock-force-redisplay' clears and sets `fontified' after a key, which
+moves the tick and leaves every character and property as it was painted.
+The text recorded with the last typed key is compared; when it holds only the
+typed row of MATRIX, the lines around it are compared as they were laid out."
+  (let ((state (emacs-window-window-parameter
+                window 'emacs-redisplay-text-outside-row))
+        (old-tick (and old-fp (> (length old-fp) 39) (aref old-fp 5))))
+    (when (and (vectorp state) (eql (aref state 0) old-tick)
+               (eq buffer (aref old-fp 0)))
+      (with-current-buffer buffer
+        (let ((tick (buffer-modified-tick)))
+          (when (and (/= tick old-tick)
+                     (eql (buffer-chars-modified-tick) (aref old-fp 39))
+                     (eql (point-min) (aref old-fp 3))
+                     (<= (point-min) (aref state 1))
+                     (<= (aref state 4) (point-max))
+                     (equal-including-properties
+                      (aref state 7)
+                      (buffer-substring (aref state 2) (aref state 3)))
+                     (if (aref state 5)
+                         (and (equal-including-properties
+                               (aref state 5)
+                               (buffer-substring (aref state 1) (aref state 2)))
+                              (equal-including-properties
+                               (aref state 6)
+                               (buffer-substring (aref state 3) (aref state 4))))
+                       (let ((start (aref state 2)) (end (aref state 3)))
+                         (emacs-redisplay--edit-properties-confined-p
+                          buffer matrix (vector start end start end 0) start end
+                          (emacs-redisplay--confinement-lines window old-tick)))))
+            (let ((fold (emacs-window-window-parameter
+                         window 'emacs-redisplay-fold-line-spans)))
+              (when (and (eq (car-safe fold) :fold) (eql (cadr fold) old-tick))
+                (emacs-window-set-window-parameter
+                 window 'emacs-redisplay-fold-line-spans
+                 (cons :fold (cons tick (cddr fold))))))
+            (aset state 0 tick)
+            (aset old-fp 5 tick)))))))
 
 (defun emacs-redisplay--visible-insert-silent-region (buffer old-fp new-fp)
   "Return BUFFER's edit record when a hook moved its tick past the insert.
@@ -8795,12 +8847,17 @@ the edit bounds, are still recorded.  The caller must prove that no
 property outside the rebuilt row changed."
   (let ((region (with-current-buffer buffer emacs-redisplay--edit-region)))
     (and (vectorp region) (= (length region) 14)
-         (not (aref region 11)) (not (aref region 12)) (not (aref region 13))
+         ;; Slot 13, an edge of invisible text at the edit, is no obstacle:
+         ;; the whole row is laid out again and the others are compared.
+         (not (aref region 11)) (not (aref region 12))
          (eql (aref region 4) 1)
          (integerp (aref region 2)) (integerp (aref region 3))
          (integerp (aref region 6)) (integerp (aref new-fp 5))
          (< (aref region 6) (aref new-fp 5))
-         (eql (aref region 5) (aref old-fp 5))
+         ;; Properties may also have changed between the paint and the key;
+         ;; the caller compares the text itself with what was painted.
+         (integerp (aref region 5)) (integerp (aref old-fp 5))
+         (>= (aref region 5) (aref old-fp 5))
          (eql (aref region 7) (aref old-fp 39))
          (eql (aref region 8) (aref new-fp 39))
          region)))
@@ -8965,8 +9022,9 @@ and those after it copied, since other rows may hold the same records."
                           'right-to-left)))))
       (when (and (= (length inserted) 1)
                  (let ((char (aref inserted 0))) (and (>= char 32) (<= char 126)))
+                 ;; The typed character shows.  Hidden text may follow it, as
+                 ;; at the end of a folded heading; its row ends after it.
                  (not (emacs-redisplay--point-hidden-p buffer old-point))
-                 (not (emacs-redisplay--point-hidden-p buffer new-point))
                  row (integerp row-start) (integerp old-row-end)
                  (<= row-start old-point) (<= old-point old-row-end)
                  (eq (emacs-redisplay-glyph-row-direction row) 'left-to-right)
@@ -10281,9 +10339,11 @@ face registry) must invoke
          ;; Before the snapshot: the faces are inputs of every path below.
          (_fontified
           (and standard old-matrix
-               (emacs-redisplay--fontify-window
-                window buffer
-                (emacs-redisplay-glyph-matrix-fingerprint old-matrix))))
+               (let ((old-fp (emacs-redisplay-glyph-matrix-fingerprint
+                              old-matrix)))
+                 (emacs-redisplay--fontify-window window buffer old-fp)
+                 (emacs-redisplay--keep-unchanged-text-tick
+                  window buffer old-matrix old-fp))))
          (new-fp
           (let ((trace-start (and trace-path (float-time))))
             (prog1
@@ -11835,6 +11895,7 @@ lines, so keep the answers until the buffer's text or properties change."
            (next-cache nil)
            (token-chunks nil)
            (all-tokens nil)
+           (emacs-redisplay--hidden-before-text nil)
            (offset 0)
            (length (length text)))
       (dolist (entry old)
@@ -11854,7 +11915,9 @@ lines, so keep the answers until the buffer's text or properties change."
                           (emacs-redisplay--source-property-spans
                            buffer origin source-end)
                           (emacs-redisplay--token-cache-overlay-key line-overlays)
-                          style-key))
+                          (if emacs-redisplay--hidden-before-text
+                              (cons emacs-redisplay--hidden-before-text style-key)
+                            style-key)))
                (candidate (gethash origin old-by-origin))
                (hit (emacs-redisplay--token-cache-hit key candidate))
                (tokens (or (and hit
@@ -11867,7 +11930,14 @@ lines, so keep the answers until the buffer's text or properties change."
           ;; spine once; repeated `nconc' rescanned the growing prefix on every
           ;; line and dominated one-line redisplays quadratically.
           (push tokens token-chunks)
-          (setq offset limit)))
+          ;; Most lines end in plain text; only others need a closer look.
+          (setq emacs-redisplay--hidden-before-text
+                (and (not last-line)
+                     (or line-overlays
+                         (plist-get (nth 2 (car (last (nth 2 key)))) 'invisible))
+                     (emacs-redisplay--invisible-at-p
+                      (1- source-end) buffer line-overlays))
+                offset limit)))
       (setq all-tokens (apply #'append (nreverse token-chunks)))
       (when (zerop length)
         (let* ((line-overlays (emacs-redisplay--token-cache-overlay-sweep-line

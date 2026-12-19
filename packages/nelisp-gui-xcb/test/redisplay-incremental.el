@@ -4260,6 +4260,93 @@ every edit; with FRESH non-nil the last one builds a new matrix."
     ;; The first display, and the cursor's jump to each place.
     (should (<= full 3))))
 
+;; Keys at the end of a folded heading, with Font Lock's timer between them.
+(defun gui-incremental--folded-heading-rebuilds (body between)
+  "Type at the end of a heading whose BODY is hidden behind an ellipsis.
+Call BETWEEN before each repaint without a key.  Return the matrix builds of
+each of three keys and repaints; every matrix must equal a fresh one."
+  (gui-incremental--world
+   (let* ((b (generate-new-buffer "incremental-folded-heading"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init))
+          (original (symbol-function 'emacs-redisplay--redisplay-window-rebuild))
+          (builds 0) (counts nil) (mark-active nil)
+          (rows (lambda (handle)
+                  (mapcar (lambda (row)
+                            (mapcar (lambda (glyph)
+                                      (and glyph
+                                           (cons (emacs-redisplay-glyph-char glyph)
+                                                 (emacs-redisplay-glyph-face glyph))))
+                                    (append (emacs-redisplay-glyph-row-glyphs row) nil)))
+                          (append (emacs-redisplay-glyph-matrix-rows
+                                   (emacs-redisplay--get-matrix handle w))
+                                  nil))))
+          (paint (lambda ()
+                   (setq builds 0)
+                   (emacs-window-set-window-point w (point))
+                   (emacs-redisplay-redisplay-window h w)
+                   (push builds counts)
+                   (let ((fresh (emacs-redisplay-init)))
+                     (emacs-redisplay-redisplay-window fresh w)
+                     (should (equal (funcall rows h) (funcall rows fresh))))
+                   ;; One ellipsis, however many lines are hidden.
+                   (should (= 3 (cl-count ?. (apply #'append (funcall rows h))
+                                          :key #'car-safe))))))
+     (unwind-protect
+         (cl-letf (((symbol-function 'emacs-redisplay--redisplay-window-rebuild)
+                    (lambda (&rest args)
+                      (setq builds (1+ builds)) (apply original args))))
+           (set-buffer b)
+           (insert "* one\n* two")
+           (let ((from (point)))
+             (insert "\n" body)
+             ;; Org folds through an alias of `invisible'.
+             (setq-local char-property-alias-alist '((invisible test-fold)))
+             (put-text-property from (point) 'test-fold 'outline)
+             (insert "\n* three\n* four\n")
+             (setq buffer-invisibility-spec '((outline . t)) mode-line-format nil)
+             (put-text-property (point-min) (point-max) 'fontified t)
+             (goto-char from))
+           (add-hook 'after-change-functions
+                     (lambda (from to _length)
+                       (with-silent-modifications
+                         (put-text-property from to 'fontified nil)
+                         (put-text-property from to 'fontified t)))
+                     nil t)
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w (point))
+           (emacs-redisplay-redisplay-window h w)
+           (dotimes (_ 3)
+             (insert "x") (funcall paint)
+             (with-silent-modifications (funcall between))
+             (funcall paint)))
+       (kill-buffer b))
+     (nreverse counts))))
+
+(ert-deftest gui-incremental/keys-before-an-ellipsis-do-not-rebuild-the-matrix ()
+  "Clearing and setting `fontified' after a key leaves the matrix alone."
+  (dolist (body (list "hidden body" (make-string 30000 ?b)))
+    (should (equal '(0 0 0 0)
+                   (nthcdr 2 (gui-incremental--folded-heading-rebuilds
+                              body
+                              (lambda ()
+                                (put-text-property 1 8 'fontified nil)
+                                (put-text-property 1 8 'fontified t))))))))
+
+(ert-deftest gui-incremental/a-property-change-after-a-folded-key-is-shown ()
+  "A display string set without a key, on any row, is painted."
+  (dolist (body (list "hidden body" (make-string 30000 ?b)))
+    (dolist (place '(3 9 end))
+      (let ((shown "Y"))
+        (should (equal '(1 1 1)
+                       (let ((counts (gui-incremental--folded-heading-rebuilds
+                                      body
+                                      (lambda ()
+                                        (setq shown (if (equal shown "Y") "Z" "Y"))
+                                        (let ((at (if (eq place 'end) (- (point-max) 4)
+                                                    place)))
+                                          (put-text-property at (1+ at) 'display shown))))))
+                         (list (nth 1 counts) (nth 3 counts) (nth 5 counts)))))))))
+
 (defun gui-incremental--stub-fontified-rows (string fresh)
   "Type STRING on the middle line of a buffer with its own fontifier.
 Typing `c' also changes a face on the first line, `e' one on the last.  Return
