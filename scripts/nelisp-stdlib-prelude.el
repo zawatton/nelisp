@@ -29772,7 +29772,13 @@ argument end extends over right padding (textprop.c:2123)."
           'nelisp-buffer 'buffer 'nelisp-ec-buffer 'buffer 'emacs-window 'window
           'emacs-frame 'frame 'nelisp-marker 'marker 'nelisp-marker-ins 'marker
           'nelisp-overlay 'overlay 'emacs-window-configuration 'window-configuration
-          'builtin 'font-spec 'emacs-cc-font-2--font-spec 'nemacs-frame)
+          'builtin 'font-spec 'emacs-cc-font-2--font-spec 'nemacs-frame
+          ;; `vector', then the first elements that mark a vector as another type
+          ;; (see `nelisp--type-of-reference' and `emacs-char-table--tag').
+          'vector 'font-spec 'font-entity 'font-object
+          'emacs-server-client-polyfills-terminal 'nelisp-buffer-pipe
+          'emacs-process-fallback 'network-process 'pipe-process
+          :emacs-process-events '--nemacs-char-table)
   "Result symbols of the native `type-of' kernel (see bf_type_of_kernel_w).")
 
 ;; `type-of' is a native builtin (kernel in scripts/nelisp-standalone-build.el);

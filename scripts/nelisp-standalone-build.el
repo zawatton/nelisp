@@ -43033,7 +43033,8 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; variable `nelisp--type-of-symbols' (prelude): 0 string, 1 integer, 2 symbol,
     ;; 3 cons, 4 float, 5 hash-table, 6 byte-code-function, 7 subr,
     ;; 8 interpreted-function, 9 nelisp--syntax-table, 10-25 record (tag result)
-    ;; pairs, 26 builtin, 27 font-spec, 28 emacs-cc-font-2--font-spec, 29 nemacs-frame.
+    ;; pairs, 26 builtin, 27 font-spec, 28 emacs-cc-font-2--font-spec, 29 nemacs-frame,
+    ;; 30 vector, 31-40 first elements of vectors that stand for another type.
     ;; The table is read through a cached symbol OBJECT as `nl_buf_current' reads
     ;; the current buffer: `nl_type_of_cache' +0 object, +8 compaction epoch
     ;; (`nl_mxcache_epoch').  The two words sit in the unused bytes +32/+40 of the
@@ -43066,7 +43067,7 @@ bytes are written into a fresh 8-byte buffer instead."
                     (if (= (logand g 7) 6)
                         (if (> g 4096)
                             (if (= (logand (ptr-read-u64 (- g 6) 0) 63) 8)
-                                (if (>= (sar (ptr-read-u64 (- g 6) 0) 8) 30) g 0)
+                                (if (>= (sar (ptr-read-u64 (- g 6) 0) 8) 41) g 0)
                               0)
                           0)
                       0)))))))))
@@ -43087,7 +43088,29 @@ bytes are written into a fresh 8-byte buffer instead."
                           (if (= ca (ptr-read-u64 (- tbl 6) 224)) (ptr-read-u64 (- tbl 6) 224)
                             (if (= ca (ptr-read-u64 (- tbl 6) 232)) (ptr-read-u64 (- tbl 6) 224) (ptr-read-u64 (- tbl 6) 32))))
                       (if (= (m5_string_tag_p ck) 1) (ptr-read-u64 (- tbl 6) 32) 0))))
-              0)))))
+              ;; A baked function cell holds its head as a symbol view: match it by name.
+              (if (< ca 4096) 0
+                (if (/= (nl_val_tag ca) 4) 0
+                  (if (= (sexp-name-eq ca "builtin") 1) (ptr-read-u64 (- tbl 6) 64)
+                    (if (or (= (sexp-name-eq ca "font-spec") 1)
+                            (= (sexp-name-eq ca "emacs-cc-font-2--font-spec") 1))
+                        0
+                      (ptr-read-u64 (- tbl 6) 32))))))))))
+    ;; The answer for a vector object W.  Char-tables, fonts, terminals and processes of the Lisp
+    ;; layers are vectors marked by their first element (slots 31-40, and the fixnum "proc"):
+    ;; those are the reference's.
+    (defun bf_type_of_vec (w tbl)
+      (if (= (sar (ptr-read-u64 (- w 6) 0) 8) 0) (ptr-read-u64 (- tbl 6) 248)
+        (let* ((e (ptr-read-u64 (- w 6) 8)) (lo (logand e 7)))
+          (if (= lo 6)
+              (let* ((i 256) (hit 0))
+                (seq (while (< i 336)
+                       (if (= (ptr-read-u64 (+ (- tbl 6) i) 0) e)
+                           (seq (setq hit 1) (setq i 336))
+                         (setq i (+ i 8))))
+                     (if (= hit 1) 0 (ptr-read-u64 (- tbl 6) 248))))
+            (if (= lo 0) 0
+              (if (= e 7546191245) 0 (ptr-read-u64 (- tbl 6) 248)))))))
     ;; The answer for a record from its type slot TW (canonical word).
     (defun bf_type_of_rec (tw tbl)
       (if (/= (logand tw 7) 6) 0
@@ -43106,6 +43129,7 @@ bytes are written into a fresh 8-byte buffer instead."
          ((or (= tag 4) (= tag 16)) (ptr-read-u64 (- tbl 6) 24))
          ((or (= tag 0) (= tag 1)) (ptr-read-u64 (- tbl 6) 24))
          ((= tag 22) (ptr-read-u64 (- tbl 6) 48))
+         ((= tag 8) (if (= (logand w 7) 6) (bf_type_of_vec w tbl) 0))
          ;; `symbol-function' of a primitive answers a cons view (builtin NAME):
          ;; its head is matched by name, as in `bf_functionp_value_w'.
          ((= tag 7)
@@ -43132,6 +43156,7 @@ bytes are written into a fresh 8-byte buffer instead."
                               ;; anything else there is the reference's.
                               (bf_type_of_rec (ptr-read-u64 (- w 6) 8) tbl))
                              ((= k 4) (ptr-read-u64 (- tbl 6) 24))
+                             ((= k 8) (bf_type_of_vec w tbl))
                              ((= (m5_string_tag_p k) 1) (ptr-read-u64 (- tbl 6) 8))
                              ((= k 22) (ptr-read-u64 (- tbl 6) 48))
                              ((= k 17) (ptr-read-u64 (- tbl 6) 56))
