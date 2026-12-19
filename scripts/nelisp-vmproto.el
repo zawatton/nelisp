@@ -299,7 +299,7 @@
   (let* ((text (nelisp-vmproto-text)))
     (nelisp-link-unit-make
      "vmproto.o"
-     (list (cons 'text text) (cons 'data (apply #'unibyte-string (make-list 5000 0))))
+     (list (cons 'text text) (cons 'data (apply #'unibyte-string (make-list 8192 0))))
      (list (nelisp-link-symbol "wf_vmproto_run" 0 :section 'text :bind 'global :type 'func)
            (nelisp-link-symbol "nl_vmproto_mode" 0 :section 'data :bind 'global :type 'object))
      (reverse vmp--relocs))))
