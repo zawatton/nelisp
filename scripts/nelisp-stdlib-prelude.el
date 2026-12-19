@@ -13551,6 +13551,9 @@ not inherit, `insert-and-inherit' does."
          (src (gethash text nelisp--tp-string-properties))
          (inherit nelisp--tp-inherit)
          (pos (1- at)) (size (nelisp-buffer-len b)))
+    ;; GNU insert_from_string_1 returns before touching the intervals when
+    ;; nothing is inserted; a zero-length node would split an interval.
+    (when (> n 0)
     (when root (setq root (nelisp--tp-pad root (- size n))))
     (cond (root
            (setq root (if inherit (nelisp--tp-adjust-insert root pos n)
@@ -13559,7 +13562,7 @@ not inherit, `insert-and-inherit' does."
     (when (and root src)
       (setq root (nelisp--tp-graft root pos src n inherit))
       (setf (nelisp-buffer-tp-tail b) nil))
-    (setf (nelisp-buffer-text-properties b) root)))
+    (setf (nelisp-buffer-text-properties b) root))))
 
 (unless (fboundp 'insert-and-inherit)
   (defun insert-and-inherit (&rest args)
@@ -14446,10 +14449,23 @@ overlap [S, E), one recursion and no callback per node (the put-text-property ca
             (setq nelisp--tp-changed t))))
       (nelisp--tp-add1 (aref n 1) (+ st len) s e key val))))
 
-(defun nelisp--tp-add (root s e props)
+(defun nelisp--tp-face-combine (old new mode)
+  "GNU add_properties with a set_type for the face value OLD and the face NEW.
+MODE is `append' or `prepend' (the VALUE argument of an `add' mutation).
+A list OLD that does not start with a keyword is copied with NEW appended or
+consed onto (add-face-text-property is not destructive); any other OLD becomes a
+two element list."
+  (if (and (consp old) (not (keywordp (car old))))
+      (if (eq mode 'prepend)
+          (cons new old)
+        (append old (list new)))
+    (if (eq mode 'prepend) (list new old) (list old new))))
+
+(defun nelisp--tp-add (root s e props &optional mode)
   "GNU add_text_properties_1 on the tree ROOT over [S, E), 0 <= S < E <= total.
 An interval is split at S or E only when it lacks some of PROPS (GNU splits
-no interval it does not change).  Return (NEW-ROOT . CHANGED)."
+no interval it does not change).  MODE `append' or `prepend' combines a differing
+existing value as add-face-text-property does.  Return (NEW-ROOT . CHANGED)."
   (let ((changed nil) (first nil) (fs 0) (last nil) (ls 0) (e1 (1- e)) (le 0))
     (nelisp--tp-locate root s first fs)
     ;; The range usually ends inside the first interval: no second descent.
@@ -14471,7 +14487,9 @@ no interval it does not change).  Return (NEW-ROOT . CHANGED)."
                 (setq tail (cdr (cdr tail))))
               (if (consp tail)
                   (unless (eq val (car (cdr tail)))
-                    (setcar (cdr tail) val)
+                    (setcar (cdr tail) (if mode
+                                           (nelisp--tp-face-combine (car (cdr tail)) val mode)
+                                         val))
                     (setq changed t))
                 (aset nd 3 (cons sym (cons val (aref nd 3))))
                 (setq changed t)))))
@@ -14483,7 +14501,9 @@ no interval it does not change).  Return (NEW-ROOT . CHANGED)."
                 (setq tail (cdr (cdr tail))))
               (if (consp tail)
                   (unless (eq val (car (cdr tail)))
-                    (setcar (cdr tail) val)
+                    (setcar (cdr tail) (if mode
+                                           (nelisp--tp-face-combine (car (cdr tail)) val mode)
+                                         val))
                     (setq changed t))
                 (aset nd 3 (cons sym (cons val (aref nd 3))))
                 (setq changed t)))
@@ -14844,8 +14864,16 @@ Each receives RESULT, SOURCE, FROM and TO.")
 
 (defun nelisp--tp-copy-buffer-range-to-string (buf start end newstring)
   "GNU copy_intervals_to_string: give NEWSTRING the intervals of BUF's [START, END)."
-  (let ((new (nelisp--tp-copy-clipped (nelisp-buffer-text-properties buf)
-                                      (1- start) (1- end))))
+  (let* ((root (nelisp-buffer-text-properties buf))
+         ;; GNU make_buffer_string_both copies the intervals only when the
+         ;; range has a property change or properties at its start: a range
+         ;; made of several intervals without properties gives a plain string.
+         (plain (and root
+                     (let ((all t) (a (1- start)) (b (1- end)))
+                       (nelisp--tp-do-span (n st root a b stop)
+                         (when (aref n 3) (setq all nil stop t)))
+                       all)))
+         (new (and (not plain) (nelisp--tp-copy-clipped root (1- start) (1- end)))))
     (when new (nelisp--tp-set-intervals newstring new))))
 
 (defun nelisp--tp-copy-all (source result)
@@ -22990,7 +23018,8 @@ Keep the change result for `put' too; public callers mask its return value."
                (result (if remove-p
                            (nelisp--tp-remove tree start end payload (eq operation 'remove))
                          (nelisp--tp-add tree start end
-                                         (if (eq operation 'put) (list payload value) payload)))))
+                                         (if (eq operation 'put) (list payload value) payload)
+                                         (and (eq operation 'add) value)))))
           (unless (eq (car result) root)
             (if (stringp object)
                 (nelisp--tp-set-intervals object (car result))
