@@ -43157,12 +43157,24 @@ bytes are written into a fresh 8-byte buffer instead."
                             (if (= ca (ptr-read-u64 (- tbl 6) 232)) (ptr-read-u64 (- tbl 6) 224) (ptr-read-u64 (- tbl 6) 32))))
                       (if (= (m5_string_tag_p ck) 1) (ptr-read-u64 (- tbl 6) 32) 0))))
               0)))))
+    ;; The answer for a record from its type slot TW (canonical word).
+    (defun bf_type_of_rec (tw tbl)
+      (if (/= (logand tw 7) 6) 0
+                                  (if (< tw 4096) 0
+                                    (if (/= (logand (ptr-read-u64 (- tw 6) 0) 63) 4) 0
+                                      (if (= tw (ptr-read-u64 (- tbl 6) 80)) 0 (if (= tw (ptr-read-u64 (- tbl 6) 88)) (ptr-read-u64 (- tbl 6) 96) (if (= tw (ptr-read-u64 (- tbl 6) 104)) (ptr-read-u64 (- tbl 6) 112) (if (= tw (ptr-read-u64 (- tbl 6) 120)) (ptr-read-u64 (- tbl 6) 128) (if (= tw (ptr-read-u64 (- tbl 6) 136)) (ptr-read-u64 (- tbl 6) 144) (if (= tw (ptr-read-u64 (- tbl 6) 152)) (ptr-read-u64 (- tbl 6) 160) (if (= tw (ptr-read-u64 (- tbl 6) 168)) (ptr-read-u64 (- tbl 6) 176) (if (= tw (ptr-read-u64 (- tbl 6) 184)) (ptr-read-u64 (- tbl 6) 192) (if (= tw (ptr-read-u64 (- tbl 6) 200)) (ptr-read-u64 (- tbl 6) 208) tw)))))))))))))
     ;; Views, floats, bignums and every kind with no fast test above.
     (defun bf_type_of_slow_w (a0 tbl)
       (let* ((w (nl_word_canon a0)) (tag (nl_val_tag w)))
         (cond
          ((= tag 13) (ptr-read-u64 (- tbl 6) 16))
          ((= tag 3) (ptr-read-u64 (- tbl 6) 40))
+         ;; The tree evaluator passes a record, string or symbol as a view.
+         ((= tag 12) (bf_type_of_rec (nl_word_canon (nl_record_type_word w)) tbl))
+         ((= (m5_string_tag_p tag) 1) (ptr-read-u64 (- tbl 6) 8))
+         ((or (= tag 4) (= tag 16)) (ptr-read-u64 (- tbl 6) 24))
+         ((or (= tag 0) (= tag 1)) (ptr-read-u64 (- tbl 6) 24))
+         ((= tag 22) (ptr-read-u64 (- tbl 6) 48))
          ;; `symbol-function' of a primitive answers a cons view (builtin NAME):
          ;; its head is matched by name, as in `bf_functionp_value_w'.
          ((= tag 7)
@@ -43187,11 +43199,7 @@ bytes are written into a fresh 8-byte buffer instead."
                              ((= k 12)
                               ;; The type slot must be an object symbol; a record or
                               ;; anything else there is the reference's.
-                              (let* ((tw (ptr-read-u64 (- w 6) 8)))
-                                (if (/= (logand tw 7) 6) 0
-                                  (if (< tw 4096) 0
-                                    (if (/= (logand (ptr-read-u64 (- tw 6) 0) 63) 4) 0
-                                      (if (= tw (ptr-read-u64 (- tbl 6) 80)) 0 (if (= tw (ptr-read-u64 (- tbl 6) 88)) (ptr-read-u64 (- tbl 6) 96) (if (= tw (ptr-read-u64 (- tbl 6) 104)) (ptr-read-u64 (- tbl 6) 112) (if (= tw (ptr-read-u64 (- tbl 6) 120)) (ptr-read-u64 (- tbl 6) 128) (if (= tw (ptr-read-u64 (- tbl 6) 136)) (ptr-read-u64 (- tbl 6) 144) (if (= tw (ptr-read-u64 (- tbl 6) 152)) (ptr-read-u64 (- tbl 6) 160) (if (= tw (ptr-read-u64 (- tbl 6) 168)) (ptr-read-u64 (- tbl 6) 176) (if (= tw (ptr-read-u64 (- tbl 6) 184)) (ptr-read-u64 (- tbl 6) 192) (if (= tw (ptr-read-u64 (- tbl 6) 200)) (ptr-read-u64 (- tbl 6) 208) tw))))))))))))))
+                              (bf_type_of_rec (ptr-read-u64 (- w 6) 8) tbl))
                              ((= k 4) (ptr-read-u64 (- tbl 6) 24))
                              ((= (m5_string_tag_p k) 1) (ptr-read-u64 (- tbl 6) 8))
                              ((= k 22) (ptr-read-u64 (- tbl 6) 48))
