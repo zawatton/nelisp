@@ -2784,6 +2784,7 @@ exceeds) WIDTH it is returned unchanged."
 (defun emacs-redisplay--mode-line-format (buffer)
   "Return BUFFER's mode-line format or the Phase 3 MVP fallback."
   (cond
+   ((eq (current-buffer) buffer) mode-line-format)
    ((emacs-redisplay--standard-buffer-p buffer)
     (buffer-local-value 'mode-line-format buffer))
    ((and buffer (nelisp-ec-buffer-p buffer))
@@ -2795,6 +2796,7 @@ exceeds) WIDTH it is returned unchanged."
   "Return BUFFER's `header-line-format', or the default (nil = no header line).
 Doc 06 E6 — header lines reuse the mode-line %-spec machinery."
   (cond
+   ((eq (current-buffer) buffer) header-line-format)
    ((emacs-redisplay--standard-buffer-p buffer)
     (buffer-local-value 'header-line-format buffer))
    ((and buffer (nelisp-ec-buffer-p buffer))
@@ -6886,13 +6888,15 @@ state so movement and property changes can invalidate retained rows."
                  (let ((rest dependencies) (same t))
                    (while (and same rest)
                      (let* ((dependency (car rest))
-                            (symbol (car dependency)))
-                       (unless (equal (if standard
-                                          (and (boundp symbol)
-                                               (symbol-value symbol))
-                                        (emacs-redisplay--ml-local
-                                         symbol buffer nil))
-                                      (cdr dependency))
+                            (symbol (car dependency))
+                            (value (if standard
+                                       (and (boundp symbol)
+                                            (symbol-value symbol))
+                                     (emacs-redisplay--ml-local
+                                      symbol buffer nil))))
+                       ;; Nearly every value is still the same object.
+                       (unless (or (eq value (cdr dependency))
+                                   (equal value (cdr dependency)))
                          (setq same nil)))
                      (setq rest (cdr rest)))
                    same)))
@@ -6998,6 +7002,14 @@ When CODES is supplied, reuse the analysis shared by the old/new comparison."
                (new-line (let ((emacs-redisplay--ml-point-override new-point))
                            (emacs-redisplay--ml-line buffer))))
            (= old-line new-line)))))
+
+(defun emacs-redisplay--line-spans-mode-text (line-spans)
+  "Return the joined mode-line text of LINE-SPANS, or nil without spans.
+A patched span list leaves the text out, because joining propertized
+strings costs more than the patch and only a full evaluation reads it."
+  (and line-spans
+       (or (nth 2 line-spans)
+           (mapconcat #'car (car line-spans) ""))))
 
 (defun emacs-redisplay--cursor-only-mode-line-number-spans
     (window old-spans old-line new-line new-point)
@@ -7114,7 +7126,7 @@ the cached location cannot safely represent the new text."
                      (1+ span-index))))
         (when padding-valid
           (list new-spans (cadr old-spans)
-                (mapconcat #'car new-spans "") (nth 3 old-spans)
+                nil (nth 3 old-spans)
                 (nth 4 old-spans) (nth 5 old-spans) new-locators damage
                 (nth 8 old-spans) new-point
                 ;; `%p' locators stay valid while the span list keeps its shape.
@@ -7695,7 +7707,7 @@ input changed or a cached field location no longer matches its text."
             (when valid
               (let ((result
                      (list spans (cadr old-spans)
-                           (mapconcat #'car spans "") (nth 3 old-spans)
+                           nil (nth 3 old-spans)
                            mode-key header-key (nth 6 old-spans) nil
                            (nth 8 old-spans) new-point locators)))
                 (if (not patch-line)
@@ -7859,7 +7871,7 @@ OLD-SPANS stores the rendered strings and their lightweight format keys."
                                   (+ emacs-redisplay--trace-header-eval-ms
                                      (* 1000.0 (- (float-time) started))))))))
                 (mapconcat #'car header-fallback "")))
-             (old-mode-text (and old-spans (nth 2 old-spans)))
+             (old-mode-text (emacs-redisplay--line-spans-mode-text old-spans))
              (old-header-text (and old-spans (nth 3 old-spans)))
              (mode-spans
               (cond
