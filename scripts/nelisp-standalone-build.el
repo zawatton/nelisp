@@ -30199,7 +30199,7 @@ bytes are written into a fresh 8-byte buffer instead."
                               (if (< op 178) arg
                                 (if (< op 180) (+ arg 1)
                                   (if (= op 182) (if (/= (logand arg 128) 0) (+ (logand arg 127) 1) arg)
-                                    (if (= op 183) 2 0))))))))))))))))
+                                    (if (= op 183) 2 0)))))))))))))))))
     ;; Net change of the depth when the instruction falls through (a jump edge of 133/134 keeps
     ;; the depth, see the dataflow below).
     (defun wf_bcv_net (op arg)
@@ -30219,7 +30219,7 @@ bytes are written into a fresh 8-byte buffer instead."
                               (if (< op 178) (- 1 arg)
                                 (if (< op 180) -1
                                   (if (= op 182) (- 0 (logand arg 127))
-                                    (if (= op 183) -2 1))))))))))))))))
+                                    (if (= op 183) -2 1)))))))))))))))))
     ;; Record an edge into instruction TARGET with depth E.  0 = ok, else the reason.
     (defun wf_bcv_edge (base len target e maxd)
       (let* ((flags (+ base 16))
@@ -30393,7 +30393,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                      0)
                                                    (if (/= rc 0) (seq (setq fail rc) (setq failpc pc)) 0))))))))
                                        (nl_os_free_chunk base size)
-                                       (if (= fail 0) 0 (+ fail (* 256 failpc))))))))))))))))))))
+                                       (if (= fail 0) 0 (+ fail (* 256 failpc))))))))))))))))))))))
     (defun wf_bytecode_verify_w (fn)
       (+ (shl (wf_bytecode_verify fn) 2) 1))
     (defun wf_bytecode_fast_arith (mem sp raw)
