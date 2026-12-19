@@ -8388,6 +8388,25 @@ shape rejection after those preconditions pass."
            (buffer-local-value (intern "font-lock-mode") buffer)
            (buffer-local-value (intern "jit-lock-mode") buffer))))
 
+(defun emacs-redisplay--overlay-string-enters-row-p
+    (overlays buffer row-start old-point new-point)
+  "Whether an overlay string may reach the row at ROW-START from the row above.
+Such a string wraps, so the row cannot be rendered from ROW-START alone.
+An insertion at ROW-START may already have moved the string from OLD-POINT
+to NEW-POINT."
+  (and overlays
+       (let ((before (with-current-buffer buffer (char-before row-start))))
+         (and before (not (= before ?\n))))
+       (or (emacs-redisplay--overlays-with-before-string-at overlays row-start)
+           (emacs-redisplay--overlays-with-after-string-ending-at
+            overlays row-start)
+           (and (= old-point row-start)
+                (or (emacs-redisplay--overlays-with-before-string-at
+                     overlays new-point)
+                    (emacs-redisplay--overlays-with-after-string-ending-at
+                     overlays new-point))))
+       t))
+
 (defun emacs-redisplay--visible-insert-empty-tail-p (entry end)
   "Whether ENTRY is the empty terminal row at END, ignoring number columns.
 A `line-prefix' property at END leaves source-less prefix glyphs in it."
@@ -8600,7 +8619,9 @@ property outside the rebuilt row changed."
                      (= (nth 2 entry) new-row-end)
                      (or (null tail)
                          (emacs-redisplay--visible-insert-empty-tail-p
-                          tail new-row-end)))))
+                          tail new-row-end))
+                     (not (emacs-redisplay--overlay-string-enters-row-p
+                           overlays buffer row-start old-point new-point)))))
           (when (and single-row-p
                      (not (nth 7 entry)) (not (nth 8 entry))
                      (not (emacs-redisplay--contains-rtl-strong-p text)))
