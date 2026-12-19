@@ -122,9 +122,6 @@
                             (if (< gb blen) 0
                               (if (< zb len) 0
                                 (if (> (- gb blen) (- zb len)) 0 h)))))))))))))))
-    ;; The byte length of the character whose internal sequence starts with the byte X.
-    (defun nl_gb_blen (x)
-      (if (< x 128) 1 (if (< x 224) 2 (if (< x 240) 3 (if (< x 248) 4 5)))))
     ;; The physical byte P after N characters from physical byte P inside one side of the gap:
     ;; eight bytes per step while they are ASCII.
     (defun nl_gb_fwd (d p n)
@@ -132,7 +129,7 @@
        (while (> n 0)
          (if (if (>= n 8) (= (logand (ptr-read-u64 d p) -9187201950435737472) 0) 0)
              (seq (setq p (+ p 8)) (setq n (- n 8)))
-           (seq (setq p (+ p (nl_gb_blen (ptr-read-u8 d p)))) (setq n (- n 1)))))
+           (seq (setq p (+ p (nl_u8_clen_at (ptr-read-u8 d p)))) (setq n (- n 1)))))
        p))
     ;; The physical byte N characters before the character boundary P (one side of the gap).
     (defun nl_gb_bwd (d p n)
@@ -1791,6 +1788,7 @@
                  (ptr-write-u64 resw 0 (+ (shl n 2) 1))
                  0)))))))
     (defun nl_buf_leaf_run (id stk sp argc resw env)
+      (if (>= id 69) (if (= id 69) (nl_tp_find_run stk sp resw) (if (= id 70) (nl_tp_attach_run stk sp resw) (nl_tp_span_run stk sp resw)))
       (let* ((b (nl_buf_current env)))
         (if (= b 0) -3
           (if (= id 67) (nl_buf_forward_char stk sp resw b)
@@ -1819,7 +1817,7 @@
                     (if (= argc 0)
                         (if (= (logand len 3) 1) (seq (ptr-write-u64 resw 0 len) 0) -3)
                       -3))
-                (nl_buf_leaf_more id stk sp argc resw b))))))))))
+                (nl_buf_leaf_more id stk sp argc resw b)))))))))))
     ;; 43 goto-char, 46 bobp, 47 eobp, 48 narrow-to-region, 49 widen: B the buffer record.
     (defun nl_buf_leaf_more (id stk sp argc resw b)
       (let* ((pend (ptr-read-u64 (- b 6) 104)) (blen (ptr-read-u64 (- b 6) 112))
@@ -1916,6 +1914,273 @@
                                (nl_buf_delegate args env buf 34))
                         (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 7309955097346468215) (ptr-write-u64 (+ buf 16) 0 28538298447324518)
                              (nl_buf_delegate args env buf 23))))))))))))
+    ;; proptree: the text-property tree descent as a leaf WORD body (native-surface clause 1:
+    ;; tagged-object access, the slots of a vector).  GNU find_interval (intervals.c).  A tree
+    ;; node is a six-slot vector: 0 left, 1 right, 2 length, 3 plist, 4 subtree total, 5 priority;
+    ;; slot I is the word at payload + 8 + 8I.  The body answers the node containing offset K of
+    ;; the tree ROOT (the last node when K is the total length) and stores the node's start offset
+    ;; in slot 0 of the one-slot vector BOX (nil: not stored), as the Lisp reference
+    ;; `nelisp--tp-find-reference' does.  It calls nothing and allocates nothing, so it holds raw words.  Every node is
+    ;; checked to be a six-slot vector with fixnum length and total; any other shape or a
+    ;; negative or non-fixnum K answers -3 with nothing written and the Lisp reference runs.
+    ;; Id 69.
+    (defun nl_tp_vec_len (w)
+      (if (/= (logand w 7) 6) -1
+        (if (< w 4096) -1
+          (let* ((h (ptr-read-u64 (- w 6) 0)))
+            (if (= (logand h 63) 8) (sar h 8) -1)))))
+    (defun nl_tp_find_run (stk sp resw)
+      (let* ((root (heap-read-u64 stk (* (- sp 3) 8)))
+             (kw (heap-read-u64 stk (* (- sp 2) 8)))
+             (box (heap-read-u64 stk (* (- sp 1) 8))))
+        (if (/= (logand kw 3) 1) -3
+          (if (< kw 1) -3
+            (if (if (= box 3) 0 (< (nl_tp_vec_len box) 1)) -3
+              (let* ((k (sar kw 2)) (n root) (base 0) (fs 0) (res 3) (found 0) (bad 0))
+                (seq
+                 (while (if (= found 0) (if (= bad 0) (/= n 3) 0) 0)
+                   (if (/= (nl_tp_vec_len n) 6) (setq bad 1)
+                     (let* ((p (- n 6)) (l (ptr-read-u64 p 8)) (r (ptr-read-u64 p 16))
+                            (lenw (ptr-read-u64 p 24)) (len (sar lenw 2))
+                            (lt (if (= l 3) 0
+                                  (if (/= (nl_tp_vec_len l) 6) -1
+                                    (let* ((tw (ptr-read-u64 (- l 6) 40)))
+                                      (if (= (logand tw 3) 1) (sar tw 2) -1))))))
+                       (if (if (< lt 0) 1 (/= (logand lenw 3) 1)) (setq bad 1)
+                         (if (< k (+ base lt)) (setq n l)
+                           (if (if (< k (+ base lt len)) 1 (= r 3))
+                               (seq (setq fs (+ base lt)) (setq res n) (setq found 1))
+                             (seq (setq base (+ base lt len)) (setq n r))))))))
+                 (if (= bad 1) -3
+                   (seq
+                    (if (if (= found 1) (/= box 3) 0)
+                        (let* ((bp (- box 6)))
+                          (seq
+                           (if (= (logand (ptr-read-u64 bp 0) 192) 192)
+                               (wf_dirty)
+                             (atomic-fetch-add 268435544 1))
+                           (ptr-write-u64 bp 8 (+ (shl fs 2) 1))))
+                      0)
+                    (ptr-write-u64 resw 0 res)
+                    0)))))))))
+    ;; proptree2: the interval split and the plist add of the text-property tree, as WORD
+    ;; bodies after `nl_tp_find_run' (same node layout).  `nl_tp_attach_run' (id 70,
+    ;; `nelisp--tp-attach' ROOT K M) attaches the node M, built by the caller, as the in-order
+    ;; successor of the interval that contains offset K (GNU split_interval_right): it
+    ;; allocates nothing.  `nl_tp_span_run' (id 71, `nelisp--tp-span' ROOT S E PROPS) adds
+    ;; the plist PROPS to every node overlapping [S, E) without splitting (GNU add_properties,
+    ;; `eq' values); it conses new plist entries, so every node, plist and list it still needs
+    ;; is held in a local word and a node pointer is re-read from its word after any call.
+    ;; Both check the shape of every node they touch before they change anything and answer
+    ;; -3 (the Lisp reference runs) otherwise.
+    (defun nl_tp_slot (n i) (ptr-read-u64 (- n 6) (+ 8 (* 8 i))))
+    (defun nl_tp_vset (n i w)
+      (seq (wf_dirty_fx_vector_header (ptr-read-u64 (- n 6) 0))
+           (vector-slot-set n i (nl_word_canon w))))
+    (defun nl_tp_total (n) (if (= n 3) 0 (sar (nl_tp_slot n 4) 2)))
+    (defun nl_tp_fix (n)
+      (let* ((l (nl_tp_slot n 0)) (r (nl_tp_slot n 1)))
+        (nl_tp_vset n 4 (+ (shl (+ (+ (sar (nl_tp_slot n 2) 2) (nl_tp_total l)) (nl_tp_total r)) 2) 1))))
+    ;; The total of the left child L (a node word or nil), or -1 when it is not a sound node.
+    (defun nl_tp_left_total (l)
+      (if (= l 3) 0
+        (if (/= (nl_tp_vec_len l) 6) -1
+          (let* ((tw (nl_tp_slot l 4))) (if (= (logand tw 3) 1) (sar tw 2) -1)))))
+    (defun nl_tp_attach_run (stk sp resw)
+      (let* ((root (heap-read-u64 stk (* (- sp 3) 8)))
+             (kw (heap-read-u64 stk (* (- sp 2) 8)))
+             (m (heap-read-u64 stk (* (- sp 1) 8))))
+        (if (if (/= (logand kw 3) 1) 1 (< kw 1)) -3
+          (if (/= (nl_tp_vec_len m) 6) -3
+            (if (if (/= (nl_tp_slot m 0) 3) 1 (/= (nl_tp_slot m 1) 3)) -3
+              (if (if (/= (logand (nl_tp_slot m 2) 3) 1) 1 (/= (nl_tp_slot m 4) (nl_tp_slot m 2))) -3
+                (if (/= (logand (nl_tp_slot m 5) 3) 1) -3
+                  (let* ((k (sar kw 2)) (mlen (sar (nl_tp_slot m 2) 2)) (path (alloc-bytes 4096 8))
+                         (n root) (base 0) (pc 0) (fs 0) (found 0) (bad 0) (newroot root))
+                    (seq
+                     (while (if (= found 0) (if (= bad 0) (/= n 3) 0) 0)
+                       (if (/= (nl_tp_vec_len n) 6) (setq bad 1)
+                         (let* ((l (nl_tp_slot n 0)) (r (nl_tp_slot n 1)) (lenw (nl_tp_slot n 2))
+                                (lt (nl_tp_left_total l)))
+                           (if (if (< lt 0) 1 (if (/= (logand lenw 3) 1) 1 (> pc 250))) (setq bad 1)
+                             (let* ((len (sar lenw 2)))
+                               (if (< k (+ base lt))
+                                   (seq (ptr-write-u64 path (* pc 8) n) (setq pc (+ pc 1)) (setq n l))
+                                 (if (if (< k (+ (+ base lt) len)) 1 (= r 3))
+                                     (seq (setq found n) (setq fs (+ base lt)))
+                                   (seq (ptr-write-u64 path (* pc 8) n) (setq pc (+ pc 1))
+                                        (setq base (+ (+ base lt) len)) (setq n r))))))))
+                     (if (= bad 1) -3
+                       (if (= found 0) (seq (ptr-write-u64 resw 0 root) 0)
+                         (let* ((flen (sar (nl_tp_slot found 2) 2)))
+                           (if (if (<= k fs) 1 (>= k (+ fs flen))) (seq (ptr-write-u64 resw 0 root) 0)
+                             (if (/= mlen (- (+ fs flen) k)) -3
+                               (let* ((r0 (nl_tp_slot found 1)) (cur r0) (steps 0) (ok 1))
+                                 (seq
+                                  ;; Check the leftmost chain of the right subtree before changing anything.
+                                  (while (if (= ok 1) (/= cur 3) 0)
+                                    (if (/= (nl_tp_vec_len cur) 6) (setq ok 0)
+                                      (let* ((lt2 (nl_tp_left_total (nl_tp_slot cur 0))))
+                                        (if (if (< lt2 0) 1 (/= (logand (nl_tp_slot cur 4) 3) 1)) (setq ok 0)
+                                          (seq (setq steps (+ steps 1)) (setq cur (nl_tp_slot cur 0)))))))
+                                  (if (if (= ok 0) 1 (> (+ pc steps) 500)) -3
+                                    (seq
+                                     (nl_tp_vset found 2 (+ (shl (- k fs) 2) 1))
+                                     (ptr-write-u64 path (* pc 8) found) (setq pc (+ pc 1))
+                                     (if (= r0 3)
+                                         (nl_tp_vset found 1 m)
+                                       (let* ((c r0))
+                                         (seq
+                                          (while (/= (nl_tp_slot c 0) 3)
+                                            (seq (nl_tp_vset c 4 (+ (shl (+ (nl_tp_total c) mlen) 2) 1))
+                                                 (ptr-write-u64 path (* pc 8) c) (setq pc (+ pc 1))
+                                                 (setq c (nl_tp_slot c 0))))
+                                          (nl_tp_vset c 4 (+ (shl (+ (nl_tp_total c) mlen) 2) 1))
+                                          (nl_tp_vset c 0 m)
+                                          (ptr-write-u64 path (* pc 8) c) (setq pc (+ pc 1)))))
+                                     (let* ((i (- pc 1)) (go 1))
+                                       (seq
+                                        (while (if (>= i 0) go 0)
+                                          (let* ((p (heap-read-u64 path (* i 8))))
+                                            (if (> (nl_tp_slot m 5) (nl_tp_slot p 5))
+                                                (let* ((g (if (> i 0) (heap-read-u64 path (* (- i 1) 8)) 3)))
+                                                  (seq
+                                                   (if (= (nl_tp_slot p 0) m)
+                                                       (seq (nl_tp_vset p 0 (nl_tp_slot m 1)) (nl_tp_vset m 1 p))
+                                                     (seq (nl_tp_vset p 1 (nl_tp_slot m 0)) (nl_tp_vset m 0 p)))
+                                                   (nl_tp_fix p)
+                                                   (nl_tp_fix m)
+                                                   (if (= g 3) (setq newroot m)
+                                                     (if (= (nl_tp_slot g 0) p) (nl_tp_vset g 0 m) (nl_tp_vset g 1 m)))
+                                                   (setq i (- i 1))))
+                                              (setq go 0))))
+                                        (ptr-write-u64 resw 0 newroot)
+                                        0)))))))))))))))))))))
+    ;; One pair of PROPS (a cons cell word) added to the node N: 1 when the plist changed.
+    (defun nl_tp_apply_pair (n pc)
+      (let* ((vc (nl_cons_cdr_word pc)) (tail (nl_tp_slot n 3)) (found 0) (changed 0))
+        (seq
+         (while (if (= found 0) (= (nl_val_tag tail) 7) 0)
+           (let* ((dc (nl_cons_cdr_word tail)))
+             (if (= (bf_eq2 (nl_cons_car_ptr tail) (nl_cons_car_ptr pc)) 1)
+                 (seq (setq found 1)
+                      (if (= (nl_val_tag dc) 7)
+                          (if (= (bf_eq2 (nl_cons_car_ptr dc) (nl_cons_car_ptr vc)) 1) 0
+                            (seq (wf_dirty_fx_object dc) (cons-set-car dc (nl_cons_car_word vc))
+                                 (setq changed 1)))
+                        0))
+               (setq tail (if (= (nl_val_tag dc) 7) (nl_cons_cdr_word dc) 3)))))
+         (if (= found 0)
+             (let* ((inner (nelisp_cons_construct_w (nl_cons_car_word vc) (nl_tp_slot n 3) 0))
+                    (cell (nelisp_cons_construct_w (nl_cons_car_word pc) inner 0)))
+               (seq (nl_tp_vset n 3 cell) (setq changed 1)))
+           0)
+         changed)))
+    (defun nl_tp_apply_node (n props)
+      (let* ((pc props) (changed 0))
+        (seq
+         (while (= (nl_val_tag pc) 7)
+           (let* ((vc (nl_cons_cdr_word pc)))
+             (seq (setq changed (logior changed (nl_tp_apply_pair n pc)))
+                  (setq pc (nl_cons_cdr_word vc)))))
+         changed)))
+    ;; PROPS is a proper list of an even length of at most 64 elements.
+    (defun nl_tp_plist_ok (props)
+      (let* ((cur props) (cnt 0) (ok 1))
+        (seq
+         (while (if (= ok 1) (= (nl_val_tag cur) 7) 0)
+           (let* ((vc (nl_cons_cdr_word cur)))
+             (if (if (= (nl_val_tag vc) 7) (< cnt 32) 0)
+                 (seq (setq cnt (+ cnt 1)) (setq cur (nl_cons_cdr_word vc)))
+               (setq ok 0))))
+         (if (= ok 1) (= (nl_val_tag cur) 0) 0))))
+    ;; MODE 0 only checks the shape; MODE 1 adds.  -1 for an unsound node, else 1 when a plist changed.
+    (defun nl_tp_span_rec (n base s e props mode)
+      (if (/= (nl_tp_vec_len n) 6) -1
+        (let* ((l (nl_tp_slot n 0)) (r (nl_tp_slot n 1)) (lenw (nl_tp_slot n 2))
+               (lt (nl_tp_left_total l)))
+          (if (if (< lt 0) 1 (/= (logand lenw 3) 1)) -1
+            (let* ((len (sar lenw 2)) (st (+ base lt)) (c 0) (bad 0))
+              (seq
+               (if (if (/= l 3) (< s st) 0)
+                   (let* ((x (nl_tp_span_rec l base s e props mode)))
+                     (if (< x 0) (setq bad 1) (setq c (logior c x))))
+                 0)
+               (if (if (= bad 0) (if (< st e) (> (+ st len) s) 0) 0)
+                   (if (= mode 1) (setq c (logior c (nl_tp_apply_node n props))) 0)
+                 0)
+               (if (if (= bad 0) (if (/= r 3) (> e (+ st len)) 0) 0)
+                   (let* ((x (nl_tp_span_rec r (+ st len) s e props mode)))
+                     (if (< x 0) (setq bad 1) (setq c (logior c x))))
+                 0)
+               (if (= bad 1) -1 c)))))))
+    (defun nl_tp_span_run (stk sp resw)
+      (let* ((root (heap-read-u64 stk (* (- sp 4) 8)))
+             (sw (heap-read-u64 stk (* (- sp 3) 8)))
+             (ew (heap-read-u64 stk (* (- sp 2) 8)))
+             (props (heap-read-u64 stk (* (- sp 1) 8))))
+        (if (if (/= (logand sw 3) 1) 1 (if (/= (logand ew 3) 1) 1 (if (< sw 1) 1 (<= ew sw)))) -3
+          (if (/= (nl_tp_vec_len root) 6) -3
+            (if (= (nl_tp_plist_ok props) 0) -3
+              (let* ((s (sar sw 2)) (e (sar ew 2)) (x (nl_tp_span_rec root 0 s e props 0)))
+                (if (< x 0) -3
+                  (let* ((y (nl_tp_span_rec root 0 s e props 1)))
+                    (seq (ptr-write-u64 resw 0 (if (> y 0) 7 3)) 0)))))))))
+    (defun nl_tp_attach_slow_w (args env)
+      (let* ((buf (alloc-bytes 48 8)))
+        (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126)
+             (ptr-write-u64 (+ buf 8) 0 7161132925691195508)
+             (ptr-write-u64 (+ buf 16) 0 7310016635638787432)
+             (ptr-write-u64 (+ buf 24) 0 6644590)
+             (nl_buf_delegate args env buf 27))))
+    (defun nl_tp_attach_prim_w (args env)
+      (let* ((stk (alloc-bytes 24 8)) (res (alloc-bytes 8 8)))
+        (if (= (m5_list_len args 0) 3)
+            (seq
+             (ptr-write-u64 stk 0 (wf_arg_word args 0))
+             (ptr-write-u64 stk 8 (wf_arg_word args 1))
+             (ptr-write-u64 stk 16 (wf_arg_word args 2))
+             (if (= (nl_tp_attach_run stk 3 res) 0)
+                 (heap-read-u64 res 0)
+               (nl_tp_attach_slow_w args env)))
+          (nl_tp_attach_slow_w args env))))
+    (defun nl_tp_span_slow_w (args env)
+      (let* ((buf (alloc-bytes 48 8)))
+        (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126)
+             (ptr-write-u64 (+ buf 8) 0 3273661114741518452)
+             (ptr-write-u64 (+ buf 16) 0 7164775599194924402)
+             (ptr-write-u64 (+ buf 24) 0 101)
+             (nl_buf_delegate args env buf 25))))
+    (defun nl_tp_span_prim_w (args env)
+      (let* ((stk (alloc-bytes 32 8)) (res (alloc-bytes 8 8)))
+        (if (= (m5_list_len args 0) 4)
+            (seq
+             (ptr-write-u64 stk 0 (wf_arg_word args 0))
+             (ptr-write-u64 stk 8 (wf_arg_word args 1))
+             (ptr-write-u64 stk 16 (wf_arg_word args 2))
+             (ptr-write-u64 stk 24 (wf_arg_word args 3))
+             (if (= (nl_tp_span_run stk 4 res) 0)
+                 (heap-read-u64 res 0)
+               (nl_tp_span_slow_w args env)))
+          (nl_tp_span_slow_w args env))))
+    (defun nl_tp_slow_w (args env)
+      (let* ((buf (alloc-bytes 48 8)))
+        (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126)
+             (ptr-write-u64 (+ buf 8) 0 3270860628342698100)
+             (ptr-write-u64 (+ buf 16) 0 7164775599194924402)
+             (ptr-write-u64 (+ buf 24) 0 101)
+             (nl_buf_delegate args env buf 25))))
+    (defun nl_tp_prim_w (args env)
+      (let* ((stk (alloc-bytes 24 8)) (res (alloc-bytes 8 8)))
+        (if (= (m5_list_len args 0) 3)
+            (seq
+             (ptr-write-u64 stk 0 (wf_arg_word args 0))
+             (ptr-write-u64 stk 8 (wf_arg_word args 1))
+             (ptr-write-u64 stk 16 (wf_arg_word args 2))
+             (if (= (nl_tp_find_run stk 3 res) 0)
+                 (heap-read-u64 res 0)
+               (nl_tp_slow_w args env)))
+          (nl_tp_slow_w args env))))
     (defun nl_buf_prim_w (id args env)
       (if (>= id 50) (nl_gb_prim_w id args env)
       (let* ((argc (m5_list_len args 0)) (stk (alloc-bytes 16 8)) (res (alloc-bytes 8 8)))
@@ -2021,7 +2286,7 @@
              (tag (nl_word_tag64 a)) (r -1))
         (if (= id 13)
             (m5_fx_primitive_funcall a stk sp (- argc 1) resw env scratch)
-          (if (if (>= id 40) (<= id 66) 0)
+          (if (if (>= id 40) (if (<= id 66) 1 (if (>= id 69) (<= id 71) 0)) 0)
               ;; bufnative: the buffer read path (GNU buffer.h / editfns.c), below.
               (nl_buf_leaf_run id stk sp argc resw env)
           (seq
@@ -2167,7 +2432,7 @@
                         (if (if (= (logand (sar desc 16) 255) 127) 0
                               (> argc (logand (sar desc 16) 255)))
                             -3
-                          (if (if (>= id 40) (<= id 66) 0)
+                          (if (if (>= id 40) (if (<= id 66) 1 (if (>= id 69) (<= id 71) 0)) 0)
                               ;; bufnative: the buffer read path, straight to its body
                               (nl_buf_leaf_run id stk sp argc resw env)
                           (if (if (= id 1) 1 (if (= id 10) 1 (if (= id -14) 1 (if (= id -15) 1 (if (= id -16) 1

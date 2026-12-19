@@ -1073,7 +1073,6 @@ nlre--re-search-forward	lisp/nelisp-stdlib-regexp.el	nelisp-regexp-bytecode-repo
 nlre--re-search-forward-lisp	lisp/nelisp-stdlib-regexp.el	nelisp-regexp-bytecode-report
 nlre--regex-last-match-before	lisp/nelisp-stdlib-regexp.el	nelisp-regexp-bytecode-report
 nlre--compiled-match-at-ending	lisp/nelisp-stdlib-regexp.el	nelisp-regexp-bytecode-report
-nlre--looking-back	lisp/nelisp-stdlib-regexp.el	nelisp-regexp-bytecode-report
 nlre--window-search-backward	lisp/nelisp-stdlib-regexp.el	nelisp-regexp-bytecode-report
 nlre--re-search-backward	lisp/nelisp-stdlib-regexp.el	nelisp-regexp-bytecode-report
 nlre--search-forward-window	lisp/nelisp-stdlib-regexp.el	nelisp-regexp-bytecode-report

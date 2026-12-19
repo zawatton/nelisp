@@ -4535,6 +4535,32 @@ Read category symbol plists and syntax cons cells live, including raw edits."
         (setq node (aref node 0))))
     safe))
 
+(defun nlre--nat-syntax-proof-ranges (root ranges end classes)
+  "Prove the intervals of ROOT inside RANGES safe through END using CLASSES.
+RANGES are the (START . END) offset ranges from `nelisp--syntax-keys-ranges',
+which contain every interval with a syntax-table or category key.  Visit only
+those intervals, finding each again from its offset; read plists, category
+symbol plists and syntax descriptors live, exactly as the full walk does."
+  (let ((limit (1- end)) (safe t))
+    (while (and ranges safe (< (caar ranges) limit))
+      (let ((lo (caar ranges)) (hi (min limit (cdar ranges))))
+        (nelisp--tp-do-span (node position root lo hi stop)
+          (let ((tail (aref node 3)) (value nil) (found nil))
+            (while (and (consp tail) (not found))
+              (cond
+               ((eq (car tail) 'syntax-table)
+                (setq value (cadr tail) found t))
+               ((and (eq (car tail) 'category) (symbolp (cadr tail)))
+                (setq value (get (cadr tail) 'syntax-table))))
+              (setq tail (cddr tail)))
+            (when (and value
+                       (not (nlre--nat-syntax-span-safe-p
+                             value classes position
+                             (min limit (+ position (aref node 2))) nil)))
+              (setq safe nil stop t)))))
+      (setq ranges (cdr ranges)))
+    safe))
+
 (defun nlre--nat-inline-properties-ready-p (program &optional end string)
   "Whether PROGRAM can use native syntax reads without a Lisp callback.
 GNU POSIX word/space bitmaps use global syntax, independently of properties.
@@ -4639,8 +4665,14 @@ syntax classes are allowed only when every consuming mask is unchanged."
                                        default-text-properties))
                              (not (and (boundp 'char-property-alias-alist)
                                        (assq 'syntax-table char-property-alias-alist))))
-                        (nlre--nat-syntax-proof-intervals
-                         (aref nelisp--current-buffer 9) end (car proof))
+                        (let ((keys (nelisp--syntax-keys-ranges)))
+                          (cond
+                           ((eq keys 'absent) t)
+                           ((consp keys)
+                            (nlre--nat-syntax-proof-ranges
+                             (aref nelisp--current-buffer 9) keys end (car proof)))
+                           (t (nlre--nat-syntax-proof-intervals
+                               (aref nelisp--current-buffer 9) end (car proof)))))
                       (let ((safe t) (p 1) (classes (car proof)))
                         ;; Unchanged characters use the existing native maps.
                         ;; Only property overrides need the equivalence proof.
@@ -4654,34 +4686,14 @@ syntax classes are allowed only when every consuming mask is unchanged."
                             (setq p next)))
                         safe))))))))))
 
-(defvar nlre--nat-syntax-absent (make-hash-table :test 'eq :weakness 'key)
-  "Owner buffer -> (TICK . EPOCH) at which it was proved free of syntax-table and category keys.")
-
 (defun nlre--nat-syntax-keys-absent-p ()
   "Whether the current buffer's accessible text has no `syntax-table' property.
-Prove it once over the whole buffer and remember it per owner buffer for its
-text tick and `nelisp--tp-syntax-epoch'; writing `face' changes neither.  A
+Use the per-owner memo of `nelisp--syntax-keys-ranges' for the whole buffer,
+else scan the accessible text.  Writing `face' changes neither memo key, and a
 buffer that ever handed out a live interval plist is never remembered, because
 a caller can add a key to such a plist without any writer running."
-  (let* ((buffer nelisp--current-buffer)
-         (owner (if (or (bound-and-true-p emacs-buffer-builtins--indirect-made)
-                        (and (boundp 'emacs-buffer--indirect-base-by-name)
-                             (> (hash-table-count emacs-buffer--indirect-base-by-name) 0)))
-                    (or (buffer-base-buffer buffer) buffer)
-                  buffer))
-         (memo (gethash owner nlre--nat-syntax-absent))
-         (root (nelisp-buffer-text-properties owner)))
-    (or (and memo (eql (car memo) (nelisp-buffer-tick owner))
-             (eql (cdr memo) nelisp--tp-syntax-epoch))
-        (if (and root (= (aref root 4) (nelisp-buffer-len owner))
-                 (fboundp 'emacs-buffer-builtins--native-text-properties-at)
-                 (not (and nelisp--syntax-exposed-buffers
-                           (gethash owner nelisp--syntax-exposed-buffers)))
-                 (not (nelisp--syntax-tree-properties root 0 (aref root 4))))
-            (progn (puthash owner (cons (nelisp-buffer-tick owner) nelisp--tp-syntax-epoch)
-                            nlre--nat-syntax-absent)
-                   t)
-          (not (text-property-not-all (point-min) (point-max) 'syntax-table nil))))))
+  (or (eq (nelisp--syntax-keys-ranges t) 'absent)
+      (not (text-property-not-all (point-min) (point-max) 'syntax-table nil))))
 
 (defun nlre--nat-class-properties-safe-p (program)
   "Whether the native class program can use buffer-global syntax."
@@ -6997,47 +7009,6 @@ FROM, default MAX-END, is the first candidate start tried."
       (aset caps 0 (cons start end))
       caps)))
 
-(defun nlre--looking-back (regexp &optional limit greedy)
-  "Return non-nil when REGEXP matches text ending at point.
-LIMIT bounds the initial backward scan.  GREEDY then extends a successful
-match one starting character at a time, as GNU Emacs 31.1 does."
-  (when (and limit (markerp limit)) (setq limit (marker-position limit)))
-  (when (and limit (not (integerp limit)))
-    (signal 'wrong-type-argument (list 'integer-or-marker-p limit)))
-  (let* ((origin (funcall nlre--point-function))
-         (base (funcall nlre--point-min-function))
-         (buffer-end (funcall nlre--point-max-function)))
-    (when (and limit (> limit origin))
-      (error "Invalid search bound (wrong side of point)"))
-    (let* ((narrowed (nlre--buffer-narrowed-p))
-           (text (if narrowed (funcall nlre--buffer-substring-function base buffer-end)
-                   (buffer-string)))
-           (off (if narrowed base 1))
-           (target (- origin off))
-           (lower (- (max base (or limit base)) off))
-           (compiled (nlre--compiled-pattern regexp))
-           (pos target)
-           caps)
-      ;; Backward search considers the greatest starting position first.
-      (while (and (not caps) (>= pos lower))
-        (setq caps (nlre--compiled-match-at-ending compiled text pos target))
-        (unless caps (setq pos (1- pos))))
-      ;; GNU's GREEDY loop tests only the immediately preceding start.  A
-      ;; failed one-character extension stops, even if an earlier start could
-      ;; independently match, and LIMIT no longer constrains this extension.
-      (when (and greedy caps)
-        (let ((nlre--inhibit-search-fastmap t) extended)
-          (while (and (> pos 0)
-                      (setq extended
-                            (nlre--compiled-match-at-ending
-                             compiled text (1- pos) target)))
-            (setq pos (1- pos) caps extended))))
-      (when caps
-        (setq nlre--last-caps caps)
-        (nlre--caps-offset off)
-        (setq nlre--last-buffer (funcall nlre--current-buffer-function))
-        t))))
-
 (defun nlre--window-search-backward (regexp cursor lower pmin pmax)
   "Return the start of the rightmost match of REGEXP at or before CURSOR.
 The match must start at or after LOWER and end at or before CURSOR; PMIN and
@@ -7050,6 +7021,9 @@ positions of the match.  Returns nil, leaving the caps unspecified, if none."
       (let* ((lo (max lower (- hi span)))
              (wb (max pmin (1- lo)))
              (text (funcall nlre--buffer-substring-function wb we))
+             ;; `\=' is the live point, which the search does not move.
+             (nlre--buffer-point-position
+              (- (funcall nlre--point-function) wb))
              (found (if (and (nlre--boundary-properties-p text)
                              (nlre--syntax-properties-needed-p regexp))
                         (let ((nlre--boundary-properties t)

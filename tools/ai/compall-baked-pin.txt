@@ -134,6 +134,7 @@ widget-put
 widget-get
 emacs-buffer-builtins--property-change-p
 emacs-buffer-builtins--commit-native-property-change
+emacs-buffer-builtins--note-property-commit
 emacs-buffer-builtins--mutate-current-text-properties
 emacs-buffer-builtins--native-property-undo-records
 emacs-buffer-builtins--mutate-buffer-text-properties
@@ -292,6 +293,7 @@ nlre--nat-read-syntax-masks
 nlre--nat-ascii-ranges-p
 nlre--nat-capture-wide-p
 nlre--nat-syntax-proof-intervals
+nlre--nat-syntax-proof-ranges
 nlre-match-data
 nlre--nat-string-properties-safe-p
 nlre--nat-cache-entry

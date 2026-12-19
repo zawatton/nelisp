@@ -169,9 +169,17 @@
                                           ;; unlet) have no frame record.
                                           (nelisp_env_lkv_mirror_w
                                            mirror-ptr (nl_vector_slot_word redirect 0) 0 0)
-                                        (nelisp_env_lookup_value_w
-                                         mirror-ptr frames-ptr
-                                         (nl_vector_slot_word redirect 0) 0)))
+                                        ;; The buffer symbol is special, so no lexical
+                                        ;; frame can bind it: where dynamic bindings are
+                                        ;; shallow, read its value cell and skip the
+                                        ;; frame walk.
+                                        (if (= (extern-call nl_sym_direct_env_p
+                                                            (- frames-ptr 32)) 1)
+                                            (extern-call nl_sym_find_value_w (- frames-ptr 32)
+                                                         (nl_vector_slot_word redirect 0) 0)
+                                          (nelisp_env_lookup_value_w
+                                           mirror-ptr frames-ptr
+                                           (nl_vector_slot_word redirect 0) 0))))
                               (locals (nl_vector_slot_word redirect 1)) (found 0))
                           (if (and (/= buffer 0) (/= buffer 2))
                               (while (and (= (sexp-tag locals) 7) (= found 0))

@@ -573,6 +573,49 @@ the first load takes the dynamic-mode defcustom path that row sk does not."
       (dotimes (_ n)
         (setq selfgate-sink (funcall step string))))))
 
+(defun selfgate-spsb (n)
+  "Take a short slice of a 3,000-character string with 30 face runs.
+The string is a full copy: the copy's interval tree is built balanced, so the row does
+not depend on the pseudo-random tree shape that single insertions give (row `sps' moved
+in steps of 1,000 Ir with it, on one and the same build)."
+  (let ((string (make-string 3000 ?x)))
+    (dotimes (i 30)
+      (put-text-property (* i 100) (+ (* i 100) 60) 'face 'bold string))
+    (setq string (substring string 0 3000))
+    (let ((step (byte-compile (lambda (source) (substring source 15 25)))))
+      (dotimes (_ n)
+        (setq selfgate-sink (funcall step string))))))
+
+(defun selfgate--fontlock-fresh (mode text n)
+  "Fontify N fresh buffers holding TEXT in major MODE."
+  (require 'font-lock)
+  (dotimes (_ n)
+    (with-temp-buffer
+      (insert text)
+      (funcall mode)
+      (font-lock-mode 1)
+      (font-lock-ensure)
+      (setq selfgate-sink (get-text-property (/ (point-max) 2) 'face)))))
+
+(defun selfgate-flel (n)
+  "Fontify a fresh buffer of 100 Emacs Lisp functions (24 kB, no syntax-table property).
+The cost of a search must not grow with the buffer: before the syntax-key memo this
+took 15,012M instructions, after it 1,798M, and twice the text took four times as much."
+  (let ((text (mapconcat
+               (lambda (i)
+                 (format ";; comment %d\n(defun fl-fn%d (a b &optional c) \"Docstring %d with `quoted'.\"\n  (let ((x (if c (+ a b) 'sym)) (s \"string literal\"))\n    (cond ((eq a 1) (message \"%%s\" x)) (t (setq b :keyword)))\n    (when (string= s \"z\") (setq x nil))\n    x))\n\n" i i i))
+               (number-sequence 0 99) "")))
+    (selfgate--fontlock-fresh #'emacs-lisp-mode text n)))
+
+(defun selfgate-flpy (n)
+  "Fontify a fresh buffer of 100 Python functions, whose strings carry syntax-table properties."
+  (require 'python)
+  (let ((text (mapconcat
+               (lambda (i)
+                 (format "def f%d(a, b=1):\n    \"\"\"Doc %d with 'quotes'.\n\n    More text.\n    \"\"\"\n    x = [a, b, \"str\", 'c']\n    if a:\n        return x\n    return None\n\n" i i))
+               (number-sequence 0 99) "")))
+    (selfgate--fontlock-fresh #'python-mode text n)))
+
 (defun selfgate-aca (n)
   "Apply ANSI colors to one 600-line string."
   (require 'ansi-color)
