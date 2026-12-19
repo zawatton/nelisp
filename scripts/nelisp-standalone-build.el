@@ -46762,8 +46762,11 @@ Wave-2 (C) appends bf_ash (shl/sar compose) + bf_str_lt (byte-lexicographic).")
   (if (not (memq (nelisp-standalone-arena-rewrite-target)
                  '(windows-x86_64 windows-aarch64)))
       nelisp-standalone--process-posix-dispatch-arms
+    ;; The first windows arm (`nelisp-process-call-process') is the POSIX
+    ;; fork arm; Windows has no fork, so calling it crashed.  Leave it out so
+    ;; it falls through to the catchable unsupported-primitive error below.
     (let ((real (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
-                    nelisp-standalone--process-windows-real-arms
+                    (cdr nelisp-standalone--process-windows-real-arms)
                   (list (car nelisp-standalone--process-windows-real-arms)
                         (nth 3 nelisp-standalone--process-windows-real-arms))))
           (unsupported (list :word 'seq

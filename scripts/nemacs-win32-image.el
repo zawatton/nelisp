@@ -61,6 +61,13 @@
   ;; `w32-untranslated-canonical-name' to find nested load-path directories,
   ;; because `file-attributes' reports inode 0 for all of them here.
   (load (expand-file-name "vendor/emacs-lisp/dos-w32.el" root) nil t t)
+  ;; Native Windows process backend: pipes, CreateProcessW, GNU's shell and
+  ;; executable rules.  The facade hooks in emacs-process.el are part of the
+  ;; bootstrap bundle; this installs the Windows implementation behind them.
+  (load (expand-file-name "packages/emacs-lib-core/src/emacs-process-windows.el"
+                          root)
+        nil t t)
+  (emacs-process-windows-install)
   ;; The bundle records its build-time vendor directory here; startup only
   ;; moves paths that point into this tree.
   (let ((etc (expand-file-name "vendor/emacs-etc/" root)))

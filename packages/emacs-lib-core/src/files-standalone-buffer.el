@@ -958,10 +958,15 @@ path is resolved component by component the way open(2) does."
                       (_ (format "Unknown error %d" errno)))))))
     ;; No errno: walk the directories of the (symlink-resolved) target.
     (let* ((target (if (file-symlink-p full) (file-truename full) full))
+           ;; A Windows drive path starts at its drive root, not at "/".
+           (drive (and (eq system-type 'windows-nt)
+                       (string-match-p "\\`[A-Za-z]:" target)
+                       (substring target 0 2)))
            (parts (split-string (directory-file-name
                                  (or (file-name-directory target) "/"))
                                 "/" t))
-           (dir "/"))
+           (parts (if drive (cdr parts) parts))
+           (dir (if drive (concat drive "/") "/")))
       (dolist (part parts)
         (unless (file-executable-p dir)
           (funcall fail 'permission-denied "Permission denied"))
@@ -1331,13 +1336,27 @@ path is resolved component by component the way open(2) does."
    ((and (= mode files--ok-exec) files--native-file-executable-p)
     (funcall files--native-file-executable-p filename))))
 
+(defun files--windows-write-permitted-p (filename mode)
+  "Return nil when Windows FILENAME is a read-only file and MODE is W_OK.
+The native access(2) emulation ignores the read-only attribute, which GNU
+reports as no write access (file modes lack the owner write bit)."
+  (or (not (eq system-type 'windows-nt))
+      (/= mode files--ok-write)
+      (let* ((path (files--expand-file-name filename))
+             (modes (ignore-errors (file-modes path))))
+        (or (null modes)
+            (file-directory-p path)
+            (/= 0 (logand modes #o200))))))
+
 (defun files--access-ok-p (filename mode)
   "Return non-nil when access(2) on FILENAME with MODE succeeds (rc 0).
 Falls back to a read-based existence check when the reader exposes no
 `nelisp--syscall-path-int'."
   (if (fboundp 'nelisp--syscall-path-int)
-      (= 0 (nelisp--syscall-path-int files--syscall-access
-                                     (files--expand-file-name filename) mode))
+      (and (= 0 (nelisp--syscall-path-int files--syscall-access
+                                          (files--expand-file-name filename)
+                                          mode))
+           (files--windows-write-permitted-p filename mode))
     (or (files--native-access-ok-p filename mode)
         (files--rdf-nonempty-p filename))))
 
