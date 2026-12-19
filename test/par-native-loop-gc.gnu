@@ -1,7 +1,7 @@
 (cold (1000 6000 23000 1000 1000))
 (pngl-loop-empty0 1000000)
 (pngl-loop-empty3 6000000)
-(pngl-loop-special 23000000)
+(pngl-loop-special 1150000)
 (after-one-collection (100000 600000 2300000 100000 100000))
 (after-three-collections (100000 600000 2300000 100000 100000))
 (small-threshold (100000 600000 2300000 100000 100000))

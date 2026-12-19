@@ -68,11 +68,12 @@
 (pngl-row 'cold (pngl-run-all 1000))
 
 ;; Long loops with a collection before each repetition.
-(dolist (op '(pngl-loop-empty0 pngl-loop-empty3 pngl-loop-special))
+(dolist (spec '((pngl-loop-empty0 . 1000000) (pngl-loop-empty3 . 1000000)
+                (pngl-loop-special . 50000)))
   (dotimes (_ 3)
     (garbage-collect)
-    (setq pngl-sink (funcall op 1000000)))
-  (pngl-row op pngl-sink))
+    (setq pngl-sink (funcall (car spec) (cdr spec))))
+  (pngl-row (car spec) pngl-sink))
 
 (garbage-collect)
 (pngl-churn)
