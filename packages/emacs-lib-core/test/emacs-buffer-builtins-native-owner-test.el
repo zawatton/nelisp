@@ -51,15 +51,22 @@
   ;; non-ec guard is the helper checked above.
   (should-not (buffer-base-buffer (current-buffer))))
 
-(ert-deftest emacs-buffer-builtins-native-owner-test/tick-bridge-asks-the-ec-check-last ()
-  "A native buffer needs no ec check, and a non-buffer never reaches the native."
+(ert-deftest emacs-buffer-builtins-native-owner-test/tick-bridge-by-buffer-kind ()
+  "A native buffer needs no ec check; an ec buffer and a non-buffer do."
   (let ((emacs-buffer-builtins--native-buffer-modified-tick
-         (lambda (_b) 41)))
-    (cl-letf (((symbol-function 'nelisp-buffer-p) #'bufferp)
-              ((symbol-function 'nelisp-ec-buffer-p)
-               (lambda (_x) (error "The ec check must not run"))))
-      (should (integerp (emacs-buffer-builtins-bridge-buffer-modified-tick
-                         (current-buffer))))
+         (lambda (_b) 41))
+        (nelisp-ec--buffers nil)
+        (nelisp-ec--current-buffer nil)
+        (nelisp-ec--match-data nil))
+    (cl-letf (((symbol-function 'nelisp-buffer-p) #'bufferp))
+      (cl-letf (((symbol-function 'nelisp-ec-buffer-p)
+                 (lambda (_x) (error "The ec check must not run"))))
+        (should (integerp (emacs-buffer-builtins-bridge-buffer-modified-tick
+                           (current-buffer)))))
+      (let ((ec (nelisp-ec-generate-new-buffer "tick-bridge-ec")))
+        (should-not (bufferp ec))
+        (should (integerp
+                 (emacs-buffer-builtins-bridge-buffer-modified-tick ec))))
       (dolist (bad '(5 foo "x" [1 2] (1)))
         (should (equal (list 'wrong-type-argument 'bufferp bad)
                        (should-error
