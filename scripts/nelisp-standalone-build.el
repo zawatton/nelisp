@@ -285,6 +285,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
         (ptr-write-u64 (data-addr nl_vmproto_mode) 8 pc)
         (ptr-write-u64 (data-addr nl_vmproto_mode) 16 sp)
         (ptr-write-u64 (data-addr nl_vmproto_mode) 32 curfp)
+        (ptr-write-u64 (data-addr nl_vmproto_mode) 2128 foot)
         (ptr-write-u64 (data-addr nl_vmproto_mode) 24 env)
         (ptr-write-u64 (data-addr nl_vmproto_mode) 40
                        (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
@@ -30456,8 +30457,65 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (if (= (ptr-read-u64 slot 0) fn) 0
             (if (= (wf_vl_ready fn) 1) 1
               (seq (ptr-write-u64 slot 0 fn) 0))))))
+    ;; R3 helpers called from the fast loop (scripts/nelisp-vmproto.el).  Each declines (1)
+    ;; before any effect, exactly as the present loop's arms do, or completes (0).
+    ;; varset of a plain special (no keyword, constant, watcher, alias, localized or forwarded cell).
+    (defun wf_vl_varset (env word target)
+      (if (/= (logand word 7) 6) 1
+        (if (= (logand target 7) 0) 1
+          (let* ((hdr (ptr-read-u64 (- word 6) 0)))
+            (if (/= (logand hdr 36671) 4) 1
+              (if (/= (ptr-read-u64 env 168) 0) 1
+                (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
+                  (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
+                    (if (= (let* ((nm (heap-read-u64 (- word 6) 8)))
+                             (if (= (logand nm 7) 4)
+                                 (let* ((sb (- nm 4)) (n0 (heap-read-u64 sb 8))
+                                        (n (if (< n0 0) (logand (heap-read-u64 sb 0) 9223372036854775807) n0)))
+                                   (if (< n 1) 0 (if (= (heap-read-u8 (heap-read-u64 sb 24) 0) 58) 1 0)))
+                               (bf_keyword_raw word))) 1)
+                        1
+                      (seq (if (= (logand target 1) 0) (wf_dirty_escape) 0)
+                           (ptr-write-u64 (- word 6) 16 target)
+                           0))))))))))
+    ;; varbind on the running frame's own specpdl block (the present loop's lean binder).
+    (defun wf_vl_varbind (env foot name value)
+      (let* ((ref (ptr-read-u64 foot 40)))
+        (seq
+         (if (if (= ref 3) (/= (heap-read-u64 env 176) 0) 0)
+             (let* ((a (wf_bytecode_frame_aux env foot (heap-read-u64 env 176))))
+               (if (/= a 0) (setq ref (+ (shl a 2) 1)) 0))
+           0)
+         (if (= ref 3) 1
+           (if (= (wf_bytecode_w_lean_bind env name value (sar ref 2)) 0) 0 1)))))
+    ;; unbind of N events of the frame's own block; an inline cleanup stays with the present loop.
+    (defun wf_vl_unbind (env foot b)
+      (let* ((ref (ptr-read-u64 foot 40)))
+        (if (= ref 3) 1
+          (if (<= b 0) 1
+            (let* ((ctx (sar ref 2))
+                   (count (sar (ptr-read-u64 ctx 96) 2))
+                   (slot (+ ctx (+ 88 (* count 16)))))
+              (if (if (= b 1)
+                      (if (> count 0) (wf_bytecode_cleanup_kind_p (ptr-read-u64 slot 0)) 0)
+                    0)
+                  1
+                (if (= (wf_bytecode_w_fast_unbind env ctx b) 0) 0 1)))))))
+    ;; &rest list of a call from the fast loop: cons ARGC-1 down to MAXARGS onto the nil in DST.
+    (defun wf_vl_rest (src dst argc maxargs)
+      (let* ((k (- argc 1)))
+        (seq
+         (while (>= k maxargs)
+           (seq (ptr-write-u64 dst 0 (wf_bytecode_w_cons2 (heap-read-u64 src (* k 8)) (ptr-read-u64 dst 0)))
+                (setq k (- k 1))))
+         0)))
+    ;; Keeps the loop's helpers reachable (they are called from emitted machine code only).
+    (defun wf_vl_keep (fn)
+      (if (= (+ fn 1) fn)
+          (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (wf_vl_rest 0 0 0 0))))
+        0))
     (defun wf_vl_prepare_w (fn)
-      (+ (shl (wf_vl_ready fn) 2) 1))
+      (+ (shl (wf_vl_ready fn) 2) (+ 1 (shl (wf_vl_keep fn) 2))))
     (defun wf_vl_prepared_p_w (fn)
       (+ (shl (if (= (logand fn 7) 6)
                   (if (< fn 4096) 0
