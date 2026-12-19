@@ -3177,6 +3177,22 @@ buffer char at the overlay's start position."
     (should (eq 16 (plist-get p :type)))
     (should (eq 'red (plist-get p :value)))))
 
+(ert-deftest emacs-redisplay-test-parse-color-spec-basic-name-by-frame ()
+  "A basic color name is an X color on XCB frames and a palette entry elsewhere."
+  (cl-letf (((symbol-function 'emacs-redisplay--named-color-rgb)
+             (lambda (name) (and (equal name "green") '(0 128 0)))))
+    (cl-letf (((symbol-function 'emacs-redisplay--xcb-face-frame-p)
+               (lambda (_frame) t)))
+      (should (equal '(:type truecolor :value (0 128 0))
+                     (emacs-redisplay--parse-color-spec "green")))
+      ;; A name that X does not know keeps its palette entry.
+      (should (equal '(:type 16 :value bright-red)
+                     (emacs-redisplay--parse-color-spec "brightred"))))
+    (cl-letf (((symbol-function 'emacs-redisplay--xcb-face-frame-p)
+               (lambda (_frame) nil)))
+      (should (equal '(:type 16 :value green)
+                     (emacs-redisplay--parse-color-spec "green"))))))
+
 (ert-deftest emacs-redisplay-test-parse-color-spec-hex-string-truecolor ()
   "Parser maps `#ff0000' to truecolor (255 0 0)."
   (let ((p (emacs-redisplay--parse-color-spec "#ff0000")))

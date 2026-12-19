@@ -538,7 +538,8 @@ host Emacs.")
     ("gray" . bright-black) ("grey" . bright-black)
     ("default" . default) ("none" . default))
   "Lowercase color-name string → backend palette symbol map (MVP subset).
-Unknown strings are passed through as `default' (= no SGR emitted).")
+Unknown strings are passed through as `default' (= no SGR emitted).
+On an XCB frame the X value of a name takes precedence.")
 
 (defun emacs-redisplay--parse-color-spec (spec)
   "Parse SPEC into a normalized color descriptor.
@@ -556,7 +557,8 @@ Recognized SPEC shapes (Phase 3.B.3, Doc 43 §2.4 v2):
   symbol like `red' / `bright-blue'         → 16-color (registry lookup)
   symbol like `:palette-N' (keyword)        → 256-color (N = 0..255)
   string \"#rrggbb\" or \"#RRGGBB\"           → truecolor
-  string \"red\" (lowercase color name)     → 16-color (registry lookup)
+  string \"red\" (lowercase color name)     → 16-color (registry lookup),
+                                              or truecolor on an XCB frame
   list (palette N) / cons (palette . N)     → 256-color
   list (rgb R G B) / cons (rgb R G B)       → truecolor (already normal)
   plist (:r R :g G :b B)                    → truecolor
@@ -593,11 +595,15 @@ degrade).  This contract is consumed by
             ((stringp spec)
              (let* ((key (downcase (replace-regexp-in-string "[ \t-]+" ""
                                                              spec)))
-                    (sym (cdr (assoc key emacs-redisplay--face-color-name-map))))
-               (if sym
-                   (list :type 16 :value sym)
-                 (let ((rgb (emacs-redisplay--named-color-rgb spec)))
-                   (when rgb (list :type 'truecolor :value rgb))))))
+                    (sym (cdr (assoc key emacs-redisplay--face-color-name-map)))
+                    ;; The palette approximates a terminal.  A graphical frame
+                    ;; draws the X color, which differs for most basic names.
+                    (rgb (and (or (null sym)
+                                  (emacs-redisplay--xcb-face-frame-p
+                                   (emacs-redisplay--color-frame)))
+                              (emacs-redisplay--named-color-rgb spec))))
+               (cond (rgb (list :type 'truecolor :value rgb))
+                     (sym (list :type 16 :value sym)))))
             ;; Plist (:r R :g G :b B)
             ((and (listp spec)
                   (keywordp (car spec))
@@ -623,21 +629,27 @@ degrade).  This contract is consumed by
                    :value (mapcar #'clamp (cdr spec))))
             (t nil))))
 
+(defun emacs-redisplay--color-frame ()
+  "Return the frame whose color provider resolves face colors."
+  (condition-case nil
+      (cond (emacs-redisplay--face-frame
+             emacs-redisplay--face-frame)
+            ((fboundp 'emacs-frame-selected-frame)
+             (emacs-frame-selected-frame))
+            ((fboundp 'selected-frame) (selected-frame)))
+    (error nil)))
+
+(defun emacs-redisplay--xcb-face-frame-p (frame)
+  "Whether FRAME is a shared frame record drawn by the XCB backend."
+  (and (fboundp 'emacs-frame-p)
+       (emacs-frame-p frame)
+       (fboundp 'emacs-frame-backend)
+       (eq (emacs-frame-backend frame) 'xcb)))
+
 (defun emacs-redisplay--named-color-rgb (name)
   "Resolve an arbitrary NAME through GNU or the active GUI color provider."
-  (let* ((frame (condition-case nil
-                    (cond (emacs-redisplay--face-frame
-                           emacs-redisplay--face-frame)
-                          ((fboundp 'emacs-frame-selected-frame)
-                           (emacs-frame-selected-frame))
-                          ((fboundp 'selected-frame) (selected-frame)))
-                  (error nil)))
-         (xcb-shared-frame
-          (and (fboundp 'emacs-frame-p)
-               (emacs-frame-p frame)
-               (fboundp 'emacs-frame-backend)
-               (eq (emacs-frame-backend frame) 'xcb)))
-         (values (or (and xcb-shared-frame
+  (let* ((frame (emacs-redisplay--color-frame))
+         (values (or (and (emacs-redisplay--xcb-face-frame-p frame)
                           (fboundp 'nelisp-gui-pango-color-values)
                           (condition-case nil
                               (nelisp-gui-pango-color-values name)
