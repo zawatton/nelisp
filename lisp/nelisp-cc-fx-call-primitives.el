@@ -1791,6 +1791,7 @@
                  (ptr-write-u64 resw 0 (+ (shl n 2) 1))
                  0)))))))
     (defun nl_buf_leaf_run (id stk sp argc resw env)
+      (if (= id 69) (nl_tp_find_run stk sp resw)
       (let* ((b (nl_buf_current env)))
         (if (= b 0) -3
           (if (= id 67) (nl_buf_forward_char stk sp resw b)
@@ -1819,7 +1820,7 @@
                     (if (= argc 0)
                         (if (= (logand len 3) 1) (seq (ptr-write-u64 resw 0 len) 0) -3)
                       -3))
-                (nl_buf_leaf_more id stk sp argc resw b))))))))))
+                (nl_buf_leaf_more id stk sp argc resw b)))))))))))
     ;; 43 goto-char, 46 bobp, 47 eobp, 48 narrow-to-region, 49 widen: B the buffer record.
     (defun nl_buf_leaf_more (id stk sp argc resw b)
       (let* ((pend (ptr-read-u64 (- b 6) 104)) (blen (ptr-read-u64 (- b 6) 112))
@@ -1916,6 +1917,73 @@
                                (nl_buf_delegate args env buf 34))
                         (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 7309955097346468215) (ptr-write-u64 (+ buf 16) 0 28538298447324518)
                              (nl_buf_delegate args env buf 23))))))))))))
+    ;; proptree: the text-property tree descent as a leaf WORD body (native-surface clause 1:
+    ;; tagged-object access, the slots of a vector).  GNU find_interval (intervals.c).  A tree
+    ;; node is a six-slot vector: 0 left, 1 right, 2 length, 3 plist, 4 subtree total, 5 priority;
+    ;; slot I is the word at payload + 8 + 8I.  The body answers the node containing offset K of
+    ;; the tree ROOT (the last node when K is the total length) and stores the node's start offset
+    ;; in slot 0 of the one-slot vector BOX, as the Lisp reference `nelisp--tp-find-reference'
+    ;; does.  It calls nothing and allocates nothing, so it holds raw words.  Every node is
+    ;; checked to be a six-slot vector with fixnum length and total; any other shape or a
+    ;; negative or non-fixnum K answers -3 with nothing written and the Lisp reference runs.
+    ;; Id 69.
+    (defun nl_tp_vec_len (w)
+      (if (/= (logand w 7) 6) -1
+        (if (< w 4096) -1
+          (let* ((h (ptr-read-u64 (- w 6) 0)))
+            (if (= (logand h 63) 8) (sar h 8) -1)))))
+    (defun nl_tp_find_run (stk sp resw)
+      (let* ((root (heap-read-u64 stk (* (- sp 3) 8)))
+             (kw (heap-read-u64 stk (* (- sp 2) 8)))
+             (box (heap-read-u64 stk (* (- sp 1) 8))))
+        (if (/= (logand kw 3) 1) -3
+          (if (< kw 1) -3
+            (if (< (nl_tp_vec_len box) 1) -3
+              (let* ((k (sar kw 2)) (n root) (base 0) (fs 0) (res 3) (found 0) (bad 0))
+                (seq
+                 (while (if (= found 0) (if (= bad 0) (/= n 3) 0) 0)
+                   (if (/= (nl_tp_vec_len n) 6) (setq bad 1)
+                     (let* ((p (- n 6)) (l (ptr-read-u64 p 8)) (r (ptr-read-u64 p 16))
+                            (lenw (ptr-read-u64 p 24)) (len (sar lenw 2))
+                            (lt (if (= l 3) 0
+                                  (if (/= (nl_tp_vec_len l) 6) -1
+                                    (let* ((tw (ptr-read-u64 (- l 6) 40)))
+                                      (if (= (logand tw 3) 1) (sar tw 2) -1))))))
+                       (if (if (< lt 0) 1 (/= (logand lenw 3) 1)) (setq bad 1)
+                         (if (< k (+ base lt)) (setq n l)
+                           (if (if (< k (+ base lt len)) 1 (= r 3))
+                               (seq (setq fs (+ base lt)) (setq res n) (setq found 1))
+                             (seq (setq base (+ base lt len)) (setq n r))))))))
+                 (if (= bad 1) -3
+                   (seq
+                    (if (= found 1)
+                        (let* ((bp (- box 6)))
+                          (seq
+                           (if (= (logand (ptr-read-u64 bp 0) 192) 192)
+                               (wf_dirty)
+                             (atomic-fetch-add 268435544 1))
+                           (ptr-write-u64 bp 8 (+ (shl fs 2) 1))))
+                      0)
+                    (ptr-write-u64 resw 0 res)
+                    0)))))))))
+    (defun nl_tp_slow_w (args env)
+      (let* ((buf (alloc-bytes 48 8)))
+        (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126)
+             (ptr-write-u64 (+ buf 8) 0 3270860628342698100)
+             (ptr-write-u64 (+ buf 16) 0 7164775599194924402)
+             (ptr-write-u64 (+ buf 24) 0 101)
+             (nl_buf_delegate args env buf 25))))
+    (defun nl_tp_prim_w (args env)
+      (let* ((stk (alloc-bytes 24 8)) (res (alloc-bytes 8 8)))
+        (if (= (m5_list_len args 0) 3)
+            (seq
+             (ptr-write-u64 stk 0 (wf_arg_word args 0))
+             (ptr-write-u64 stk 8 (wf_arg_word args 1))
+             (ptr-write-u64 stk 16 (wf_arg_word args 2))
+             (if (= (nl_tp_find_run stk 3 res) 0)
+                 (heap-read-u64 res 0)
+               (nl_tp_slow_w args env)))
+          (nl_tp_slow_w args env))))
     (defun nl_buf_prim_w (id args env)
       (if (>= id 50) (nl_gb_prim_w id args env)
       (let* ((argc (m5_list_len args 0)) (stk (alloc-bytes 16 8)) (res (alloc-bytes 8 8)))
@@ -2021,7 +2089,7 @@
              (tag (nl_word_tag64 a)) (r -1))
         (if (= id 13)
             (m5_fx_primitive_funcall a stk sp (- argc 1) resw env scratch)
-          (if (if (>= id 40) (<= id 66) 0)
+          (if (if (>= id 40) (if (<= id 66) 1 (= id 69)) 0)
               ;; bufnative: the buffer read path (GNU buffer.h / editfns.c), below.
               (nl_buf_leaf_run id stk sp argc resw env)
           (seq
@@ -2167,7 +2235,7 @@
                         (if (if (= (logand (sar desc 16) 255) 127) 0
                               (> argc (logand (sar desc 16) 255)))
                             -3
-                          (if (if (>= id 40) (<= id 66) 0)
+                          (if (if (>= id 40) (if (<= id 66) 1 (= id 69)) 0)
                               ;; bufnative: the buffer read path, straight to its body
                               (nl_buf_leaf_run id stk sp argc resw env)
                           (if (if (= id 1) 1 (if (= id 10) 1 (if (= id -14) 1 (if (= id -15) 1 (if (= id -16) 1

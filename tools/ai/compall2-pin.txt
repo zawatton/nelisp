@@ -67,7 +67,6 @@ nelisp--copy-sequence-reference
 nelisp--tp-textget
 nelisp-ov--pos
 nelisp-buffer-p
-nelisp--tp-find
 nelisp--tp-validate
 nelisp--tp-validate-plist
 eql
