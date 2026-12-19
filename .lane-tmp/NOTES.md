@@ -81,3 +81,37 @@ Group A emitted (build m2): op 6 stack-ref byte, 61 eq, 63 not, 132/133/134 bran
 Not yet: car cdr stringp consp symbolp aref eqlsign min diff nth memq switch (need tag/layout checks), call with arguments (R3).
 ## Group A result (build m2; cmd `LANE=$PWD bash .lane-tmp/meas3.sh .lane-tmp/bin/m2- gN MODE`, functions .lane-tmp/fns3.el from emacs-31.1)
 g1 (not, eq, goto-if-nil) 407 -> 135; g2 (else-pop jumps) 409 -> 151; g3 (stack-ref byte, eq, not, discardN) 1374 -> 377; g4 (goto-if-not-nil-else-pop) 306 -> 111. Results equal in both modes. c1 65, c2 288, c3 189 in mode 1 on m2; checks.sh all SAME. Mode 0 rows on m1: c1 149, c2 668, c3 384 (unchanged from base).
+
+## Group B (build gb1, commit "vmloop1 R2 group B")
+Handlers added in scripts/nelisp-vmproto.el: car 64, cdr 65, consp 58, stringp 59, symbolp 57, eqlsign 85, gtr 86, leq 88, geq 89, sub1 83, plus 92, diff 90, max 93, min 94, nth 56, nthcdr 155, memq 62, aref 72 (vectors kind 8 not length 7/8, unibyte strings). lss/add1/cons were already there.
+Layout sources: tags word&7 (2 cons: car w-2, cdr w+6; 4 string; 6 object, header w-6, kind hdr&63, length hdr>>8; 0 legacy view; odd = immediate, nil 3, t 7, fixnum word&3==1): lisp/nelisp-cc-fxir-native.el:547-548 (car/cdr), 563-568 (consp), 590-592 (symbolp), 604-606 (stringp), 618-660 (min/max/memq/nth/aref), nc_pred6 1922-1935, nc_memq_fast 1953, nc_nthcdr_fast 1969, array-fast 462-500, nc_aref_fast 1847-1873 (unibyte string: length [w-4]&2^63-1, flag = sign of [w+4], data pointer [w+20]). Present loop: scripts/nelisp-standalone-build.el wf_bytecode_w_fast_run 31408-31730, wf_bytecode_predicate 28082, wf_bytecode_w_memq_fast 28601, nth/nthcdr_fast 28669/28685.
+Rules: every handler declines (jump to exit1) before rbx or memory changes; positioned symbols (kind 19) decline in symbolp and eq (present loop declines them too); a multibyte string, a legacy view (tag 0), a non-symbol element in memq, n outside 0..4096 decline.
+FIX of group A eq (61): it compared words only; the present loop declines on tag 19 and views. New eq: equal words -> t, both odd -> nil, else cold stub: tag 0, string (tag 4) or kind 19 decline, otherwise nil (wf_bytecode_w_eqw/eqv).
+Emitted forms were disassembled (.lane-tmp/dh.py h61 h63; h64 h135) and checked (cmp64 reg,rm computes rm-reg; cmov condition per op) before the build.
+Checks: `MCPU=17 bash .lane-tmp/checks.sh .lane-tmp/bin/gb1- 20000 300` -> all 7 old cases and 21 edge functions (e-*, .lane-tmp/gen4.el -> fns4.el, run4.el: nil, wrong type, fixnum overflow +-2^61, bignum, float, out of range, multibyte string, unibyte non-ASCII, vectors of length 7/8, bool vector, dotted list) SAME in mode 0 and 1. Edge functions are not vacuous: reason/exit counts show thousands of declines; bench functions exit 3 times per 300 trips.
+Per-trip instructions (cmd `LANE=$PWD bash .lane-tmp/measall.sh .lane-tmp/bin/gb1- .lane-tmp/res-gb1`; each row = whole loop incl. the 6-op loop overhead; b0 = loop with no op):
+ row       mode0 mode1 GNU31.1
+ b0          263    94   165
+ car         318   109   189
+ cdr         317   109   189
+ consp       333   109   188
+ stringp     354   109   188
+ symbolp     346   117   188
+ aref vec    465   139   218
+ aref str    416   140   234
+ =           328   123   215
+ >           329   123   217
+ <=          328   123   217
+ >=          329   123   217
+ 1-          307   105   187
+ +           311   122   220
+ -           337   122   220
+ min         323   121   217
+ max         320   121   215
+ nth         329   119   205
+ nthcdr      317   109   189
+ memq        395   175   276
+ eq          385   116   203
+No row above GNU. (lss/add1/cons/switch not re-measured.)
+## Item 2 switch: left to the present loop (no handler, op 183 exits before any effect). Reason: the jump table is a hash table that aset/puthash can change after the check; a run-time check would need the hash lookup in asm. Cost: each switch executed leaves the loop and re-enters (about 0.5% of executed ops); not measured.
+## Not done: item 3 (calls with arguments, &optional/&rest, varbind/unbind/varset, design note), mode 0 +0.3% re-measure of c1-c3 on gb1 (group B only adds handlers to the loop text; execute_frame is unchanged since R1b).
