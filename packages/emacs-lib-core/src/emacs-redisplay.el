@@ -1569,6 +1569,12 @@ Such a viewport can still carry paint-only overlays drawn after layout."
   (cl-every (lambda (entry) (emacs-redisplay--hiding-only-props-p (nth 2 entry)))
             snapshot))
 
+(defun emacs-redisplay--overlay-entry-before-p (a b)
+  "Whether the overlay of entry A merges before the one of entry B."
+  (emacs-redisplay--overlay-before-p (car a) (car b)))
+
+;; No lambda here or in `emacs-redisplay--visible-overlay-fingerprint': the
+;; native row harvest declines a function whose body holds one.
 (defun emacs-redisplay--split-xcb-overlays (start end buffer)
   "Return (LAYOUT . PAINT) overlay data for BUFFER between START and END.
 A viewport containing a layout overlay keeps the existing merge and priority
@@ -1600,13 +1606,12 @@ one overlaps hidden text."
                      (dolist (overlay overlays)
                        (when (memq overlay hidden) (push overlay layout)))
                      (nreverse layout)))
-              (mapcar (lambda (entry)
-                        (let ((overlay (car entry)) (face (cdr entry)))
-                          (list (overlay-start overlay) (overlay-end overlay)
-                                (emacs-redisplay-realize-face face))))
-                      (sort paint (lambda (a b)
-                                    (emacs-redisplay--overlay-before-p
-                                     (car a) (car b))))))))))
+              (let (spans)
+                (dolist (entry (sort paint #'emacs-redisplay--overlay-entry-before-p))
+                  (push (list (overlay-start (car entry)) (overlay-end (car entry))
+                              (emacs-redisplay-realize-face (cdr entry)))
+                        spans))
+                (nreverse spans)))))))
 
 (defun emacs-redisplay--overlays-in (beg end &optional buffer)
   "Return rendering overlays through the owning buffer/overlay APIs."
@@ -6616,10 +6621,12 @@ previous row of the same logical line (Doc 06 E1)."
                    (setq emacs-redisplay--xcb-paint-overlay-snapshot (cdr partition)))
                  (car partition))
              (emacs-redisplay--overlays-in start (1+ end) buffer))))
-      (mapcar (lambda (overlay)
-                (list (overlay-start overlay) (overlay-end overlay)
-                      (emacs-redisplay--copy-overlay-properties overlay)))
-              layout))))
+      (mapcar #'emacs-redisplay--overlay-snapshot layout))))
+
+(defun emacs-redisplay--overlay-snapshot (overlay)
+  "Return OVERLAY's bounds and a copy of its properties."
+  (list (overlay-start overlay) (overlay-end overlay)
+        (emacs-redisplay--copy-overlay-properties overlay)))
 
 (defun emacs-redisplay--copy-overlay-properties (overlay)
   "Return a copy of OVERLAY's property list that later changes cannot alter."
@@ -6627,8 +6634,8 @@ previous row of the same logical line (Doc 06 E1)."
          (rest properties))
     (while (and rest (atom (car rest)))
       (setq rest (cdr rest)))
-    ;; Without nested lists the list itself is all there is to copy.
-    (if rest (copy-tree properties) (copy-sequence properties))))
+    ;; `overlay-properties' already returns a fresh list.
+    (if rest (copy-tree properties) properties)))
 
 (defun emacs-redisplay--snapshot-fingerprint (window buffer width height &optional defer-lines)
   "Cheap fingerprint of inputs that affect WINDOW's glyph-matrix output.
@@ -9630,7 +9637,7 @@ The current buffer must be WINDOW's buffer."
     (when (and old
                (eq buffer (aref old 0)) (eq buffer (current-buffer))
                (eq window (emacs-window-selected-window))
-               (/= (point) (aref old 2))
+               (not (= (point) (aref old 2)))
                (integerp position) (integerp end)
                (<= (aref old 6) position end)
                (= (emacs-window-start window) (aref old 6))

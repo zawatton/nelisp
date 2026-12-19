@@ -2529,29 +2529,19 @@ POINT on MATRIX's current rows."
                     (row-kind (car-safe row-input))
                     (start (emacs-redisplay-glyph-row-start-pos row))
                     (end (emacs-redisplay-glyph-row-end-pos row))
-                    ;; Only a row that is not already a :source row needs
-                    ;; the buffer probe below.
-                    (empty-numbered-source-row
-                     (and buffer
-                          (not (eq row-kind :source))
-                          (not (memq row-kind '(:mode :tab :header)))
-                          (integerp start) (integerp end)
-                          (<= start point) (<= point end)
-                          (emacs-redisplay--standard-buffer-p buffer)
-                          (with-current-buffer buffer
-                            (save-excursion
-                              (goto-char point)
-                              (= (line-beginning-position)
-                                 (line-end-position))))))
-                    (source-row-p
-                     (or (eq row-kind :source) empty-numbered-source-row))
+                    (candidate
+                     (or (eq row-kind :source)
+                         (and buffer
+                              (not (memq row-kind '(:mode :tab :header)))
+                              (integerp start) (integerp end)
+                              (<= start point) (<= point end))))
                     (glyphs (emacs-redisplay-glyph-row-glyphs row))
                     ;; Scan from the end: synthetic gutter and indentation
                     ;; glyphs come first in a row.
                     (index (min (length glyphs)
                                 (emacs-redisplay-glyph-row-used row)))
                     (has-source-glyph nil))
-               (and source-row-p
+               (and candidate
                     (progn
                       (while (and (> index 0) (not has-source-glyph))
                         (setq index (1- index))
@@ -2564,7 +2554,15 @@ POINT on MATRIX's current rows."
                                      (not (eq (emacs-redisplay-glyph-char glyph) ?\n))
                                      (emacs-redisplay--effective-buf-pos row glyph))
                             (setq has-source-glyph t))))
-                      (not has-source-glyph)))))
+                      (not has-source-glyph))
+                    ;; Few rows get here, so probe the buffer last.
+                    (or (eq row-kind :source)
+                        (and (emacs-redisplay--standard-buffer-p buffer)
+                             (with-current-buffer buffer
+                               (save-excursion
+                                 (goto-char point)
+                                 (= (line-beginning-position)
+                                    (line-end-position)))))))))
         (cons row-index
               (or (emacs-redisplay-glyph-row-number-columns
                    (aref rows row-index))
@@ -5028,7 +5026,7 @@ Fall back when the change affects window layout or any row outside the edit."
 (defun nelisp-gui-pango-paint (r handle)
   "Reconcile the retained Cairo surface with HANDLE."
   (if (and (not nelisp-gui-pango-force-paint)
-           (not (getenv "NELISP_REDISPLAY_TRACE"))
+           (not (bound-and-true-p nelisp-gui-frontend--redisplay-trace-enabled))
            (not (bound-and-true-p nemacs-main--startup-trace-on))
            (not (bound-and-true-p nelisp-gui-frontend--timing))
            (or (nelisp-gui-pango--paint-retained-edit r handle)
