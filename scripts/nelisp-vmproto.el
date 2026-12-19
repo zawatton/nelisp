@@ -260,7 +260,10 @@ for &optional/&rest functions; argc is then in xmm0."
           (vmp-ld vmp-rcx vmp-r15 40) (vmp-ld vmp-rdx vmp-rsp 40) (vmp-or64 vmp-rdx vmp-rcx) (vmp-st vmp-r15 40 vmp-rcx)
           (vmp-addi vmp-rsp 64)
           (vmp--op nil #x85 0 0) (vmp-jcc 'ne (L 'c-bi2))
-          (vmp-subi vmp-rbx (* 8 k)) (vmp--dispatch)
+          ;; vmsafe: the builtin may have written the running function's own code (aset on checked code raises
+          ;; the rare word): leave now, the call is complete and the stack is consistent.
+          (vmp-subi vmp-rbx (* 8 k))
+          (vmp-cmpi (list 'M vmp-r15 40) 0) (vmp-jcc 'ne vmp--exit-target) (vmp--dispatch)
           (vmp--label (L 'c-bi2))
           (vmp--op nil #x83 7 0 2) (vmp-dj 'e 12) (vmp-jmp 'exiterr))
         (unless gen (vmp--label (L 'c-togen)) (vmp-movi32 0 k) (vmp-movq-to-xmm 0 0) (vmp-jmp 'h300))

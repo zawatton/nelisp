@@ -58,3 +58,17 @@
                (list a (par-vcc-warm f)
                      (progn v (quote varref-skipped))
                      (condition-case e (funcall c) (error (car e))))))
+
+;; 8. invalid bytes written into code that is not called while invalid, then repaired (the checked
+;;    object must not run the broken bytes; GNU never executes them either)
+(defun par-vcc-inval (code consts pos bad good)
+  (let* ((f (make-byte-code 0 (apply #'unibyte-string code) consts 2))
+         (a (par-vcc-warm f)))
+    (aset (aref f 1) pos bad)          ; invalid: not called now
+    (aset (aref f 1) pos good)         ; repaired
+    (list a (funcall f) (par-vcc-warm f))))
+(par-vcc-out 'bad-const-index  (par-vcc-inval '(192 135) [42] 0 200 192))   ; constant 8 of 1
+(par-vcc-out 'bad-opcode       (par-vcc-inval '(192 135) [42] 1 255 135))
+(par-vcc-out 'bad-jump         (par-vcc-inval '(192 135) [42] 1 130 135))    ; goto without operand
+(par-vcc-out 'stack-underflow  (par-vcc-inval '(192 135) [42] 0 135 192))    ; return on an empty stack
+(par-vcc-out 'nonlocal-pc      (par-vcc-inval '(193 192 135) [1 2] 0 130 193)) ; jump target

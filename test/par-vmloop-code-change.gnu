@@ -7,3 +7,8 @@
 (fillarray (42 43 43))
 (clear-string (42 43 43))
 (constants ((42 var-value nil) 99 varref-skipped invalid-function))
+(bad-const-index (42 42 42))
+(bad-opcode (42 42 42))
+(bad-jump (42 42 42))
+(stack-underflow (42 42 42))
+(nonlocal-pc (1 1 1))
