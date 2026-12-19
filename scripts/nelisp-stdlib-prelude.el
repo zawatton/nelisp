@@ -14200,6 +14200,17 @@ its parent's.  Only the path to the node is touched.  Return the new root.  The 
           (setq chain (cdr chain) p g))
         root))))
 
+(defun nelisp--tp-copy-plist (plist)
+  "A fresh copy of the proper list PLIST (the cells are new, the elements shared)."
+  (if (null plist)
+      nil
+    (let* ((head (cons (car plist) nil)) (tail head) (rest (cdr plist)))
+      (while rest
+        (let ((cell (cons (car rest) nil)))
+          (setcdr tail cell)
+          (setq tail cell rest (cdr rest))))
+      head)))
+
 (defun nelisp--tp-cut (root k)
   "Return ROOT with an interval boundary at offset K, as GNU split_interval_right
 does: the node containing K keeps its left part and a new node, carrying a copy of
@@ -14213,7 +14224,7 @@ K is already a boundary or outside the tree."
           root
         (nelisp--tp-attach
          root k (nelisp--tp-node (- (+ fs (aref found 2)) k)
-                                 (copy-sequence (aref found 3))))))))
+                                 (nelisp--tp-copy-plist (aref found 3))))))))
 (unless (fboundp 'nelisp--tp-attach)
   (fset 'nelisp--tp-attach (symbol-function 'nelisp--tp-attach-reference)))
 
@@ -14713,7 +14724,7 @@ or nil where GNU answers no intervals."
         (let ((nodes nil))
           (nelisp--tp-do-span (n st root a b stop)
             (push (nelisp--tp-node (- (min (+ st (aref n 2)) b) (max st a))
-                                   (copy-sequence (aref n 3)))
+                                   (nelisp--tp-copy-plist (aref n 3)))
                   nodes))
           (nelisp--tp-build (nreverse nodes)))))))
 
@@ -14881,17 +14892,24 @@ Each receives RESULT, SOURCE, FROM and TO.")
 
 (defun nelisp--tp-copy-buffer-range-to-string (buf start end newstring)
   "GNU copy_intervals_to_string: give NEWSTRING the intervals of BUF's [START, END)."
-  (let* ((root (nelisp-buffer-text-properties buf))
-         ;; GNU make_buffer_string_both copies the intervals only when the
-         ;; range has a property change or properties at its start: a range
-         ;; made of several intervals without properties gives a plain string.
-         (plain (and root
-                     (let ((all t) (a (1- start)) (b (1- end)))
-                       (nelisp--tp-do-span (n st root a b stop)
-                         (when (aref n 3) (setq all nil stop t)))
-                       all)))
-         (new (and (not plain) (nelisp--tp-copy-clipped root (1- start) (1- end)))))
-    (when new (nelisp--tp-set-intervals newstring new))))
+  (let ((root (nelisp-buffer-text-properties buf)) (a (1- start)) (b (1- end)))
+    (when (and root (< a b))
+      ;; GNU make_buffer_string_both copies the intervals only when the range
+      ;; has properties at its start or a property change inside it: a range
+      ;; made of several intervals without properties gives a plain string.
+      ;; Properties at the start decide at once; otherwise the intervals after
+      ;; the first are examined only when the range leaves it.
+      (let* ((i (nelisp--tp-find root a nelisp--tp-fsbox))
+             (from (+ (aref nelisp--tp-fsbox 0) (aref i 2)))
+             (copy (or (aref i 3)
+                       (and (< from b)
+                            (let ((any nil))
+                              (nelisp--tp-do-span (n st root from b stop)
+                                (when (aref n 3) (setq any t stop t)))
+                              any)))))
+        (when copy
+          (let ((new (nelisp--tp-copy-clipped root a b)))
+            (when new (nelisp--tp-set-intervals newstring new))))))))
 
 (defun nelisp--tp-copy-all (source result)
   "Give RESULT an exact copy of SOURCE's intervals (GNU Fcopy_sequence)."

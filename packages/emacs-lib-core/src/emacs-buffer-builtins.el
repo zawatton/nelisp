@@ -2073,6 +2073,32 @@ modification hooks to run, so only then is its range scanned for them.")
              (setq stop t found t)))
          found)))
 
+;; Slot numbers of `emacs-buffer--ext' (see its cl-defstruct): TEXT-PROPS 3,
+;; MODIFIED-TICK 4, BASE-BUFFER 6, PROPERTY-DELTA 8.
+(defun emacs-buffer-builtins--note-property-commit (buffer)
+  "Record a changed native property mapping on BUFFER.
+Same effects as (emacs-buffer--native-property-mutation-committed BUFFER t)
+for an ext that is already registered, without the generic accessor layers."
+  (let ((ext (gethash buffer emacs-buffer--state)))
+    (if (not (and ext (fboundp 'nelisp--record-ref)))
+        (emacs-buffer--native-property-mutation-committed buffer t)
+      (let* ((base (nelisp--record-ref ext 6))
+             (owner-ext (if base (emacs-buffer--ensure-text-property-ext base) ext)))
+        (when (nelisp--record-ref ext 3)
+          (nelisp--record-set ext 3 nil))
+        (when (and (not (eq owner-ext ext)) (nelisp--record-ref owner-ext 3))
+          (nelisp--record-set owner-ext 3 nil))
+        (nelisp--record-set ext 4 (1+ (nelisp--record-ref ext 4)))
+        (let* ((owner (or base buffer))
+               (tick (nelisp-buffer-tick owner))
+               (snapshot (gethash owner emacs-buffer--native-char-tick-snapshots))
+               (delta (nelisp--record-ref owner-ext 8)))
+          (unless (and snapshot (= (car snapshot) tick))
+            (puthash owner (cons tick delta) emacs-buffer--native-char-tick-snapshots))
+          (nelisp--record-set owner-ext 8 (1+ delta)))
+        (setq emacs-buffer--char-props-seen t)
+        nil))))
+
 (defun emacs-buffer-builtins--commit-native-property-change
     (operation buffer start end payload value change-checked)
   "Apply an interval mutation and record its buffer effects.
@@ -2090,7 +2116,7 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
       (when (and (not change-checked) root)
         (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
               emacs-buffer-builtins--interval-insert-in-front-hooks nil))
-      (emacs-buffer--native-property-mutation-committed buffer t)
+      (emacs-buffer-builtins--note-property-commit buffer)
       (when (and records (not (eq buffer-undo-list t)))
         (when (fboundp 'files--note-undoable-change) (files--note-undoable-change))
         (setq buffer-undo-list
@@ -2136,9 +2162,20 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
             (setq emacs-buffer-builtins--modification-hooks-seen t)))
         (cond
          ((and quiet (not check-read-only) (eq buffer-undo-list t))
-          ;; Nothing has to inspect the old properties before the write.
-          (emacs-buffer-builtins--commit-native-property-change
-           operation buffer start end payload value nil))
+          ;; Nothing has to inspect the old properties before the write, and
+          ;; with undo disabled there is nothing to record: apply and commit here
+          ;; (the same effects as `--commit-native-property-change').
+          (let ((result (nelisp--tp-apply-mutation
+                         operation buffer root (1- start) (1- end) payload value)))
+            (when result
+              (when root
+                (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
+                      emacs-buffer-builtins--interval-insert-in-front-hooks nil))
+              (emacs-buffer-builtins--note-property-commit buffer)
+              (when (and emacs-buffer-builtins--indirect-made
+                         (emacs-buffer-builtins--indirect-family buffer))
+                (emacs-buffer-builtins--share-text-properties buffer)))
+            (and (not (eq operation 'put)) result)))
          ((emacs-buffer-builtins--property-change-p operation start end payload value)
           (when check-read-only
             (emacs-buffer-builtins--barf-if-buffer-read-only start end))
