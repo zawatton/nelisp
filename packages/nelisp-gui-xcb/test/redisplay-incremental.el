@@ -12,6 +12,27 @@
 (defvar gui-incremental--cursor-damaged-cells nil)
 (defvar emacs-redisplay--frame-title-update-needed nil)
 
+(ert-deftest gui-fast-call-falls-back-with-name-signature-and-arguments ()
+  "An unresolved call site passes its original call to the generic entry."
+  (require 'nelisp-gui-xcb-macros)
+  (let ((nelisp-gui-xcb--call-sites (make-hash-table :test 'eq))
+        (nelisp-gui-xcb--calls (make-hash-table :test 'eq))
+        calls)
+    (cl-letf (((symbol-function 'nelisp-gui-xcb-call)
+               (lambda (&rest call) (push call calls) 7)))
+      (dolist (call '(("gui_test_one" [:sint32 :pointer] 3)
+                      ("gui_test_void" [:void :pointer] 4)
+                      ("gui_test_point" [:void :pointer :double :double] 5 1.5 2)
+                      ("gui_test_types" [:uint64 :sint8 :sint16 :sint64 :uint8 :uint16 :uint32]
+                       1 2 3 4 5 6)
+                      ("gui_test_none" [:pointer])))
+        (setq calls nil)
+        (let ((value (eval (cons 'nelisp-gui-xcb-fast-call call) t)))
+          (should (equal calls (list call)))
+          (unless (eq (aref (cadr call) 0) :void)
+            (should (equal value 7)))))
+      (should (zerop (hash-table-count nelisp-gui-xcb--call-sites))))))
+
 (ert-deftest gui-incremental/pango-cursor-number-painters-are-precompiled ()
   "Register the measured number-only painter and its hot callees."
   (let (registered)

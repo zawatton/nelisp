@@ -52237,10 +52237,16 @@ before feat/windows-spawn; Windows targets get a CreateProcessW spawn-model
     ;; (`nl_val_load' materializes an immediate, direct cons or vectorlike
     ;; into scratch), so a bytecode catch's fixnum view matches a throw's
     ;; fixnum WORD and symbol views compare by symbol.
+    ;; Two real WORDs (low three bits not 000: fixnum, nil, t, cons, string,
+    ;; symbol, vectorlike) name the same object only when they are the same
+    ;; WORD, exactly GNU `eq': decide without materializing views.  Only a
+    ;; slot view (low bits 000: a bytecode catch's tag slot, a float or other
+    ;; boxed value) can denote an object through a different word.
     (defun nl_ct_tag_eq_w (a b)
       (if (= a b) 1
-        (nl_ct_tag_eq (nl_val_load a (alloc-bytes 32 8))
-                      (nl_val_load b (alloc-bytes 32 8)))))
+        (if (and (/= (logand a 7) 0) (/= (logand b 7) 0)) 0
+          (nl_ct_tag_eq (nl_val_load a (alloc-bytes 32 8))
+                        (nl_val_load b (alloc-bytes 32 8))))))
     ;; Shared raw-v1 handler ABI for evaluator, VM and U8b native code.
     ;; Push: ENV, rooted TAG_SLOT, integer metadata root NODE (32 bytes).
     ;; Pop: ENV, NODE in strict LIFO order, before releasing either root.
@@ -73776,8 +73782,10 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
          ;; buffer must not create an automatic local; a set elsewhere may.
          (if localized
              (nl_vector_set_slot box 2
-               (nelisp_env_lookup_value_w env frames
-                 (nl_vector_slot_word (nl_ent_w entry 5) 0) 0)) 0)
+               (if (= (nl_sym_direct_env_p env) 1)
+                   (nl_sym_find_value_w env (nl_vector_slot_word (nl_ent_w entry 5) 0) 0)
+                 (nelisp_env_lookup_value_w env frames
+                   (nl_vector_slot_word (nl_ent_w entry 5) 0) 0))) 0)
          (nl_vector_set_slot box 0 sym)
          (nl_vector_set_slot box 1 (if (= entry 0) (+ env 64)
                                      (nl_ent_w entry 0)))
