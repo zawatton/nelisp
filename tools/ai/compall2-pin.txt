@@ -108,6 +108,8 @@ nelisp--tp-split
 nelisp--tp-join
 nelisp--tp-has-some
 nelisp--tp-cut
+nelisp--tp-cut-found
+nelisp--tp-copy-plist
 nelisp--tp-walk
 nelisp--fx-lambda
 nelisp--tp-has-all
