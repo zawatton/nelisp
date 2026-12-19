@@ -7009,47 +7009,6 @@ FROM, default MAX-END, is the first candidate start tried."
       (aset caps 0 (cons start end))
       caps)))
 
-(defun nlre--looking-back (regexp &optional limit greedy)
-  "Return non-nil when REGEXP matches text ending at point.
-LIMIT bounds the initial backward scan.  GREEDY then extends a successful
-match one starting character at a time, as GNU Emacs 31.1 does."
-  (when (and limit (markerp limit)) (setq limit (marker-position limit)))
-  (when (and limit (not (integerp limit)))
-    (signal 'wrong-type-argument (list 'integer-or-marker-p limit)))
-  (let* ((origin (funcall nlre--point-function))
-         (base (funcall nlre--point-min-function))
-         (buffer-end (funcall nlre--point-max-function)))
-    (when (and limit (> limit origin))
-      (error "Invalid search bound (wrong side of point)"))
-    (let* ((narrowed (nlre--buffer-narrowed-p))
-           (text (if narrowed (funcall nlre--buffer-substring-function base buffer-end)
-                   (buffer-string)))
-           (off (if narrowed base 1))
-           (target (- origin off))
-           (lower (- (max base (or limit base)) off))
-           (compiled (nlre--compiled-pattern regexp))
-           (pos target)
-           caps)
-      ;; Backward search considers the greatest starting position first.
-      (while (and (not caps) (>= pos lower))
-        (setq caps (nlre--compiled-match-at-ending compiled text pos target))
-        (unless caps (setq pos (1- pos))))
-      ;; GNU's GREEDY loop tests only the immediately preceding start.  A
-      ;; failed one-character extension stops, even if an earlier start could
-      ;; independently match, and LIMIT no longer constrains this extension.
-      (when (and greedy caps)
-        (let ((nlre--inhibit-search-fastmap t) extended)
-          (while (and (> pos 0)
-                      (setq extended
-                            (nlre--compiled-match-at-ending
-                             compiled text (1- pos) target)))
-            (setq pos (1- pos) caps extended))))
-      (when caps
-        (setq nlre--last-caps caps)
-        (nlre--caps-offset off)
-        (setq nlre--last-buffer (funcall nlre--current-buffer-function))
-        t))))
-
 (defun nlre--window-search-backward (regexp cursor lower pmin pmax)
   "Return the start of the rightmost match of REGEXP at or before CURSOR.
 The match must start at or after LOWER and end at or before CURSOR; PMIN and
@@ -7062,6 +7021,9 @@ positions of the match.  Returns nil, leaving the caps unspecified, if none."
       (let* ((lo (max lower (- hi span)))
              (wb (max pmin (1- lo)))
              (text (funcall nlre--buffer-substring-function wb we))
+             ;; `\=' is the live point, which the search does not move.
+             (nlre--buffer-point-position
+              (- (funcall nlre--point-function) wb))
              (found (if (and (nlre--boundary-properties-p text)
                              (nlre--syntax-properties-needed-p regexp))
                         (let ((nlre--boundary-properties t)

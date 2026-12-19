@@ -32524,9 +32524,6 @@ Text after the value is not examined; the caller decides whether it is an error.
             (t (process-get process key))))
      (t t))))
 
-(unless (fboundp 'looking-back)
-  (defalias 'looking-back 'nlre--looking-back))
-
 (defvar nelisp--cc03-last-backward-regexp nil
   "Private copy of the last structurally valid backward-search regexp.")
 
