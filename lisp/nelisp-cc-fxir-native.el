@@ -1267,17 +1267,16 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                             (let ((slot (nelisp-cc-fxir-native--local (nth 1 it)))
                                   (name (nelisp-cc-fxir-native--cv (nth 3 it)))
                                   (init (if (nth 4 it) `(nl_cons_cdr_word ,v) v)))
-                              ;; Read the live declared_special bit of a symbol object
-                              ;; inline (the fast path of `nc_late_special_p'), so a
-                              ;; `defvar' run by any callee is seen at once and no call
-                              ;; is made; other name kinds take the shared test.
+;; Read the live declared_special bit of a symbol object inline: a
+                              ;; symbol object whose kind is 4 or 16 and whose bit is clear
+                              ;; is lexical at once, so a `defvar' run by any callee is seen
+                              ;; and no call is made.  Anything else (special, other name
+                              ;; kinds) takes the shared test.  Kept small: the units have a
+                              ;; size bound.
                               (list (cons (nelisp-cc-fxir-native--op-fallible-p :late-bind)
-                                          `(let* ((sf (if (= (logand ,name 7) 6) (ptr-read-u64 (- ,name 6) 0) 0))
-                                                  (sk (logand sf 63)))
-                                             (if (= (if (if (= sk 4) 1 (= sk 16))
-                                                        (logand sf 16384)
-                                                      (nc_late_special_p env ,name))
-                                                    0)
+                                          `(if (if (= (logand (if (= (logand ,name 7) 6) (ptr-read-u64 (- ,name 6) 0) 0) 16447) 4)
+                                                   1
+                                                 (= (nc_late_special_p env ,name) 0))
                                                  (setq ,slot ,v)
                                                (seq (setq st (nc_late_varbind env ,name ,init))
                                                     (if (= st 0)
