@@ -30493,11 +30493,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (/= (ptr-read-u64 env 168) 0) 1
                 (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
                   (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
-                    (if (= (let* ((nm (heap-read-u64 (- word 6) 8)))
+                    (if (= (let* ((nm (ptr-read-u64 (- word 6) 8)))
                              (if (= (logand nm 7) 4)
-                                 (let* ((sb (- nm 4)) (n0 (heap-read-u64 sb 8))
-                                        (n (if (< n0 0) (logand (heap-read-u64 sb 0) 9223372036854775807) n0)))
-                                   (if (< n 1) 0 (if (= (heap-read-u8 (heap-read-u64 sb 24) 0) 58) 1 0)))
+                                 (let* ((sb (- nm 4)) (n0 (ptr-read-u64 sb 8))
+                                        (n (if (< n0 0) (logand (ptr-read-u64 sb 0) 9223372036854775807) n0)))
+                                   (if (< n 1) 0 (if (= (ptr-read-u8 (ptr-read-u64 sb 24) 0) 58) 1 0)))
                                (bf_keyword_raw word))) 1)
                         1
                       ;; localized symbol (hdr bits 8-9 = 2): store into the selected buffer's cell as the lean arm does
@@ -41216,12 +41216,23 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (vec (if (= size 0) (nl_alloc_vector 0) (nl_alloc_vector_uninit size)))
              (slots (record-slot-count prototype))
              (src-fn (nl_word_payload prototype))
-             (i 0))
+             (i 0) (c 0)
+             ;; The prepared bit (128) of the prototype holds for the copy: the checker reads a constant's
+             ;; value only as the table of a switch, so no replaced constant may be anything but a symbol,
+             ;; nil or a fixnum.  The prototype itself is checked once, when the fast loop is on.
+             (bit (if (if (= (logand prototype 7) 6) (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0) 0)
+                      (if (= (wf_vl_ready2 prototype) 1) 128 0) 0)))
         (seq
          (while (< i count)
            (let* ((w (if (= base 0) (nl_cons_car_word captures)
                        (ptr-read-u64 base (* i 8)))))
              (seq
+              (if (= bit 0) 0
+                (seq (setq c (if (< i size) (ptr-read-u64 src (* i 8)) 0))
+                     (if (or (= c 3) (= (logand c 3) 1)) 0
+                       (if (= (logand c 7) 6)
+                           (if (= (logand (ptr-read-u64 c -6) 63) 4) 0 (setq bit 0))
+                         (setq bit 0)))))
               (extern-call nl_val_clone_into w (+ vec (+ 8 (* i 8))))
               (if (= base 0) (setq captures (nl_cons_cdr_word captures)) 0)
               (setq i (+ i 1)))))
@@ -41235,7 +41246,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (seq (ptr-write-u64 dst offset
                                     (if (= j 2) (+ vec 6) (ptr-read-u64 src-fn offset)))
                      (setq j (+ j 1)))))
-            (ptr-write-u64 dst 0 (+ 17 (* slots 256)))
+            (ptr-write-u64 dst 0 (+ (+ 17 bit) (* slots 256)))
             (+ dst 6))))))
     (defun bf_make_closure_w (args _pad)
       (let* ((prototype (wf_arg_word args 0)))
