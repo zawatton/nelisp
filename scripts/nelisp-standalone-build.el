@@ -73776,8 +73776,10 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
          ;; buffer must not create an automatic local; a set elsewhere may.
          (if localized
              (nl_vector_set_slot box 2
-               (nelisp_env_lookup_value_w env frames
-                 (nl_vector_slot_word (nl_ent_w entry 5) 0) 0)) 0)
+               (if (= (nl_sb_mirror_only_p env (nl_vector_slot_word (nl_ent_w entry 5) 0)) 1)
+                   (nelisp_env_lkv_mirror_w env (nl_vector_slot_word (nl_ent_w entry 5) 0) 0 0)
+                 (nelisp_env_lookup_value_w env frames
+                   (nl_vector_slot_word (nl_ent_w entry 5) 0) 0))) 0)
          (nl_vector_set_slot box 0 sym)
          (nl_vector_set_slot box 1 (if (= entry 0) (+ env 64)
                                      (nl_ent_w entry 0)))
