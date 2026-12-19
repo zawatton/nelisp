@@ -6,13 +6,21 @@
 
 (defconst sp2-text "foo bar baz qux quux corge grault garply waldo fred")
 
-(defun sp2-scan (&optional re)
+(defun sp2-scan-once (re)
   (save-excursion
     (goto-char (point-min))
     (let (r)
-      (while (re-search-forward (or re "\\sw+") nil t)
+      (while (re-search-forward re nil t)
         (push (cons (match-beginning 0) (match-end 0)) r))
       (nreverse r))))
+
+(defun sp2-scan (&optional re)
+  "All matches of RE, found again until 40 searches have run on this text.
+The memo is built only after 32 questions, so the first answer comes without it
+and the last with it; they must agree."
+  (let* ((re (or re "\\sw+")) (first (sp2-scan-once re)) (last first))
+    (dotimes (_ (1+ (/ 40 (1+ (length first))))) (setq last (sp2-scan-once re)))
+    (if (equal first last) last (list 'changed first last))))
 
 (defun sp2-punct () (string-to-syntax "."))
 
@@ -106,9 +114,9 @@
 
 (defmacro sp2-written ()
   '(progn
-(sp2-case writes-few (sp2-writes 17 60 40))
-(sp2-case writes-many (sp2-writes 4242 260 200))
-(sp2-case writes-text (sp2-writes 999 200 30))
+(sp2-case writes-few (sp2-writes 17 30 40))
+(sp2-case writes-many (sp2-writes 4242 110 90))
+(sp2-case writes-text (sp2-writes 999 80 30))
 
 ;; One harmful key among harmless ones ("w" on a word character changes nothing), so a
 ;; range missing from the memo lets the fast search run and gives the old answer.
@@ -128,15 +136,15 @@
     (list (md5 (prin1-to-string (nreverse out))) (nth 1 out) (car out))))
 
 (sp2-case harmful-put
-  (sp2-one-harmful 11 90 30 (lambda (b e v) (put-text-property b e 'syntax-table v))))
+  (sp2-one-harmful 11 30 30 (lambda (b e v) (put-text-property b e 'syntax-table v))))
 (sp2-case harmful-add
-  (sp2-one-harmful 12 60 30 (lambda (b e v) (add-text-properties b e (list 'syntax-table v)))))
+  (sp2-one-harmful 12 15 30 (lambda (b e v) (add-text-properties b e (list 'syntax-table v)))))
 (sp2-case harmful-set
-  (sp2-one-harmful 13 60 30 (lambda (b e v) (set-text-properties b e (list 'syntax-table v)))))
+  (sp2-one-harmful 13 15 30 (lambda (b e v) (set-text-properties b e (list 'syntax-table v)))))
 (sp2-case harmful-category
   (let ((p (make-symbol "p")) (w (make-symbol "w")))
     (put p 'syntax-table (sp2-punct)) (put w 'syntax-table (string-to-syntax "w"))
-    (sp2-one-harmful 14 60 30 (lambda (b e v) (put-text-property b e 'category (if (equal v (sp2-punct)) p w))))))
+    (sp2-one-harmful 14 15 30 (lambda (b e v) (put-text-property b e 'category (if (equal v (sp2-punct)) p w))))))
 ;; A small harmless write inside a long keyed span must not cut the span short.
 (sp2-case harmful-nested
   (let ((w (string-to-syntax "w")))
@@ -149,7 +157,7 @@
           (progn (put-text-property 4 7 'syntax-table w) (sp2-scan))
           (progn (put-text-property 38 44 'syntax-table w) (sp2-scan)))))
 (sp2-case harmful-many
-  (sp2-one-harmful 15 150 200 (lambda (b e v) (put-text-property b e 'syntax-table v))))))
+  (sp2-one-harmful 15 45 100 (lambda (b e v) (put-text-property b e 'syntax-table v))))))
 
 (sp2-written)
 
@@ -287,7 +295,7 @@
 (sp2-case harmful-indirect
   (let ((base (current-buffer)) (ind (make-indirect-buffer (current-buffer) " *sp2-ind*")) (flip nil))
     (unwind-protect
-        (sp2-one-harmful 16 40 20
+        (sp2-one-harmful 16 20 20
                          (lambda (b e v)
                            (with-current-buffer (if (setq flip (not flip)) ind base)
                              (put-text-property b e 'syntax-table v))))

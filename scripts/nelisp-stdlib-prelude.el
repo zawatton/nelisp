@@ -5966,7 +5966,9 @@ this count and the buffer's text tick are unchanged.  Face writes leave it alone
     t))
 
 (defvar nelisp--syntax-keys-memo (make-hash-table :test 'eq :weakness 'key)
-  "Owner buffer -> [TICK EPOCH RESULT] for `nelisp--syntax-keys-ranges'.")
+  "Owner buffer -> [TICK EPOCH RESULT] for `nelisp--syntax-keys-ranges'.
+RESULT is `absent', a list of ranges, `dense', or the number of questions asked
+about this text so far.")
 
 (defun nelisp--syntax-keys-owner (buffer)
   "Return the buffer that owns BUFFER's text: its base buffer, or BUFFER itself."
@@ -5983,8 +5985,10 @@ Return `absent' when no interval of the whole owner buffer has either key, a
 list of (START . END) zero-based offset ranges that contain every interval
 with one of them (it may also cover intervals whose key was removed later),
 or nil when nothing can be said: the owner has handed out a live interval
-plist, the current buffer's tree is not the owner's, the tree is stale, or the
-ranges are too many for separate visits to beat one walk of the whole tree.
+plist, the current buffer's tree is not the owner's, the tree is stale, the
+ranges are too many for separate visits to beat one walk of the whole tree, or
+fewer than 32 questions came since the last text change: indentation asks a few
+between two edits, and collecting the ranges would cost more than it saves.
 The answer is remembered per owner buffer for its text tick and
 `nelisp--tp-syntax-epoch'.  Every writer that can add either key moves one of
 the two (see `nelisp--tp-apply-mutation' and the text edit paths), and a
@@ -6003,14 +6007,28 @@ A caller must still read each plist, category symbol and descriptor live."
                (tick (nelisp-buffer-tick owner)))
            ;; `dense' claims nothing, so another key cannot make it wrong: a mode
            ;; that marks every string does not pay one walk for each mark.
-           (if (and memo (eql (aref memo 0) tick)
-                    (or (eql (aref memo 1) nelisp--tp-syntax-epoch)
-                        (eq (aref memo 2) 'dense)))
-               (and (not (eq (aref memo 2) 'dense)) (aref memo 2))
+           (cond
+            ((null memo)
+             (puthash owner (vector tick nelisp--tp-syntax-epoch 1)
+                      nelisp--syntax-keys-memo)
+             nil)
+            ((not (eql (aref memo 0) tick))
+             (aset memo 0 tick)
+             (aset memo 1 nelisp--tp-syntax-epoch)
+             (aset memo 2 1)
+             nil)
+            ((eq (aref memo 2) 'dense) nil)
+            ((and (integerp (aref memo 2)) (< (aref memo 2) 32))
+             (aset memo 2 (1+ (aref memo 2)))
+             nil)
+            ((and (eql (aref memo 1) nelisp--tp-syntax-epoch)
+                  (not (integerp (aref memo 2))))
+             (aref memo 2))
+            (t
              (let ((result (or (nelisp--syntax-tree-key-ranges root) 'absent)))
-               (puthash owner (vector tick nelisp--tp-syntax-epoch result)
-                        nelisp--syntax-keys-memo)
-               (and (not (eq result 'dense)) result)))))))
+               (aset memo 1 nelisp--tp-syntax-epoch)
+               (aset memo 2 result)
+               (and (not (eq result 'dense)) result))))))))
 
 (defun nelisp-syntax-table-properties-p (&optional include-overlays from to)
   "Return non-nil if accessible text in FROM..TO may have syntax properties.
@@ -14168,7 +14186,7 @@ If the memo of BUFFER's owner is current, add that range instead of losing it."
                (eql (aref memo 0) (nelisp-buffer-tick owner)))
       (let ((ranges (aref memo 2)))
         (cond
-         ((eq ranges 'dense))
+         ((or (eq ranges 'dense) (integerp ranges)))
          ((eq ranges 'absent) (setq ranges (list (cons start end))))
          (t
           (let ((before nil) (count 1))
@@ -14190,9 +14208,11 @@ An interval counts when its plist has `syntax-table' or `category'.
 Return `dense' instead when there are more than 64 ranges."
   (let ((lo 0) (hi (aref root 4)) (count 0) ranges)
     (nelisp--tp-do-span (node start root lo hi stop)
-      (let ((plist (aref node 3)))
-        (when (or (plist-member plist 'syntax-table)
-                  (plist-member plist 'category))
+      (let ((tail (aref node 3)))
+        (while (and tail (not (eq (car tail) 'syntax-table))
+                    (not (eq (car tail) 'category)))
+          (setq tail (cdr-safe (cdr tail))))
+        (when tail
           (let ((end (+ start (aref node 2))))
             (if (and ranges (= (cdar ranges) start))
                 (setcdr (car ranges) end)
