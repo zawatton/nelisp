@@ -593,9 +593,14 @@ Each row is (START END CONTINUATION TRUNCATED)."
          (entry (list glyphs 10 10 nil nil nil nil nil nil 4)))
     (dotimes (i 4) (aset glyphs i gutter))
     (should (emacs-redisplay--visible-insert-empty-tail-p entry 10))
+    ;; A `line-prefix' glyph has no source position and leaves the row empty.
+    (aset glyphs 4 (emacs-redisplay--make-glyph :char ?> :synthetic t))
+    (should (emacs-redisplay--visible-insert-empty-tail-p entry 10))
     ;; Negative controls: a body glyph or a nonempty source interval must no
-    ;; longer be accepted as the terminal empty row.
-    (aset glyphs 4 (emacs-redisplay--make-glyph :char ?x :face 'default))
+    ;; longer be accepted as the terminal empty row.  Buffer text and overlay
+    ;; strings always carry a source position.
+    (aset glyphs 4 (emacs-redisplay--make-glyph :char ?x :face 'default
+                                                :buf-pos 10))
     (should-not (emacs-redisplay--visible-insert-empty-tail-p entry 10))
     (aset glyphs 4 nil)
     (setf (nth 2 entry) 11)
