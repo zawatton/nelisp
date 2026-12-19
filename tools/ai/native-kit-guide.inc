@@ -43,6 +43,8 @@ All arguments/results below are raw integers/pointers, not Lisp WORDs. No alloca
 | `nl_ht_str_hash_raw(p,n)` | n>=0: full hash through 128 bytes, otherwise first/last 32 plus bounded strided middle, seeded with length. | `nk-ref-hash` / `nk-hash-differential` |
 | `nl_cstr_len_loop(ptr,n)` | First zero byte offset at/after n; readable NUL-terminated span; O(length-n). | `nk-ref-cstr-length` / `nk-cstr-differential` |
 | `nl_cstr_len(ptr)` | Null pointer gives 0, otherwise length excluding NUL. | `nk-ref-cstr-length` / `nk-cstr-differential` |
+| `m5_strmatch_at(hdata,hpos,ndata,npos,nlen)` | 1 when needle bytes `[npos,nlen)` equal haystack bytes at `hpos+npos`, else 0; reads only; O(nlen-npos). | `nelisp-search-bytes-reference` / `nk-search-differential` |
+| `m5_string_search_bytes(hdata,ndata,nlen,start,end)` | First match offset of an nlen>=1 byte needle in candidate offsets `[start,end]`, else -2; uses `nl_gb_fscan` (left in place) and `m5_strmatch_at`; reads only. | `nelisp-search-bytes-reference` / `nk-search-differential` |
 
 Reference twins and differential cases: `test/nelisp-native-kit-test.el`. These host tests interpret unchanged emitted DSL forms; binary equivalence is checked separately with the nkit5 acceptance tool. Hash helpers share `heap-read-u8/u64`, `ptr-read-u64`, `nl_ht_fold_tail`, `nl_ht_hash_words`, and `nl_ht_str_hash_bytes`. C-string entry shares its single loop provider across reader/eval insertion sites. No reader builtin or native capability is added.
 

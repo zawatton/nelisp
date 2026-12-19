@@ -7,6 +7,7 @@
 (load (expand-file-name "nk-mem.el" nk-loader-directory) nil t)
 (load (expand-file-name "nk-value.el" nk-loader-directory) nil t)
 (load (expand-file-name "nk-hash.el" nk-loader-directory) nil t)
+(load (expand-file-name "nk-search.el" nk-loader-directory) nil t)
 (load (expand-file-name "nk-chars.el" nk-loader-directory) nil t t)
 (load (expand-file-name "nk-text.el" nk-loader-directory) nil t t)
 ;; Future modules register providers here in dependency order. Loading never

@@ -34300,26 +34300,7 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; lock-file text parser. Returns the 0-based index or a negative miss.
     ;; Doc 238 A1: HDATA/NDATA are raw data pointers resolved once per search
     ;; (nothing allocates in the loop), not a per-byte `nl_bi_strptr' on a view.
-    (defun m5_strmatch_at (hdata hpos ndata npos nlen)
-      (if (>= npos nlen) 1
-        (if (= (heap-read-u8 hdata (+ hpos npos)) (heap-read-u8 ndata npos))
-            (m5_strmatch_at hdata hpos ndata (+ npos 1) nlen)
-          0)))
-    ;; Shared contiguous byte search. The Lisp reference is
-    ;; tools/ai/search-bytes-reference.el. Use the text kit's bounded scanner
-    ;; instead of rechecking a hit-bearing word at every following byte.
-    ;; Both string-search and the regexp exact-literal plan use this word.
-    (defun m5_string_search_bytes (hdata ndata nlen start end)
-      (let* ((first (ptr-read-u8 ndata 0)) (i start) (found -2))
-        (seq
-         (while (and (<= i end) (< found 0))
-           (seq
-            (setq i (nl_gb_fscan hdata i end first))
-            (if (< i 0) (setq i (+ end 1))
-              (if (or (= nlen 1) (= (m5_strmatch_at hdata i ndata 1 nlen) 1))
-                  (setq found i)
-                (setq i (+ i 1))))))
-         found)))
+    ,@(nk-registry-forms 'search-bytes)
     (defun m5_string_search (hay needle start)
       (let* ((nlen (m5_strlen needle))
              (end (- (m5_strlen hay) nlen)))

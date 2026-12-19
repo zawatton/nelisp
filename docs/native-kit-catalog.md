@@ -346,93 +346,92 @@ the design document records semantic near-duplicates and deferred regexp helpers
 | nk-text | [m5_char_vec_ascii_p](../scripts/nelisp-standalone-build.el#L33274) | m5 char vec ascii p — contract header pending. |
 | nk-alloc | [m5_builder_allocate_string](../scripts/nelisp-standalone-build.el#L33323) | m5 builder allocate string — contract header pending. |
 | nk-utf8 | [m5_push_char](../scripts/nelisp-standalone-build.el#L33822) | m5 push char — contract header pending. |
-| nk-search | [m5_string_search_bytes](../scripts/nelisp-standalone-build.el#L34312) | Shared contiguous byte search. The Lisp reference is tools/ai/search-bytes-reference.el. Use the text kit's bounded scanner instead of rechecking a hit-bearing word at every following byte. Both stri… |
-| nk-search | [m5_string_search](../scripts/nelisp-standalone-build.el#L34323) | m5 string search — contract header pending. |
-| nk-text | [m5_ascii_only_p](../scripts/nelisp-standalone-build.el#L35007) | `string-search' on char indices for unibyte and multibyte (tag 5) strings alike. UTF-8 makes a byte match of a valid needle a char match, so the byte scanner answers and only the START and result pos… |
-| nk-text | [m5_count_chars](../scripts/nelisp-standalone-build.el#L35009) | m5 count chars — contract header pending. |
-| nk-search | [m5_string_search_chars](../scripts/nelisp-standalone-build.el#L35013) | m5 string search chars — contract header pending. |
-| nk-text | [bf_pf_strict_ascii_p](../scripts/nelisp-standalone-build.el#L39599) | 1 when the cached mode requires pure-ASCII strings. |
-| nk-hash | [bf_pf_hash_name_p](../scripts/nelisp-standalone-build.el#L39726) | 1 when NAME is "hash-table" (the marker car of a hash-table object). |
-| nk-chars | [nl_sub_char_table_span](../scripts/nelisp-standalone-build.el#L40125) | A genuine kind-24 sub-char-table node is a 40-byte compact object: header, reserved nil WORD, then depth/min/contents WORDs. Validate the complete local geometry before allocation or field access. |
-| nk-chars | [nl_sub_char_table_body_valid](../scripts/nelisp-standalone-build.el#L40127) | nl sub char table body valid — contract header pending. |
-| nk-chars | [bf_sub_char_table_p_w](../scripts/nelisp-standalone-build.el#L40146) | bf sub char table p w — contract header pending. |
-| nk-chars | [bf_make_sub_char_table_w](../scripts/nelisp-standalone-build.el#L40148) | bf make sub char table w — contract header pending. |
-| nk-chars | [bf_sub_char_table_slot_w](../scripts/nelisp-standalone-build.el#L40175) | bf sub char table slot w — contract header pending. |
-| nk-chars | [bf_char_table_p_w](../scripts/nelisp-standalone-build.el#L40473) | --------------------------------------------------------------- Doc 186 P0/P1/P2 -- char-table Elisp-visible constructor/accessor layer. `nl_char_table_get_raw'/`nl_char_table_set_raw' (the entries-a… |
-| nk-chars | [nl_char_table_alloc_w](../scripts/nelisp-standalone-build.el#L40513) | nl_char_table_alloc SUBTYPE-PTR DEFAULT-PTR OUT -> CharTable(tag9). The one genuinely new native primitive Doc 186 §3.1 calls for -- every other char-table primitive already existed. No dedicated `ch… |
-| nk-chars | [nl_char_table_alloc_count_w](../scripts/nelisp-standalone-build.el#L40519) | nl char table alloc count w — contract header pending. |
-| nk-chars | [nl_char_table_alloc](../scripts/nelisp-standalone-build.el#L40536) | nl char table alloc — contract header pending. |
-| nk-chars | [bf_wrong_number_of_args_make_char_table](../scripts/nelisp-standalone-build.el#L40552) | wrong-number-of-arguments make-char-table 0 -- SUBTYPE is mandatory. `bf_make_record'/`bf_make_vector' share the same unguarded `nl_cons_car_ptr args' shape on a zero-arg call (a pre-existing, unrela… |
-| nk-chars | [bf_char_table_parent_cycle_error_w](../scripts/nelisp-standalone-build.el#L40579) | Match Emacs's prevention of parent cycles. The sparse map walker follows parent boxes directly, so keep this invariant at mutation time. Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
-| nk-chars | [bf_char_table_parent_cycle_error](../scripts/nelisp-standalone-build.el#L40597) | bf char table parent cycle error — contract header pending. |
-| nk-chars | [bf_map_char_table_wrong_arity](../scripts/nelisp-standalone-build.el#L40599) | bf map char table wrong arity — contract header pending. |
-| nk-chars | [bf_make_char_table_w](../scripts/nelisp-standalone-build.el#L40613) | make-char-table SUBTYPE &optional INIT. INIT defaults to nil, same as Emacs. `rest' (the cdr of the arg list past SUBTYPE) is Cons(7) iff INIT was actually passed -- an omitted &optional simply ends … |
-| nk-chars | [bf_char_table_subtype_w](../scripts/nelisp-standalone-build.el#L40636) | Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
-| nk-chars | [bf_char_table_parent_w](../scripts/nelisp-standalone-build.el#L40641) | Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
-| nk-chars | [bf_set_char_table_parent_w](../scripts/nelisp-standalone-build.el#L40657) | set-char-table-parent CHAR-TABLE PARENT -> PARENT (Emacs's own return convention, verified against host Emacs). PARENT nil clears the link (box+88 = 0, matching `nl_char_table_get_raw''s own "0 = no … |
-| nk-chars | [bf_map_char_table_w](../scripts/nelisp-standalone-build.el#L40671) | bf map char table w — contract header pending. |
-| nk-chars | [bf_char_table_extra_slot_w](../scripts/nelisp-standalone-build.el#L40699) | GNU chartab.c:539-575 bounds each accessor by the table's actual extra-slot count, rather than the subtype's current allocation property. Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
-| nk-chars | [bf_set_char_table_extra_slot_w](../scripts/nelisp-standalone-build.el#L40710) | Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
-| nk-chars | [bf_char_table_bad_range_w](../scripts/nelisp-standalone-build.el#L40722) | Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
-| nk-chars | [bf_char_table_bad_range](../scripts/nelisp-standalone-build.el#L40745) | bf char table bad range — contract header pending. |
-| nk-chars | [bf_char_table_range_w](../scripts/nelisp-standalone-build.el#L40760) | Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
-| nk-chars | [bf_set_char_table_range_w](../scripts/nelisp-standalone-build.el#L40776) | Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
-| nk-chars | [bf_wrong_type_char_table_p](../scripts/nelisp-standalone-build.el#L40790) | wrong-type-argument char-table-p OFFENDER -- mirrors `bf_wrong_type_symbolp' exactly, byte-packed the same way (verified the predicate name against host Emacs: `(char-table-parent 5)' signals `(wrong… |
-| nk-alloc | [bf_make_vector_w](../scripts/nelisp-standalone-build.el#L40820) | LENGTH must be a non-negative fixnum (GNU: wrong-type-argument wholenump). Unchecked, any object's payload word was used as the count. |
-| nk-alloc | [bf_make_vector](../scripts/nelisp-standalone-build.el#L40843) | bf make vector — contract header pending. |
-| nk-chars | [bf_nemacs_char_table_vector_p](../scripts/nelisp-standalone-build.el#L41804) | nelisp-emacs-lib keeps its sparse compatibility char-table as an exact seven-slot tagged vector. Ordinary vectors stay on the direct native aref/aset path; only this marker shape calls back into the … |
-| nk-chars | [bf_nemacs_char_table_owned_vector_p](../scripts/nelisp-standalone-build.el#L41815) | Current emacs-char-table-make owns an exact eight-slot vector; keep its marker test separate so legacy seven-slot storage remains unambiguous. |
-| nk-chars | [bf_nemacs_char_table_call_w](../scripts/nelisp-standalone-build.el#L42050) | bf nemacs char table call w — contract header pending. |
-| nk-chars | [bf_nemacs_char_table_call](../scripts/nelisp-standalone-build.el#L42057) | bf nemacs char table call — contract header pending. |
-| nk-hash | [bf_hash_table_p_raw](../scripts/nelisp-standalone-build.el#L42654) | bf hash table p raw — contract header pending. |
-| nk-hash | [bf_wrong_type_hash_table](../scripts/nelisp-standalone-build.el#L42726) | bf wrong type hash table — contract header pending. |
-| nk-chars | [bf_read_syntax_error](../scripts/nelisp-standalone-build.el#L43747) | bf read syntax error — contract header pending. |
-| nk-utf8 | [bf_read_one_external_utf8_p](../scripts/nelisp-standalone-build.el#L45552) | Check a bounded source window against the external UTF-8 rules used by string-as-multibyte. Skip eight ASCII bytes at a time. A group containing a non-ASCII byte uses the existing scalar validation. |
-| nk-utf8 | [bf_load_external_utf8_p_w](../scripts/nelisp-standalone-build.el#L45564) | bf load external utf8 p w — contract header pending. |
-| nk-hash | [bf_identity_hash](../scripts/nelisp-standalone-build.el#L45827) | Doc 201 §6.17: the hash that goes with `bf_eq2' -- it hashes exactly what `eq' compares, so `(eq a b)' implies equal hashes and two equal-content strings hash apart, as `sxhash-eq' does in Emacs. Sym… |
-| nk-value | [nl_bignum_prep_operand](../scripts/nelisp-standalone-build.el#L46211) | --- Doc 190 Phase C: bitwise (`logand'/`logior'/`logxor'/`lognot') and `ash' accept a Bignum (tag 13) operand ----------------------- Emacs bitwise ops treat every integer as an INFINITE-PRECISION tw… |
-| nk-value | [nl_bignum_dec_mag](../scripts/nelisp-standalone-build.el#L46227) | MAG_PTR's MAG_COUNT-limb magnitude, minus the constant 1, into OUT_PTR (caller-sized >= mag_count limbs) -- only ever called when MAG_PTR's value is known nonzero (a negative operand's magnitude is a… |
-| nk-value | [nl_bignum_twos_fill_pos](../scripts/nelisp-standalone-build.el#L46234) | Two's-complement digit I (0-indexed, LSB-first) of a NON-NEGATIVE operand's infinite extension, materialized for I in [0,N): the magnitude's own limbs, zero beyond MAG_COUNT. |
-| nk-value | [nl_bignum_twos_fill_neg](../scripts/nelisp-standalone-build.el#L46245) | Two's-complement digit I of a NEGATIVE operand's infinite extension, materialized for I in [0,N): `~(M-1)[i]', DEC_PTR already holding (M-1)'s limbs (`nl_bignum_dec_mag' above); beyond DEC_COUNT, `~0… |
-| nk-value | [nl_bignum_combine_loop](../scripts/nelisp-standalone-build.el#L46254) | Elementwise combine of two N-limb two's-complement windows TA/TB into R, by OPCODE (0 and, 1 or, 2 xor) -- shared by all three bitwise ops rather than three near-duplicate loops, since this DSL has n… |
-| nk-value | [nl_bignum_not_loop](../scripts/nelisp-standalone-build.el#L46264) | Bitwise NOT of N limbs SRC -> DST (used only to reconstruct a negative RESULT's magnitude below, via ~R + 1 -- NOT bit-inversion itself, unlike a carry-propagating negate, has no cross-limb dependenc… |
-| nk-value | [nl_bignum_finalize_bitop_w](../scripts/nelisp-standalone-build.el#L46302) | Convert a combined N-limb two's-complement window R, with inferred extension bit EXTR (0 = the window represents a non-negative value, 4294967295 = negative), back to sign+magnitude and write the can… |
-| nk-value | [nl_bignum_bitop_w](../scripts/nelisp-standalone-build.el#L46320) | Top-level driver for `logand'/`logior'/`logxor' (OPCODE 0/1/2) on two operands, either a fixnum or a Bignum: normalize both, widen to N = max(their limb counts) two's-complement digits, combine limbw… |
-| nk-value | [nl_bignum_bitop](../scripts/nelisp-standalone-build.el#L46345) | nl bignum bitop — contract header pending. |
-| nk-value | [nl_bignum_shl_zero_pad](../scripts/nelisp-standalone-build.el#L46391) | --- `ash', unified over fixnum and Bignum operands (see this block's own header comment for why the fixnum path is routed through the same magnitude-limb machinery rather than kept as a separate nati… |
-| nk-value | [nl_bignum_shl_bits_loop](../scripts/nelisp-standalone-build.el#L46395) | nl bignum shl bits loop — contract header pending. |
-| nk-value | [nl_bignum_ash_left_w](../scripts/nelisp-standalone-build.el#L46403) | Doc 215 builtin word ABI: nl_bignum_ash_left_w returns the result WORD (0 = signal stashed). |
-| nk-value | [nl_bignum_shr_sticky_low](../scripts/nelisp-standalone-build.el#L46421) | Right shift (K = -C > 0), floor semantics. Non-negative operand: a plain truncating (== floor, since magnitude is non-negative) logical shift of the magnitude. Negative operand: floor(-M/2^K) = -(cei… |
-| nk-value | [nl_bignum_shr_sticky](../scripts/nelisp-standalone-build.el#L46426) | nl bignum shr sticky — contract header pending. |
-| nk-value | [nl_bignum_shr_bits_loop](../scripts/nelisp-standalone-build.el#L46433) | nl bignum shr bits loop — contract header pending. |
-| nk-value | [nl_bignum_ash_right_w](../scripts/nelisp-standalone-build.el#L46443) | Doc 215 builtin word ABI: nl_bignum_ash_right_w returns the result WORD (0 = signal stashed). |
-| nk-value | [nl_bignum_ash_general_w](../scripts/nelisp-standalone-build.el#L46467) | `ash' top-level: normalize X (fixnum or Bignum), branch on shift direction. C (the shift count) stays fixnum-only -- the dispatch entry below still gates on tag 2 for it, unchanged. Doc 215 builtin w… |
-| nk-text | [nl_bi_strptr](../scripts/nelisp-standalone-build.el#L49945) | nl bi strptr — contract header pending. |
-| nk-text | [nl_bi_strlen](../scripts/nelisp-standalone-build.el#L49958) | nl bi strlen — contract header pending. |
-| nk-alloc | [nl_win_cmdline_valloc](../scripts/nelisp-standalone-build.el#L51098) | nl win cmdline valloc — contract header pending. |
-| nk-alloc | [nl_win_valloc](../scripts/nelisp-standalone-build.el#L51123) | --- small runtime buffers: SECURITY_ATTRIBUTES / STARTUPINFOW / --- --- PROCESS_INFORMATION / exit-code slot are handed to raw Win32 --- --- APIs that the OS itself reads (SECURITY_ATTRIBUTES, --- --… |
-| nk-chars | [nl_sf_condition_case_w](../scripts/nelisp-standalone-build.el#L53861) | nl sf condition case w — contract header pending. |
-| nk-text | [nl_bi_strptr](../scripts/nelisp-standalone-build.el#L54873) | nl bi strptr — contract header pending. |
-| nk-text | [nl_bi_strlen](../scripts/nelisp-standalone-build.el#L54886) | nl bi strlen — contract header pending. |
-| nk-alloc | [nl_mut_str_len](../scripts/nelisp-standalone-build.el#L55624) | nl mut str len — contract header pending. |
-| nk-mem | [nl_win_cstr_len](../scripts/nelisp-standalone-build.el#L62433) | Directory enumeration. `FindFirstFileW' takes a glob and hands back the FIRST entry with the handle, where `getdents64' hands back only a handle -- so the shim owns a small state block instead of a b… |
-| nk-alloc | [nl_thread_shared_alloc_impl_w](../scripts/nelisp-standalone-build.el#L64521) | nelisp-thread-shared-alloc SIZE -> raw mmap address. MAP_PRIVATE is process-private, while CLONE_VM makes the mapping visible to every worker task in this process, exactly as selfhost-mt-test.sh prov… |
-| nk-alloc | [nl_thread_shared_alloc_impl](../scripts/nelisp-standalone-build.el#L64524) | nl thread shared alloc impl — contract header pending. |
-| nk-utf8 | [nl_win_wcs_utf8_dup](../scripts/nelisp-standalone-build.el#L64754) | nl win wcs utf8 dup — contract header pending. |
-| nk-utf8 | [nl_win_utf8_wcs_dup](../scripts/nelisp-standalone-build.el#L64763) | nl win utf8 wcs dup — contract header pending. |
-| nk-mem | [nl_copy_bytes_into](../scripts/nelisp-standalone-build.el#L67187) | nl copy bytes into — contract header pending. |
-| nk-mem | [nl_cli_copy_bytes](../scripts/nelisp-standalone-build.el#L67400) | nl cli copy bytes — contract header pending. |
-| nk-hash | [nl_directcall_hash_rem](../scripts/nelisp-standalone-build.el#L75064) | nl directcall hash rem — contract header pending. |
-| nk-hash | [nl_directcall_hash_run](../scripts/nelisp-standalone-build.el#L75065) | nl directcall hash run — contract header pending. |
-| nk-hash | [nl_directcall_hash_get_leaf_w](../scripts/nelisp-standalone-build.el#L75088) | nl directcall hash get leaf w — contract header pending. |
-| nk-hash | [nl_directcall_hash_get](../scripts/nelisp-standalone-build.el#L75097) | nl directcall hash get — contract header pending. |
-| nk-hash | [nl_directcall_hash_slow](../scripts/nelisp-standalone-build.el#L75102) | nl directcall hash slow — contract header pending. |
-| nk-alloc | [nl_directcall_alloc_run](../scripts/nelisp-standalone-build.el#L75346) | nl directcall alloc run — contract header pending. |
-| nk-chars | [nl_s1_case_table](../scripts/nelisp-standalone-build.el#L81504) | The char-table to read for MODE (0 downcase, 1 upcase): the downcase table itself or its upcase extra slot; 0 declines. Extra slot 1 (the canonicalize table) must exist, as `nelisp--case-prepare-tabl… |
-| nk-chars | [nl_s1_case_map](../scripts/nelisp-standalone-build.el#L81516) | Simple mapping of ASCII char C through TBL, as `nelisp--case-simple-character': a non-negative integer entry wins, any other entry leaves C alone. -1 declines (entry outside ASCII). |
-| nk-chars | [nl_s1_case_wide](../scripts/nelisp-standalone-build.el#L81529) | Numeric casing for characters independent of the buffer's multibyte flag (casefiddle.c:248). Keep modifier bits and use the live slots, including any edits since set-case-table. Nil declines to Lisp. |
-| nk-chars | [nl_s1_case_string](../scripts/nelisp-standalone-build.el#L81548) | New string with every byte of ASCII-only S mapped through TBL, or nil. |
-| nk-chars | [nl_syntax_at_pos](../scripts/nelisp-standalone-build.el#L81804) | Shared syntax lookup over live intervals. Explicit nil shadows category; a category value is reread from its live symbol plist on every lookup. Alias routing remains guarded by the Lisp caller. |
+| nk-search | [m5_string_search](../scripts/nelisp-standalone-build.el#L34304) | m5 string search — contract header pending. |
+| nk-text | [m5_ascii_only_p](../scripts/nelisp-standalone-build.el#L34988) | `string-search' on char indices for unibyte and multibyte (tag 5) strings alike. UTF-8 makes a byte match of a valid needle a char match, so the byte scanner answers and only the START and result pos… |
+| nk-text | [m5_count_chars](../scripts/nelisp-standalone-build.el#L34990) | m5 count chars — contract header pending. |
+| nk-search | [m5_string_search_chars](../scripts/nelisp-standalone-build.el#L34994) | m5 string search chars — contract header pending. |
+| nk-text | [bf_pf_strict_ascii_p](../scripts/nelisp-standalone-build.el#L39580) | 1 when the cached mode requires pure-ASCII strings. |
+| nk-hash | [bf_pf_hash_name_p](../scripts/nelisp-standalone-build.el#L39707) | 1 when NAME is "hash-table" (the marker car of a hash-table object). |
+| nk-chars | [nl_sub_char_table_span](../scripts/nelisp-standalone-build.el#L40106) | A genuine kind-24 sub-char-table node is a 40-byte compact object: header, reserved nil WORD, then depth/min/contents WORDs. Validate the complete local geometry before allocation or field access. |
+| nk-chars | [nl_sub_char_table_body_valid](../scripts/nelisp-standalone-build.el#L40108) | nl sub char table body valid — contract header pending. |
+| nk-chars | [bf_sub_char_table_p_w](../scripts/nelisp-standalone-build.el#L40127) | bf sub char table p w — contract header pending. |
+| nk-chars | [bf_make_sub_char_table_w](../scripts/nelisp-standalone-build.el#L40129) | bf make sub char table w — contract header pending. |
+| nk-chars | [bf_sub_char_table_slot_w](../scripts/nelisp-standalone-build.el#L40156) | bf sub char table slot w — contract header pending. |
+| nk-chars | [bf_char_table_p_w](../scripts/nelisp-standalone-build.el#L40454) | --------------------------------------------------------------- Doc 186 P0/P1/P2 -- char-table Elisp-visible constructor/accessor layer. `nl_char_table_get_raw'/`nl_char_table_set_raw' (the entries-a… |
+| nk-chars | [nl_char_table_alloc_w](../scripts/nelisp-standalone-build.el#L40494) | nl_char_table_alloc SUBTYPE-PTR DEFAULT-PTR OUT -> CharTable(tag9). The one genuinely new native primitive Doc 186 §3.1 calls for -- every other char-table primitive already existed. No dedicated `ch… |
+| nk-chars | [nl_char_table_alloc_count_w](../scripts/nelisp-standalone-build.el#L40500) | nl char table alloc count w — contract header pending. |
+| nk-chars | [nl_char_table_alloc](../scripts/nelisp-standalone-build.el#L40517) | nl char table alloc — contract header pending. |
+| nk-chars | [bf_wrong_number_of_args_make_char_table](../scripts/nelisp-standalone-build.el#L40533) | wrong-number-of-arguments make-char-table 0 -- SUBTYPE is mandatory. `bf_make_record'/`bf_make_vector' share the same unguarded `nl_cons_car_ptr args' shape on a zero-arg call (a pre-existing, unrela… |
+| nk-chars | [bf_char_table_parent_cycle_error_w](../scripts/nelisp-standalone-build.el#L40560) | Match Emacs's prevention of parent cycles. The sparse map walker follows parent boxes directly, so keep this invariant at mutation time. Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
+| nk-chars | [bf_char_table_parent_cycle_error](../scripts/nelisp-standalone-build.el#L40578) | bf char table parent cycle error — contract header pending. |
+| nk-chars | [bf_map_char_table_wrong_arity](../scripts/nelisp-standalone-build.el#L40580) | bf map char table wrong arity — contract header pending. |
+| nk-chars | [bf_make_char_table_w](../scripts/nelisp-standalone-build.el#L40594) | make-char-table SUBTYPE &optional INIT. INIT defaults to nil, same as Emacs. `rest' (the cdr of the arg list past SUBTYPE) is Cons(7) iff INIT was actually passed -- an omitted &optional simply ends … |
+| nk-chars | [bf_char_table_subtype_w](../scripts/nelisp-standalone-build.el#L40617) | Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
+| nk-chars | [bf_char_table_parent_w](../scripts/nelisp-standalone-build.el#L40622) | Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
+| nk-chars | [bf_set_char_table_parent_w](../scripts/nelisp-standalone-build.el#L40638) | set-char-table-parent CHAR-TABLE PARENT -> PARENT (Emacs's own return convention, verified against host Emacs). PARENT nil clears the link (box+88 = 0, matching `nl_char_table_get_raw''s own "0 = no … |
+| nk-chars | [bf_map_char_table_w](../scripts/nelisp-standalone-build.el#L40652) | bf map char table w — contract header pending. |
+| nk-chars | [bf_char_table_extra_slot_w](../scripts/nelisp-standalone-build.el#L40680) | GNU chartab.c:539-575 bounds each accessor by the table's actual extra-slot count, rather than the subtype's current allocation property. Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
+| nk-chars | [bf_set_char_table_extra_slot_w](../scripts/nelisp-standalone-build.el#L40691) | Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
+| nk-chars | [bf_char_table_bad_range_w](../scripts/nelisp-standalone-build.el#L40703) | Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
+| nk-chars | [bf_char_table_bad_range](../scripts/nelisp-standalone-build.el#L40726) | bf char table bad range — contract header pending. |
+| nk-chars | [bf_char_table_range_w](../scripts/nelisp-standalone-build.el#L40741) | Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
+| nk-chars | [bf_set_char_table_range_w](../scripts/nelisp-standalone-build.el#L40757) | Doc 215 word ABI: result WORD, 0 after the signal is stashed. |
+| nk-chars | [bf_wrong_type_char_table_p](../scripts/nelisp-standalone-build.el#L40771) | wrong-type-argument char-table-p OFFENDER -- mirrors `bf_wrong_type_symbolp' exactly, byte-packed the same way (verified the predicate name against host Emacs: `(char-table-parent 5)' signals `(wrong… |
+| nk-alloc | [bf_make_vector_w](../scripts/nelisp-standalone-build.el#L40801) | LENGTH must be a non-negative fixnum (GNU: wrong-type-argument wholenump). Unchecked, any object's payload word was used as the count. |
+| nk-alloc | [bf_make_vector](../scripts/nelisp-standalone-build.el#L40824) | bf make vector — contract header pending. |
+| nk-chars | [bf_nemacs_char_table_vector_p](../scripts/nelisp-standalone-build.el#L41785) | nelisp-emacs-lib keeps its sparse compatibility char-table as an exact seven-slot tagged vector. Ordinary vectors stay on the direct native aref/aset path; only this marker shape calls back into the … |
+| nk-chars | [bf_nemacs_char_table_owned_vector_p](../scripts/nelisp-standalone-build.el#L41796) | Current emacs-char-table-make owns an exact eight-slot vector; keep its marker test separate so legacy seven-slot storage remains unambiguous. |
+| nk-chars | [bf_nemacs_char_table_call_w](../scripts/nelisp-standalone-build.el#L42031) | bf nemacs char table call w — contract header pending. |
+| nk-chars | [bf_nemacs_char_table_call](../scripts/nelisp-standalone-build.el#L42038) | bf nemacs char table call — contract header pending. |
+| nk-hash | [bf_hash_table_p_raw](../scripts/nelisp-standalone-build.el#L42635) | bf hash table p raw — contract header pending. |
+| nk-hash | [bf_wrong_type_hash_table](../scripts/nelisp-standalone-build.el#L42707) | bf wrong type hash table — contract header pending. |
+| nk-chars | [bf_read_syntax_error](../scripts/nelisp-standalone-build.el#L43728) | bf read syntax error — contract header pending. |
+| nk-utf8 | [bf_read_one_external_utf8_p](../scripts/nelisp-standalone-build.el#L45533) | Check a bounded source window against the external UTF-8 rules used by string-as-multibyte. Skip eight ASCII bytes at a time. A group containing a non-ASCII byte uses the existing scalar validation. |
+| nk-utf8 | [bf_load_external_utf8_p_w](../scripts/nelisp-standalone-build.el#L45545) | bf load external utf8 p w — contract header pending. |
+| nk-hash | [bf_identity_hash](../scripts/nelisp-standalone-build.el#L45808) | Doc 201 §6.17: the hash that goes with `bf_eq2' -- it hashes exactly what `eq' compares, so `(eq a b)' implies equal hashes and two equal-content strings hash apart, as `sxhash-eq' does in Emacs. Sym… |
+| nk-value | [nl_bignum_prep_operand](../scripts/nelisp-standalone-build.el#L46192) | --- Doc 190 Phase C: bitwise (`logand'/`logior'/`logxor'/`lognot') and `ash' accept a Bignum (tag 13) operand ----------------------- Emacs bitwise ops treat every integer as an INFINITE-PRECISION tw… |
+| nk-value | [nl_bignum_dec_mag](../scripts/nelisp-standalone-build.el#L46208) | MAG_PTR's MAG_COUNT-limb magnitude, minus the constant 1, into OUT_PTR (caller-sized >= mag_count limbs) -- only ever called when MAG_PTR's value is known nonzero (a negative operand's magnitude is a… |
+| nk-value | [nl_bignum_twos_fill_pos](../scripts/nelisp-standalone-build.el#L46215) | Two's-complement digit I (0-indexed, LSB-first) of a NON-NEGATIVE operand's infinite extension, materialized for I in [0,N): the magnitude's own limbs, zero beyond MAG_COUNT. |
+| nk-value | [nl_bignum_twos_fill_neg](../scripts/nelisp-standalone-build.el#L46226) | Two's-complement digit I of a NEGATIVE operand's infinite extension, materialized for I in [0,N): `~(M-1)[i]', DEC_PTR already holding (M-1)'s limbs (`nl_bignum_dec_mag' above); beyond DEC_COUNT, `~0… |
+| nk-value | [nl_bignum_combine_loop](../scripts/nelisp-standalone-build.el#L46235) | Elementwise combine of two N-limb two's-complement windows TA/TB into R, by OPCODE (0 and, 1 or, 2 xor) -- shared by all three bitwise ops rather than three near-duplicate loops, since this DSL has n… |
+| nk-value | [nl_bignum_not_loop](../scripts/nelisp-standalone-build.el#L46245) | Bitwise NOT of N limbs SRC -> DST (used only to reconstruct a negative RESULT's magnitude below, via ~R + 1 -- NOT bit-inversion itself, unlike a carry-propagating negate, has no cross-limb dependenc… |
+| nk-value | [nl_bignum_finalize_bitop_w](../scripts/nelisp-standalone-build.el#L46283) | Convert a combined N-limb two's-complement window R, with inferred extension bit EXTR (0 = the window represents a non-negative value, 4294967295 = negative), back to sign+magnitude and write the can… |
+| nk-value | [nl_bignum_bitop_w](../scripts/nelisp-standalone-build.el#L46301) | Top-level driver for `logand'/`logior'/`logxor' (OPCODE 0/1/2) on two operands, either a fixnum or a Bignum: normalize both, widen to N = max(their limb counts) two's-complement digits, combine limbw… |
+| nk-value | [nl_bignum_bitop](../scripts/nelisp-standalone-build.el#L46326) | nl bignum bitop — contract header pending. |
+| nk-value | [nl_bignum_shl_zero_pad](../scripts/nelisp-standalone-build.el#L46372) | --- `ash', unified over fixnum and Bignum operands (see this block's own header comment for why the fixnum path is routed through the same magnitude-limb machinery rather than kept as a separate nati… |
+| nk-value | [nl_bignum_shl_bits_loop](../scripts/nelisp-standalone-build.el#L46376) | nl bignum shl bits loop — contract header pending. |
+| nk-value | [nl_bignum_ash_left_w](../scripts/nelisp-standalone-build.el#L46384) | Doc 215 builtin word ABI: nl_bignum_ash_left_w returns the result WORD (0 = signal stashed). |
+| nk-value | [nl_bignum_shr_sticky_low](../scripts/nelisp-standalone-build.el#L46402) | Right shift (K = -C > 0), floor semantics. Non-negative operand: a plain truncating (== floor, since magnitude is non-negative) logical shift of the magnitude. Negative operand: floor(-M/2^K) = -(cei… |
+| nk-value | [nl_bignum_shr_sticky](../scripts/nelisp-standalone-build.el#L46407) | nl bignum shr sticky — contract header pending. |
+| nk-value | [nl_bignum_shr_bits_loop](../scripts/nelisp-standalone-build.el#L46414) | nl bignum shr bits loop — contract header pending. |
+| nk-value | [nl_bignum_ash_right_w](../scripts/nelisp-standalone-build.el#L46424) | Doc 215 builtin word ABI: nl_bignum_ash_right_w returns the result WORD (0 = signal stashed). |
+| nk-value | [nl_bignum_ash_general_w](../scripts/nelisp-standalone-build.el#L46448) | `ash' top-level: normalize X (fixnum or Bignum), branch on shift direction. C (the shift count) stays fixnum-only -- the dispatch entry below still gates on tag 2 for it, unchanged. Doc 215 builtin w… |
+| nk-text | [nl_bi_strptr](../scripts/nelisp-standalone-build.el#L49926) | nl bi strptr — contract header pending. |
+| nk-text | [nl_bi_strlen](../scripts/nelisp-standalone-build.el#L49939) | nl bi strlen — contract header pending. |
+| nk-alloc | [nl_win_cmdline_valloc](../scripts/nelisp-standalone-build.el#L51079) | nl win cmdline valloc — contract header pending. |
+| nk-alloc | [nl_win_valloc](../scripts/nelisp-standalone-build.el#L51104) | --- small runtime buffers: SECURITY_ATTRIBUTES / STARTUPINFOW / --- --- PROCESS_INFORMATION / exit-code slot are handed to raw Win32 --- --- APIs that the OS itself reads (SECURITY_ATTRIBUTES, --- --… |
+| nk-chars | [nl_sf_condition_case_w](../scripts/nelisp-standalone-build.el#L53842) | nl sf condition case w — contract header pending. |
+| nk-text | [nl_bi_strptr](../scripts/nelisp-standalone-build.el#L54854) | nl bi strptr — contract header pending. |
+| nk-text | [nl_bi_strlen](../scripts/nelisp-standalone-build.el#L54867) | nl bi strlen — contract header pending. |
+| nk-alloc | [nl_mut_str_len](../scripts/nelisp-standalone-build.el#L55605) | nl mut str len — contract header pending. |
+| nk-mem | [nl_win_cstr_len](../scripts/nelisp-standalone-build.el#L62414) | Directory enumeration. `FindFirstFileW' takes a glob and hands back the FIRST entry with the handle, where `getdents64' hands back only a handle -- so the shim owns a small state block instead of a b… |
+| nk-alloc | [nl_thread_shared_alloc_impl_w](../scripts/nelisp-standalone-build.el#L64502) | nelisp-thread-shared-alloc SIZE -> raw mmap address. MAP_PRIVATE is process-private, while CLONE_VM makes the mapping visible to every worker task in this process, exactly as selfhost-mt-test.sh prov… |
+| nk-alloc | [nl_thread_shared_alloc_impl](../scripts/nelisp-standalone-build.el#L64505) | nl thread shared alloc impl — contract header pending. |
+| nk-utf8 | [nl_win_wcs_utf8_dup](../scripts/nelisp-standalone-build.el#L64735) | nl win wcs utf8 dup — contract header pending. |
+| nk-utf8 | [nl_win_utf8_wcs_dup](../scripts/nelisp-standalone-build.el#L64744) | nl win utf8 wcs dup — contract header pending. |
+| nk-mem | [nl_copy_bytes_into](../scripts/nelisp-standalone-build.el#L67168) | nl copy bytes into — contract header pending. |
+| nk-mem | [nl_cli_copy_bytes](../scripts/nelisp-standalone-build.el#L67381) | nl cli copy bytes — contract header pending. |
+| nk-hash | [nl_directcall_hash_rem](../scripts/nelisp-standalone-build.el#L75045) | nl directcall hash rem — contract header pending. |
+| nk-hash | [nl_directcall_hash_run](../scripts/nelisp-standalone-build.el#L75046) | nl directcall hash run — contract header pending. |
+| nk-hash | [nl_directcall_hash_get_leaf_w](../scripts/nelisp-standalone-build.el#L75069) | nl directcall hash get leaf w — contract header pending. |
+| nk-hash | [nl_directcall_hash_get](../scripts/nelisp-standalone-build.el#L75078) | nl directcall hash get — contract header pending. |
+| nk-hash | [nl_directcall_hash_slow](../scripts/nelisp-standalone-build.el#L75083) | nl directcall hash slow — contract header pending. |
+| nk-alloc | [nl_directcall_alloc_run](../scripts/nelisp-standalone-build.el#L75327) | nl directcall alloc run — contract header pending. |
+| nk-chars | [nl_s1_case_table](../scripts/nelisp-standalone-build.el#L81485) | The char-table to read for MODE (0 downcase, 1 upcase): the downcase table itself or its upcase extra slot; 0 declines. Extra slot 1 (the canonicalize table) must exist, as `nelisp--case-prepare-tabl… |
+| nk-chars | [nl_s1_case_map](../scripts/nelisp-standalone-build.el#L81497) | Simple mapping of ASCII char C through TBL, as `nelisp--case-simple-character': a non-negative integer entry wins, any other entry leaves C alone. -1 declines (entry outside ASCII). |
+| nk-chars | [nl_s1_case_wide](../scripts/nelisp-standalone-build.el#L81510) | Numeric casing for characters independent of the buffer's multibyte flag (casefiddle.c:248). Keep modifier bits and use the live slots, including any edits since set-case-table. Nil declines to Lisp. |
+| nk-chars | [nl_s1_case_string](../scripts/nelisp-standalone-build.el#L81529) | New string with every byte of ASCII-only S mapped through TBL, or nil. |
+| nk-chars | [nl_syntax_at_pos](../scripts/nelisp-standalone-build.el#L81785) | Shared syntax lookup over live intervals. Explicit nil shadows category; a category value is reread from its live symbol plist on every lookup. Alias routing remains guarded by the Lisp caller. |
 ## nkit7 remaining private and duplicated helper families
 
 Counts are distinct word names in `tools/ai/native-inventory.tsv` matched by the name regular expression shown; they are an approximation of "words that implement the family" (a name can match two rows, subsystem users are included), not proven duplicates. Platform copies count once. Ranked by count:
@@ -478,6 +477,8 @@ All arguments/results below are raw integers/pointers, not Lisp WORDs. No alloca
 | `nl_ht_str_hash_raw(p,n)` | n>=0: full hash through 128 bytes, otherwise first/last 32 plus bounded strided middle, seeded with length. | `nk-ref-hash` / `nk-hash-differential` |
 | `nl_cstr_len_loop(ptr,n)` | First zero byte offset at/after n; readable NUL-terminated span; O(length-n). | `nk-ref-cstr-length` / `nk-cstr-differential` |
 | `nl_cstr_len(ptr)` | Null pointer gives 0, otherwise length excluding NUL. | `nk-ref-cstr-length` / `nk-cstr-differential` |
+| `m5_strmatch_at(hdata,hpos,ndata,npos,nlen)` | 1 when needle bytes `[npos,nlen)` equal haystack bytes at `hpos+npos`, else 0; reads only; O(nlen-npos). | `nelisp-search-bytes-reference` / `nk-search-differential` |
+| `m5_string_search_bytes(hdata,ndata,nlen,start,end)` | First match offset of an nlen>=1 byte needle in candidate offsets `[start,end]`, else -2; uses `nl_gb_fscan` (left in place) and `m5_strmatch_at`; reads only. | `nelisp-search-bytes-reference` / `nk-search-differential` |
 
 Reference twins and differential cases: `test/nelisp-native-kit-test.el`. These host tests interpret unchanged emitted DSL forms; binary equivalence is checked separately with the nkit5 acceptance tool. Hash helpers share `heap-read-u8/u64`, `ptr-read-u64`, `nl_ht_fold_tail`, `nl_ht_hash_words`, and `nl_ht_str_hash_bytes`. C-string entry shares its single loop provider across reader/eval insertion sites. No reader builtin or native capability is added.
 
