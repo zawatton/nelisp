@@ -30,9 +30,10 @@ tools/ai/nc1-native-check.sh compares; a corpus row is dormant unless a
 function of that name with the same fxir is defined.")
 
 (defvar nelisp-cc-fxir-native-windows
-  (string-prefix-p "windows" (or (getenv "NELISP_STANDALONE_TARGET") ""))
-  "Non-nil generates no rows, so the word VM keeps every record: Win64 builds
-\(the Win64 lowering is not validated yet).")
+  (and (string-prefix-p "windows" (or (getenv "NELISP_STANDALONE_TARGET") ""))
+       (equal (getenv "NELISP_FXIR_NATIVE_WIN64") "0"))
+  "Non-nil generates no rows, so the word VM keeps every record.
+Set NELISP_FXIR_NATIVE_WIN64=0 for such a Win64 build.")
 
 (defun nelisp-cc-fxir-native--read-data (file const)
   (when (file-readable-p file)
