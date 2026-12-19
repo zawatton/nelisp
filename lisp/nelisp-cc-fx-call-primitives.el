@@ -2058,7 +2058,7 @@
                                                    (setq i (- i 1))))
                                               (setq go 0))))
                                         (ptr-write-u64 resw 0 newroot)
-                                        0)))))))))))))))))))
+                                        0)))))))))))))))))))))
     ;; One pair of PROPS (a cons cell word) added to the node N: 1 when the plist changed.
     (defun nl_tp_apply_pair (n pc)
       (let* ((vc (nl_cons_cdr_word pc)) (tail (nl_tp_slot n 3)) (found 0) (changed 0))
