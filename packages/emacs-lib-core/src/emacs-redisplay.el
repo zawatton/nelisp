@@ -285,6 +285,12 @@ This can differ from logical columns times the nominal cell width.")
 
 ;;; Glyph / glyph-row / glyph-matrix struct (Doc 43 §2.3)
 
+;; Reading a checked slot costs about twenty times an unchecked one in this
+;; runtime, and a single cursor move reads many.  These four types are
+;; private to redisplay, so their accessors skip the type check; `aref'
+;; still rejects anything that is not a record or vector.
+(cl-declaim (optimize (safety 0)))
+
 (cl-defstruct (emacs-redisplay-glyph
                (:constructor emacs-redisplay--make-glyph)
                (:copier      nil))
@@ -458,6 +464,8 @@ Each value is evaluated once, left to right, like a constructor call."
   (backend     nil)                ;; emacs-tui-backend handle (nil OK)
   (window-cache nil)               ;; alist (window-id . glyph-matrix)
   (text-cache  nil))               ;; Phase 3.B.7 buffer-string LRU
+
+(cl-declaim (optimize (safety 1)))
 
 (defun emacs-redisplay-glyph-matrix-dirty-rows (matrix)
   "Backward-compatible alias for MATRIX's dirty row bitvector."
