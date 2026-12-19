@@ -622,6 +622,12 @@ form, needed by the guarded (redefinable) primitives."
                       (if (= (logand (ptr-read-u8 (- ,a 6) 0) 63) ,(cdr spec)) 7 3))
                   (if (= tag 0) 0 3)))
             0)))
+      ;; type-of: the native kernel, guarded by the live function cell (id 141);
+      ;; a decline (0) takes the generic call.
+      (`(type-of . 1)
+       `(if ,(nelisp-cc-fxir-native--subr-guard (or site 'site) (+ 17 141))
+            (bf_type_of_kernel_w ,a env)
+          0))
       ;; char-table-p: kind 9 is one; vectors (8) and records (12) may be
       ;; char-tables by their contents and take the generic call.
       (`(char-table-p . 1)

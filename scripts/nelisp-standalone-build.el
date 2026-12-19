@@ -35164,6 +35164,7 @@ bytes are written into a fresh 8-byte buffer instead."
        ((= id 138) (if (= (nl_val_tag a) 17) 7 3))
        ((= id 139) (if (= (nl_k23_name (nl_word_canon a)) 0) 3 7))
        ((= id 140) (let* ((w (nl_word_canon a))) (if (= (nl_cl_unwrap w) w) 3 7)))
+       ((= id 141) (bf_type_of_kernel_w a env))
        (t 0)))
     (defun m5_fx_leaf_header (cache)
       (let* ((sym (if (= (logand cache 7) 6)
@@ -43090,6 +43091,66 @@ bytes are written into a fresh 8-byte buffer instead."
                                         495957928749 21))
                     (detail (bf_commandp_detail_w original fun specs keys env)))
                detail))))))
+    ;; type-of kernel: the type symbol from the object's kind, as GNU's Fcl_type_of
+    ;; reads the tag.  Returns the symbol WORD, or 0 to decline to
+    ;; `nelisp--type-of-reference'.  Result symbols come from the vector in the
+    ;; variable `nelisp--type-of-symbols' (prelude): 0 string, 1 integer, 2 symbol,
+    ;; 3 cons, 4 float, 5 hash-table, 6 byte-code-function, 7 subr,
+    ;; 8 interpreted-function, 9 nelisp--syntax-table, 10-25 record (tag result)
+    ;; pairs, 26 builtin, 27 font-spec, 28 emacs-cc-font-2--font-spec, 29 nemacs-frame.
+    (defun bf_type_of_sym_eq (a b)
+      (= (nl_word_canon a) (nl_word_canon b)))
+    (defun bf_type_of_kernel_w (a0 env)
+      (let* ((tbl (wf_cmpl_var_w env 3255381746650998126 3271424420097325428 32488847970236787 23)))
+        (if (/= (nl_val_tag tbl) 8) 0
+          (if (< (nl_vector_length tbl) 30) 0
+            (let* ((w (nl_word_canon a0)) (tag (nl_val_tag w)))
+              (cond
+               ((= (logand w 3) 1) (nl_vector_slot_word tbl 1))
+               ((or (= w 3) (= w 7)) (nl_vector_slot_word tbl 2))
+               ((= tag 13) (nl_vector_slot_word tbl 1))
+               ((= tag 4) (nl_vector_slot_word tbl 2))
+               ((= (m5_string_tag_p tag) 1) (nl_vector_slot_word tbl 0))
+               ((= tag 3) (nl_vector_slot_word tbl 4))
+               ((= tag 22) (nl_vector_slot_word tbl 5))
+               ((= tag 17) (nl_vector_slot_word tbl 6))
+               ((= tag 20) (nl_vector_slot_word tbl 7))
+               ((= tag 23)
+                (if (/= (nl_k23_name w) 0) (nl_vector_slot_word tbl 7)
+                  (if (= (nl_cl_unwrap w) w) 0 (nl_vector_slot_word tbl 8))))
+               ((= tag 7)
+                (if (/= (nl_k23_name w) 0) 0
+                  (if (/= (nl_cl_unwrap w) w) 0
+                    (let* ((ca (nl_cons_car_word w)) (ct (nl_val_tag ca)))
+                      (if (or (= (logand ca 3) 1) (= ca 3)) (nl_vector_slot_word tbl 3)
+                        (if (= ct 4)
+                            (if (or (= (bf_type_of_sym_eq ca (nl_vector_slot_word tbl 26)) 1)
+                                    (= (bf_type_of_sym_eq ca (nl_vector_slot_word tbl 27)) 1)
+                                    (= (bf_type_of_sym_eq ca (nl_vector_slot_word tbl 28)) 1))
+                                0 (nl_vector_slot_word tbl 3))
+                          (if (= ct 7)
+                              (if (= (bf_type_of_sym_eq (nl_cons_car_word ca)
+                                                        (nl_vector_slot_word tbl 29)) 1)
+                                  0 (nl_vector_slot_word tbl 3))
+                            (if (= (m5_string_tag_p ct) 1) (nl_vector_slot_word tbl 3) 0))))))))
+               ((= tag 12)
+                (let* ((raw (nl_record_type_word w)) (tw (nl_word_canon raw)))
+                  (if (/= (nl_val_tag tw) 4) 0
+                    (if (= (bf_type_of_sym_eq tw (nl_vector_slot_word tbl 9)) 1) 0
+                      (let* ((i 10) (res raw))
+                        (seq
+                         (while (< i 26)
+                           (if (= (bf_type_of_sym_eq tw (nl_vector_slot_word tbl i)) 1)
+                               (seq (setq res (nl_vector_slot_word tbl (+ i 1))) (setq i 26))
+                             (setq i (+ i 2))))
+                         res))))))
+               (t 0)))))))
+    (defun bf_type_of_w (args env _pad)
+      (let* ((answer (bf_type_of_kernel_w (wf_arg_word args 0) env)))
+        (if (/= answer 0) answer
+          ;; nelisp--type-of-reference
+          (wf_slow_named_w args env 3255381746650998126 3271424420097325428
+                           7164775599194924402 101 25))))
     (defun bf_commandp_w (args env _pad)
       (let* ((answer (bf_commandp_values_w (wf_arg_word args 0)
                                           (wf_arg_word args 1) env)))
@@ -46937,6 +46998,7 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "atom")     :word . (if (= (heap-sexp-tag-word (wf_arg_word args 0)) 7) 3 7))
     ((:lit "functionp") :word . (bf_functionp_w args env 0))
     ((:lit "commandp") :word . (bf_commandp_w args env 0))
+    ((:lit "type-of") :word . (bf_type_of_w args env 0))
     ;; NativeSubr has its own tag; the legacy builtin cons remains accepted.
     ((:lit "subrp")    :word . (let* ((obj (wf_arg_ptr args 0)))
                            (if (= (sexp-tag obj) 18)
@@ -47729,7 +47791,7 @@ the name path costs time, never an answer)."
     "commandp"
     "nl--read-int" "nl--int-token-p" "nl--read-float-token" "nl--nthcdr"
     "byte-code" "byte-code-function-p" "make-byte-code" "fetch-bytecode" "make-closure"
-    "arrayp" "sequencep" "bufferp" "markerp"
+    "arrayp" "sequencep" "bufferp" "markerp" "type-of"
     "vectorp" "listp" "nlistp" "zerop" "set" "makunbound" "symbol-value" "symbol-function" "fboundp" "functionp" "boundp" "featurep" "provide" "require"
     "symbol-name" "bare-symbol" "intern" "intern-soft" "make-symbol" "nelisp--intern-lookup" "nelisp--intern-table-symbols" "nelisp--nconc-tail"
     "nelisp--symbol-position-op"
@@ -48806,7 +48868,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       string-to-char string-to-multibyte string-to-unibyte stringp subrp sxhash-eq
       sxhash-equal sxhash-eql
       symbol-function symbol-name symbol-value symbol-with-pos-p symbolp thread-spawn
-      unibyte-string-p vectorp zerop)
+      type-of unibyte-string-p vectorp zerop)
     ((1 . 2)
       commandp delete-char
       atan butlast ceiling eval featurep floor intern intern-soft last log make-char-table
@@ -56210,7 +56272,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nl--read-int" "nl--int-token-p" "nl--read-float-token" "nl--nthcdr"
     "commandp"
     "byte-code" "byte-code-function-p" "make-byte-code" "fetch-bytecode" "make-closure"
-    "arrayp" "sequencep" "bufferp" "markerp"
+    "arrayp" "sequencep" "bufferp" "markerp" "type-of"
     "vectorp" "listp" "nlistp" "zerop" "set" "makunbound" "symbol-value" "symbol-function" "fboundp" "functionp" "boundp" "featurep" "provide" "require"
     "symbol-name" "bare-symbol" "intern" "intern-soft" "make-symbol" "nelisp--intern-lookup" "nelisp--intern-table-symbols" "nelisp--nconc-tail"
     "nelisp--symbol-position-op"
@@ -74760,7 +74822,7 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     ;; type-of predicates (leaf bodies in `nl_directcall_leaf_value').
     ("char-table-p" 136) ("nelisp--native-sub-char-table-p" 137)
     ("byte-code-function-p" 138) ("nelisp--lisp-primitive-p" 139)
-    ("nelisp--closure-p" 140)
+    ("nelisp--closure-p" 140) ("type-of" 141)
     ("nelisp--local-file-test" 132) ("nelisp--expand-clean-file-name" 133)
     ("nelisp--rx-exec" 134)
     ;; Existing native command classifier, shared by every callback caller.
@@ -75023,7 +75085,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; Both callers validate the live definition and its arity first.
         (if (if (or (and (>= id 90) (<= id 102))
                     (and (>= id 126) (or (<= id 131) (= id 134)
-                                         (and (>= id 136) (<= id 140)))))
+                                         (and (>= id 136) (<= id 141)))))
                 (if (= id 100) (= argc 2) 1) 0)
             (let* ((state (ptr-read-u64 env 176)))
               (if (if (= state 0) 1 (>= (ptr-read-u64 state 0) 32768)) 2
@@ -75284,7 +75346,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ,(if nelisp-standalone--callpath-disabled
              '(if (or (= id 1) (= id 87) (= id 88)
                       (and (>= id 90) (<= id 102))
-                      (and (>= id 123) (<= id 140))) 1 0)
+                      (and (>= id 123) (<= id 141))) 1 0)
            (let ((small (apply #'logior
                                (mapcar (lambda (entry) (ash 1 (+ entry 16)))
                                        '(-16 1 3 4 7 10 11))))
@@ -75295,7 +75357,7 @@ remains the reference. No production hit/fallback counters are emitted."
                   (if (< id -16) 0 (logand (shr ,small (+ id 16)) 1))
                 (if (< id 112)
                     (if (< id 87) 0 (logand (shr ,middle (- id 87)) 1))
-                  (if (< id 123) 0 (<= id 140)))))))
+                  (if (< id 123) 0 (<= id 141)))))))
       (defun nl_directcall_length_w (value)
         ;; Count only direct proper lists on the fast path. The checked
         ;; sequence implementation handles cycles, other kinds and errors.
@@ -75738,9 +75800,9 @@ remains the reference. No production hit/fallback counters are emitted."
                                (= (logand hdr 63) 4))
                           (wf_bytecode_call_leaf_alias env mem fi argc cell fw) 2)
                     (if (if (= lo 0) 1 (if (> lo 128)
-                                           ;; Ids 123-131 and 136-140 only.
+                                           ;; Ids 123-131 and 136-141 only.
                                            (if (<= lo 148) (< lo 140)
-                                             (or (< lo 153) (> lo 157)))
+                                             (or (< lo 153) (> lo 158)))
                                            0))
                         ;; A live apply Subr is not a leaf call. Its immutable
                         ;; interpreter descriptor also covers held Subr objects.
@@ -75864,7 +75926,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                      ;; Enter their word bodies before the general id router.
                                      (if (or (= id 92) (and (>= id 94) (<= id 99))
                                              (and (= id 100) (= argc 2)) (and (>= id 126) (<= id 131))
-                                             (and (>= id 136) (<= id 140)))
+                                             (and (>= id 136) (<= id 141)))
                                          (let* ((b (if (> argc 1) (ptr-read-u64 base 8) 3))
                                                 (w (nl_directcall_leaf_value id a b env)))
                                            (if (= w 0)
@@ -75943,7 +76005,7 @@ remains the reference. No production hit/fallback counters are emitted."
             2
            (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                         (or (<= id 114) (= id 116) (and (>= id 122) (<= id 134))
-                            (and (>= id 136) (<= id 140))))
+                            (and (>= id 136) (<= id 141))))
                    (let* ((state (ptr-read-u64 env 176)))
                      (if (= state 0) 0 (< (ptr-read-u64 state 0) 32768)))
                  0)

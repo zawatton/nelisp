@@ -29547,8 +29547,19 @@ argument end extends over right padding (textprop.c:2123)."
 (unless (fboundp 'nelisp--native-functionp)
   (fset 'nelisp--native-functionp (symbol-function 'functionp)))
 
-(unless (fboundp 'type-of)
-  (defun type-of (x)
+(defvar nelisp--type-of-symbols
+  (vector 'string 'integer 'symbol 'cons 'float 'hash-table 'byte-code-function
+          'subr 'interpreted-function 'nelisp--syntax-table
+          'nelisp-buffer 'buffer 'nelisp-ec-buffer 'buffer 'emacs-window 'window
+          'emacs-frame 'frame 'nelisp-marker 'marker 'nelisp-marker-ins 'marker
+          'nelisp-overlay 'overlay 'emacs-window-configuration 'window-configuration
+          'builtin 'font-spec 'emacs-cc-font-2--font-spec 'nemacs-frame)
+  "Result symbols of the native `type-of' kernel (see bf_type_of_kernel_w).")
+
+;; `type-of' is a native builtin (kernel in scripts/nelisp-standalone-build.el);
+;; this is its reference for every object the kernel declines.
+(unless (fboundp 'nelisp--type-of-reference)
+  (defun nelisp--type-of-reference (x)
     "Return X's basic GNU Emacs type, or the name stored in a record."
     (cond
      ((null x) 'symbol)
