@@ -825,3 +825,35 @@ evidence: target/nkit6/results.json sha256=88a7af7f08344fba8e8a7aee5a5116a565975
 ** S4.4 Final self-gate (diagnostic until source commits exist)
 cmd: grep -qx 'status: PASS' target/nkit6/selfgate-receipt
 #+NOTE: Final receipt sha256=6113a1b2b7c15bde39a15504203a53ad906dfcf6bbb64d0fa486ff0f73e576c8; status FAIL retained.
+
+* nkit7 results (2026-12-19, base 829a395e8 = r158 plus regexp crash fix)
+- Loading: =nk-loader.el= now loads every module (registry, layout, mem,
+  value, hash, search, chars, text). The two direct loads in the build file
+  are gone.
+- Merged moves (mem, value, hash, text, chars via loader): fresh captures of
+  base and candidate in the same checkout path with the pinned identity
+  (=NELISP_SOURCE_REVISION=829a395e8=, =NELISP_VERSION=nkit7-identity=).
+  =forms.el= and =arena.el= byte-identical; =native-kit-accept.py= with the
+  nkit3 calibration files (sha256 49653e18.. and afc9f7af..): PASS.
+  The classifier needed one fix: a raw 32-byte tag-22 block that only looked
+  like a hash table aborted it (controls 6/6 still pass).
+- Byte search move (=m5_strmatch_at=, =m5_string_search_bytes= into
+  =nk-search=): forms, arena identical to the candidate and the executable
+  differs only in the three source-derived slots, but the dump classifier
+  FAILS: arena length delta +2240 (calibrated cap 1728) and relocations +80
+  (cap 59). A second capture of the same sources differs from the first by
+  0 / +2 only, so the delta is deterministic, not capture noise; its cause
+  is not identified. Not accepted; owner decision needed.
+- Same-body deduplication (executable changes, so identity is not required):
+  | Group | Result |
+  | nl_gb_blen = nl_u8_clen_at | merged; nl_gb_fwd calls nl_u8_clen_at |
+  | nl_cce_clear = nl_clx_write_nil (build file) | merged |
+  | sha256/sha512/md5 hex nibble | merged then REVERTED: the link unit holding md5/sha512 does not contain nl_sha256_hex_nibble (unresolved symbol) |
+  | sha1 hex nibble | separate object, kept on purpose |
+  | write-nil copies in lisp/nelisp-cc-evalport-*.el | separate objects, not merged |
+- Checks on the final build: binary 41780912 bytes vs 41780984 for the base
+  (smaller by 72); tier check PASS (21185 rows, 0 findings, 0 promotions);
+  Ir medians of three vs the r159 pin: pe -0.021%, sk +0.005%, ucl +0.008%,
+  ld1 -0.019%, fw +0.001%, bw +0.028%; 27 related par rows match.
+- Not done: the list of same-purpose words with different bodies, the full
+  par run, the self-gate, merging the other same-body groups.
