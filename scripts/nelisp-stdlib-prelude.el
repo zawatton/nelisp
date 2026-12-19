@@ -23051,8 +23051,12 @@ Keep the change result for `put' too; public callers mask its return value."
     (setq object (or object nelisp--current-buffer))
     (if (and (not (stringp object))
              (fboundp 'emacs-buffer-builtins--mutate-buffer-text-properties))
-        (emacs-buffer-builtins--mutate-buffer-text-properties
-         operation object start end payload value)
+        ;; The current buffer goes straight to the layer that does the work.
+        (if (eq object nelisp--current-buffer)
+            (emacs-buffer-builtins--mutate-current-text-properties
+             operation start end payload value)
+          (emacs-buffer-builtins--mutate-buffer-text-properties
+           operation object start end payload value))
       (let ((root (nelisp--tp-validate object start end nil nil))
             (lo nelisp--tp-vs) (hi nelisp--tp-ve))
         ;; Validation leaves its offsets unchanged for an empty range.
