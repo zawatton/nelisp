@@ -4692,7 +4692,7 @@ Use the per-owner memo of `nelisp--syntax-keys-ranges' for the whole buffer,
 else scan the accessible text.  Writing `face' changes neither memo key, and a
 buffer that ever handed out a live interval plist is never remembered, because
 a caller can add a key to such a plist without any writer running."
-  (or (eq (nelisp--syntax-keys-ranges) 'absent)
+  (or (eq (nelisp--syntax-keys-ranges t) 'absent)
       (not (text-property-not-all (point-min) (point-max) 'syntax-table nil))))
 
 (defun nlre--nat-class-properties-safe-p (program)

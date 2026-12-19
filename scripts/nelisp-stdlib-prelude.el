@@ -5967,8 +5967,7 @@ this count and the buffer's text tick are unchanged.  Face writes leave it alone
 
 (defvar nelisp--syntax-keys-memo (make-hash-table :test 'eq :weakness 'key)
   "Owner buffer -> [TICK EPOCH RESULT] for `nelisp--syntax-keys-ranges'.
-RESULT is `absent', a list of ranges, `dense', or the number of questions asked
-about this text so far.")
+RESULT is `absent', a list of ranges, or `dense'.")
 
 (defun nelisp--syntax-keys-owner (buffer)
   "Return the buffer that owns BUFFER's text: its base buffer, or BUFFER itself."
@@ -5979,55 +5978,70 @@ about this text so far.")
           buffer)
     buffer))
 
-(defun nelisp--syntax-keys-ranges ()
+(defvar nelisp--syntax-keys-asked (vector nil 0 0)
+  "[NAME TICK COUNT]: the buffer name object and text tick of the last question
+to `nelisp--syntax-keys-ranges', and how many came in a row for that text.
+It only delays an answer, so a wrong match costs time and never correctness.")
+
+(defun nelisp--syntax-keys-ranges (&optional now)
   "Describe where the current buffer's text carries syntax-table or category keys.
 Return `absent' when no interval of the whole owner buffer has either key, a
 list of (START . END) zero-based offset ranges that contain every interval
 with one of them (it may also cover intervals whose key was removed later),
 or nil when nothing can be said: the owner has handed out a live interval
-plist, the current buffer's tree is not the owner's, the tree is stale, the
-ranges are too many for separate visits to beat one walk of the whole tree, or
-fewer than 32 questions came since the last text change: indentation asks a few
-between two edits, and collecting the ranges would cost more than it saves.
+plist, the current buffer's tree is not the owner's, the tree is stale, or the
+ranges are too many for separate visits to beat one walk of the whole tree.
+Unless NOW, also return nil for the first 32 questions about one text:
+indentation asks a few between two edits, and collecting the ranges would cost
+more than it saves.  A caller that would scan the whole text itself passes NOW.
 The answer is remembered per owner buffer for its text tick and
 `nelisp--tp-syntax-epoch'.  Every writer that can add either key moves one of
 the two (see `nelisp--tp-apply-mutation' and the text edit paths), and a
 removal only shrinks the true set, so the remembered ranges stay a superset.
 A caller must still read each plist, category symbol and descriptor live."
   (let* ((buffer nelisp--current-buffer)
-         (owner (nelisp--syntax-keys-owner buffer))
-         (root (nelisp-buffer-text-properties owner)))
-    (and root
-         (eq (aref buffer 9) root)
-         (= (aref root 4) (nelisp-buffer-len owner))
-         (fboundp 'emacs-buffer-builtins--native-text-properties-at)
-         (not (and nelisp--syntax-exposed-buffers
-                   (gethash owner nelisp--syntax-exposed-buffers)))
-         (let ((memo (gethash owner nelisp--syntax-keys-memo))
-               (tick (nelisp-buffer-tick owner)))
-           ;; `dense' claims nothing, so another key cannot make it wrong: a mode
-           ;; that marks every string does not pay one walk for each mark.
-           (cond
-            ((null memo)
-             (puthash owner (vector tick nelisp--tp-syntax-epoch 1)
-                      nelisp--syntax-keys-memo)
-             nil)
-            ((not (eql (aref memo 0) tick))
-             (aset memo 0 tick)
-             (aset memo 1 nelisp--tp-syntax-epoch)
-             (aset memo 2 1)
-             nil)
-            ((eq (aref memo 2) 'dense) nil)
-            ((and (integerp (aref memo 2)) (< (aref memo 2) 32))
-             (aset memo 2 (1+ (aref memo 2)))
-             nil)
-            ((and (eql (aref memo 1) nelisp--tp-syntax-epoch)
-                  (not (integerp (aref memo 2))))
-             (aref memo 2))
-            (t
-             (let ((result (or (nelisp--syntax-tree-key-ranges root) 'absent)))
-               (aset memo 1 nelisp--tp-syntax-epoch)
-               (aset memo 2 result)
+         (asked nelisp--syntax-keys-asked)
+         (name (nelisp-buffer-name buffer))
+         (seen (nelisp-buffer-tick buffer))
+         (same (eq (aref asked 0) name)))
+    (cond
+     ((and same (not now) (not (eql (aref asked 1) seen)))
+      (aset asked 1 seen)
+      (aset asked 2 1)
+      nil)
+     ((and same (not now) (< (aref asked 2) 32))
+      (aset asked 2 (1+ (aref asked 2)))
+      nil)
+     (t
+      (aset asked 0 name)
+      (aset asked 1 seen)
+      (or same (aset asked 2 1))
+      (let* ((owner (nelisp--syntax-keys-owner buffer))
+             (root (nelisp-buffer-text-properties owner)))
+        (and root
+             (eq (aref buffer 9) root)
+             (= (aref root 4) (nelisp-buffer-len owner))
+             (fboundp 'emacs-buffer-builtins--native-text-properties-at)
+             (not (and nelisp--syntax-exposed-buffers
+                       (gethash owner nelisp--syntax-exposed-buffers)))
+             (let* ((memo (gethash owner nelisp--syntax-keys-memo))
+                    (tick (nelisp-buffer-tick owner))
+                    (current (and memo (eql (aref memo 0) tick)))
+                    (result (and current (aref memo 2))))
+               ;; `dense' claims nothing, so another key cannot make it wrong: a
+               ;; mode that marks every string does not pay one walk for each mark.
+               (cond
+                ((eq result 'dense))
+                ((and current (eql (aref memo 1) nelisp--tp-syntax-epoch)))
+                ((or now same)
+                 (setq result (or (nelisp--syntax-tree-key-ranges root) 'absent))
+                 (or memo (setq memo (puthash owner (vector tick 0 nil)
+                                              nelisp--syntax-keys-memo)))
+                 (aset memo 0 tick)
+                 (aset memo 1 nelisp--tp-syntax-epoch)
+                 (aset memo 2 result))
+                (t (setq result nil)))
+               (and result (aset asked 2 32))
                (and (not (eq result 'dense)) result))))))))
 
 (defun nelisp-syntax-table-properties-p (&optional include-overlays from to)
@@ -6046,11 +6060,13 @@ With INCLUDE-OVERLAYS, also return non-nil if the buffer has overlays."
           (and (boundp 'char-property-alias-alist)
                (assq 'syntax-table char-property-alias-alist)))
       t)
-     ((eq (nelisp--syntax-keys-ranges) 'absent) nil)
      ((and root (= (aref root 4) (nelisp-buffer-len owner)))
       (if (or from to)
-          (nelisp--syntax-tree-properties root (1- (or from (point-min)))
-                                         (1- (or to (point-max))))
+          (let ((lo (or from (point-min))) (hi (or to (point-max))))
+            ;; The walk of a short span is cheaper than the question.
+            (and (not (and (> (- hi lo) 64)
+                           (eq (nelisp--syntax-keys-ranges) 'absent)))
+                 (nelisp--syntax-tree-properties root (1- lo) (1- hi))))
         (let ((lo (point-min)) (hi (point-max))
               (tick (buffer-modified-tick owner))
               (cached nelisp--syntax-property-cache)
@@ -6061,7 +6077,8 @@ With INCLUDE-OVERLAYS, also return non-nil if the buffer has overlays."
                    (= (aref cached 1) tick)
                    (= (aref cached 2) lo) (= (aref cached 3) hi))
               (aref cached 4)
-            (let ((found (nelisp--syntax-tree-properties root (1- lo) (1- hi))))
+            (let ((found (and (not (eq (nelisp--syntax-keys-ranges) 'absent))
+                              (nelisp--syntax-tree-properties root (1- lo) (1- hi)))))
               (unless exposed
                 (setq nelisp--syntax-property-cache (vector owner tick lo hi found)))
               found)))))
@@ -14186,7 +14203,7 @@ If the memo of BUFFER's owner is current, add that range instead of losing it."
                (eql (aref memo 0) (nelisp-buffer-tick owner)))
       (let ((ranges (aref memo 2)))
         (cond
-         ((or (eq ranges 'dense) (integerp ranges)))
+         ((eq ranges 'dense))
          ((eq ranges 'absent) (setq ranges (list (cons start end))))
          (t
           (let ((before nil) (count 1))
