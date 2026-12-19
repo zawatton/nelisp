@@ -16,6 +16,11 @@
       emacs-os-explicit-system-configuration system-configuration
       system-type 'windows-nt)
 
+;; GNU w32.c init_environment: without HOME, the home directory is %APPDATA%.
+(let ((home (getenv "HOME")) (appdata (getenv "APPDATA")))
+  (when (and (or (null home) (equal home "")) appdata (not (equal appdata "")))
+    (setenv "HOME" (subst-char-in-string ?\\ ?/ appdata))))
+
 (let* ((root (expand-file-name (getenv "NELISP_HOME")))
        (etc (expand-file-name "vendor/emacs-etc" root)))
   ;; Rebase the packed image's build-machine paths onto the deployed tree.
