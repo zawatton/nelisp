@@ -2876,7 +2876,11 @@ buffers are returned regardless."
   (let ((native emacs-buffer-builtins--native-buffer-modified-tick)
         (target (or buffer (current-buffer))))
     (if (or (null native)
-            (and (fboundp 'nelisp-ec-buffer-p) (nelisp-ec-buffer-p target)))
+            ;; `nelisp-ec-buffer-p' is the costly check: ask it last.
+            (and (not (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p target)))
+                 (if (bufferp target)
+                     (and (fboundp 'nelisp-ec-buffer-p) (nelisp-ec-buffer-p target))
+                   (signal 'wrong-type-argument (list 'bufferp target)))))
         (emacs-buffer-builtins-buffer-modified-tick buffer)
       (+ (funcall native buffer)
          (let ((ext (emacs-buffer--native-property-state target)))
