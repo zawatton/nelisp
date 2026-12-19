@@ -325,6 +325,7 @@
 (defun nelisp-eln-limple-load (path)
   "Validate and execute PATH's NeLisp LIMPLE unit."
   (let ((handle (nelisp-eln-system-loader-open path))
+        (nelisp-eln-registration--load-tables nil)
         (entered nil))
     (unwind-protect
         (let* ((metadata
@@ -408,6 +409,9 @@
                                unit))
                     nelisp-eln-limple--last-registered)
                 (setf (nelisp-eln-limple--unit-ephemeral unit) nil)))))
-      (unless entered (nelisp-eln-system-loader-close handle)))))
+      (unless entered
+        (nelisp-eln-registration--release-load-tables
+         nelisp-eln-registration--load-tables)
+        (nelisp-eln-system-loader-close handle)))))
 
 (provide 'nelisp-eln-limple)

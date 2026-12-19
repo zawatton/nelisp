@@ -3512,11 +3512,34 @@ S7.6 pin-end fixture."
           (error "ELN LIMPLE: lost function cell guard roots"))))
     roots))
 
+;; A loaded unit keeps raw addresses of its guard, import, direct-call, Subr
+;; and constant tables in native code (r15 and the imports table), where the
+;; collector cannot see them.  `alloc-bytes' blocks live in the collected
+;; arena, so the sweep freed them and reused the memory under a running
+;; loop.  These tables are therefore carved from libc `calloc' memory: it is
+;; outside the arena, so it is never swept and never moved by compaction.
+;; A unit stays loaded for the process lifetime; only a load that fails
+;; before native code can run releases its tables.
+(defvar nelisp-eln-registration--calloc nil)
+
+(defvar nelisp-eln-registration--load-tables :unbound
+  "Table addresses made by the load in progress, or :unbound.")
+
 (defun nelisp-eln-registration--limple-zero-table (size)
-  (let ((table (alloc-bytes size 8)))
-    (dotimes (word (/ size 8))
-      (ptr-write-u64 table (* 8 word) 0))
+  "Return SIZE zeroed bytes outside the collected arena, 16-byte aligned."
+  (let* ((calloc (or nelisp-eln-registration--calloc
+                     (setq nelisp-eln-registration--calloc
+                           (nelisp-eln-system-loader-libc-symbol "calloc"))))
+         (table (ptr-call calloc 1 (max 16 size) 0 0 0 0)))
+    (unless (> table 0) (error "ELN LIMPLE: cannot allocate a unit table"))
+    (unless (eq nelisp-eln-registration--load-tables :unbound)
+      (push table nelisp-eln-registration--load-tables))
     table))
+
+(defun nelisp-eln-registration--release-load-tables (tables)
+  "Free TABLES made by a load whose native code never ran."
+  (let ((free (nelisp-eln-system-loader-libc-symbol "free")))
+    (dolist (table tables) (ptr-call free table 0 0 0 0 0))))
 
 (defun nelisp-eln-registration--limple-direct-template (count inits env ticket reserve)
   (let ((scratch (ptr-call reserve env ticket 0 0 0 0))
@@ -3568,7 +3591,8 @@ S7.6 pin-end fixture."
 (defun nelisp-eln-registration--install-rooted-imports (link imports &optional data)
   "Fill the authenticated LINK cell with a table of runtime IMPORTS."
   (let* ((addresses (append (mapcar #'nelisp-native-load--symbol-addr imports) data))
-         (table (alloc-bytes (* 8 (length addresses)) 8)))
+         (table (nelisp-eln-registration--limple-zero-table
+                 (* 8 (length addresses)))))
     (cl-loop for address in addresses for offset from 0 by 8
              do (ptr-write-u64 table offset address))
     (ptr-write-u64 link 0 table)
