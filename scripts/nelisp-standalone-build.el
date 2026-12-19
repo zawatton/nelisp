@@ -30254,12 +30254,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                          (wl (+ dmap (* len 4)))
                                          (aux (+ wl (* len 4)))
                                          (tab (data-addr wf_bcv_info))
-                                         (pc 0) (fail 0) (failpc 0) (prev -1) (np 0)
+                                         (pc 0) (fail 0) (failpc 0) (prev -1) (np 0) (cur -1)
                                          (op 0) (e 0) (ol 0) (arg 0) (cc 0) (fl 0) (am 0) (z 0)
                                          (d 0) (nd 0) (need 0) (net 0) (sp 0) (rc 0))
                                     (seq
-                                     (while (< z (/ (+ pad (* len 4) 7) 8))
-                                       (seq (ptr-write-u64 flags (* z 8) 0) (setq z (+ z 1))))
+                                     (let* ((zn (/ (+ pad (* len 4) 7) 8)))
+                                       (while (< z zn)
+                                         (seq (ptr-write-u64 flags (* z 8) 0) (setq z (+ z 1)))))
                                      (ptr-write-u64 base 8 (+ (* len 16) 256))
                                      ;; Pass A: decode.
                                      (while (and (= fail 0) (< pc len))
@@ -30322,11 +30323,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                           (setq rc (wf_bcv_edge dmap wl base 0 init maxd))
                                           (if (/= rc 0) (seq (setq fail rc) (setq failpc 0)) 0))
                                        0)
-                                     (while (and (= fail 0) (> (ptr-read-u64 base 0) 0))
+                                     (while (and (= fail 0) (or (>= cur 0) (> (ptr-read-u64 base 0) 0)))
                                        (seq
-                                        (setq z (- (ptr-read-u64 base 0) 1))
-                                        (ptr-write-u64 base 0 z)
-                                        (setq pc (ptr-read-u32 wl (* z 4)))
+                                        (if (>= cur 0) (setq pc cur)
+                                          (seq
+                                           (setq z (- (ptr-read-u64 base 0) 1))
+                                           (ptr-write-u64 base 0 z)
+                                           (setq pc (ptr-read-u32 wl (* z 4)))))
+                                        (setq cur -1)
                                         (setq d (- (ptr-read-u32 dmap (* pc 4)) 1))
                                         (setq op (ptr-read-u8 data pc))
                                         (setq e (+ tab (* op 8)))
@@ -30357,7 +30361,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                               (seq
                                                (if (or (= fl 1) (= fl 4)) 0
                                                  (if (>= (+ pc ol) len) (setq rc 17)
-                                                   (setq rc (wf_bcv_edge dmap wl base (+ pc ol) nd maxd))))
+                                                   (let* ((nx (+ pc ol)) (dn (ptr-read-u32 dmap (* nx 4))))
+                                                     (if (= dn 0)
+                                                         (seq (ptr-write-u32 dmap (* nx 4) (+ nd 1)) (setq cur nx))
+                                                       (if (= (- dn 1) nd) 0 (setq rc 16))))))
                                                (if (= rc 0)
                                                    (if (= fl 0) 0
                                                      (if (or (= fl 1) (= fl 2))
