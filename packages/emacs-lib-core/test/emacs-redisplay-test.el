@@ -4337,28 +4337,55 @@ buffer char at the overlay's start position."
               (should-not (text-property-any 4 8 'fontified t)))))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
-(ert-deftest emacs-redisplay-test-fontify-visible-runs-defer-jit-buffers ()
-  "JIT-locked buffers are not synchronously fontified during redisplay."
-  (let ((buffer (generate-new-buffer " *redisplay-jit-fontify-test*")))
+(ert-deftest emacs-redisplay-test-fontify-visible-runs-run-fontification-functions ()
+  "A buffer with `fontification-functions' is fontified where it is visible."
+  (let ((buffer (generate-new-buffer " *redisplay-jit-fontify-test*")) calls)
     (unwind-protect
         (with-current-buffer buffer
-          (insert "visible folded")
+          (insert "visible " (make-string 5000 ?f) " after")
           (setq-local buffer-invisibility-spec '((folded . t)))
           (setq-local font-lock-mode t)
           (setq-local jit-lock-mode t)
-          (put-text-property 9 15 'invisible 'folded)
+          (put-text-property 9 5009 'invisible 'folded)
+          (set-buffer-modified-p nil)
+          (setq-local fontification-functions
+                      (list (lambda (start)
+                              (push start calls)
+                              (with-silent-modifications
+                                (put-text-property
+                                 start (next-single-property-change
+                                        start 'invisible nil (point-max))
+                                 'fontified t)))))
           (cl-letf (((symbol-function 'font-lock-ensure)
                      (lambda (&rest _args)
-                       (ert-fail "font-lock-ensure forced on a JIT buffer")))
-                    ((symbol-function 'jit-lock-fontify-now)
-                     (lambda (&rest _args)
-                       (ert-fail "JIT fontification forced during redisplay")))
-                    ((symbol-function 'next-single-property-change)
-                     (lambda (&rest _args) nil)))
+                       (ert-fail "font-lock-ensure forced on a JIT buffer"))))
             (emacs-redisplay--fontify-visible-runs buffer (point-min) (point-max))
-            (should-not (text-property-any 1 8 'fontified t))
-            (should-not (text-property-any 9 15 'fontified t))))
+            (should (equal '(1 5009) (reverse calls)))
+            (should-not (text-property-any 1 9 'fontified nil))
+            (should-not (text-property-any 9 5009 'fontified t))
+            (should-not (text-property-any 5009 (point-max) 'fontified nil))
+            (should-not (buffer-modified-p))
+            ;; Nothing is left to do, so nothing is called.
+            (emacs-redisplay--fontify-visible-runs buffer (point-min) (point-max))
+            (should (= 2 (length calls)))))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-fontification-function-cannot-stop-redisplay ()
+  "A function that fails, or marks nothing, is called once and left."
+  (let ((buffer (generate-new-buffer " *redisplay-jit-error-test*")) (calls 0))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert "some text")
+          (goto-char 4)
+          (setq-local fontification-functions
+                      (list (lambda (_start) (setq calls (1+ calls))
+                              (goto-char (point-max)) (error "Broken"))
+                            (lambda (_start) (setq calls (1+ calls)))))
+          (emacs-redisplay--fontify-visible-runs buffer (point-min) (point-max))
+          (should (= 2 calls))
+          (should (= (point) 4))
+          (should (= 2 (length fontification-functions))))
+      (kill-buffer buffer))))
 
 (ert-deftest emacs-redisplay-test-point-hidden-p-detects-folded-overlay-bounds ()
   "Cursor-only redisplay may suppress a cursor inside an invisible overlay."

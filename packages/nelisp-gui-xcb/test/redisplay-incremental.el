@@ -4178,6 +4178,62 @@ With HIDE, the end of the row is hidden, so its text is longer than its glyphs."
                         (emacs-redisplay--cursor-for-point matrix point)))))))
        (kill-buffer b)))))
 
+(defun gui-incremental--font-lock-rows (edits fresh)
+  "Apply EDITS to an Emacs Lisp buffer and return the faces in its matrix.
+Each edit is (TEXT . STRING): insert STRING before TEXT.  Redisplay follows
+every edit; with FRESH non-nil the last one builds a new matrix."
+  (gui-incremental--world
+   (let* ((noninteractive nil)
+          (b (generate-new-buffer "incremental-font-lock"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init))
+          (mark-active nil) matrix)
+     (unwind-protect
+         (progn
+           (set-buffer b)
+           (dotimes (i 4)
+             (insert (format "(defun f-%d (x)\n  (list x 'sym (car x)))\n;; end %d\n" i i)))
+           (emacs-lisp-mode)
+           (font-lock-mode 1)
+           (setq mode-line-format nil)
+           (goto-char (point-min))
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w (point))
+           (setq matrix (emacs-redisplay-redisplay-window h w))
+           (dolist (edit edits)
+             (goto-char (point-min))
+             (search-forward (car edit))
+             (goto-char (match-beginning 0))
+             (dolist (char (append (cdr edit) nil))
+               (insert-and-inherit char)
+               (emacs-window-set-window-point w (point))
+               (setq matrix (emacs-redisplay-redisplay-window h w))))
+           (when fresh
+             (setq matrix (emacs-redisplay-redisplay-window
+                           (emacs-redisplay-init) w)))
+           (mapcar (lambda (row)
+                     (mapcar (lambda (glyph)
+                               (and glyph
+                                    (cons (emacs-redisplay-glyph-char glyph)
+                                          (emacs-redisplay-glyph-face glyph))))
+                             (append (emacs-redisplay-glyph-row-glyphs row) nil)))
+                   (append (emacs-redisplay-glyph-matrix-rows matrix) nil)))
+       (kill-buffer b)))))
+
+(ert-deftest gui-incremental/typed-text-is-fontified-like-a-new-matrix ()
+  "Faces after typing must equal those of a matrix built from nothing."
+  (let ((plain (gui-incremental--font-lock-rows nil nil)))
+    ;; The first redisplay shows faces at all.
+    (should (cl-some (lambda (row)
+                       (cl-some (lambda (cell) (and (eql (car cell) ?d) (cdr cell))) row))
+                     plain))
+    (dolist (edits '((("'sym" . "ab")) (("'sym" . "\"")) (("'sym" . ";"))
+                     (("'sym" . "\"a\" ")) (("end 1" . "xy"))
+                     (("defun f-2" . ";")) (("f-1" . "g"))))
+      (ert-info ((format "edits %S" edits))
+        (let ((typed (gui-incremental--font-lock-rows edits nil)))
+          (should-not (equal plain typed))
+          (should (equal (gui-incremental--font-lock-rows edits t) typed)))))))
+
 (ert-deftest gui-incremental/newline-count-of-short-ranges ()
   "Ranges of zero or one character are counted without a search."
   (with-temp-buffer

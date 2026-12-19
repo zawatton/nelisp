@@ -1810,11 +1810,105 @@ the same face resolver as ordinary text faces."
           (setq best ov value invisible))))
     (emacs-redisplay--invisibility-value value spec)))
 
+(defvar emacs-redisplay--building-fingerprint nil
+  "The fingerprint of the matrix being built, or nil.
+Fontification during layout runs before the text is read, so the ticks it
+advances are carried into this vector.")
+
+(defun emacs-redisplay--call-fontification-functions (position)
+  "Run `fontification-functions' at POSITION as GNU's redisplay does.
+An error is logged and ends that function only."
+  (let ((functions fontification-functions)
+        (fontification-functions nil) (inhibit-quit t) (deactivate-mark nil))
+    (when (or (functionp functions) (not (listp functions)))
+      (setq functions (list functions)))
+    (dolist (function functions)
+      (dolist (f (if (eq function t)
+                     (let ((global (default-value 'fontification-functions)))
+                       (if (or (functionp global) (not (listp global)))
+                           (list global)
+                         global))
+                   (list function)))
+        (unless (memq f '(t nil))
+          (condition-case err
+              (save-current-buffer (funcall f position))
+            ((error quit)
+             (let ((inhibit-message t))
+               (message "Error during redisplay: (%S %S) signaled %S"
+                        f position err)))))))))
+
+(defun emacs-redisplay--fontify-unfontified (buffer start end)
+  "Run BUFFER's `fontification-functions' on its visible text in [START, END).
+Each call gets the first visible position whose `fontified' property is nil and
+chooses its own chunk.  Hidden text is skipped, so a folded body costs nothing
+until it is shown.  A function that marks nothing is not called again for the
+same run of text."
+  (with-current-buffer buffer
+    (when (and (boundp 'fontification-functions) fontification-functions)
+      (let* ((start (max start (point-min))) (end (min end (point-max)))
+             (position (and (< start end)
+                            (text-property-any start end 'fontified nil))))
+        (when position
+          (let ((tick (buffer-modified-tick))
+                (char-tick (buffer-chars-modified-tick))
+                (building emacs-redisplay--building-fingerprint)
+                (boundaries (emacs-redisplay--overlay-invisibility-boundaries
+                             (overlays-in start end))))
+            (save-match-data
+              (save-excursion
+                (while position
+                  (let ((next
+                         (if (emacs-redisplay--invisible-at-p
+                              position buffer (overlays-at position))
+                             (emacs-redisplay--invisibility-boundary
+                              position buffer nil end boundaries)
+                           (emacs-redisplay--call-fontification-functions position)
+                           (if (get-text-property position 'fontified)
+                               position
+                             (next-single-property-change
+                              position 'fontified nil end)))))
+                    (setq end (min end (point-max))
+                          position
+                          (and (integerp next) (< next end)
+                               (text-property-any
+                                (if (and (= next position)
+                                         (not (get-text-property next 'fontified)))
+                                    (1+ next)
+                                  next)
+                                end 'fontified nil)))))))
+            (when (and building (eq buffer (aref building 0))
+                       (eql tick (aref building 5)))
+              (aset building 5 (buffer-modified-tick))
+              (when (eql char-tick (aref building 39))
+                (aset building 39 (buffer-chars-modified-tick))))))))))
+
+(defun emacs-redisplay--fontify-window (window buffer old-fp)
+  "Fontify what WINDOW shows of BUFFER before its inputs are compared.
+OLD-FP is the fingerprint of its matrix.  Without one, or after a scroll, the
+layout fontifies the text it reads."
+  (when (and old-fp (eq buffer (aref old-fp 0)))
+    (let ((end (emacs-window-window-parameter window 'emacs-redisplay-window-end))
+          (functions (emacs-redisplay--ml-local 'fontification-functions buffer nil))
+          (done (emacs-window-window-parameter window 'emacs-redisplay-fontified)))
+      (when (and functions (integerp end) (integerp (aref old-fp 6))
+                 (eql (aref old-fp 6) (emacs-window-start window))
+                 (not (and done (eq (cdr done) functions)
+                           (eql (car done) (buffer-modified-tick buffer)))))
+        (emacs-redisplay--fontify-unfontified
+         buffer (aref old-fp 6)
+         ;; An edit moves the end of the visible text.
+         (+ end (max 0 (- (with-current-buffer buffer (buffer-size))
+                          (aref old-fp 1)))))
+        (emacs-window-set-window-parameter
+         window 'emacs-redisplay-fontified
+         (cons (buffer-modified-tick buffer) functions))))))
+
 (defun emacs-redisplay--fontify-visible-runs (buffer start end)
   "Fontify visible ranges of BUFFER within [START, END), skipping folded text.
-JIT-locked buffers stay lazy; eager fontification of Org regions can expand
-well beyond the visible range."
+Buffers with `fontification-functions' use those, as GNU does; others with
+Font Lock on are fontified at once."
   (when (and (emacs-redisplay--standard-buffer-p buffer) (< start end))
+    (emacs-redisplay--fontify-unfontified buffer start end)
     (with-current-buffer buffer
       (unless (and (boundp 'jit-lock-mode) jit-lock-mode)
         (let ((position start) (run-start nil)
@@ -10032,6 +10126,12 @@ face registry) must invoke
          (old-matrix (emacs-redisplay--get-matrix handle window))
          (matrix (emacs-redisplay--ensure-matrix handle window))
          (fresh-matrix-p (null old-matrix))
+         ;; Before the snapshot: the faces are inputs of every path below.
+         (_fontified
+          (and standard old-matrix
+               (emacs-redisplay--fontify-window
+                window buffer
+                (emacs-redisplay-glyph-matrix-fingerprint old-matrix))))
          (new-fp
           (let ((trace-start (and trace-path (float-time))))
             (prog1
@@ -10366,103 +10466,104 @@ face registry) must invoke
                   (setq emacs-redisplay--trace-cursor-other-ms
                         (max 0.0 (- emacs-redisplay--trace-cursor-check-ms
                                     covered)))))))))
-    (let ((result
-           (cond
-            (short-circuit-p
-             (setq trace-branch 'short)
-             (emacs-redisplay--log "redisplay-window handle=%S w=%S short-circuit"
-                                   (emacs-redisplay-handle-id handle)
-                                   (emacs-redisplay--cache-key window))
-             matrix)
-            (cursor-only-p
-             (setq trace-branch 'cursor)
-             (emacs-redisplay--log "redisplay-window handle=%S w=%S cursor-only"
-                                   (emacs-redisplay-handle-id handle)
-                                   (emacs-redisplay--cache-key window))
-             matrix)
-            ((and (not fresh-matrix-p) (eq matrix old-matrix)
-                  (emacs-redisplay--modified-state-only-p
-                   buffer window matrix new-fp width height))
-             (setq trace-branch 'status)
-             (emacs-redisplay--log "redisplay-window handle=%S w=%S status-only"
-                                   (emacs-redisplay-handle-id handle)
-                                   (emacs-redisplay--cache-key window))
-             matrix)
-            ((emacs-redisplay--hidden-insert-only-p
-              buffer window matrix
-              (emacs-redisplay-glyph-matrix-fingerprint matrix)
-              new-fp width height)
-             (setq trace-branch 'hidden-insert)
-             (emacs-redisplay--log "redisplay-window handle=%S w=%S hidden-insert"
-                                   (emacs-redisplay-handle-id handle)
-                                   (emacs-redisplay--cache-key window))
-             matrix)
-            ((emacs-redisplay--visible-row-insert-only-p
-              buffer window matrix
-              (emacs-redisplay-glyph-matrix-fingerprint matrix)
-              new-fp width height)
-             (setq trace-branch 'visible-insert)
-             (emacs-redisplay--log "redisplay-window handle=%S w=%S visible-row-insert"
-                                   (emacs-redisplay-handle-id handle)
-                                   (emacs-redisplay--cache-key window))
-             matrix)
-            (t
-             (let* ((reason-box (vector 0))
-                    (partial-start (and trace-path (float-time)))
-                    (partial (emacs-redisplay--incremental-window-rebuild
-                              window matrix old-matrix buffer width height new-fp
-                              reason-box)))
-               (when partial-start
-                 (setq emacs-redisplay--trace-rebuild-ms
-                       (+ emacs-redisplay--trace-rebuild-ms
-                          (* 1000.0 (- (float-time) partial-start)))))
-               (if partial
-                   (progn
-                     (setq trace-branch 'incremental
-                           new-fp (cdr partial))
-                     (car partial))
-                 (setq trace-branch 'rebuild
-                       trace-incremental-reason (aref reason-box 0))
-                 ;; A rejected local build may have populated the ordinary
-                 ;; source cache with only its slice.  Do not let the full
-                 ;; fallback treat that slice as the previous viewport.
-                 (when (and standard
-                            (or (memq (aref reason-box 0) '(8 10 13))
-                                (with-current-buffer buffer
-                                  emacs-redisplay--edit-region)))
-                   ;; Fold-edge and row-count fallbacks invalidate row-key
-                   ;; snapshots as well as the bounded source cache.  Other
-                   ;; bounded fallbacks discard only a partial source slice.
-                   (when (or (memq (aref reason-box 0) '(8 10))
-                             ;; A newline edit in a plain viewport keeps
-                             ;; row keys exact: rows above the edit are
-                             ;; reused and shifted rows rebuild by key.
-                             (and (eq (aref reason-box 0) 13)
-                                  (not (emacs-redisplay--plain-viewport-p
-                                        window old-matrix buffer)))
-                             (let* ((old-fp
-                                     (and old-matrix
-                                          (emacs-redisplay-glyph-matrix-fingerprint
-                                           old-matrix)))
-                                    (old-end
-                                     (emacs-window-window-parameter
-                                      window 'emacs-redisplay-window-end)))
-                               (and old-fp (integerp old-end)
-                                    (or (< (aref new-fp 7) (aref old-fp 6))
-                                        (>= (aref new-fp 7) old-end)
-                                        (< (aref new-fp 2) (aref old-fp 6))
-                                        (>= (aref new-fp 2) old-end)))))
-                     (setq fresh-matrix-p t))
-                   (emacs-redisplay--drop-source-viewport-snapshot window))
-                 (let ((trace-start (and trace-path (float-time))))
-                   (prog1
-                       (emacs-redisplay--redisplay-window-rebuild
-                        handle window matrix old-matrix fresh-matrix-p
-                        buffer width height new-fp)
-                     (when trace-start
-                       (setq emacs-redisplay--trace-rebuild-ms
-                             (+ emacs-redisplay--trace-rebuild-ms
-                                (* 1000.0 (- (float-time) trace-start)))))))))))))
+    (let* ((emacs-redisplay--building-fingerprint new-fp)
+           (result
+            (cond
+             (short-circuit-p
+              (setq trace-branch 'short)
+              (emacs-redisplay--log "redisplay-window handle=%S w=%S short-circuit"
+                                    (emacs-redisplay-handle-id handle)
+                                    (emacs-redisplay--cache-key window))
+              matrix)
+             (cursor-only-p
+              (setq trace-branch 'cursor)
+              (emacs-redisplay--log "redisplay-window handle=%S w=%S cursor-only"
+                                    (emacs-redisplay-handle-id handle)
+                                    (emacs-redisplay--cache-key window))
+              matrix)
+             ((and (not fresh-matrix-p) (eq matrix old-matrix)
+                   (emacs-redisplay--modified-state-only-p
+                    buffer window matrix new-fp width height))
+              (setq trace-branch 'status)
+              (emacs-redisplay--log "redisplay-window handle=%S w=%S status-only"
+                                    (emacs-redisplay-handle-id handle)
+                                    (emacs-redisplay--cache-key window))
+              matrix)
+             ((emacs-redisplay--hidden-insert-only-p
+               buffer window matrix
+               (emacs-redisplay-glyph-matrix-fingerprint matrix)
+               new-fp width height)
+              (setq trace-branch 'hidden-insert)
+              (emacs-redisplay--log "redisplay-window handle=%S w=%S hidden-insert"
+                                    (emacs-redisplay-handle-id handle)
+                                    (emacs-redisplay--cache-key window))
+              matrix)
+             ((emacs-redisplay--visible-row-insert-only-p
+               buffer window matrix
+               (emacs-redisplay-glyph-matrix-fingerprint matrix)
+               new-fp width height)
+              (setq trace-branch 'visible-insert)
+              (emacs-redisplay--log "redisplay-window handle=%S w=%S visible-row-insert"
+                                    (emacs-redisplay-handle-id handle)
+                                    (emacs-redisplay--cache-key window))
+              matrix)
+             (t
+              (let* ((reason-box (vector 0))
+                     (partial-start (and trace-path (float-time)))
+                     (partial (emacs-redisplay--incremental-window-rebuild
+                               window matrix old-matrix buffer width height new-fp
+                               reason-box)))
+                (when partial-start
+                  (setq emacs-redisplay--trace-rebuild-ms
+                        (+ emacs-redisplay--trace-rebuild-ms
+                           (* 1000.0 (- (float-time) partial-start)))))
+                (if partial
+                    (progn
+                      (setq trace-branch 'incremental
+                            new-fp (cdr partial))
+                      (car partial))
+                  (setq trace-branch 'rebuild
+                        trace-incremental-reason (aref reason-box 0))
+                  ;; A rejected local build may have populated the ordinary
+                  ;; source cache with only its slice.  Do not let the full
+                  ;; fallback treat that slice as the previous viewport.
+                  (when (and standard
+                             (or (memq (aref reason-box 0) '(8 10 13))
+                                 (with-current-buffer buffer
+                                   emacs-redisplay--edit-region)))
+                    ;; Fold-edge and row-count fallbacks invalidate row-key
+                    ;; snapshots as well as the bounded source cache.  Other
+                    ;; bounded fallbacks discard only a partial source slice.
+                    (when (or (memq (aref reason-box 0) '(8 10))
+                              ;; A newline edit in a plain viewport keeps
+                              ;; row keys exact: rows above the edit are
+                              ;; reused and shifted rows rebuild by key.
+                              (and (eq (aref reason-box 0) 13)
+                                   (not (emacs-redisplay--plain-viewport-p
+                                         window old-matrix buffer)))
+                              (let* ((old-fp
+                                      (and old-matrix
+                                           (emacs-redisplay-glyph-matrix-fingerprint
+                                            old-matrix)))
+                                     (old-end
+                                      (emacs-window-window-parameter
+                                       window 'emacs-redisplay-window-end)))
+                                (and old-fp (integerp old-end)
+                                     (or (< (aref new-fp 7) (aref old-fp 6))
+                                         (>= (aref new-fp 7) old-end)
+                                         (< (aref new-fp 2) (aref old-fp 6))
+                                         (>= (aref new-fp 2) old-end)))))
+                      (setq fresh-matrix-p t))
+                    (emacs-redisplay--drop-source-viewport-snapshot window))
+                  (let ((trace-start (and trace-path (float-time))))
+                    (prog1
+                        (emacs-redisplay--redisplay-window-rebuild
+                         handle window matrix old-matrix fresh-matrix-p
+                         buffer width height new-fp)
+                      (when trace-start
+                        (setq emacs-redisplay--trace-rebuild-ms
+                              (+ emacs-redisplay--trace-rebuild-ms
+                                 (* 1000.0 (- (float-time) trace-start)))))))))))))
       (when (and standard
                  (memq trace-branch '(hidden-insert visible-insert incremental rebuild)))
         (with-current-buffer buffer
