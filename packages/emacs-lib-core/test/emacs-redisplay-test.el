@@ -4370,6 +4370,30 @@ buffer char at the overlay's start position."
             (should (= 2 (length calls)))))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
+(ert-deftest emacs-redisplay-test-fontification-keeps-undo-and-modified-state ()
+  "Fontifying for display leaves the undo list and the modified flag alone."
+  (let ((buffer (generate-new-buffer "redisplay-jit-undo-test"))
+        (noninteractive nil))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert "(defun a (x)\n  \"Doc.\"\n  x) ; end\n")
+          (emacs-lisp-mode)
+          (font-lock-mode 1)
+          (buffer-enable-undo)
+          (setq buffer-undo-list nil)
+          (goto-char (point-max))
+          (insert ";; typed")
+          (set-buffer-modified-p nil)
+          (let ((undo (copy-tree buffer-undo-list)))
+            (should undo)
+            (emacs-redisplay--fontify-visible-runs buffer (point-min) (point-max))
+            (should (get-text-property 2 'face))
+            (should-not (text-property-any (point-min) (point-max) 'fontified nil))
+            (should (equal undo buffer-undo-list))
+            (should-not (buffer-modified-p))))
+      (with-current-buffer buffer (set-buffer-modified-p nil))
+      (kill-buffer buffer))))
+
 (ert-deftest emacs-redisplay-test-fontification-function-cannot-stop-redisplay ()
   "A function that fails, or marks nothing, is called once and left."
   (let ((buffer (generate-new-buffer " *redisplay-jit-error-test*")) (calls 0))
