@@ -899,6 +899,15 @@ native `compare-strings' calls finds the answer without a per-char loop."
           (setq hi (1- mid)))))
     lo))
 
+;; Raw-byte characters (the eight-bit chars an invalid UTF-8 byte decodes to)
+;; must be written back as the single byte they stand for.  Finding them in
+;; a megabyte of text costs a full scan, so the reader notes once, from the
+;; byte count alone, whether the text it inserted has any.
+(defvar files--buffer-raw-bytes nil
+  "Non-nil when the file text read into this buffer held raw-byte characters.")
+(make-variable-buffer-local 'files--buffer-raw-bytes)
+(put 'files--buffer-raw-bytes 'permanent-local t)
+
 (defconst files--utf-8-bom "\357\273\277"
   "The UTF-8 byte order mark as unibyte bytes.")
 
@@ -936,6 +945,8 @@ native `compare-strings' calls finds the answer without a per-char loop."
          (pos (point))
          (eol nil)
          (bom nil)
+         (raw-bytes nil)
+         (nbytes nil)
          (detected nil)
          (used nil))
     (unless text
@@ -951,6 +962,7 @@ native `compare-strings' calls finds the answer without a per-char loop."
                (not (eq base 'raw-text)))
       ;; Charset decoding only; the line ends of the systems this function
       ;; owns are converted below.
+      (setq nbytes (length text))
       (setq text (files--decode-file-bytes
                   text (cond ((not coding) 'utf-8-unix)
                              ((not own) coding)
@@ -959,6 +971,15 @@ native `compare-strings' calls finds the answer without a per-char loop."
                                                      utf-8-with-signature))
                               'utf-8-unix)
                              (t coding)))))
+    ;; Bytes that are not valid UTF-8 arrive as raw-byte characters: the
+    ;; reader hands back a unibyte string, or a decoded string that is longer
+    ;; in bytes than the file text it came from.
+    (when (and enable-multibyte-characters
+               (or undecided (memq base '(utf-8 utf-8-with-signature)))
+               (string-match-p "[^[:ascii:]]" text))
+      (setq raw-bytes
+            (or (not (multibyte-string-p text))
+                (and nbytes (> (string-bytes text) nbytes)))))
     ;; GNU coding.c: `undecided' on text with a NUL byte is binary
     ;; (`no-conversion', nothing converted); otherwise the line-end type is
     ;; detected unless the coding system or `inhibit-eol-conversion' fixes it.
@@ -1000,6 +1021,8 @@ native `compare-strings' calls finds the answer without a per-char loop."
                    (t 'undecided))
              (or (files--coding-eol coding) detected)))))
     (setq last-coding-system-used used)
+    (when (or raw-bytes visit replace)
+      (setq files--buffer-raw-bytes raw-bytes))
     (let ((start (point)) (new-pos pos))
       (when replace
         ;; GNU fileio.c keeps the head and tail the buffer shares with the
@@ -1223,12 +1246,21 @@ writer, which stores a multibyte string as UTF-8 bytes."
          (text (files--eol-encode text (files--coding-eol coding))))
     (cond
      ((eq base 'utf-8-with-signature)
-      (concat files--utf-8-bom (string-as-unibyte text)))
-     ((memq base '(utf-8 utf-8-emacs emacs-internal undecided prefer-utf-8
-                         raw-text no-conversion us-ascii))
-      ;; Raw-byte characters must reach the file as the single byte they
-      ;; stand for, not as Emacs's two-byte internal form.
+      (if (multibyte-string-p text)
+          ;; U+FEFF encodes as the three BOM bytes.
+          (let ((signed (concat (string #xfeff) text)))
+            (if files--buffer-raw-bytes (string-as-unibyte signed) signed))
+        (concat files--utf-8-bom text)))
+     ((memq base '(raw-text no-conversion))
       (if (multibyte-string-p text) (string-as-unibyte text) text))
+     ((memq base '(utf-8 utf-8-emacs emacs-internal undecided prefer-utf-8
+                         us-ascii))
+      ;; Raw-byte characters must reach the file as the single byte they
+      ;; stand for, not as Emacs's two-byte internal form; the reader noted
+      ;; whether there are any.
+      (if (and files--buffer-raw-bytes (multibyte-string-p text))
+          (string-as-unibyte text)
+        text))
      (t (encode-coding-string text base)))))
 
 (defun files--write-region-1
