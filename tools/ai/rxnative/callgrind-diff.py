@@ -66,12 +66,17 @@ def profile(path, binary, table, native_rows=None):
     inclusive, calls = Counter(), Counter()
     pending = None
     events = complete = False
+    positions = 1
     executable = binary.resolve()
+    executable_name = binary.name
     with path.open() as stream:
         for line in stream:
             if line.startswith('cmd:'):
                 # Callgrind prints the original executable before its options.
-                executable = Path(line[4:].strip().split(' --', 1)[0]).resolve()
+                command = Path(line[4:].strip().split(' --', 1)[0])
+                executable_name = command.name
+            if line.startswith('positions:'):
+                positions = len(line.split()) - 1
             if line.startswith('events:'):
                 if line.split() != ['events:', 'Ir']:
                     raise ValueError(f'expected only Ir: {path}')
@@ -92,7 +97,8 @@ def profile(path, binary, table, native_rows=None):
                     if label is not None:
                         name = label.split("'")[0]
                         owner = obj if kind == 'fn' else called_obj or obj
-                        if name.startswith('0x') and owner and Path(owner).resolve() == executable:
+                        if name.startswith('0x') and owner and (Path(owner).resolve() == executable or
+                                                               Path(owner).name == executable_name):
                             index = bisect.bisect_right(addresses, int(name, 16)) - 1
                             if index >= 0:
                                 name = rows[index][1]
@@ -109,7 +115,7 @@ def profile(path, binary, table, native_rows=None):
             elif re.match(r'^[+*\-0-9]', line):
                 if current is None:
                     raise ValueError(f'cost without function: {path}')
-                inclusive[current] += int(line.split()[1])
+                inclusive[current] += int(line.split()[positions])
                 if pending is not None:
                     calls[pending[0]] += pending[1]
                     pending = None

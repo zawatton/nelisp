@@ -58,7 +58,12 @@
                                    (= (1+ position) end))
                               end
                             (or (next-property-change position object end) end)))
-                   (present (plist-member (text-properties-at position object) 'face))
+                   (present (plist-member
+                            (if (fboundp 'emacs-buffer-builtins--text-properties-at-private)
+                                (emacs-buffer-builtins--text-properties-at-private
+                                 position object)
+                              (text-properties-at position object))
+                            'face))
                    (value (if present
                               (emacs-cc-face-text-1--combine
                                face (cadr present) append)

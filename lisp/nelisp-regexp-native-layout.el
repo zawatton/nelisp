@@ -1,0 +1,54 @@
+;;; nelisp-regexp-native-layout.el --- Native character context ABI -*- lexical-binding: t; -*-
+;; Capture vector roots, shared by the compiler/context helpers and host builder.
+;; Slots 0..459 retain the existing capture/ASCII-map layout; 460..464 retain
+;; buffer/category context. No additional raw scratch region is allocated.
+(require 'nelisp-native-char-layout)
+(defconst nelisp-rx-context-map-slot 204)
+(defconst nelisp-rx-context-syntax-slot 465)
+(defconst nelisp-rx-context-scripts-slot 466)
+(defconst nelisp-rx-context-categories-slot 467)
+(defconst nelisp-rx-context-combining-slot 468)
+(defconst nelisp-rx-context-separating-slot 469)
+(defconst nelisp-rx-context-case-owner-slot 470)
+(defconst nelisp-rx-context-syntax-state-slot 471)
+(defconst nelisp-rx-context-length 472)
+(defconst nelisp-rx-case-owner-syntax-slot nelisp-nk-table-owner-payload-slot)
+(defconst nelisp-rx-case-owner-length nelisp-nk-table-owner-payload-length)
+(defconst nelisp-rx-posix-words 35)
+;; SET4 keeps its original ASCII bitmap/width. Its formerly 0/1 high word
+;; may carry a live POSIX mask, reached only after a non-ASCII byte.
+(defconst nelisp-rx-posix-bitmap-flag #x80000000)
+(defconst nelisp-rx-posix-negate-flag #x40000000)
+(defconst nelisp-rx-posix-mask #x3fffffff)
+;; Raw scratch regions; offsets and capacities are declared only here.
+(defconst nelisp-rx-scratch-undo-offset 8192)
+(defconst nelisp-rx-scratch-frames-offset 1056768)
+(defconst nelisp-rx-scratch-category-offset 3160000)
+(defconst nelisp-rx-scratch-category-ascii-offset 3160008)
+(defconst nelisp-rx-scratch-env-offset 3160016)
+(defconst nelisp-rx-scratch-category-wide-offset 3160024)
+(defconst nelisp-rx-scratch-canonical-offset 3160032)
+(defconst nelisp-rx-scratch-prefix-stamp-offset 3160080)
+(defconst nelisp-rx-scratch-gap-offset 3160100)
+(defconst nelisp-rx-scratch-decline-opcode-offset 3160200)
+(defconst nelisp-rx-scratch-prefix-visits-offset 3170000)
+(defconst nelisp-rx-scratch-prefix-classes-offset 3195000)
+(defconst nelisp-rx-scratch-minimum-bytes 3200000)
+(defconst nelisp-rx-scratch-prefix-visit-count 6000)
+(defmacro nelisp-rx-property-free-layout (part &optional program)
+  "Expand a proof-layout PART without requiring host variable evaluation.
+The prelude compiler imports macro definitions without executing defconsts.
+Keep the bit declaration here and return the same literal test everywhere."
+  (let* ((bit 18) (flag (ash 1 bit)) (byte (+ 8 (/ bit 8)))
+         (mask (ash 1 (% bit 8))))
+    (cond ((eq part 'bit) bit) ((eq part 'flag) flag)
+          ((eq part 'byte) byte) ((eq part 'mask) mask)
+          ((eq part 'test) `(not (= 0 (logand (aref ,program ,byte) ,mask))))
+          (t (error "Unknown regexp proof layout part: %S" part)))))
+(defconst nelisp-rx-property-free-bit (nelisp-rx-property-free-layout bit))
+(defconst nelisp-rx-property-free-flag (nelisp-rx-property-free-layout flag))
+(defconst nelisp-rx-property-free-byte (nelisp-rx-property-free-layout byte))
+(defconst nelisp-rx-property-free-mask (nelisp-rx-property-free-layout mask))
+(defconst nelisp-rx-execution-flags-mask (1- nelisp-rx-property-free-flag)
+  "Execution flags only; compiler proofs must not select VM setup paths.")
+(provide 'nelisp-regexp-native-layout)

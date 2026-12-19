@@ -121,6 +121,9 @@
                 (gethash object (if string emacs-buffer--string-state
 				            emacs-buffer--state))))
          (offset (if string 0 1))
+         (_expose (when (and native-buffer (fboundp 'nelisp--syntax-expose-buffer))
+                    ;; The triples share the live plists.
+                    (nelisp--syntax-expose-buffer object)))
          (intervals
           (cond
            (ext (emacs-buffer--ext-text-props ext))

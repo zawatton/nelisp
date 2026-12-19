@@ -5910,6 +5910,11 @@ INITIAL crosses literal text and substituted match groups."
 (defvar nelisp--syntax-property-cache nil
   "Last [BUFFER TICK FROM TO RESULT] from a syntax-property query.")
 
+(defvar nelisp--tp-syntax-epoch 0
+  "Count of public writes that could add a `syntax-table' or `category' key.
+A remembered \"no such property\" answer for a buffer stays valid only while
+this count and the buffer's text tick are unchanged.  Face writes leave it alone.")
+
 (defvar nelisp--syntax-exposed-buffers nil
   "Weak set of buffers whose interval plists can be changed by callers.")
 
@@ -5930,9 +5935,13 @@ INITIAL crosses literal text and substituted match groups."
     (setq owner (if indirect-state
                     (or (buffer-base-buffer buffer) buffer)
                   buffer))
-    (when indirect-state
-      (setq first-exposure (not (gethash owner nelisp--syntax-exposed-buffers))))
-    (puthash owner t nelisp--syntax-exposed-buffers)
+    ;; One lookup.  Nothing removes entries, so a present owner needs no
+    ;; update.  A remembered "no syntax-table key" answer cannot survive the
+    ;; first hand-out, hence the epoch bump.
+    (unless (gethash owner nelisp--syntax-exposed-buffers)
+      (setq first-exposure t)
+      (setq nelisp--tp-syntax-epoch (1+ nelisp--tp-syntax-epoch))
+      (puthash owner t nelisp--syntax-exposed-buffers))
     ;; A caller can add a field by mutating this plist without a buffer API.
     ;; Invalidate each shared buffer once, and only when its negative cache
     ;; could still hide that field.
@@ -14923,6 +14932,7 @@ adjacent entries whose PLISTs are `eq'-equal."
 
 (defun nelisp-text-property-intervals (&optional buf)
   "Return BUF's text-property intervals as (START END PLIST) triples."
+  (nelisp--syntax-expose-buffer (nelisp-buffer--ambient buf))
   (nelisp--tp-list (nelisp-buffer-text-properties (nelisp-buffer--ambient buf)) 1))
 
 (defun nelisp-add-text-properties (start end props &optional buf)
@@ -22917,6 +22927,16 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
 (defun nelisp--tp-apply-mutation (operation object root start end payload value)
   "Apply OPERATION over validated offsets START..END in OBJECT.
 Keep the change result for `put' too; public callers mask its return value."
+  ;; Only a buffer can own a remembered absence.  `remove' never adds a key;
+  ;; a single put is tested with the field/category key test below.
+  (unless (or (stringp object) (eq operation 'put)
+              (eq operation 'remove) (eq operation 'remove-list))
+    (let ((keys payload))
+      (while (consp keys)
+        (if (or (eq (car keys) 'syntax-table) (eq (car keys) 'category))
+            (setq nelisp--tp-syntax-epoch (1+ nelisp--tp-syntax-epoch)
+                  keys nil)
+          (setq keys (cdr-safe (cdr keys)))))))
   ;; Only field/category keys or a whole-plist replacement can change
   ;; physical field presence. Other attributes preserve either cached state.
   ;; Ordinary single-property writes need only compare their key. Inspect the
@@ -22924,7 +22944,12 @@ Keep the change result for `put' too; public callers mask its return value."
   ;; never carry this buffer cache, so keep their original short path first.
   (when (and (not (stringp object))
              (if (eq operation 'put)
-                 (or (eq payload 'field) (eq payload 'category))
+                 (or (eq payload 'field)
+                     (and (eq payload 'category)
+                          (setq nelisp--tp-syntax-epoch (1+ nelisp--tp-syntax-epoch)))
+                     (and (eq payload 'syntax-table)
+                          (progn (setq nelisp--tp-syntax-epoch (1+ nelisp--tp-syntax-epoch))
+                                 nil)))
                (and (nelisp-buffer-tp-tail (or object nelisp--current-buffer))
                     (or (and (eq operation 'set)
                              (not (eq (nelisp-buffer-tp-tail (or object nelisp--current-buffer))

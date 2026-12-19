@@ -1,0 +1,240 @@
+{
+  "status": "FAIL: full gate remains red; scoped correctness passed; real performance regressions remain",
+  "full_gate": {
+    "status": "FAIL",
+    "completed_ir_rows": 225,
+    "receipt": "bench/selfgate/receipt.txt",
+    "receipt_sha256": "437d0d8e52fe7b558de2d12a6c55d270671b08c2adf147aa84766028b3fc5bbd",
+    "evidence": ".lane-tmp/selfgate.oFBI0U",
+    "artifact_scope": "binary942e4f911051..., before narrow live-base and borrowed-root followups",
+    "source_dirty": "Git index lock write refused; whole-file commit fallback authorized",
+    "par_losses": [
+      "anchor-starters",
+      "set-classes",
+      "syntax-proof-live"
+    ],
+    "par_followup": "last two fixed and pass final owned build; anchor identical in exact round1 and r150."
+  },
+  "final_artifacts": {
+    "copied": [
+      "nelisp.cold.digest",
+      "nelisp.artifact.cold",
+      "nelisp-artifact-runtime.el.nelc",
+      "nelisp.buffer-local-bytecode.tsv",
+      "nelisp.native-startup.el",
+      "nelisp.version.json",
+      "nelisp.cold",
+      "nelisp.build-stamp.inputs",
+      "nelisp",
+      "nelisp.variable-alias-bytecode.tsv",
+      "nelisp-artifact-runtime.el.nelc.manifest.el",
+      "nelisp-artifact-runtime.el.nelc.enable",
+      "nelisp-artifact-runtime.el"
+    ],
+    "binary_sha256": "1612e629054f896ced31a6403227283a73b25b1d30e88127107576bab12f2e8b",
+    "dump_sha256": "491590da87e1f3b39cc1b488be9d815926d7ea14123d6880465cf4abdea1276a",
+    "preserved_fullgate_artifacts": "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/cx/natrx1/.lane-tmp/r2/fullgate-artifacts",
+    "tested_origin": ".lane-tmp/r2/owned-final",
+    "stamp_note": "The tested variant files were copied byte-for-byte. The canonical old reader stamp is not forged; integration rebuilds after committing."
+  },
+  "final_par": {
+    "par-regexp-inline-syntax-properties": {
+      "exit": 0,
+      "completed": true,
+      "matches_gnu": true,
+      "actual_rows": 93,
+      "expected_rows": 93,
+      "binary_sha256": "1612e629054f896ced31a6403227283a73b25b1d30e88127107576bab12f2e8b",
+      "dump_sha256": "491590da87e1f3b39cc1b488be9d815926d7ea14123d6880465cf4abdea1276a"
+    },
+    "par-regexp-set-classes": {
+      "exit": 0,
+      "completed": true,
+      "matches_gnu": true,
+      "actual_rows": 14,
+      "expected_rows": 14,
+      "binary_sha256": "1612e629054f896ced31a6403227283a73b25b1d30e88127107576bab12f2e8b",
+      "dump_sha256": "491590da87e1f3b39cc1b488be9d815926d7ea14123d6880465cf4abdea1276a"
+    },
+    "par-regexp-syntax-proof-live": {
+      "exit": 0,
+      "completed": true,
+      "matches_gnu": true,
+      "actual_rows": 6,
+      "expected_rows": 6,
+      "binary_sha256": "1612e629054f896ced31a6403227283a73b25b1d30e88127107576bab12f2e8b",
+      "dump_sha256": "491590da87e1f3b39cc1b488be9d815926d7ea14123d6880465cf4abdea1276a"
+    }
+  },
+  "final_tier": "PASS checked21150 findings0 promotions9",
+  "final_scoped_ir": {
+    "fl": {
+      "r150": 396477203,
+      "candidate": 533631090,
+      "percent": 34.59313321477402,
+      "status": "regression"
+    },
+    "gcl": {
+      "r150": 385451979,
+      "candidate": 371430792,
+      "percent": -3.6375963190994565,
+      "status": "within-limit"
+    },
+    "tpf": {
+      "r150": 165358774,
+      "candidate": 201711331,
+      "percent": 21.984050873526684,
+      "status": "regression"
+    },
+    "jlo": {
+      "r150": 625088689,
+      "candidate": 714971898,
+      "percent": 14.379272986652936,
+      "status": "regression"
+    }
+  },
+  "mutation": {
+    "rows": 43,
+    "unique": 32,
+    "inherited_nonunique": [
+      {
+        "row": 85,
+        "gate": "generated-source-parse",
+        "file": "scripts/nelisp-standalone-build.el",
+        "matches": [
+          60100,
+          60322,
+          60740
+        ],
+        "near": false
+      },
+      {
+        "row": 141,
+        "gate": "ert-full",
+        "file": "scripts/nelisp-standalone-build.el",
+        "matches": [
+          10666,
+          11310
+        ],
+        "near": false
+      },
+      {
+        "row": 153,
+        "gate": "ert-full",
+        "file": "scripts/nelisp-standalone-build.el",
+        "matches": [
+          22121,
+          22122,
+          22123
+        ],
+        "near": false
+      },
+      {
+        "row": 278,
+        "gate": "standalone-reader-form-location-smoke",
+        "file": "scripts/nelisp-standalone-build.el",
+        "matches": [
+          59488,
+          59580
+        ],
+        "near": false
+      },
+      {
+        "row": 314,
+        "gate": "standalone-reader-bignum-smoke",
+        "file": "scripts/nelisp-standalone-build.el",
+        "matches": [],
+        "near": false
+      },
+      {
+        "row": 396,
+        "gate": "standalone-reader-frame-stack-pop-desync-smoke",
+        "file": "scripts/nelisp-standalone-build.el",
+        "matches": [
+          44585,
+          44759
+        ],
+        "near": false
+      },
+      {
+        "row": 415,
+        "gate": "standalone-midform-gc-bounded",
+        "file": "scripts/nelisp-standalone-build.el",
+        "matches": [
+          8410,
+          8640
+        ],
+        "near": false
+      },
+      {
+        "row": 449,
+        "gate": "precise-root-coverage",
+        "file": "scripts/nelisp-standalone-build.el",
+        "matches": [
+          14259,
+          73295
+        ],
+        "near": false
+      },
+      {
+        "row": 814,
+        "gate": "standalone-reader-regexp-lead-filter-smoke",
+        "file": "lisp/nelisp-stdlib-regexp.el",
+        "matches": [
+          5425,
+          5426,
+          5427
+        ],
+        "near": false
+      },
+      {
+        "row": 931,
+        "gate": "symbol-identity",
+        "file": "scripts/nelisp-standalone-build.el",
+        "matches": [
+          22340,
+          22341,
+          22650
+        ],
+        "near": false
+      },
+      {
+        "row": 1314,
+        "gate": "standalone-reader-bignum-smoke",
+        "file": "scripts/nelisp-standalone-build.el",
+        "matches": [
+          19458,
+          42532
+        ],
+        "near": false
+      }
+    ],
+    "near_diff": [],
+    "baseline_count_differences": []
+  },
+  "done_criteria": {
+    "property_safety_declines": 0,
+    "primary_lisp_entries": 270,
+    "primary_generic_entries": 133,
+    "portfolio_lisp_entries": 603,
+    "portfolio_generic_entries": 173,
+    "all_regexps_native": false,
+    "remaining_primary_vm_declines": {
+      "opcode4": 130,
+      "opcode20": 2
+    },
+    "new_relevant_par_failures": 0,
+    "tier_demotions": 0,
+    "integration_ready": false
+  },
+  "limitations": {
+    "same_in_base_and_final": [
+      "init-magit: magit-section library missing",
+      "init-evil: evil library missing"
+    ],
+    "repository_search": "Neither library source exists under vendor/ or packages/. No package installation performed.",
+    "interpretation": "33006 is the premise-compatible census, including require attempts. It does not prove Magit/Evil init completion; staged integration replay remains required."
+  },
+  "scope": "The one full gate predates narrow syntax-base/root-lifetime followups. Only affected parity rows, tier and scoped performance rows were rerun. No second full gate.",
+  "evidence": ".lane-tmp/r2/round-report.json"
+}

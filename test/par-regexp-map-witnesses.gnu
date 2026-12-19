@@ -1,0 +1,8 @@
+(initial t)
+(refilled nil)
+(restored t)
+(syntax-table 256)
+(category 256)
+(first-map "\\w+Z" 5 9)
+(first-map "\\b!\\w+Z" 5 9)
+(first-map "\\(?:\\sw\\)?!\\w+Z" 5 9)

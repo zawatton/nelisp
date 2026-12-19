@@ -2006,6 +2006,13 @@ the compatibility path, which preserves its GNU error data and sidecar rules."
         (nelisp--syntax-expose-buffer (or object nelisp--current-buffer)))
       plist)))
 
+(defun emacs-buffer-builtins--text-properties-at-private (position &optional object)
+  "Like `text-properties-at', for a caller that only reads the plist.
+The plist is not retained, so the buffer is not marked as having handed out
+a live interval plist; see `nelisp--syntax-expose-buffer'."
+  (emacs-buffer-builtins--text-properties-at-around
+   #'emacs-buffer-builtins--native-text-properties-at position object))
+
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
            (fboundp 'text-properties-at))
   (unless (fboundp 'emacs-buffer-builtins--native-text-properties-at)

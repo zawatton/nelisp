@@ -1,0 +1,108 @@
+{
+  "kind": "scoped followup after one full selfgate",
+  "status": "NOT AN INTAKE PASS",
+  "date": "2026-12-18T03:20:01.294704+00:00",
+  "base": "da4f009fde29c1b17eed3f0de9e297a3c308021b",
+  "final_artifacts": {
+    "binary": "543b6b914f0f9d1388fb2cfd3609acff3c4ec8ac01f5a775379a136d10aa230b",
+    "dump": "b532e7cb8cc8f59ba186cec2b0621b03cf6fc815972e735de4a2a4187332ff3f"
+  },
+  "full_gate_original": {
+    "path": "bench/selfgate/receipt.txt",
+    "sha256": "c6d8de3964fbc70f458a7c7346dee8ddea7d04d0788b54e4956c839241438809",
+    "status": "FAIL",
+    "artifacts": "pre-ASCII-guard; immutable original result"
+  },
+  "source_files": {
+    "lisp/nelisp-stdlib-regexp.el": "761676cb3819abde89746e098de5bb69f417720ffa63f5957e331ab71ff5cc08",
+    "scripts/nelisp-standalone-build.el": "b89da69bab97cae3a4b5ad4e3dd0fbc78770cbd95b71b68d8cfd7be5bf8df9e5",
+    "lisp/nelisp-fxir-native-data.el": "fe1184f7ea959c05efbef05ec3157a3616353c40e50207d367b15f296151b77b"
+  },
+  "report_sha256": "f2101071f5223e5bf0e96743c2d0273bce2d9ed88c1bc16772d0cd53856a6a15",
+  "par": {
+    "par-regexp-finite-wide-set": {
+      "exit": 0,
+      "completed": true,
+      "matches_gnu": true,
+      "actual_rows": 55,
+      "expected_rows": 55,
+      "source_sha256": "4aadf460918530e71dd5e858ff5c8d6b1c1fcb4f27afaf38c6281e246edef696",
+      "golden_sha256": "19dff6c0ad2e659ccc1cf7b2503aaba8a1639ed8203bcd3bd60df76b34f958ca",
+      "binary_sha256": "543b6b914f0f9d1388fb2cfd3609acff3c4ec8ac01f5a775379a136d10aa230b",
+      "dump_sha256": "b532e7cb8cc8f59ba186cec2b0621b03cf6fc815972e735de4a2a4187332ff3f"
+    },
+    "par-regexp-fresh-compile": {
+      "exit": 0,
+      "completed": true,
+      "matches_gnu": true,
+      "actual_rows": 7,
+      "expected_rows": 7,
+      "source_sha256": "b92111f033c3181cdcd0b28871408a812931675de0239e7a7c23e6c5b0cc988d",
+      "golden_sha256": "41c309c98c85198ca2e1466adc1e9b6c9ae7ffa6efe3e66d8b3e9a84d5c764bc",
+      "binary_sha256": "543b6b914f0f9d1388fb2cfd3609acff3c4ec8ac01f5a775379a136d10aa230b",
+      "dump_sha256": "b532e7cb8cc8f59ba186cec2b0621b03cf6fc815972e735de4a2a4187332ff3f"
+    },
+    "par-regexp-narrowed-syntax-proof": {
+      "exit": 0,
+      "completed": true,
+      "matches_gnu": true,
+      "actual_rows": 2,
+      "expected_rows": 2,
+      "source_sha256": "9cd012c4a70293438ca4fe7ff203ecae341f075014c26f73c04276ad2f898fab",
+      "golden_sha256": "e4e8c01d34ced0c71d9ce54449b497a4ecc00529e93e2af702a4ec2918d4d624",
+      "binary_sha256": "543b6b914f0f9d1388fb2cfd3609acff3c4ec8ac01f5a775379a136d10aa230b",
+      "dump_sha256": "b532e7cb8cc8f59ba186cec2b0621b03cf6fc815972e735de4a2a4187332ff3f"
+    },
+    "par-regexp-syntax-props-program": {
+      "exit": 0,
+      "completed": true,
+      "matches_gnu": true,
+      "actual_rows": 240,
+      "expected_rows": 240,
+      "source_sha256": "2378e22cc3a6c105cb5068b2af7c80348e509f7b7823cf9dc9e8d9b2607a24e6",
+      "golden_sha256": "5813dfeab37c1120c9bac12edafea50fd9eafcfbd975b6db5400e33c58ca6e3a",
+      "binary_sha256": "543b6b914f0f9d1388fb2cfd3609acff3c4ec8ac01f5a775379a136d10aa230b",
+      "dump_sha256": "b532e7cb8cc8f59ba186cec2b0621b03cf6fc815972e735de4a2a4187332ff3f"
+    }
+  },
+  "ir": {
+    "rfc": {
+      "base": 1451566,
+      "candidate": 1452624,
+      "delta_percent": 0.07288679949792876
+    },
+    "prim1-regexp-miss": {
+      "base": 454021,
+      "candidate": 454304,
+      "delta_percent": 0.06233191856763742
+    }
+  },
+  "tier_log": ".lane-tmp/tier-followup.out",
+  "limitations": [
+    "vendor/packages lacks magit-section and evil implementations; require attempts failed; no owner config or fabricated feature was used",
+    "Mixed Unicode/byte8 large folded range compile times out on clean requested base too; native harvested batch did not complete",
+    "Full selfgate receipt remains FAIL: uncommitted source, stale par failure classification, and historical IR thresholds. Do not treat scoped followup as full PASS.",
+    "Static property-related decline share cannot be inferred without runtime subject/context; those entries are context dependent.",
+    "Par trace includes explicit differential-oracle calls and cannot be combined as real workload weights."
+  ],
+  "done_criteria": {
+    "fallback_zero": false,
+    "portable_workload_calls": 14654,
+    "primary_calls_entering_lisp": 14697,
+    "lisp_frontend_entries": 25722,
+    "all_benchmarks_at_gnu_or_better": false,
+    "new_par_difference_vs_proper_base": 0,
+    "tier_demotions": 0,
+    "integration_ready": false
+  },
+  "scoped_checks_status": "PASS",
+  "tier": {
+    "checked": 21149,
+    "findings": 0,
+    "promotions": 0,
+    "allowed": 0,
+    "status": "PASS",
+    "log": ".lane-tmp/tier-followup.out"
+  },
+  "cold_ir_cap_percent": 0.3
+}
