@@ -549,36 +549,33 @@ valid for one table and one char-table epoch."
     (region ascii next limit literal &optional buffer-subject)
   "Return the end of the plain run starting at NEXT.
 BUFFER-SUBJECT selects the native buffer reader; otherwise REGION is a string.
-A run in a buffer may hold the non-ASCII characters ASCII has codes for."
+When it is `mixed', the run may hold the non-ASCII characters ASCII has codes
+for.  Testing for them where an ASCII run stops costs 40 instructions a run."
   (let (ch code)
     (if buffer-subject
         ;; In native code `nelisp--gb-char' is direct and `char-after' a call.
-        ;; The inner loops hold only ASCII tests: they run for most text.
-        (if literal
-            (while (progn
-                     (while (and (< next limit)
-                                 (progn (setq ch (nelisp--gb-char region next))
-                                        (< ch 128))
-                                 (< (aref ascii ch) 7))
-                       (setq next (1+ next)))
-                     (and (< next limit) (>= ch 128)
-                          (progn (setq code (+ 128 (logand ch 255)))
-                                 (eq (aref ascii code) ch))
-                          (< (aref ascii (+ code 256)) 7)))
+        (if (eq buffer-subject 'mixed)
+            (while (and (< next limit)
+                        (progn
+                          (setq ch (nelisp--gb-char region next))
+                          (if (< ch 128) (setq code (aref ascii ch))
+                            (setq code (+ 128 (logand ch 255)))
+                            (setq code (if (eq (aref ascii code) ch)
+                                           (aref ascii (+ code 256))
+                                         255)))
+                          (if literal (< code 7)
+                            (or (eq code 2) (eq code 3) (eq code 6)))))
               (setq next (1+ next)))
-          (while (progn
-                   (while (and (< next limit)
-                               (progn (setq ch (nelisp--gb-char region next))
-                                      (< ch 128))
-                               (progn (setq code (aref ascii ch))
-                                      (or (eq code 2) (eq code 3) (eq code 6))))
-                     (setq next (1+ next)))
-                   (and (< next limit) (>= ch 128)
-                        (progn (setq code (+ 128 (logand ch 255)))
-                               (eq (aref ascii code) ch))
-                        (progn (setq code (aref ascii (+ code 256)))
-                               (or (eq code 2) (eq code 3) (eq code 6)))))
-            (setq next (1+ next))))
+          (if literal
+              (while (and (< next limit)
+                          (progn (setq ch (nelisp--gb-char region next)) (< ch 128))
+                          (< (aref ascii ch) 7))
+                (setq next (1+ next)))
+            (while (and (< next limit)
+                        (progn (setq ch (nelisp--gb-char region next)) (< ch 128))
+                        (progn (setq code (aref ascii ch))
+                               (or (eq code 2) (eq code 3) (eq code 6))))
+              (setq next (1+ next)))))
       (if literal
           (while (and (< next limit)
                       (progn (setq ch (aref region next)) (< ch 128))
@@ -656,6 +653,8 @@ Large subjects retain direct reads. Never copy text on an edit tick."
       (setq ch (if buffer-text (nelisp--gb-char region i) (aref region i))
             raw (if (and (null syntax-property) (< ch 128))
                     (aref ascii ch)
+                  ;; Later runs of this interval may hold such characters.
+                  (when (and buffer-text (>= ch 128)) (setq buffer-text 'mixed))
                   (emacs-syntax-table--parse-code tbl ascii ch syntax-property))
             code (logand raw 255)
             pending quoted-syntax
@@ -724,7 +723,7 @@ Large subjects retain direct reads. Never copy text on an edit tick."
           (when (and (null syntax-property) (< raw 16))
             (if buffer-text
                 (setq i (1- (emacs-syntax-table--parse-ascii-run
-                             region ascii (1+ i) end nil t)))
+                             region ascii (1+ i) end nil buffer-text)))
               ;; CH and CODE are dead after this clause; the next iteration
               ;; reloads them. Reuse their slots instead of binding run temps.
               (progn
