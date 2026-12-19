@@ -30317,7 +30317,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                      (if (= op 129) (>= arg nconst)
                                                        (if (>= op 192) (>= (- op 192) nconst) 0)))
                                                    (seq (setq fail 10) (setq failpc pc))
-                                                 (setq pc (+ pc ol)))))))
+                                                 (setq pc (+ pc ol))))))))
                                        ;; Pass 2: jump and handler targets, switch tables.
                                        (setq pc 0)
                                        (while (and (= fail 0) (< pc len))
@@ -30393,7 +30393,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                      0)
                                                    (if (/= rc 0) (seq (setq fail rc) (setq failpc pc)) 0))))))))
                                        (nl_os_free_chunk base size)
-                                       (if (= fail 0) 0 (+ fail (* 256 failpc))))))))))))))))))))))
+                                       (if (= fail 0) 0 (+ fail (* 256 failpc)))))))))))))))))))))
     (defun wf_bytecode_verify_w (fn)
       (+ (shl (wf_bytecode_verify fn) 2) 1))
     (defun wf_bytecode_fast_arith (mem sp raw)
