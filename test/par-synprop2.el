@@ -140,12 +140,13 @@
 ;; A small harmless write inside a long keyed span must not cut the span short.
 (sp2-case harmful-nested
   (let ((w (string-to-syntax "w")))
+    (erase-buffer) (insert "ab " (make-string 60 ?x) " cd")
     (put-text-property 1 3 'face 'bold)
-    (list (length (sp2-scan))
-          (progn (put-text-property 5 40 'syntax-table w) (put-text-property 30 31 'syntax-table (sp2-punct))
-                 (length (sp2-scan)))
+    (list (sp2-scan)
+          (progn (put-text-property 5 40 'syntax-table w) (sp2-scan))
+          (progn (put-text-property 30 31 'syntax-table (sp2-punct)) (sp2-scan))
           (progn (put-text-property 9 10 'syntax-table w) (sp2-scan))
-          (progn (put-text-property 2 7 'syntax-table w) (sp2-scan))
+          (progn (put-text-property 4 7 'syntax-table w) (sp2-scan))
           (progn (put-text-property 38 44 'syntax-table w) (sp2-scan)))))
 (sp2-case harmful-many
   (sp2-one-harmful 15 150 200 (lambda (b e v) (put-text-property b e 'syntax-table v))))))
