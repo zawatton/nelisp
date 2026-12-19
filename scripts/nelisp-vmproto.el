@@ -417,7 +417,15 @@ wf_vl_unbind): K is the embedded index or `byte' for a one-byte operand.  A refu
           (vmp-ld 0 vmp-rbp (* 8 k))
           (vmp-mov-load vmp-rcx 0) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx 6) (vmp-jcc 'ne decl)
           (vmp-ld vmp-rdx 0 -6) (vmp-and32i32 vmp-rdx 831) (vmp-cmpi vmp-rdx 4) (vmp-jcc 'e 'v-ok) (vmp-cmpi vmp-rdx 772) (vmp-dj 'ne 103) (vmp--label 'v-ok)
-          (vmp-ld 0 0 10) (vmp-testi8 0 1) (vmp-dj 'e 104)
+          ;; value: a fixnum, a direct string/cons-class word (&7 = 2 or 4) or an object word that is not the
+          ;; uninterned unbound marker (kind 16) is pushed like the present loop; views and 0 decline.
+          (vmp-ld 0 0 10) (vmp-testi8 0 1) (vmp-jcc 'ne (intern (format "vrok%d" k)))
+          (vmp-mov-load vmp-rcx 0) (vmp-andi32 vmp-rcx 7)
+          (vmp-cmpi vmp-rcx 2) (vmp-jcc 'e (intern (format "vrok%d" k)))
+          (vmp-cmpi vmp-rcx 4) (vmp-jcc 'e (intern (format "vrok%d" k)))
+          (vmp-cmpi vmp-rcx 6) (vmp-dj 'ne 104)
+          (vmp-movzx8 vmp-rdx (list 'M 0 -6)) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 16) (vmp-dj 'e 104)
+          (vmp--label (intern (format "vrok%d" k)))
           (vmp--push-rax) (vmp--dispatch))))
       ;; calls with 0..5 fixed arguments (ops 32..37) and the general call (op 300, argc in xmm0)
       (dotimes (k 6) (vmp--emit-call (+ 32 k) k))
