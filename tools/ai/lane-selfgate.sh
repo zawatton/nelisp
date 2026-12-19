@@ -23,6 +23,8 @@
 #            its .gnu golden (tools/ai/selfgate/run-par-dump-rows.py); rows
 #            that passed on BASE_REF and fail here are reported as LOST
 #   bare     cl-subseq and both artifact compiler kinds in a fresh bare boot
+#   specials no function in the bootstrap bundle binds a declared variable
+#            lexically (tools/ai/check-bundle-specials.el)
 #   size     make binary-size-ratchet
 #   unsafe   make unsafe-inventory
 #   ir       every row in tools/ai/selfgate/ir-baseline.tsv (row sk loads a
@@ -202,6 +204,21 @@ if bash tools/ai/selfgate/run-bare-boot-rows.sh "$PWD" "$PWD/target/nelisp" > "$
 else
   fail "bare boot: $(awk '/^FAIL / { print $2 }' "$work/bare.log" | paste -sd ' ')"
   cat "$work/bare.log" >&2
+fi
+
+# --- bundle specials ------------------------------------------------------
+bundle=build/nemacs-bootstrap.el.bytecode
+mkdir -p "$work/specials-home"
+if [ ! -d "$bundle" ]; then
+  fail "bundle specials: $bundle is missing"
+elif HOME=$work/specials-home timeout 300 taskset -c "$cpus" "$emacs" --batch -Q -L scripts -L src \
+    -l scripts/build-nelisp-bootstrap.el -l tools/ai/check-bundle-specials.el \
+    -f check-bundle-specials-batch "$bundle" > "$work/specials.log" 2>&1 \
+    && grep -q '^bundle-specials: .* lost=0$' "$work/specials.log"; then
+  note "ok bundle specials ($(grep '^bundle-specials: ' "$work/specials.log" | cut -d' ' -f2-))"
+else
+  fail "bundle specials: $(grep -E '^(LOST|bundle-specials:)' "$work/specials.log" | head -20 | paste -sd ';')"
+  tail -n 5 "$work/specials.log" >&2
 fi
 
 # --- size and unsafe ------------------------------------------------------
