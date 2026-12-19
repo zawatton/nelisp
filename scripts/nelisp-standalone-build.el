@@ -304,6 +304,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
       ;; Mode 1: first frame of an activation only.  Mode 2: any frame whose function is recoverable
       ;; (`wf_vl_frame_fn').
       '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
+               (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 0)
                (if (= (heap-read-u64 foot 0) 3)
                    (= (wf_vl_ready2 (if (= (logand pre 7) 6) pre 0)) 0)
                  (if (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 2) (= (wf_vl_frame_fn foot 1) 0) 1)))
@@ -329,6 +330,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
   (if (not (nelisp-standalone--vmproto-p))
       '(wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
     '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
+             (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 0)
              (if (= (heap-read-u64 foot 0) 3)
                  (= (wf_vl_ready2 (if (= (logand pre 7) 6) pre 0)) 0)
                (if (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 2) (= (wf_vl_frame_fn foot 1) 0) 1)))
@@ -21804,6 +21806,7 @@ the same way `nelisp_eval_call' already reaches into `reader-gc.o'."
                                        (heap-read-u64 sx 8) ptr))
                (ptr-write-u64 st 88 len) (ptr-write-u64 st 96 tag)
                (ptr-write-u64 st 0 2)
+               (if (= (wf_vl_code_string_p sx) 1) (wf_vl_trip) 0)
                (while (< i len)
                  (ptr-write-u8 ptr i 0) (setq i (+ i 1)))
                (nl_aref_cache_invalidate ptr len)
@@ -21819,6 +21822,7 @@ the same way `nelisp_eval_call' already reaches into `reader-gc.o'."
                (ptr-write-u64 (data-addr nl_gc_loop_ctx) 24 0)
                3))))))
           (let* ((data (heap-read-u64 header 24)) (n (nl_string_nbytes header)) (i 0))
+            (if (= (heap-read-u64 header 8) -2) (wf_vl_trip) 0)
             (while (< i n) (ptr-write-u8 data i 0) (setq i (+ i 1)))
             (nl_aref_cache_invalidate data n)
             (ptr-write-u64 header 0 n) (ptr-write-u64 header 8 -1)
@@ -30495,8 +30499,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (let* ((h (ptr-read-u64 fn -6)))
             (if (/= (logand h 63) 17) 0
               (if (/= (logand h 128) 0) 1
-                (if (/= (wf_bytecode_verify fn) 0) 0
-                  (seq (ptr-write-u8 fn -6 (logior (ptr-read-u8 fn -6) 128)) 1))))))))
+                (if (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 0) 0
+                  (if (/= (wf_bytecode_verify fn) 0) 0
+                    ;; vmsafe: the code string must be a unibyte header string; its header +8 goes from -1 to -2
+                    ;; (the "used as checked code" mark tested by the string write funnel).  Done before the bit.
+                    (let* ((cw (ptr-read-u64 fn 18)))
+                      (if (/= (logand cw 7) 4) 0
+                        (if (>= (heap-read-u64 (- cw 4) 8) 0) 0
+                          (seq (ptr-write-u64 (- cw 4) 8 -2)
+                               (ptr-write-u8 fn -6 (logior (ptr-read-u8 fn -6) 128))
+                               1))))))))))))
     ;; Like `wf_vl_ready', but a refused object is remembered in a 256-slot table (block +6144,
     ;; keyed by address bits 4..11) so the checker is not run again on every entry.  A stale or
     ;; colliding slot can only make the fast loop skip an object (time), never run an unchecked one.
@@ -30509,6 +30521,24 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (if (= (ptr-read-u64 slot 0) fn) 0
             (if (= (wf_vl_ready fn) 1) 1
               (seq (ptr-write-u64 slot 0 fn) 0))))))
+    ;; vmsafe: the string write funnel (`bf_aset_string_write_status', clear-string) asks whether the
+    ;; string it is about to write is checked code (header +8 = -2).  SP is a string word or a view box;
+    ;; heap-read-u64 on a string word presents the legacy view layout (+8 = header | bit 61/62).
+    (defun wf_vl_code_string_p (sp)
+      (let* ((tg (heap-read-u8 sp 0)))
+        (if (if (= tg 5) 1 (= tg 14))
+            (let* ((cap (heap-read-u64 sp 8)))
+              (if (/= (logand cap 2305843009213693952) 0)
+                  (if (= (heap-read-u64 (logand cap 2305843009213693951) 8) -2) 1 0)
+                (let* ((h (nl_string_view_header sp)))
+                  (if (= h 0) 0 (if (= (heap-read-u64 h 8) -2) 1 0)))))
+          0)))
+    ;; Checked code was written: switch the fast loop off for the rest of the process (G = block +2144;
+    ;; the gate refuses new entries) and raise the rare word (+40) so running fast frames leave at their
+    ;; next call, return or backward jump.
+    (defun wf_vl_trip ()
+      (let* ((b (data-addr nl_vmproto_mode)))
+        (seq (ptr-write-u64 b 2144 1) (ptr-write-u64 b 40 1) 0)))
     ;; R3 helpers called from the fast loop (scripts/nelisp-vmproto.el).  Each declines (1)
     ;; before any effect, exactly as the present loop's arms do, or completes (0).
     ;; varset of a plain special (no keyword, constant, watcher, alias, localized or forwarded cell).
@@ -42486,6 +42516,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (seq
        ;; Prepared FX lookup uses identity keys and has no string guards.
        (wf_dirty_escape)
+       (if (= (wf_vl_code_string_p arr) 1) (wf_vl_trip) 0)
        (ptr-write-u8 (bf_str_ptr arr) byte-idx (nl_word_payload val))
        0))
     (defun bf_aset_string_write_w (arr byte-idx val _pad)
@@ -84523,12 +84554,14 @@ The native dialect takes one ELSE expression; use seq for several effects."
                          (if (>= (wf_arg_word args 0) 401)
                              (+ (shl (ptr-read-u64 (data-addr nl_vmproto_mode)
                                                    (+ 2176 (* 8 (- (sar (wf_arg_word args 0) 2) 100)))) 2) 1)
+                         (if (= (wf_arg_word args 0) 25)
+                             (+ (shl (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 2) 1)
                          (if (= (wf_arg_word args 0) 21)
                              (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 2112 0)
                                   (ptr-write-u64 (data-addr nl_vmproto_mode) 2120 0)
                                   21)
                            (+ (shl (+ (ptr-read-u64 (data-addr nl_vmproto_mode) 2112)
-                                      (shl (ptr-read-u64 (data-addr nl_vmproto_mode) 2120) 8)) 2) 1))))))))))
+                                      (shl (ptr-read-u64 (data-addr nl_vmproto_mode) 2120) 8)) 2) 1)))))))))))
   (setq nelisp-standalone--builtin-arity-ranges
         (cons '((1 . 1) nelisp--vmproto-mode) nelisp-standalone--builtin-arity-ranges))
   (setq nelisp-standalone--reader-builtins

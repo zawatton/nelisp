@@ -270,7 +270,10 @@ for &optional/&rest functions; argc is then in xmm0."
           (when direct (vmp-ld vmp-rcx vmp-rsp 48))
           (vmp-addi vmp-rsp 64)
           (vmp--op nil #x85 0 0) (vmp-jcc 'ne (L 'c-bi2))
-          (if direct (progn (vmp-shli vmp-rcx 3) (vmp-sub64 vmp-rcx vmp-rbx)) (vmp-subi vmp-rbx (* 8 k))) (vmp--dispatch)
+          ;; The builtin may have written the running function's own code (aset on checked code raises
+          ;; the rare word): leave now, the call is complete and the stack is consistent.
+          (if direct (progn (vmp-shli vmp-rcx 3) (vmp-sub64 vmp-rcx vmp-rbx)) (vmp-subi vmp-rbx (* 8 k)))
+          (vmp-cmpi (list 'M vmp-r15 40) 0) (vmp-jcc 'ne vmp--exit-target) (vmp--dispatch)
           (vmp--label (L 'c-bi2))
           (vmp--op nil #x83 7 0 2)
           (if (not direct) (vmp-dj 'e 12)
@@ -316,7 +319,7 @@ wf_vl_unbind): K is the embedded index or `byte' for a one-byte operand.  A refu
 
 (defun vmp--emit-varref (op width k)
   (vmp--handler op (lambda ()
-    (let ((vr (vmp--l op "vr")) (rare (vmp--l op "rare")) (vok (vmp--l op "vok")))
+    (let ((vr (vmp--l op "vr")) (rare (vmp--l op "rare")) (vok (vmp--l op "vok")) (vpush (vmp--l op "vpush")))
       (pcase width
         (0 (vmp-ld 0 vmp-rbp (* 8 k)))
         (1 (vmp-movzx8 vmp-rcx (list 'M vmp-r12 0)) (vmp-addi vmp-r12 1) (vmp-mov-load 0 (list 'M vmp-rbp 0 vmp-rcx 8)))
@@ -326,7 +329,13 @@ wf_vl_unbind): K is the embedded index or `byte' for a one-byte operand.  A refu
       (if (= width 0) (vmp-dj 'ne 101) (vmp-jcc 'ne rare))
       (vmp-mov-load vmp-rcx 0) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx 6) (vmp-jcc 'ne vr)
       (vmp-ld vmp-rdx 0 -6) (vmp-and32i32 vmp-rdx 831) (vmp-cmpi vmp-rdx 4) (vmp-jcc 'e vok) (vmp-cmpi vmp-rdx 772) (vmp-jcc 'ne vr) (vmp--label vok)
-      (vmp-ld 0 0 10) (vmp-testi8 0 1) (vmp-jcc 'e vr)
+      ;; value: an immediate, a direct string/cons word (&7 = 2 or 4) or an object word that is not the
+      ;; uninterned unbound marker (kind 16) is pushed here; views and 0 take the generic arm.
+      (vmp-ld 0 0 10) (vmp-testi8 0 1) (vmp-jcc 'ne vpush)
+      (vmp-mov-load vmp-rcx 0) (vmp-andi32 vmp-rcx 7)
+      (vmp-cmpi vmp-rcx 2) (vmp-jcc 'e vpush) (vmp-cmpi vmp-rcx 4) (vmp-jcc 'e vpush) (vmp-cmpi vmp-rcx 6) (vmp-jcc 'ne vr)
+      (vmp-movzx8 vmp-rdx (list 'M 0 -6)) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 16) (vmp-jcc 'e vr)
+      (vmp--label vpush)
       (vmp--push-rax) (vmp--dispatch)
       (vmp--label vr) (vmp-movi32 vmp-rcx 8) (vmp-movi32 vmp-r9 width) (vmp-jmp 'gen)
       (when (> width 0) (push 101 vmp--stubs) (vmp--label rare) (vmp-subi vmp-r12 width) (vmp-jmp 'dx101))))))
