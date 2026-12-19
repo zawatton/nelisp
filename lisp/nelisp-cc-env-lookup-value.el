@@ -170,13 +170,13 @@
                                           (nelisp_env_lkv_mirror_w
                                            mirror-ptr (nl_vector_slot_word redirect 0) 0 0)
                                         ;; The buffer symbol is special, so no lexical
-                                        ;; frame can bind it, and a plain dynamic
-                                        ;; binding of it lives in the mirror: skip the
-                                        ;; frame walk when it is mirror-only.
-                                        (if (= (extern-call nl_sb_mirror_only_p mirror-ptr
-                                                            (nl_vector_slot_word redirect 0)) 1)
-                                            (nelisp_env_lkv_mirror_w
-                                             mirror-ptr (nl_vector_slot_word redirect 0) 0 0)
+                                        ;; frame can bind it: where dynamic bindings are
+                                        ;; shallow, read its value cell and skip the
+                                        ;; frame walk.
+                                        (if (= (extern-call nl_sym_direct_env_p
+                                                            (- frames-ptr 32)) 1)
+                                            (extern-call nl_sym_find_value_w (- frames-ptr 32)
+                                                         (nl_vector_slot_word redirect 0) 0)
                                           (nelisp_env_lookup_value_w
                                            mirror-ptr frames-ptr
                                            (nl_vector_slot_word redirect 0) 0))))
