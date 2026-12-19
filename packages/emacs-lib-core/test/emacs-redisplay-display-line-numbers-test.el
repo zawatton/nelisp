@@ -593,13 +593,52 @@ Each row is (START END CONTINUATION TRUNCATED)."
          (entry (list glyphs 10 10 nil nil nil nil nil nil 4)))
     (dotimes (i 4) (aset glyphs i gutter))
     (should (emacs-redisplay--visible-insert-empty-tail-p entry 10))
+    ;; A `line-prefix' glyph has no source position and leaves the row empty.
+    (aset glyphs 4 (emacs-redisplay--make-glyph :char ?> :synthetic t))
+    (should (emacs-redisplay--visible-insert-empty-tail-p entry 10))
     ;; Negative controls: a body glyph or a nonempty source interval must no
-    ;; longer be accepted as the terminal empty row.
-    (aset glyphs 4 (emacs-redisplay--make-glyph :char ?x :face 'default))
+    ;; longer be accepted as the terminal empty row.  Buffer text and overlay
+    ;; strings always carry a source position.
+    (aset glyphs 4 (emacs-redisplay--make-glyph :char ?x :face 'default
+                                                :buf-pos 10))
     (should-not (emacs-redisplay--visible-insert-empty-tail-p entry 10))
     (aset glyphs 4 nil)
     (setf (nth 2 entry) 11)
     (should-not (emacs-redisplay--visible-insert-empty-tail-p entry 10))))
+
+(ert-deftest emacs-redisplay-test-dln/insert-beside-wrapped-overlay-string-matches-rebuild ()
+  (dolist (property '(before-string after-string))
+    (dolist (advance '(nil t))
+      (dolist (numbers '(nil t))
+        (emacs-redisplay-test--with-fresh-world
+          (let* ((handle (emacs-redisplay-init))
+                 (window (emacs-window-selected-window))
+                 (buffer (generate-new-buffer " *wrapped-overlay-string*"))
+                 (rows (lambda (matrix)
+                         (mapcar (lambda (row)
+                                   (list (emacs-redisplay-glyph-row-text row)
+                                         (emacs-redisplay-glyph-row-start-pos row)
+                                         (emacs-redisplay-glyph-row-end-pos row)))
+                                 (append (emacs-redisplay-glyph-matrix-rows matrix)
+                                         nil)))))
+            (unwind-protect
+                (let (point)
+                  (with-current-buffer buffer
+                    (insert "one\n" (make-string 70 ?a))
+                    (setq point (point))
+                    (setq-local display-line-numbers numbers)
+                    (overlay-put (make-overlay point point nil (not advance) advance)
+                                 property (make-string 40 ?S)))
+                  (emacs-window-set-window-buffer window buffer)
+                  (emacs-window-set-window-point window point)
+                  (emacs-redisplay-redisplay-window handle window)
+                  (with-current-buffer buffer (insert "x"))
+                  (should
+                   (equal (funcall rows (emacs-redisplay-redisplay-window
+                                         handle window))
+                          (funcall rows (emacs-redisplay-redisplay-window
+                                         (emacs-redisplay-init) window)))))
+              (kill-buffer buffer))))))))
 
 (ert-deftest emacs-redisplay-test-dln/cursor-gutter-hash-reuses-unchanged-body-hash ()
   (let* ((glyphs (make-vector 10 nil))

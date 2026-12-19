@@ -1,0 +1,5 @@
+((1 . italic) (3 p q italic) (5 bold p q italic) (9 bold p q italic) (12 p q italic) (15 . italic) (20))
+(t t (bold p q italic))
+(((before 1 12) (after 1 12 11 (hooked italic))) (hooked italic) (hooked italic) (hooked italic) 1 t)
+(3 5)
+(#("cdef" 0 4 (face (pp zz))) nil)

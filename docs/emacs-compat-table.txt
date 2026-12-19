@@ -21519,7 +21519,6 @@ nelisp-only      nlre--literal-text                           lisp/nelisp-stdlib
 nelisp-only      nlre--looking-at                             lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--looking-at-1                           lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--looking-at-lisp                        lisp/nelisp-stdlib-regexp.el
-nelisp-only      nlre--looking-back                           lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--match-at                               lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--match-atom1                            lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--match-candidate                        lisp/nelisp-stdlib-regexp.el
@@ -24018,7 +24017,7 @@ shared-deferring logb                                         scripts/nelisp-std
 shared-deferring logcount                                     packages/emacs-lib-core/src/emacs-cc-logcount-1.el
 shared-deferring long-line-optimizations-p                    packages/emacs-lib-core/src/emacs-cc-xdisp-1.el
 shared-deferring long-line-threshold                          packages/emacs-lib-core/src/emacs-cc-xdisp-1.el
-shared-deferring looking-back                                 scripts/nelisp-stdlib-prelude.el
+shared-deferring looking-back                                 packages/emacs-lib-core/src/emacs-stub.el
 shared-deferring lookup-image-map                             packages/emacs-lib-core/src/emacs-cc-xdisp-1.el
 shared-deferring lossage-size                                 packages/emacs-lib-core/src/emacs-cc-input-state-1.el
 shared-deferring lread--substitute-object-in-subtree          packages/emacs-lib-core/src/emacs-cc-reader-substitute-1.el

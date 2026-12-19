@@ -262,7 +262,7 @@ When FORBID-SNAPSHOT is non-nil, fail if this cursor move needs a full snapshot.
           (should (equal "999"
                          (emacs-redisplay-mode-line-test--line-number-text
                           spans-999)))
-          (should (equal (nth 2 fresh-999) (nth 2 spans-999)))
+          (should (equal (emacs-redisplay--line-spans-mode-text fresh-999) (emacs-redisplay--line-spans-mode-text spans-999)))
           (should (equal (mapconcat #'car (car fresh-999) "")
                          (mapconcat #'car (car spans-999) ""))))))))
 

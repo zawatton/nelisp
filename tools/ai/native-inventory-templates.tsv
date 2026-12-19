@@ -1,0 +1,105 @@
+file	line	end_line	name_expression	args	static_callees
+lisp/nelisp-aot-compiler.el	3276	3276	(\, (nth 1 form))	(\, params)	-
+lisp/nelisp-aot-compiler.el	3995	4025	(\, helper)	(\, (mapcar (lambda (p) (list p :type 'sexp)) params))	-
+lisp/nelisp-aot-compiler.el	4060	4095	(\, helper)	(\, annotated-params)	-
+lisp/nelisp-aot-compiler.el	4954	4954	(\, name)	(\, (append captures params))	-
+lisp/nelisp-aot-compiler.el	4978	4978	(\, name)	(\, params)	-
+lisp/nelisp-aot-compiler.el	5967	5968	(\, name)	(\, annotated-params)	-
+lisp/nelisp-aot-compiler.el	6010	6015	(\, name)	(\, annotated-params)	-
+lisp/nelisp-aot-compiler.el	6057	6063	(\, name)	(\, annotated-params)	-
+lisp/nelisp-aot-compiler.el	6109	6120	(\, name)	(\, annotated-params)	-
+lisp/nelisp-aot-compiler.el	6165	6177	(\, name)	(\, annotated-params)	-
+lisp/nelisp-aot-compiler.el	6219	6224	(\, name)	(\, annotated-params)	-
+lisp/nelisp-aot-compiler.el	6814	6814	(\, name)	(\, params)	-
+lisp/nelisp-bytecode-native-rooted-cfg-emit.el	206	208	(\, (intern entry-name))	(env ticket argument-count root-count)	-
+lisp/nelisp-bytecode-native-rooted-cfg-shared-emit.el	548	549	(\, (intern entry-name))	(env ticket argument-count root-count)	-
+lisp/nelisp-bytecode-native-rooted-cfg-shared-emit.el	702	706	(\, (intern entry-name))	(env ticket argument-count root-count)	-
+lisp/nelisp-bytecode-native-rooted-conditional.el	57	67	(\, entry)	(env ticket argument-count root-count)	nl_root_pin_slot_v2
+lisp/nelisp-cc-eln-callback7.el	361	366	(\, (intern (format "nelisp_eln_callback_port%d_entry_word" i)))	(raw0 raw1 raw2 raw3 raw4 raw5)	-
+lisp/nelisp-cc-evalport-aot-apply.el	93	113	(\, name)	(mirror frames fn argc _pad scratch (\,@ args))	m5_fx_word_list;nl_abi_fail;nl_cons_root_finish;nl_root_frame;nl_root_mark;nl_val_clone_into;wf_bytecode_root_exhausted
+lisp/nelisp-cc-fxir-native.el	798	841	(\, (intern (format "nc_d_%d" id)))	(env site stk argc resw oslot)	nc_call;nc_direct_depth_status;nc_direct_exit
+lisp/nelisp-cc-fxir-native.el	1408	1448	(\, (intern (format "nc_%d" id)))	(code env out args nparams argw wout)	nc_entry_check;nc_unbind_n;nl_abi_word_to_rc;nl_root_mark;nl_root_release;nl_rootstack_top;nl_thread_registry;nl_word_payload;wf_bytecode_root_exhausted
+lisp/nelisp-com-dsl.el	375	377	(\, alloc)	nil	-
+lisp/nelisp-com-dsl.el	378	381	(\, free)	(p)	-
+lisp/nelisp-com-dsl.el	590	591	(\, (funcall s (format "i%d" i) "qi"))	(this riid ppv)	-
+lisp/nelisp-com-dsl.el	593	594	(\, (funcall s (format "i%d" i) "addref"))	(this)	-
+lisp/nelisp-com-dsl.el	596	597	(\, (funcall s (format "i%d" i) "release"))	(this)	-
+lisp/nelisp-com-dsl.el	599	600	(\, qi-ok)	(base ppv ptr)	-
+lisp/nelisp-com-dsl.el	602	604	(\, qi)	(this riid ppv)	-
+lisp/nelisp-com-dsl.el	606	606	(\, addref)	(this)	-
+lisp/nelisp-com-dsl.el	607	615	(\, release)	(this)	-
+lisp/nelisp-com-dsl.el	617	628	(\, new)	nil	-
+lisp/nelisp-com-dsl.el	647	651	(\, (funcall s "f_qi"))	(this riid ppv)	-
+lisp/nelisp-com-dsl.el	653	653	(\, (funcall s "f_addref"))	(this)	-
+lisp/nelisp-com-dsl.el	654	654	(\, (funcall s "f_release"))	(this)	-
+lisp/nelisp-com-dsl.el	655	662	(\, (funcall s "f_create"))	(this outer riid ppv)	-
+lisp/nelisp-com-dsl.el	663	664	(\, (funcall s "f_lock"))	(this lock)	-
+lisp/nelisp-native-compiler-startup-evidence.el	509	511	(\, (cadr node))	(proof)	-
+lisp/nelisp-standalone-argframe.el	514	514	(\, spec)	(nl_afb nl_afn (\,@ params))	-
+scripts/nelisp-aot-bytecode.el	849	850	(\, (intern (format "wf_aot_%d" id)))	(env (\,@ (mapcar #'nelisp-aot--x (number-sequence 0 (1- nargs)))))	-
+scripts/nelisp-aot-bytecode.el	1697	1706	(\, (intern (format "wf_aot_ent_%d" id)))	(mem first argc env)	wf_bytecode_w_cons2
+scripts/nelisp-standalone-build.el	917	933	(\, (cadr x))	(\, (nth 2 x))	nl_census_bump;nl_gc_is_boot;nl_gc_stats
+scripts/nelisp-standalone-build.el	2637	2637	(\, name)	(\, params)	-
+scripts/nelisp-standalone-build.el	2764	2764	(\, name)	(\, params)	-
+scripts/nelisp-standalone-build.el	2776	2776	(\, name)	(\, params)	-
+scripts/nelisp-standalone-build.el	2843	2843	(\, name)	(\, params)	-
+scripts/nelisp-standalone-build.el	2846	2846	(\, name)	(\, params)	-
+scripts/nelisp-standalone-build.el	3199	3199	(\, name)	(\, params)	-
+scripts/nelisp-standalone-build.el	3276	3276	(\, name)	(\, params)	-
+scripts/nelisp-standalone-build.el	3286	3286	(\, name)	(\, params)	-
+scripts/nelisp-standalone-build.el	3294	3294	(\, name)	(\, params)	-
+scripts/nelisp-standalone-build.el	3579	3579	(\, name)	(\, params)	-
+scripts/nelisp-standalone-build.el	3697	3697	(\, name)	(\, params)	-
+scripts/nelisp-standalone-build.el	3700	3700	(\, name)	(\, params)	-
+scripts/nelisp-standalone-build.el	4328	4329	(\, name)	(\, params)	nl_abi_word_to_rc
+scripts/nelisp-standalone-build.el	8990	9002	(\, name)	(\, args)	nl_runtime_reload_gc_return;nl_runtime_reload_state;nl_seq2
+scripts/nelisp-standalone-build.el	9238	9246	(\, name)	(\, args)	nl_callsite_call_return;nl_callsite_control
+scripts/nelisp-standalone-build.el	16397	16397	(\, name)	(nl_dk func_ptr args env name_ptr (\, last-param))	-
+scripts/nelisp-standalone-build.el	16466	16469	(\, name)	(nl_dk func_ptr args env name_ptr (\, (if frame-mode 'argc '_pad)))	nl_dk
+scripts/nelisp-standalone-build.el	25766	25778	(\, cold)	(\, args)	nl_n3_apply_mode_finish
+scripts/nelisp-standalone-build.el	25780	25783	(\, name)	(\, args)	-
+scripts/nelisp-standalone-build.el	48493	48493	(\, name)	(\, params)	-
+scripts/nelisp-standalone-build.el	48528	48528	(\, name)	(\, params)	-
+scripts/nelisp-standalone-build.el	48907	48918	(\, word-name)	(args env _pad)	bf_equal_w;bf_n2_call_lisp_equal;nl_abi_fail;nl_alloc_symbol_w;nl_apply_function_w;nl_cons_stash_void_function;nl_val_tag
+scripts/nelisp-standalone-build.el	48919	48920	(\, (car entry))	(args env out)	nl_abi_word_to_rc
+scripts/nelisp-standalone-build.el	49487	49513	(\, name)	(\, args)	m5_fx_take;m5_fx_word_list;nl_frame_stack_limit;nl_gc_until;nl_n4_apply_raw_w;nl_n4_finish_w;nl_n4_nil_view;nl_n4_op_view;nl_n4_push_words;nl_subr_argv_call;wf_bytecode_poll
+scripts/nelisp-standalone-build.el	49880	49882	(\, (intern (format "nl_apply_builtin_frame_part_%d_w" p)))	(nl_dk func_ptr args env name_ptr argc)	-
+scripts/nelisp-standalone-build.el	53144	53145	(\, name)	(args env out _pad)	nl_abi_word_to_rc
+scripts/nelisp-standalone-build.el	55003	55003	(\, name)	(\, params)	-
+scripts/nelisp-standalone-build.el	55301	55303	(\, fn)	(dst off)	-
+scripts/nelisp-standalone-build.el	55304	55305	(\, fn)	(dst off)	nl_driver_lit_copy
+scripts/nelisp-standalone-build.el	55426	55436	(\, (nth 1 form))	(dst off)	-
+scripts/nelisp-standalone-build.el	55455	55455	(\, (pred symbolp))	(dst off)	-
+scripts/nelisp-standalone-build.el	61248	61249	(\, name)	(ptr)	-
+scripts/nelisp-standalone-build.el	61259	61262	(\, name)	(dst off)	-
+scripts/nelisp-standalone-build.el	61284	61287	(\, name)	(dst off)	-
+scripts/nelisp-standalone-build.el	61571	61571	(\, name)	(dst off)	-
+scripts/nelisp-standalone-build.el	61574	61587	(\, name)	(dst off)	-
+scripts/nelisp-standalone-build.el	61614	61617	(\, chunk-name)	(dst off)	-
+scripts/nelisp-standalone-build.el	61625	61628	(\, name)	(dst off)	-
+scripts/nelisp-standalone-build.el	63744	63744	(\, wname)	(\, (cl-substitute '_pad 'out params))	-
+scripts/nelisp-standalone-build.el	63745	63746	(\, name)	(\, params)	nl_abi_word_to_rc
+scripts/nelisp-standalone-build.el	69046	69050	(\, (cadr form))	(\, (caddr form))	bf_subr_arity_repair
+scripts/nelisp-standalone-build.el	69058	69059	(\, (cadr form))	(\, (caddr form))	-
+scripts/nelisp-standalone-build.el	69061	69062	(\, (cadr form))	(\, (caddr form))	-
+scripts/nelisp-standalone-build.el	69112	69114	(\, (cadr form))	(\, (caddr form))	bf_mark_binding_result
+scripts/nelisp-standalone-build.el	69572	69578	(\, name)	(\, (caddr form))	nl_cell_box;nl_cell_pair_p;nl_cons_cdr_ptr;nl_sexp_clone_into;nl_val_tag
+scripts/nelisp-standalone-build.el	69582	69588	(\, name)	(\, (caddr form))	nl_cell_box;nl_cell_pair_p;nl_cons_cdr_word;nl_val_tag
+scripts/nelisp-standalone-build.el	69591	69594	(\, name)	(\, (caddr form))	nl_cell_pair_p;nl_n3_cell_set
+scripts/nelisp-standalone-build.el	69949	69949	(\, name)	(\, (caddr form))	-
+scripts/nelisp-standalone-build.el	69951	69951	(\, name)	(\, (caddr form))	-
+scripts/nelisp-standalone-build.el	69953	69956	(\, name)	(\, (caddr form))	nl_ali_done;nl_env_pop_frame
+scripts/nelisp-standalone-build.el	70311	70317	(\, name)	(\, (caddr form))	nl_cons_root_finish;nl_n3_special_call
+scripts/nelisp-standalone-build.el	70319	70323	(\, name)	(\, (caddr form))	nl_apply_stash_invalid_function
+scripts/nelisp-standalone-build.el	72225	72228	(\, name)	(\, arglist)	-
+scripts/nelisp-standalone-build.el	74100	74100	(\, wname)	(\, wparams)	-
+scripts/nelisp-standalone-build.el	74101	74102	(\, name)	(\, params)	nl_abi_word_to_rc
+scripts/nelisp-standalone-build.el	74105	74109	(\, (cadr form))	(\, (nth 2 form))	nl_apply_do_apply;nl_directcall_list_call
+scripts/nelisp-standalone-build.el	83358	83361	(\, (cadr definition))	(\, (nth 2 definition))	-
+scripts/nelisp-startup-trace.el	29	32	(\, (cadr node))	(\, (caddr node))	-
+scripts/nelisp-stdlib-prelude.el	19910	19919	(\, child)	nil	-
+scripts/nelisp-stdlib-prelude.el	31824	31824	(\, name)	(&rest _ignored)	-
+scripts/nemacs-runtime-frame-tab-preload.el	38	41	(\, child)	nil	-
+src/nelisp-buffer.el	911	912	(\, name)	(&rest args)	-
+src/nelisp-buffer.el	922	923	(\, name)	(a)	-
+src/nelisp-buffer.el	934	938	(\, name)	(a b &rest more)	-

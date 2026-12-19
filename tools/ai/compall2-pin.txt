@@ -108,6 +108,8 @@ nelisp--tp-split
 nelisp--tp-join
 nelisp--tp-has-some
 nelisp--tp-cut
+nelisp--tp-cut-found
+nelisp--tp-copy-plist
 nelisp--tp-walk
 nelisp--fx-lambda
 nelisp--tp-has-all
@@ -358,6 +360,8 @@ nelisp--cc03-scan-lists-forward
 nelisp--cc03-scan-lists-backward
 nelisp--syntax-class
 nelisp-syntax-table-properties-p
+nelisp--syntax-keys-ranges
+nelisp--syntax-tree-key-ranges
 nelisp--syntax-tree-properties
 nelisp--syntax-flags-at
 nelisp--pps-advance
