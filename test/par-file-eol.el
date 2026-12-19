@@ -139,6 +139,42 @@
        (write-region (point-min) (point-max) pfe-g nil 'quiet) (buffer-modified-p))
 (pfe-w w-unibyte-dos "x" utf-8-dos (set-buffer-multibyte nil) (erase-buffer) (insert "a\351\n")
        (write-region (point-min) (point-max) pfe-g))
+;; Raw-byte characters that did not come from a file read.
+(pfe-row raw-insert
+         (when (file-exists-p pfe-g) (delete-file pfe-g))
+         (with-temp-buffer (insert "a" (string #x3fffe9 #x3fffff) (string ?\n))
+                           (let ((coding-system-for-write 'utf-8-unix))
+                             (write-region (point-min) (point-max) pfe-g)))
+         (pfe-chars (pfe-raw pfe-g)))
+(pfe-row raw-yank
+         (when (file-exists-p pfe-g) (delete-file pfe-g))
+         (let ((kill-ring nil) (kill-ring-yank-pointer nil))
+           (kill-new (string ?x #x3fffe9 #x65e5))
+           (with-temp-buffer (yank)
+                             (let ((coding-system-for-write 'utf-8-unix))
+                               (write-region (point-min) (point-max) pfe-g))))
+         (pfe-chars (pfe-raw pfe-g)))
+(pfe-row raw-string-start
+         (when (file-exists-p pfe-g) (delete-file pfe-g))
+         (let ((coding-system-for-write 'utf-8-dos))
+           (write-region (string ?x #x3fffe9 ?\n) nil pfe-g))
+         (pfe-chars (pfe-raw pfe-g)))
+(pfe-row raw-append
+         (when (file-exists-p pfe-g) (delete-file pfe-g))
+         (let ((coding-system-for-write 'utf-8-unix))
+           (write-region "p" nil pfe-g)
+           (write-region (string #x3fffe9 ?\n) nil pfe-g t))
+         (pfe-chars (pfe-raw pfe-g)))
+(pfe-row raw-temp-visit
+         (pfe-put pfe-f "a\377\n")
+         (let ((b (generate-new-buffer "pfe")))
+           (unwind-protect
+               (with-current-buffer b
+                 (insert-file-contents pfe-f)
+                 (let ((coding-system-for-write 'utf-8-unix))
+                   (write-region (point-min) (point-max) pfe-g))
+                 (pfe-chars (pfe-raw pfe-g)))
+             (kill-buffer b))))
 ;; MUSTBENEW, and a failing encoder leaves the old file alone.
 (pfe-row mustbenew-excl
          (pfe-put pfe-g "OLD")

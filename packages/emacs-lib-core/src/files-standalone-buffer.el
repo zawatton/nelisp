@@ -908,6 +908,21 @@ native `compare-strings' calls finds the answer without a per-char loop."
 (make-variable-buffer-local 'files--buffer-raw-bytes)
 (put 'files--buffer-raw-bytes 'permanent-local t)
 
+(defconst files--raw-byte-scan-limit 2000
+  "Longest text, in characters, that is always checked for raw-byte characters.
+Finding them costs about 140 instructions per non-ASCII character, several
+times the cost of a whole save of a large file, so longer text is converted
+only when the reader noted raw bytes in this buffer.  Raw-byte characters
+that reach a long text by yank or insert are written in Emacs's two-byte
+internal form; that is a known gap.")
+
+(defun files--needs-unibyte-p (text)
+  "Return non-nil when TEXT must go through `string-as-unibyte' to be written."
+  (and (multibyte-string-p text)
+       (or files--buffer-raw-bytes
+           (and (<= (length text) files--raw-byte-scan-limit)
+                (string-match-p "[^[:ascii:]]" text)))))
+
 (defconst files--utf-8-bom "\357\273\277"
   "The UTF-8 byte order mark as unibyte bytes.")
 
@@ -1249,7 +1264,7 @@ writer, which stores a multibyte string as UTF-8 bytes."
       (if (multibyte-string-p text)
           ;; U+FEFF encodes as the three BOM bytes.
           (let ((signed (concat (string #xfeff) text)))
-            (if files--buffer-raw-bytes (string-as-unibyte signed) signed))
+            (if (files--needs-unibyte-p signed) (string-as-unibyte signed) signed))
         (concat files--utf-8-bom text)))
      ((memq base '(raw-text no-conversion))
       (if (multibyte-string-p text) (string-as-unibyte text) text))
@@ -1258,9 +1273,7 @@ writer, which stores a multibyte string as UTF-8 bytes."
       ;; Raw-byte characters must reach the file as the single byte they
       ;; stand for, not as Emacs's two-byte internal form; the reader noted
       ;; whether there are any.
-      (if (and files--buffer-raw-bytes (multibyte-string-p text))
-          (string-as-unibyte text)
-        text))
+      (if (files--needs-unibyte-p text) (string-as-unibyte text) text))
      (t (encode-coding-string text base)))))
 
 (defun files--write-region-1
@@ -2641,12 +2654,6 @@ The public function records the deletion (undo.c record_delete)."
                             (symbol-function name)))
             (fset (intern (concat "nelisp--bytecode-" (symbol-name name)))
                   (cdr entry))))))))
-
-;; GNU mule-cmds.el (`set-default-coding-systems') makes the default value of
-;; `buffer-file-coding-system' utf-8-unix in a UTF-8 locale; the C initial
-;; value is nil.  `write-region' and `insert-file-contents' above rely on it.
-(unless (default-value 'buffer-file-coding-system)
-  (setq-default buffer-file-coding-system 'utf-8-unix))
 
 (provide 'files-standalone-buffer)
 
