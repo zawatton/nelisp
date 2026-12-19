@@ -4669,7 +4669,6 @@ a caller can add a key to such a plist without any writer running."
 (defun nlre--nat-class-properties-safe-p (program)
   "Whether the native class program can use buffer-global syntax."
   (or (not parse-sexp-lookup-properties)
-      (and (stringp program) (nlre--nat-property-independent-p program))
       (and (not (and (boundp 'syntax-propertize-function) syntax-propertize-function))
            (or (and (boundp 'nelisp--current-buffer)
                     nelisp--current-buffer
@@ -5029,17 +5028,18 @@ QUANTIFIER is nil for a single character or one of ?+, ?* and ?\?."
   (let ((entry (nlre--nat-cache-entry
                 regexp (if fold nlre--nat-sprogs-fold nlre--nat-sprogs)
                 fold nil t nil)))
-    (if (or (null entry)
-            (and (boundp 'parse-sexp-lookup-properties)
-                 parse-sexp-lookup-properties
-                 (text-property-not-all 0 (length string) 'syntax-table nil string)
-                 (not (nlre--nat-string-properties-safe-p (car entry) string))))
-        (if entry (let ((entry entry) (string string) (start start) (max-end max-end) (inhibit-modify inhibit-modify)) (let* ((n (length string)) (limit (if max-end (max 0 (min n max-end)) n)) (result (nlre--nat-props-run entry string (or start 0) limit n))) (cond ((not (integerp result)) result) (inhibit-modify (ash result -31)) ((= (cdr entry) 1) (unless (eq nlre--last-caps result) (setq nlre--last-caps result)) (ash result -31)) (t (nlre--nat-publish (cdr entry) 0))))) t)
-      (when (/= 0 (logand (aref (car entry) 8) 16))
-        (nlre--nat-syn-ensure))
+    (if (null entry) t
       (let* ((n (length string))
              (limit (if max-end (max 0 (min n max-end)) n))
-             (result (nlre--nat-run entry string (or start 0) limit nil n)))
+             (result
+              (if (and (boundp 'parse-sexp-lookup-properties)
+                       parse-sexp-lookup-properties
+                       (text-property-not-all 0 n 'syntax-table nil string)
+                       (not (nlre--nat-string-properties-safe-p (car entry) string)))
+                  (nlre--nat-props-run entry string (or start 0) limit n)
+                (when (/= 0 (logand (aref (car entry) 8) 16))
+                  (nlre--nat-syn-ensure))
+                (nlre--nat-run entry string (or start 0) limit nil n))))
         (cond ((not (integerp result)) result)
               (inhibit-modify (ash result -31))
               ((= (cdr entry) 1)
@@ -5564,18 +5564,34 @@ and dependencies out of the shared current-memo entry."
                           (nlre--nat-looking-at-horizontal-space-eol buffer point)
                         t)
                     (nlre--nat-looking-at-window entry regexp buffer point limit fold)))
-                 ((and (/= 0 (logand (aref program 8) 48))
-                       (or (and narrowed
-                                (/= 0 (logand (aref program 8) 16))
-                                (not (nlre--nat-class-properties-safe-p program)))
-                           (not (nlre--nat-entry-ready entry))))
-                  (let ((entry entry) (buffer buffer) (narrowed narrowed) (base base) (point point) (limit limit) (text text)) (let ((result (if narrowed (if (and (if syntax-propertize-function (and (integerp syntax-propertize--done) (>= syntax-propertize--done limit)) t) (nlre--nat-inline-properties-ready-p (car entry))) (progn (unless (= 0 (logand (aref (car entry) 8) 48)) (nlre--nat-cls-fill)) (nlre--nat-run-properties entry (buffer-substring base limit) (- point base) (- limit base) (1+ (* 2 (- limit base))))) t) (nlre--nat-props-run-buffer entry buffer text (1- point) (1- limit) t)))) (cond ((eq result t) t) ((null result) nil) (t (if (and (not narrowed) (= (cdr entry) 1) (< limit 1073741824)) (setq nlre--last-caps (+ result 2147483649)) (nlre--nat-publish (cdr entry) base)) (setq nlre--last-buffer buffer) 'yes)))))
                  (t
-                  (let ((result (if narrowed
-                                    (nlre--nat-run entry text (- point base)
-                                                   (- limit base) t (- limit base))
-                                  (nlre--nat-run-buffer entry buffer text (1- point)
-                                                        (1- limit) t))))
+                  (let ((result
+                         (if (and (/= 0 (logand (aref program 8) 48))
+                                  (or (and narrowed
+                                           (/= 0 (logand (aref program 8) 16))
+                                           (not (nlre--nat-class-properties-safe-p program)))
+                                      (not (nlre--nat-entry-ready entry))))
+                             ;; Text properties decide the syntax of this subject.
+                             (cond
+                              ((not narrowed)
+                               (nlre--nat-props-run-buffer entry buffer text (1- point)
+                                                           (1- limit) t))
+                              ((and (if syntax-propertize-function
+                                        (and (integerp syntax-propertize--done)
+                                             (>= syntax-propertize--done limit))
+                                      t)
+                                    (nlre--nat-inline-properties-ready-p program))
+                               (unless (= 0 (logand (aref program 8) 48))
+                                 (nlre--nat-cls-fill))
+                               (nlre--nat-run-properties
+                                entry (buffer-substring base limit) (- point base)
+                                (- limit base) (1+ (* 2 (- limit base)))))
+                              (t t))
+                           (if narrowed
+                               (nlre--nat-run entry text (- point base)
+                                              (- limit base) t (- limit base))
+                             (nlre--nat-run-buffer entry buffer text (1- point)
+                                                   (1- limit) t)))))
                     (cond ((eq result t) t)
                           ((null result) nil)
                           (t (if (and (not narrowed) (= (cdr entry) 1)
@@ -5597,8 +5613,7 @@ and dependencies out of the shared current-memo entry."
                    (nlre--nat-class-properties-safe-p program)
                    (and search-end (nlre--nat-syntax-properties-safe-p program search-end)))
                (progn (nlre--nat-syn-ensure) t)))
-      (or (nlre--nat-property-independent-p program)
-          (nlre--nat-cls-ensure entry)
+      (or (nlre--nat-cls-ensure entry)
           (and search-end (nlre--nat-syntax-properties-safe-p program search-end)
                (progn (nlre--nat-cls-fill) t))))))
 
@@ -5614,15 +5629,18 @@ and dependencies out of the shared current-memo entry."
         t
       (let ((entry (and nlre--nat-cls-enable (> (length regexp) 0)
                         (nlre--nat-program-cls regexp (and case-fold-search t)))))
-        (if (or (null entry) (not (nlre--nat-entry-ready entry bound)))
-            (if entry (let ((regexp regexp) (bound bound) (noerror noerror) (entry entry) (b b)) (let* ((blen (aref b 13)) (pt (or (aref b 12) (1+ blen))) (pmax (1+ (aref b 14))) (lim (if bound (min bound pmax) pmax)) (text (nlre--nat-forward-text b regexp entry pt lim))) (if (null text) t (let ((r (nlre--nat-props-run-buffer entry b text (1- pt) (1- lim) nil bound))) (cond ((eq r t) t) ((null r) (cond ((null noerror) (signal 'search-failed (list regexp))) ((eq noerror t) nil) (t (aset b 12 (if (= lim (1+ blen)) nil lim)) nil))) (t (let ((np (1+ (aref nlre--nat-caps 1)))) (unless inhibit-changing-match-data (if (and (= (cdr entry) 1) (<= r 2305843007066210302)) (setq nlre--last-caps (+ r 2147483649)) (nlre--nat-publish (cdr entry) 1)) (setq nlre--last-buffer b)) (aset b 12 (if (= np (1+ blen)) nil np)) np))))))) t)
-          (let* ((blen (aref b 13))
+        (if (null entry) t
+          (let* ((ready (nlre--nat-entry-ready entry bound))
+                 (blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
                  (pmax (1+ (aref b 14)))
                  (lim (if bound (min bound pmax) pmax))
                  (text (nlre--nat-forward-text b regexp entry pt lim)))
             (if (null text) t
-              (let ((r (nlre--nat-run-buffer entry b text (1- pt) (1- lim) nil)))
+              (let ((r (if ready
+                           (nlre--nat-run-buffer entry b text (1- pt) (1- lim) nil)
+                         (nlre--nat-props-run-buffer entry b text (1- pt) (1- lim)
+                                                     nil bound))))
                 (cond
                  ((eq r t) t)
                  ((null r)
@@ -5654,21 +5672,25 @@ is an integer already clamped to the buffer.  Return t when declined."
                          (or (nlre--nat-program-syn regexp fold)
                              (and nlre--nat-cls-enable
                                   (nlre--nat-program-cls regexp fold))))))
-        (if (or (null entry) (not (nlre--nat-entry-ready entry)))
-            (if entry (let ((regexp regexp) (limit limit) (noerror noerror) (count count) (entry entry) (b b)) (let* ((blen (aref b 13)) (pt (or (aref b 12) (1+ blen))) (text (and (>= pt limit) (nlre--nat-searchable-text b regexp entry)))) (if (null text) t (let* ((cursor (1- pt)) (lower (- limit)) (remaining count) (r (nlre--nat-props-run-buffer entry b text cursor lower nil))) (while (and r (not (eq r t))) (setq cursor (aref nlre--nat-caps 0) remaining (1- remaining) r (and (> remaining 0) (nlre--nat-props-run-buffer entry b text cursor lower nil)))) (if (eq r t) t (when (< remaining count) (nlre--nat-publish (cdr entry) 1) (setq nlre--last-buffer b)) (cond ((= remaining 0) (let ((np (1+ cursor))) (aset b 12 (if (= np (1+ blen)) nil np)) np)) ((null noerror) (signal 'search-failed (list regexp))) ((eq noerror t) nil) (t (aset b 12 (if (= limit (1+ blen)) nil limit)) nil))))))) t)
-          (let* ((blen (aref b 13))
+        (if (null entry) t
+          (let* ((ready (nlre--nat-entry-ready entry))
+                 (blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
                  (text (and (>= pt limit) (nlre--nat-searchable-text b regexp entry))))
             (if (null text) t
               (let* ((cursor (1- pt))
                      (lower (- limit))
                      (remaining count)
-                     (r (nlre--nat-run-buffer entry b text cursor lower nil)))
+                     (r (if ready
+                            (nlre--nat-run-buffer entry b text cursor lower nil)
+                          (nlre--nat-props-run-buffer entry b text cursor lower nil))))
                 (while (and r (not (eq r t)))
                   (setq cursor (aref nlre--nat-caps 0)
                         remaining (1- remaining)
                         r (and (> remaining 0)
-                               (nlre--nat-run-buffer entry b text cursor lower nil))))
+                               (if ready
+                                   (nlre--nat-run-buffer entry b text cursor lower nil)
+                                 (nlre--nat-props-run-buffer entry b text cursor lower nil)))))
                 (if (eq r t) t
                   ;; A miss leaves the previous successful repetition's
                   ;; native captures intact. Publish those even on failure.
