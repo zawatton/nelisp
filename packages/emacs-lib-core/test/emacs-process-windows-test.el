@@ -32,6 +32,13 @@
   (should (emacs-process-windows-executable-file-p "C:/Windows/System32/cmd.exe"))
   (should-not (emacs-process-windows-executable-file-p "C:/Windows/win.ini")))
 
+(ert-deftest emacs-process-windows-emacs-pid ()
+  (skip-unless (eq system-type 'windows-nt))
+  (with-temp-buffer
+    (call-process "tasklist" nil t nil "/nh" "/fo" "csv" "/fi"
+                  (format "PID eq %d" (emacs-pid)))
+    (should (string-search (format "\"%d\"" (emacs-pid)) (buffer-string)))))
+
 (ert-deftest emacs-process-windows-async-filter-sentinel ()
   (skip-unless (eq system-type 'windows-nt))
   (let* ((out "") (events nil)

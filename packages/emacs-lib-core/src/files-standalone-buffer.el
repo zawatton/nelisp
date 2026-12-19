@@ -1371,6 +1371,28 @@ the buffer's own, the file name's, then the default."
    (t
     (signal 'file-error (list "Cannot write file" filename)))))
 
+(defun files--create-exclusively (filename)
+  "Create FILENAME as an empty file, or signal an error if it exists.
+One system call does both, so two processes cannot create the same file."
+  (let ((exists (list "File exists" filename))
+        (rc (and (eq system-type 'gnu/linux)
+                 (string-prefix-p "x86_64" system-configuration)
+                 (fboundp 'nelisp--syscall-path-int)
+                 ;; mknod(2) of a regular file acts like O_CREAT|O_EXCL.
+                 (nelisp--syscall-path-int 133 filename #o100666))))
+    (cond
+     ((eql rc 0))
+     ((eql rc -17) (signal 'file-already-exists exists))
+     ((and (eq system-type 'windows-nt)
+           (fboundp 'emacs-process-windows-create-new-file))
+      (unless (emacs-process-windows-create-new-file filename)
+        (if (file-exists-p filename)
+            (signal 'file-already-exists exists)
+          (files--signal-output-open-error filename))))
+     ;; No exclusive creation here, or not on this file system.
+     ((or (file-exists-p filename) (file-symlink-p filename))
+      (signal 'file-already-exists exists)))))
+
 (defun files--write-region-1
     (start end filename append visit lockname mustbenew)
   "Write text between START and END to FILENAME when no handler applies."
@@ -1382,6 +1404,12 @@ the buffer's own, the file name's, then the default."
       (signal 'wrong-type-argument (list 'stringp filename)))
     (when (and lockname (not (stringp lockname)))
       (signal 'wrong-type-argument (list 'stringp lockname)))
+    ;; fileio.c: `excl' is checked when the file is opened, any other value
+    ;; asks first.
+    (when (and mustbenew (not (eq mustbenew 'excl)) (file-exists-p filename)
+               (not (y-or-n-p (format "File %s already exists; overwrite anyway? "
+                                      filename))))
+      (signal 'file-already-exists (list "File already exists" filename)))
     (let ((coding (files--write-coding start end filename append visit lockname))
           (force (bound-and-true-p coding-system-for-write)))
       (when (and force (eq (coding-system-base coding) 'undecided))
@@ -1390,8 +1418,10 @@ the buffer's own, the file name's, then the default."
       (setq text (files--encode-file-text
                   (files--eol-encode text coding) coding force)
             last-coding-system-used coding))
-    (prog1 (files--write-file-text filename text append visit lockname
-                                   mustbenew)
+    (when (eq mustbenew 'excl)
+      (setq filename (files--expand-file-name filename))
+      (files--create-exclusively filename))
+    (prog1 (files--write-file-text filename text append visit lockname nil)
       ;; GNU fileio.c `write_region': a VISIT of t or a file name makes
       ;; the buffer visit that file and marks it unmodified, recording
       ;; the file's modification time.

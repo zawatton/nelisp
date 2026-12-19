@@ -59,6 +59,22 @@ The symbol `unread' until first needed.")
   (ptr-call (emacs-process-windows--fn name) (or a 0) (or b 0) (or c 0)
             (or d 0) (or e 0) (or f 0)))
 
+(defun emacs-process-windows-pid ()
+  "Return the id of this process."
+  (emacs-process-windows--call "GetCurrentProcessId"))
+
+(defun emacs-process-windows-create-new-file (file)
+  "Create FILE, which must not exist yet.  Return non-nil on success."
+  (let* ((wide (nelisp-native-windows-wide
+                (emacs-process-windows--native-path file)))
+         (handle (unwind-protect
+                     ;; GENERIC_WRITE, share all, CREATE_NEW.
+                     (emacs-process-windows--call
+                      "CreateFile2" wide #x40000000 7 1)
+                   (nelisp-native-windows-free wide))))
+    (and (> handle 0) (/= handle #xffffffff)
+         (progn (emacs-process-windows--call "CloseHandle" handle) t))))
+
 (defun emacs-process-windows--native-path (file)
   "Return FILE with backslashes, as the Win32 process APIs expect."
   (subst-char-in-string ?/ ?\\ file))
@@ -578,6 +594,7 @@ The name has forward slashes, which `file-name-nondirectory' needs here."
     (when (or (not (boundp 'exec-suffixes)) (null exec-suffixes))
       (setq exec-suffixes '(".exe" ".com" ".bat" ".cmd" ".btm" "")))
     (emacs-process-windows-init-shell)
+    (fset 'emacs-pid #'emacs-process-windows-pid)
     ;; GNU w32 `file-executable-p': directories, and files named *.exe,
     ;; *.com, *.bat or *.cmd.  The POSIX access(2) test accepted any file.
     (unless (get 'file-executable-p 'emacs-process-windows-original)
