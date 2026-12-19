@@ -1,0 +1,22 @@
+# vmproto1 notes
+## Contract (decided from reading wf_bytecode_w_fast_run + dispatcher at ~32628)
+Prototype loop `wf_vmproto_run(data,len,mem,depth,cdata,nconst)` replaces the call of wf_bytecode_w_fast_run
+in the dispatcher when the mode word nl_vmproto_mode+0 is nonzero (set by builtin nelisp--vmproto-mode N).
+Same return contract: -1 error, else pc<<17|sp. Unsupported op / non-fixnum => return state, the present
+dispatcher continues (decline before the op runs). Extra inputs through the data block (nl_vmproto_mode):
++8 pc, +16 sp, +32 curfp(cell), +40 rare word (thread registry | pin control==2 | env+168 | env+112&(4|2^21)),
++48 table ready, +56 backward-branch budget, +64.. dispatch table (256 x 8, filled lazily at first entry).
+Registers (all callee-saved or data, so scanned/irrelevant to GC; no Lisp word lives in a register across a call):
+ rbx = operand stack pointer (next free slot, words live in the rooted mem frame = published sp),
+ r12 = pc pointer, r13 = code base, r14 = mem base, r15 = data block, rbp = constants base.
+Dispatch (3): movzx eax,[r12]; add r12,1; jmp [r15+rax*8+64].
+Frame layout: the activation (mem frame, foot, cell) stays the present one; in-loop call/return not done (see report).
+
+## Results (quick build NELISP_VMPROTO=1, bin/vp-; base = quick build of untouched tree, bin/base-)
+Method: `LANE=$PWD .lane-tmp/meas.sh BIN CASE [1]`: pmcrun2 under setarch -R, taskset -c 24, N=100000 and 200000, per-trip=(I(200k)-I(100k))/100000.
+Functions: .lane-tmp/fns.el (compiled by emacs-31.1, same bytes on both sides). GNU: `.lane-tmp/measg.sh CASE`.
+ case1 empty trip (6 ops)  : present 149 | prototype 59-60 | GNU 110 | budget 80  -> MET
+ case3 cons loop (12 ops, includes GC at default threshold, cons via the present allocator wf_bytecode_w_cons2): present 384 | prototype 184 | GNU 794 (GNU GC on) | budget 130 for the cons step alone
+ case2 call0 (c2): present 1977 | prototype 2455 (WORSE: the call op declines, the loop exits and re-enters) | GNU 497 | budget 260 -> NOT IMPLEMENTED
+ Correctness: 1,000,000 trips, gc-cons-threshold 20000, results equal to present loop (c1 1000000, c3 length 1000000 car 999999 last 0, c2 1000000).
+ Cases 4 and 5 not started.
