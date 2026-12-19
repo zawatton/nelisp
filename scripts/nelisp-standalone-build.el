@@ -1467,6 +1467,11 @@ storage — not an arena reservation."
     (list (nelisp-link-symbol "nl_gc_done_cell"
                               (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 24)
                               :section 'bss :bind 'global :type 'object))
+    ;; `nl_type_of_cache': the `type-of' kernel's table symbol object (+0) and
+    ;; epoch (+8), in the unused bytes after `nl_gc_done_cell'.
+    (list (nelisp-link-symbol "nl_type_of_cache"
+                              (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 32)
+                              :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_gc_conserv_seen"
                               (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64)
                               :section 'bss :bind 'global :type 'object))
@@ -43098,53 +43103,99 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; 3 cons, 4 float, 5 hash-table, 6 byte-code-function, 7 subr,
     ;; 8 interpreted-function, 9 nelisp--syntax-table, 10-25 record (tag result)
     ;; pairs, 26 builtin, 27 font-spec, 28 emacs-cc-font-2--font-spec, 29 nemacs-frame.
-    (defun bf_type_of_sym_eq (a b)
-      (= (nl_word_canon a) (nl_word_canon b)))
-    (defun bf_type_of_kernel_w (a0 env)
-      (let* ((tbl (wf_cmpl_var_w env 3255381746650998126 3271424420097325428 32488847970236787 23)))
-        (if (/= (nl_val_tag tbl) 8) 0
-          (if (< (nl_vector_length tbl) 30) 0
-            (let* ((w (nl_word_canon a0)) (tag (nl_val_tag w)))
-              (cond
-               ((= (logand w 3) 1) (nl_vector_slot_word tbl 1))
-               ((or (= w 3) (= w 7)) (nl_vector_slot_word tbl 2))
-               ((= tag 13) (nl_vector_slot_word tbl 1))
-               ((= tag 4) (nl_vector_slot_word tbl 2))
-               ((= (m5_string_tag_p tag) 1) (nl_vector_slot_word tbl 0))
-               ((= tag 3) (nl_vector_slot_word tbl 4))
-               ((= tag 22) (nl_vector_slot_word tbl 5))
-               ((= tag 17) (nl_vector_slot_word tbl 6))
-               ((= tag 20) (nl_vector_slot_word tbl 7))
-               ((= tag 23)
-                (if (/= (nl_k23_name w) 0) (nl_vector_slot_word tbl 7)
-                  (if (= (nl_cl_unwrap w) w) 0 (nl_vector_slot_word tbl 8))))
-               ((= tag 7)
-                (if (/= (nl_k23_name w) 0) 0
-                  (if (/= (nl_cl_unwrap w) w) 0
-                    (let* ((ca (nl_cons_car_word w)) (ct (nl_val_tag ca)))
-                      (if (or (= (logand ca 3) 1) (= ca 3)) (nl_vector_slot_word tbl 3)
-                        (if (= ct 4)
-                            (if (or (= (bf_type_of_sym_eq ca (nl_vector_slot_word tbl 26)) 1)
-                                    (= (bf_type_of_sym_eq ca (nl_vector_slot_word tbl 27)) 1)
-                                    (= (bf_type_of_sym_eq ca (nl_vector_slot_word tbl 28)) 1))
-                                0 (nl_vector_slot_word tbl 3))
-                          (if (= ct 7)
-                              (if (= (bf_type_of_sym_eq (nl_cons_car_word ca)
-                                                        (nl_vector_slot_word tbl 29)) 1)
-                                  0 (nl_vector_slot_word tbl 3))
-                            (if (= (m5_string_tag_p ct) 1) (nl_vector_slot_word tbl 3) 0))))))))
-               ((= tag 12)
-                (let* ((raw (nl_record_type_word w)) (tw (nl_word_canon raw)))
-                  (if (/= (nl_val_tag tw) 4) 0
-                    (if (= (bf_type_of_sym_eq tw (nl_vector_slot_word tbl 9)) 1) 0
-                      (let* ((i 10) (res raw))
-                        (seq
-                         (while (< i 26)
-                           (if (= (bf_type_of_sym_eq tw (nl_vector_slot_word tbl i)) 1)
-                               (seq (setq res (nl_vector_slot_word tbl (+ i 1))) (setq i 26))
-                             (setq i (+ i 2))))
-                         res))))))
-               (t 0)))))))
+    ;; The table is read through a cached symbol OBJECT as `nl_buf_current' reads
+    ;; the current buffer: `nl_type_of_cache' +0 object, +8 compaction epoch
+    ;; (`nl_mxcache_epoch').  The two words sit in the unused bytes +32/+40 of the
+    ;; `nl_gc_until' block; BSS, zero-fresh on every start, never in the image.
+    (defun bf_type_of_refetch (env)
+      (let* ((buf (alloc-bytes 24 1)) (view (alloc-bytes 32 8)))
+        (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126)
+             (ptr-write-u64 (+ buf 8) 0 3271424420097325428)
+             (ptr-write-u64 (+ buf 16) 0 32488847970236787)
+             (nl_alloc_symbol buf 23 view)
+             (let* ((obj (nl_buf_symobj view)))
+               (if (= obj 0) 0
+                 (seq (ptr-write-u64 (data-addr nl_type_of_cache) 0 obj)
+                      (ptr-write-u64 (data-addr nl_type_of_cache) 8
+                                     (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
+                      obj))))))
+    (defun bf_type_of_table (env)
+      (let* ((obj (heap-read-u64 (data-addr nl_type_of_cache) 0))
+             (sym (if (= obj 0) (bf_type_of_refetch env)
+                    (if (= (heap-read-u64 (data-addr nl_type_of_cache) 8)
+                           (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
+                        obj
+                      (bf_type_of_refetch env)))))
+        (if (= sym 0) 0
+          (if (/= (logand (ptr-read-u64 (- sym 6) 0) 831) 4) 0
+            (if (/= (ptr-read-u64 env 168) 0) 0
+              (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0
+                (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 0
+                  (let* ((g (ptr-read-u64 (- sym 6) 16)))
+                    (if (= (logand g 7) 6)
+                        (if (> g 4096)
+                            (if (= (logand (ptr-read-u64 (- g 6) 0) 63) 8)
+                                (if (>= (nl_vector_length g) 30) g 0)
+                              0)
+                          0)
+                      0)))))))))
+    (defun bf_type_of_cons (w tbl)
+      (let* ((ca (nl_cons_car_word w)))
+        (if (or (= (logand ca 3) 1) (= ca 3) (= (logand ca 7) 4)) (nl_vector_slot_word tbl 3)
+          (if (= (logand ca 7) 2)
+              (if (= (nl_cons_car_word ca) (nl_vector_slot_word tbl 29)) 0
+                (nl_vector_slot_word tbl 3))
+          (if (= (logand ca 7) 6)
+              (if (or (/= (nl_k23_name w) 0) (/= (nl_cl_unwrap w) w)) 0
+                (let* ((ck (logand (ptr-read-u64 (- ca 6) 0) 63)))
+                  (if (= ck 4)
+                      (if (or (= ca (nl_vector_slot_word tbl 26))
+                              (= ca (nl_vector_slot_word tbl 27))
+                              (= ca (nl_vector_slot_word tbl 28)))
+                          0 (nl_vector_slot_word tbl 3))
+                    (if (= (m5_string_tag_p ck) 1) (nl_vector_slot_word tbl 3) 0))))
+            0)))))
+    (defun bf_type_of_record (w tbl)
+      (let* ((tw (nl_record_type_word w)))
+        (if (/= (logand tw 7) 6) 0
+          (if (= tw (nl_vector_slot_word tbl 9)) 0
+            (let* ((i 10) (res tw))
+              (seq
+               (while (< i 26)
+                 (if (= tw (nl_vector_slot_word tbl i))
+                     (seq (setq res (nl_vector_slot_word tbl (+ i 1))) (setq i 26))
+                   (setq i (+ i 2))))
+               res))))))
+    ;; Views, floats, bignums and every kind with no fast test above.
+    (defun bf_type_of_slow_w (a0 tbl)
+      (let* ((w (nl_word_canon a0)) (tag (nl_val_tag w)))
+        (cond
+         ((= tag 13) (nl_vector_slot_word tbl 1))
+         ((= tag 3) (nl_vector_slot_word tbl 4))
+         (t 0))))
+    (defun bf_type_of_kernel_w (w env)
+      (let* ((tbl (bf_type_of_table env)))
+        (if (= tbl 0) 0
+          (if (= (logand w 3) 1) (nl_vector_slot_word tbl 1)
+            (let* ((lo (logand w 7)))
+              (if (= lo 4) (nl_vector_slot_word tbl 0)
+                (if (or (= w 3) (= w 7)) (nl_vector_slot_word tbl 2)
+                  (if (= lo 2) (bf_type_of_cons w tbl)
+                    (if (= lo 6)
+                        (if (< w 4096) 0
+                          (let* ((k (logand (ptr-read-u64 (- w 6) 0) 63)))
+                            (cond
+                             ((= k 12) (bf_type_of_record w tbl))
+                             ((= k 4) (nl_vector_slot_word tbl 2))
+                             ((= (m5_string_tag_p k) 1) (nl_vector_slot_word tbl 0))
+                             ((= k 22) (nl_vector_slot_word tbl 5))
+                             ((= k 17) (nl_vector_slot_word tbl 6))
+                             ((= k 20) (nl_vector_slot_word tbl 7))
+                             ((= k 23)
+                              (if (/= (nl_k23_name w) 0) (nl_vector_slot_word tbl 7)
+                                (if (= (nl_cl_unwrap w) w) 0 (nl_vector_slot_word tbl 8))))
+                             (t (bf_type_of_slow_w w tbl)))))
+                      (bf_type_of_slow_w w tbl))))))))))
     (defun bf_type_of_w (args env _pad)
       (let* ((answer (bf_type_of_kernel_w (wf_arg_word args 0) env)))
         (if (/= answer 0) answer
