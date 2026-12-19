@@ -8722,6 +8722,58 @@ The entry that holds POINT is read again; OVERLAYS are the window's."
          ((= from point) (push (list (cons (1+ from) (cdr key))) out)))))
     (nreverse out)))
 
+(defconst emacs-redisplay--text-outside-row-limit 20000
+  "Longest visible text, in characters, kept to compare after a typed key.")
+
+(defun emacs-redisplay--text-outside-row-unchanged-p
+    (window buffer tick row-start old-row-end)
+  "Whether WINDOW's text outside one row kept its characters and properties.
+One character was inserted between ROW-START and OLD-ROW-END of BUFFER.  The
+answer is nil unless the last key was typed in that row and recorded the text
+around it at TICK."
+  (let ((state (emacs-window-window-parameter
+                window 'emacs-redisplay-text-outside-row)))
+    (and (vectorp state) (eql (aref state 0) tick)
+         (eql (aref state 2) row-start) (eql (aref state 3) old-row-end)
+         (with-current-buffer buffer
+           (and (<= (point-min) (aref state 1))
+                (<= (1+ (aref state 4)) (point-max))
+                (equal-including-properties
+                 (aref state 5) (buffer-substring (aref state 1) row-start))
+                (equal-including-properties
+                 (aref state 6)
+                 (buffer-substring (1+ old-row-end) (1+ (aref state 4)))))))))
+
+(defun emacs-redisplay--record-text-outside-row
+    (window buffer rows old-tick new-tick row-start row-end)
+  "Keep BUFFER's visible text around the row ROW-START..ROW-END of WINDOW.
+ROWS now show the buffer at NEW-TICK.  A record of the same row from OLD-TICK
+was just found unchanged, so it only moves by the inserted character."
+  (let ((state (emacs-window-window-parameter
+                window 'emacs-redisplay-text-outside-row)))
+    (if (and (vectorp state) (eql (aref state 0) old-tick)
+             (eql (aref state 2) row-start) (eql (aref state 3) (1- row-end)))
+        (progn (aset state 0 new-tick)
+               (aset state 3 row-end)
+               (aset state 4 (1+ (aref state 4))))
+      (let ((from row-start) (to row-end) (index 0))
+        (while (< index (length rows))
+          (let* ((row (aref rows index))
+                 (start (and row (emacs-redisplay-glyph-row-start-pos row)))
+                 (end (and row (emacs-redisplay-glyph-row-end-pos row))))
+            (when (and (integerp start) (integerp end))
+              (setq from (min from start) to (max to end))))
+          (setq index (1+ index)))
+        (emacs-window-set-window-parameter
+         window 'emacs-redisplay-text-outside-row
+         (with-current-buffer buffer
+           (setq from (max from (point-min)) to (min to (point-max)))
+           (and (<= (- to from) emacs-redisplay--text-outside-row-limit)
+                (<= from row-start) (<= row-end to)
+                (vector new-tick from row-start row-end to
+                        (buffer-substring from row-start)
+                        (buffer-substring row-end to)))))))))
+
 (defun emacs-redisplay--visible-insert-silent-region (buffer old-fp new-fp)
   "Return BUFFER's edit record when a hook moved its tick past the insert.
 A hook such as an `org-indent-mode' prefix refresh can change text
@@ -8916,10 +8968,12 @@ and those after it copied, since other rows may hold the same records."
                  (or (null silent)
                      (and (>= (aref silent 2) row-start)
                           (<= (aref silent 3) new-row-end)
-                          (emacs-redisplay--edit-properties-confined-p
-                           buffer matrix silent row-start new-row-end
-                           (emacs-redisplay--confinement-lines
-                            window (aref old-fp 5))))))
+                          (or (emacs-redisplay--text-outside-row-unchanged-p
+                               window buffer (aref old-fp 5) row-start old-row-end)
+                              (emacs-redisplay--edit-properties-confined-p
+                               buffer matrix silent row-start new-row-end
+                               (emacs-redisplay--confinement-lines
+                                window (aref old-fp 5)))))))
         (let* ((numbers
                 (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
                (margin (if numbers
@@ -9041,6 +9095,9 @@ and those after it copied, since other rows may hold the same records."
                                     (emacs-redisplay--fold-line-spans-after-insert
                                      (cddr fold) buffer old-point overlays)))))))
               (when silent
+                (emacs-redisplay--record-text-outside-row
+                 window buffer rows (aref old-fp 5) (aref new-fp 5)
+                 row-start new-row-end)
                 ;; Keep later cached lines at their new positions so the
                 ;; next silent insert can verify them again.
                 (emacs-window-set-window-parameter

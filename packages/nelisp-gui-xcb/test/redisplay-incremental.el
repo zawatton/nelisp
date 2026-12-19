@@ -4260,6 +4260,74 @@ every edit; with FRESH non-nil the last one builds a new matrix."
     ;; The first display, and the cursor's jump to each place.
     (should (<= full 3))))
 
+(defun gui-incremental--stub-fontified-rows (string fresh)
+  "Type STRING on the middle line of a buffer with its own fontifier.
+Typing `c' also changes a face on the first line, `e' one on the last.  Return
+\(CHECKS . FACES): how often every other line was read, and the matrix faces."
+  (gui-incremental--world
+   (let* ((b (generate-new-buffer "incremental-stub-font-lock"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init))
+          (original (symbol-function 'emacs-redisplay--edit-properties-confined-p))
+          (checks 0) (mark-active nil) matrix)
+     (unwind-protect
+         (cl-letf (((symbol-function 'emacs-redisplay--edit-properties-confined-p)
+                    (lambda (&rest args)
+                      (setq checks (1+ checks)) (apply original args))))
+           (set-buffer b)
+           (insert "first line\nsecond\nmiddle line\nfourth\nlast line\n")
+           (setq mode-line-format nil)
+           (add-hook 'after-change-functions
+                     (lambda (from to _length)
+                       (with-silent-modifications
+                         (put-text-property from to 'fontified nil)))
+                     nil t)
+           (setq-local fontification-functions
+                       (list (lambda (start)
+                               (with-silent-modifications
+                                 (put-text-property
+                                  start (or (text-property-any
+                                             start (point-max) 'fontified t)
+                                            (point-max))
+                                  'fontified t)
+                                 (put-text-property start (1+ start) 'face 'bold)
+                                 (pcase (char-after start)
+                                   (?c (put-text-property 2 4 'face 'italic))
+                                   (?e (put-text-property
+                                        (- (point-max) 5) (- (point-max) 3)
+                                        'face 'underline)))))))
+           (goto-char 21)
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w (point))
+           (setq matrix (emacs-redisplay-redisplay-window h w))
+           (dolist (char (append string nil))
+             (insert char)
+             (emacs-window-set-window-point w (point))
+             (setq matrix (emacs-redisplay-redisplay-window h w)))
+           (when fresh
+             (setq matrix (emacs-redisplay-redisplay-window
+                           (emacs-redisplay-init) w)))
+           (cons checks
+                 (mapcar (lambda (row)
+                           (mapcar (lambda (glyph)
+                                     (and glyph
+                                          (cons (emacs-redisplay-glyph-char glyph)
+                                                (emacs-redisplay-glyph-face glyph))))
+                                   (append (emacs-redisplay-glyph-row-glyphs row) nil)))
+                         (append (emacs-redisplay-glyph-matrix-rows matrix) nil))))
+       (kill-buffer b)))))
+
+(ert-deftest gui-incremental/a-face-changed-on-another-line-while-typing-is-shown ()
+  "The text kept around a typed row must not hide a change made elsewhere."
+  (dolist (string '("abd" "abdc" "abde" "abdcab" "abdeabcab"))
+    (ert-info ((format "typed %S" string))
+      (should (equal (cdr (gui-incremental--stub-fontified-rows string t))
+                     (cdr (gui-incremental--stub-fontified-rows string nil))))))
+  (should-not (equal (cdr (gui-incremental--stub-fontified-rows "abdc" nil))
+                     (cdr (gui-incremental--stub-fontified-rows "abda" nil))))
+  ;; Further keys in the same row do not read the other lines one by one.
+  (should (= (car (gui-incremental--stub-fontified-rows "abd" nil))
+             (car (gui-incremental--stub-fontified-rows "abdabdabd" nil)))))
+
 (ert-deftest gui-incremental/ellipsis-looks-like-the-text-before-it ()
   "The face comes from the character before the hidden text, as in GNU."
   (gui-incremental--world
