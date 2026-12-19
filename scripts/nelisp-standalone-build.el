@@ -274,21 +274,43 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
       (ptr-write-u64 (+ (data-addr nl_vmproto_mode) (+ 4096 (* raw 8))) 0
                      (+ (ptr-read-u64 (+ (data-addr nl_vmproto_mode) (+ 4096 (* raw 8))) 0) 1))
       ,(if (not (nelisp-standalone--opcount2-p)) 0
-         '(ptr-write-u64 (+ (data-addr nl_vmproto_mode) (+ 542720 (* 8 (ptr-read-u64 (data-addr nl_vmproto_mode) 1067008)))) 0
-                         (+ (ptr-read-u64 (+ (data-addr nl_vmproto_mode) (+ 542720 (* 8 (ptr-read-u64 (data-addr nl_vmproto_mode) 1067008)))) 0) 1))))))
+         '(seq
+           (ptr-write-u64 (+ (data-addr nl_vmproto_mode) (+ 542720 (* 8 (ptr-read-u64 (data-addr nl_vmproto_mode) 1067008)))) 0
+                          (+ (ptr-read-u64 (+ (data-addr nl_vmproto_mode) (+ 542720 (* 8 (ptr-read-u64 (data-addr nl_vmproto_mode) 1067008)))) 0) 1))
+           (wf_vl_opc (ptr-read-u64 (data-addr nl_vmproto_mode) 1067008) sig
+                      (if (/= (heap-read-u64 foot 0) 3) 1 0)))))))
+(defun nelisp-standalone--sig-binding ()
+  "Counting build 2: the entry signature of an activation (which parameters of execute_frame are set)."
+  (if (not (nelisp-standalone--opcount2-p)) nil
+    '((sig (wf_vl_sigcount
+            (+ (if (/= initial-args 0) 1 0)
+               (+ (if (/= initial-frame 0) 2 0)
+                  (+ (if (/= initial-words 0) 4 0)
+                     (+ (if (/= outw 0) 8 0)
+                        (+ (if (= pre 0) 0 16)
+                           (if (= (logand pre 7) 6) 32 0)))))))))))
+(defun nelisp-standalone--ce-hook (form)
+  "Counting build 2: note a frame pushed by the present call arm (and its callee when unprepared) before FORM."
+  (if (not (nelisp-standalone--opcount2-p)) form
+    `(seq (wf_vl_note fw func)
+          (wf_vl_cnt (+ 2120576 (* 8 (ptr-read-u64 (data-addr nl_vmproto_mode) 1067008))))
+          ,form)))
+(defun nelisp-standalone--ns-form (first-op)
+  (if (not (nelisp-standalone--opcount2-p)) 0
+    `(wf_vl_ns ,first-op)))
 (defun nelisp-standalone--vmproto-fast-run-form ()
   (if (nelisp-standalone--opcount2-p)
       ;; Counting build 2: the fast loop runs; whatever it leaves runs op by op in the full arm.
+      ;; Mode 1: first frame of an activation only.  Mode 2: any frame whose function is recoverable
+      ;; (`wf_vl_frame_fn').
       '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
-               (/= (heap-read-u64 foot 0) 3)
-               (= (wf_vl_ready2 (if (= (logand pre 7) 6) pre 0)) 0))
-           (seq (if (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
-                    (if (= (heap-read-u64 foot 0) 3)
-                        (ptr-write-u64 (data-addr nl_vmproto_mode) 1067008 65534)
-                      0)
-                  0)
+               (if (= (heap-read-u64 foot 0) 3)
+                   (= (wf_vl_ready2 (if (= (logand pre 7) 6) pre 0)) 0)
+                 (if (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 2) (= (wf_vl_frame_fn foot 1) 0) 1)))
+           (seq (wf_vl_gnote foot pre)
                 (+ (shl pc 17) sp))
          (seq
+          (wf_vl_gacc foot pc first-op)
           (ptr-write-u64 (data-addr nl_vmproto_mode) 8 pc)
           (ptr-write-u64 (data-addr nl_vmproto_mode) 16 sp)
           (ptr-write-u64 (data-addr nl_vmproto_mode) 32 curfp)
@@ -307,8 +329,9 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
   (if (not (nelisp-standalone--vmproto-p))
       '(wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
     '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
-             (/= (heap-read-u64 foot 0) 3)
-             (= (wf_vl_ready2 (if (= (logand pre 7) 6) pre 0)) 0))
+             (if (= (heap-read-u64 foot 0) 3)
+                 (= (wf_vl_ready2 (if (= (logand pre 7) 6) pre 0)) 0)
+               (if (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 2) (= (wf_vl_frame_fn foot 1) 0) 1)))
          (wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
        (seq
         (ptr-write-u64 (data-addr nl_vmproto_mode) 8 pc)
@@ -29977,7 +30000,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                             (heap-read-u64 dst 0)))
                                 (setq k (- k 1)))))
                      0)
-                   (ptr-write-u64 cell 8 (+ (shl fp2 2) 1))
+                   ,(nelisp-standalone--ce-hook '(ptr-write-u64 cell 8 (+ (shl fp2 2) 1)))
                    (if (> argc maxargs) (+ maxargs (+ rest 65536)) (+ maxargs rest))))))))))))))))))))))
     (defun wf_bytecode_frame_aux (env foot state)
       ;; The frame's aux block: the state the handler, unwind and binding
@@ -30542,6 +30565,103 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_callb (env mem sp argc cell)
       (let* ((rc (wf_bytecode_call env mem sp argc cell 0)))
         (if (= rc 0) 0 (if (= rc 2) 2 1))))
+    ;; vmloop1 item 3: the function of a frame that is not the activation's first, recovered from the
+    ;; caller's function slot (footer +0 caller frame, +8 fi): the caller's words stay while the callee
+    ;; runs.  A symbol is resolved through its function cell and accepted only when its code string and
+    ;; constants vector are exactly the frame's (footer +24, +32).  Returns the function word when it is
+    ;; prepared (VERIFY 1 prepares it first), else 0.
+    (defun wf_vl_frame_fn (foot verify)
+      (let* ((f0 (heap-read-u64 foot 0)) (f8 (heap-read-u64 foot 8)))
+        (if (if (/= (logand f0 3) 1) 1 (/= (logand f8 3) 1)) 0
+          (let* ((cm (sar f0 2)) (fi (sar (sar f8 2) 1)))
+            (if (if (< cm 4096) 1 (< fi 0)) 0
+              (let* ((fw (heap-read-u64 (+ cm (* fi 8)) 0)) (fn 0))
+                (if (/= (logand fw 7) 6) 0
+                  (if (< fw 4096) 0
+                    (let* ((k (logand (ptr-read-u64 fw -6) 63)))
+                      (seq
+                       (setq fn (if (= k 17) fw (if (= k 4) (ptr-read-u64 fw 18) 0)))
+                       (if (/= (logand fn 7) 6) 0
+                         (if (< fn 4096) 0
+                           (if (/= (logand (ptr-read-u64 fn -6) 63) 17) 0
+                             (if (if (= verify 1) (= (wf_vl_ready2 fn) 0) (= (logand (ptr-read-u64 fn -6) 128) 0)) 0
+                               (if (/= (ptr-read-u64 fn 18) (heap-read-u64 foot 24)) 0
+                                 (if (/= (ptr-read-u64 fn 26) (heap-read-u64 foot 32)) 0
+                                   fn))))))))))))))))
+    ;; Counting build helpers (NELISP_OPCOUNT=2); block offsets: key 1067008, current unprepared entry
+    ;; 1067016, gate counters 1067072+8i, non-starter by op 1067520, re-entry by op 1069568, present ops by
+    ;; key*2+nonfirst 1072000, frames pushed by the present call arm by key 2120576, exits at depth >= 1 by
+    ;; key 2644864, activations by signature 3169152, present ops by signature*2+nonfirst 3169664,
+    ;; unprepared table 3171328 (1024 entries of 64 bytes).
+    (defun wf_vl_cnt (off)
+      (let* ((a (+ (data-addr nl_vmproto_mode) off)))
+        (ptr-write-u64 a 0 (+ (ptr-read-u64 a 0) 1))))
+    (defun wf_vl_sigcount (s) (seq (wf_vl_cnt (+ 3169152 (* 8 s))) s))
+    (defun wf_vl_opc (key sig flag)
+      (let* ((b (data-addr nl_vmproto_mode)) (up (ptr-read-u64 b 1067016)))
+        (seq (wf_vl_cnt (+ 1072000 (* 8 (+ (* 2 key) flag))))
+             (wf_vl_cnt (+ 3169664 (* 8 (+ (* 2 sig) flag))))
+             (if (/= up 0) (ptr-write-u64 up 16 (+ (ptr-read-u64 up 16) 1)) 0))))
+    (defun wf_vl_ns (op)
+      (if (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0) 0
+        (seq (wf_vl_cnt (+ 1067520 (* 8 op)))
+             (ptr-write-u64 (data-addr nl_vmproto_mode) 1067008 65533))))
+    (defun wf_vl_gacc (foot pc first-op)
+      (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 1067016 0)
+           (if (= (heap-read-u64 foot 0) 3)
+               (wf_vl_cnt (if (= pc 0) 1067104 1067112))
+             (wf_vl_cnt 1067136))
+           (if (= pc 0) 0 (wf_vl_cnt (+ 1069568 (* 8 first-op))))))
+    (defun wf_vl_gnote (foot pre)
+      (let* ((b (data-addr nl_vmproto_mode)))
+        (if (= (ptr-read-u64 b 0) 0) 0
+          (if (= (heap-read-u64 foot 0) 3)
+              (if (= (logand pre 7) 6)
+                  (seq (wf_vl_cnt 1067096) (ptr-write-u64 b 1067008 65534) (wf_vl_note pre pre))
+                (seq (wf_vl_cnt 1067128) (ptr-write-u64 b 1067008 65530)))
+            (if (= (wf_vl_frame_fn foot 0) 0)
+                (seq (wf_vl_cnt 1067088) (ptr-write-u64 b 1067008 65531))
+              (seq (wf_vl_cnt 1067080) (ptr-write-u64 b 1067008 65532)))))))
+    ;; Entry of the unprepared-function table: +0 word, +8 calls, +16 ops, +24 checker code + kind<<32
+    ;; (1 symbol, 2 other), +32 up to 28 bytes (7 per word) of the symbol name or the code string.
+    (defun wf_vl_fill (e fw func)
+      (let* ((i 0) (j 0) (k 0) (n 0) (src 0) (kind 2))
+        (seq
+         (if (= (logand (ptr-read-u64 fw -6) 63) 4)
+             (let* ((nm (heap-read-u64 (- fw 6) 8)))
+               (seq (setq kind 1)
+                    (if (= (logand nm 7) 4)
+                        (let* ((sb (- nm 4)) (n0 (heap-read-u64 sb 8)))
+                          (seq (setq n (if (< n0 0) (logand (heap-read-u64 sb 0) 9223372036854775807) n0))
+                               (setq src (heap-read-u64 sb 24))))
+                      0)))
+           (let* ((cw (ptr-read-u64 func 18)))
+             (if (= (logand cw 7) 4)
+                 (let* ((sb (- cw 4)) (n0 (heap-read-u64 sb 8)))
+                   (seq (setq n (if (< n0 0) (logand (heap-read-u64 sb 0) 9223372036854775807) n0))
+                        (setq src (heap-read-u64 sb 24))))
+               0)))
+         (while (< i 28)
+           (seq (ptr-write-u8 e (+ 32 (+ j k)) (if (< i n) (heap-read-u8 src i) 0))
+                (setq k (+ k 1))
+                (if (= k 7) (seq (setq k 0) (setq j (+ j 8))) 0)
+                (setq i (+ i 1))))
+         (ptr-write-u64 e 24 (+ (wf_bytecode_verify func) (shl kind 32)))
+         (ptr-write-u64 e 0 fw))))
+    (defun wf_vl_note (fw func)
+      (let* ((b (data-addr nl_vmproto_mode)) (tbase (+ b 3171328))
+             (idx (logand (shr fw 4) 1023)) (n 0) (e 0) (found 0))
+        (if (if (/= (logand func 7) 6) 1 (if (< func 4096) 1 (/= (logand (ptr-read-u64 func -6) 63) 17))) 0
+          (if (/= (logand (ptr-read-u64 func -6) 128) 0) (ptr-write-u64 b 1067016 0)
+            (seq
+             (while (and (< n 16) (= found 0))
+               (seq (setq e (+ tbase (* 64 (logand (+ idx n) 1023))))
+                    (if (= (ptr-read-u64 e 0) fw) (setq found 1)
+                      (if (= (ptr-read-u64 e 0) 0) (seq (wf_vl_fill e fw func) (setq found 1))
+                        (setq n (+ n 1))))))
+             (if (= found 1)
+                 (seq (ptr-write-u64 e 8 (+ (ptr-read-u64 e 8) 1)) (ptr-write-u64 b 1067016 e))
+               (ptr-write-u64 b 1067016 0)))))))
     ;; Keeps the loop's helpers reachable (they are called from emitted machine code only).
     (defun wf_vl_keep (fn)
       (if (= (+ fn 1) fn)
@@ -32841,7 +32961,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (arg-cursor initial-args) (arg-index 0)
              (pc 0) (sp initial-slots) (done (if (= fp 0) 5 0)) (bindings 0)
              (unwind-rc 0)
-             (bad-op 255) (bad-offset 0) (i 0))
+             (bad-op 255) (bad-offset 0) (i 0) ,@(nelisp-standalone--sig-binding))
         (if (= fp 0)
             (seq (nl_root_release env mark) (wf_bytecode_root_exhausted))
           (seq
@@ -33094,7 +33214,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                            (seq (setq pc (sar state 17)) (setq sp (logand state 131071))
                                 (if (>= (sar (heap-read-u64 curfp 0) 2) 255)
                                     (wf_bytecode_back_poll curfp)
-                                  0))))) 0)) 0)
+                                  0))))) ,(nelisp-standalone--ns-form 'first-op))) 0)
            ;; The opcodes that push a handler, bind, unwind or save state need
            ;; the frame's aux block; the instruction below is the one at PC
            ;; now, after the fast loop.
