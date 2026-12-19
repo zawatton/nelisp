@@ -4064,9 +4064,10 @@ rows of the matrix must be those of a matrix built from nothing."
              (should-not (funcall get))))
        (kill-buffer b)))))
 
-(defun gui-incremental--typed-rows (splice column)
+(defun gui-incremental--typed-rows (splice column &optional table)
   "Type three characters at COLUMN of a line and return the matrix contents.
-With SPLICE nil the edited line is always built from its text.  The result is
+With SPLICE nil the edited line is always built from its text.  TABLE is the
+buffer's display table.  The result is
 \(SPLICED . ROWS), SPLICED counting the rows made from the old row's glyphs."
   (gui-incremental--world
    (let* ((b (generate-new-buffer " *incremental-splice*"))
@@ -4086,6 +4087,7 @@ With SPLICE nil the edited line is always built from its text.  The result is
                         row))))
            (set-buffer b)
            (insert "first line\nplain (bold) tail end\nlast line\n")
+           (setq buffer-display-table table)
            (put-text-property 18 24 'face 'bold)
            (put-text-property 18 24 'mouse-face 'highlight)
            (setq mode-line-format nil)
@@ -4175,6 +4177,37 @@ With HIDE, the end of the row is hidden, so its text is longer than its glyphs."
                                     used))
                         (emacs-redisplay--cursor-for-point matrix point)))))))
        (kill-buffer b)))))
+
+(ert-deftest gui-incremental/mode-line-cache-values-notice-every-change ()
+  "The in-place comparison must agree with comparing freshly built keys."
+  (with-temp-buffer
+    (let ((symbols '(gui-incremental--ml-a gui-incremental--ml-b)))
+      (dolist (case '(("x" "x") ("x" "y") (nil nil) (nil "x") (sym sym)
+                      ((a "b") (a "b")) ((a "b") (a "c")) ((a) nil)))
+        (defvar gui-incremental--ml-a) (defvar gui-incremental--ml-b)
+        (let* ((gui-incremental--ml-a "same") (gui-incremental--ml-b (car case))
+               (build (lambda ()
+                        (mapcar (lambda (symbol)
+                                  (cons symbol (emacs-redisplay--ml-cache-value-key
+                                                (symbol-value symbol))))
+                                symbols)))
+               (entries (funcall build)))
+          (setq gui-incremental--ml-b (cadr case))
+          (ert-info ((format "%S" case))
+            (should (eq (equal entries (funcall build))
+                        (and (emacs-redisplay--ml-cache-values-current-p
+                              entries symbols (current-buffer))
+                             t)))))))))
+
+(ert-deftest gui-incremental/typed-row-reuses-glyphs-under-an-empty-display-table ()
+  "Only a display table that remaps ASCII may stop the reuse of old glyphs."
+  (require 'disp-table)
+  (let ((empty (make-display-table)) (remapping (make-display-table)))
+    (aset remapping ?b (vector ?B))
+    (let ((reused (gui-incremental--typed-rows t 8 empty)))
+      (should (= 2 (car reused)))
+      (should (equal (cdr (gui-incremental--typed-rows nil 8 empty)) (cdr reused))))
+    (should (= 0 (car (gui-incremental--typed-rows t 8 remapping))))))
 
 (ert-deftest gui-incremental/cursor-in-a-typed-row-matches-a-full-scan ()
   "Every point of a row updated by typing must map to the scanned column."

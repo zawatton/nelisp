@@ -5025,12 +5025,13 @@ Fall back when the change affects window layout or any row outside the edit."
             (let* ((frame (nelisp-gui-pango--current-frame))
                    (edges (nth 1 window-scene))
                    (geometry (nth 2 window-scene))
-                   (body-top (emacs-frame-pixels-body-y (nth 1 edges) frame))
                    (row-height (emacs-frame-frame-char-height frame))
-                   (offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
-                   (nelisp-gui-pango--paint-colors (nth 7 previous))
                    (nelisp-gui-pango--body-y-offset
-                    (emacs-frame-pixels-body-y 0 frame)))
+                    (emacs-frame-pixels-body-y 0 frame))
+                   (body-top (+ nelisp-gui-pango--body-y-offset
+                                (* (nth 1 edges) row-height)))
+                   (offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
+                   (nelisp-gui-pango--paint-colors (nth 7 previous)))
               (dotimes (index (length dirty))
                 (let* ((input (aref inputs index))
                        (kind (car-safe input))
@@ -5052,7 +5053,9 @@ Fall back when the change affects window layout or any row outside the edit."
               (let* ((cursor (emacs-redisplay-glyph-matrix-cursor matrix))
                      (shape (nelisp-gui-pango--cursor-shape frame buffer))
                      (new-cursor (list window (car cursor) cursor matrix shape)))
-                (nelisp-gui-pango--draw-cursor r new-cursor window-scene frame)
+                (nelisp-gui-pango--draw-cursor
+                 r new-cursor window-scene frame
+                 (+ body-top (* (car cursor) row-height)))
                 (nelisp-gui-pango--retained-echo-clear r previous frame)
                 (nelisp-gui-pango--finish-paint r)
                 (setf (nth 1 previous) new-cursor
@@ -5063,7 +5066,9 @@ Fall back when the change affects window layout or any row outside the edit."
                 (let ((saved (assq (emacs-window-id window)
                                    (cdr (assq r nelisp-gui-pango--matrix-fingerprints)))))
                   (when saved
-                    (setcdr saved (nelisp-gui-pango--fingerprint-snapshot new))))
+                    ;; A cursor move later sets elements of the saved vector;
+                    ;; the lists inside are never changed and can be shared.
+                    (setcdr saved (copy-sequence (nth 8 previous)))))
                 (setq nelisp-gui-pango--retained-edit-count
                       (1+ nelisp-gui-pango--retained-edit-count))
                 (emacs-redisplay--clear-frame-line-span-cache)

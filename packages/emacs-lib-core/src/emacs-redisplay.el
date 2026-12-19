@@ -2036,6 +2036,15 @@ other callers continue to hash every cell. Position changes stay excluded."
 (defvar emacs-redisplay--row-hash-power-cache (make-hash-table :test #'eql)
   "Cached powers of 31 modulo the row-hash width.")
 
+(defun emacs-redisplay--row-hash-suffix (row-vec start used)
+  "Return the contribution of ROW-VEC's cells from START to the row hash.
+Cells from USED on are empty."
+  (let ((padding (emacs-redisplay--nil-padding (- (length row-vec) used))))
+    (logand #xFFFFFFFF
+            (+ (* (emacs-redisplay--row-hash-range row-vec start used)
+                  (car padding))
+               (cdr padding)))))
+
 (defun emacs-redisplay--row-hash-power-31 (count)
   "Return 31 raised to COUNT modulo 2^32."
   (or (gethash count emacs-redisplay--row-hash-power-cache)
@@ -8392,6 +8401,21 @@ shape rejection after those preconditions pass."
                   (= (aref new-fp 2) (1+ (aref old-fp 2)))))) 21)
    ((not (emacs-redisplay--insert-fingerprints-equal-p old-fp new-fp)) 22)
    (t 0)))
+(defun emacs-redisplay--ml-cache-values-current-p (entries symbols buffer)
+  "Whether ENTRIES still hold the cache keys of SYMBOLS' values in BUFFER.
+ENTRIES is an alist in the order of SYMBOLS."
+  (let ((same t))
+    (while (and same symbols)
+      (let ((value (emacs-redisplay--ml-local (car symbols) buffer nil))
+            (key (cdr (car entries))))
+        (setq same (and (eq (car-safe (car entries)) (car symbols))
+                        (or (and (eq (car-safe key) :identity)
+                                 (eq (cadr key) value))
+                            (equal key (emacs-redisplay--ml-cache-value-key value))))
+              symbols (cdr symbols)
+              entries (cdr entries))))
+    (and same (null entries))))
+
 (defun emacs-redisplay--visible-insert-line-spans-stable-p
     (window buffer old-spans width old-point new-point)
   "Whether a printable insertion leaves cached standard mode/header lines intact."
@@ -8401,18 +8425,13 @@ shape rejection after those preconditions pass."
                         'mode-line 'mode-line-inactive))
          (header-format (emacs-redisplay--header-line-format buffer))
          (variables
+          ;; The order in which the key was built.
           '(mode-line-front-space mode-line-mule-info mode-line-client
             mode-line-modified mode-line-remote mode-line-window-dedicated
             mode-line-frame-identification mode-line-buffer-identification
             mode-line-position project-mode-line project-mode-line-format
             vc-mode mode-line-modes mode-line-misc-info mode-line-end-spaces
-            mode-line-modes-delimiters global-mode-string))
-         (mode-values
-          (mapcar (lambda (symbol)
-                    (cons symbol
-                          (emacs-redisplay--ml-cache-value-key
-                           (emacs-redisplay--ml-local symbol buffer nil))))
-                  variables)))
+            mode-line-modes-delimiters global-mode-string)))
     (and (vectorp mode-key) (> (length mode-key) 20)
          (eq (aref mode-key 0) :standard)
          (= (aref mode-key 1) width)
@@ -8431,7 +8450,8 @@ shape rejection after those preconditions pass."
                 (buffer-local-value 'buffer-file-coding-system buffer))
          (equal (aref mode-key 15)
                 (emacs-redisplay--ml-cache-minor-mode-key buffer))
-         (equal (aref mode-key 16) mode-values)
+         (emacs-redisplay--ml-cache-values-current-p
+          (aref mode-key 16) variables buffer)
          (and (null header-format)
               (vectorp header-key) (= (length header-key) 3)
               (eq (aref header-key 0) :empty)
@@ -8596,6 +8616,40 @@ property outside the rebuilt row changed."
    :pixel-family (emacs-redisplay--glyph-slot glyph pixel-family)
    :pixel-height (emacs-redisplay--glyph-slot glyph pixel-height)))
 
+(defun emacs-redisplay--fill-spliced-row (row vec at width start end)
+  "Fill ROW with VEC like `emacs-redisplay--fill-row', given a one-glyph splice.
+VEC equals ROW's glyphs up to index AT.  The hash is a polynomial over the
+cells, so the cells before AT contribute the same before and after."
+  (let* ((old (emacs-redisplay-glyph-row-glyphs row))
+         (size (length old))
+         (old-used (emacs-redisplay-glyph-row-used row))
+         (n (length vec)))
+    (if (/= size (max width n))
+        (emacs-redisplay--fill-row row vec width start end)
+      (let ((hash (- (emacs-redisplay-glyph-row-hash row)
+                     (emacs-redisplay--row-hash-suffix old at old-used)))
+            (i at))
+        (while (< i n)
+          (aset old i (aref vec i))
+          (setq i (1+ i)))
+        (setf (emacs-redisplay-glyph-row-used row) n
+              (emacs-redisplay-glyph-row-start-pos row) start
+              (emacs-redisplay-glyph-row-end-pos row) end
+              (emacs-redisplay-glyph-row-pos-delta row) 0
+              (emacs-redisplay-glyph-row-resolved-levels row) nil
+              (emacs-redisplay-glyph-row-hash row)
+              (logand #xFFFFFFFF
+                      (+ hash (emacs-redisplay--row-hash-suffix old at n))))
+        (emacs-redisplay--set-mode-line-row-damage row nil)))))
+
+(defun emacs-redisplay--spliced-row-input-key (key vec at start)
+  "Return the input key of VEC at START, reusing KEY of the row before a splice.
+VEC has one more glyph than that row and equals it up to index AT."
+  (if (and (consp (car-safe key)) (= (length key) (1- (length vec))))
+      (nconc (take at key)
+             (emacs-redisplay--row-input-key (substring vec at) start))
+    (emacs-redisplay--row-input-key vec start)))
+
 (defun emacs-redisplay--splice-inserted-glyph
     (row point start end char buffer width)
   "Return ROW's glyphs with CHAR inserted at POINT, or nil to rebuild the row.
@@ -8613,7 +8667,9 @@ and those after it copied, since other rows may hold the same records."
                (> at 0) (= delta 0)
                (or (< line-end end) (= end (point-max)))
                (not mark-active)
-               (null (emacs-redisplay--effective-display-table buffer))
+               ;; A GUI frame always has a display table, usually an empty one.
+               (not (emacs-redisplay--display-table-remaps-ascii-p
+                     (emacs-redisplay--effective-display-table buffer)))
                (emacs-redisplay--pixel-ascii-run-p buffer)
                (equal (text-properties-at point buffer)
                       (text-properties-at (1- point) buffer))
@@ -8781,9 +8837,18 @@ and those after it copied, since other rows may hold the same records."
             (let* ((vec (car entry))
                    (old-hash (emacs-redisplay-glyph-row-hash row))
                    (key (or (nth 4 entry)
-                            (emacs-redisplay--row-input-key vec row-start)))
+                            (if spliced
+                                (emacs-redisplay--spliced-row-input-key
+                                 (aref (emacs-redisplay-glyph-matrix-line-cache
+                                        matrix)
+                                       row-index)
+                                 vec (- old-point row-start) row-start)
+                              (emacs-redisplay--row-input-key vec row-start))))
                    (line-spans nil))
-              (emacs-redisplay--fill-row row vec width row-start new-row-end)
+              (if spliced
+                  (emacs-redisplay--fill-spliced-row
+                   row vec (- old-point row-start) width row-start new-row-end)
+                (emacs-redisplay--fill-row row vec width row-start new-row-end))
               (when numbers
                 (emacs-redisplay--record-line-number-row-state
                  row (nth 9 entry) (nth 10 entry) (nth 11 entry) (nth 12 entry)))
@@ -8847,7 +8912,10 @@ and those after it copied, since other rows may hold the same records."
                    window 'emacs-redisplay-token-cache)
                   old-point new-point 1)))
               (setf (emacs-redisplay-glyph-matrix-cursor matrix)
-                    (emacs-redisplay--cursor-for-point matrix new-point)
+                    ;; In a spliced row point follows the new glyph.
+                    (if (and spliced (eql (cdr cursor) (- old-point row-start)))
+                        (cons row-index (1+ (cdr cursor)))
+                      (emacs-redisplay--cursor-for-point matrix new-point))
                     (emacs-redisplay-glyph-matrix-fingerprint matrix) new-fp)
               t))))))))
 
@@ -10883,19 +10951,20 @@ visual order from logical buffer characters."
 (defun emacs-redisplay--row-input-key (vec start)
   "Return a rendering and relative-position key for VEC at START."
   (mapcar (lambda (g)
-            (and g (list (emacs-redisplay-glyph-char g)
-                         (emacs-redisplay-glyph-width g)
-                         (emacs-redisplay-glyph-realized-face g)
-                         (emacs-redisplay-glyph-composition g)
-                         (emacs-redisplay-glyph-display-spec g)
-                         (emacs-redisplay-glyph-mouse-face g)
-                         (and (emacs-redisplay-glyph-pixel-advance g)
-                              (list (emacs-redisplay-glyph-pixel-advance g)
-                                    (emacs-redisplay-glyph-pixel-family g)))
-                         (emacs-redisplay-glyph-pixel-size g)
-                         (emacs-redisplay-glyph-pixel-height g)
-                         (and (emacs-redisplay-glyph-buf-pos g)
-                              (- (emacs-redisplay-glyph-buf-pos g) start)))))
+            (and g (list (emacs-redisplay--glyph-slot g char)
+                         (emacs-redisplay--glyph-slot g width)
+                         (emacs-redisplay--glyph-slot g realized-face)
+                         (emacs-redisplay--glyph-slot g composition)
+                         (emacs-redisplay--glyph-slot g display-spec)
+                         (emacs-redisplay--glyph-slot g mouse-face)
+                         (let ((advance (emacs-redisplay--glyph-slot g pixel-advance)))
+                           (and advance
+                                (list advance
+                                      (emacs-redisplay--glyph-slot g pixel-family))))
+                         (emacs-redisplay--glyph-slot g pixel-size)
+                         (emacs-redisplay--glyph-slot g pixel-height)
+                         (let ((position (emacs-redisplay--glyph-slot g buf-pos)))
+                           (and position (- position start))))))
           (append vec nil)))
 
 (defun emacs-redisplay-glyph-row-pixel-offset (row column cell-width)
