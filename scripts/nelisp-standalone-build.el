@@ -83758,7 +83758,7 @@ The native dialect takes one ELSE expression; use seq for several effects."
                 '((defun wf_vmproto_mode_w (args _pad)
                     (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 0
                                         (sar (wf_arg_word args 0) 2))
-                         (wf_arg_word args 0))))))
+                         (+ (shl (ptr-read-u64 (data-addr nl_vmproto_mode) 2112) 2) 1))))))
   (setq nelisp-standalone--builtin-arity-ranges
         (cons '((1 . 1) nelisp--vmproto-mode) nelisp-standalone--builtin-arity-ranges))
   (setq nelisp-standalone--reader-builtins
