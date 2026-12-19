@@ -234,13 +234,15 @@ standalone detection alone must not authorize replacing its public API."
   (put 'force-mode-line-update 'emacs-stub-bulk nil))
 
 (when (emacs-redisplay-builtins--install-function-p 'redraw-display)
-  (defun redraw-display (&rest args)
+  (defun redraw-display ()
     "Clear and redisplay all visible frames."
-    ;; Validate here so the condition names the public primitive.
-    (when args
-      (signal 'wrong-number-of-arguments
-              (list 'redraw-display (length args))))
-    (emacs-redisplay-redraw-display)
+    (interactive)
+    ;; Drop the cached matrices directly.  The redisplay files define
+    ;; `emacs-redisplay-redraw-display' with a required HANDLE, and the GUI
+    ;; loads one of them after this file.
+    (let ((handle (emacs-redisplay-current-handle)))
+      (when handle
+        (emacs-redisplay-mark-frame-dirty handle)))
     nil)
   (put 'redraw-display 'emacs-stub-bulk nil))
 
