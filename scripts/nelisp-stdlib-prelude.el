@@ -14236,14 +14236,15 @@ K is already a boundary or outside the tree."
 
 (defun nelisp--tp-find-reference (n k box)
   "Return the node containing offset K of the tree N (the last node when K is
-the total length) and leave its start offset in slot 0 of BOX.  The native
+the total length) and leave its start offset in slot 0 of BOX unless BOX is nil.
+The native
 `nelisp--tp-find' (nl_tp_find_run) answers the same and declines to this."
   (let ((base 0) found)
     (while (and n (not found))
       (let* ((l (aref n 0)) (lt (if l (aref l 4) 0)) (len (aref n 2)))
         (cond ((< k (+ base lt)) (setq n l))
               ((or (< k (+ base lt len)) (null (aref n 1)))
-               (aset box 0 (+ base lt)) (setq found n))
+               (when box (aset box 0 (+ base lt))) (setq found n))
               (t (setq base (+ base lt len) n (aref n 1))))))
     found))
 (unless (fboundp 'nelisp--tp-find)
@@ -14835,7 +14836,7 @@ offsets and in `nelisp--tp-vabs' as the absolute start."
 (defun nelisp--tp-plist-at (pos root)
   "Return the plist at the 0-based offset POS of the tree ROOT, nil past its end."
   (when (and root (>= pos 0) (< pos (aref root 4)))
-    (aref (nelisp--tp-find root pos nelisp--tp-fsbox) 3)))
+    (aref (nelisp--tp-find root pos nil) 3)))
 
 (defun nelisp--tp-value-at (pos prop root)
   "Return PROP's value at the 0-based offset POS of the tree ROOT, or nil."
@@ -22955,7 +22956,7 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
           (cond
            ((null root) nil)
            ((= (aref root 4) (nelisp--tp-blen buffer))
-            (let ((plist (aref (nelisp--tp-find root (1- position) nelisp--tp-fsbox) 3)))
+            (let ((plist (aref (nelisp--tp-find root (1- position) nil) 3)))
               (if (and (consp plist) (eq prop (car plist)))
                   (car (cdr plist))
                 (nelisp--tp-textget plist prop))))
@@ -22969,7 +22970,7 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
          ((and (fixnump position) (<= 0 position) (<= position (length object)))
           (let ((root (gethash object nelisp--tp-string-properties)))
             (when (and root (< position (aref root 4)))
-              (nelisp--tp-textget (aref (nelisp--tp-find root position nelisp--tp-fsbox) 3) prop))))
+              (nelisp--tp-textget (aref (nelisp--tp-find root position nil) 3) prop))))
          (t (nelisp--tp-read-property position prop object))))
        (t (nelisp--tp-read-property position prop object))))))
 

@@ -1922,8 +1922,8 @@
     ;; node is a six-slot vector: 0 left, 1 right, 2 length, 3 plist, 4 subtree total, 5 priority;
     ;; slot I is the word at payload + 8 + 8I.  The body answers the node containing offset K of
     ;; the tree ROOT (the last node when K is the total length) and stores the node's start offset
-    ;; in slot 0 of the one-slot vector BOX, as the Lisp reference `nelisp--tp-find-reference'
-    ;; does.  It calls nothing and allocates nothing, so it holds raw words.  Every node is
+    ;; in slot 0 of the one-slot vector BOX (nil: not stored), as the Lisp reference
+    ;; `nelisp--tp-find-reference' does.  It calls nothing and allocates nothing, so it holds raw words.  Every node is
     ;; checked to be a six-slot vector with fixnum length and total; any other shape or a
     ;; negative or non-fixnum K answers -3 with nothing written and the Lisp reference runs.
     ;; Id 69.
@@ -1938,7 +1938,7 @@
              (box (heap-read-u64 stk (* (- sp 1) 8))))
         (if (/= (logand kw 3) 1) -3
           (if (< kw 1) -3
-            (if (< (nl_tp_vec_len box) 1) -3
+            (if (if (= box 3) 0 (< (nl_tp_vec_len box) 1)) -3
               (let* ((k (sar kw 2)) (n root) (base 0) (fs 0) (res 3) (found 0) (bad 0))
                 (seq
                  (while (if (= found 0) (if (= bad 0) (/= n 3) 0) 0)
@@ -1956,7 +1956,7 @@
                              (seq (setq base (+ base lt len)) (setq n r))))))))
                  (if (= bad 1) -3
                    (seq
-                    (if (= found 1)
+                    (if (if (= found 1) (/= box 3) 0)
                         (let* ((bp (- box 6)))
                           (seq
                            (if (= (logand (ptr-read-u64 bp 0) 192) 192)
