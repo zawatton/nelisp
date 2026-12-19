@@ -4,6 +4,8 @@
 # Dependencies: GNU Emacs 31.1, MinGW-w64 GCC, Wine, Xvfb, xdotool, Python 3.
 # Override executable names with EMACS, MINGW_CC, WINE, PYTHON.
 # NELISP_TEST_SQLITE_DLL optionally supplies Wine's private test-only DLL.
+# NELISP_WIN64_HOST_BIN names a Linux NeLisp built from the same sources; the
+# bootstrap build runs it to find provider functions (default: target/nelisp).
 # NELISP_WIN32_REUSE_RUN reuses a previous run's stock PE/vendor bundle while
 # rebaking the current tracked Lisp sources and GUI image for a faster loop.
 set -euo pipefail
@@ -25,6 +27,10 @@ cc=${MINGW_CC:-x86_64-w64-mingw32-gcc}
 wine=${WINE:-wine}
 python=${PYTHON:-python3}
 export PYTHON="$python"
+hostbin=${NELISP_WIN64_HOST_BIN:-"$root/target/nelisp"}
+if [[ -z "$reuse" && ! -x "$hostbin" ]]; then
+  echo "missing host NeLisp: build target/nelisp or set NELISP_WIN64_HOST_BIN" >&2; exit 2
+fi
 for tool in "$emacs" "$cc" "$wine" xvfb-run xdotool import "$python" wineserver; do
   command -v "$tool" >/dev/null || { echo "missing dependency: $tool" >&2; exit 2; }
 done
@@ -78,6 +84,7 @@ PY
     cd "$root"
     ulimit -v 8388608
     make -s -f mk/emacs-lib.mk build-nelisp-bootstrap NELISP_ROOT=. \
+      NELISP_BIN="$hostbin" \
       NEMACS_BOOTSTRAP_BUNDLE="$out/nemacs-bootstrap.el" \
       NEMACS_BOOTSTRAP_REPL="$out/nemacs-bootstrap.repl" \
       NELISP_BOOTSTRAP_VENDOR_DIR="$out/vendor-build" \

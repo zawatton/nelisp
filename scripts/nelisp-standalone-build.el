@@ -66806,10 +66806,13 @@ correctly."
                    (nl_cstr_eq_batch word)) 1) 1
             (nl_cli_leading_option_p sp0
               (+ idx (if (= (nl_cli_ldir_flag_p word) 1) 2 1)) limit option)))))
+    ;; The entry stack holds an envp only on ELF targets.  On Windows SP0 is an
+    ;; argv block built by `nl_os_argv_init', so reading past it faults; there
+    ;; only the --no-runtime-dump option counts.
     (defun nl_cli_no_runtime_dump_env_p (sp0 argc)
       (let ((ep (+ sp0 (* (+ argc 2) 8))) (i 0) (hit 0))
         (seq
-         (if (= sp0 0) 0
+         (if ,(if (eq (nelisp-standalone--target-os) 'windows) 1 '(= sp0 0)) 0
            (while (and (= hit 0) (/= (heap-read-u64 ep (* i 8)) 0))
              (let ((p (heap-read-u64 ep (* i 8))))
                (seq

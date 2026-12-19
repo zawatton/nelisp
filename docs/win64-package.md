@@ -43,6 +43,8 @@ Only the build smoke uses it, by copying it into the Wine prefix's
 refuses to ship it. Real Windows provides its own `winsqlite3.dll`.
 
 Dependencies:
+- a Linux NeLisp built from the same sources, as `target/nelisp` or named by
+  `NELISP_WIN64_HOST_BIN`;
 - GNU Emacs 31.1;
 - MinGW-w64 GCC. Name it with `MINGW_CC` if it is not `x86_64-w64-mingw32-gcc`
   on `PATH`. For a relocated Debian toolchain, also put its `usr/bin` on `PATH`
