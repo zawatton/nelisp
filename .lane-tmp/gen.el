@@ -6,4 +6,4 @@
                   (c3 . (lambda (n) (let ((i 0) (l nil)) (while (< i n) (setq l (cons i l)) (setq i (1+ i))) l)))
                   (c2 . (lambda (n) (let ((i 0)) (while (< i n) (vmp-f0) (setq i (1+ i))) i)))))
     (princ (format "(defalias '%s %S)\n" (car spec) (byte-compile (cdr spec))))))
-(princ "(defvar vmp-v 5)\n(defalias 'vmp-f0 #[nil \"\\10\\207\" [vmp-v] 1])\n")
+(princ (format "(defvar vmp-v 5)\n(defalias 'vmp-f0 %S)\n" (byte-compile (lambda () vmp-v))))

@@ -20,3 +20,8 @@ Functions: .lane-tmp/fns.el (compiled by emacs-31.1, same bytes on both sides). 
  case2 call0 (c2): present 1977 | prototype 2455 (WORSE: the call op declines, the loop exits and re-enters) | GNU 497 | budget 260 -> NOT IMPLEMENTED
  Correctness: 1,000,000 trips, gc-cons-threshold 20000, results equal to present loop (c1 1000000, c3 length 1000000 car 999999 last 0, c2 1000000).
  Cases 4 and 5 not started.
+
+## Case 2 test function (corrected)
+The earlier c2 callee was hand-written with arglist nil (not an integer argdesc), so the present loop took the slow call path (1977). Callee now compiled by emacs-31.1 (`#[0 ... ]`, lexical): present loop 668 per trip, GNU 325 (design said 712 / 343). Command: `.lane-tmp/meas.sh .lane-tmp/bin/base- c2`, `.lane-tmp/measg.sh c2`.
+## In-loop call design (implemented in scripts/nelisp-vmproto.el, op 32 argc 0, op 135, ops 8..13)
+Caller state record: 64 bytes on the machine stack per depth (r13 code base, rbp constants, r14 mem, rbx sp, r12 pc ptr, state ptr, rootstack next, callee footer). Depth counter at block+8. Activation: eval-depth word, N4 record (same 7 fields), root frame with magic header, nil clear, footer; cell+16=7 so the dispatcher reloads the frame on exit at any depth. Declines use the present reload protocol (frames live in memory); exit drops the records.

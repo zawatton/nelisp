@@ -141,7 +141,7 @@
     (vmp-mov-store vmp-rdx (list 'M vmp-rcx 8))
     (vmp-mov-load vmp-rdx (list 'M vmp-r15 56)) (vmp-neg vmp-rdx) (vmp-addi vmp-rdx 127) (vmp-addi vmp-rdx 128)
     (vmp-shli vmp-rdx 2) (vmp-addi vmp-rdx 1) (vmp-mov-store vmp-rdx (list 'M vmp-rcx 0))
-    (vmp-ld 0 vmp-r15 8) (vmp-shli 0 6) (vmp--op t #x01 0 4) (vmp-addi 4 8)
+    (vmp-ld vmp-rdx vmp-r15 8) (vmp-shli vmp-rdx 6) (vmp--op t #x01 vmp-rdx 4) (vmp-addi 4 8)
     (dolist (r (list vmp-r15 vmp-r14 vmp-r13 vmp-r12 vmp-rbp vmp-rbx)) (vmp-pop r))
     (vmp--b #xc3)
     ;; handlers
