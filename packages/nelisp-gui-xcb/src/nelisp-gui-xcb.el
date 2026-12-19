@@ -36,6 +36,9 @@
 (defvar nelisp-gui-xcb--call-name-cache
   (make-hash-table :test 'eq :weakness 'key)
   "Interned call symbols keyed by the identity of stable name strings.")
+(defvar nelisp-gui-xcb--call-sites (make-hash-table :test 'eq)
+  "Process-local scalar addresses for `nelisp-gui-xcb-fast-call' sites.
+Keys are per-site symbols; never populated at image build time.")
 
 (defvar nelisp-gui-xcb-trace-events nil
   "Log every received core/extension event when explicitly requested.")
@@ -162,6 +165,58 @@ and unsupported scalar signatures continue through the original provider."
                   (6 (ptr-call-typed address mask (car args) (cadr args) (nth 2 args) (nth 3 args) (nth 4 args) (nth 5 args)))))))
         (if (eq (aref signature 0) :void) nil result)))))
 
+;; The generic entry above pays for a function call, a `&rest' list and
+;; two lookups on every call, several times the native call itself.  Hot
+;; painters use this macro: a call with a literal name and an eligible
+;; scalar signature expands to a direct `ptr-call' on the address cached for
+;; its site, after the same integer and float argument checks.  The first
+;; call, and any call whose arguments fail a check, goes through
+;; `nelisp-gui-xcb-call', which validates, prepares and signals as before.
+;; A site symbol spells the name and its signature, one letter per type, so
+;; that a call site carries neither of them as a separate constant.  Use the
+;; macro only for calls repeated while painting: the expansion is several
+;; times the size of an ordinary call, and startup loads all of it.  The
+;; macro itself is in nelisp-gui-xcb-macros.el, which only compilation needs.
+
+(defun nelisp-gui-xcb--call-site-resolve (site &rest args)
+  "Call SITE with ARGS through the generic entry and cache its address."
+  ;; The decoded parts stay on SITE: the generic entry's caches are keyed by
+  ;; the identity of the name string.
+  (let* ((parts (or (get site 'nelisp-gui-xcb--call)
+                    (let ((text (split-string (symbol-name site) "/")))
+                      (put site 'nelisp-gui-xcb--call
+                           (cons (car text)
+                                 (vconcat
+                                  (mapcar
+                                   (lambda (code)
+                                     (cdr (assq code
+                                                '((?v . :void) (?p . :pointer) (?d . :double)
+                                                  (?b . :sint8) (?h . :sint16) (?i . :sint32)
+                                                  (?l . :sint64) (?B . :uint8) (?H . :uint16)
+                                                  (?I . :uint32) (?L . :uint64)))))
+                                   (cadr text))))))))
+         (name (car parts)) (signature (cdr parts)))
+    (prog1 (apply #'nelisp-gui-xcb-call name signature args)
+      (let ((entry (gethash (intern name) nelisp-gui-xcb--calls)))
+        (when (and entry (equal signature (aref entry 3))
+                   (integerp (aref entry 0)) (> (aref entry 0) 0))
+          (puthash site (aref entry 0) nelisp-gui-xcb--call-sites))))))
+
+(defun nelisp-gui-xcb--call-1 (site arg)
+  "Call the one-argument integer SITE with ARG.
+These calls are too many to expand each one in place."
+  (let ((address (gethash site nelisp-gui-xcb--call-sites)))
+    (if (and address (integerp arg))
+        (ptr-call address arg 0 0 0 0 0)
+      (nelisp-gui-xcb--call-site-resolve site arg))))
+
+(defun nelisp-gui-xcb--call-point (site arg x y)
+  "Call SITE, a void function of a pointer and two doubles, with ARG, X, Y."
+  (let ((address (gethash site nelisp-gui-xcb--call-sites)))
+    (if (and address (integerp arg) (numberp x) (numberp y))
+        (ptr-call-typed address 6 arg (float x) (float y) 0 0 0)
+      (nelisp-gui-xcb--call-site-resolve site arg x y))))
+
 (defun nelisp-gui-xcb-widget-draw (widget cairo)
   "Draw mapped GTK WIDGET into CAIRO after its parent has allocated it.
 GTK3 rejects `gtk_widget_draw' while a widget still has a pending allocation.
@@ -193,8 +248,8 @@ Resolve the parent's resize first, then require a visible mapped allocation."
 
 (defun nelisp-gui-xcb-check (state)
   "Signal a controlled condition on dead connections, never enter a blocking wait."
-  (unless (and (aref state 7) (= 0 (nelisp-gui-xcb-call
-                                    "xcb_connection_has_error" [:sint32 :pointer] (aref state 0))))
+  (unless (and (aref state 7) (= 0 (nelisp-gui-xcb--call-1
+                                    'xcb_connection_has_error/ip (aref state 0))))
     (signal 'nelisp-gui-xcb-error (list 'server-death)))
   t)
 
@@ -465,6 +520,7 @@ Resolve the parent's resize first, then require a visible mapped allocation."
 (defun nelisp-gui-xcb-open (title width height)
   "Create an authenticated, checked, mapped XCB window with server XKB state."
   (clrhash nelisp-gui-xcb--calls)
+  (clrhash nelisp-gui-xcb--call-sites)
   (dolist (lib '("libxcb.so.1" "libcairo.so.2" "libxkbcommon.so.0"
                  "libxkbcommon-x11.so.0" "libxcb-xkb.so.1" "libc.so.6")) (ffi:library lib))
   ;; Cold images may have been baked under another DISPLAY.  The reader's
@@ -734,6 +790,7 @@ Return nonzero for pending input or fd readiness, zero for a timeout."
     (nelisp-gui-xcb-call "xcb_disconnect" [:void :pointer] (aref state 0))
     (aset state 0 0))
   (aset state 7 nil)
-  (clrhash nelisp-gui-xcb--calls))
+  (clrhash nelisp-gui-xcb--calls)
+  (clrhash nelisp-gui-xcb--call-sites))
 
 (provide 'nelisp-gui-xcb)

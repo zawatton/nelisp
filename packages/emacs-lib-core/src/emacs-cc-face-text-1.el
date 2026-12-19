@@ -52,6 +52,16 @@
                      (and (= end (1+ start))
                           (not (plist-member (nelisp--tp-plist-at start root) 'face))))))
           (put-text-property start end 'face face object)
+        (if (and (fboundp 'nelisp--tp-face-combine)
+                 (not (and (stringp object) (boundp 'emacs-buffer--string-state)
+                           (gethash object emacs-buffer--string-state))))
+            ;; GNU add_text_properties_1 with a set_type: one combination per
+            ;; interval with a fresh list, done by the interval walk of the `add'
+            ;; mutation (its VALUE says append or prepend).  Strings that carry
+            ;; managed runs keep the per-run loop below, which is the only
+            ;; one that also updates those runs.
+            (nelisp--tp-mutate 'add start end (list 'face face)
+                               (if append 'append 'prepend) object)
         (let ((position start))
           (while (< position end)
             (let* ((next (if (and (integerp position) (integerp end)
@@ -69,7 +79,7 @@
                                face (cadr present) append)
                             face)))
               (put-text-property position next 'face value object)
-              (setq position next)))))
+              (setq position next))))))
       nil)))
 
 (provide 'emacs-cc-face-text-1)
