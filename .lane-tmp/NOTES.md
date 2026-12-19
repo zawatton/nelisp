@@ -1,0 +1,74 @@
+# vmproto1 notes
+## Contract (decided from reading wf_bytecode_w_fast_run + dispatcher at ~32628)
+Prototype loop `wf_vmproto_run(data,len,mem,depth,cdata,nconst)` replaces the call of wf_bytecode_w_fast_run
+in the dispatcher when the mode word nl_vmproto_mode+0 is nonzero (set by builtin nelisp--vmproto-mode N).
+Same return contract: -1 error, else pc<<17|sp. Unsupported op / non-fixnum => return state, the present
+dispatcher continues (decline before the op runs). Extra inputs through the data block (nl_vmproto_mode):
++8 pc, +16 sp, +32 curfp(cell), +40 rare word (thread registry | pin control==2 | env+168 | env+112&(4|2^21)),
++48 table ready, +56 backward-branch budget, +64.. dispatch table (256 x 8, filled lazily at first entry).
+Registers (all callee-saved or data, so scanned/irrelevant to GC; no Lisp word lives in a register across a call):
+ rbx = operand stack pointer (next free slot, words live in the rooted mem frame = published sp),
+ r12 = pc pointer, r13 = code base, r14 = mem base, r15 = data block, rbp = constants base.
+Dispatch (3): movzx eax,[r12]; add r12,1; jmp [r15+rax*8+64].
+Frame layout: the activation (mem frame, foot, cell) stays the present one; in-loop call/return not done (see report).
+
+## Results (quick build NELISP_VMPROTO=1, bin/vp-; base = quick build of untouched tree, bin/base-)
+Method: `LANE=$PWD .lane-tmp/meas.sh BIN CASE [1]`: pmcrun2 under setarch -R, taskset -c 24, N=100000 and 200000, per-trip=(I(200k)-I(100k))/100000.
+Functions: .lane-tmp/fns.el (compiled by emacs-31.1, same bytes on both sides). GNU: `.lane-tmp/measg.sh CASE`.
+ case1 empty trip (6 ops)  : present 149 | prototype 59-60 | GNU 110 | budget 80  -> MET
+ case3 cons loop (12 ops, includes GC at default threshold, cons via the present allocator wf_bytecode_w_cons2): present 384 | prototype 184 | GNU 794 (GNU GC on) | budget 130 for the cons step alone
+ case2 call0 (c2): present 1977 | prototype 2455 (WORSE: the call op declines, the loop exits and re-enters) | GNU 497 | budget 260 -> NOT IMPLEMENTED
+ Correctness: 1,000,000 trips, gc-cons-threshold 20000, results equal to present loop (c1 1000000, c3 length 1000000 car 999999 last 0, c2 1000000).
+ Cases 4 and 5 not started.
+
+## Case 2 test function (corrected)
+The earlier c2 callee was hand-written with arglist nil (not an integer argdesc), so the present loop took the slow call path (1977). Callee now compiled by emacs-31.1 (`#[0 ... ]`, lexical): present loop 668 per trip, GNU 325 (design said 712 / 343). Command: `.lane-tmp/meas.sh .lane-tmp/bin/base- c2`, `.lane-tmp/measg.sh c2`.
+## In-loop call design (implemented in scripts/nelisp-vmproto.el, op 32 argc 0, op 135, ops 8..13)
+Caller state record: 64 bytes on the machine stack per depth (r13 code base, rbp constants, r14 mem, rbx sp, r12 pc ptr, state ptr, rootstack next, callee footer). Depth counter at block+8. Activation: eval-depth word, N4 record (same 7 fields), root frame with magic header, nil clear, footer; cell+16=7 so the dispatcher reloads the frame on exit at any depth. Declines use the present reload protocol (frames live in memory); exit drops the records.
+ vp3 (first in-loop call build): results equal to present loop for c1 c2 c3 c4(gc in callee, small threshold) cerr cthrow cquit (checks.sh), but c2 per-trip 1511 (present 668): the call still declines every trip (reason unknown, vp4 adds decline reason ids at block+2112, read through nelisp--vmproto-mode's return value).
+
+## Correction (vp3 numbers were wrong) and bug log
+- vp3's "case 1 = 59-60" was measured with two swapped compares: the back-edge budget (and with it the GC poll hand-off) was never executed. Fixed in e219ef435, then an imm8 bug (255 built as 127+128 with 128 = -128) made every backward branch exit; fixed in the next commit.
+- vp7 (budget correct, poll hand-off every 255 trips): case 1 = 64 per trip (present 149, GNU 110, budget 80). cmd: `.lane-tmp/meas.sh .lane-tmp/bin/vp7- c1 1`. c3 = 189. c2 = 1084 (present 668): call arm no longer declines (decline reason stays 0), about 2 exits per trip remain, suspected varref (hm 772 not accepted) -> vp8.
+- Exits and reason id: builtin nelisp--vmproto-mode returns reason + count<<8 (count = exits of wf_vmproto_run since the last (nelisp--vmproto-mode 5)).
+
+## State at stop (vp9)
+Measured (pmcrun2, CPU 16, two trip counts): c1 64 (present 149, GNU 110, budget 80); c3 189 (present 384); c2 1087 (present 668, GNU 325, budget 260) -> case 2 NOT met.
+c2: the loop exits about twice per trip (2004 exits / 1000 trips); the last decline reason was id 201 (return at depth 0, expected once at function end), so the per-trip exit is not identified. The per-id counters returned garbage (id13=2^45, id104 pointer-like), which suggests the data block is overwritten or read at a wrong offset; treat the counters as unreliable.
+checks.sh (20000 trips, gc-cons-threshold 20000): c1 c2 c3 results SAME as the present loop; c4 (garbage-collect in callee), cerr, cthrow, cquit CRASH silently in prototype mode (present loop fine). So the in-loop call path leaves a bad state when a callee runs a declined op at depth 1. Not fixed.
+Counted (not measured) straight-line path, from objdump of the emitted text: call op 32 about 125-130 instructions (181 listed from the label to the dispatch jmp, minus about 54 of out-of-line decline stubs placed inside the range), varref 21, return 33, goto 12 including dispatch.
+
+# vmloop1 R1 plan (2026-12-19)
+## Prepared bit
+Byte-code object = vectorlike kind 17, header word at fn-6: bits 0-5 kind, bit 6 (64) = AOT-registered (set by scripts/nelisp-aot-bytecode.el:1360, tested at standalone-build.el 28988, 29816, 30709 and vmproto.el:223),
+bit 7 (128) = SPARE for kind 17, length = hdr>>8. New bit: header bit 7 (128) = "prepared" (passed wf_bytecode_verify_run). Fresh objects (nl_alloc_record*) write a whole new header, so the bit starts clear;
+a copy (copy-sequence) allocates a fresh header too (40679). GC mark/compaction/relocation copy the header word unchanged and decode it with logand 63 / sar 8 only (13845-13860, 10347, 10462).
+## Audit of header-word readers (file:line in scripts/nelisp-standalone-build.el unless noted); none looks at bit 7 of a kind 17 header
+- kind decode, all masked with 63: 7488, 10987, 20206, 22375, 23104, 27355, 28820, 29036, 29302, 29787, 29811, 30671-30688, 35487, 35556, 35684, 36267, 38712, 43046, 43266, 75382, 75637, 77428; lisp/value-layout 133/143.
+- 23041 masks 127 and tests ==22 (tables), not kind 17.
+- length reads (sar/shr 8): 7513, 7516, 28988, 29189 (id = (hdr>>8)&255, subr only), 35749, 77105; bits 6/7 are below bit 8.
+- full-word compares: 36000 and fxir-native 806 (== 1047, kind 23), 77153 (&255 == 12: frames), 72895/72941 (frames, kind 12), 28851/30118/30159/30174/30193/30549/30608/37153/44550/74216 (symbol/cell flag masks, other kinds).
+- subr descriptors read hdr>>33, hdr>>8 (kind 20 only): 29196, 49457, 49494, 75255, 75385, 75412, 76021, 76985, fxir-native 1588/1697, fx-call-primitives 2160.
+- bits 6/7 of vectors/tables are FX watch flags (18637, 36064, 36106, 43580): not kind 17; nl_word_data (7492) returns 0 for kind 17 before looking at them.
+- AOT code touching kind 17 headers: nelisp-aot-bytecode.el 1359-1360 (sets bit 6 with a u8 read-modify-write of byte 0: keeps bit 7), 1486.
+Result: bit 7 is safe.
+## When set / cleared
+- Set by `wf_vl_prepare' (verify ok -> byte 0 |= 128): (a) in the bake, for every byte-code function reachable from a symbol function cell (mapatoms) before the dump is written; (b) lazily, when the runtime switch is on and the fast loop is about to be entered for a first frame whose function has no bit.
+- Never cleared in R1 (cleared by writing a new header only). Code string / constants aset after the check: section 6 point 2 is NOT in R1 (see report).
+## Runtime switch
+(nelisp--vmproto-mode N): word nl_vmproto_mode+0, default 0 = present loop. In execute_frame the gate becomes: mode=0 or fn not ready or frame not the activation's first frame -> wf_bytecode_w_fast_run (present loop); else wf_vmproto_run. fn comes through a new 15th parameter VFN of wf_bytecode_execute_frame (0 when unknown). The prototype call arm declines unless the callee header has bit 128.
+## R1 results (quick build r1-, commits 5a9d44b30 8e0520e45 + the PRE-parameter fix)
+- execute_frame is at the 14-argument limit of the compiler (:too-many-args); the function word travels in PRE (low bits 110 = fn word, else a real cell address); decoded only in the mode-on gate and in prez.
+- switch off vs base (cx/vmproto1 base-), `LANE=$PWD .lane-tmp/meas.sh BIN CASE`, delta I200k-I100k: c1 14,910,936 vs 14,909,517 (+0.010%); c2 66,834,439 vs 66,833,279 (+0.002%); c3 38,424,383 vs 38,423,206 (+0.003%).
+- mode 1: c1 65/trip, c2 670 (unchanged, call arm still exits), checks.sh 20000 trips gc-cons-threshold 20000: c1 c2 c3 c4 cerr cthrow cquit all SAME.
+- bit test .lane-tmp/bit.el: prepared-p 0 -> prepare 1 -> 1; make-byte-code 0; make-closure 0; copy-sequence of byte-code signals an error here (no copy exists).
+
+# vmloop1 R1b/R2 state (2026-12-19, turn limit reached once)
+## Item 1: calls stay in the loop (committed, build m1 pending)
+Cause of c2=670: the proto call arm declined (reason 11) on an unprepared callee; the present loop then ran the whole rest of the trip, calls included, without execute_frame, so nothing ever prepared the callee (nelisp--vmproto-mode 5 then 1000-trip c2 gave 16 exits, reason 11, callee unprepared).
+Fix: call arm jumps to stub c-prep: calls wf_vl_ready2 (checker + prepared bit), then re-runs the call op; refusal declines (reason 11) once. wf_vl_ready2 keeps a 256-slot refusal table (block +6144, key address bits 4..11): refused object costs one load+compare, no re-check. Stale/colliding slot = skip only, never an unchecked run. Gate in execute_frame also uses wf_vl_ready2. Emitted stub disassembled (objdump) and matches: sub rsp,16; mov rdi,rsi; call; add rsp,16; test eax,eax; je dx11; sub r12,1; dispatch.
+Relaxation of "first frame only": not done (c2 does not need it). Limit: after an exit at depth>=1 the rest of that activation runs in the present loop.
+## Item 2: the 27 unprepared named functions (cmd: .lane-tmp/lost2.el / lost3.el / lost4.el with target/nelisp --cold-load-from build/nemacs-runtime.dump)
+After the round trip: 11,468 named, 11,437 prepared, 26 unprepared without reinit (27 with nemacs-runtime-dump-reinit, which redefines system-name). 10 = refused at bake (checker code 2, old dynamic binding): nelisp--path-split nelisp-current-buffer nelisp--fx-env-ok-p nelisp--fx-macros-used nelisp--prn-chunks-add nelisp--fx-arglist-shape nelisp-cl-macros--struct-lookup-slots nelisp--fx-special-p nelisp--prn-chunks-string nelisp-stdlib--digit-value. 16 pass the checker but carry no bit: 9 nemacs-runtime-dump-reinit* functions, custom-initialize-reset, custom-handle-keyword, custom-add-to-group, do-after-load-evaluation, substitute-in-file-name, set-default-toplevel-value, (system-name is redefined at reinit). Cause not proven: they are defined/redefined after the bake's prepare pass or are not byte-code objects at that moment; they get prepared on first call now. Wrong bit: all 11,437 prepared objects re-verify OK after the round trip (lost4.el: prepared-but-reverify-fails=0); the dump copies headers verbatim. A wrong bit can only come from aset on a prepared code string/constants (R3), not from the dump.
+## Item 3: counting build
+NELISP_OPCOUNT=1 quick build -> bin/cnt- (batch loop bypassed, every op through the full arm, counters at block+4096, read with (nelisp--vmproto-mode (+ 1000 op))). Dump for it: .lane-tmp/tmp/cnt.dump (bake cmd in job bakecnt). Workloads .lane-tmp/wl/{init,org,compl,fl}.el (synthetic).
