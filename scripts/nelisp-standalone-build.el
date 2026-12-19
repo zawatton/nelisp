@@ -30561,13 +30561,14 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                            ;; that may since have been swept, and `nl_n4_mark_env' marks it.  Inlined
                                                                            ;; as in `nl_n4_push_words' (no native call).
                                                                            (ptr-write-u64 frame 56
+                                                                             ;; With P = link's +16 = AUX + 8 and C = the fixnum count word of AUX (+96):
+                                                                             ;; ((AUX + 104 + 16 count) << 2) + 1 = 4 P + 16 C + 369, and (AUX << 2) + 1 = 4 P - 31.
                                                                              (let* ((link (ptr-read-u64 state 16)))
                                                                                (if (= link 0) 3
-                                                                                 (let* ((aux (- (ptr-read-u64 link 16) 8))
-                                                                                        (count (sar (ptr-read-u64 aux 96) 2))
-                                                                                        (tail (ptr-read-u64 aux 8)))
-                                                                                   (if (> count 0) (+ (shl (+ aux (+ 104 (shl count 4))) 2) 1)
-                                                                                     (if (= tail 3) (+ (shl aux 2) 1) tail))))))
+                                                                                 (let* ((p (ptr-read-u64 link 16)) (c (ptr-read-u64 p 88)))
+                                                                                   (if (> c 1) (+ (+ (shl p 2) (shl c 4)) 369)
+                                                                                     (let* ((tail (ptr-read-u64 p 0)))
+                                                                                       (if (= tail 3) (- (shl p 2) 31) tail)))))))
                                                                            (ptr-write-u64 state 0 (+ n4d 1))
                                                                            (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                                                                                (nl_prof_enter env frame 2) 0)))

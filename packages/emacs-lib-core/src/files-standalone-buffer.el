@@ -892,7 +892,10 @@ Every other coding system keeps the conversion of its own decoder.")
 A bisection: each step compares one half of what is left as a block of
 memory and goes on in the half that holds the last difference, so the
 whole search reads the text about twice."
-  (if (not (eq (multibyte-string-p a) (multibyte-string-p b)))
+  (cond
+   ;; Nothing is left open (the texts are equal): no `substring', which counts characters.
+   ((= limit 0) 0)
+   ((not (eq (multibyte-string-p a) (multibyte-string-p b)))
       (let ((la (length a)) (lb (length b)) (lo 0))
         (while (< lo limit)
           (let ((mid (/ (+ lo limit 1) 2)))
@@ -900,7 +903,8 @@ whole search reads the text about twice."
                                        b (- lb mid) (- lb lo)))
                 (setq lo mid)
               (setq limit (1- mid)))))
-        lo)
+        lo))
+   (t
     (setq a (substring a (- (length a) limit))
           b (substring b (- (length b) limit)))
     ;; A and B are the parts still open, both LIMIT characters long.
@@ -916,7 +920,7 @@ whole search reads the text about twice."
                    (setq found (+ found half) limit (- limit half)
                          a (substring a 0 limit) b (substring b 0 limit)))
                   (t (setq a ta b tb limit half))))))
-      found)))
+      found))))
 
 ;; Raw-byte characters (the eight-bit chars an invalid UTF-8 byte decodes to)
 ;; must be written back as the single byte they stand for.  `string-as-unibyte'
@@ -1045,7 +1049,7 @@ whole search reads the text about twice."
                                           (- hi lo))))))
           (delete-region lo hi)
           (goto-char lo)
-          (setq text (substring text p (- (length text) s)))))
+          (setq text (if (= newlen 0) "" (substring text p (- (length text) s))))))
       (setq start (point))
       (insert text)
       (let ((length (- (point) start)))
