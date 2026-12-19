@@ -25871,8 +25871,73 @@ bytes are written into a fresh 8-byte buffer instead."
   (equal (getenv "NELISP_CALLPATH_DISABLE") "1")
   "Build the reference call paths for the call-path benchmark.")
 
+;; bcverify1: opcode classes for `wf_bytecode_verify' (the one-pass byte-code checker).
+;; Each list is the GNU 31.1 opcodes whose stack effect is "need N, net M" with no operand.
+;; Sources: bytecode.c (the CASE bodies: what is popped and pushed) and bytecomp.el
+;; `byte-defop' (the net effect, `byte-stack+-info').
+(defconst nelisp-standalone--bcv-kind-ops
+  '((0 96 100 101 103 104 105 108 109 110 111 112 116 126 129) ; need 0, net +1
+    (1 57 58 59 60 63 64 65 67 71 74 75 83 84 91 98 99 102 106 113 117 118 121 122 127
+       139 144 148 149 150 151 159 162 163 167 168)           ; need 1, net 0
+    (2 56 61 62 66 68 72 76 77 78 80 85 86 87 88 89 90 92 93 94 95 119 120 123 124 125
+       141 145 152 153 154 155 156 157 158 160 161 164 165 166) ; need 2, net -1
+    (3 69 73 79 81 143 147)                                    ; need 3, net -2
+    (4 70 82)                                                  ; need 4, net -3
+    (5 97 114 138 140)                                         ; need 0, net 0
+    (6 136 142))                                               ; need 1, net -1
+  "KIND . OPCODES for `wf_bcv_kind'.")
+(defun nelisp-standalone--bcv-info-table ()
+  "256 entries of 8 bytes for `wf_bytecode_verify': LEN NEED NET+16 SPECIAL FLOW CONSTCHECK ARGMODE 0.
+SPECIAL: 1 stack-ref (need arg+1, net +1), 2 call (arg+1, -arg), 3 listN (arg, 1-arg), 4 stack-set
+(arg+1, -1), 5 discardN.  FLOW: 1 goto, 2 jump-if (pops), 3 else-pop jump, 4 return, 5 handler push,
+6 switch.  CONSTCHECK: 1 operand indexes the constants, 2 op-192 does.  ARGMODE: 1 op&7, 2 u8, 3 u16.
+Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte-defop'."
+  (let ((bytes nil))
+    (dotimes (op 256)
+      (let* ((kind (catch 'k (dolist (e nelisp-standalone--bcv-kind-ops) (when (memq op (cdr e)) (throw 'k (car e)))) nil))
+             (len (cond ((< op 1) 0)
+                        ((< op 48) (let ((m (logand op 7))) (cond ((< m 6) 1) ((= m 6) 2) (t 3))))
+                        ((< op 49) 1) ((< op 51) 3) ((< op 56) 0)
+                        ((< op 128) (if (memq op '(107 115)) 0 1))
+                        ((= op 128) 0) ((< op 135) 3) ((< op 146) 1)
+                        ((= op 146) 0) ((< op 169) 1) ((< op 175) 0) ((< op 178) 2)
+                        ((= op 178) 2) ((= op 179) 3) ((< op 182) 0) ((= op 182) 2) ((= op 183) 1)
+                        ((< op 192) 0) (t 1)))
+             (need 0) (net 0) (special 0) (flow 0) (cc 0)
+             (am (cond ((= len 0) 0) ((and (= len 1) (< op 48)) 1) ((= len 1) 0) ((= len 2) 2) (t 3))))
+        (when kind
+          (setq need (nth kind '(0 1 2 3 4 0 1)) net (nth kind '(1 0 -1 -2 -3 0 -1))))
+        (cond ((and (>= op 1) (< op 8)) (setq special 1 net 1))
+              ((and (>= op 8) (< op 16)) (setq net 1 cc 1))
+              ((and (>= op 16) (< op 32)) (setq need 1 net -1 cc 1))
+              ((and (>= op 32) (< op 40)) (setq special 2))
+              ((= op 49) (setq need 1 net -1 flow 5))
+              ((= op 50) (setq need 1 net -1 flow 5))
+              ((= op 129) (setq cc 1))
+              ((= op 130) (setq flow 1))
+              ((memq op '(131 132)) (setq need 1 net -1 flow 2))
+              ((memq op '(133 134)) (setq need 1 net -1 flow 3))
+              ((= op 135) (setq need 1 net -1 flow 4))
+              ((= op 137) (setq need 1 net 1))
+              ((memq op '(175 176 177)) (setq special 3))
+              ((memq op '(178 179)) (setq special 4))
+              ((= op 182) (setq special 5))
+              ((= op 183) (setq need 2 net -2 flow 6))
+              ((>= op 192) (setq net 1 cc 2)))
+        (when (= len 0) (setq need 0 net 0 special 0 flow 0 cc 0))
+        (setq bytes (append bytes (list len need (+ net 16) special flow cc am 0)))))
+    (apply #'unibyte-string bytes)))
+
+;; bcverify1: `nelisp--byte-code-verify' (the byte-code checker, `wf_bytecode_verify') is
+;; registered only when NELISP_BCVERIFY=1 at build time, like the census builtin: ordinary builds
+;; carry the checker as unused code and no Lisp name.
+(defun nelisp-standalone--bcverify-p ()
+  "Non-nil when `nelisp--byte-code-verify' is compiled in."
+  (equal (getenv "NELISP_BCVERIFY") "1"))
+
 (defconst nelisp-standalone--applyfn-bytecode-helpers
   `((data-blob wf_bytecode_name_equal_bytes "equal" rodata)
+    (data-blob wf_bcv_info ,(nelisp-standalone--bcv-info-table) rodata)
     (defun wf_bytecode_name_equal_addr () (data-addr wf_bytecode_name_equal_bytes))
     (defun wf_bytecode_set_positioned_value (env symbol value scratch)
       (let* ((original (wf_bytecode_w_view symbol scratch))
@@ -30106,6 +30171,237 @@ bytes are written into a fresh 8-byte buffer instead."
                                    (ptr-write-u64 (- cell 6) 16 val)
                                    0))))))))))))))
         1))
+    ;; bcverify1: check one byte-code object once (design D1).  Returns 0 when the object passes,
+    ;; else REASON + 256 * PC of the offending instruction.  Reasons: 1 not a byte-code object,
+    ;; 2 template not a fixnum, 3 template invalid, 4 stack size invalid, 5 code not a string,
+    ;; 6 empty code, 7 constants not a vector, 8 invalid opcode, 9 operand outside the string,
+    ;; 10 constant index out of range, 11 jump target outside the string, 12 jump target not an
+    ;; instruction start, 13 initial depth above the maximum, 14 stack underflow, 15 stack
+    ;; overflow, 16 depth differs between paths, 17 path runs off the end, 18 switch without a
+    ;; constant table right before it, 19 switch table unreadable, 21 switch entered by a jump,
+    ;; 22 switch scan budget, 23 scratch memory unavailable, 24 scratch too small.
+    ;; Work is linear: pass A decodes once (starts, operands, constant indexes, jump targets), a
+    ;; scan of the pending jump targets follows, pass B visits each reachable instruction once for
+    ;; the depth.  Opcode facts come from one read-only table (`wf_bcv_info', 8 bytes per opcode).
+    ;; No recursion.  The scratch block (flags, depth per pc, worklist, switch constant per pc) is
+    ;; supplied by the caller and need not be zero: 32 + pad8(len) + 12 * len bytes.
+    ;; Scan the values of a switch table of a reachable switch and add the edges.
+    (defun wf_bcv_switch (base flags dmap wl len data table e maxd)
+      (let* ((pairs (nl_ht_marker_word (nl_ht_meta_slot table) 11))
+             (cap (/ (nl_vector_length pairs) 2)) (i 1) (rc 0))
+        (seq
+         (while (and (= rc 0) (<= i cap))
+           (let* ((v (nl_ht_entry_value table i))
+                  (budget (ptr-read-u64 base 8)))
+             (seq
+              (if (<= budget 0) (setq rc 22)
+                (seq
+                 (ptr-write-u64 base 8 (- budget 1))
+                 (if (= (logand v 3) 1)
+                     (let* ((off (sar v 2)))
+                       (if (or (< off 0) (>= off len)) (setq rc 11)
+                         (if (= (logand (ptr-read-u8 flags off) 1) 0) (setq rc 12)
+                           (if (= (ptr-read-u8 data off) 183) (setq rc 21)
+                             (setq rc (wf_bcv_edge dmap wl base off e maxd))))))
+                   0)))
+              (setq i (+ i 1)))))
+         rc)))
+    ;; Record an edge into the instruction at TARGET (a checked start) with depth E.
+    (defun wf_bcv_edge (dmap wl base target e maxd)
+      (let* ((cur (ptr-read-u32 dmap (* target 4))))
+        (if (= cur 0)
+            (let* ((n (ptr-read-u64 base 0)))
+              (seq (ptr-write-u32 dmap (* target 4) (+ e 1))
+                   (ptr-write-u32 wl (* n 4) target)
+                   (ptr-write-u64 base 0 (+ n 1))
+                   0))
+          (if (= (- cur 1) e) 0 16))))
+    (defun wf_bytecode_verify_run (fn base cap)
+      (if (or (/= (logand fn 7) 6) (/= (logand (ptr-read-u64 fn -6) 63) 17)
+              (< (sar (ptr-read-u64 fn -6) 8) 4))
+          1
+        (let* ((tpl (ptr-read-u64 fn 10)) (code (ptr-read-u64 fn 18))
+               (consts (ptr-read-u64 fn 26)) (dw (ptr-read-u64 fn 34)))
+          (if (/= (logand tpl 3) 1) 2
+            (let* ((tv (sar tpl 2)))
+              (if (or (< tv 0) (> (sar tv 8) 127)) 3
+                (let* ((maxd (sar dw 2))
+                       (init (+ (sar tv 8) (if (/= (logand tv 128) 0) 1 0))))
+                  (if (or (/= (logand dw 3) 1) (< maxd 0) (> maxd 131063)) 4
+                    (if (> init maxd) 13
+                      (let* ((legacy (if (= (logand code 7) 0)
+                                         (if (>= code 4096)
+                                             (if (= (ptr-read-u8 code 0) 5) 1 (if (= (ptr-read-u8 code 0) 14) 1 0))
+                                           0)
+                                       0)))
+                        (if (and (/= (logand code 7) 4) (= legacy 0)) 5
+                          (if (/= (nl_word_tag64 consts) 8) 7
+                            (let* ((len (if (= (logand code 7) 4)
+                                            (let ((cb-n (ptr-read-u64 (- code 4) 8)))
+                                              (if (< cb-n 0)
+                                                  (logand (ptr-read-u64 (- code 4) 0) 9223372036854775807)
+                                                cb-n))
+                                          (ptr-read-u64 code 24)))
+                                   (data (if (= (logand code 7) 4) (ptr-read-u64 (- code 4) 24)
+                                           (ptr-read-u64 code 16)))
+                                   (nconst (nl_vector_length consts))
+                                   (cbase (+ (nl_word_payload consts) 8))
+                                   (pad (* (/ (+ len 7) 8) 8)))
+                              (if (<= len 0) 6
+                                (if (< cap (+ 32 pad (* len 12))) 24
+                                  (let* ((flags (+ base 16))
+                                         (dmap (+ flags pad))
+                                         (wl (+ dmap (* len 4)))
+                                         (aux (+ wl (* len 4)))
+                                         (tab (data-addr wf_bcv_info))
+                                         (pc 0) (fail 0) (failpc 0) (prev -1) (np 0) (cur -1)
+                                         (op 0) (e 0) (ol 0) (arg 0) (cc 0) (fl 0) (am 0) (z 0)
+                                         (d 0) (nd 0) (need 0) (net 0) (sp 0) (rc 0))
+                                    (seq
+                                     (let* ((zn (/ (+ pad (* len 4) 7) 8)))
+                                       (while (< z zn)
+                                         (seq (ptr-write-u64 flags (* z 8) 0) (setq z (+ z 1)))))
+                                     (ptr-write-u64 base 8 (+ (* len 16) 256))
+                                     ;; Pass A: decode.
+                                     (while (and (= fail 0) (< pc len))
+                                       (seq
+                                        (setq op (ptr-read-u8 data pc))
+                                        (setq e (+ tab (* op 8)))
+                                        (setq ol (ptr-read-u8 e 0))
+                                        (if (= ol 0) (seq (setq fail 8) (setq failpc pc))
+                                          (if (> (+ pc ol) len) (seq (setq fail 9) (setq failpc pc))
+                                            (seq
+                                             (ptr-write-u8 flags pc (logior (ptr-read-u8 flags pc) 1))
+                                             (setq cc (ptr-read-u8 e 5))
+                                             (setq fl (ptr-read-u8 e 4))
+                                             (if (and (= cc 0) (= fl 0)) 0
+                                               (seq
+                                                (setq am (ptr-read-u8 e 6))
+                                                (setq arg (if (= am 0) 0
+                                                            (if (= am 1) (logand op 7)
+                                                              (if (= am 2) (ptr-read-u8 data (+ pc 1))
+                                                                (+ (ptr-read-u8 data (+ pc 1)) (shl (ptr-read-u8 data (+ pc 2)) 8))))))
+                                                (if (= cc 1) (if (>= arg nconst) (seq (setq fail 10) (setq failpc pc)) 0)
+                                                  (if (= cc 2) (if (>= (- op 192) nconst) (seq (setq fail 10) (setq failpc pc)) 0) 0))
+                                                (if (= fail 0)
+                                                    (if (= fl 6)
+                                                        ;; Bswitch pops the table (TOS), then the key; the table is known
+                                                        ;; only when the instruction right before is a constant push.
+                                                        (let* ((pop (if (< prev 0) 0 (ptr-read-u8 data prev)))
+                                                               (k (if (>= pop 192) (- pop 192)
+                                                                    (if (= pop 129)
+                                                                        (+ (ptr-read-u8 data (+ prev 1)) (shl (ptr-read-u8 data (+ prev 2)) 8))
+                                                                      -1))))
+                                                          (if (< k 0) (seq (setq fail 18) (setq failpc pc))
+                                                            (let* ((table (ptr-read-u64 cbase (* k 8))))
+                                                              (if (= (bf_hash_table_p_raw table) 0)
+                                                                  (seq (setq fail 19) (setq failpc pc))
+                                                                (if (/= (nl_word_tag64 (nl_ht_marker_word (nl_ht_meta_slot table) 11)) 8)
+                                                                    (seq (setq fail 19) (setq failpc pc))
+                                                                  (ptr-write-u32 aux (* pc 4) (+ k 1)))))))
+                                                      (if (= fl 0) 0
+                                                        (if (= fl 4) 0
+                                                          (if (>= arg len) (seq (setq fail 11) (setq failpc pc))
+                                                            (seq (ptr-write-u8 flags arg (logior (ptr-read-u8 flags arg) 2))
+                                                                 (ptr-write-u32 wl (* np 4) arg)
+                                                                 (setq np (+ np 1)))))))
+                                                  0)))
+                                             (setq prev pc)
+                                             (setq pc (+ pc ol)))))))
+                                     ;; Jump and handler targets must be instruction starts.
+                                     (setq z 0)
+                                     (while (and (= fail 0) (< z np))
+                                       (seq
+                                        (setq arg (ptr-read-u32 wl (* z 4)))
+                                        (if (= (logand (ptr-read-u8 flags arg) 1) 0)
+                                            (seq (setq fail 12) (setq failpc arg)) 0)
+                                        (setq z (+ z 1))))
+                                     ;; Pass B: stack depth along every path from pc 0.
+                                     (ptr-write-u64 base 0 0)
+                                     (if (= fail 0)
+                                         (seq
+                                          (setq rc (wf_bcv_edge dmap wl base 0 init maxd))
+                                          (if (/= rc 0) (seq (setq fail rc) (setq failpc 0)) 0))
+                                       0)
+                                     (while (and (= fail 0) (or (>= cur 0) (> (ptr-read-u64 base 0) 0)))
+                                       (seq
+                                        (if (>= cur 0) (setq pc cur)
+                                          (seq
+                                           (setq z (- (ptr-read-u64 base 0) 1))
+                                           (ptr-write-u64 base 0 z)
+                                           (setq pc (ptr-read-u32 wl (* z 4)))))
+                                        (setq cur -1)
+                                        (setq d (- (ptr-read-u32 dmap (* pc 4)) 1))
+                                        (setq op (ptr-read-u8 data pc))
+                                        (setq e (+ tab (* op 8)))
+                                        (setq ol (ptr-read-u8 e 0))
+                                        (setq need (ptr-read-u8 e 1))
+                                        (setq net (- (ptr-read-u8 e 2) 16))
+                                        (setq sp (ptr-read-u8 e 3))
+                                        (setq fl (ptr-read-u8 e 4))
+                                        (if (= (+ sp fl) 0) 0
+                                          (seq
+                                           (setq am (ptr-read-u8 e 6))
+                                           (setq arg (if (= am 0) 0
+                                                       (if (= am 1) (logand op 7)
+                                                         (if (= am 2) (ptr-read-u8 data (+ pc 1))
+                                                           (+ (ptr-read-u8 data (+ pc 1)) (shl (ptr-read-u8 data (+ pc 2)) 8))))))
+                                           (if (= sp 0) 0
+                                             (if (= sp 1) (seq (setq need (+ arg 1)) (setq net 1))
+                                               (if (= sp 2) (seq (setq need (+ arg 1)) (setq net (- 0 arg)))
+                                                 (if (= sp 3) (seq (setq need arg) (setq net (- 1 arg)))
+                                                   (if (= sp 4) (seq (setq need (+ arg 1)) (setq net -1))
+                                                     (seq (setq need (if (/= (logand arg 128) 0) (+ (logand arg 127) 1) arg))
+                                                          (setq net (- 0 (logand arg 127)))))))))))
+                                        (setq nd (+ d net))
+                                        (setq rc 0)
+                                        (if (or (< d need) (< nd 0)) (setq rc 14)
+                                          (if (> nd maxd) (setq rc 15)
+                                            (if (if (= fl 6) (/= (logand (ptr-read-u8 flags pc) 2) 0) 0) (setq rc 21)
+                                              (seq
+                                               (if (or (= fl 1) (= fl 4)) 0
+                                                 (if (>= (+ pc ol) len) (setq rc 17)
+                                                   (let* ((nx (+ pc ol)) (dn (ptr-read-u32 dmap (* nx 4))))
+                                                     (if (= dn 0)
+                                                         (seq (ptr-write-u32 dmap (* nx 4) (+ nd 1)) (setq cur nx))
+                                                       (if (= (- dn 1) nd) 0 (setq rc 16))))))
+                                               (if (= rc 0)
+                                                   (if (= fl 0) 0
+                                                     (if (or (= fl 1) (= fl 2))
+                                                         (setq rc (wf_bcv_edge dmap wl base arg nd maxd))
+                                                       (if (or (= fl 3) (= fl 5))
+                                                           (setq rc (wf_bcv_edge dmap wl base arg d maxd))
+                                                         (if (= fl 6)
+                                                             (setq rc (wf_bcv_switch base flags dmap wl len data
+                                                                                     (ptr-read-u64 cbase (* (- (ptr-read-u32 aux (* pc 4)) 1) 8))
+                                                                                     nd maxd))
+                                                           0))))
+                                                 0)))))
+                                        (if (/= rc 0) (seq (setq fail rc) (setq failpc pc)) 0)))
+                                     (if (= fail 0) 0 (+ fail (* 256 failpc))))))))))))))))))))
+    (defun wf_bytecode_verify (fn)
+      (let* ((cap 1048576) (base (nl_os_alloc_chunk cap)))
+        (if (= base 0) 23
+          (let* ((r (wf_bytecode_verify_run fn base cap)))
+            (seq
+             (nl_os_free_chunk base cap)
+             (if (/= r 24) r
+               (let* ((cap2 536870912) (b2 (nl_os_alloc_chunk cap2)))
+                 (if (= b2 0) 23
+                   (let* ((r2 (wf_bytecode_verify_run fn b2 cap2)))
+                     (seq (nl_os_free_chunk b2 cap2) r2))))))))))
+    ;; COUNT verifications of FN on one scratch block (the Ir benchmark of the checker proper).
+    (defun wf_bytecode_verify_n (fn count)
+      (let* ((cap 1048576) (base (nl_os_alloc_chunk cap)) (r 0) (i 0))
+        (if (= base 0) 23
+          (seq
+           (while (< i count) (seq (setq r (wf_bytecode_verify_run fn base cap)) (setq i (+ i 1))))
+           (nl_os_free_chunk base cap)
+           r))))
+    (defun wf_bytecode_verify_w (fn)
+      (+ (shl (wf_bytecode_verify fn) 2) 1))
+    (defun wf_bytecode_verify_n_w (fn countw)
+      (+ (shl (wf_bytecode_verify_n fn (sar countw 2)) 2) 1))
     (defun wf_bytecode_fast_arith (mem sp raw)
       (let* ((n (if (= raw 91) 1 2)))
         (if (< sp n) -1
@@ -47566,6 +47862,13 @@ arms are target-dependent (they emit xmm0), so they are spliced by
 `nelisp-standalone--applyfn-reader-table', beside the other target-aware
 families.")
 
+;; bcverify1: dispatch arm of `nelisp--byte-code-verify' (NELISP_BCVERIFY=1 builds only).
+(when (nelisp-standalone--bcverify-p)
+  (setq nelisp-standalone--applyfn-bf-arms
+        (append '(((:lit "nelisp--byte-code-verify") :word . (wf_bytecode_verify_w (wf_arg_word args 0)))
+                  ((:lit "nelisp--byte-code-verify-n") :word . (wf_bytecode_verify_n_w (wf_arg_word args 0) (wf_arg_word args 1))))
+                nelisp-standalone--applyfn-bf-arms)))
+
 ;; Doc 238 A0: the census builtin's dispatch arm (census builds only).
 (when (nelisp-standalone--census-p)
   (setq nelisp-standalone--applyfn-bf-arms
@@ -48879,6 +49182,13 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
 Public contracts follow GNU Emacs 31.1 `func-arity'; private contracts describe
 the existing reader implementations.  `many' has no finite upper bound.
 This is build-time metadata, not another native entry point.")
+
+;; bcverify1: arity row for `nelisp--byte-code-verify' (NELISP_BCVERIFY=1 builds only).
+(when (nelisp-standalone--bcverify-p)
+  (let ((row (assoc '(1 . 1) nelisp-standalone--builtin-arity-ranges)))
+    (setcdr row (cons 'nelisp--byte-code-verify (cdr row))))
+  (let ((row (assoc '(2 . 2) nelisp-standalone--builtin-arity-ranges)))
+    (setcdr row (cons 'nelisp--byte-code-verify-n (cdr row)))))
 
 ;; Doc 238 A0: arity row for `nelisp--repr-census' (census builds only).
 (when (nelisp-standalone--census-p)
@@ -56266,6 +56576,8 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--unicode-property-ref")
     (when (nelisp-standalone--runtime-reload-enabled-p)
       '("nelisp--native-runtime-symbol-addr"))
+    (when (nelisp-standalone--bcverify-p)
+      '("nelisp--byte-code-verify" "nelisp--byte-code-verify-n"))
     (when (nelisp-standalone--census-p)
       '("nelisp--repr-census")))
   "Builtin names installed into the reader binary's mirror.
