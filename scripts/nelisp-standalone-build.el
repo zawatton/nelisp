@@ -56301,6 +56301,8 @@ dispatch arm in `nelisp-standalone--applyfn-dispatch-table'.")
                     ;; case): backs `nelisp--syscall-path-int' access(2)
                     ;; F_OK checks, i.e. `file-exists-p' and friends.
                     "GetFileAttributesW"
+                    ;; `nl_os_win_chmod' (same windows case): `set-file-modes'.
+                    "SetFileAttributesW"
                     ;; Doc 201 §4 item 2, same windows case:
                     ;; `nl_os_stat_path'/`nl_os_lstat_path' (file-attributes)
                     ;; and `nl_os_open_dir'/`nl_os_getdents64'/
@@ -62381,12 +62383,25 @@ boundary (Doc 151 Phase B):
          (let* ((wpath (nl_win_utf8_wcs_dup cpath))
                 (ok (extern-call DeleteFileW wpath)))
            (if (= ok 0) (nl_os_win_errno) 0)))
+       ;; chmod(2): like w32.c sys_chmod (_wchmod), only the owner write bit
+       ;; (#o200) counts; it clears or sets FILE_ATTRIBUTE_READONLY (1).
+       ;; FILE_ATTRIBUTE_NORMAL (128) stands for "no attributes".
+       (defun nl_os_win_chmod (cpath mode)
+         (let* ((wpath (nl_win_utf8_wcs_dup cpath))
+                (attrs (extern-call GetFileAttributesW wpath))
+                (bad (if (= attrs 4294967295) 1 (if (= attrs -1) 1 0)))
+                (base (- attrs (logand attrs 1)))
+                (new (if (= (logand mode 128) 0) (+ base 1)
+                       (if (= base 0) 128 base)))
+                (ok (if (= bad 1) 0 (extern-call SetFileAttributesW wpath new))))
+           (if (= ok 0) (nl_os_win_errno) 0)))
        (defun nl_os_syscall_path (nr cpath)
          (if (= nr 84) (nl_os_win_rmdir cpath)
            (if (= nr 87) (nl_os_win_unlink cpath) (- 0 38))))
        (defun nl_os_syscall_path_int (nr cpath iarg)
          (if (= nr 21) (nl_os_win_access cpath)
-           (if (= nr 83) (nl_os_win_mkdir cpath) (- 0 38))))
+           (if (= nr 83) (nl_os_win_mkdir cpath)
+             (if (= nr 90) (nl_os_win_chmod cpath iarg) (- 0 38)))))
        (defun nl_os_syscall_path2 (nr c1 c2)
          (if (= nr 82)
              ;; Adapt GNU fileio.c Frename_file's same-volume fast path and

@@ -21527,7 +21527,7 @@ run time of the generated code."
         (and v (not (member v '("" "0")))))))
 
 (defconst nelisp-aot-compiler--win64-dynamic-align-names
-  '(CreateFileW ReadFile WriteFile CloseHandle MoveFileExW
+  '(CreateFileW ReadFile WriteFile CloseHandle MoveFileExW SetFileAttributesW
     CreateProcessW WaitForSingleObject GetExitCodeProcess
     VirtualAlloc VirtualFree CreatePipe SetHandleInformation PeekNamedPipe
     GetLastError GetEnvironmentStringsW FreeEnvironmentStringsW
