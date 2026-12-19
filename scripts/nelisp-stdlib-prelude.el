@@ -5965,6 +5965,45 @@ this count and the buffer's text tick are unchanged.  Face writes leave it alone
           (setf (nelisp-buffer-tp-tail peer) 'fields))))
     t))
 
+(defvar nelisp--syntax-keys-memo (make-hash-table :test 'eq :weakness 'key)
+  "Owner buffer -> [TICK EPOCH RESULT] for `nelisp--syntax-keys-ranges'.")
+
+(defun nelisp--syntax-keys-ranges ()
+  "Describe where the current buffer's text carries syntax-table or category keys.
+Return `absent' when no interval of the whole owner buffer has either key, a
+list of (START . END) zero-based offset ranges that contain every interval
+with one of them (it may also cover intervals whose key was removed later),
+or nil when nothing can be said: the owner has handed out a live interval
+plist, the current buffer's tree is not the owner's, or the tree is stale.
+The answer is remembered per owner buffer for its text tick and
+`nelisp--tp-syntax-epoch'.  Every writer that can add either key moves one of
+the two (see `nelisp--tp-apply-mutation' and the text edit paths), and a
+removal only shrinks the true set, so the remembered ranges stay a superset.
+A caller must still read each plist, category symbol and descriptor live."
+  (let* ((buffer nelisp--current-buffer)
+         (owner (if (or (bound-and-true-p emacs-buffer-builtins--indirect-made)
+                        (and (boundp 'emacs-buffer--indirect-base-by-name)
+                             (> (hash-table-count emacs-buffer--indirect-base-by-name) 0)))
+                    (or (and (fboundp 'buffer-base-buffer) (buffer-base-buffer buffer))
+                        buffer)
+                  buffer))
+         (root (nelisp-buffer-text-properties owner)))
+    (and root
+         (eq (aref buffer 9) root)
+         (= (aref root 4) (nelisp-buffer-len owner))
+         (fboundp 'emacs-buffer-builtins--native-text-properties-at)
+         (not (and nelisp--syntax-exposed-buffers
+                   (gethash owner nelisp--syntax-exposed-buffers)))
+         (let ((memo (gethash owner nelisp--syntax-keys-memo))
+               (tick (nelisp-buffer-tick owner)))
+           (if (and memo (eql (aref memo 0) tick)
+                    (eql (aref memo 1) nelisp--tp-syntax-epoch))
+               (aref memo 2)
+             (let ((result (or (nelisp--syntax-tree-key-ranges root) 'absent)))
+               (puthash owner (vector tick nelisp--tp-syntax-epoch result)
+                        nelisp--syntax-keys-memo)
+               result))))))
+
 (defun nelisp-syntax-table-properties-p (&optional include-overlays from to)
   "Return non-nil if accessible text in FROM..TO may have syntax properties.
 FROM and TO default to the accessible buffer bounds.
@@ -5981,6 +6020,7 @@ With INCLUDE-OVERLAYS, also return non-nil if the buffer has overlays."
           (and (boundp 'char-property-alias-alist)
                (assq 'syntax-table char-property-alias-alist)))
       t)
+     ((eq (nelisp--syntax-keys-ranges) 'absent) nil)
      ((and root (= (aref root 4) (nelisp-buffer-len owner)))
       (if (or from to)
           (nelisp--syntax-tree-properties root (1- (or from (point-min)))
@@ -14105,6 +14145,20 @@ searching from the root again at every font-lock boundary."
                     (plist-member plist 'category))
             (setq found t stop t))))
       found)))
+
+(defun nelisp--syntax-tree-key-ranges (root)
+  "Return merged (START . END) offset ranges of ROOT's intervals with a syntax key.
+An interval counts when its plist has `syntax-table' or `category'."
+  (let ((lo 0) (hi (aref root 4)) ranges)
+    (nelisp--tp-do-span (node start root lo hi stop)
+      (let ((plist (aref node 3)))
+        (when (or (plist-member plist 'syntax-table)
+                  (plist-member plist 'category))
+          (let ((end (+ start (aref node 2))))
+            (if (and ranges (= (cdar ranges) start))
+                (setcdr (car ranges) end)
+              (setq ranges (cons (cons start end) ranges)))))))
+    (nreverse ranges)))
 
 (defun nelisp--tp-node (len plist)
   "Return a fresh interval node of LEN characters carrying PLIST."
