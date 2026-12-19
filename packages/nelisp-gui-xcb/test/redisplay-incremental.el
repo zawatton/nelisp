@@ -2303,7 +2303,7 @@
                 nil (current-buffer) old-spans 80 2 13)))
           (should (= snapshots 0))
           (should-not (eq old-spans changed))
-          (should (equal "L2" (nth 2 changed)))
+          (should (equal "L2" (emacs-redisplay--line-spans-mode-text changed)))
           (should (vectorp (nth 7 changed)))
           ;; A redisplay short-circuit can leave point metadata current while
           ;; the previous rendered mode line still contains the old line.
@@ -2311,7 +2311,7 @@
                  (emacs-redisplay--cursor-only-line-spans
                   nil (current-buffer) old-spans 80 13 13)))
             (should (= snapshots 1))
-            (should (equal "L2" (nth 2 stale)))))))))
+            (should (equal "L2" (emacs-redisplay--line-spans-mode-text stale)))))))))
 
 (ert-deftest gui-incremental/cursor-only-reuses-point-independent-lines ()
   (with-temp-buffer
@@ -2351,8 +2351,8 @@
               (emacs-redisplay--cursor-only-line-spans
                nil buffer old-spans 80 old-point new-point)))
       (should (= 0 snapshots))
-      (should (equal "L1" (nth 2 old-spans)))
-      (should (equal "L2" (nth 2 new-spans)))
+      (should (equal "L1" (emacs-redisplay--line-spans-mode-text old-spans)))
+      (should (equal "L2" (emacs-redisplay--line-spans-mode-text new-spans)))
       (should (vectorp (nth 7 new-spans))))))
 
 (ert-deftest gui-incremental/default-mode-line-percent-l-fast-path-skips-full-eval ()
@@ -2380,7 +2380,7 @@
               (emacs-redisplay--cursor-only-line-spans
                nil buffer old-spans 80 old-point new-point)))
       (should (= 0 snapshots))
-      (should-not (equal (nth 2 old-spans) (nth 2 new-spans)))
+      (should-not (equal (emacs-redisplay--line-spans-mode-text old-spans) (emacs-redisplay--line-spans-mode-text new-spans)))
       (should (vectorp (nth 7 new-spans))))))
 
 (ert-deftest gui-incremental/cursor-only-refreshes-dynamic-lines ()
@@ -2462,8 +2462,8 @@
                     window buffer old-spans 80 2 6))
                   (snapshot
                    (symbol-function 'emacs-redisplay--snapshot-line-spans)))
-             (should (equal "L1" (nth 2 old-spans)))
-             (should (equal "L2" (nth 2 new-spans)))
+             (should (equal "L1" (emacs-redisplay--line-spans-mode-text old-spans)))
+             (should (equal "L2" (emacs-redisplay--line-spans-mode-text new-spans)))
              ;; Negative control: the pre-fix snapshot ignored LINE-POINT and
              ;; reused the stale line label while WINDOW still held point 2.
              (cl-letf (((symbol-function 'emacs-redisplay--snapshot-line-spans)
@@ -2508,8 +2508,8 @@
              (should (memq ?l
                            (emacs-redisplay--mode-line-point-codes-cached
                             format buffer)))
-             (should (string-prefix-p "All L1" (nth 2 old-spans)))
-             (should (string-prefix-p "All L2" (nth 2 new-spans)))
+             (should (string-prefix-p "All L1" (emacs-redisplay--line-spans-mode-text old-spans)))
+             (should (string-prefix-p "All L2" (emacs-redisplay--line-spans-mode-text new-spans)))
              ;; Negative control: the old analysis saw only %p, which stays
              ;; "All" at both points and incorrectly kept the old spans.
              (cl-letf (((symbol-function 'emacs-redisplay--mode-line-point-codes-cached)
@@ -2540,7 +2540,7 @@
       ;; Detect a changed line before the full point-field comparison.
       (should-not comparator-called)
       (should-not (eq old-spans new-spans))
-      (should (equal "L2" (nth 2 new-spans)))
+      (should (equal "L2" (emacs-redisplay--line-spans-mode-text new-spans)))
       ;; Negative control: the old comparator-only decision reuses L1.
       (let ((legacy-spans
              (cl-letf (((symbol-function 'emacs-redisplay--mode-line-point-values-equal-p)
@@ -2931,15 +2931,15 @@
                nil buffer old-spans 80 old-point new-point)))
       (should (eq old-spans same-line-spans))
       (should (= full-evaluations 0))
-      (should (equal "L10" (nth 2 old-spans)))
-      (should (equal "L11" (nth 2 new-spans)))
+      (should (equal "L10" (emacs-redisplay--line-spans-mode-text old-spans)))
+      (should (equal "L11" (emacs-redisplay--line-spans-mode-text new-spans)))
       (should (= 1 (length (nth 6 new-spans))))
       (should (vectorp (nth 7 new-spans)))
       (let ((reference (emacs-redisplay--snapshot-line-spans
                         nil buffer 80 nil new-point)))
         (should (equal-including-properties (nth 0 new-spans) (nth 0 reference)))
         (should (equal-including-properties (nth 1 new-spans) (nth 1 reference)))
-        (should (equal-including-properties (nth 2 new-spans) (nth 2 reference))))
+        (should (equal-including-properties (emacs-redisplay--line-spans-mode-text new-spans) (nth 2 reference))))
       ;; The row matrix and Pango handoff keep only the changed digit cell.
       (let* ((glyphs (emacs-redisplay--format-line-glyphs
                       mode-line-format buffer 80 'mode-line-inactive
@@ -3007,7 +3007,7 @@
                nil buffer old-spans 80 old-point new-point)))
       (should (> full-evaluations 0))
       (should (null (nth 7 new-spans)))
-      (should (equal "L10" (nth 2 new-spans)))))
+      (should (equal "L10" (emacs-redisplay--line-spans-mode-text new-spans)))))
   (with-temp-buffer
     (insert "one\ntwo\nthree\nfour\n")
     (setq-local mode-line-format '(:eval (number-to-string (point)))
@@ -3032,8 +3032,8 @@
                nil buffer old-spans 80 old-point new-point)))
       (should (> full-evaluations 0))
       (should (null (nth 7 new-spans)))
-      (should (equal (number-to-string (point)) (nth 2 new-spans)))
-      (should-not (equal (nth 2 old-spans) (nth 2 new-spans))))))
+      (should (equal (number-to-string (point)) (emacs-redisplay--line-spans-mode-text new-spans)))
+      (should-not (equal (emacs-redisplay--line-spans-mode-text old-spans) (emacs-redisplay--line-spans-mode-text new-spans))))))
 
 (ert-deftest gui-incremental/mode-line-fast-path-checks-column-and-percent-codes ()
   "A changed `%c', `%p', or `%P' value forces the full formatter."

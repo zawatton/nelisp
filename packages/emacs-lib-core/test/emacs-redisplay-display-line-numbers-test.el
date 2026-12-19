@@ -606,6 +606,40 @@ Each row is (START END CONTINUATION TRUNCATED)."
     (setf (nth 2 entry) 11)
     (should-not (emacs-redisplay--visible-insert-empty-tail-p entry 10))))
 
+(ert-deftest emacs-redisplay-test-dln/insert-beside-wrapped-overlay-string-matches-rebuild ()
+  (dolist (property '(before-string after-string))
+    (dolist (advance '(nil t))
+      (dolist (numbers '(nil t))
+        (emacs-redisplay-test--with-fresh-world
+          (let* ((handle (emacs-redisplay-init))
+                 (window (emacs-window-selected-window))
+                 (buffer (generate-new-buffer " *wrapped-overlay-string*"))
+                 (rows (lambda (matrix)
+                         (mapcar (lambda (row)
+                                   (list (emacs-redisplay-glyph-row-text row)
+                                         (emacs-redisplay-glyph-row-start-pos row)
+                                         (emacs-redisplay-glyph-row-end-pos row)))
+                                 (append (emacs-redisplay-glyph-matrix-rows matrix)
+                                         nil)))))
+            (unwind-protect
+                (let (point)
+                  (with-current-buffer buffer
+                    (insert "one\n" (make-string 70 ?a))
+                    (setq point (point))
+                    (setq-local display-line-numbers numbers)
+                    (overlay-put (make-overlay point point nil (not advance) advance)
+                                 property (make-string 40 ?S)))
+                  (emacs-window-set-window-buffer window buffer)
+                  (emacs-window-set-window-point window point)
+                  (emacs-redisplay-redisplay-window handle window)
+                  (with-current-buffer buffer (insert "x"))
+                  (should
+                   (equal (funcall rows (emacs-redisplay-redisplay-window
+                                         handle window))
+                          (funcall rows (emacs-redisplay-redisplay-window
+                                         (emacs-redisplay-init) window)))))
+              (kill-buffer buffer))))))))
+
 (ert-deftest emacs-redisplay-test-dln/cursor-gutter-hash-reuses-unchanged-body-hash ()
   (let* ((glyphs (make-vector 10 nil))
          (row (emacs-redisplay--make-glyph-row :glyphs glyphs :used 8)))

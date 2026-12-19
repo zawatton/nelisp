@@ -2529,30 +2529,22 @@ POINT on MATRIX's current rows."
                     (row-kind (car-safe row-input))
                     (start (emacs-redisplay-glyph-row-start-pos row))
                     (end (emacs-redisplay-glyph-row-end-pos row))
-                    ;; Only a row that is not already a :source row needs
-                    ;; the buffer probe below.
-                    (empty-numbered-source-row
-                     (and buffer
-                          (not (eq row-kind :source))
-                          (not (memq row-kind '(:mode :tab :header)))
-                          (integerp start) (integerp end)
-                          (<= start point) (<= point end)
-                          (emacs-redisplay--standard-buffer-p buffer)
-                          (with-current-buffer buffer
-                            (save-excursion
-                              (goto-char point)
-                              (= (line-beginning-position)
-                                 (line-end-position))))))
-                    (source-row-p
-                     (or (eq row-kind :source) empty-numbered-source-row))
+                    (candidate
+                     (or (eq row-kind :source)
+                         (and buffer
+                              (not (memq row-kind '(:mode :tab :header)))
+                              (integerp start) (integerp end)
+                              (<= start point) (<= point end))))
                     (glyphs (emacs-redisplay-glyph-row-glyphs row))
-                    (used (min (length glyphs)
-                               (emacs-redisplay-glyph-row-used row)))
-                    (index 0)
+                    ;; Scan from the end: synthetic gutter and indentation
+                    ;; glyphs come first in a row.
+                    (index (min (length glyphs)
+                                (emacs-redisplay-glyph-row-used row)))
                     (has-source-glyph nil))
-               (and source-row-p
+               (and candidate
                     (progn
-                      (while (and (< index used) (not has-source-glyph))
+                      (while (and (> index 0) (not has-source-glyph))
+                        (setq index (1- index))
                         (let ((glyph (aref glyphs index)))
                           ;; A newline carries a source position but has no
                           ;; visible cell. Synthetic gutter glyphs also do not
@@ -2561,9 +2553,16 @@ POINT on MATRIX's current rows."
                                      (not (emacs-redisplay-glyph-synthetic glyph))
                                      (not (eq (emacs-redisplay-glyph-char glyph) ?\n))
                                      (emacs-redisplay--effective-buf-pos row glyph))
-                            (setq has-source-glyph t)))
-                        (setq index (1+ index)))
-                      (not has-source-glyph)))))
+                            (setq has-source-glyph t))))
+                      (not has-source-glyph))
+                    ;; Few rows get here, so probe the buffer last.
+                    (or (eq row-kind :source)
+                        (and (emacs-redisplay--standard-buffer-p buffer)
+                             (with-current-buffer buffer
+                               (save-excursion
+                                 (goto-char point)
+                                 (= (line-beginning-position)
+                                    (line-end-position)))))))))
         (cons row-index
               (or (emacs-redisplay-glyph-row-number-columns
                    (aref rows row-index))
@@ -4471,8 +4470,9 @@ and a trailing mode line has none."
                      (setq ok nil))))
                ok)))))
 
-(defun nelisp-gui-pango--draw-cursor (r new-cursor window-scene frame)
-  "Draw NEW-CURSOR at its position in WINDOW-SCENE."
+(defun nelisp-gui-pango--draw-cursor (r new-cursor window-scene frame &optional top)
+  "Draw NEW-CURSOR at its position in WINDOW-SCENE.
+TOP is the pixel top of the cursor's grid row when the caller knows it."
   (let* ((cursor (nth 2 new-cursor))
       (m (nth 3 new-cursor))
       (shape (nth 4 new-cursor))
@@ -4500,8 +4500,9 @@ and a trailing mode line has none."
                 (emacs-redisplay-glyph-row-pixel-offset
                  cursor-row (cdr cursor) nelisp-gui-pango-cell-width)
               (* (cdr cursor) nelisp-gui-pango-cell-width))))
-      (y (+ (emacs-frame-pixels-body-y
-             (+ (nth 1 edges) (car cursor)) frame)
+      (y (+ (or top
+                (emacs-frame-pixels-body-y
+                 (+ (nth 1 edges) (car cursor)) frame))
             (or (and (emacs-redisplay-glyph-matrix-pixel-row-offsets m)
                      (aref (emacs-redisplay-glyph-matrix-pixel-row-offsets m)
                            (car cursor))) 0)))
@@ -4698,14 +4699,15 @@ PREVIOUS is the renderer's retained state."
               (let* ((frame (nelisp-gui-pango--current-frame))
                      (edges (nth 1 window-scene))
                      (geometry (nth 2 window-scene))
-                     (body-top (emacs-frame-pixels-body-y (nth 1 edges) frame))
                      (row-height (emacs-frame-frame-char-height frame))
+                     (nelisp-gui-pango--body-y-offset (emacs-frame-pixels-body-y 0 frame))
+                     (body-top (+ nelisp-gui-pango--body-y-offset
+                                  (* (nth 1 edges) row-height)))
                      (inset (plist-get geometry :grid-origin))
                      (left (plist-get geometry :text-left))
                      (right (plist-get geometry :text-right))
                      (shape (nelisp-gui-pango--cursor-shape frame buffer))
                      (new-cursor (list window (car cursor) cursor matrix shape))
-                     (nelisp-gui-pango--body-y-offset (emacs-frame-pixels-body-y 0 frame))
                      (nelisp-gui-pango--paint-colors (nth 7 previous)))
                 (unless (aref dirty old-index)
                   (let ((nelisp-gui-pango--row-input (aref inputs old-index))
@@ -4736,7 +4738,9 @@ PREVIOUS is the renderer's retained state."
                          r row input (nelisp-gui-pango--row-paint-spans row overlays)
                          index edges geometry body-top row-height))
                       (aset dirty index nil))))
-                (nelisp-gui-pango--draw-cursor r new-cursor window-scene frame)
+                (nelisp-gui-pango--draw-cursor
+                 r new-cursor window-scene frame
+                 (+ body-top (* (car cursor) row-height)))
                 (nelisp-gui-pango--retained-echo-clear r previous frame)
                 (nelisp-gui-pango--finish-paint r)
                 (setf (nth 1 previous) new-cursor
@@ -5027,7 +5031,7 @@ Fall back when the change affects window layout or any row outside the edit."
 (defun nelisp-gui-pango-paint (r handle)
   "Reconcile the retained Cairo surface with HANDLE."
   (if (and (not nelisp-gui-pango-force-paint)
-           (not (getenv "NELISP_REDISPLAY_TRACE"))
+           (not (bound-and-true-p nelisp-gui-frontend--redisplay-trace-enabled))
            (not (bound-and-true-p nemacs-main--startup-trace-on))
            (not (bound-and-true-p nelisp-gui-frontend--timing))
            (or (nelisp-gui-pango--paint-retained-edit r handle)
