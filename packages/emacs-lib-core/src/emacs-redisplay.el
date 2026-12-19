@@ -5909,6 +5909,26 @@ strings, and empty-overlay after-strings, in the order redisplay emits them."
                    (nelisp--char-table-epoch)))
       table)))
 
+(defun emacs-redisplay--ellipsis-tokens (pos buffer overlays col)
+  "Return the tokens of the ellipsis for text hidden from POS in BUFFER.
+As in GNU it looks like the character before POS, not like the hidden text.
+OVERLAYS are the window's layout overlays; COL is the current column."
+  (let* ((before (and (> pos (if (emacs-redisplay--standard-buffer-p buffer)
+                                 (with-current-buffer buffer (point-min))
+                               1))
+                      (1- pos)))
+         (emacs-redisplay--glyph-run-state nil)
+         ;; Faces are resolved at the position, so lay it out there first.
+         (laid (emacs-redisplay--string-tokens
+                "..." (or before pos)
+                (and before (emacs-redisplay--face-at before buffer)) nil buffer
+                (and before (emacs-redisplay--active-overlays-at
+                             before buffer overlays))
+                col)))
+    (dolist (glyph (car laid))
+      (setf (emacs-redisplay-glyph-buf-pos glyph) pos))
+    laid))
+
 (defun emacs-redisplay--control-escape (char caret &optional unibyte)
   "Return CHAR's GUI escape using CARET notation for C0 and DEL.
 UNIBYTE means character codes 128 through 255 are raw bytes."
@@ -5974,9 +5994,8 @@ changes.  Source positions remain absolute even when display text shrinks."
             (if hidden
                 (progn
                   (when (and (eq hidden 2) (not hidden-before))
-                    (let* ((face (emacs-redisplay--face-at pos buffer))
-                           (laid (emacs-redisplay--string-tokens
-                                  "..." pos face nil buffer nil col)))
+                    (let ((laid (emacs-redisplay--ellipsis-tokens
+                                 pos buffer overlays col)))
                       (setq out (append (car laid) out) col (cdr laid))))
                   (setq hidden-before hidden)
                   ;; Jump over folded text directly to an invisible overlay or
@@ -6014,8 +6033,8 @@ changes.  Source positions remain absolute even when display text shrinks."
             (cond
              (hidden
               (when (and (eq hidden 2) (not hidden-before))
-                (let ((laid (emacs-redisplay--string-tokens
-                             "..." pos face nil buffer nil col)))
+                (let ((laid (emacs-redisplay--ellipsis-tokens
+                             pos buffer overlays col)))
                   (setq out (append (car laid) out) col (cdr laid))))
               (setq hidden-before hidden)
               ;; Folded Org bodies can span thousands of characters.  Skip
@@ -8678,6 +8697,31 @@ rebuilds."
         (and (eql (car-safe (cdr fold)) tick) (cddr fold))
       (emacs-window-window-parameter window 'emacs-redisplay-token-cache))))
 
+(defun emacs-redisplay--fold-line-spans-after-insert
+    (entries buffer point overlays)
+  "Move snapshot ENTRIES past one character inserted at POINT in BUFFER.
+The entry that holds POINT is read again; OVERLAYS are the window's."
+  (let ((out nil) (done nil))
+    (dolist (entry entries)
+      (let* ((key (car entry)) (from (car key))
+             (to (emacs-redisplay--confinement-entry-end key)))
+        (cond
+         ((null to))
+         ((< to point) (push entry out))
+         ((> from point) (push (list (cons (1+ from) (cdr key))) out))
+         ;; A line ending at POINT grows only when it is the last one;
+         ;; after a newline the next entry holds POINT.
+         ((and (= to point) (stringp (nth 1 key))
+               (string-suffix-p "\n" (nth 1 key)))
+          (push entry out))
+         ((and (not done) (stringp (nth 1 key)))
+          (setq done t)
+          (dolist (new (emacs-redisplay--fold-line-spans
+                        buffer from (1+ to) overlays))
+            (push new out)))
+         ((= from point) (push (list (cons (1+ from) (cdr key))) out)))))
+    (nreverse out)))
+
 (defun emacs-redisplay--visible-insert-silent-region (buffer old-fp new-fp)
   "Return BUFFER's edit record when a hook moved its tick past the insert.
 A hook such as an `org-indent-mode' prefix refresh can change text
@@ -8994,8 +9038,8 @@ and those after it copied, since other rows may hold the same records."
                    (and (eql (cadr fold) (aref old-fp 5))
                         (cons :fold
                               (cons (aref new-fp 5)
-                                    (emacs-redisplay--fold-line-spans-outside-edit
-                                     (cddr fold) old-point new-point 1)))))))
+                                    (emacs-redisplay--fold-line-spans-after-insert
+                                     (cddr fold) buffer old-point overlays)))))))
               (when silent
                 ;; Keep later cached lines at their new positions so the
                 ;; next silent insert can verify them again.
@@ -12410,8 +12454,16 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
                      (emacs-redisplay--trace-source-build-time 6
                        (emacs-redisplay--plain-source-p
                         buffer start end overlays emacs-redisplay--xcb-window-p)))))
-  ;; Only the folded token walk below leaves a fold snapshot behind.
-  (emacs-window-set-window-parameter window 'emacs-redisplay-fold-line-spans nil)
+  ;; The folded token walk below leaves a snapshot of its lines behind.  So
+  ;; does a plain buffer that is fontified as it is edited: a typed key then
+  ;; changes properties, and the snapshot shows that they stayed in its row.
+  (emacs-window-set-window-parameter
+   window 'emacs-redisplay-fold-line-spans
+   (and plain (emacs-redisplay--standard-buffer-p buffer)
+        (emacs-redisplay--ml-local 'fontification-functions buffer nil)
+        (cons :fold
+              (cons (with-current-buffer buffer (buffer-modified-tick))
+                    (emacs-redisplay--fold-line-spans buffer start end nil)))))
   (if (not plain)
       (progn
         (emacs-window-set-window-parameter window 'emacs-redisplay-source-cache nil)

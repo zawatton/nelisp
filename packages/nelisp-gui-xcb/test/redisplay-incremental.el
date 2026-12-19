@@ -4234,6 +4234,65 @@ every edit; with FRESH non-nil the last one builds a new matrix."
           (should-not (equal plain typed))
           (should (equal (gui-incremental--font-lock-rows edits t) typed)))))))
 
+(ert-deftest gui-incremental/line-snapshot-after-an-insert-equals-a-new-one ()
+  "Moving the snapshot past an inserted character must equal recording it again."
+  (with-temp-buffer
+    (insert "ab\n\ncd (e)\nlast")
+    (put-text-property 5 7 'face 'bold)
+    (let ((b (current-buffer)))
+      (dotimes (i (point-max))
+        (let* ((point (1+ i))
+               (entries (emacs-redisplay--fold-line-spans b 1 (point-max) nil)))
+          (goto-char point)
+          (insert-and-inherit "x")
+          (should (equal (emacs-redisplay--fold-line-spans b 1 (point-max) nil)
+                         (emacs-redisplay--fold-line-spans-after-insert
+                          entries b point nil)))
+          (delete-region point (1+ point)))))))
+
+(ert-deftest gui-incremental/typing-in-a-fontified-row-rebuilds-only-that-row ()
+  "Typing on one line, then on another, must not lay the window out again."
+  (let ((full 0)
+        (original (symbol-function 'emacs-redisplay--redisplay-window-rebuild)))
+    (cl-letf (((symbol-function 'emacs-redisplay--redisplay-window-rebuild)
+               (lambda (&rest args) (setq full (1+ full)) (apply original args))))
+      (gui-incremental--font-lock-rows '(("'sym" . "abc") ("end 1" . "xyz")) nil))
+    ;; The first display, and the cursor's jump to each place.
+    (should (<= full 3))))
+
+(ert-deftest gui-incremental/ellipsis-looks-like-the-text-before-it ()
+  "The face comes from the character before the hidden text, as in GNU."
+  (gui-incremental--world
+   (with-temp-buffer
+     (setq buffer-invisibility-spec '((f . t)))
+     (insert (propertize "ab" 'face 'bold)
+             (propertize "cd" 'face 'italic 'invisible 'f) "\nef"
+             (propertize "gh" 'face 'italic 'invisible 'f) "\n")
+     (let ((overlay (make-overlay 1 3)) faces)
+       (overlay-put overlay 'face 'underline)
+       (dolist (overlays (list nil (list overlay)))
+         (push (mapcar #'emacs-redisplay-glyph-face
+                       (cl-remove-if-not
+                        (lambda (token)
+                          (and (emacs-redisplay-glyph-p token)
+                               (eql (emacs-redisplay-glyph-char token) ?.)))
+                        (emacs-redisplay--display-tokens
+                         (buffer-substring-no-properties 1 (point-max))
+                         1 (current-buffer) overlays)))
+               faces))
+       (dolist (dots faces) (should (= 6 (length dots))))
+       (let ((b-face (lambda (overlays)
+                       (emacs-redisplay-glyph-face
+                        (cl-find-if (lambda (token)
+                                      (and (emacs-redisplay-glyph-p token)
+                                           (eql (emacs-redisplay-glyph-char token) ?b)))
+                                    (emacs-redisplay--display-tokens
+                                     "ab" 1 (current-buffer) overlays))))))
+         (should (equal (car (nth 1 faces)) (funcall b-face nil)))
+         (should (equal (car (nth 0 faces)) (funcall b-face (list overlay))))
+         (should-not (equal (car (nth 0 faces)) (car (nth 1 faces)))))
+       (should-not (nth 3 (nth 1 faces)))))))
+
 (ert-deftest gui-incremental/newline-count-of-short-ranges ()
   "Ranges of zero or one character are counted without a search."
   (with-temp-buffer
