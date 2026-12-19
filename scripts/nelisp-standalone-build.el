@@ -25832,8 +25832,12 @@ errors.  No activation, root, debugger or profiler layout changes."
                (cold (intern (concat (symbol-name name) "_callee_mode"))))
           (push `(defun ,cold ,args
                    (seq
+                    ;; Mark this application so the first lookup of an
+                    ;; absent body of its own activation's closure records a
+                    ;; sighting instead of entering the Lisp first-call hook
+                    ;; (`m5_fx_defer_first').
                     (ptr-write-u64 env 112
-                      (logand (ptr-read-u64 env 112) -2097153))
+                      (logior (logand (ptr-read-u64 env 112) -2097153) 4194304))
                     ;; Keep this edge acyclic: calling NAME here would
                     ;; make ordinary bytecode entries recursively opaque
                     ;; to the native inliner. Only the cold path duplicates
@@ -36199,12 +36203,51 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; but never called -- is compiled now (`m5_fx_first_call') and looked up
     ;; again, so the call that compiled it already runs its record.  A body
     ;; the policy deferred is still absent (1): this call runs interpreted.
+    ;; A callee entered through the cold dynamic-caller wrapper (bit 4194304
+    ;; of the mode word) that is absent from the table gets a sighting mark,
+    ;; nil (word 3), instead of the interpreted Lisp hook: a one-shot closure,
+    ;; such as a defcustom default, never pays for admission.  The bit is
+    ;; consumed by the first lookup, so it covers exactly one application.
+    ;; Lisp reads a nil value as vacant, and `nl_fx_lookup_in' answers 1 for
+    ;; it, so the next sight takes the ordinary first-call path unchanged.
+    ;; Answers 1 when the call was deferred.
+    ;; The body list of the closure that the innermost activation applies,
+    ;; or 0.  Callers push the callee's activation just before applying it, so
+    ;; a body that matches belongs to a call made on a function object; a
+    ;; named function, or any callee nested below one, never matches.
+    (defun nl_fx_op_body (env)
+      (let* ((state (ptr-read-u64 env 176)))
+        (if (= state 0) 0
+          (let* ((depth (ptr-read-u64 state 0)))
+            (if (= depth 0) 0
+              (if (> depth 32768) 0
+                (let* ((def (nl_cl_unwrap
+                             (ptr-read-u64 (+ state (+ 64 (shl (- depth 1) 6))) 0))))
+                  (if (= (m5_fx_word_cons_p def 0) 1)
+                      (let* ((c1 (nl_cons_cdr_word def)))
+                        (if (= (m5_fx_word_cons_p c1 0) 1)
+                            (let* ((c2 (nl_cons_cdr_word c1)))
+                              (if (= (m5_fx_word_cons_p c2 0) 1)
+                                  (nl_cons_cdr_word c2) 0))
+                          0))
+                    0)))))))) 
+    (defun m5_fx_defer_first (body env)
+      (let* ((mode (heap-read-u64 (+ env 112) 0)))
+        (if (= (logand mode 4194304) 0) 0
+          (seq (ptr-write-u64 (+ env 112) 0 (logand mode -4194305))
+               (let* ((tbl (nl_fx_table_word env 0)))
+                 (if (= tbl 0) 0
+                   (if (/= (nl_fx_op_body env) body) 0
+                    (if (= (nl_fx_table_value body tbl) 2)
+                       (seq (nl_ht_put_values_w body 3 tbl 0) 1)
+                     0))))))))
     (defun m5_fx_rec_or_first (body env captured formals)
       (let* ((r (nl_fx_lookup body env 0 0)))
         (if (= r 1)
-            (seq (m5_fx_first_call body env captured formals)
-                 (let* ((r2 (nl_fx_lookup body env 0 0)))
-                   (if (= r2 1) 0 (m5_fx_rec_pick body env r2 captured formals))))
+            (if (= (m5_fx_defer_first body env) 1) 0
+              (seq (m5_fx_first_call body env captured formals)
+                   (let* ((r2 (nl_fx_lookup body env 0 0)))
+                     (if (= r2 1) 0 (m5_fx_rec_pick body env r2 captured formals)))))
           (m5_fx_rec_pick body env r captured formals))))
     ;; F391/F396: a record is keyed by the body cons alone, but its code bakes
     ;; in the environment's declared markers, the outer environment constant
@@ -37351,6 +37394,7 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (= tbl 0) 0
         (let* ((w (nl_fx_table_value body tbl)))
           (if (= w 2) 1
+           (if (= w 3) 1
             (if (= (logand w 3) 1)
                 ;; S4: a fixnum is the anonymous lambda's remaining-call
                 ;; countdown. At 1, let the first-call compiler run.
@@ -37359,7 +37403,7 @@ bytes are written into a fresh 8-byte buffer instead."
                   1)
               (if (if (= (logand w 1) 0) (= (heap-sexp-tag-word w) 8) 0)
                   (if (= (nl_fx_out_of_range w) 1) 0 w)
-                0))))))
+                0)))))))
     ;; `nl_apply_lambda_inner''s lookup: skipped when the call path just found
     ;; BODY not covered (`nl_fx_hint').
     (defun m5_fx_inner_lookup (body env captured formals)
@@ -69564,7 +69608,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
          (wf_write_nil out) 0)))
     (defun nl_n3_apply_mode_finish (rc env saved _pad)
       (seq (ptr-write-u64 (+ env 112) 0
-                           (logior (logand (heap-read-u64 (+ env 112) 0) -2097153) saved)) rc))
+                           (logior (logand (heap-read-u64 (+ env 112) 0) -6291457) saved)) rc))
     (defun nl_n3_apply_mode_w (captured formals body args env _pad)
       (let* ((saved (logand (heap-read-u64 (+ env 112) 0) 2097152)))
         (seq
