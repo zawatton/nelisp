@@ -4470,8 +4470,9 @@ and a trailing mode line has none."
                      (setq ok nil))))
                ok)))))
 
-(defun nelisp-gui-pango--draw-cursor (r new-cursor window-scene frame)
-  "Draw NEW-CURSOR at its position in WINDOW-SCENE."
+(defun nelisp-gui-pango--draw-cursor (r new-cursor window-scene frame &optional top)
+  "Draw NEW-CURSOR at its position in WINDOW-SCENE.
+TOP is the pixel top of the cursor's grid row when the caller knows it."
   (let* ((cursor (nth 2 new-cursor))
       (m (nth 3 new-cursor))
       (shape (nth 4 new-cursor))
@@ -4499,8 +4500,9 @@ and a trailing mode line has none."
                 (emacs-redisplay-glyph-row-pixel-offset
                  cursor-row (cdr cursor) nelisp-gui-pango-cell-width)
               (* (cdr cursor) nelisp-gui-pango-cell-width))))
-      (y (+ (emacs-frame-pixels-body-y
-             (+ (nth 1 edges) (car cursor)) frame)
+      (y (+ (or top
+                (emacs-frame-pixels-body-y
+                 (+ (nth 1 edges) (car cursor)) frame))
             (or (and (emacs-redisplay-glyph-matrix-pixel-row-offsets m)
                      (aref (emacs-redisplay-glyph-matrix-pixel-row-offsets m)
                            (car cursor))) 0)))
@@ -4697,14 +4699,15 @@ PREVIOUS is the renderer's retained state."
               (let* ((frame (nelisp-gui-pango--current-frame))
                      (edges (nth 1 window-scene))
                      (geometry (nth 2 window-scene))
-                     (body-top (emacs-frame-pixels-body-y (nth 1 edges) frame))
                      (row-height (emacs-frame-frame-char-height frame))
+                     (nelisp-gui-pango--body-y-offset (emacs-frame-pixels-body-y 0 frame))
+                     (body-top (+ nelisp-gui-pango--body-y-offset
+                                  (* (nth 1 edges) row-height)))
                      (inset (plist-get geometry :grid-origin))
                      (left (plist-get geometry :text-left))
                      (right (plist-get geometry :text-right))
                      (shape (nelisp-gui-pango--cursor-shape frame buffer))
                      (new-cursor (list window (car cursor) cursor matrix shape))
-                     (nelisp-gui-pango--body-y-offset (emacs-frame-pixels-body-y 0 frame))
                      (nelisp-gui-pango--paint-colors (nth 7 previous)))
                 (unless (aref dirty old-index)
                   (let ((nelisp-gui-pango--row-input (aref inputs old-index))
@@ -4735,7 +4738,9 @@ PREVIOUS is the renderer's retained state."
                          r row input (nelisp-gui-pango--row-paint-spans row overlays)
                          index edges geometry body-top row-height))
                       (aset dirty index nil))))
-                (nelisp-gui-pango--draw-cursor r new-cursor window-scene frame)
+                (nelisp-gui-pango--draw-cursor
+                 r new-cursor window-scene frame
+                 (+ body-top (* (car cursor) row-height)))
                 (nelisp-gui-pango--retained-echo-clear r previous frame)
                 (nelisp-gui-pango--finish-paint r)
                 (setf (nth 1 previous) new-cursor
