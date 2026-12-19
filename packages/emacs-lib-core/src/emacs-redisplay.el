@@ -7166,11 +7166,24 @@ the cached location cannot safely represent the new text."
          ;; structure on every cursor move.
          ;; %p and %P read the window start and end, never point, so they
          ;; cannot differ between the two positions.
+         ;; Nor can %l differ when no newline lies between them.
+         (same-line
+          (and (emacs-redisplay--standard-buffer-p buffer)
+               (with-current-buffer buffer
+                 (let ((low (min old-point new-point))
+                       (high (max old-point new-point)))
+                   (and (<= (point-min) low) (<= high (point-max))
+                        (save-excursion
+                          (goto-char low)
+                          (not (search-forward "\n" high t))))))))
          (point-codes
           (lambda (format)
             (let ((codes (emacs-redisplay--mode-line-point-codes-cached
                           format buffer)))
-              (if (consp codes) (remq ?p (remq ?P codes)) codes))))
+              (if (consp codes)
+                  (let ((left (remq ?p (remq ?P codes))))
+                    (if same-line (remq ?l left) left))
+                codes))))
          (mode-codes (funcall point-codes mode-format))
          (header-codes (funcall point-codes header-format))
          (mode-old (and mode-codes
@@ -14210,13 +14223,21 @@ decrease, so rows above one that starts before POINT cannot contain it."
                           (cons r (or col
                                       (if leftmost (max 0 (1- leftmost)) 0)))))
                 ;; LTR: first glyph at or past POINT (logical order).  A
-                ;; plain source row usually holds POINT's glyph at
-                ;; POINT - START; positions there never decrease, so a
-                ;; lower predecessor proves it is the first such glyph.
-                (let ((col 0)
-                      (guess (and (eq (car-safe (and inputs (aref inputs r))) :source)
-                                  (- point s))))
-                  (when (and guess (< guess used))
+                ;; plain row usually holds POINT's glyph at POINT - START;
+                ;; positions there never decrease, so a lower predecessor
+                ;; proves it is the first such glyph.  A typed character
+                ;; leaves the row's glyph key in INPUTS instead of :source.
+                (let* ((col 0)
+                       (input (and inputs (aref inputs r)))
+                       (guess (and (consp input)
+                                   (or (eq (car input) :source)
+                                       (not (keywordp (car input))))
+                                   (- point s))))
+                  ;; Hidden text makes POINT - START larger than the row has
+                  ;; glyphs; only a scan finds the column then.
+                  (when (and guess (>= guess used))
+                    (setq guess nil))
+                  (when guess
                     (let* ((g (aref vec guess))
                            (bp (and g (emacs-redisplay--effective-buf-pos row g)))
                            (before (and (> guess 0) (aref vec (1- guess))))

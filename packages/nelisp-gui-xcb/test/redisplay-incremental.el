@@ -4128,6 +4128,83 @@ With SPLICE nil the edited line is always built from its text.  The result is
         (should (= 0 (car built)))
         (should (equal (cdr built) (cdr reused)))))))
 
+(defun gui-incremental--check-typed-row-cursor (hide)
+  "Type into a row and compare its cursor columns with a scan.
+With HIDE, the end of the row is hidden, so its text is longer than its glyphs."
+  (gui-incremental--world
+   (let* ((b (generate-new-buffer " *incremental-cursor*"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init)) matrix)
+     (unwind-protect
+         (progn
+           (set-buffer b)
+           (insert "first line\nab\tcd 日本 end\nhidden one\nhidden two\nlast line\n")
+           (when hide
+             (setq buffer-invisibility-spec '((fold . t)))
+             (overlay-put (make-overlay 24 46) 'invisible 'fold))
+           (setq mode-line-format nil)
+           (goto-char 17)
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w (point))
+           (emacs-redisplay-redisplay-window h w)
+           (dotimes (_ 3)
+             (insert "x")
+             (emacs-window-set-window-point w (point))
+             (setq matrix (emacs-redisplay-redisplay-window h w)))
+           (let* ((inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
+                  (row (aref (emacs-redisplay-glyph-matrix-rows matrix) 1))
+                  (vec (emacs-redisplay-glyph-row-glyphs row))
+                  (used (emacs-redisplay-glyph-row-used row))
+                  (start (emacs-redisplay-glyph-row-start-pos row))
+                  (end (emacs-redisplay-glyph-row-end-pos row)))
+             ;; Typing left a glyph key here; otherwise this tests nothing new.
+             (should (consp (aref inputs 1)))
+             (should-not (keywordp (car (aref inputs 1))))
+             (should (eq (and hide t) (> (- end start 1) used)))
+             (cl-loop
+              for point from start below end do
+              (ert-info ((format "point %d" point))
+                (should
+                 (equal (cons 1 (or (cl-position-if
+                                     (lambda (glyph)
+                                       (let ((position
+                                              (and glyph
+                                                   (emacs-redisplay--effective-buf-pos
+                                                    row glyph))))
+                                         (and position (>= position point))))
+                                     vec)
+                                    used))
+                        (emacs-redisplay--cursor-for-point matrix point)))))))
+       (kill-buffer b)))))
+
+(ert-deftest gui-incremental/cursor-in-a-typed-row-matches-a-full-scan ()
+  "Every point of a row updated by typing must map to the scanned column."
+  (gui-incremental--check-typed-row-cursor nil))
+
+(ert-deftest gui-incremental/cursor-in-a-typed-folded-row-matches-a-full-scan ()
+  "A point in the hidden end of a row must not map past the row's glyphs."
+  (gui-incremental--check-typed-row-cursor t))
+
+(ert-deftest gui-incremental/line-number-field-differs-only-across-a-newline ()
+  "The %l field need not be computed for two points on one line."
+  (gui-incremental--world
+   (let ((b (generate-new-buffer " *incremental-line-field*"))
+         (w (emacs-window-selected-window)))
+     (unwind-protect
+         (progn
+           (set-buffer b)
+           (insert "alpha\nbeta\ngamma\n")
+           (emacs-window-set-window-buffer w b)
+           (dolist (case '(("L%l" 2 4 t) ("L%l" 7 11 t) ("L%l" 4 8 nil)
+                           ("L%l" 8 4 nil) ("L%l" 6 7 nil) ("L%l" 1 18 nil)
+                           ("C%c" 2 4 nil) ("L%l C%c" 2 4 nil) ("%p" 4 8 t)))
+             (setq mode-line-format (car case))
+             (ert-info ((format "%S" case))
+               (should (eq (nth 3 case)
+                           (and (emacs-redisplay--mode-line-point-values-equal-p
+                                 w b (nth 1 case) (nth 2 case) 80)
+                                t))))))
+       (kill-buffer b)))))
+
 (ert-deftest gui-incremental/face-spans-reuse-with-shift-and-invalidate-on-change ()
   (gui-incremental--world
    (let* ((b (generate-new-buffer " *incremental-faces*"))
