@@ -263,6 +263,30 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
   (or load-file-name buffer-file-name)
   "Absolute path of this build script (= source file of the glue units).")
 
+;;; vmproto experiment helpers (NELISP_VMPROTO=1 only)
+(defun nelisp-standalone--vmproto-p () (equal (getenv "NELISP_VMPROTO") "1"))
+(defun nelisp-standalone--vmproto-fast-run-form ()
+  (if (not (nelisp-standalone--vmproto-p))
+      '(wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
+    '(if (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
+         (wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
+       (seq
+        (ptr-write-u64 (data-addr nl_vmproto_mode) 8 pc)
+        (ptr-write-u64 (data-addr nl_vmproto_mode) 16 sp)
+        (ptr-write-u64 (data-addr nl_vmproto_mode) 32 curfp)
+        (ptr-write-u64 (data-addr nl_vmproto_mode) 24 env)
+        (ptr-write-u64 (data-addr nl_vmproto_mode) 40
+                       (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
+                         (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
+                           (if (/= (ptr-read-u64 env 168) 0) 1
+                             (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env) 1
+                               (if (/= (logand (heap-read-u64 env 112) 2097156) 0) 1 0))))))
+        (wf_vmproto_run code-data code-len mem depth cdata nconst)))))
+(defun nelisp-standalone--vmproto-units (units)
+  (if (not (nelisp-standalone--vmproto-p)) units
+    (load (expand-file-name "nelisp-vmproto.el" (file-name-directory nelisp-standalone--this-file)) nil t t)
+    (append units (list (funcall 'nelisp-vmproto-unit)))))
+
 (defconst nelisp-standalone--repo-root
   (file-name-directory
    (directory-file-name (file-name-directory nelisp-standalone--this-file)))
@@ -32921,7 +32945,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
 			     (if (< first-op 192)
 				 (if (/= (logand 55169526056108926 (shl 1 (- first-op 128))) 0) 1 0)
 			       1))) 1)
-                      (let* ((state (wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)))
+                      (let* ((state ,(nelisp-standalone--vmproto-fast-run-form)))
                         (seq
                          ;; The fast loop pushes and pops frames; the frame it
                          ;; stopped in is current from the next turn.
@@ -77914,7 +77938,7 @@ is unchanged by this argument."
              (nelisp-standalone--rooted-protocol-startup-src
            (append (list start applyfn) applyfn-frames helpers
                    (list eval-inner combiner-cons combiner)
-                   extras (list float-stub float-time-stub cons-write-stub gc-regs-stub) real-sf
+                   extras (nelisp-standalone--vmproto-units (list float-stub float-time-stub cons-write-stub gc-regs-stub)) real-sf
                    (list sf-cc capture errstub fileio catch-throw boundary)
                    (delq nil (list eval-source neln-demo))
                    (list gc arena)
@@ -77931,7 +77955,7 @@ is unchanged by this argument."
             (and eval-os (list eval-os))
             (list applyfn) applyfn-frames helpers
             (list eval-inner combiner-cons combiner)
-            extras (list float-stub float-time-stub cons-write-stub gc-regs-stub) real-sf
+            extras (nelisp-standalone--vmproto-units (list float-stub float-time-stub cons-write-stub gc-regs-stub)) real-sf
             (list sf-cc capture errstub fileio catch-throw boundary)
             (delq nil (list eval-source neln-demo))
             (list gc arena)
@@ -84034,6 +84058,32 @@ The native dialect takes one ELSE expression; use seq for several effects."
            (or (string-prefix-p "m5_rx_" (symbol-name name))
                (string-prefix-p "nk_" (symbol-name name))))))
   nelisp-standalone--applyfn-m5-helpers))
+
+
+;;; vmproto experiment (NELISP_VMPROTO=1 only; see .lane-tmp/NOTES.md).  With the
+;;; flag unset every form below returns what the old code had.
+(when (nelisp-standalone--vmproto-p)
+  (setq nelisp-standalone--applyfn-bf-arms
+        (cons '((:lit "nelisp--vmproto-mode") :word . (wf_vmproto_mode_w args 0))
+              nelisp-standalone--applyfn-bf-arms))
+  (setq nelisp-standalone--applyfn-bf-helpers
+        (append nelisp-standalone--applyfn-bf-helpers
+                '((defun wf_vmproto_mode_w (args _pad)
+                    (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 0
+                                        (sar (wf_arg_word args 0) 2))
+                         (if (>= (wf_arg_word args 0) 401)
+                             (+ (shl (ptr-read-u64 (data-addr nl_vmproto_mode)
+                                                   (+ 2176 (* 8 (- (sar (wf_arg_word args 0) 2) 100)))) 2) 1)
+                         (if (= (wf_arg_word args 0) 21)
+                             (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 2112 0)
+                                  (ptr-write-u64 (data-addr nl_vmproto_mode) 2120 0)
+                                  21)
+                           (+ (shl (+ (ptr-read-u64 (data-addr nl_vmproto_mode) 2112)
+                                      (shl (ptr-read-u64 (data-addr nl_vmproto_mode) 2120) 8)) 2) 1))))))))
+  (setq nelisp-standalone--builtin-arity-ranges
+        (cons '((1 . 1) nelisp--vmproto-mode) nelisp-standalone--builtin-arity-ranges))
+  (setq nelisp-standalone--reader-builtins
+        (append nelisp-standalone--reader-builtins '("nelisp--vmproto-mode"))))
 
 (provide 'nelisp-standalone-build)
 
