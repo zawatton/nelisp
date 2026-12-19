@@ -709,7 +709,9 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
             (vmp-mov-load 0 (list 'M vmp-rbx -8)) (vmp-mov-load vmp-rdx (list 'M vmp-rbx -16))
             (vmp-lea32 vmp-rcx (list 'M vmp-rdx -2)) (vmp-testi8 vmp-rcx 7) (vmp-jcc 'ne gsl)
             (vmp-subi vmp-rsp 16) (vmp-st vmp-rsp 0 0) (vmp-st vmp-rsp 8 vmp-rdx)
-            (vmp-call-sym "wf_dirty")
+            ;; Same epoch rule as the present loop: only a cons that a prepared record depends on bumps it.
+            (vmp-mov vmp-rdi vmp-rdx)
+            (vmp-call-sym (if (= op 160) "wf_dirty_fx_object" "wf_dirty_fx_cdr"))
             (vmp-ld 0 vmp-rsp 0) (vmp-ld vmp-rdx vmp-rsp 8) (vmp-addi vmp-rsp 16)
             (vmp-mov-store 0 (list 'M vmp-rdx disp)) (vmp-mov-store 0 (list 'M vmp-rbx -16))
             (vmp-subi vmp-rbx 8) (vmp--dispatch)))))

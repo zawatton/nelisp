@@ -204,3 +204,14 @@ constant ops 192+: push only. varref 8..13: word&7==6, header&831 in {4,516?no:4
 - checks.sh 20000 trips / 300: all SAME (c1-c4 cerr cthrow cquit, e-*); checks5.sh 3000: all SAME.
 - No failure found in the builtin-call code (548c0d2f3) or mode 2 gate (32c8dfc19) in these runs. Mode 2 was NOT run through the par set.
 - Not done: GC-threshold 20000 par run; native-row inline paths audited by reading only; aset on a byte-code object's own slots not tested; the readers audit is by grep on common variable names.
+
+# vmloop1 totals round, item 1: wf_vl_callb takes the lean call arm's routes (build v9)
+Lean arm (wf_bytecode_w_fast_run, ops 32..37, scripts/nelisp-standalone-build.el ~31130-31830) for a callee that is not byte code, in order:
+ 1. poll: gc_until < 0 -> wf_bytecode_poll. Fast loop: tests gc_until before the call and DECLINES (present loop polls); so no poll inside wf_vl_callb.
+ 2. fw = stack word at fi = sp-argc-1. fw < 4096, or env flags bit 4 (debug), or fw&7 != 6 -> wf_bytecode_call_subr (leaf probe/mode-leaf, then wf_bytecode_call leafdone=1).
+ 3. else kind of fw; kind 4 (symbol): func := function cell, kind of func; one more alias hop if func is a symbol again (two hops max).
+ 4. kind 23 -> wf_bytecode_w_call_words (m5_fx_prepared_box/hit, prepared_callout_arity, native_callout_row, call_words_entry, covered_rec). 0 done, 1 signalled.
+    kind 20 and argc <= 3 -> wf_bytecode_call_boxed_subr (status 2 -> falls to step 5's call_subr). other kinds -> wf_bytecode_call_subr.
+ State the arm passes: env, mem, fi, argc, cell (= block +32, callback cell), fw (and func). Roots: operands live in the rooted mem frame; nothing else. curfp, footer pc, depth, scratch are not passed (the routes read depth from env +96, backtrace frames via nl_n4_push_words). The rare word / saved block words are handled by the fast loop's c-bi code around the call (unchanged).
+ Fast loop provides the same: sp from rbx/r14, cell from block +32, operands in mem; poll test before (declines), debug flag is tested here (wf_vl_callb) as in step 2.
+Change: wf_vl_callb now does steps 2-4 itself (resolution glue only, bodies called not copied); kind 17 (two-hop alias to byte code) keeps wf_bytecode_call. Returns 0 / 2 / 1 as before. Mode 0 code untouched (callb is not reachable in mode 0; per-trip Ir of mode 0 rows unchanged by construction, verify by totals).

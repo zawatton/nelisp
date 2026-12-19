@@ -30592,9 +30592,50 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (setq k (- k 1))))
          0)))
     ;; Call of a non-byte-code callee from the fast loop (ops 32..37): 0 done, 2 declined before any effect, 1 signalled.
+    ;; Same routes, order and conditions as the call arm of `wf_bytecode_w_fast_run' (ops 32..37) for a
+    ;; callee that is not byte code: non-object / debug flag / unresolved -> wf_bytecode_call_subr (leaf
+    ;; probe, then the generic call); kind 23 -> wf_bytecode_w_call_words; kind 20 with argc <= 3 ->
+    ;; wf_bytecode_call_boxed_subr (status 2 -> wf_bytecode_call_subr); anything else -> call_subr.
+    ;; Byte code (kind 17, e.g. a two-hop alias) keeps the generic route.
     (defun wf_vl_callb (env mem sp argc cell)
-      (let* ((rc (wf_bytecode_call env mem sp argc cell 0)))
-        (if (= rc 0) 0 (if (= rc 2) 2 1))))
+      (let* ((fi (- sp (+ argc 1)))
+             (fw (if (< fi 0) 0 (ptr-read-u64 mem (* fi 8))))
+             (func fw)
+             (kind -1))
+        (seq
+         (if (< fi 0) 0
+           (if (if (< fw 4096) 1
+                 (if (/= (logand (heap-read-u64 env 112) 4) 0) 1
+                   (/= (logand fw 7) 6)))
+               0
+             (seq
+              (setq kind (logand (ptr-read-u8 fw -6) 63))
+              (if (= kind 4)
+                  (seq
+                   (setq func (ptr-read-u64 fw 18))
+                   (setq kind (if (if (>= func 4096) (= (logand func 7) 6) 0)
+                                  (logand (ptr-read-u8 func -6) 63) 0))
+                   (if (= kind 4)
+                       (seq
+                        (setq func (ptr-read-u64 func 18))
+                        (setq kind (if (if (>= func 4096) (= (logand func 7) 6) 0)
+                                       (logand (ptr-read-u8 func -6) 63) 0)))
+                     0))
+                0))))
+         (if (< fi 0) 2
+           (if (= kind 17)
+               (let* ((rc (wf_bytecode_call env mem sp argc cell 0)))
+                 (if (= rc 0) 0 (if (= rc 2) 2 1)))
+             (let* ((st (if (< kind 0) 2
+                          (if ,(if nelisp-standalone--callpath-disabled 0 1)
+                              (if (= kind 23)
+                                  (wf_bytecode_w_call_words env fw mem fi argc func kind)
+                                (if (if (= kind 20) (<= argc 3) 0)
+                                    (wf_bytecode_call_boxed_subr env mem fi argc cell fw func)
+                                  2))
+                            2)))
+                    (rc (if (= st 2) (wf_bytecode_call_subr env mem fi argc cell fw) st)))
+               (if (= rc 0) 0 (if (= rc 2) 2 1))))))))
     ;; vmloop1 item 2/3: the generic arm of the fast loop.  One call runs the present loop's own body
     ;; for BASE (same helpers, same arguments): returns the new sp (>= 0), -2 declined before any
     ;; effect (the present loop repeats the op and signals or handles it), -1 signalled.  OPERAND is
@@ -30643,7 +30684,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (let* ((value (heap-read-u64 top 0))
                   (cl (heap-read-u64 next 0)))
              (if (= (wf_bytecode_w_consp cl) 1)
-                 (seq (wf_dirty)
+                 (seq (if (= (logand cl 7) 2)
+                          (if (= base 160) (wf_dirty_fx_object cl) (wf_dirty_fx_cdr cl))
+                        (wf_dirty))
                       (ptr-write-u64 (nl_word_payload cl) (if (= base 160) 0 8) value)
                       (ptr-write-u64 next 0 value)
                       (- sp 1))
