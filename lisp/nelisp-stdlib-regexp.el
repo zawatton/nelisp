@@ -4086,6 +4086,11 @@ The ordinary ASCII path needs no buffer/list identity checks or setter wrapper."
 (defvar nlre--nat-last nil
   "Most recently used native program cache entry, shared across search callers.")
 
+(defvar nlre--nat-last-search nil
+  "The entry `nlre--nat-program-syn' returned last.
+`looking-at' replaces `nlre--nat-last' with an entry of its own table, so a
+loop that searches and then checks the match needs both.")
+
 (defvar nlre--nat-string-last nil
   "The last case-sensitive string regexp snapshot and its compiled answer.")
 
@@ -4219,12 +4224,15 @@ and an entry whose program doesn't depend on the case table names it."
   "Like `nlre--nat-program' for a regexp RE, also compiling word and symbol
 assertions."
   (let ((table (if fold nlre--nat-sprogs-fold nlre--nat-sprogs))
-        (last nlre--nat-last))
+        (last nlre--nat-last-search))
     (if (and last (eq table (aref last 0)) (equal re (aref last 1)))
         (aref last 2)
-      (if (and fold (multibyte-string-p re) (null (nlre--current-translate-table)))
-          (nlre--nat-cache-entry re nlre--nat-sprogs-fold-std fold nil t nil nil table)
-        (nlre--nat-cache-entry re table fold nil t nil)))))
+      (prog1
+          (if (and fold (multibyte-string-p re)
+                   (null (nlre--current-translate-table)))
+              (nlre--nat-cache-entry re nlre--nat-sprogs-fold-std fold nil t nil nil table)
+            (nlre--nat-cache-entry re table fold nil t nil))
+        (setq nlre--nat-last-search nlre--nat-last)))))
 
 (defun nlre--nat-reuse-syntax-program (regexp fold)
   "Reuse REGEXP's cached word/symbol assertion program for a class caller.
