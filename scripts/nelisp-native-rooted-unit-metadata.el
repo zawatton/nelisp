@@ -21,7 +21,7 @@
           (push (list :file (file-name-nondirectory path) :size size
                       :status "UNREAD_OVERSIZED_OWNER_REFUSED_IF_REACHABLE") excluded)
         (setq total (+ total size))
-        (unless (and (<= 0 size) (<= total (* 32 1024 1024)))
+        (unless (and (<= 0 size) (<= total (* 64 1024 1024)))
           (error "Unit source input bound"))
         (let* ((unit (with-temp-buffer (insert-file-contents path) (read (current-buffer))))
            (symbols (plist-get unit :symbols)))

@@ -1267,13 +1267,21 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                             (let ((slot (nelisp-cc-fxir-native--local (nth 1 it)))
                                   (name (nelisp-cc-fxir-native--cv (nth 3 it)))
                                   (init (if (nth 4 it) `(nl_cons_cdr_word ,v) v)))
+;; Read the live declared_special bit of a symbol object inline: a
+                              ;; symbol object whose low six flag bits are 4 and whose bit
+                              ;; is clear is lexical at once, so a `defvar' run by any callee
+                              ;; is seen and no call is made.  Anything else (special, other
+                              ;; kinds such as 16) takes the shared test.  Kept small: the
+                              ;; units have a size bound.
                               (list (cons (nelisp-cc-fxir-native--op-fallible-p :late-bind)
-                                          `(if (= (nc_late_special_p env ,name) 0)
-                                                   (setq ,slot ,v)
-                                                 (seq (setq st (nc_late_varbind env ,name ,init))
-                                                      (if (= st 0)
-                                                          (seq (setq ,slot 2) (setq nb (+ nb 1)))
-                                                        0))))))))))))
+                                          `(if (if (= (logand (if (= (logand ,name 7) 6) (ptr-read-u64 (- ,name 6) 0) 0) 16447) 4)
+                                                   1
+                                                 (= (nc_late_special_p env ,name) 0))
+                                                 (setq ,slot ,v)
+                                               (seq (setq st (nc_late_varbind env ,name ,init))
+                                                    (if (= st 0)
+                                                        (seq (setq ,slot 2) (setq nb (+ nb 1)))
+                                                      0))))))))))))
        (let ((body (nelisp-cc-fxir-native--lower (nth 2 n))))
          (if (and (null depth) (= nspec 0))
              (cons (append stmts (car body)) (cdr body))
@@ -1281,7 +1289,10 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
              (cons (append stmts (car held)
                            (list (cons nil
                                        (if depth
-                                           `(setq nb (nc_unbind_to env nb (sar ,depth 2)))
+                                           ;; Call only when a binding was made.
+                                           `(if (> nb (sar ,depth 2))
+                                                (setq nb (nc_unbind_to env nb (sar ,depth 2)))
+                                              0)
                                          `(seq (nc_unbind_n env ,nspec)
                                                (setq nb (- nb ,nspec)))))))
                    (cdr held)))))))
