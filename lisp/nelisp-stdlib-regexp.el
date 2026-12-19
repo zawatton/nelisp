@@ -3217,6 +3217,9 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
 (defconst nlre--nat-empty-bitmap (make-string 128 0)
   "Immutable empty ASCII bitmap for a character-valued literal.")
 
+(defvar nlre--nat-standard-fold nil
+  "Non-nil while compiling for searches under the pristine standard case table.")
+
 (defun nlre--nat-emit-char (c)
   "Emit a character literal, including Emacs internal and byte8 characters.
 Opcode 34 compares scalar characters and uses the live canon only for
@@ -3229,10 +3232,26 @@ folded programs. Keep the established category/suffix byte-search plan."
              (memq (aref nlre--nat-pattern 1) '(?c ?C))
              (nlre--category-suffix-plan nlre--nat-pattern))
         (nlre--nat-emit-utf8 c)
-      (when nlre--nat-fold
-        (unless (consp nlre--nat-nonascii)
-          (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil))))
-      (nlre--nat-emit 34 c))))
+      (if (and nlre--nat-fold nlre--nat-standard-fold
+               (not (consp nlre--nat-nonascii))
+               (fboundp 'nelisp-unicode-equivalent-character)
+               (<= c #x10ffff))
+          ;; Under the standard table the case cycle of C is known, so emit
+          ;; plain byte literals: the byte scan can skip, unlike opcode 34.
+          (let ((other (nelisp-unicode-equivalent-character c)))
+            (if (= other c)
+                (nlre--nat-emit-utf8 c)
+              (let ((branches (list (list (list :lit c)))))
+                (while (and (/= other c) (< (length branches) 32))
+                  (push (list (list :lit other)) branches)
+                  (setq other (nelisp-unicode-equivalent-character other)))
+                (unless (= other c) (nlre--nat-decline :program-size))
+                (let ((nlre--nat-fold nil))
+                  (nlre--nat-node (list :alt branches))))))
+        (when nlre--nat-fold
+          (unless (consp nlre--nat-nonascii)
+            (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil))))
+        (nlre--nat-emit 34 c)))))
 
 (defun nlre--nat-wide-set-p (node)
   "Whether NODE excludes only ASCII characters with no wide fold partners."
@@ -3752,6 +3771,24 @@ Unicode ranges use character SETs, including on unibyte ASCII subjects."
       (let ((m (nlre--nat-set-map node)))
         (while (< c 128) (when (= 1 (aref m c)) (aset fm c 1)) (setq c (1+ c))))))))
 
+(defun nlre--nat-first-wide-fold (c fm)
+  "Add the ASCII starts of a folded wide literal C to FM.
+Under the standard case table only the ASCII members of C's case cycle
+\(for example KELVIN SIGN and k) can start a match.  Any other table needs
+every ASCII start, because its canon may map C to an ASCII character."
+  (if (and nlre--nat-standard-fold
+           (fboundp 'nelisp-unicode-equivalent-character))
+      (let ((other (nelisp-unicode-equivalent-character c)) (steps 0))
+        (while (and (/= other c) (< steps 32))
+          (when (< other 128)
+            (aset fm other 1)
+            (when (nlre--nat-letter-p other)
+              (aset fm (if (<= other ?Z) (+ other 32) (- other 32)) 1)))
+          (setq other (nelisp-unicode-equivalent-character other)
+                steps (1+ steps)))
+        (when (>= steps 32) (fillarray fm 1)))
+    (fillarray fm 1)))
+
 (defun nlre--nat-first-node (node fm)
   "Add the possible first characters of NODE to FM; non-nil when NODE can be empty."
   (let ((tag (car node)))
@@ -3759,7 +3796,7 @@ Unicode ranges use character SETs, including on unibyte ASCII subjects."
      ;; High start bytes are scanned separately. A wide folded literal can
      ;; also match ASCII, so retain all ASCII candidates in that case.
      ((and (eq tag :lit) (integerp (nth 1 node)) (>= (nth 1 node) 128))
-      (when nlre--nat-fold (fillarray fm 1))
+      (when nlre--nat-fold (nlre--nat-first-wide-fold (nth 1 node) fm))
       nil)
      ((memq tag '(:lit :any :set)) (nlre--nat-first-atom node fm) nil)
      ;; A class atom consumes one character whose class depends on the table:
@@ -4000,6 +4037,12 @@ Unicode ranges use character SETs, including on unibyte ASCII subjects."
 (defvar nlre--nat-lits-fold (make-hash-table :test 'equal)
   "Like `nlre--nat-lits' for case-folding searches.")
 
+(defvar nlre--nat-lits-fold-std (make-hash-table :test 'equal)
+  "Folded multibyte literal programs valid only for the standard case table.")
+
+(defvar nlre--nat-sprogs-fold-std (make-hash-table :test 'equal)
+  "Folded multibyte buffer regexp programs valid only for the standard case table.")
+
 (defvar nlre--nat-scratch nil
   "Preallocated registers, undo log and backtrack frames of `nelisp--rx-exec'.")
 (unless (boundp 'nelisp-rx-context-length)
@@ -4105,7 +4148,10 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
         (aref last 2)
       (let ((cached (unless known-miss (gethash re table))))
         (unless (and cached (nlre--nat-cache-valid-p cached))
-          (let* ((src (if literal (regexp-quote re) re))
+          (let* ((standard (or (eq table nlre--nat-lits-fold-std)
+                               (eq table nlre--nat-sprogs-fold-std)))
+                 (nlre--nat-standard-fold standard)
+                 (src (if literal (regexp-quote re) re))
                  (nlre--nat-allow-syn syntax)
                  (nlre--nat-allow-cls classes)
                  (prog (or (and literal (not fold)
@@ -4141,9 +4187,15 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
         (setq nlre--nat-last cached)
         (aref cached 2)))))
 
+(defun nlre--nat-standard-wide-p (re)
+  "Non-nil when RE is multibyte and the current case table is the standard one."
+  (and (multibyte-string-p re) (null (nlre--current-translate-table))))
+
 (defun nlre--nat-program (re fold literal)
   "Return (PROGRAM . GROUPS) for RE (a literal string when LITERAL), or nil."
-  (let ((table (if literal (if fold nlre--nat-lits-fold nlre--nat-lits)
+  (let ((table (if literal (if fold (if (nlre--nat-standard-wide-p re)
+                                        nlre--nat-lits-fold-std nlre--nat-lits-fold)
+                              nlre--nat-lits)
                  (if fold nlre--nat-progs-fold nlre--nat-progs)))
         (last nlre--nat-last))
     ;; These tables never embed a syntax-dependent bitmap. Class programs
@@ -4164,7 +4216,9 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
 (defun nlre--nat-program-syn (re fold)
   "Like `nlre--nat-program' for a regexp RE, also compiling word and symbol
 assertions."
-  (let ((table (if fold nlre--nat-sprogs-fold nlre--nat-sprogs))
+  (let ((table (if fold (if (nlre--nat-standard-wide-p re)
+                            nlre--nat-sprogs-fold-std nlre--nat-sprogs-fold)
+                 nlre--nat-sprogs))
         (last nlre--nat-last))
     (if (and last (eq table (aref last 0)) (equal re (aref last 1)))
         (aref last 2)
