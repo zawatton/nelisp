@@ -267,7 +267,7 @@
         (vmp-ld vmp-r13 vmp-r8 20) (vmp-mov vmp-r12 vmp-r13)
         (vmp-lea vmp-r14 (list 'M vmp-r11 32)) (vmp-mov vmp-rbx vmp-r14)
         (vmp-addm1 vmp-r15 8 1) (vmp--dispatch))
-        (dolist (k (reverse stubs)) (vmp--label (intern (format "d32_%d" k))) (vmp-sti vmp-r15 2112 k) (vmp-jmp 'exit1)))))
+        (dolist (k (reverse stubs)) (vmp--label (intern (format "d32_%d" k))) (vmp-sti vmp-r15 2112 k) (vmp-addm1 vmp-r15 (+ 2176 (* 8 k)) 1) (vmp-jmp 'exit1)))))
       ;; return from an activation this loop pushed (op 135); depth 0 returns through the dispatcher
       (vmp--handler 135 (lambda ()
         (vmp-cmpi (list 'M vmp-r15 8) 0) (vmp-dj 'e 201)
@@ -281,7 +281,7 @@
         (vmp-lea 0 (list 'M vmp-r14 -32)) (vmp-lea-sym vmp-rcx "nl_rootstack_top") (vmp-st vmp-rcx 0 0)
         (vmp-ld vmp-r13 vmp-rsp 0) (vmp-ld vmp-rbp vmp-rsp 8) (vmp-ld vmp-r14 vmp-rsp 16) (vmp-mov vmp-rbx vmp-rsi)
         (vmp-ld vmp-r12 vmp-rsp 32) (vmp-addi vmp-rsp 64) (vmp-subm1 vmp-r15 8 1) (vmp--dispatch))))
-    (dolist (k (delete-dups (copy-sequence vmp--stubs))) (vmp--label (intern (format "dx%d" k))) (vmp-sti vmp-r15 2112 k) (vmp-jmp 'exit1))
+    (dolist (k (delete-dups (copy-sequence vmp--stubs))) (vmp--label (intern (format "dx%d" k))) (vmp-sti vmp-r15 2112 k) (vmp-addm1 vmp-r15 (+ 2176 (* 8 k)) 1) (vmp-jmp 'exit1))
     ;; dispatch table labels: opcode handler or exit1
     (dotimes (k 256)
       (vmp--label (intern (format "t%d" k)))
@@ -299,7 +299,7 @@
   (let* ((text (nelisp-vmproto-text)))
     (nelisp-link-unit-make
      "vmproto.o"
-     (list (cons 'text text) (cons 'data (apply #'unibyte-string (make-list 2176 0))))
+     (list (cons 'text text) (cons 'data (apply #'unibyte-string (make-list 5000 0))))
      (list (nelisp-link-symbol "wf_vmproto_run" 0 :section 'text :bind 'global :type 'func)
            (nelisp-link-symbol "nl_vmproto_mode" 0 :section 'data :bind 'global :type 'object))
      (reverse vmp--relocs))))

@@ -5,3 +5,7 @@
   (let ((r (funcall (intern c) n)))
     (when m (princ (format "reason=%S " (nelisp--vmproto-mode 0))))
     (princ (if (listp r) (if (getenv "MEAS") (car r) (list (length r) (car r) (car (last r)))) r))))
+(when (equal (getenv "MODE") "1")
+  (dolist (k (append (number-sequence 1 20) (number-sequence 101 104) (number-sequence 201 210)))
+    (let ((v (nelisp--vmproto-mode (+ (* 4 (+ 100 k)) 1))))
+      (unless (eql v 0) (princ (format " id%d=%S" k v))))))
