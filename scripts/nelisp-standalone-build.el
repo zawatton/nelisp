@@ -30538,10 +30538,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (seq (ptr-write-u64 dst 0 (wf_bytecode_w_cons2 (heap-read-u64 src (* k 8)) (ptr-read-u64 dst 0)))
                 (setq k (- k 1))))
          0)))
+    ;; Call of a non-byte-code callee from the fast loop (ops 32..37): 0 done, 2 declined before any effect, 1 signalled.
+    (defun wf_vl_callb (env mem sp argc cell)
+      (let* ((rc (wf_bytecode_call env mem sp argc cell 0)))
+        (if (= rc 0) 0 (if (= rc 2) 2 1))))
     ;; Keeps the loop's helpers reachable (they are called from emitted machine code only).
     (defun wf_vl_keep (fn)
       (if (= (+ fn 1) fn)
-          (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (wf_vl_rest 0 0 0 0))))
+          (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_rest 0 0 0 0) (wf_vl_callb 0 0 0 0 0)))))
         0))
     (defun wf_vl_prepare_w (fn)
       (+ (shl (wf_vl_ready fn) 2) (+ 1 (shl (wf_vl_keep fn) 2))))

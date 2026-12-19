@@ -131,3 +131,21 @@ Code: ops 32..37 fixed argc (vmp--emit-call), op 300 general arm (optional/rest)
 Checks: `MCPU=17 bash .lane-tmp/checks5.sh .lane-tmp/bin/r3a- 3000` (cases from gen5.el -> fns5.el, run5.el): 18/18 SAME mode 0 vs 1 (fixed args 1-3, optional, rest with gc-cons-threshold 20000 and garbage-collect inside callee, wrong arity errors, varbind/varset, error/throw/quit inside bound region at depth 1 and 2, recursion 90/500/1200 and past the limit). Old checks.sh 28/28 SAME.
 Per trip (loop included; `bash .lane-tmp/meas5.sh BIN CASE MODE`, measg5.sh for GNU): ca1 479/303/372, ca2 814/347/449, ca3 909/387/512 (mode0/mode1/GNU).
 Not done: budget 290 for the 2-arg call not met (347 incl. loop, callee (+ a b) and the caller's argument pushes; GNU 449: below GNU). Not measured: mode 0 +0.3% (execute_frame changed only by one extra store in the gate form), tier-check, the 1e6-trip par row, share of opcodes in the fast loop (needs a counting build), callee returns that made a binding block exit the loop (203), ops 38/39 (call with >5 args).
+
+# Item 1: share of executed opcodes in the fast loop (build cnt2 = NELISP_OPCOUNT=2, commit e248eb8ba, dump .lane-tmp/tmp/cnt2.dump)
+Cmd: `LANE=$PWD bash .lane-tmp/wl/run2.sh` (job wl2b; outputs .lane-tmp/tmp/wl2-{init,org,compl,fl}.out; table by .lane-tmp/tmp/table1.txt). Switch on (mode 1). present = ops run by the full arm of the present loop, fast = ops run by the asm loop (a declined op is counted once, in the present loop). Each present-loop op is charged to the last exit key (op byte, reason id); key (255,254) = gate refused: callee unprepared; (135,201) = return at depth 0, i.e. everything that runs in the present loop after the end of a fast activation and not re-entered (stale charge, see below).
+| input | fast ops | present ops | share in fast loop |
+| org | 2,265,884 | 20,557,066 | 9.9% |
+| completion | 280,162 | 8,665,525 | 3.1% |
+| font-lock | 3,296,680 | 9,061,843 | 26.7% |
+| init | 85,703 | 83,865 | 50.5% |
+Present-loop ops by cause (percent of present ops):
+ org: (135,201) 47.6, unprepared (255,254) 31.6, call ops 32/33/34 reasons 5/7/8 (callee not byte code = builtin/subr/native) 15.2, switch 183 0.6, others <1 each
+ compl: (135,201) 96.0, unprepared 1.1, op 67/162/38/64 (exit, no stub reason: unsupported op 67 = ?, 162, 38 = call with 6+ args) ~2
+ fl: calls 33 reason 7+8 and 34 reason 7+8 and 32, 33 reason 5: ~58 (builtins), (135,201) 29.6, op 162 2.0, aref 72 reason 0 (non-vector, e.g. multibyte string) 1.8, op 8 reason 104 (varref not plain) 1.4
+ init: calls to builtins (33/7,8 + 32/5 + 34/8 + 33/5) ~55, op 8 reason 104 10.3, (135,201) 10.2, unprepared 4.9, op 78 (reason 0) 4.7, aref 4.3
+Reason ids in the call arm: dj numbers in emit order: 5 = function word is not byte code and not a symbol (a Subr object), 7/8 = symbol whose function cell is not an object / is not byte code. So 5, 7 and 8 are all "callee is not byte code".
+Reading of the stale charge (135,201): the gate (`foot` word = 3, first frame only) refuses every activation that a present-loop activation starts by itself (calls made by the present loop never go through execute_frame), and the present loop's callers (unprepared functions, activations resumed after an exit at depth >= 1) stay in the present loop; their ops are charged to the last key. The exact split of that bucket between "gate refused because foot != 3" and "not entered from a builtin" is NOT measured (only ready=0 has its own key).
+Caveat: call ops re-run after c-prep count twice in the fast count (first calls only, small).
+## Not built / untested: patch6 (builtin calls stay in the loop)
+.lane-tmp/patch6.py applied to scripts/nelisp-vmproto.el and scripts/nelisp-standalone-build.el: ops 32..37, callee not byte code -> label c-bi_N: save block words +8 +32 +2128 +56 +24 +40 on the machine stack, call wf_vl_callb (= wf_bytecode_call env mem sp argc cell 0; 0 done, 2 declined, else signalled), restore (block +40 is OR-ed), rc 0 -> rbx -= 8*argc; rc 2 -> exit1 reason 12; signalled -> exiterr (returns -1: dispatcher takes done 4). Assembled with emacs-31.1 and disassembled to the extent of label presence only; NOT built, NO checks run. Risk to test: nested loop entry from mapcar-into-byte-code (block words restored), error/throw/quit/gc inside builtin at depth 1 (checks.sh cerr cthrow cquit c4, checks5.sh).

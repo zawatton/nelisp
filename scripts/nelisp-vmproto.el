@@ -176,10 +176,10 @@ for &optional/&rest functions; argc is then in xmm0."
         (unless gen (vmp-mov-load vmp-rcx 0) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx 6) (dj 'ne)
         (vmp-mov vmp-rsi 0)
         (vmp-movzx8 vmp-rdx (list 'M 0 -6)) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 17) (vmp-jcc 'e (L 'c-have))
-        (vmp-cmpi vmp-rdx 4) (dj 'ne)
-        (vmp-ld vmp-rsi 0 18) (vmp-cmpi32 vmp-rsi 4096) (dj 'b)
-        (vmp-mov-load vmp-rcx vmp-rsi) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx 6) (dj 'ne)
-        (vmp-movzx8 vmp-rdx (list 'M vmp-rsi -6)) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 17) (dj 'ne)
+        (vmp-cmpi vmp-rdx 4) (vmp-jcc 'ne (L 'c-bi))
+        (vmp-ld vmp-rsi 0 18) (vmp-cmpi32 vmp-rsi 4096) (vmp-jcc 'b (L 'c-bi))
+        (vmp-mov-load vmp-rcx vmp-rsi) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx 6) (vmp-jcc 'ne (L 'c-bi))
+        (vmp-movzx8 vmp-rdx (list 'M vmp-rsi -6)) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 17) (vmp-jcc 'ne (L 'c-bi))
         (vmp--label (L 'c-have)))
         (unless gen (vmp-ld vmp-rdx vmp-rsi -6) (vmp-mov vmp-rcx vmp-rdx) (vmp-shri vmp-rcx 8) (vmp-cmpi vmp-rcx 4) (dj 'b)
         (vmp-testi8 vmp-rdx 64) (dj 'ne) (vmp-testi8 vmp-rdx 128) (vmp-jcc 'e (L 'c-prep))
@@ -242,6 +242,27 @@ for &optional/&rest functions; argc is then in xmm0."
         (vmp-call-sym "nl_eval_depth_limit")
         (vmp-ld vmp-rsi vmp-rsp 0) (vmp-ld vmp-rdi vmp-rsp 8) (when gen (vmp-ld vmp-rcx vmp-rsp 16) (vmp-movq-to-xmm 0 vmp-rcx)) (vmp-addi vmp-rsp 32)
         (vmp-ld vmp-r10 vmp-r15 24) (vmp-ld vmp-r8 vmp-r10 96) (vmp-cmp64 0 vmp-r8) (dj 'ge) (vmp-jmp (L 'c-recok))
+        ;; callee is not byte code (builtin, native row, macro, odd word): run it through the present
+        ;; call machinery (wf_vl_callb = wf_bytecode_call) without leaving the loop.  The block words a
+        ;; nested loop entry (mapcar into byte code) overwrites are saved around the call.
+        ;; rc 0 done (value in the function slot), 2 declined before any effect, else signalled.
+        (unless gen
+          (vmp--label (L 'c-bi))
+          (vmp-subi vmp-rsp 64)
+          (dolist (w '((8 . 0) (32 . 8) (2128 . 16) (56 . 24) (24 . 32) (40 . 40)))
+            (vmp-ld 0 vmp-r15 (car w)) (vmp-st vmp-rsp (cdr w) 0))
+          (vmp-ld vmp-rdi vmp-r15 24) (vmp-mov vmp-rsi vmp-r14)
+          (vmp-mov vmp-rdx vmp-rbx) (vmp-sub64 vmp-r14 vmp-rdx) (vmp-shri vmp-rdx 3)
+          (vmp-movi32 vmp-rcx k) (vmp-ld vmp-r8 vmp-r15 32)
+          (vmp-call-sym "wf_vl_callb")
+          (dolist (w '((8 . 0) (32 . 8) (2128 . 16) (56 . 24) (24 . 32)))
+            (vmp-ld vmp-rcx vmp-rsp (cdr w)) (vmp-st vmp-r15 (car w) vmp-rcx))
+          (vmp-ld vmp-rcx vmp-r15 40) (vmp-ld vmp-rdx vmp-rsp 40) (vmp-or64 vmp-rdx vmp-rcx) (vmp-st vmp-r15 40 vmp-rcx)
+          (vmp-addi vmp-rsp 64)
+          (vmp--op nil #x85 0 0) (vmp-jcc 'ne (L 'c-bi2))
+          (vmp-subi vmp-rbx (* 8 k)) (vmp--dispatch)
+          (vmp--label (L 'c-bi2))
+          (vmp--op nil #x83 7 0 2) (vmp-dj 'e 12) (vmp-jmp 'exiterr))
         (unless gen (vmp--label (L 'c-togen)) (vmp-movi32 0 k) (vmp-movq-to-xmm 0 0) (vmp-jmp 'h300))
         (dolist (k (reverse stubs)) (vmp--label (intern (format "d%d_%d" op k))) (vmp-sti vmp-r15 2112 k) (vmp-addm1 vmp-r15 (+ 2176 (* 8 k)) 1) (vmp-jmp 'exit1))))))))   ; closes let, cl-flet, lambda
 
@@ -326,8 +347,12 @@ wf_vl_unbind): K is the embedded index or `byte' for a one-byte operand.  A refu
     (vmp-mov-load vmp-rdx (list 'M vmp-r15 56)) (vmp-neg vmp-rdx) (vmp-addi32 vmp-rdx 255)
     (vmp-shli vmp-rdx 2) (vmp-addi vmp-rdx 1) (vmp-mov-store vmp-rdx (list 'M vmp-rcx 0))
     (vmp-ld vmp-rdx vmp-r15 8) (vmp-shli vmp-rdx 6) (vmp--op t #x01 vmp-rdx 4) (vmp-addi 4 8)
+    (vmp-cmpi (list 'M vmp-r15 2136) 0) (vmp-jcc 'e 'exitok)
+    (vmp-sti vmp-r15 2136 0) (vmp--op t #xc7 0 0) (vmp--d32 #xffffffff)
+    (vmp--label 'exitok)
     (dolist (r (list vmp-r15 vmp-r14 vmp-r13 vmp-r12 vmp-rbp vmp-rbx)) (vmp-pop r))
     (vmp--b #xc3)
+    (vmp--label 'exiterr) (vmp-sti vmp-r15 2136 1) (vmp-jmp 'exit)
     ;; handlers
     (let ((decl 'exit1))
       (dolist (k '(1 2 3 4 5))
