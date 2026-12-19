@@ -122,9 +122,6 @@
                             (if (< gb blen) 0
                               (if (< zb len) 0
                                 (if (> (- gb blen) (- zb len)) 0 h)))))))))))))))
-    ;; The byte length of the character whose internal sequence starts with the byte X.
-    (defun nl_gb_blen (x)
-      (if (< x 128) 1 (if (< x 224) 2 (if (< x 240) 3 (if (< x 248) 4 5)))))
     ;; The physical byte P after N characters from physical byte P inside one side of the gap:
     ;; eight bytes per step while they are ASCII.
     (defun nl_gb_fwd (d p n)
@@ -132,7 +129,7 @@
        (while (> n 0)
          (if (if (>= n 8) (= (logand (ptr-read-u64 d p) -9187201950435737472) 0) 0)
              (seq (setq p (+ p 8)) (setq n (- n 8)))
-           (seq (setq p (+ p (nl_gb_blen (ptr-read-u8 d p)))) (setq n (- n 1)))))
+           (seq (setq p (+ p (nl_u8_clen_at (ptr-read-u8 d p)))) (setq n (- n 1)))))
        p))
     ;; The physical byte N characters before the character boundary P (one side of the gap).
     (defun nl_gb_bwd (d p n)
