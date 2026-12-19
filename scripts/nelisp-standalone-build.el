@@ -265,13 +265,42 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 
 ;;; vmproto experiment helpers (NELISP_VMPROTO=1 only)
 (defun nelisp-standalone--vmproto-p () t)
-(defun nelisp-standalone--opcount-p () (equal (getenv "NELISP_OPCOUNT") "1"))
+(defun nelisp-standalone--opcount-p () (member (getenv "NELISP_OPCOUNT") '("1" "2")))
+(defun nelisp-standalone--opcount2-p () (equal (getenv "NELISP_OPCOUNT") "2"))
 (defun nelisp-standalone--opcount-form ()
-  "R2 counting build only: bump the executed-opcode counter of RAW (block +4096)."
+  "R2 counting build only: bump the executed-opcode counter of RAW (block +4096); NELISP_OPCOUNT=2 also charges the op to the last exit key (+542720)."
   (if (not (nelisp-standalone--opcount-p)) 0
-    '(ptr-write-u64 (+ (data-addr nl_vmproto_mode) (+ 4096 (* raw 8))) 0
-                    (+ (ptr-read-u64 (+ (data-addr nl_vmproto_mode) (+ 4096 (* raw 8))) 0) 1))))
+    `(seq
+      (ptr-write-u64 (+ (data-addr nl_vmproto_mode) (+ 4096 (* raw 8))) 0
+                     (+ (ptr-read-u64 (+ (data-addr nl_vmproto_mode) (+ 4096 (* raw 8))) 0) 1))
+      ,(if (not (nelisp-standalone--opcount2-p)) 0
+         '(ptr-write-u64 (+ (data-addr nl_vmproto_mode) (+ 542720 (* 8 (ptr-read-u64 (data-addr nl_vmproto_mode) 1067008)))) 0
+                         (+ (ptr-read-u64 (+ (data-addr nl_vmproto_mode) (+ 542720 (* 8 (ptr-read-u64 (data-addr nl_vmproto_mode) 1067008)))) 0) 1))))))
 (defun nelisp-standalone--vmproto-fast-run-form ()
+  (if (nelisp-standalone--opcount2-p)
+      ;; Counting build 2: the fast loop runs; whatever it leaves runs op by op in the full arm.
+      '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
+               (/= (heap-read-u64 foot 0) 3)
+               (= (wf_vl_ready2 (if (= (logand pre 7) 6) pre 0)) 0))
+           (seq (if (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
+                    (if (= (heap-read-u64 foot 0) 3)
+                        (ptr-write-u64 (data-addr nl_vmproto_mode) 1067008 65534)
+                      0)
+                  0)
+                (+ (shl pc 17) sp))
+         (seq
+          (ptr-write-u64 (data-addr nl_vmproto_mode) 8 pc)
+          (ptr-write-u64 (data-addr nl_vmproto_mode) 16 sp)
+          (ptr-write-u64 (data-addr nl_vmproto_mode) 32 curfp)
+          (ptr-write-u64 (data-addr nl_vmproto_mode) 2128 foot)
+          (ptr-write-u64 (data-addr nl_vmproto_mode) 24 env)
+          (ptr-write-u64 (data-addr nl_vmproto_mode) 40
+                         (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
+                           (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
+                             (if (/= (ptr-read-u64 env 168) 0) 1
+                               (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env) 1
+                                 (if (/= (logand (heap-read-u64 env 112) 2097156) 0) 1 0))))))
+          (wf_vmproto_run code-data code-len mem depth cdata nconst)))
   (if (nelisp-standalone--opcount-p)
       ;; Counting build: no batch loop; every opcode runs through the full arm below.
       '(+ (shl pc 17) sp)
@@ -293,7 +322,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
                            (if (/= (ptr-read-u64 env 168) 0) 1
                              (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env) 1
                                (if (/= (logand (heap-read-u64 env 112) 2097156) 0) 1 0))))))
-        (wf_vmproto_run code-data code-len mem depth cdata nconst))))))
+        (wf_vmproto_run code-data code-len mem depth cdata nconst)))))))
 (defun nelisp-standalone--vmproto-units (units)
   (if (not (nelisp-standalone--vmproto-p)) units
     (load (expand-file-name "nelisp-vmproto.el" (file-name-directory nelisp-standalone--this-file)) nil t t)
@@ -84177,6 +84206,9 @@ The native dialect takes one ELSE expression; use seq for several effects."
                 '((defun wf_vmproto_mode_w (args _pad)
                     (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 0
                                         (sar (wf_arg_word args 0) 2))
+                         (if (>= (wf_arg_word args 0) 400000)
+                             (+ (shl (ptr-read-u64 (data-addr nl_vmproto_mode)
+                                                   (+ 16384 (* 8 (- (sar (wf_arg_word args 0) 2) 100000)))) 2) 1)
                          (if (>= (wf_arg_word args 0) 4000)
                              (+ (shl (ptr-read-u64 (data-addr nl_vmproto_mode)
                                                    (+ 4096 (* 8 (- (sar (wf_arg_word args 0) 2) 1000)))) 2) 1)
@@ -84188,7 +84220,7 @@ The native dialect takes one ELSE expression; use seq for several effects."
                                   (ptr-write-u64 (data-addr nl_vmproto_mode) 2120 0)
                                   21)
                            (+ (shl (+ (ptr-read-u64 (data-addr nl_vmproto_mode) 2112)
-                                      (shl (ptr-read-u64 (data-addr nl_vmproto_mode) 2120) 8)) 2) 1)))))))))
+                                      (shl (ptr-read-u64 (data-addr nl_vmproto_mode) 2120) 8)) 2) 1))))))))))
   (setq nelisp-standalone--builtin-arity-ranges
         (cons '((1 . 1) nelisp--vmproto-mode) nelisp-standalone--builtin-arity-ranges))
   (setq nelisp-standalone--reader-builtins
