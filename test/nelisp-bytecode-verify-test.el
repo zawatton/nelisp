@@ -27,6 +27,8 @@
   (let ((name (aref nelisp-bcv-ref-names (nelisp-bcv-ref--base op))))
     (cond ((null name) 0)
           ((= op 0) 0)
+          ;; bytecomp.el names 107 and 115 (obsolete), but bytecode.c has no case for them.
+          ((memq op '(107 115)) 0)
           ((< op 48) (let ((m (% op 8))) (cond ((< m 6) 1) ((= m 6) 2) (t 3))))
           ((memq name '(byte-pushconditioncase byte-pushcatch byte-constant2 byte-goto
                         byte-goto-if-nil byte-goto-if-not-nil byte-goto-if-nil-else-pop
