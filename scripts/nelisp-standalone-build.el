@@ -33218,7 +33218,7 @@ bytes are written into a fresh 8-byte buffer instead."
 ;; M5 string + format helpers.  Reader-only: mut-str / str-len / str-byte-at ops
 ;; lower to extern calls present only in the reader manifest.
 (defconst nelisp-standalone--applyfn-m5-helpers
-  '((defun m5_strlen (src_ptr)
+  (append '((defun m5_strlen (src_ptr)
       (nl_bi_strlen src_ptr))
     (defun m5_byte_at (src_ptr i)
       (heap-read-u8 (nl_bi_strptr src_ptr) i))
@@ -34300,7 +34300,9 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; lock-file text parser. Returns the 0-based index or a negative miss.
     ;; Doc 238 A1: HDATA/NDATA are raw data pointers resolved once per search
     ;; (nothing allocates in the loop), not a per-byte `nl_bi_strptr' on a view.
-    ,@(nk-registry-forms 'search-bytes)
+    )
+    (nk-registry-forms 'search-bytes)
+    '(
     (defun m5_string_search (hay needle start)
       (let* ((nlen (m5_strlen needle))
              (end (- (m5_strlen hay) nlen)))
@@ -38065,7 +38067,7 @@ bytes are written into a fresh 8-byte buffer instead."
                           (>= c 128))
                      (nl_u8_encode ms (+ c 4194048))
                    (mut-str-push-byte ms c))
-                 (m5_fmt_loop ms fmt (+ i 1) n argp)))))))
+                 (m5_fmt_loop ms fmt (+ i 1) n argp))))))))
   "M5 string + format helpers (reader-only).")
 
 ;; ===================================================================
