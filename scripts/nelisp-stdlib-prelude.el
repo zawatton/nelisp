@@ -5965,6 +5965,87 @@ this count and the buffer's text tick are unchanged.  Face writes leave it alone
           (setf (nelisp-buffer-tp-tail peer) 'fields))))
     t))
 
+(defvar nelisp--syntax-keys-memo (make-hash-table :test 'eq :weakness 'key)
+  "Owner buffer -> [TICK EPOCH RESULT] for `nelisp--syntax-keys-ranges'.
+RESULT is `absent', a list of ranges, or `dense'.")
+
+(defun nelisp--syntax-keys-owner (buffer)
+  "Return the buffer that owns BUFFER's text: its base buffer, or BUFFER itself."
+  (if (or (bound-and-true-p emacs-buffer-builtins--indirect-made)
+          (and (boundp 'emacs-buffer--indirect-base-by-name)
+               (> (hash-table-count emacs-buffer--indirect-base-by-name) 0)))
+      (or (and (fboundp 'buffer-base-buffer) (buffer-base-buffer buffer))
+          buffer)
+    buffer))
+
+(defvar nelisp--syntax-keys-asked (vector nil 0 0)
+  "[NAME TICK COUNT]: the buffer name object and text tick of the last question
+to `nelisp--syntax-keys-ranges', and how many came in a row for that text.
+It only delays an answer, so a wrong match costs time and never correctness.")
+
+(defun nelisp--syntax-keys-ranges (&optional now)
+  "Describe where the current buffer's text carries syntax-table or category keys.
+Return `absent' when no interval of the whole owner buffer has either key, a
+list of (START . END) zero-based offset ranges that contain every interval
+with one of them (it may also cover intervals whose key was removed later),
+or nil when nothing can be said: the owner has handed out a live interval
+plist, the current buffer's tree is not the owner's, the tree is stale, or the
+ranges are too many for separate visits to beat one walk of the whole tree.
+Unless NOW, also return nil for the first 100 questions about one text:
+indentation asks a few between two edits, and collecting the ranges would cost
+more than it saves.  A caller that would scan the whole text itself passes NOW.
+The answer is remembered per owner buffer for its text tick and
+`nelisp--tp-syntax-epoch'.  Every writer that can add either key moves one of
+the two (see `nelisp--tp-apply-mutation' and the text edit paths), and a
+removal only shrinks the true set, so the remembered ranges stay a superset.
+A caller must still read each plist, category symbol and descriptor live."
+  (let* ((buffer nelisp--current-buffer)
+         (asked nelisp--syntax-keys-asked)
+         ;; Slots 1 and 11 are `nelisp-buffer-name' and `nelisp-buffer-tick': an
+         ;; edit loop asks once per edit, and two calls cost more than the answer.
+         (name (aref buffer 1))
+         (seen (aref buffer 11))
+         (same (eq (aref asked 0) name)))
+    (cond
+     ((and same (not now) (not (eq (aref asked 1) seen)))
+      (aset asked 1 seen)
+      (aset asked 2 1)
+      nil)
+     ((and same (not now) (< (aref asked 2) 100))
+      (aset asked 2 (1+ (aref asked 2)))
+      nil)
+     (t
+      (aset asked 0 name)
+      (aset asked 1 seen)
+      (or same (aset asked 2 1))
+      (let* ((owner (nelisp--syntax-keys-owner buffer))
+             (root (nelisp-buffer-text-properties owner)))
+        (and root
+             (eq (aref buffer 9) root)
+             (= (aref root 4) (nelisp-buffer-len owner))
+             (fboundp 'emacs-buffer-builtins--native-text-properties-at)
+             (not (and nelisp--syntax-exposed-buffers
+                       (gethash owner nelisp--syntax-exposed-buffers)))
+             (let* ((memo (gethash owner nelisp--syntax-keys-memo))
+                    (tick (nelisp-buffer-tick owner))
+                    (current (and memo (eql (aref memo 0) tick)))
+                    (result (and current (aref memo 2))))
+               ;; `dense' claims nothing, so another key cannot make it wrong: a
+               ;; mode that marks every string does not pay one walk for each mark.
+               (cond
+                ((eq result 'dense))
+                ((and current (eql (aref memo 1) nelisp--tp-syntax-epoch)))
+                ((or now same)
+                 (setq result (or (nelisp--syntax-tree-key-ranges root) 'absent))
+                 (or memo (setq memo (puthash owner (vector tick 0 nil)
+                                              nelisp--syntax-keys-memo)))
+                 (aset memo 0 tick)
+                 (aset memo 1 nelisp--tp-syntax-epoch)
+                 (aset memo 2 result))
+                (t (setq result nil)))
+               (and result (aset asked 2 100))
+               (and (not (eq result 'dense)) result))))))))
+
 (defun nelisp-syntax-table-properties-p (&optional include-overlays from to)
   "Return non-nil if accessible text in FROM..TO may have syntax properties.
 FROM and TO default to the accessible buffer bounds.
@@ -5983,8 +6064,11 @@ With INCLUDE-OVERLAYS, also return non-nil if the buffer has overlays."
       t)
      ((and root (= (aref root 4) (nelisp-buffer-len owner)))
       (if (or from to)
-          (nelisp--syntax-tree-properties root (1- (or from (point-min)))
-                                         (1- (or to (point-max))))
+          (let ((lo (or from (point-min))) (hi (or to (point-max))))
+            ;; The walk of a short span is cheaper than the question.
+            (and (not (and (> (- hi lo) 64)
+                           (eq (nelisp--syntax-keys-ranges) 'absent)))
+                 (nelisp--syntax-tree-properties root (1- lo) (1- hi))))
         (let ((lo (point-min)) (hi (point-max))
               (tick (buffer-modified-tick owner))
               (cached nelisp--syntax-property-cache)
@@ -5995,7 +6079,8 @@ With INCLUDE-OVERLAYS, also return non-nil if the buffer has overlays."
                    (= (aref cached 1) tick)
                    (= (aref cached 2) lo) (= (aref cached 3) hi))
               (aref cached 4)
-            (let ((found (nelisp--syntax-tree-properties root (1- lo) (1- hi))))
+            (let ((found (and (not (eq (nelisp--syntax-keys-ranges) 'absent))
+                              (nelisp--syntax-tree-properties root (1- lo) (1- hi)))))
               (unless exposed
                 (setq nelisp--syntax-property-cache (vector owner tick lo hi found)))
               found)))))
@@ -14105,6 +14190,54 @@ searching from the root again at every font-lock boundary."
                     (plist-member plist 'category))
             (setq found t stop t))))
       found)))
+
+;; A mode that marks strings or blocks one by one (Org, Python) would otherwise
+;; pay one walk of the whole tree for each mark.
+(defun nelisp--syntax-keys-note (buffer start end)
+  "Move `nelisp--tp-syntax-epoch': offsets START..END of BUFFER may get a syntax key.
+If the memo of BUFFER's owner is current, add that range instead of losing it."
+  (let* ((old nelisp--tp-syntax-epoch)
+         (new (1+ old))
+         (owner (nelisp--syntax-keys-owner buffer))
+         (memo (gethash owner nelisp--syntax-keys-memo)))
+    (setq nelisp--tp-syntax-epoch new)
+    (when (and memo (< start end) (eql (aref memo 1) old)
+               (eql (aref memo 0) (nelisp-buffer-tick owner)))
+      (let ((ranges (aref memo 2)))
+        (cond
+         ((eq ranges 'dense))
+         ((eq ranges 'absent) (setq ranges (list (cons start end))))
+         (t
+          (let ((before nil) (count 1))
+            (while (and ranges (< (cdar ranges) start))
+              (setq before (cons (car ranges) before)
+                    ranges (cdr ranges) count (1+ count)))
+            (while (and ranges (<= (caar ranges) end))
+              (setq start (min start (caar ranges)) end (max end (cdar ranges))
+                    ranges (cdr ranges)))
+            (setq count (+ count (length ranges))
+                  ranges (if (> count 64) 'dense
+                           (nconc (nreverse before) (cons (cons start end) ranges)))))))
+        (aset memo 2 ranges)
+        (aset memo 1 new)))))
+
+(defun nelisp--syntax-tree-key-ranges (root)
+  "Return merged (START . END) offset ranges of ROOT's intervals with a syntax key.
+An interval counts when its plist has `syntax-table' or `category'.
+Return `dense' instead when there are more than 64 ranges."
+  (let ((lo 0) (hi (aref root 4)) (count 0) ranges)
+    (nelisp--tp-do-span (node start root lo hi stop)
+      (let ((tail (aref node 3)))
+        (while (and tail (not (eq (car tail) 'syntax-table))
+                    (not (eq (car tail) 'category)))
+          (setq tail (cdr-safe (cdr tail))))
+        (when tail
+          (let ((end (+ start (aref node 2))))
+            (if (and ranges (= (cdar ranges) start))
+                (setcdr (car ranges) end)
+              (setq ranges (cons (cons start end) ranges) count (1+ count))
+              (when (> count 64) (setq stop t)))))))
+    (if (> count 64) 'dense (nreverse ranges))))
 
 (defun nelisp--tp-node (len plist)
   "Return a fresh interval node of LEN characters carrying PLIST."
@@ -23005,15 +23138,15 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
 (defun nelisp--tp-apply-mutation (operation object root start end payload value)
   "Apply OPERATION over validated offsets START..END in OBJECT.
 Keep the change result for `put' too; public callers mask its return value."
-  ;; Only a buffer can own a remembered absence.  `remove' never adds a key;
+  ;; Only a buffer can own remembered ranges.  `remove' never adds a key;
   ;; a single put is tested with the field/category key test below.
   (unless (or (stringp object) (eq operation 'put)
               (eq operation 'remove) (eq operation 'remove-list))
     (let ((keys payload))
       (while (consp keys)
         (if (or (eq (car keys) 'syntax-table) (eq (car keys) 'category))
-            (setq nelisp--tp-syntax-epoch (1+ nelisp--tp-syntax-epoch)
-                  keys nil)
+            (progn (nelisp--syntax-keys-note (or object nelisp--current-buffer) start end)
+                   (setq keys nil))
           (setq keys (cdr-safe (cdr keys)))))))
   ;; Only field/category keys or a whole-plist replacement can change
   ;; physical field presence. Other attributes preserve either cached state.
@@ -23024,9 +23157,12 @@ Keep the change result for `put' too; public callers mask its return value."
              (if (eq operation 'put)
                  (or (eq payload 'field)
                      (and (eq payload 'category)
-                          (setq nelisp--tp-syntax-epoch (1+ nelisp--tp-syntax-epoch)))
+                          (progn (nelisp--syntax-keys-note
+                                  (or object nelisp--current-buffer) start end)
+                                 t))
                      (and (eq payload 'syntax-table)
-                          (progn (setq nelisp--tp-syntax-epoch (1+ nelisp--tp-syntax-epoch))
+                          (progn (nelisp--syntax-keys-note
+                                  (or object nelisp--current-buffer) start end)
                                  nil)))
                (and (nelisp-buffer-tp-tail (or object nelisp--current-buffer))
                     (or (and (eq operation 'set)
@@ -32469,9 +32605,6 @@ Text after the value is not examined; the caller decides whether it is an error.
                (nreverse out)))
             (t (process-get process key))))
      (t t))))
-
-(unless (fboundp 'looking-back)
-  (defalias 'looking-back 'nlre--looking-back))
 
 (defvar nelisp--cc03-last-backward-regexp nil
   "Private copy of the last structurally valid backward-search regexp.")
