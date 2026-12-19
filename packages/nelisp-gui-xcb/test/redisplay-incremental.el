@@ -4260,6 +4260,47 @@ every edit; with FRESH non-nil the last one builds a new matrix."
     ;; The first display, and the cursor's jump to each place.
     (should (<= full 3))))
 
+(ert-deftest gui-incremental/another-window-keeps-its-own-line-number ()
+  "Moving point in one window leaves `%l' of another on the same buffer alone."
+  (dolist (gui '(nil t))
+    (gui-incremental--world
+     (let* ((b (generate-new-buffer "incremental-two-windows"))
+            (w (emacs-window-selected-window)) (h (emacs-redisplay-init))
+            (emacs-redisplay-paint-mode-line-p t) (mark-active nil)
+            (other nil)
+            (lines (lambda (handle window)
+                     (seq-filter
+                      (lambda (text) (string-match-p "\\`LINE" text))
+                      (mapcar (lambda (row) (or (and row (emacs-redisplay-glyph-row-text row)) ""))
+                              (append (emacs-redisplay-glyph-matrix-rows
+                                       (emacs-redisplay--get-matrix handle window))
+                                      nil))))))
+       (unwind-protect
+           (cl-letf (((symbol-function 'emacs-redisplay--window-xcb-p)
+                      (lambda (&rest _) gui)))
+             (set-buffer b)
+             (dotimes (i 30) (insert (format "row %d\n" i)))
+             (goto-char (point-min))
+             (setq mode-line-format "LINE%l")
+             (emacs-window-set-window-buffer w b)
+             (emacs-window-set-window-point w (point))
+             (setq other (emacs-window-split-window w))
+             (emacs-window-set-window-buffer other b)
+             (emacs-window-set-window-point other 1)
+             (emacs-window-select-window w)
+             (emacs-redisplay-redisplay-window h w)
+             (emacs-redisplay-redisplay-window h other)
+             (dolist (line '(3 5 4))
+               (goto-char (point-min)) (forward-line (1- line))
+               (emacs-window-set-window-point w (point))
+               (emacs-redisplay-redisplay-window h w)
+               (emacs-redisplay-redisplay-window h other)
+               (should (string-match-p (format "\\`LINE%d *\\'" line)
+                                       (or (car (funcall lines h w)) "none")))
+               (should (string-match-p "\\`LINE1 *\\'"
+                                       (or (car (funcall lines h other)) "none")))))
+         (kill-buffer b))))))
+
 ;; Keys at the end of a folded heading, with Font Lock's timer between them.
 (defun gui-incremental--folded-heading-rebuilds (body between)
   "Type at the end of a heading whose BODY is hidden behind an ellipsis.

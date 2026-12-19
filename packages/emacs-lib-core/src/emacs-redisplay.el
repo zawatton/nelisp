@@ -10153,6 +10153,12 @@ The current buffer must be WINDOW's buffer."
                     (t (list (emacs-redisplay--centered-start window point height)))))))
         (emacs-window-builtins--visible-line-start new-start)))))
 
+(defun emacs-redisplay--line-spans-point (window fingerprint)
+  "Return the point that WINDOW's mode line describes in FINGERPRINT.
+Another window on the same buffer has its own point; the buffer's point is
+that of the selected window."
+  (aref fingerprint (if (eq window (emacs-window-selected-window)) 2 7)))
+
 (defun emacs-redisplay--xcb-cursor-line-spans (window buffer width old new)
   "Refresh XCB line spans for the transition from OLD to NEW point."
   (let ((mode (aref new 14))
@@ -10164,10 +10170,13 @@ The current buffer must be WINDOW's buffer."
       old-spans)
      ((eq mode (default-value 'mode-line-format))
       (emacs-redisplay--cursor-only-line-spans
-       window buffer old-spans width (aref old 2) (aref new 2)))
+       window buffer old-spans width
+       (emacs-redisplay--line-spans-point window old)
+       (emacs-redisplay--line-spans-point window new)))
      (t
       (emacs-redisplay--snapshot-line-spans
-       window buffer width old-spans (aref new 2))))))
+       window buffer width old-spans
+       (emacs-redisplay--line-spans-point window new))))))
 
 (defun emacs-redisplay--try-xcb-cursor-move (handle window)
   "Update WINDOW's retained matrix when a visible cursor move is independent."
@@ -10504,7 +10513,8 @@ face registry) must invoke
                                       window buffer width old-fp new-fp)
                                    (emacs-redisplay--cursor-only-line-spans
                                     window buffer (aref old-fp 23) width
-                                    (aref old-fp 2) (aref new-fp 2))))
+                                    (emacs-redisplay--line-spans-point window old-fp)
+                                    (emacs-redisplay--line-spans-point window new-fp))))
                                 (_record-lines-time
                                  (when lines-start
                                    (setq emacs-redisplay--trace-cursor-lines-ms
