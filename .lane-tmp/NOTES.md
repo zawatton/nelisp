@@ -26,3 +26,8 @@ The earlier c2 callee was hand-written with arglist nil (not an integer argdesc)
 ## In-loop call design (implemented in scripts/nelisp-vmproto.el, op 32 argc 0, op 135, ops 8..13)
 Caller state record: 64 bytes on the machine stack per depth (r13 code base, rbp constants, r14 mem, rbx sp, r12 pc ptr, state ptr, rootstack next, callee footer). Depth counter at block+8. Activation: eval-depth word, N4 record (same 7 fields), root frame with magic header, nil clear, footer; cell+16=7 so the dispatcher reloads the frame on exit at any depth. Declines use the present reload protocol (frames live in memory); exit drops the records.
  vp3 (first in-loop call build): results equal to present loop for c1 c2 c3 c4(gc in callee, small threshold) cerr cthrow cquit (checks.sh), but c2 per-trip 1511 (present 668): the call still declines every trip (reason unknown, vp4 adds decline reason ids at block+2112, read through nelisp--vmproto-mode's return value).
+
+## Correction (vp3 numbers were wrong) and bug log
+- vp3's "case 1 = 59-60" was measured with two swapped compares: the back-edge budget (and with it the GC poll hand-off) was never executed. Fixed in e219ef435, then an imm8 bug (255 built as 127+128 with 128 = -128) made every backward branch exit; fixed in the next commit.
+- vp7 (budget correct, poll hand-off every 255 trips): case 1 = 64 per trip (present 149, GNU 110, budget 80). cmd: `.lane-tmp/meas.sh .lane-tmp/bin/vp7- c1 1`. c3 = 189. c2 = 1084 (present 668): call arm no longer declines (decline reason stays 0), about 2 exits per trip remain, suspected varref (hm 772 not accepted) -> vp8.
+- Exits and reason id: builtin nelisp--vmproto-mode returns reason + count<<8 (count = exits of wf_vmproto_run since the last (nelisp--vmproto-mode 5)).
