@@ -1,0 +1,827 @@
+#+TITLE: Native kit: reusable low-level words
+#+STATUS: PROPOSED
+
+* Scope and reproducible census
+This records the inventory, migration design and extraction acceptance. Stage 1
+changed only docs and tools. In particular, it did not change
+=scripts/nelisp-standalone-build.el=, load order, emitted IR, symbols or binary.
+Migration step 2 was originally blocked by differing fresh baseline dumps.
+The nkit3 section below defines a bounded structural-noise alternative;
+nkit5 below defines the current three-checksum executable exception.
+Ordered forms and every other executable byte remain identical.
+Baseline: =origin/cloud/rxcore3-local=, commit =da4f009fde29c1b17eed3f0de9e297a3c308021b=.
+The build file contains 406 textual =m5_= definitions, but is not the whole
+native implementation: =nl_gb_dec= and =nl_gb_leads= live in
+=lisp/nelisp-cc-fx-call-primitives.el=. The broader census is intentional.
+
+Regenerate from the repository root, choosing an allowed idle CPU first:
+#+begin_src sh
+ulimit -v 8388608
+taskset -c CPU emacs -Q --batch -l tools/ai/native-inventory.el -f nk-inventory-main
+taskset -c CPU emacs -Q --batch -l tools/ai/native-inventory.el -f nk-inventory-main --check
+#+end_src
+The recipe evaluates only the inventory tool, never the target source. Paths
+resolve relative to the tool, so invocation from another directory also works.
+=tools/ai/native-inventory.tsv= is the machine-readable census;
+=docs/native-kit-catalog.md= is generated from adjacent comment headers and
+the classification. This is separate from =tools/nelisp-native-inventory.txt=,
+which governs the minimal Lisp-visible native surface, not internal words.
+
+The scanner reads all .el files recursively under =scripts/=, =lisp/= and
+=src/=. It uses Emacs syntax state to reject strings/comments and reads each
+literal =defun= with prefix =m5_, nl_, wf_, bf_, nc_, nk_=. These are the
+handwritten dialect families in these production roots. Conditional platform
+variants, override stubs and template-contained literal names remain separate
+rows, identified by file and line. This is a source census, not linked code
+coverage; do not sum its source bytes to predict binary size.
+
+Columns record name, start/end line, inclusive source lines, UTF-8 source bytes,
+argument list, classification/module/basis, static callers/callees, normalized
+body SHA256, duplicate evidence and adjacent source header. Source size includes
+comments inside the definition; it is not instruction count or compiled size.
+Callers use =name@file:line=, including recursion; =<form>@file:line= names a
+literal call outside a static native definition (e.g. a builtin dispatch arm).
+All variants of a name share its possible callers. =-= denotes an empty TSV
+field; in the callers column it means no literal
+call head was found, not unreachable. Symbol-valued references, external ABI
+exports, runtime dispatch, backquote expansion and generated renamings require
+inspection. For example =nelisp-standalone--rx-gap-form= remaps call heads to
+=m5_rx_*=; an empty direct caller set for those wrappers is expected.
+
+Computed names such as =(defun ,name ...)= are recorded separately in
+=tools/ai/native-inventory-templates.tsv= (source range, name expression,
+arguments and literal callees), not counted as concrete words. Generated
+=nc_ID= instances need a build-specific emitted-unit census before a later
+migration; their handwritten literal helpers are in the main TSV.
+Ordinary Lisp and host build functions are outside this native census. A new
+dialect prefix must be added to =nk-inventory-prefix=; it is not silently inferred.
+
+Classification is conservative, reproducible name-family triage. Generic rows
+are *candidates*, not contracts approved for exposure: e.g. a buffer mutator
+needs marker/cache ownership review, and a hash-table operation may belong
+to its subsystem. Unrecognized families retain their current owner. Source
+headers can describe a surrounding section rather than a complete contract;
+the catalog explicitly flags missing headers. Promotion requires the header
+and reference evidence below. No header is added to production code in stage 1.
+
+* Proposed module boundaries and order
+Host files under =scripts/native/= return dialect forms; they must not execute
+target memory operations on host Emacs. Keep OS selection in the existing host
+builder. The public kit is an internal static-link interface, not new reader
+builtins or new =(:lit ...)= arms. Minimal-native clauses still apply.
+
+| Order | Module | Responsibility / examples from current census |
+|-------+--------+----------------------------------------------|
+| 0 | nk-layout | named object/scratch constants and ABI version; no emitted functions |
+| 1 | nk-mem | alignment, zero/copy/compare spans, bounded raw reads; nl_align_up |
+| 2 | nk-value | tagged WORD access, raw integer/limb helpers; nl_val_int, nl_bignum_mag_cmp |
+| 3 | nk-alloc | allocation and string/vector builders using existing allocator; nl_alloc_bytes |
+| 4 | nk-utf8 | internal Emacs encoding decode/encode/count; nl_gb_dec, nl_gb_leads |
+| 5 | nk-text | contiguous/gap spans, byte/char conversion, narrowing; nl_gb_c2b, nl_gb_b2c |
+| 6 | nk-chars | syntax/category/class/case table access, explicit table/context inputs |
+| 7 | nk-hash | byte/integer hashes with specified seed and width, no table ownership |
+| 8 | nk-search | bounded byte/char search and comparisons over text spans |
+
+These are dependency layers, not an excuse to reorder the emitted unit. nk-alloc
+calls existing allocator/GC services through a declared import boundary;
+collector mark/sweep, freelists, image relocation, FX dispatch, regexp opcodes,
+printer rendering and completion policy stay with their owners. Avoid a cycle
+by keeping encoder's byte emission separate from allocating a result string.
+The UTF layer takes contiguous physical spans; nk-text splits at the gap.
+Buffer adapters translate buffer positions/narrowing once, then call span
+operations; no per-byte conversion to Lisp objects. Do not allocate or rebuild
+maps on every shared-helper call. Cache construction is lazy, invalidation
+belongs to a named buffer/pattern/table owner, and the unused path is cheap.
+
+During pure extraction, fixed-order host loading populates a registry of forms.
+Existing insertion sites fetch those forms in exactly the old order. Simply
+loading all nk files at the top and appending their definitions would reorder
+code and is not a byte-identical move. Preserve old symbols initially; only
+after extraction has evidence should stable nk names replace them. A module
+must not override a pinned/FX/native definition merely because it loads later.
+
+* Names, headers and contracts
+Use =nk_<module>_<verb>[_<representation>]=, e.g. =nk_utf8_decode_span=,
+=nk_text_read_u8=, =nk_search_bytes=. Use =_w= only for tagged WORD results,
+=_rc= for status returns, =_raw= for an explicitly documented raw value.
+Position names carry =_byte= or =_char=; lengths carry =_bytes= or =_chars=.
+Private subsystem helpers keep their own prefix. No public helper takes a
+regexp VM's scratch pointer just to obtain text state.
+
+Each promoted definition must have a machine-readable adjacent header:
+#+begin_example
+;; NK: nk_utf8_decode_span -- Decode one bounded internal character.
+;; ARGS: data=raw address; pos_byte=physical byte offset; end_byte=exclusive limit
+;; RETURNS: raw (codepoint << 3) | consumed_bytes; -1 on truncated sequence
+;; PRE: pos_byte < end_byte; live readable span; accepted internal encoding specified
+;; EFFECTS: reads only; no allocation, GC, signal, cache mutation or retained pointers
+;; COST: O(1), at most five byte loads
+;; GNU: src/character.h STRING_CHAR_AND_LENGTH (semantic counterpart, not C ABI)
+;; REF: tools/ai/native-kit/ref-utf8.el::nk-ref-utf8-decode-span
+;; DIFF: tools/ai/native-kit/utf8-cases.el; target adapter identity required
+;; ABI: nk-v1; scalar raw arguments/results
+#+end_example
+The example is the current decoder's packed convention, not strict Unicode UTF-8.
+Keep malformed-input behavior and Emacs raw-byte/five-byte character handling
+explicit. A new standards-only decoder needs a distinct name and reference.
+The catalog generator currently consumes legacy comment headers. When real
+NK headers arrive, teach the same tool to require/parse these fields and emit
+the NK summary verbatim. Missing mandatory fields must fail promotion checks;
+do not generate promises from function names.
+
+* ABI and calling convention
+The dialect is an internal compiler language: =seq= sequences effects, =let*=
+binds raw machine values, =shl= and =sar= are native shifts. Ordinary Lisp's
+=ash= or tagged arithmetic cannot be substituted blindly. =heap-read-u8= and
+=ptr-read-u64= are compiler operations, not native defuns in this census.
+Calls resolve dialect symbols at link time. Argument count/order comes from
+the defun; there is no universal six-argument signature for all words.
+Do not infer the physical register ABI from an OS C calling convention: let
+the target backend lower calls, stack arguments and preservation rules.
+
+Distinguish raw address, legacy 32-byte view, tagged WORD, raw signed scalar,
+logical byte offset, physical byte offset and character position. A WORD's
+fixnum is =(n << 2) | 1=, decoded by =sar 2=; nil is 3 and t is 7. Pointer
+forms include direct cons/tag 2, vectorlike/tag 6, strings/tag 4 and legacy
+views/tag 0. These are different from =nl_val_tag='s semantic type tags.
+Use value-layout helpers and =nl_word_data= instead of duplicating masks or
+assuming every WORD is a dereferenceable view. The authorities are
+=scripts/nelisp-standalone-build.el= (value helpers around line 7400) and
+=lisp/nelisp-value-layout.el=; preserve platform/width variants.
+
+Borrowed data addresses are valid only for the documented lifetime. A
+no-allocation read helper must not start signalling or allocating. Across a
+GC-capable call, root tagged live inputs/results with the existing root-frame
+protocol and reacquire derived data addresses. The FX native compiler already
+stages arguments/results in a rooted window; see the opening contract in
+=lisp/nelisp-cc-fxir-native.el=. Failures use the caller's existing status and
+pending-signal protocol. WORD result 0 can mean stashed error, raw 0 can be a
+successful count, and regexp -2 means decline: never unify these by naming alone.
+
+* Scratch ownership
+Create one layout declaration per region, with name, owner, base/alignment,
+size, field offsets/widths, lifetime, capacity and overflow behavior. Generate
+constants for host construction, dialect code and reference twin from that
+declaration. Validate alignment, bounds and non-overlap mechanically at host
+load. A field offset is relative to its explicitly named owner base; record
+layout versions in descriptors. No new magic global offsets or hidden global
+scratch. Nested/reentrant calls receive separate caller-owned contexts.
+
+Record the regexp regions without changing them in stage 1:
+| Owner | Relative byte interval [start,end) | Role |
+|-------+-----------------------------------+------|
+| regexp match | [0,8192) | register reservation |
+| regexp match | [8192,1056768) | 65536 undo entries, stride 16 |
+| regexp match | [1056768,3153920) | 65536 backtrack frames, stride 32 |
+| regexp context | base 3160000 | category context, field extent to be audited |
+| regexp prefix | base 3160080 | prefix stamp, field extent to be audited |
+| regexp text | [3160100,3160124) | physical base, logical gap byte, gap bytes (3 u64) |
+| regexp prefix | [3170000,3176000) | visit bytes |
+| regexp first | [3195000,3195256) | first-byte results |
+The source requests at least 3200000 scratch bytes. Unknown context/stamp
+extents are deliberately not presented as verified non-overlap. Their owner
+must enumerate every read/write before a layout assertion is accepted.
+Shared nk-text should take an explicit descriptor, not embed these offsets.
+
+* Duplicate evidence and semantic differences
+The TSV's =arg-normalized-body-equal= groups equal read Lisp bodies after
+renaming formal parameters only. Constants, callees, locals and ordering
+remain significant. This is a candidate test, not proof of ABI/effect equality:
+zero-return platform stubs can have equal bodies for unrelated reasons.
+Backquote context/unquotes may make equal templates emit different code.
+
+| ID | Pair | Concrete evidence and required separation |
+|----+------+-------------------------------------------|
+| N1 | m5_rx_byte / heap-read-u8, m5_byte_at | rx at 81672 uses heap-read-u8 directly for tp>0, otherwise reads descriptor +0,+8,+16 and translates pos; m5_byte_at at 33256 first calls nl_bi_strptr. Pointer/view and gap semantics differ. |
+| N2 | m5_rx_u64 / ptr-read-u64 | rx at 81677 delegates for contiguous bytes or either side of gap; crossing path assembles eight m5_rx_byte calls with shifts i*8. Preserve little-endian result and span bounds. |
+| N3 | m5_rx_dec / nl_gb_dec | rx at 81687 calls shared decoder on positive tp; gap path shifts positions and clips lim to gap boundary. Decoder at lisp/nelisp-cc-fx-call-primitives.el:392 packs codepoint*8+width and can return -1. This is an adapter, not a second independent decoder. |
+| N4 | m5_rx_leads / nl_gb_leads | rx at 81694 delegates one span or sums spans across gap. Shared word at lisp/nelisp-cc-fx-call-primitives.el:149 counts non-continuation bytes four at a time. |
+| N5 | m5_count_chars / nl_gb_leads | m5 at 35047 tests (byte & 192)==128 per byte through m5_byte_at; nl_gb_leads uses the same predicate in its scalar tail plus a four-byte loop on raw memory. Same valid-span count; different representation and load strategy. |
+| E1 | nl_gb_blen / nl_u8_clen_at | Bodies match under formal-argument normalization (lisp/nelisp-cc-fx-call-primitives.el:126 and build:37408); the same leading-byte width decision tree is a candidate for nk-utf8. |
+| E2 | nl_char_table_set_raw_w / nl_char_table_set_range_raw_w | Both bodies are (extern-call nl_abi_fail 1 0), at lisp/nelisp-cc-evalport-nonenv-char-table.el:217 and :223. Four versus five arguments and refusal-only behavior make this a deliberate negative control for automatic dedup. |
+
+The rx remapper at the end of the build file rewrites heap-read-u8,
+ptr-read-u64, nl_gb_dec, nl_gb_leads and m5_string_search_bytes into gap-aware
+calls. Audit that transform and emitted names before changing a call graph;
+textual callers alone miss it. The future shared text adapter should replace
+this private remapping, with contiguous fast path and split-span boundary tests.
+Do not merge syntax/category helpers with different defaults, table inheritance,
+case-canonicalization or decline behavior just because their names resemble.
+
+* Lisp reference twins and differential evidence
+Every promoted handwritten word has an executable ordinary Lisp twin, explicit
+representation adapters and a differential case file. Generalize the useful
+pattern in =tools/ai/rxnative/refvm.el=, keeping its VM owner separate. Reference
+implementations use Lisp strings/vectors/integers, not calls back into the
+same native primitive. Low-level allocation/OS words need an abstract state
+model and injectable adapter; do not pretend an unsafe pointer read can run
+inside host Emacs. Keep the twin in-tree so demotion remains possible.
+
+Compare returns, modified bytes, status/signal, and relevant cache/owner state.
+Cases include empty/max bounds, every gap crossing within an 8-byte read,
+narrowed nonzero origin, multi-byte/internal raw-byte characters, truncated
+sequences, case/syntax/category table defaults, overlap for memmove, alignment,
+allocation failure and integer overflow. Fixed seeds make randomized cases
+replayable. Record source and executable hashes and target configuration.
+A host reference pass alone never establishes that the native path executed.
+
+* Ordinary Lisp first: compall / natcost
+Most new subsystem logic stays ordinary Lisp. =tools/ai/compall-gen.el= harvests
+selected live definitions and call metadata into the FX native data table;
+=lisp/nelisp-cc-fxir-native.el= lowers those rows and
+=scripts/nelisp-fxir-native-install.el= installs guarded definitions. Preserve
+selection, pinned identities, call guards, metadata/IR budgets and error paths.
+The natcost work is the profitability/tier path, not permission to add a
+private fast native implementation of a single Lisp caller.
+
+An nk primitive is not automatically callable from Lisp. A later bridge must
+declare its Lisp operation, arity/type checks, representation conversions,
+effects (allocation/GC/signal), roots and result/status protocol. Teach general
+FXIR lowering/call primitives to use that bridge, retaining generic fallback
+when guards fail. Reuse existing Lisp operations such as aref, char-table
+lookup and buffer access where their contracts match. Improve general lowering
+or tier cost rules if these patterns compile poorly; every caller then benefits.
+Do not add a new reader builtin solely to make nk names visible to Lisp.
+
+* Migration sequence and acceptance
+Each following step is a separate reviewable change, with base/candidate
+identities, target-specific evidence and rollback limited to that step.
+
+1. Stage 1 (this change): regenerate census/catalog, check determinism and
+   scanner fixtures. Only docs/tools; no build, self-gate or mutation rows.
+2. Add loader/registry scaffolding and nk-layout declarations unused by code.
+   Demonstrate identical emitted forms and binary on the same build inputs.
+   No allocator, evaluator, rx or pinned-word relocation yet.
+3. Pure-move leaf memory/value forms into modules, one small family per commit.
+   Keep original insertion order, symbol names, template environment, platform
+   guards and unquote evaluation timing. Capture lexical free variables as
+   explicit builder parameters. Reject byte changes; do not excuse them as
+   harmless without a distinct dedup proposal. Census before/after must show
+   one definition per active name and the same caller bodies.
+4. Move UTF helpers from the existing FX-call-primitives generator, then text
+   access, then chars/hash/search, then allocation builders. Keep buffer mutation
+   policy and allocator internals with their owners. Attach headers, twins and
+   differential evidence per batch. Check both source locations and emission
+   multiplicity; source overrides are not independently linked words.
+5. Dedup non-rx consumers only after their ABI/effects match. A true dedup can
+   change addresses and size, so require owner-defined Ir-neutral acceptance
+   for affected rows; never label it byte-identical by assumption. Avoid
+   wrappers that introduce per-call overhead. Keep unrelated pinned names at
+   their required original locations until their owner approves relocation.
+6. After natrx1/rxcore4 agree a stable rx base, coordinate N1-N5 text adapters,
+   scratch constants and the call-head remapper in their lane. Those owners
+   retain rx words and nlre--nat-* throughout current work. Regenerate inventory
+   on their merged head and use their reference/differential corpus. No edits
+   to their active rx section are part of the earlier steps.
+7. Rename approved exported symbols to nk names in small batches; preserve
+   link order and guard/pin identities as explicit migration inputs. Finally
+   enable ordinary-Lisp lowering bridges, which are behavior/compiler changes
+   and require their own focused semantic and profitability evidence.
+
+For byte-identical moves compare emitted unit/form hashes first and the actual
+binary SHA256 (including deterministic build metadata policy) second. Changed
+source digests can themselves change an artifact; report that limitation, do
+not equate it to neutrality. For dedups the existing Ir row definitions and
+owner limits are authoritative. List affected shared functions and rows before
+building; measure only relevant/expected-to-move rows, with a few non-target
+shared-path controls. Do not rerun integration's full parity/performance suite.
+For later binary-changing steps run the final self-gate once; statically check
+mutation patterns only in changed target files, live-run only matching edits
+within 20 lines (maximum six). Stage 1 changes none of those target files.
+
+New native surface still needs the minimal-native clause, reference twin,
+native-inventory entry and criterion ledger measurements (census ns/call,
+S1.4 and 55-second criteria). A pure move introduces no new native privilege.
+No timing result or Ir neutrality is claimed by this design document.
+
+* Migration checks (nkit2)
+Use =tools/ai/native-kit-capture.el= for ordered cached-unit input hashes,
+including cache hits, and fresh binary/cold-dump copies. Pin
+=NELISP_REPRODUCIBLE_BUILD=1=, =NELISP_SOURCE_REVISION=2e08e8531= and
+=NELISP_VERSION=nkit2-byte-identity= identically on both sides. This pins
+embedded metadata, not source or compiled code. Use the same checkout path,
+host Emacs 31.1, target, environment and cache policy. The tool forces a fresh
+cold dump rather than accepting an unchanged-image shortcut. Compare all
+three files with =cmp= and =sha256sum= before accepting each migration.
+
+* Reproducibility blocker (2026-12-18)
+Step 2 scaffolding was implemented and its two host-only tests passed;
+the inventory check remained at 5133 definitions. It was then withdrawn
+because the required fresh dump comparison failed. No production insertion
+site or native definition was changed. No step 3/4 move was attempted.
+
+The first comparison used different capture harnesses and a cold versus warm
+unit cache; it is invalid evidence for a migration and was discarded. With
+the same =tools/ai/native-kit-capture.el= harness and warm content-addressed
+cache, the original production sources (scaffolding absent) and unused
+scaffolding candidate have equal ordered cached-unit input hashes and equal
+executables:
+
+| Artifact | Both SHA256 |
+|----------+-------------|
+| forms.el | 63ad22f7d1abde44625c6a9c22dfd0e58cb8ee95e5f195d13ca2b66cfbcb02c7 |
+| nelisp | d82410fa655c87fd66a7d20ccd03d88b7bf7806ec33d54142d9e45ab1b4b6338 |
+
+To isolate the dump failure from the migration and build caches, the exact
+same baseline executable was dumped twice with no intervening build or
+source change. Both host processes used Emacs 31.1, CPUs 12/13, an 8 GiB
+address-space cap, the same =TMPDIR= and the same command:
+#+begin_src elisp
+(nelisp-standalone--build-cold-image-1
+ (expand-file-name "target/nelisp")
+ (expand-file-name "target/nelisp.cold") nil)
+#+end_src
+The builder's normal scrubbed dump environment was retained. The two fresh
+dumps differed starting at byte 9; no bytes were normalized or ignored:
+
+| Dump | Bytes | SHA256 |
+|------+-------+--------|
+| 1 | 25368719 | abad5ae1546780d64876f7199019a0796f55655bc239e7d95fda8e70f513a643 |
+| 2 | 25370496 | bf47ecdd34f2812892ff542956df6d2608a0468acaaaac89a3fcb3aa793c9ad7 |
+
+This is the historical nkit2 record. Its original raw-byte requirement remains
+a red control; nkit3 below supplies the explicitly requested alternative.
+The artifacts left by the interrupted subsequent attempt have different
+hashes/sizes, so the table above must not be used to authenticate those files.
+
+Step 3 has a separate known obstacle: the existing
+=nelisp-standalone--native-cache-source-identity= hashes complete top-level
+=scripts/= source bytes and embeds the result in the reader prelude. A move
+or required comment header changes that form even if the arena forms match.
+Do not bypass that identity to claim byte equality; resolving it requires a
+separate source-identity policy decision.
+
+* Dump classification and acceptance (nkit3, 2026-12-18)
+Byte 9 (one based) is the low byte of the little-endian u64 arena length
+at file offset 8, written by =bf_arena_dump_image_stream_body_w=.
+It is not a timestamp. Header offsets 16 and 24 hold intern extent and
+relocation count; 32/40/48 are image root offsets. The v5 base and intern
+addresses at 72/80 are fixed. File length also depends on the compressed
+relocation stream. The 48-byte trailer contains version and executable build
+digest, and must stay identical.
+
+The remaining artifacts were classified in two unchanged-code pairs. The
+baseline-matched and unused-scaffold bakes have identical ordered forms and
+the same executable (=d82410fa655c87fd66a7d20ccd03d88b7bf7806ec33d54142d9e45ab1b4b6338=).
+No native module was loaded by that scaffold. The second pair is the two
+direct redumps of that executable. These are the files actually read by nkit3:
+
+| Pair | Left bytes | Right bytes | Arena delta | Relocation counts |
+|------+------------+-------------+-------------+-------------------|
+| base-matched / unused scaffold | 25370501 | 25368714 | -1728 | 895159 / 895100 |
+| direct redump 1 / 2 | 25370571 | 25370567 | 0 | 895162 / 895162 |
+
+Every unequal byte interval, including length tails, is emitted immediately
+by =tools/ai/native-kit-dump-diff.py --regions FILE.csv.gz=. Coordinates are
+zero based and section relative alignment is explicit on both sides. The
+categories distinguish header words, relocation fields, hash metadata/index/
+hash/next vectors, string header/data regions, bootstrap state and ordinary
+block kind tags. Ordinary tags are structural labels, not inferred Lisp types:
+raw scratch and cons payloads can coincidentally have the same first word.
+No interval is silently discarded. Neither the classifier nor the acceptance
+tool modifies or normalizes a dump on disk.
+
+| Region | Observation and source-supported explanation |
+|--------+----------------------------------------------|
+| header | first pair differs only in arena length and relocation count; second pair equal |
+| arena relocated fields | image offsets change when allocation/packing order changes; entry tags remain checked |
+| arena bootstrap state | raw mmap addresses remain in non-relocated state (e.g. arena +184) |
+| arena hash storage | =bf_identity_hash= hashes boxed addresses; =nl_ht_reindex= stores derived buckets/hashes and metadata address/epoch stamps |
+| arena ordinary blocks | relocation-neutral block multisets separate placement from scalar/layout differences; counts/kinds are retained, not declared semantically equal |
+| arena strings | header and byte-area order changes with enumeration/allocation order; this causes broad aligned differences even for displaced equal strings |
+| intern | pair 1 equal; pair 2 swaps two generated 37-byte names, with 44 name bytes and two sparse-record pointer bytes different |
+| trailer | identical in both pairs; no executable build-digest difference allowed |
+| relocations | sorted field-offset/tag LEB128 stream; layout moves alter deltas and compressed size, not a random stream seed |
+
+The registrar =nelisp--fx-register-prelude= enumerates a pending hash table.
+Conservative GC and packing preserve different live layouts; a 1728-byte
+arena delta and 59-entry relocation delta show this is more than ASLR bias.
+The native =nl_gc_time_finish= also installs a measured elapsed-time Float;
+the ASLR-disabled pair contains one unmatched true Float (left value
+0.380584765). No fixed wall-clock seed, build path or random hash-seed field
+was found in the header. These observations identify multiple noise sources;
+they do not prove which conservative root first changed the live set.
+
+A controlled =setarch x86_64 -R= pair, same binary and bake expression, still
+differs: 25368783 / 25368777 bytes, first differing byte 5401. Header and intern
+are equal. Neutral block mismatches fall from 1158 to 40 per side: 31 metadata
+vectors, six hash backing vectors, one Float and the two packed string areas.
+Thus disabling ASLR alone is insufficient. Making GC roots, timed state and
+registration/packing order canonical requires a separate owner-reviewed
+runtime change. No runtime, FX, GC, allocator or regexp implementation is
+changed by nkit3; no startup/tier improvement is claimed.
+
+The classifier uses mmap, one compact byte per arena word for relocation
+flags, 64 KiB comparison slices and one temporary block. It never constructs
+per-byte Python lists/dicts or runs a sequence matcher. The initial bounded
+comparison took 4.386 s / 90280 KiB RSS. Full structural classification took
+13.527 s / 97944 KiB; compressed all-region output took 46.531 s / 98572 KiB
+on the other pair. These replace the externally reported 47 GB/OOM attempt;
+that failed run has no valid completion timing. All commands used the 8 GiB
+address-space cap. Large CSVs are compressed to 12/20 MiB immediately.
+
+For step 2 and strict-code-identity moves, use the following alternative:
+1. =forms.el= and =nelisp= must be byte-identical, using streamed comparison.
+   Source-identity metadata is included; it has no exception.
+2. Parse both complete v5 dumps; refuse malformed headers, blocks, relocation
+   varints/counts or unclassified trailing data. Require identical trailers.
+3. Each unequal physical region/kind family and section-length delta must be
+   within the union of the two base-pair reports. Compare marginal kinds on
+   either side, because displacement can create a previously unseen pairing
+   of two already observed kinds. Hash backing roles are one storage family;
+   ordinary raw/cons first-word bits are not semantic types. Exact role pairs
+   remain in the report. Length deltas may be no larger than the largest
+   observed absolute delta.
+4. The relocation-neutral unmatched blocks must use only raw first-word kinds
+   already present in the base-pair remainders. Exact sizes and counts remain
+   diagnostics: different garbage retention and allocation order already vary
+   those quantities on unchanged code. No new calibration pair is added to
+   excuse a candidate failure.
+
+This is structural noise acceptance conditioned on identical code, not
+object-graph isomorphism or permission for semantic/native changes. In
+particular, it cannot distinguish every scalar change inside an already noisy
+vector kind. Do not reuse it for a changed executable, changed emitted forms,
+dedup, source-identity policy change or altered bake environment.
+
+#+begin_src sh
+ulimit -v 8388608
+taskset -c CPU python3 test/nelisp-native-kit-dump-diff-test.py
+taskset -c CPU python3 tools/ai/native-kit-accept.py \
+  target/nkit3/base-profile.json BASE_EVIDENCE CANDIDATE_EVIDENCE \
+  --calibration target/nkit3/noisy-summary.json --report target/nkit3/accept.json
+#+end_src
+Both evidence directories contain =forms.el=, =nelisp= and =nelisp.cold=.
+Use the pinned nkit2 capture identity/environment above. Calibration files
+are local evidence, not portable golden images. Their SHA256s are:
+=49653e18f2294c9d1e7ffdc12717368e743b3d441c9f5cb84d4cdb85975d80ec=
+(base-profile.json),
+=afc9f7afb4fbf1e555c50aaad55306cf22235944626670b5d318a168e5411925=
+(noisy-summary.json). Region artifacts are =target/nkit3/base-regions.csv.gz=
+and =target/nkit3/noisy-regions.csv.gz=. Six checker controls cover exact
+identity, new header/trailer noise, unknown block kinds, malformed relocation
+counts, changed code bytes and complete compressed-output shutdown. This
+tooling introduces no native words.
+
+* Scaffolding result and extraction boundary (nkit3)
+The unused =scripts/native/nk-loader.el= loads registry and declarative WORD
+layout only. Registry registration never calls its builder; construction
+happens at an explicitly named insertion site. The region validator rejects
+invalid dimensions, duplicate names, overlap, misalignment and out-of-bounds
+fields. No production builder loads the scaffold yet.
+
+Fresh =target/nkit3/scaffold/= capture, same pinned environment and warm unit
+cache, has forms SHA256
+=63ad22f7d1abde44625c6a9c22dfd0e58cb8ee95e5f195d13ca2b66cfbcb02c7=
+and executable SHA256
+=d82410fa655c87fd66a7d20ccd03d88b7bf7806ec33d54142d9e45ab1b4b6338=,
+both exactly equal to =target/nkit2/base-matched/=. Its fresh dump is 25370566
+bytes, SHA256
+=7e75ebbd22d40b17b3d9f246a2e626cf2f5f7d1e3d30fb26111ba48726c50570=.
+Against that base its arena delta is 64 bytes and relocation-stream delta
+is one byte; trailer and intern data are equal. The calibrated region/kind
+alternative passes. Host ERT is 2/2; inventory =--check= reports 669 files,
+5133 definitions, 417 reusable candidates, with unchanged generated outputs.
+
+The first checker draft compared exact left/right kind pairs and bounded
+per-size mismatch counts. That falsely rejected this unchanged executable:
+displacement creates new combinations of observed raw kinds, and conservative
+retention changes counts/sizes. The final checker implements the requested
+same-region/same-kind contract above. The full detailed pair/count report is
+retained; a broader semantic equivalence claim is deliberately not made.
+
+Step 3 has been concretely probed, not installed. Independent drafts for
+=nl_align_up= and the five =nl_val_is_imm / nl_val_int / nl_imm_int /
+nl_imm_nil / nl_imm_t= immediate forms are in ignored
+=target/nkit3/move-drafts/=. Each provider is called at the old insertion
+site, keeps the old symbol and order, and delays layout-helper evaluation.
+The host probe evaluates each complete candidate build source and compares
+the entire resulting arena form tree with the original: both are exactly
+equal. Its source-identity control substitutes the candidate's exact UTF-8
+bytes into the existing source-identity algorithm; it does not bypass it.
+
+| Source | Embedded source identity |
+|--------+--------------------------|
+| scaffold/base | ea3fda22725f5acd5e3e7db8ffb6ac21a8ab1f0628e838410c0b70ebb63813c2 |
+| alignment move draft | 736e322f1e26f0226b84327987271975424120f257a9521da8720af4cee64e14 |
+| immediate-value move draft | 52d525909984c509d6c946ff7a5411240fe1c1dad46135df460fa846a41bbb9a |
+
+The changed =defvar nelisp-native-cache--build-source-identity= is itself an
+emitted prelude form, so full emitted-form identity already fails before an
+expensive link. Source digests are runtime compiler/cache compatibility fences;
+pinning them to old values would hide a real source change. No move was put
+into production and no unchanged-binary claim is made for either draft.
+Continuation needs an explicit source-identity policy decision (allow verified
+metadata-only changes, or first design a relocation-aware canonical source
+identity). The current acceptance does not authorize either exception.
+
+No native word, reader builtin, FX/GC/allocator body or rx section changed.
+No gate-mutation target file changed, so no static/live mutation run is due.
+No startup row, parity, tier or full self-gate was rerun: this accepted step
+has identical emitted forms/executable and the dump-noise alternative above;
+no determinism fix or shared runtime change was shipped. The integration
+owner retains the complete runtime campaign.
+
+Git staging and commit were attempted and failed creating the shared
+worktree's =index.lock= (read-only filesystem). Per the brief, the reviewable
+two-commit plan and cached-index patches are in =target/nkit3/commit-plan.sh=,
+=01-noise.patch= and =02-scaffold.patch=. Apply those to the index only;
+the working tree already contains their final content. Draft extraction is
+excluded from both commits.
+
+* Step 3 owner acceptance (nkit4, 2026-12-18)
+The owner permits embedded source-identity records to change in a pure move,
+subject to all three independent checks:
+1. Ordered emitted arena forms are identical.
+2. =target/nelisp= is byte-identical (streamed comparison).
+3. Every dump difference belongs either to the already calibrated
+   base-versus-base noise classes or to separately audited source-identity
+   records. List every changed identity record as old file:position to new
+   file:position, for exactly the moved definitions and no others.
+This extends the nkit3 contract for definition provenance only; it does not
+authorize changing native bodies, FX/GC internals or regexp implementations.
+
+The existing blocker needs a distinction: the known changed prelude form is
+=nelisp-native-cache--build-source-identity=, an opaque SHA256 of complete
+top-level =src/=, =lisp/=, =scripts/= source files and one vendor input.
+It is a runtime/compiler cache compatibility fence, not a definition's
+file:position provenance record. Its producer is
+=nelisp-standalone--native-cache-source-identity=; its consumer is
+=nelisp-standalone--reader-repl-prelude-source=. The digest cannot truthfully
+be listed as an old/new definition position. Do not pin it to an old value
+or silently classify its changes as calibrated dump noise. An explicit
+answer about this separate fingerprint is required before accepting a move
+that changes it. Preparation and exact-arena probes may proceed meanwhile.
+
+The baseline fingerprint is also present verbatim in the executable, at
+zero-based byte offset 26856371 in =target/nkit3/scaffold/nelisp=, and at
+offset 19404976 in its cold image (bounded mmap search, no rewriting).
+Consequently a dump-only exception must not be assumed to preserve the
+executable-byte condition; check the candidate executable independently.
+
+The nkit4 alignment-only candidate was built with the same pinned identity,
+capture harness and warm-cache policy. Both its complete arena tree and its
+=forms.el= match the scaffold baseline exactly. Host kit ERT passed 2/2.
+The five immediate-value forms were also probed together with alignment and
+preserve the complete arena tree; that second proposal was not built.
+
+The alignment executable fails the mandatory streamed byte comparison:
+baseline SHA256 =d82410fa655c87fd66a7d20ccd03d88b7bf7806ec33d54142d9e45ab1b4b6338=,
+candidate =bf113ab4e468396a4dfb847e96e91ea48f3f83eafd1f8d9a2c4baf5e248dd2ea=.
+Both are 38168424 bytes. All 155 changed bytes are within three checksum
+slots (zero-based offsets): source-cache fingerprint at 26856371 (64 bytes),
+native-startup source checksum at 32948918 (64 bytes), and the stamped
+=nl_build_digest= payload at 37827266 (32 bytes). These are not definition
+file:position records. =target/nkit4/executable-diff.json= lists every unequal
+interval and the exact old/new source-cache fingerprint. The acceptance
+tool rejects this candidate before dump classification: =nelisp differs=.
+No dump normalization or expanded noise calibration was attempted.
+
+Therefore no production move is accepted. Production sources, executable
+and ordinary cold image were restored to the scaffold baseline; the rejected
+capture remains under =target/nkit4/mem/=. Generated startup/artifact caches
+from the experiment are not accepted baseline evidence. Independent proposed
+mem/value patches and static locations remain under =target/nkit4/=, clearly
+marked unaccepted. Only this design update is proposed for commit. Git
+refused =index.lock= as read-only; =target/nkit4/commit-plan.sh= provides the
+documentation commit plan. No rx/FX/GC internals or native bodies changed.
+No UTF-8/text/chars module was installed, leaving natmb1's files untouched.
+The 41 mutation rows targeting the builder were statically checked on base
+and candidate: per-row substitution effects are unchanged; ten pre-existing
+non-single-match patterns remain. No matched edit is within 20 lines of the
+move. Live mutation rows, full self-gate and parity were not run for this
+rejected candidate. Changing the executable-byte rule or redesigning the
+cache-fingerprint policy requires a separate owner decision.
+
+* Second acceptance decision (nkit5, 2026-12-18)
+The owner now permits executable differences ONLY in three source-derived
+fields: source-compatibility fingerprint, native-startup source checksum,
+and build digest. This supersedes the strict executable identity requirement
+above; it does not permit arbitrary rodata or instruction changes.
+=tools/ai/native-kit-executable.py= derives file offsets from ELF64 symbol
+and section tables, locates the two named source bindings within their
+literal symbols, and uses the declared =nl_build_digest= marker layout.
+It reconstructs the startup companion from candidate sources in a separate
+host process without linking or dumping, compares it by streaming, and
+recomputes the source census/serialization hash, companion source SHA256,
+and binary SHA256 with its digest slot zeroed. Candidate receipts must match
+the current source checkout. A streamed comparison rejects every unequal
+byte outside these exact fields, including bytes in the same literal symbol.
+The capture records complete ordered arena data as well as ordered emitted
+unit hashes, the generated startup source, and source-hash receipts. Neither
+binary nor dump is rewritten by acceptance. Dump acceptance retains the
+unchanged-base noise classes and the earlier definition-provenance exception;
+the trailer must carry exactly the independently verified executable digest.
+Every pure-move commit must also compare =pe sk ucl ld1= against the base:
+median of three Ir measurements each, absolute change <=0.05%. Use identical
+fixture paths on both sides; retain raw counts and artifact identities.
+=tools/ai/native-kit-perf.py= checks all four rows, exactly three repeats,
+matched iteration counts and rational medians from raw PMC counts. It hashes
+the binary, runtime dump and raw TSV for both sides.
+The tier runner's CPU guard rejected the owner's allowed CPU 10 before
+collecting/comparing any rows. Its guard now also permits 10 and 12-14;
+comparison logic is unchanged. The recorded-map control went from immediate
+rejection to 21161 checked rows, zero findings (0.07 seconds).
+Capture retains old unit-cache keys with the existing NOPRUNE option.
+Otherwise a later builder hash prunes the earlier candidate's units and a
+source-only startup reconstruction can require a full recompilation. The
+reconstruction stops immediately after writing startup source, before the
+unrelated driver preparation. No cache authenticity rule is weakened.
+No native body, reader builtin, FX/GC or regexp implementation changes are
+part of these moves. Existing contracts/reference headers remain attached.
+
+* Accepted nkit5 moves and final validation
+Both prepared moves meet the second acceptance decision, independently:
+=nl_align_up= in =nk-mem=, then the five immediate words in =nk-value=.
+No native body or emitted form changed. The regenerated source census still
+has 5133 definitions; the complete multiset of (name, arguments, body SHA256)
+is identical to HEAD, including platform variants and duplicates.
+
+Offsets were obtained from ELF symbols and section layouts by the tool:
+source fingerprint and startup checksum are bindings inside
+=nl_driver_lit_pool= (26856371/64 and 32948918/64, offset/length); the digest
+is =nl_build_digest= + its declared marker (37827266/32).
+Mem changes 155 bytes (61/62/32); value changes 147 bytes (57/59/31).
+All remaining executable bytes are identical. Each candidate startup source
+was independently reconstructed from its sources and selected helper units;
+the normal source-keyed preparation path was used without linking/dumping.
+Both complete arena serializations and ordered cached-unit forms match base.
+Both dump reports introduce no new calibrated noise family, and each dump
+trailer contains exactly its executable's independently recomputed digest.
+
+| Move | pe delta % | sk delta % | ucl delta % | ld1 delta % |
+|------+------------+------------+-------------+-------------|
+| mem | -0.008472 | -0.000943 | +0.003950 | -0.013154 |
+| value | -0.010086 | -0.001812 | +0.004161 | -0.024494 |
+
+These are medians of three matched PMC runs of the canonical rows against
+the freshly baked base runtime, with one identical fixture pathname on both
+sides. All are within +/-0.05%. Reports retain raw counts and binary/dump/TSV
+identities. Base binary is d82410fa655c87fd66a7d20ccd03d88b7bf7806ec33d54142d9e45ab1b4b6338;
+mem is bf113ab4e468396a4dfb847e96e91ea48f3f83eafd1f8d9a2c4baf5e248dd2ea;
+value is d3e78a3e9fe3b5d0cf2e9a94f94952119873be8634de195d117775462787cb5c.
+
+No new native word was introduced. Existing words moved with their contracts:
+| Word | Existing shared machinery | Reuse note |
+|------+---------------------------+------------|
+| nl_align_up | arithmetic/bitwise IR | One alignment definition for all existing callers. |
+| nl_val_is_imm | bitwise IR | Common immediate classification remains shared. |
+| nl_val_int | sar IR | Common signed fixnum decode remains shared. |
+| nl_imm_int | nelisp-value-layout-fixnum | Every producer retains the canonical layout emitter. |
+| nl_imm_nil | nelisp-value-layout-constant :nil | One declared nil representation. |
+| nl_imm_t | nelisp-value-layout-constant :t | One declared true representation. |
+No private gap/character helper, scratch offset, reader builtin or :lit arm
+was added. No rx, FX, evaluator or GC body changed.
+
+Host kit ERT passed 2/2 for each move. Classifier controls passed 6/6;
+executable identity plus five rejection controls passed (including an
+outside-slot mutation with its digest correctly restamped). Ir comparison
+controls accept exactly +/-0.05% and reject the adjacent outside values.
+The 41 builder mutation rows were statically checked. The same 31 produce
+one changed line; ten pre-existing non-single effects remain (85, 141, 153,
+278, 314, 396, 415, 449, 931, 1314). No matched edit is within 20 lines of
+the extraction, so no live mutation row was run.
+
+The full final self-gate ran once and is RED, not an intake receipt:
+- Git's read-only index prevents source commits. The receipt rejects dirty
+  source as designed. Separate, checked patches and a commit plan are saved.
+- Tier passed 21161 rows with zero findings, before and after follow-up.
+- Seven parity rows were reported as losses by the historical known-failure
+  list. Narrow actual-base controls show all seven already fail on the
+  freshly baked base: comp-limple-unit, comp-subr-x-census,
+  native-comp-jit-redefinition, native-comp-load-swap, process-environment,
+  process-spawn and regexp-anchor-starters (all prefixed par-). Outputs and
+  errors match; process-spawn's sole raw output difference is its row HOME.
+  No historical golden or known-failure list was relaxed.
+- Restoring exact historical source snapshots advanced source mtimes. The
+  source bytes were checked against the capture hashes before restoring
+  their input age. The size recheck then reached the real caps: .text
+  26507033 and payload 11661391, both above historical caps. These sizes
+  are identical to the accepted base. No size cap was raised.
+- The full Ir runner stopped during ldsw fixture setup: native compiler
+  unavailable. Focused setup controls reproduce the same failure on base
+  and candidate. Therefore the full ordered Ir table did not execute; the
+  four mandatory matched rows above did execute and pass.
+- Rebuilding the candidate bootstrap produced an identical runtime dump
+  (dfc42bfbdc85fa7b2bcae14070249084b0b1e19af96449de0ed4ed77169f1ed6).
+  Unchanged measurements were not repeated. Bare boot, vendor, Rust and pins
+  checks passed. Full parity and Ir were not repeated after the narrow checks.
+
+Helpers used the 8 GiB virtual-memory cap and CPUs 10/13, checked idle first;
+MemAvailable exceeded 16 GiB before builds. No /tmp path was used. Missing
+historical unit caches caused an extra source reconstruction; retention is
+now explicit in capture. Further families were deferred to spend the lane
+budget on the required source derivation and final-gate diagnosis.
+
+* nkit6 shared hashing and C string length
+Two untouched families move into lazy kit providers, with original names,
+arguments, bodies, call edges and insertion order retained. No new native
+privilege or reader entry is introduced (existing raw access: clause 3;
+C strings also serve bootstrap OS input: clause 4). No scratch layout changes.
+
+=docs/native-kit-catalog.md= records the semantic-family ranking, inspected
+lane bases/heads, conservative pending ownership, signatures, contracts,
+reference twins and differential tests. Its short new-fast-path guide is
+kept in =tools/ai/native-kit-guide.inc= so census regeneration preserves it.
+This removes the next session's manual catalog reconstruction.
+
+| Family | Executable changed bytes | pe % | sk % | ucl % | ld1 % |
+|--------+--------------------------+------+------+-------+-------|
+| hash | 150 | +0.000268 | -0.000050 | -0.003742 | -0.004621 |
+| cstr | 150 | +0.009310 | -0.000087 | -0.004145 | -0.001388 |
+
+Each move independently passes the nkit5 authenticated three-region acceptance
+against the fresh nkit6 base: ordered forms/arena identical; all other executable
+bytes identical; startup source reconstructed independently; calibrated dump
+noise accepted. Hash changes source/startup/digest 59/59/32 bytes; cumulative
+C-string candidate 57/61/32. Matched median-of-three raw PMC counts use one
+fixture pathname and identical iteration counts, with all four rows inside
+both the requested +/-0.3% and the tool's stricter +/-0.05%.
+
+Source census: 5133 -> 5131 definitions. Only the second source occurrences
+of =nl_cstr_len_loop= and =nl_cstr_len= disappear; no name/args/body hash is
+added or changed. Both reader/eval insertion sites still request the same forms.
+Host tests pass 5/5, including independent scalar twins for hashing and C
+strings, empty/short/strided/large inputs and both short-tail page paths.
+These host tests interpret emitted DSL; executable equivalence is separate.
+All 41 builder mutation rows retain base match counts (32 single-effect after
+normalizing range replacement to its start; nine inherited non-single effects).
+No matched edit lies within 20 lines of either extraction; no live mutation
+row is required. No new gate row is added. A later lane-diff refresh adds
+exclusions but finds no overlap with the seven moved words.
+
+| Word | Shared helpers | Reuse |
+|------+----------------+-------|
+| nl_ht_str_hash_bytes | heap-read-u8 | Raw strided byte hashing without table state. |
+| nl_ht_fold_bytes | bitwise/arithmetic IR | Fold 1-4 low bytes into a bounded hash. |
+| nl_ht_fold_tail | bitwise/arithmetic IR | Fold 1-7 low bytes, shared by word hashing. |
+| nl_ht_hash_words | heap-read-u64, ptr-read-u64, heap-read-u8, nl_ht_fold_tail | Shared bounded-span word/tail hashing. |
+| nl_ht_str_hash_raw | nl_ht_hash_words, nl_ht_str_hash_bytes | One existing sampling policy for every string-key caller. |
+| nl_cstr_len_loop | heap-read-u8 | One NUL scan provider for both driver variants. |
+| nl_cstr_len | nl_cstr_len_loop | Shared null-safe raw C-string length. |
+
+All helpers inherit the 8 GiB virtual-memory cap and lane-local TMPDIR;
+Ir runs and subsequent heavy work use CPUs 18/20, checked idle first.
+Operational exception: the initial base bootstrap make inherited host affinity
+because its outer taskset was omitted; no Ir measurement used that invocation.
+The shared Git index refuses index.lock writes (read-only filesystem), so
+sequential move patches and a commit plan replace lane commits. A failed
+receipt must be regenerated after real source commits and committed alone.
+
+Final self-gate ran once on the final build and is FAIL. Tier passes 21161
+rows with zero findings. Related parity rows bytecomp-positioned-hash,
+equal-hash-value-keys and hash-identity-cache pass. Vendor/Rust/pins, bare
+boot, size (payload 11661391 <= 12142181), unsafe (4 <= 4), and Japanese Org
+scaling pass. Seven parity failures are the same rows documented and reproduced
+on the actual nkit5 base; unchanged inputs were not retested. The full Ir helper
+stops during ldsw fixture preparation and returns no complete ordered table;
+the mandatory four-row matched measurements above completed independently.
+The receipt also rejects uncommitted source due to the read-only shared index.
+No baseline, golden, cap or known-failure list is relaxed. This is a diagnostic
+FAIL receipt, not an intake PASS. The commit plan regenerates it after source
+commits and commits that new receipt alone, last.
+
+* S1 Dump diagnosis and conservative alternative
+** S1.1 Classifier and rejection controls execute
+cmd: ulimit -v 8388608; python3 test/nelisp-native-kit-dump-diff-test.py
+** S1.2 Raw baseline dump byte identity (retained red control)
+cmd: cmp target/nkit2/redump-1.cold target/nkit2/redump-2.cold
+** S1.3 Both full region classifications are preserved
+evidence: target/nkit3/base-profile.json sha256=49653e18f2294c9d1e7ffdc12717368e743b3d441c9f5cb84d4cdb85975d80ec
+evidence: target/nkit3/noisy-summary.json sha256=afc9f7afb4fbf1e555c50aaad55306cf22235944626670b5d318a168e5411925
+
+* S2 Scaffolding migration
+** S2.1 Ordered cached-unit forms and executable match
+cmd: cmp target/nkit2/base-matched/forms.el target/nkit3/scaffold/forms.el && cmp target/nkit2/base-matched/nelisp target/nkit3/scaffold/nelisp
+** S2.2 Fresh scaffold bake meets the calibrated alternative
+cmd: ulimit -v 8388608; taskset -c "$NK_CPU" python3 tools/ai/native-kit-accept.py target/nkit3/base-profile.json target/nkit2/base-matched target/nkit3/scaffold --calibration target/nkit3/noisy-summary.json --report target/nkit3/scaffold-accept.json
+
+* S3 Memory/value extraction
+** S3.1 Alignment extraction meets the second acceptance decision
+evidence: target/nkit5/mem-accept.json sha256=8e5eec7c91b95c510ccdbc2984ef6ac5d1b2fc014046eb25340e1d672b4503ae
+** S3.2 Immediate extraction meets the second acceptance decision
+evidence: target/nkit5/value-accept.json sha256=262e546b17fc4107d27a7bd46102bfccf32233167d804dd8255b2e3fb079928f
+** S3.3 All four matched Ir rows pass for both moves
+evidence: target/nkit5/results.json sha256=9b3f9f632a1a85865923b8a576930be92e6b50923d95e5fa42f0eaf7d88fdba6
+** S3.4 Final self-gate (retained red; no invalid intake receipt)
+cmd: grep -qx 'status: PASS' target/nkit5/selfgate-receipt
+
+The ledger portion is the tail starting at =* S1 Dump=; extract that tail before
+passing it to the progress meter (the preceding design prose is not a ledger).
+The historical raw-byte failure remains visible even when the explicitly
+authorized alternative passes. Criteria were expanded from three to six in
+nkit3; only the meter's current output is a progress result.
+
+S3 was split into two artifact checks, one matched-performance check and one
+final-gate check in nkit5. Historical S1.2 remains a real red control.
+
+* S4 nkit6 shared families
+** S4.1 Byte hash family meets authenticated acceptance
+evidence: target/nkit6/hash-accept.json sha256=0ec9457063590025b244733aad8c89c22120c26bc913251e01c7492fc79447db
+** S4.2 C-string length family meets authenticated acceptance
+evidence: target/nkit6/cstr-accept.json sha256=dbc71944bea8e60c20016fe22799d2b7729e1a9fefb6f292203ccdd2b7f3bcf7
+** S4.3 Both families keep all four matched Ir rows
+evidence: target/nkit6/results.json sha256=88a7af7f08344fba8e8a7aee5a5116a565975bd3b58e2d0fe8a20f4cfbd966e2
+** S4.4 Final self-gate (diagnostic until source commits exist)
+cmd: grep -qx 'status: PASS' target/nkit6/selfgate-receipt
+#+NOTE: Final receipt sha256=6113a1b2b7c15bde39a15504203a53ad906dfcf6bbb64d0fa486ff0f73e576c8; status FAIL retained.

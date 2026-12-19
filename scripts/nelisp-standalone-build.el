@@ -6731,11 +6731,14 @@ it shares with cons and symbol blocks.")
                   (seq (if (= c 0) 0 (nl_symbol_mark_cell c)) 1))
               0))))))))
 
+(load (expand-file-name "native/nk-loader.el"
+                        (file-name-directory load-file-name)) nil t)
+
 (defconst nelisp-standalone--arena-source
   (append
    `(seq
     (defun nl_seq2 (_a b) b)
-    (defun nl_align_up (n a) (logand (+ n (- a 1)) (- 0 a)))
+    ,@(nk-registry-forms 'mem-align)
     ;; BLOCK_TOTAL for a request of SIZE bytes: 16-byte header + object
     ;; padded up to an 8-byte multiple, with a MINIMUM 8-byte payload so the
     ;; free-list `next' link (written at obj+0 on free) always lands inside
@@ -7410,11 +7413,7 @@ it shares with cons and symbol blocks.")
     ;; the AOT `shift' IR (opcode 67).  Int decode = (sar v 2): v=(n<<2)|1, so
     ;; an arithmetic right-shift by 2 recovers n (sign-preserving, validated for
     ;; +/- n).  Encode is n*4+1 (no shift needed).  Nil/T use direct compare.
-    (defun nl_val_is_imm (v) (logand v 1))
-    (defun nl_val_int (v) (sar v 2))
-    (defun nl_imm_int (n) ,(nelisp-value-layout-fixnum 'n))
-    (defun nl_imm_nil () ,(nelisp-value-layout-constant :nil))
-    (defun nl_imm_t () ,(nelisp-value-layout-constant :t))
+    ,@(nk-registry-forms 'value-immediate)
     ;; Doc 216: pointer WORDs dispatch on their low three bits -- 000 a
     ;; legacy view, 010 a direct cons (payload | 2), 110 a vectorlike.
     (defun nl_val_tag (v)
@@ -21996,7 +21995,7 @@ eval applyfn.")
 ;; M4 hash-table helpers (cons-alist v1).  Reader-only: wf_key_eq uses symbol-eq
 ;; / str-eq grammar ops that lower to extern calls present only in the reader.
 (defconst nelisp-standalone--applyfn-ht-helpers
-  '((defun nl_ht_copy32_w (_pad src) src)
+  `((defun nl_ht_copy32_w (_pad src) src)
     (defun nl_ht_copy32 (dst src) (wf_copy32 dst src))
     ;; parity8: slot comparison for vector/record keys (GNU internal_equal).
     ;; X/Y are slot WORDS.  Two distinct immediates are never equal; anything
@@ -22451,74 +22450,7 @@ eval applyfn.")
     ;; long strings at a stride).  Equal strings still hash equal; long keys that agree on
     ;; every hashed byte share a bucket and the table's test tells them
     ;; apart.
-    (defun nl_ht_str_hash_bytes (p i n step h)
-      (if (>= i n)
-          h
-        (nl_ht_str_hash_bytes
-         p (+ i step) n step
-         (logand (* (logxor h (heap-read-u8 p i)) 16777619) 2147483647))))
-    (defun nl_ht_fold_bytes (h w k)
-      ;; K (1-4) low bytes of W, lowest first: h*33+b per byte, masked once.
-      (let* ((a (+ (* h 33) (logand w 255))))
-        (seq
-         (if (> k 1) (setq a (+ (* a 33) (logand (shr w 8) 255))) 0)
-         (if (> k 2) (setq a (+ (* a 33) (logand (shr w 16) 255))) 0)
-         (if (> k 3) (setq a (+ (* a 33) (logand (shr w 24) 255))) 0)
-         (logand a 2147483647))))
-    (defun nl_ht_fold_tail (h w k)
-      ;; K (1-7) low bytes of W, lowest first; equals two nl_ht_fold_bytes.
-      (let* ((a (+ (* h 33) (logand w 255))))
-        (seq
-         (if (> k 1) (setq a (+ (* a 33) (logand (shr w 8) 255))) 0)
-         (if (> k 2) (setq a (+ (* a 33) (logand (shr w 16) 255))) 0)
-         (if (> k 3) (setq a (+ (* a 33) (logand (shr w 24) 255))) 0)
-         (if (> k 4) (setq a (+ (* a 33) (logand (shr w 32) 255))) 0)
-         (if (> k 5) (setq a (+ (* a 33) (logand (shr w 40) 255))) 0)
-         (if (> k 6) (setq a (+ (* a 33) (logand (shr w 48) 255))) 0)
-         (logand a 2147483647))))
-    (defun nl_ht_hash_words (p begin end h)
-      ;; Unaligned x86 loads stay within the string. Fold each full word so
-      ;; both halves affect our nonnegative stored hash; finish a short tail.
-      (let ((i begin))
-        (seq
-         (while (<= (+ i 8) end)
-           (let ((word (heap-read-u64 p i)))
-             (seq (setq h (logand (+ (* h 33) (logxor word (shr word 32))) 2147483647))
-                  (setq i (+ i 8)))))
-         ;; hash3: fold the 1-7 tail bytes from one word load instead of one
-         ;; byte load and mask per byte.  Horner without intermediate masks
-         ;; equals the per-byte masked fold modulo 2^31 (the mask is a ring
-         ;; homomorphism), and at most 4 unmasked steps stay below 2^52.
-         (if (< i end)
-             (let* ((t0 (- end i)) (w 0) (have 0))
-               (seq
-                (if (>= end 8)
-                    ;; In bounds: the word ending at END, tail bytes first.
-                    (seq (setq w (shr (ptr-read-u64 p (- end 8)) (* 8 (- 8 t0))))
-                         (setq have 1))
-                  ;; Whole string shorter than a word: load at P only when the
-                  ;; 8 bytes cannot cross a page.
-                  (if (<= (logand (+ p i) 4095) 4088)
-                      (seq (setq w (ptr-read-u64 p i)) (setq have 1)) 0))
-                (if (= have 1)
-                    ;; hash4: all 1-7 tail bytes in one unmasked Horner pass
-                    ;; (the value of the two `nl_ht_fold_bytes' folds it replaces)
-                    ;; (imul wraps mod 2^64, 2^31 divides it), masked once.
-                    (setq h (nl_ht_fold_tail h w t0))
-                  (while (< i end)
-                    (seq (setq h (logand (+ (* h 33) (heap-read-u8 p i)) 2147483647))
-                         (setq i (+ i 1))))))) 0)
-         h)))
-    (defun nl_ht_str_hash_raw (p n)
-      ;; The hash of N bytes at P; the one definition every string key uses,
-      ;; so puthash/gethash/remhash/rehash/maphash/sxhash-equal agree.
-      (if (<= n 128) (nl_ht_hash_words p 0 n 2166136261)
-        ;; Retain the bounded sampling policy for large keys. Only the
-        ;; first/last blocks change from byte recursion to word loads.
-        (nl_ht_hash_words p (- n 32) n
-          (nl_ht_str_hash_bytes p 32 (- n 32) (+ (/ (- n 64) 128) 1)
-            (nl_ht_hash_words p 0 32
-              (logand (* (logxor 2166136261 n) 16777619) 2147483647))))))
+    ,@(nk-registry-forms 'hash-bytes)
     (defun nl_ht_str_hash (str_ptr)
       ;; A direct string WORD (low bits 100) keeps its byte count at +8 (a
       ;; negative value marks a unibyte string, whose count is then the low
@@ -66471,12 +66403,7 @@ correctly."
     ,@(nelisp-standalone--reader-os-source-forms)
     ,@(nelisp-standalone--reader-cold-source-forms)
     ,@(nelisp-boot-image-native-forms)
-    (defun nl_cstr_len_loop (ptr n)
-      (if (= (heap-read-u8 ptr n) 0)
-          n
-        (nl_cstr_len_loop ptr (+ n 1))))
-    (defun nl_cstr_len (ptr)
-      (if (= ptr 0) 0 (nl_cstr_len_loop ptr 0)))
+    ,@(nk-registry-forms 'mem-cstr)
     (defun nl_cstr_starts_dash_p (ptr)
       (if (= ptr 0) 0
         (if (= (heap-read-u8 ptr 0) 45) 1 0)))
@@ -77281,12 +77208,7 @@ baked driver of its own, so it gets the very same forms as a separate unit."
   (nelisp-standalone--cached-unit
    "eval-os.o"
    `(seq
-     (defun nl_cstr_len_loop (ptr n)
-       (if (= (heap-read-u8 ptr n) 0)
-           n
-         (nl_cstr_len_loop ptr (+ n 1))))
-     (defun nl_cstr_len (ptr)
-       (if (= ptr 0) 0 (nl_cstr_len_loop ptr 0)))
+     ,@(nk-registry-forms 'mem-cstr)
      ,@(nelisp-standalone--reader-os-source-forms)
      ,@(nelisp-standalone--reader-cold-source-forms)
      ;; Windows' cold loader opens the image through the pinned boot-image
