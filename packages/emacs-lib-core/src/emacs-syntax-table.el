@@ -448,7 +448,11 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
   "Last [TABLE EPOCH CODES] used by the partial parser.")
 
 (defun emacs-syntax-table--parse-ascii-codes (table)
-  "Return raw syntax codes of TABLE's ASCII characters."
+  "Return the raw syntax codes the partial parser keeps for TABLE.
+Slots 0 to 127 hold the ASCII characters.  Slots 128 to 383 hold the
+non-ASCII characters seen so far, at 128 plus the low byte, and slots 384
+to 639 their codes; `emacs-syntax-table--parse-code' fills them.  All are
+valid for one table and one char-table epoch."
   (let ((epoch (and (fboundp 'nelisp--char-table-epoch)
                     (+ nelisp--chartab-lisp-epoch (nelisp--char-table-epoch))))
         (cached emacs-syntax-table--parse-ascii-cache))
@@ -456,7 +460,7 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
              (= (aref cached 1) epoch))
         (aref cached 2)
       (let* ((values (emacs-char-table-ascii-values table))
-             (codes (or values (make-vector 128 nil))))
+             (codes (make-vector 640 nil)))
         (dotimes (ch 128)
           (let ((entry (if values (aref values ch)
                          (emacs-char-table-ref table ch))))
@@ -475,8 +479,14 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
     (let ((entry (emacs-char-table-ref property ch)))
       (if (consp entry) (car entry) 2)))
    ((< ch 128) (aref ascii ch))
-   (t (let ((entry (emacs-char-table-ref table ch)))
-        (if (consp entry) (car entry) 2)))))
+   (t (let ((slot (+ 128 (logand ch 255))))
+        (if (eq (aref ascii slot) ch)
+            (aref ascii (+ slot 256))
+          (let* ((entry (emacs-char-table-ref table ch))
+                 (code (if (consp entry) (car entry) 2)))
+            (aset ascii slot ch)
+            (aset ascii (+ slot 256) code)
+            code))))))
 
 (defsubst emacs-syntax-table--parse-comment-style (primary secondary)
   "Return the comment style for PRIMARY and SECONDARY syntax flags."
@@ -537,20 +547,35 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
 
 (defun emacs-syntax-table--parse-ascii-run
     (region ascii next limit literal &optional buffer-subject)
-  "Return the end of the plain ASCII run starting at NEXT.
-BUFFER-SUBJECT selects the native buffer reader; otherwise REGION is a string."
+  "Return the end of the plain run starting at NEXT.
+BUFFER-SUBJECT selects the native buffer reader; otherwise REGION is a string.
+When it is `current', REGION is the current buffer with the run accessible;
+only then may the run hold non-ASCII characters, those ASCII has codes for."
   (let (ch code)
     (if buffer-subject
-        (if literal
+        (if (eq buffer-subject 'current)
+            ;; `char-after' is open-coded; `nelisp--gb-char' is a full call.
+            (while (and (< next limit)
+                        (progn (setq ch (char-after (1+ next)))
+                               (setq code
+                                     (if (< ch 128) (aref ascii ch)
+                                       (let ((slot (+ 128 (logand ch 255))))
+                                         (if (eq (aref ascii slot) ch)
+                                             (aref ascii (+ slot 256))
+                                           255))))
+                               (if literal (< code 7)
+                                 (or (eq code 2) (eq code 3) (eq code 6)))))
+              (setq next (1+ next)))
+          (if literal
+              (while (and (< next limit)
+                          (progn (setq ch (nelisp--gb-char region next)) (< ch 128))
+                          (< (aref ascii ch) 7))
+                (setq next (1+ next)))
             (while (and (< next limit)
                         (progn (setq ch (nelisp--gb-char region next)) (< ch 128))
-                        (< (aref ascii ch) 7))
-              (setq next (1+ next)))
-          (while (and (< next limit)
-                      (progn (setq ch (nelisp--gb-char region next)) (< ch 128))
-                      (progn (setq code (aref ascii ch))
-                             (or (eq code 2) (eq code 3) (eq code 6))))
-            (setq next (1+ next))))
+                        (progn (setq code (aref ascii ch))
+                               (or (eq code 2) (eq code 3) (eq code 6))))
+              (setq next (1+ next)))))
       (if literal
           (while (and (< next limit)
                       (progn (setq ch (aref region next)) (< ch 128))
@@ -608,8 +633,13 @@ Large subjects retain direct reads. Never copy text on an edit tick."
   (let (i depth mindepth open instr incomment scan-style afterq last-sexp
         last-start scstart tok-start quoted-syntax done
         ch abs raw code pending start-pair buffer-text)
-    (setq buffer-text (not (stringp region))
-          i (aref scan 0)
+    (setq i (aref scan 0)
+          buffer-text (and (not (stringp region))
+                           (if (and (eq region (current-buffer))
+                                    (>= (+ offset i) (point-min))
+                                    (<= (+ offset end) (point-max)))
+                               'current
+                             t))
           depth (aref scan 1)
           mindepth (aref scan 2)
           open (aref scan 3)
@@ -625,7 +655,10 @@ Large subjects retain direct reads. Never copy text on an edit tick."
           done (aref scan 13))
     (while (and (< i end) (not done))
       (setq abs (+ offset i))
-      (setq ch (if buffer-text (nelisp--gb-char region i) (aref region i))
+      (setq ch (if buffer-text
+                   (if (eq buffer-text 'current) (char-after abs)
+                     (nelisp--gb-char region i))
+                 (aref region i))
             raw (if (and (null syntax-property) (< ch 128))
                     (aref ascii ch)
                   (emacs-syntax-table--parse-code tbl ascii ch syntax-property))
@@ -696,7 +729,7 @@ Large subjects retain direct reads. Never copy text on an edit tick."
           (when (and (null syntax-property) (< raw 16))
             (if buffer-text
                 (setq i (1- (emacs-syntax-table--parse-ascii-run
-                             region ascii (1+ i) end nil t)))
+                             region ascii (1+ i) end nil buffer-text)))
               ;; CH and CODE are dead after this clause; the next iteration
               ;; reloads them. Reuse their slots instead of binding run temps.
               (progn
