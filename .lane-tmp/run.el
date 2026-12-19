@@ -3,5 +3,5 @@
   (when (getenv "STRESS") (setq gc-cons-threshold 20000))
   (when m (nelisp--vmproto-mode 1))
   (let ((r (funcall (intern c) n)))
-    (when m (nelisp--vmproto-mode 0))
+    (when m (princ (format "reason=%S " (nelisp--vmproto-mode 0))))
     (princ (if (listp r) (if (getenv "MEAS") (car r) (list (length r) (car r) (car (last r)))) r))))
