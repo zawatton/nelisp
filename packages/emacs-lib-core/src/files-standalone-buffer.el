@@ -900,28 +900,12 @@ native `compare-strings' calls finds the answer without a per-char loop."
     lo))
 
 ;; Raw-byte characters (the eight-bit chars an invalid UTF-8 byte decodes to)
-;; must be written back as the single byte they stand for.  Finding them in
-;; a megabyte of text costs a full scan, so the reader notes once, from the
-;; byte count alone, whether the text it inserted has any.
-(defvar files--buffer-raw-bytes nil
-  "Non-nil when the file text read into this buffer held raw-byte characters.")
-(make-variable-buffer-local 'files--buffer-raw-bytes)
-(put 'files--buffer-raw-bytes 'permanent-local t)
-
-(defconst files--raw-byte-scan-limit 2000
-  "Longest text, in characters, that is always checked for raw-byte characters.
-Finding them costs about 140 instructions per non-ASCII character, several
-times the cost of a whole save of a large file, so longer text is converted
-only when the reader noted raw bytes in this buffer.  Raw-byte characters
-that reach a long text by yank or insert are written in Emacs's two-byte
-internal form; that is a known gap.")
-
+;; must be written back as the single byte they stand for.  `string-as-unibyte'
+;; does that; on text without such characters it is a native scan and a copy.
 (defun files--needs-unibyte-p (text)
   "Return non-nil when TEXT must go through `string-as-unibyte' to be written."
   (and (multibyte-string-p text)
-       (or files--buffer-raw-bytes
-           (and (<= (length text) files--raw-byte-scan-limit)
-                (string-match-p "[^[:ascii:]]" text)))))
+       (/= (string-bytes text) (length text))))
 
 (defconst files--utf-8-bom "\357\273\277"
   "The UTF-8 byte order mark as unibyte bytes.")
@@ -960,8 +944,6 @@ internal form; that is a known gap.")
          (pos (point))
          (eol nil)
          (bom nil)
-         (raw-bytes nil)
-         (nbytes nil)
          (detected nil)
          (used nil))
     (unless text
@@ -977,7 +959,6 @@ internal form; that is a known gap.")
                (not (eq base 'raw-text)))
       ;; Charset decoding only; the line ends of the systems this function
       ;; owns are converted below.
-      (setq nbytes (length text))
       (setq text (files--decode-file-bytes
                   text (cond ((not coding) 'utf-8-unix)
                              ((not own) coding)
@@ -986,15 +967,6 @@ internal form; that is a known gap.")
                                                      utf-8-with-signature))
                               'utf-8-unix)
                              (t coding)))))
-    ;; Bytes that are not valid UTF-8 arrive as raw-byte characters: the
-    ;; reader hands back a unibyte string, or a decoded string that is longer
-    ;; in bytes than the file text it came from.
-    (when (and enable-multibyte-characters
-               (or undecided (memq base '(utf-8 utf-8-with-signature)))
-               (string-match-p "[^[:ascii:]]" text))
-      (setq raw-bytes
-            (or (not (multibyte-string-p text))
-                (and nbytes (> (string-bytes text) nbytes)))))
     ;; GNU coding.c: `undecided' on text with a NUL byte is binary
     ;; (`no-conversion', nothing converted); otherwise the line-end type is
     ;; detected unless the coding system or `inhibit-eol-conversion' fixes it.
@@ -1036,8 +1008,6 @@ internal form; that is a known gap.")
                    (t 'undecided))
              (or (files--coding-eol coding) detected)))))
     (setq last-coding-system-used used)
-    (when (or raw-bytes visit replace)
-      (setq files--buffer-raw-bytes raw-bytes))
     (let ((start (point)) (new-pos pos))
       (when replace
         ;; GNU fileio.c keeps the head and tail the buffer shares with the

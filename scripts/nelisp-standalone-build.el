@@ -38179,6 +38179,19 @@ bytes are written into a fresh 8-byte buffer instead."
         (let* ((byte (m5_byte_at sx i)))
           (if (>= byte 128) char-index
             (bf_first_nonascii_char sx (+ i 1) n (+ char-index 1))))))
+    ;; 1 when the multibyte text DATA of N bytes holds a raw-byte character (lead byte C0 or C1,
+    ;; which valid UTF-8 never uses).  Eight bytes a step: the zero-byte test on (byte & FE) ^ C0.
+    (defun bf_raw_byte_lead_p (data n)
+      (let* ((i 0) (hit 0) (x 0))
+        (seq
+         (while (if (= hit 0) (<= (+ i 8) n) 0)
+           (setq x (logxor (logand (ptr-read-u64 data i) -72340172838076674) -4557430888798830400))
+           (if (= (logand (logand (- x 72340172838076673) (logxor x -1)) -9187201950435737472) 0)
+               (setq i (+ i 8))
+             (setq hit 1)))
+         (while (if (= hit 0) (< i n) 0)
+           (if (= (logand (ptr-read-u8 data i) 254) 192) (setq hit 1) (setq i (+ i 1))))
+         hit)))
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun bf_string_as_unibyte_w (sx _pad)
       (let* ((out (alloc-bytes 32 8)))
@@ -38189,6 +38202,9 @@ bytes are written into a fresh 8-byte buffer instead."
           (if (= (bf_string_unibyte_p sx) 1)
               (seq (wf_copy32 out sx) 0)
             (bf_copy_string_tag sx 14 out))
+        ;; Without raw-byte characters the bytes are the text's own bytes: copy them.
+        (if (= (bf_raw_byte_lead_p (bf_str_ptr sx) (bf_str_len sx)) 0)
+            (bf_copy_string_tag sx 14 out)
         (let ((ms (alloc-bytes 32 8)) (i 0) (n (bf_str_len sx)))
           (seq (m5_make_builder ms n 1)
                (while (< i n)
@@ -38199,7 +38215,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                  (logand (m5_byte_at sx (+ i 1)) 63)))
                             (setq i (+ i 2)))
                      (seq (mut-str-push-byte ms b) (setq i (+ i 1))))))
-               (mut-str-finalize ms out) 0)))
+               (mut-str-finalize ms out) 0))))
         ) 0)
             out
           (nl_abi_fail 1 0))))
