@@ -874,7 +874,10 @@ EOF
                       (insert "\n"))
                   (require (quote nelisp-standalone-build))
                   (with-temp-file (getenv "NELISP_AI_REPL_RUNTIME")
-                    (insert (nelisp-standalone--artifact-command-runtime-src t))))' \
+                    ;; A session started from a runtime image defaults to
+                    ;; dynamic binding, and the runtime has closures.
+                    (insert ";;; -*- lexical-binding: t; -*-\n"
+                            (nelisp-standalone--artifact-command-runtime-src t))))' \
         2> "$repl_tmp_dir/generate.log" &
     repl_generator_pid=$!
     wait "$repl_generator_pid"
