@@ -1,6 +1,6 @@
 ;;; nelisp-vmproto.el --- prototype fast byte-code loop (experiment) -*- lexical-binding: t; -*-
-;; Always built (vmloop1 R1); selected at run time by (nelisp--vmproto-mode N), default 0.  Emits `wf_vmproto_run' with raw x86-64 bytes
-;; and links it with a 2112-byte data block `nl_vmproto_mode' (see .lane-tmp/NOTES.md).
+;; Always built (vmloop1 R1); selected at run time by (nelisp--vmproto-mode N), default 2.  Emits `wf_vmproto_run' with raw x86-64 bytes
+;; and links it with a 2112-byte data block `nl_vmproto_mode'.
 (require 'nelisp-asm-x86_64)
 (require 'nelisp-static-linker)
 
@@ -753,7 +753,9 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
   (let* ((text (nelisp-vmproto-text)))
     (nelisp-link-unit-make
      "vmproto.o"
-     (list (cons 'text text) (cons 'data (apply #'unibyte-string (make-list (if vmp--count 3240000 8192) 0))))
+     (list (cons 'text text) (cons 'data ;; Word 0 is the switch: 2 = the fast loop runs any frame it can recover
+                 ;; (the default); (nelisp--vmproto-mode 0) returns to the older loop.
+                 (apply #'unibyte-string 2 (make-list (if vmp--count 3239999 8191) 0))))
      (list (nelisp-link-symbol "wf_vmproto_run" 0 :section 'text :bind 'global :type 'func)
            (nelisp-link-symbol "nl_vmproto_mode" 0 :section 'data :bind 'global :type 'object))
      (reverse vmp--relocs))))

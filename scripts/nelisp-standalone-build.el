@@ -84614,8 +84614,9 @@ The native dialect takes one ELSE expression; use seq for several effects."
   nelisp-standalone--applyfn-m5-helpers))
 
 
-;;; vmproto experiment (NELISP_VMPROTO=1 only; see .lane-tmp/NOTES.md).  With the
-;;; flag unset every form below returns what the old code had.
+;;; The fast bytecode loop (scripts/nelisp-vmproto.el) and its switch.
+;;; (nelisp--vmproto-mode 0) returns to the older loop, 1 runs only the first frame
+;;; of an activation in the fast loop, 2 (the default) every frame it can recover.
 (when (nelisp-standalone--vmproto-p)
   (setq nelisp-standalone--applyfn-bf-arms
         (cons '((:lit "nelisp--vmproto-mode") :word . (wf_vmproto_mode_w args 0))

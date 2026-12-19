@@ -1,7 +1,0 @@
-(load (expand-file-name ".lane-tmp/fns6.el") nil t)
-(let* ((n (string-to-number (getenv "N"))) (c (intern (getenv "CASE"))) (md (string-to-number (getenv "MODE"))))
-  (setq gc-cons-threshold (if (getenv "GCT") (string-to-number (getenv "GCT")) 20000))
-  (when (> md 0) (nelisp--vmproto-mode md))
-  (let ((r (condition-case e (funcall c n) (error (list 'err e)) (quit (list 'quit)))))
-    (when (> md 0) (nelisp--vmproto-mode 0))
-    (princ (format "RESULT %S" r))))
