@@ -165,7 +165,7 @@
 (defun vmp--emit-call (op k &optional width)
   "Call of a byte-code function with K (0..5) fixed arguments, or the general call (K nil, op 300)
 for &optional/&rest functions; argc is then in xmm0."
-  (let ((gen (null k)) (width (or width 0)))
+  (let* ((gen (null k)) (width (or width 0)) (direct (> width 0)))
     (vmp--handler op (lambda ()
         (when (> width 0)
           (if (= width 1) (vmp-movzx8 vmp-rcx (list 'M vmp-r12 0)) (vmp-movzx16 vmp-rcx (list 'M vmp-r12 0)))
@@ -175,8 +175,11 @@ for &optional/&rest functions; argc is then in xmm0."
                   (L (s) (intern (format "%s_%d" s op))))
         (vmp-cmpi (list 'M vmp-r15 40) 0) (dj 'ne)
         (vmp-lea-sym 0 "nl_gc_until") (vmp-cmpi (list 'M 0 0) 0) (dj 'l)
-        (unless gen (vmp-ld 0 vmp-rbx (- (+ 8 (* 8 k))))) (unless gen (vmp-cmpi32 0 4096)) (unless gen (dj 'b))
-        (unless gen (vmp-mov-load vmp-rcx 0) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx 6) (dj 'ne)
+        ;; The general entry (op 300) gets a checked function in rsi from `c-togen'; the operand forms
+        ;; (38, 39: DIRECT) come straight from the dispatcher and must load and check it themselves.
+        (cond (direct (vmp--rbxp op nil 0) (vmp-ld 0 0 -8)) ((not gen) (vmp-ld 0 vmp-rbx (- (+ 8 (* 8 k))))))
+        (when (or direct (not gen)) (vmp-cmpi32 0 4096) (dj 'b)
+        (vmp-mov-load vmp-rcx 0) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx 6) (dj 'ne)
         (vmp-mov vmp-rsi 0)
         (vmp-movzx8 vmp-rdx (list 'M 0 -6)) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 17) (vmp-jcc 'e (L 'c-have))
         (vmp-cmpi vmp-rdx 4) (vmp-jcc 'ne (L 'c-bi))
@@ -184,7 +187,7 @@ for &optional/&rest functions; argc is then in xmm0."
         (vmp-mov-load vmp-rcx vmp-rsi) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx 6) (vmp-jcc 'ne (L 'c-bi))
         (vmp-movzx8 vmp-rdx (list 'M vmp-rsi -6)) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 17) (vmp-jcc 'ne (L 'c-bi))
         (vmp--label (L 'c-have)))
-        (unless gen (vmp-ld vmp-rdx vmp-rsi -6) (vmp-mov vmp-rcx vmp-rdx) (vmp-shri vmp-rcx 8) (vmp-cmpi vmp-rcx 4) (dj 'b)
+        (when (or direct (not gen)) (vmp-ld vmp-rdx vmp-rsi -6) (vmp-mov vmp-rcx vmp-rdx) (vmp-shri vmp-rcx 8) (vmp-cmpi vmp-rcx 4) (dj 'b)
         (vmp-testi8 vmp-rdx 64) (dj 'ne) (vmp-testi8 vmp-rdx 128) (vmp-jcc 'e (L 'c-prep))
          (unless gen (vmp-cmpi32 (list 'M vmp-rsi 10) (+ 1 (ash k 10) (ash k 2))) (vmp-jcc 'ne (L 'c-togen))))
         (vmp-ld vmp-rdi vmp-rsi 34) (vmp-mov-load vmp-rcx vmp-rdi) (vmp-andi32 vmp-rcx 3) (vmp-cmpi vmp-rcx 1) (dj 'ne)
@@ -239,7 +242,10 @@ for &optional/&rest functions; argc is then in xmm0."
         ;; then run the call op again; a refusal declines as before (reason 11), once per call.
         (vmp--label (L 'c-prep))
         (vmp-subi vmp-rsp 16) (vmp-mov vmp-rdi vmp-rsi) (vmp-call-sym "wf_vl_ready2") (vmp-addi vmp-rsp 16)
-        (vmp--op nil #x85 0 0) (vmp-dj 'e 11) (vmp-subi vmp-r12 (1+ width)) (vmp--dispatch)
+        (vmp--op nil #x85 0 0)
+        (if (not direct) (vmp-dj 'e 11)
+          (push 11 vmp--stubs) (vmp-jcc 'ne (L 'c-prok)) (vmp-subi vmp-r12 width) (vmp-jmp 'dx11) (vmp--label (L 'c-prok)))
+        (vmp-subi vmp-r12 (1+ width)) (vmp--dispatch)
         (vmp--label (L 'c-deep))
         (vmp-subi vmp-rsp 32) (vmp-st vmp-rsp 0 vmp-rsi) (vmp-st vmp-rsp 8 vmp-rdi) (when gen (vmp-movq-from-xmm 0 0) (vmp-st vmp-rsp 16 0)) (vmp-mov vmp-rdi vmp-r10) (vmp-mov vmp-rsi vmp-r8)
         (vmp-call-sym "nl_eval_depth_limit")
@@ -249,23 +255,27 @@ for &optional/&rest functions; argc is then in xmm0."
         ;; call machinery (wf_vl_callb = wf_bytecode_call) without leaving the loop.  The block words a
         ;; nested loop entry (mapcar into byte code) overwrites are saved around the call.
         ;; rc 0 done (value in the function slot), 2 declined before any effect, else signalled.
-        (unless gen
+        (when (or direct (not gen))
           (vmp--label (L 'c-bi))
           (vmp-subi vmp-rsp 64)
           (dolist (w '((8 . 0) (32 . 8) (2128 . 16) (56 . 24) (24 . 32) (40 . 40)))
             (vmp-ld 0 vmp-r15 (car w)) (vmp-st vmp-rsp (cdr w) 0))
           (vmp-ld vmp-rdi vmp-r15 24) (vmp-mov vmp-rsi vmp-r14)
           (vmp-mov vmp-rdx vmp-rbx) (vmp-sub64 vmp-r14 vmp-rdx) (vmp-shri vmp-rdx 3)
-          (vmp-movi32 vmp-rcx k) (vmp-ld vmp-r8 vmp-r15 32)
+          (if direct (progn (vmp-movq-from-xmm vmp-rcx 0) (vmp-st vmp-rsp 48 vmp-rcx)) (vmp-movi32 vmp-rcx k)) (vmp-ld vmp-r8 vmp-r15 32)
           (vmp-call-sym "wf_vl_callb")
           (dolist (w '((8 . 0) (32 . 8) (2128 . 16) (56 . 24) (24 . 32)))
             (vmp-ld vmp-rcx vmp-rsp (cdr w)) (vmp-st vmp-r15 (car w) vmp-rcx))
           (vmp-ld vmp-rcx vmp-r15 40) (vmp-ld vmp-rdx vmp-rsp 40) (vmp-or64 vmp-rdx vmp-rcx) (vmp-st vmp-r15 40 vmp-rcx)
+          (when direct (vmp-ld vmp-rcx vmp-rsp 48))
           (vmp-addi vmp-rsp 64)
           (vmp--op nil #x85 0 0) (vmp-jcc 'ne (L 'c-bi2))
-          (vmp-subi vmp-rbx (* 8 k)) (vmp--dispatch)
+          (if direct (progn (vmp-shli vmp-rcx 3) (vmp-sub64 vmp-rcx vmp-rbx)) (vmp-subi vmp-rbx (* 8 k))) (vmp--dispatch)
           (vmp--label (L 'c-bi2))
-          (vmp--op nil #x83 7 0 2) (vmp-dj 'e 12) (vmp-jmp 'exiterr))
+          (vmp--op nil #x83 7 0 2)
+          (if (not direct) (vmp-dj 'e 12)
+            (push 12 vmp--stubs) (vmp-jcc 'ne 'exiterr) (vmp-subi vmp-r12 width) (vmp-jmp 'dx12))
+          (vmp-jmp 'exiterr))
         (unless gen (vmp--label (L 'c-togen)) (vmp-movi32 0 k) (vmp-movq-to-xmm 0 0) (vmp-jmp 'h300))
         (dolist (k (reverse stubs)) (vmp--label (intern (format "d%d_%d" op k))) (vmp-sti vmp-r15 2112 k) (vmp-addm1 vmp-r15 (+ 2176 (* 8 k)) 1) (vmp-jmp (pcase width (0 'exit1) (1 'exit2) (_ 'exit3))))))))))   ; closes let, cl-flet, lambda
 
@@ -351,7 +361,7 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
   (vmp-lea vmp-rbx (list 'M vmp-r14 0 0 8))
   ;; switch: jump inside the loop; the target was checked against the code length by wf_bytecode_switch
   (vmp-cmpi32 vmp-r10 183) (vmp-jcc 'ne 'gen-chk)
-  (vmp-ld vmp-rdx vmp-r15 2144) (vmp-cmpi vmp-rdx -1) (vmp-jcc 'e 'gen-chk)
+  (vmp-ld vmp-rdx vmp-r15 2160) (vmp-cmpi vmp-rdx -1) (vmp-jcc 'e 'gen-chk)
   (vmp-lea vmp-rdx (list 'M vmp-r13 0 vmp-rdx 1))
   (vmp-cmp64 vmp-r12 vmp-rdx) (vmp-jcc 'b 'gen-back)
   (vmp--op t #x89 vmp-rdx vmp-r12) (vmp-jmp 'gen-chk)

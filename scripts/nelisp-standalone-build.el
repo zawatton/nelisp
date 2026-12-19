@@ -30569,7 +30569,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; for BASE (same helpers, same arguments): returns the new sp (>= 0), -2 declined before any
     ;; effect (the present loop repeats the op and signals or handles it), -1 signalled.  OPERAND is
     ;; the constant word for varref (8), the count for listN/concatN/insertN, else 0.  Switch (183)
-    ;; leaves its target pc (-1: no jump) in block +2144; the code length comes from the footer in +2152.
+    ;; leaves its target pc (-1: no jump) in block +2160 (+2144 is the code-change flag); the code length comes from the footer in +2152.
     (defun wf_vl_codelen (code)
       (if (= (logand code 7) 4)
           (let ((cb-n (ptr-read-u64 (- code 4) 8)))
@@ -30592,7 +30592,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (let* ((foot (ptr-read-u64 (data-addr nl_vmproto_mode) 2152))
                   (target (wf_bytecode_switch mem sp (wf_vl_codelen (heap-read-u64 foot 24)) sc)))
              (if (< target -1) -2
-               (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 2144 target) (- sp 2)))))
+               (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 2160 target) (- sp 2)))))
           ((or (= base 64) (= base 162))
            (let* ((w (heap-read-u64 top 0)))
              (if (= (wf_bytecode_w_consp w) 1)
