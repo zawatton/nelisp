@@ -5271,6 +5271,16 @@ Unlike `load', this never searches `load-path' or adds a suffix."
 (unless (fboundp 'define-short-documentation-group)
   (autoload 'define-short-documentation-group "shortdoc" nil nil 'macro))
 
+;; GNU mule-cmds.el (`set-default-coding-systems') makes the default value of
+;; `buffer-file-coding-system' utf-8-unix in a UTF-8 locale; the C initial
+;; value (emacs-c-vars-gnu.el) is nil.  Set it here, at the absolute tail of
+;; the bootstrap, once the coding systems exist: bootstrap file reads run
+;; `after-insert-file-set-coding', which fails on a coding system that is not
+;; defined yet.  `write-region' and `insert-file-contents'
+;; (files-standalone-buffer.el) rely on the default.
+(unless (default-value 'buffer-file-coding-system)
+  (setq-default buffer-file-coding-system 'utf-8-unix))
+
 (provide 'emacs-load)
 
 ;;; emacs-load.el ends here
