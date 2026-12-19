@@ -2930,12 +2930,15 @@ buffer hook.")
 
 (defun emacs-redisplay--ml-count-newlines (start end)
   "Count newline characters in START..END without copying the source text."
-  (save-excursion
-    (goto-char start)
-    (let ((count 0))
-      (while (search-forward "\n" end t)
-        (setq count (1+ count)))
-      count)))
+  (if (<= (- end start) 1)
+      ;; Typing: the range is empty or one character.
+      (if (and (< start end) (eq (char-after start) ?\n)) 1 0)
+    (save-excursion
+      (goto-char start)
+      (let ((count 0))
+        (while (search-forward "\n" end t)
+          (setq count (1+ count)))
+        count))))
 
 (defun emacs-redisplay--ml-newlines-between (start end)
   "Count newline characters at positions in the half-open range START..END."
@@ -3156,63 +3159,60 @@ listed in `emacs-redisplay--edit-region-quiet-hooks'."
 
 (defun emacs-redisplay--ml-newline-before-change (beg end)
   "Record newline, visibility, and `%l' cache inputs before an edit."
-  (unless (and (integerp emacs-redisplay--ml-newline-total)
-               (equal emacs-redisplay--ml-newline-tick
-                      (buffer-modified-tick)))
-    (setq emacs-redisplay--ml-newline-total nil
-          emacs-redisplay--ml-newline-tick nil
-          emacs-redisplay--ml-newline-changes nil)
-    ;; A newly created buffer starts with a known empty line index.  Edits
-    ;; then maintain the count using only the changed range.
-    (when (and (= (point-min) 1) (= (point-max) 1))
-      (setq emacs-redisplay--ml-newline-total 0
-            emacs-redisplay--ml-newline-tick (buffer-modified-tick))))
-  (let* ((char-tick (if (fboundp 'buffer-chars-modified-tick)
+  (let* ((tick (buffer-modified-tick))
+         (char-tick (if (fboundp 'buffer-chars-modified-tick)
                         (buffer-chars-modified-tick)
-                      (buffer-modified-tick)))
-         (line-cache-snapshots
-          (let ((entries emacs-redisplay--ml-line-cache-entries)
-                valid)
-            (while entries
-              (let ((entry (car entries)))
-                (when (and (integerp (aref entry 1))
-                           (integerp (aref entry 2))
-                           (equal (aref entry 3) char-tick)
-                           (= (aref entry 4) (point-min)))
-                  (push (list (aref entry 0) (aref entry 1)
-                              (aref entry 2) (aref entry 4))
-                        valid)))
-              (setq entries (cdr entries)))
-            (nreverse valid)))
-         (newline-cache-valid
-          (and (integerp emacs-redisplay--ml-newline-total)
-               (equal emacs-redisplay--ml-newline-tick
-                      (buffer-modified-tick))))
-         (line-index-valid
-          (and (vectorp emacs-redisplay--ml-line-index)
-               (> (length emacs-redisplay--ml-line-index) 0)
-               (equal emacs-redisplay--ml-line-index-char-tick char-tick)
-               (= emacs-redisplay--ml-line-index-min (point-min))))
-         (old-newlines
-          (when (or line-cache-snapshots newline-cache-valid line-index-valid)
-            (emacs-redisplay--ml-count-newlines beg end)))
-         (edit-old-newlines
-          (cond ((integerp old-newlines) old-newlines)
-                ((<= (- end beg) 8192)
-                 (emacs-redisplay--ml-count-newlines beg end))
-                (t nil)))
-         (edit-invisible-edge
-          (or (> (- end beg) 8192)
-              (emacs-redisplay--invisible-property-edge-in-range-p beg end))))
-    (push (list beg (- end beg) old-newlines
-                nil nil nil nil
-                line-index-valid
-                (buffer-modified-tick)
-                (if (fboundp 'buffer-chars-modified-tick)
-                    (buffer-chars-modified-tick)
-                  (buffer-modified-tick))
-                edit-old-newlines edit-invisible-edge line-cache-snapshots)
-          emacs-redisplay--ml-newline-changes)))
+                      tick)))
+    (unless (and (integerp emacs-redisplay--ml-newline-total)
+                 (equal emacs-redisplay--ml-newline-tick tick))
+      (setq emacs-redisplay--ml-newline-total nil
+            emacs-redisplay--ml-newline-tick nil
+            emacs-redisplay--ml-newline-changes nil)
+      ;; A newly created buffer starts with a known empty line index.  Edits
+      ;; then maintain the count using only the changed range.
+      (when (and (= (point-min) 1) (= (point-max) 1))
+        (setq emacs-redisplay--ml-newline-total 0
+              emacs-redisplay--ml-newline-tick tick)))
+    (let* ((line-cache-snapshots
+            (let ((entries emacs-redisplay--ml-line-cache-entries)
+                  valid)
+              (while entries
+                (let ((entry (car entries)))
+                  (when (and (integerp (aref entry 1))
+                             (integerp (aref entry 2))
+                             (equal (aref entry 3) char-tick)
+                             (= (aref entry 4) (point-min)))
+                    (push (list (aref entry 0) (aref entry 1)
+                                (aref entry 2) (aref entry 4))
+                          valid)))
+                (setq entries (cdr entries)))
+              (nreverse valid)))
+           (newline-cache-valid
+            (and (integerp emacs-redisplay--ml-newline-total)
+                 (equal emacs-redisplay--ml-newline-tick tick)))
+           (line-index-valid
+            (and (vectorp emacs-redisplay--ml-line-index)
+                 (> (length emacs-redisplay--ml-line-index) 0)
+                 (equal emacs-redisplay--ml-line-index-char-tick char-tick)
+                 (= emacs-redisplay--ml-line-index-min (point-min))))
+           (old-newlines
+            (when (or line-cache-snapshots newline-cache-valid line-index-valid)
+              (emacs-redisplay--ml-count-newlines beg end)))
+           (edit-old-newlines
+            (cond ((integerp old-newlines) old-newlines)
+                  ((<= (- end beg) 8192)
+                   (emacs-redisplay--ml-count-newlines beg end))
+                  (t nil)))
+           (edit-invisible-edge
+            (or (> (- end beg) 8192)
+                (emacs-redisplay--invisible-property-edge-in-range-p beg end))))
+      (push (list beg (- end beg) old-newlines
+                  nil nil nil nil
+                  line-index-valid
+                  tick
+                  char-tick
+                  edit-old-newlines edit-invisible-edge line-cache-snapshots)
+            emacs-redisplay--ml-newline-changes))))
 
 (defun emacs-redisplay--record-edit-region (change beg end old-length)
   "Record a cheap tick-keyed edit region using CHANGE's before-change data."

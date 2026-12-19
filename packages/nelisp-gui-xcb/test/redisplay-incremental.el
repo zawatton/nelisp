@@ -4178,6 +4178,17 @@ With HIDE, the end of the row is hidden, so its text is longer than its glyphs."
                         (emacs-redisplay--cursor-for-point matrix point)))))))
        (kill-buffer b)))))
 
+(ert-deftest gui-incremental/newline-count-of-short-ranges ()
+  "Ranges of zero or one character are counted without a search."
+  (with-temp-buffer
+    (insert "a\n\nbc\n")
+    (goto-char 3)
+    (dolist (start (number-sequence 1 (point-max)))
+      (dolist (end (number-sequence start (point-max)))
+        (should (= (emacs-redisplay--ml-count-newlines start end)
+                   (cl-count ?\n (buffer-substring start end))))))
+    (should (= (point) 3))))
+
 (ert-deftest gui-incremental/mode-line-cache-values-notice-every-change ()
   "The in-place comparison must agree with comparing freshly built keys."
   (with-temp-buffer
