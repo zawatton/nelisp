@@ -2546,13 +2546,15 @@ POINT on MATRIX's current rows."
                     (source-row-p
                      (or (eq row-kind :source) empty-numbered-source-row))
                     (glyphs (emacs-redisplay-glyph-row-glyphs row))
-                    (used (min (length glyphs)
-                               (emacs-redisplay-glyph-row-used row)))
-                    (index 0)
+                    ;; Scan from the end: synthetic gutter and indentation
+                    ;; glyphs come first in a row.
+                    (index (min (length glyphs)
+                                (emacs-redisplay-glyph-row-used row)))
                     (has-source-glyph nil))
                (and source-row-p
                     (progn
-                      (while (and (< index used) (not has-source-glyph))
+                      (while (and (> index 0) (not has-source-glyph))
+                        (setq index (1- index))
                         (let ((glyph (aref glyphs index)))
                           ;; A newline carries a source position but has no
                           ;; visible cell. Synthetic gutter glyphs also do not
@@ -2561,8 +2563,7 @@ POINT on MATRIX's current rows."
                                      (not (emacs-redisplay-glyph-synthetic glyph))
                                      (not (eq (emacs-redisplay-glyph-char glyph) ?\n))
                                      (emacs-redisplay--effective-buf-pos row glyph))
-                            (setq has-source-glyph t)))
-                        (setq index (1+ index)))
+                            (setq has-source-glyph t))))
                       (not has-source-glyph)))))
         (cons row-index
               (or (emacs-redisplay-glyph-row-number-columns

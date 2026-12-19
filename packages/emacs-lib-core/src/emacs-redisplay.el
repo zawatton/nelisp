@@ -6618,8 +6618,17 @@ previous row of the same logical line (Doc 06 E1)."
              (emacs-redisplay--overlays-in start (1+ end) buffer))))
       (mapcar (lambda (overlay)
                 (list (overlay-start overlay) (overlay-end overlay)
-                      (copy-tree (overlay-properties overlay))))
+                      (emacs-redisplay--copy-overlay-properties overlay)))
               layout))))
+
+(defun emacs-redisplay--copy-overlay-properties (overlay)
+  "Return a copy of OVERLAY's property list that later changes cannot alter."
+  (let* ((properties (overlay-properties overlay))
+         (rest properties))
+    (while (and rest (atom (car rest)))
+      (setq rest (cdr rest)))
+    ;; Without nested lists the list itself is all there is to copy.
+    (if rest (copy-tree properties) (copy-sequence properties))))
 
 (defun emacs-redisplay--snapshot-fingerprint (window buffer width height &optional defer-lines)
   "Cheap fingerprint of inputs that affect WINDOW's glyph-matrix output.
@@ -7005,12 +7014,15 @@ the cached location cannot safely represent the new text."
              (new-padding (and (integerp field-padding)
                                (- field-padding width-delta)))
              (padding-index (and (> (length locator) 9) (aref locator 9)))
-             (new-spans (mapcar (lambda (span) (cons (car span) (cdr span)))
-                                spans))
+             (different-width-p (/= width-delta 0))
+             ;; An equal-width field replaces one span and shares the rest.
+             (new-spans (if different-width-p
+                            (mapcar (lambda (span) (cons (car span) (cdr span)))
+                                    spans)
+                          (copy-sequence spans)))
              (pad-span (and (integerp padding-index)
                             (nth padding-index new-spans)))
              (pad-text (and pad-span (car pad-span)))
-             (different-width-p (/= width-delta 0))
              (padding-valid
               (or (not different-width-p)
                   (cond
@@ -7050,7 +7062,10 @@ the cached location cannot safely represent the new text."
         (setq new-span-text
               (concat (substring span-text 0 offset)
                       replacement (substring span-text end)))
-        (setcar (nth span-index new-spans) new-span-text)
+        (if same-width-p
+            (setcar (nthcdr span-index new-spans)
+                    (cons new-span-text (cdr span)))
+          (setcar (nth span-index new-spans) new-span-text))
         (aset new-locator 2 (length number-text))
         (aset new-locator 5 number-text)
         (when different-width-p
@@ -9635,7 +9650,9 @@ The current buffer must be WINDOW's buffer."
              (emacs-redisplay-default-tab-width tab-width)
              (new (emacs-redisplay--snapshot-fingerprint window buffer width height t)))
         (when (emacs-redisplay--cursor-only-inputs-equal-p old new)
-          (let ((cursor (emacs-redisplay--cursor-for-point matrix position)))
+          (let ((cursor (emacs-redisplay--cursor-for-point
+                         matrix position
+                         (car-safe (emacs-redisplay-glyph-matrix-cursor matrix)))))
             (when cursor
               (let* ((old-spans (aref old 23))
                      (spans (emacs-redisplay--xcb-cursor-line-spans
@@ -13969,18 +13986,26 @@ replacement ranges render once, and overlay strings contribute to row width."
                      (aref (emacs-redisplay-glyph-row-glyphs row) (1- used)))))
     (and glyph (eql position (emacs-redisplay--effective-buf-pos row glyph)))))
 
-(defun emacs-redisplay--cursor-for-point (matrix point)
-  "Return (ROW . COL) in MATRIX corresponding to buffer POINT, or nil."
+(defun emacs-redisplay--cursor-for-point (matrix point &optional hint)
+  "Return (ROW . COL) in MATRIX corresponding to buffer POINT, or nil.
+HINT, when non-nil, is a row index near the answer.  Row positions never
+decrease, so rows above one that starts before POINT cannot contain it."
   (let* ((rows (emacs-redisplay-glyph-matrix-rows matrix))
          (h (emacs-redisplay-glyph-matrix-height matrix))
          (inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
          (fingerprint (emacs-redisplay-glyph-matrix-fingerprint matrix))
          (xcb (or emacs-redisplay--xcb-window-p
                   (and (> (length fingerprint) 26) (aref fingerprint 26))))
+         (first (if (and (integerp hint) (< -1 hint h)) hint 0))
          (found nil))
+    (while (and (> first 0)
+                (let ((start (emacs-redisplay-glyph-row-start-pos (aref rows first))))
+                  (not (and start (< start point)))))
+      (setq first (1- first)))
     (catch 'done
-      (dotimes (r h)
-        (let* ((row (aref rows r))
+      (dotimes (offset (- h first))
+        (let* ((r (+ first offset))
+               (row (aref rows r))
                (s (emacs-redisplay-glyph-row-start-pos row))
                (e (emacs-redisplay-glyph-row-end-pos row))
                ;; Several glyphs for one source character can straddle a
