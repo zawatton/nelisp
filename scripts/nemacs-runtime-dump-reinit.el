@@ -491,6 +491,9 @@ the Lisp watcher registry."
       (put 'system-name 'nemacs-cached-value name)))
   (when (fboundp 'emacs-subr-extras-initialize-user-identity)
     (emacs-subr-extras-initialize-user-identity))
+  ;; The Windows image holds the bake environment's shell; use this process's.
+  (when (fboundp 'emacs-process-windows-init-shell)
+    (emacs-process-windows-init-shell))
   t)
 
 (defconst nemacs-runtime-dump--required-fx-names

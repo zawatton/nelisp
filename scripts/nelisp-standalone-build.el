@@ -51079,18 +51079,28 @@ those async names unsupported."
                         (setq i (+ i 1))))))))
               (ptr-write-u8 dst p 34)
               (+ p 1)))))
+       ;; An argument given as (STRING) is written verbatim: cmd.exe does not
+       ;; follow the CommandLineToArgvW rules.
+       (defun nl_win_arg_string (arg_sx)
+         (if (= (sexp-tag arg_sx) 7) (nl_cons_car_ptr arg_sx) arg_sx))
        (defun nl_win_cmdline_bound (arglst)
          (if (= (sexp-tag arglst) 7)
-             (+ (+ (* 2 (nl_bi_strlen (nl_cons_car_ptr arglst))) 3)
+             (+ (+ (* 2 (nl_bi_strlen (nl_win_arg_string
+                                       (nl_cons_car_ptr arglst)))) 3)
                 (nl_win_cmdline_bound (nl_cons_cdr_ptr arglst)))
            0))
        (defun nl_win_cmdline_write_args (dst pos lst)
          (if (= (sexp-tag lst) 7)
-             (let* ((car_sx (nl_cons_car_ptr lst)) (p (+ pos 1)))
+             (let* ((car_sx (nl_cons_car_ptr lst))
+                    (str_sx (nl_win_arg_string car_sx))
+                    (ptr (nl_bi_strptr str_sx))
+                    (len (nl_bi_strlen str_sx))
+                    (p (+ pos 1)))
                (seq
                 (ptr-write-u8 dst pos 32)
-                (setq p (nl_win_quote_arg
-                         dst p (nl_bi_strptr car_sx) (nl_bi_strlen car_sx)))
+                (setq p (if (= (sexp-tag car_sx) 7)
+                            (nl_win_write_raw dst p ptr len)
+                          (nl_win_quote_arg dst p ptr len)))
                 (nl_win_cmdline_write_args dst p (nl_cons_cdr_ptr lst))))
            pos))
        ;; argv[0] gets forward slashes converted to backslashes: cmd.exe (and
@@ -51514,9 +51524,15 @@ Other targets return nil, preserving their generated process source exactly."
            object)))
       (defun nl_bi_process_windows_poll (args out)
         (nl_abi_word_to_rc (nl_bi_process_windows_poll_w args 0) out))
+      ;; A fixnum before the program is a HANDLE the child inherits as stderr;
+      ;; the caller opened it as inheritable and still owns it.  Without one,
+      ;; stderr shares the stdout pipe.
       (defun nl_bi_process_windows_start_w (args _pad)
-        (let* ((program_sx (wf_arg_ptr args 0))
-               (arglst (nl_cons_cdr_ptr args))
+        (let* ((stderr_given (if (= (nl_val_tag (wf_arg_word args 0)) 2) 1 0))
+               (child_stderr (if (= stderr_given 1) (wf_argval args 0) 0))
+               (command (if (= stderr_given 1) (nl_cons_cdr_ptr args) args))
+               (program_sx (wf_arg_ptr command 0))
+               (arglst (nl_cons_cdr_ptr command))
                (sa (nl_win_inheritable_sa))
                (stdout_pipe (nl_win_valloc 16))
                (stdin_pipe (nl_win_valloc 16))
@@ -51557,7 +51573,8 @@ Other targets return nil, preserving their generated process source exactly."
                   (ptr-write-u32 si 60 256) ; STARTF_USESTDHANDLES
                   (ptr-write-u64 si 80 child_stdin)
                   (ptr-write-u64 si 88 child_stdout)
-                  (ptr-write-u64 si 96 child_stdout)
+                  (ptr-write-u64 si 96 (if (= stderr_given 1) child_stderr
+                                         child_stdout))
                   (setq created (extern-call CreateProcessW
                                               0 cmdline 0 0 1 0 0 0 si pi))))
                (extern-call VirtualFree cmdline 0 32768)
