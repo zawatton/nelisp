@@ -564,6 +564,15 @@ the first load takes the dynamic-mode defcustom path that row sk does not."
     (funcall loop 2)
     (funcall loop n)))
 
+(defun selfgate-sps (n)
+  "Take a short slice of a 3,000-character string with 30 face runs."
+  (let ((string (make-string 3000 ?x)))
+    (dotimes (i 30)
+      (put-text-property (* i 100) (+ (* i 100) 60) 'face 'bold string))
+    (let ((step (byte-compile (lambda (source) (substring source 15 25)))))
+      (dotimes (_ n)
+        (setq selfgate-sink (funcall step string))))))
+
 (defun selfgate-spsb (n)
   "Take a short slice of a 3,000-character string with 30 face runs.
 The string is a full copy: the copy's interval tree is built balanced, so the row does
