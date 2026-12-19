@@ -3520,16 +3520,14 @@ S7.6 pin-end fixture."
 ;; outside the arena, so it is never swept and never moved by compaction.
 ;; A unit stays loaded for the process lifetime; only a load that fails
 ;; before native code can run releases its tables.
-(defvar nelisp-eln-registration--calloc nil)
-
 (defvar nelisp-eln-registration--load-tables :unbound
   "Table addresses made by the load in progress, or :unbound.")
 
 (defun nelisp-eln-registration--limple-zero-table (size)
   "Return SIZE zeroed bytes outside the collected arena, 16-byte aligned."
-  (let* ((calloc (or nelisp-eln-registration--calloc
-                     (setq nelisp-eln-registration--calloc
-                           (nelisp-eln-system-loader-libc-symbol "calloc"))))
+  ;; Look the address up each time: a cached one would be wrong in a session
+  ;; restored from a runtime image.
+  (let* ((calloc (nelisp-eln-system-loader-libc-symbol "calloc"))
          (table (ptr-call calloc 1 (max 16 size) 0 0 0 0)))
     (unless (> table 0) (error "ELN LIMPLE: cannot allocate a unit table"))
     (unless (eq nelisp-eln-registration--load-tables :unbound)
