@@ -6942,11 +6942,8 @@ When CODES is supplied, reuse the analysis shared by the old/new comparison."
                 (emacs-redisplay--ml-point-override point)
                 (out nil))
             (dolist (code codes)
-              (push (cons code
-                          (mapconcat #'car
-                                     (emacs-redisplay--ml-spans
-                                      (string ?% code) buffer nil width 0)
-                                     ""))
+              ;; The text `emacs-redisplay--ml-spans' gives for "%CODE".
+              (push (cons code (emacs-redisplay--ml-escape code buffer width))
                     out))
             (nreverse out)))))))
 
@@ -7147,18 +7144,27 @@ the cached location cannot safely represent the new text."
          ;; NEW-POINT. Analyze their escapes once, then evaluate the fields
          ;; at both positions. This avoids four recursive walks of mode-line
          ;; structure on every cursor move.
-         (mode-codes
-          (emacs-redisplay--mode-line-point-codes-cached mode-format buffer))
-         (header-codes
-          (emacs-redisplay--mode-line-point-codes-cached header-format buffer))
-         (mode-old (emacs-redisplay--mode-line-point-values
-                    mode-format buffer old-point end width mode-codes))
-         (mode-new (emacs-redisplay--mode-line-point-values
-                    mode-format buffer new-point end width mode-codes))
-         (header-old (emacs-redisplay--mode-line-point-values
-                      header-format buffer old-point end width header-codes))
-         (header-new (emacs-redisplay--mode-line-point-values
-                      header-format buffer new-point end width header-codes)))
+         ;; %p and %P read the window start and end, never point, so they
+         ;; cannot differ between the two positions.
+         (point-codes
+          (lambda (format)
+            (let ((codes (emacs-redisplay--mode-line-point-codes-cached
+                          format buffer)))
+              (if (consp codes) (remq ?p (remq ?P codes)) codes))))
+         (mode-codes (funcall point-codes mode-format))
+         (header-codes (funcall point-codes header-format))
+         (mode-old (and mode-codes
+                        (emacs-redisplay--mode-line-point-values
+                         mode-format buffer old-point end width mode-codes)))
+         (mode-new (and mode-codes
+                        (emacs-redisplay--mode-line-point-values
+                         mode-format buffer new-point end width mode-codes)))
+         (header-old (and header-codes
+                          (emacs-redisplay--mode-line-point-values
+                           header-format buffer old-point end width header-codes)))
+         (header-new (and header-codes
+                          (emacs-redisplay--mode-line-point-values
+                           header-format buffer new-point end width header-codes))))
     (let ((dynamic-p (or (eq mode-old :dynamic)
                          (eq header-old :dynamic))))
       (or (and (not dynamic-p)
@@ -8062,10 +8068,16 @@ OLD-SPANS stores the rendered strings and their lightweight format keys."
   (when (and old-fp new-fp (= (length old-fp) (length new-fp)))
     (let ((index 0)
           (same t)
-          (length (length old-fp)))
+          (vectors (and (vectorp old-fp) (vectorp new-fp)))
+          (length (length old-fp))
+          old new)
       (while (and same (< index length))
-        (unless (memq index ignored-indices)
-          (setq same (equal (elt old-fp index) (elt new-fp index))))
+        ;; Nearly every element is the same object in both; test that first.
+        (if vectors
+            (setq old (aref old-fp index) new (aref new-fp index))
+          (setq old (elt old-fp index) new (elt new-fp index)))
+        (unless (or (eq old new) (memq index ignored-indices))
+          (setq same (equal old new)))
         (setq index (1+ index)))
       same)))
 

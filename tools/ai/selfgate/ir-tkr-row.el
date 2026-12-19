@@ -10,6 +10,7 @@
 ;; display, where r160 takes about 3.8 ms.  Lower this row toward that.
 
 (defvar selfgate-tkr-painted nil)
+(defvar nelisp-gui-pango--default-monospace-p)
 
 (defun selfgate-tkr (n)
   "Type N characters at the end of a line, painting after each.
@@ -30,6 +31,9 @@ N must stay below 36 to keep it on one 80-column row."
       (fset (car stub) (lambda (&rest _) value))))
   (fset 'nelisp-gui-pango-row
         (lambda (_r row &rest _) (push row selfgate-tkr-painted)))
+  ;; Opening the renderer sets this for the default font.  Without it every
+  ;; character is measured alone, which a real frame does not do.
+  (setq nelisp-gui-pango--default-monospace-p t)
   (let ((buffer (get-buffer-create "selfgate-tkr"))
         (handle (emacs-redisplay-init))
         (window (emacs-window-selected-window))
