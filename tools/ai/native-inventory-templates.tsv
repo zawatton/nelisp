@@ -95,7 +95,7 @@ scripts/nelisp-standalone-build.el	72245	72248	(\, name)	(\, arglist)	-
 scripts/nelisp-standalone-build.el	74120	74120	(\, wname)	(\, wparams)	-
 scripts/nelisp-standalone-build.el	74121	74122	(\, name)	(\, params)	nl_abi_word_to_rc
 scripts/nelisp-standalone-build.el	74125	74129	(\, (cadr form))	(\, (nth 2 form))	nl_apply_do_apply;nl_directcall_list_call
-scripts/nelisp-standalone-build.el	83381	83384	(\, (cadr definition))	(\, (nth 2 definition))	-
+scripts/nelisp-standalone-build.el	83378	83381	(\, (cadr definition))	(\, (nth 2 definition))	-
 scripts/nelisp-startup-trace.el	29	32	(\, (cadr node))	(\, (caddr node))	-
 scripts/nelisp-stdlib-prelude.el	19910	19919	(\, child)	nil	-
 scripts/nelisp-stdlib-prelude.el	31824	31824	(\, name)	(&rest _ignored)	-
