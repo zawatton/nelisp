@@ -188,6 +188,7 @@ functionp
 nelisp-cl-generic--call
 nelisp-cl-generic--value-tag
 type-of
+nelisp--type-of-reference
 hash-table-p
 plist-put
 nelisp--w202-property-change
