@@ -977,6 +977,8 @@ AUTOLOAD `classify' recognizes a keymap autoload without loading it;
 (defvar emacs-keymap--minor-map-seen nil)
 (defvar emacs-keymap--minor-map-cache-calls 128
   "Internal reuse budget before cache compilation and watcher registration.")
+(defvar emacs-keymap--minor-map-cache-backoff -4096
+  "Call count given to an alist that could not be cached.")
 ;; A source reload can follow an older private cache layout.
 (setq emacs-keymap--minor-map-cache nil emacs-keymap--minor-map-seen nil)
 
@@ -1045,12 +1047,17 @@ function epoch covers maps named by function symbols."
             (let ((maps (emacs-keymap--collect-minor-mode-maps alist)))
               ;; Host Emacs has no function epoch: symbolic maps are resolved
               ;; afresh there, including autoloads and function aliases.
-              (when (and (not local-mode) (or epoch (not symbolic-map)))
-                (setq emacs-keymap--minor-map-cache
-                      (cons (vector (nreverse shape) buffer epoch
-                                    emacs-keymap--minor-map-generation maps alias-epoch)
-                            (let ((old emacs-keymap--minor-map-cache))
-                              (if (> (length old) 3) (list (car old)) old)))))
+              (if (and (not local-mode) (or epoch (not symbolic-map)))
+                  (setq emacs-keymap--minor-map-cache
+                        (cons (vector (nreverse shape) buffer epoch
+                                      emacs-keymap--minor-map-generation maps alias-epoch)
+                              (let ((old emacs-keymap--minor-map-cache))
+                                (if (> (length old) 3) (list (car old)) old))))
+                ;; Evil's mode variables are buffer-local, so its alists are
+                ;; never stored: go back to the direct lookup for many calls
+                ;; instead of repeating this setup for each key.
+                (let ((seen (cdr (assq alist emacs-keymap--minor-map-seen))))
+                  (when seen (aset seen 1 emacs-keymap--minor-map-cache-backoff))))
               (copy-sequence maps))))))))
 
 (defun emacs-keymap--collect-minor-mode-maps (alist)
