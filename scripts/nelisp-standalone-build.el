@@ -31438,6 +31438,18 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                                             (+
                                                                              fd
                                                                              6))
+                                                                           ;; +56 is the cut `nl_n4_cut_capture' records.  The record is reused, so a
+                                                                           ;; push that skips it leaves the cut of the previous occupant: a list cell
+                                                                           ;; that may since have been swept, and `nl_n4_mark_env' marks it.  Inlined
+                                                                           ;; as in `nl_n4_push_words' (no native call).
+                                                                           (ptr-write-u64 frame 56
+                                                                             (let* ((link (ptr-read-u64 state 16)))
+                                                                               (if (= link 0) 3
+                                                                                 (let* ((aux (- (ptr-read-u64 link 16) 8))
+                                                                                        (count (sar (ptr-read-u64 aux 96) 2))
+                                                                                        (tail (ptr-read-u64 aux 8)))
+                                                                                   (if (> count 0) (+ (shl (+ aux (+ 104 (shl count 4))) 2) 1)
+                                                                                     (if (= tail 3) (+ (shl aux 2) 1) tail))))))
                                                                            (ptr-write-u64 state 0 (+ n4d 1))
                                                                            (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                                                                                (nl_prof_enter env frame 2) 0)))
