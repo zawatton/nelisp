@@ -2114,14 +2114,17 @@ inline compiler gave its local variables hygienic names."
 (defun nelisp-cc-fxir-native-partition-source (source direct)
   "Partition SOURCE at its existing non-inlined direct-entry boundary.
 DIRECT selects nc_d_ID wrappers; the other unit retains rows and shared
-helpers. The direct unit imports those same helpers for ordinary inlining."
-  (cons 'seq
-        (cl-remove-if-not
-         (lambda (form)
-           (eq (not (null (and (eq (car-safe form) 'defun)
-                    (string-match-p "\\`nc_d_[0-9]+\\'" (symbol-name (cadr form))))))
-               (and direct t)))
-         (cdr source))))
+helpers. The direct unit imports those same helpers for ordinary inlining.
+A target without baked rows has no wrappers; its direct unit holds one unused
+function, because the compiler rejects an empty unit."
+  (let ((forms (cl-remove-if-not
+                (lambda (form)
+                  (eq (not (null (and (eq (car-safe form) 'defun)
+                                      (string-match-p "\\`nc_d_[0-9]+\\'"
+                                                      (symbol-name (cadr form))))))
+                      (and direct t)))
+                (cdr source))))
+    (cons 'seq (or forms '((defun nc_direct_unit_empty () 0))))))
 
 (defconst nelisp-cc-fxir-native--source (nelisp-cc-fxir-native-source)
   "WORD-ABI AOT lowering of the harvested prelude closures (its own unit).")
