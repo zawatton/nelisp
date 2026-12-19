@@ -340,11 +340,13 @@ wf_vl_unbind): K is the embedded index or `byte' for a one-byte operand.  A refu
       (vmp--op nil #x85 0 0) (vmp-jcc 'ne (if (eq kind 'unbind) (intern (format "ub%d" op)) decl))
       (unless (eq kind 'unbind) (vmp-subi vmp-rbx 8))
       (vmp--dispatch)
-      ;; vmloop14 (B): 2 = an inline cleanup signalled (the event is already gone): leave with the error
-      ;; flag; any other non-zero answer declines before any effect.
+      ;; 3 (op 41 only): the event is a cleanup, which may run Lisp: through the generic arm, which saves
+      ;; the block words.  Any other non-zero answer declines before any effect.
       (when (eq kind 'unbind)
         (vmp--label (intern (format "ub%d" op)))
-        (vmp-cmpi 0 2) (vmp-jcc 'e 'exiterr) (vmp-jmp decl))))))
+        (when (= op 41) (vmp-cmpi 0 3) (vmp-jcc 'e (vmp--gsl 41)))
+        (vmp-jmp decl)
+        (when (= op 41) (vmp--gs 41 nil)))))))
 (defun vmp--emit-vars ()
   (dotimes (k 6) (vmp--emit-var (+ 16 k) 'set k) (vmp--emit-var (+ 24 k) 'bind k))
   (vmp--emit-var 22 'set 'byte) (vmp--emit-var 30 'bind 'byte) (vmp--emit-var 23 'set 'word) (vmp--emit-var 31 'bind 'word) (vmp--emit-var 47 'unbind 'word)
@@ -388,7 +390,7 @@ wf_vl_unbind): K is the embedded index or `byte' for a one-byte operand.  A refu
   (vmp-movi32 vmp-rcx op)
   (if (eq kind 'byte)
       (progn (vmp-movzx8 vmp-r8 (list 'M vmp-r12 0)) (vmp-addi vmp-r12 1) (vmp-movi32 vmp-r9 1))
-    (when (= op 183) (vmp--foot-to-rsi) (vmp-st vmp-r15 2152 vmp-rsi))
+    (when (memq op '(183 41 97 114 138 140)) (vmp--foot-to-rsi) (vmp-st vmp-r15 2152 vmp-rsi))
     (vmp-movi32 vmp-r8 0) (vmp-movi32 vmp-r9 0))
   (vmp-jmp 'gen))
 (defun vmp--emit-gen ()
@@ -769,15 +771,21 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
       (dolist (op '(67 68 69 70 71 73 74 75 76 77 78 79 80 81 82 91 95 96 98 99 100 101 102 103 104 105 106 108 109 110 111 112 113 116 117 118
                     119 120 121 122 123 124 125 126 127 147 148 149 150 151 152 153 154 156 157 158 159 164 165 166 183))
         (vmp--handler op (lambda () (vmp--gs op nil))))
+      (dolist (op '(97 114 138 140)) (vmp--handler op (lambda () (vmp--gs op nil))))
       (dolist (op '(175 176 177)) (vmp--handler op (lambda () (vmp--gs op 'byte))))
       (vmp--emit-gen)
       ;; return from an activation this loop pushed (op 135); depth 0 returns through the dispatcher
       (vmp--handler 135 (lambda ()
         (vmp-cmpi (list 'M vmp-r15 8) 0) (vmp-dj 'e 201)
         (vmp-cmpi (list 'M vmp-r15 40) 0) (vmp-dj 'ne 202)
-        (vmp-ld vmp-rcx vmp-rsp 56) (vmp-cmpi (list 'M vmp-rcx 40) 3) (vmp-dj 'ne 203)
         (vmp-ld vmp-r9 vmp-rsp 40) (vmp-ld vmp-rdx vmp-r9 0) (vmp-subi vmp-rdx 1)
         (vmp-mov 0 vmp-rdx) (vmp-shli 0 6) (vmp-cmpb (list 'M vmp-r9 82 0 1) 0) (vmp-dj 'ne 204)
+        ;; A frame with an aux block (dynamic bindings, save-excursion): return when the block is idle.
+        (vmp-ld vmp-rsi vmp-rsp 56) (vmp-cmpi (list 'M vmp-rsi 40) 3) (vmp-jcc 'e 'ret-noaux)
+        (vmp-ld vmp-rdi vmp-r15 24) (vmp-subi vmp-rsp 16) (vmp-call-sym "wf_vl_ret_aux") (vmp-addi vmp-rsp 16)
+        (vmp--op nil #x85 0 0) (vmp-dj 'ne 203)
+        (vmp-ld vmp-r9 vmp-rsp 40) (vmp-ld vmp-rdx vmp-r9 0) (vmp-subi vmp-rdx 1)
+        (vmp--label 'ret-noaux)
         (vmp-ld 0 vmp-rbx -8) (vmp-ld vmp-rsi vmp-rsp 24) (vmp-st vmp-rsi -8 0)
         (vmp-ld vmp-r10 vmp-r15 24) (vmp-subm1 vmp-r10 96 1)
         (vmp-st vmp-r9 0 vmp-rdx)

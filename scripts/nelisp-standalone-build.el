@@ -30541,12 +30541,26 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (if (= b 1)
                       (if (> count 0) (wf_bytecode_cleanup_kind_p (ptr-read-u64 slot 0)) 0)
                     0)
-                  ;; vmloop14 (B): a buffer-scope cleanup (save-excursion, save-restriction,
-                  ;; save-current-buffer) runs inline as the older loop does (no Lisp runs); an
-                  ;; unwind-protect cleanup (word 5) stays with the older loop.  2 = it signalled.
-                  (if (= (ptr-read-u64 slot 0) 5) 1
-                    (if (= (wf_bytecode_unwind_inline_cleanup env ctx slot) 0) 0 2))
+                  ;; A cleanup may run Lisp, and a nested entry of the fast loop overwrites the block
+                  ;; words: 3 = run it through the generic arm (wf_vl_gen base 41), which saves them.
+                  3
                 (if (= (wf_bytecode_w_fast_unbind env ctx b) 0) 0 1)))))))
+    ;; Ops 97/114/138/140 (save-current-buffer, save-excursion, save-restriction) as the dispatcher runs
+    ;; them: 0 done, 1 declined before any effect, 2 signalled.  Called by wf_vl_gen only (may run Lisp).
+    (defun wf_vl_save (env foot base)
+      (let* ((ref (ptr-read-u64 foot 40)) (aux (if (= ref 3) 0 (sar ref 2))))
+        (seq
+         (if (if (= aux 0) (/= (heap-read-u64 env 176) 0) 0)
+             (setq aux (wf_bytecode_frame_aux env foot (heap-read-u64 env 176)))
+           0)
+         (if (= aux 0) 1
+           (if (= (wf_bytecode_save_state env aux base) 0) 0 2)))))
+    ;; Return from a frame that has an aux block: when the block is idle, leave the binding chain as the
+    ;; older loop's return does and answer 0; 1 = not idle, nothing done.
+    (defun wf_vl_ret_aux (env foot)
+      (let* ((aux (sar (ptr-read-u64 foot 40) 2)))
+        (if (= (wf_bytecode_w_aux_idle_p aux) 0) 1
+          (seq (ptr-write-u64 (ptr-read-u64 env 176) 16 (ptr-read-u64 (ptr-read-u64 aux 16) 8)) 0))))
     ;; &rest list of a call from the fast loop: cons ARGC-1 down to MAXARGS onto the nil in DST.
     (defun wf_vl_rest (src dst argc maxargs)
       (let* ((k (- argc 1)))
@@ -30562,6 +30576,22 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; wf_bytecode_call_boxed_subr (status 2 -> wf_bytecode_call_subr); anything else -> call_subr.
     ;; Byte code (kind 17, e.g. a two-hop alias) keeps the generic route.
     (defun wf_vl_callb (env mem sp argc cell)
+      ;; Byte code and boxed primitives in the function slot first; everything else as wf_vl_callb_gen.
+      (let* ((fi (- sp (+ argc 1)))
+             (fw (if (< fi 0) 0 (ptr-read-u64 mem (* fi 8)))))
+        (if (if (< fw 4096) 1
+              (if (/= (logand fw 7) 6) 1 (/= (logand (ptr-read-u64 env 112) 4) 0)))
+            (wf_vl_callb_gen env mem sp argc cell)
+          (let* ((kind (logand (ptr-read-u8 fw -6) 63)))
+            (if (= kind 17)
+                (let* ((rc (wf_bytecode_call env mem sp argc cell 0)))
+                  (if (= rc 0) 0 (if (= rc 2) 2 1)))
+              (if (if (= kind 20) (if (<= argc 3) ,(if nelisp-standalone--callpath-disabled 0 1) 0) 0)
+                  (let* ((st (wf_bytecode_call_boxed_subr env mem fi argc cell fw fw))
+                         (rc (if (= st 2) (wf_bytecode_call_subr env mem fi argc cell fw) st)))
+                    (if (= rc 0) 0 (if (= rc 2) 2 1)))
+                (wf_vl_callb_gen env mem sp argc cell)))))))
+    (defun wf_vl_callb_gen (env mem sp argc cell)
       (let* ((fi (- sp (+ argc 1)))
              (fw (if (< fi 0) 0 (ptr-read-u64 mem (* fi 8))))
              (func fw)
@@ -30682,6 +30712,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (target (wf_bytecode_switch mem sp (wf_vl_codelen (heap-read-u64 foot 24)) (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)))))
              (if (< target -1) -2
                (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 2160 target) (- sp 2)))))
+          ((= base 41)
+           (let* ((foot (ptr-read-u64 (data-addr nl_vmproto_mode) 2152))
+                  (ctx (sar (ptr-read-u64 foot 40) 2)))
+             (if (= (wf_bytecode_unwind_inline_cleanup
+                     env ctx (+ ctx (+ 88 (* (sar (ptr-read-u64 ctx 96) 2) 16)))) 0) sp -1)))
+          ((or (= base 138) (or (= base 114) (or (= base 140) (= base 97))))
+           (let* ((rc (wf_vl_save env (ptr-read-u64 (data-addr nl_vmproto_mode) 2152) base)))
+             (if (= rc 0) sp (if (= rc 1) -2 -1))))
           ;; current-buffer first: a decline falls through to the buffer group below, which asks again.
           ((and (= base 112) (= (nl_buf_opcode_select_or_current env (+ mem (* sp 8)) 0) 0)) (+ sp 1))
           ;; v14: the older loop's early-band answers (fixnum quo/rem/negate/max/min; nreverse, nconc walks)
@@ -30988,7 +31026,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (wf_bytecode_w_local_read env name)))))
     (defun wf_vl_keep (fn)
       (if (= (+ fn 1) fn)
-          (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (+ (wf_vl_call23 0 0 0 0 0 0) (+ (wf_vl_gen 0 0 0 0 0 0) (wf_vl_lref 0 0))))))))
+          (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_ret_aux 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (+ (wf_vl_call23 0 0 0 0 0 0) (+ (wf_vl_gen 0 0 0 0 0 0) (wf_vl_lref 0 0)))))))))
         0))
     (defun wf_vl_prepare_w (fn)
       (+ (shl (wf_vl_ready fn) 2) (+ 1 (shl (wf_vl_keep fn) 2))))
