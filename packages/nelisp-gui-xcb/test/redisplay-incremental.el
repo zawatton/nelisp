@@ -3954,6 +3954,116 @@ cheap, and the typed character never reached the screen."
            (should (= 3 retained-count)))
        (kill-buffer b)))))
 
+(defvar nelisp-gui-frontend--paint-needed)
+
+(defun gui-incremental--count-edit-rebuilds (setup edits &optional paint-needed)
+  "Return the matrix rebuilds of each of EDITS, painted after SETUP.
+PAINT-NEEDED is the frontend's flag: nil under a forced redisplay, t for a key
+the command loop has read.
+SETUP fills the current buffer and leaves point there.  After every edit the
+rows of the matrix must be those of a matrix built from nothing."
+  (gui-incremental--world
+   (let* ((b (generate-new-buffer " *incremental-rebuilds*"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init))
+          (r (vector 0 0 0 0 nil 80 25 (vector 0)
+                     nil nil nil (make-vector 4 nil)))
+          (redisplay (symbol-function 'emacs-redisplay-redisplay-window))
+          (nelisp-gui-pango-force-paint nil) (mark-active nil)
+          (nelisp-gui-frontend--paint-needed paint-needed)
+          (count 0) (counts nil)
+          (texts (lambda (handle)
+                   (mapcar (lambda (row) (and row (emacs-redisplay-glyph-row-text row)))
+                           (append (emacs-redisplay-glyph-matrix-rows
+                                    (emacs-redisplay--get-matrix handle w))
+                                   nil)))))
+     (unwind-protect
+         (cl-letf (((symbol-function 'nelisp-gui-xcb-check) (lambda (&rest _) t))
+                   ((symbol-function 'nelisp-gui-xcb-call) (lambda (&rest _) 0))
+                   ((symbol-function 'nelisp-gui-pango--source) (lambda (&rest _) nil))
+                   ((symbol-function 'nelisp-gui-pango--rect) (lambda (&rest _) nil))
+                   ((symbol-function 'nelisp-gui-menu-paint) (lambda (&rest _) nil))
+                   ((symbol-function 'nelisp-gui-pango-row) (lambda (&rest _) nil))
+                   ((symbol-function 'emacs-redisplay-redisplay-window)
+                    (lambda (&rest args)
+                      (setq count (1+ count))
+                      (apply redisplay args))))
+           (set-buffer b)
+           (setq mode-line-format nil)
+           (funcall setup)
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w (point))
+           (nelisp-gui-pango-paint r h)
+           (dolist (edit edits)
+             (funcall edit)
+             (emacs-window-set-window-point w (point))
+             (setq count 0)
+             (nelisp-gui-pango-paint r h)
+             (push count counts)
+             (let ((fresh (emacs-redisplay-init)))
+               (funcall redisplay fresh w)
+               (should (equal (funcall texts h) (funcall texts fresh))))))
+       (kill-buffer b))
+     (nreverse counts))))
+
+(ert-deftest gui-incremental/hidden-insert-rebuilds-the-matrix-once ()
+  "A retained edit that declines hands its matrix to the full painter."
+  (dolist (paint-needed '(nil t))
+    (let ((type (lambda () (insert "x"))))
+      (should
+       (equal '(1 1 1)
+              (gui-incremental--count-edit-rebuilds
+               (lambda ()
+                 (insert "* one\nhidden body\nmore body\n* two\n")
+                 (overlay-put (make-overlay 6 28) 'invisible t)
+                 (setq buffer-invisibility-spec t)
+                 (goto-char 12))
+               (list type type type) paint-needed))))))
+
+(ert-deftest gui-incremental/numbered-insert-rebuilds-the-matrix-once ()
+  "With line numbers the retained edit declines before it rebuilds."
+  (let ((type (lambda () (insert "x"))))
+    (should
+     (equal '(1 1)
+            (gui-incremental--count-edit-rebuilds
+             (lambda ()
+               (insert "alpha\nbeta\ngamma\n")
+               (setq-local display-line-numbers t)
+               (goto-char 11))
+             (list type type))))))
+
+(ert-deftest gui-incremental/changed-inputs-do-not-reuse-an-edit-rebuild ()
+  "A rebuild is reused only while the window's inputs are those it was built from."
+  (gui-incremental--world
+   (let* ((b (generate-new-buffer " *incremental-reuse*"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init)))
+     (unwind-protect
+         (progn
+           (set-buffer b)
+           (insert "alpha\nbeta\n")
+           (setq mode-line-format nil)
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w (point))
+           (let* ((matrix (emacs-redisplay-redisplay-window h w))
+                  (fp (emacs-redisplay-glyph-matrix-fingerprint matrix))
+                  (nelisp-gui-pango-left-fringe (if (aref fp 31) 0 8))
+                  (nelisp-gui-pango-right-fringe (if (aref fp 32) 0 8))
+                  (nelisp-gui-pango--edit-rebuild
+                   (list matrix w (nelisp-gui-pango--edit-rebuild-inputs w)))
+                  (get (lambda (&optional numbers capacity)
+                         (nelisp-gui-pango--edit-rebuilt-matrix
+                          w numbers (or capacity (aref fp 28)) (aref fp 29)
+                          (aref fp 30)))))
+             (should (eq matrix (funcall get)))
+             (should-not (funcall get t))
+             (should-not (funcall get nil 12345))
+             (goto-char 2)
+             (should-not (funcall get))
+             (goto-char (point-max))
+             (should (eq matrix (funcall get)))
+             (put-text-property 1 3 'face 'bold)
+             (should-not (funcall get))))
+       (kill-buffer b)))))
+
 (ert-deftest gui-incremental/face-spans-reuse-with-shift-and-invalidate-on-change ()
   (gui-incremental--world
    (let* ((b (generate-new-buffer " *incremental-faces*"))
