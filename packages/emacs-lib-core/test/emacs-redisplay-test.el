@@ -4426,7 +4426,13 @@ buffer char at the overlay's start position."
               (dotimes (_ 2)
                 (when (equal new (emacs-redisplay--line-property-spans
                                   (current-buffer) from (point)))
-                  (setq same (1+ same))))))))
+                  (setq same (1+ same))))))
+          ;; The kept answer about layout properties follows every change too.
+          (let ((kept (emacs-redisplay--layout-properties-in-p
+                       (current-buffer) (point-min) (point-max))))
+            (setq emacs-redisplay--layout-properties-answer nil)
+            (should (eq kept (emacs-redisplay--layout-properties-in-p
+                              (current-buffer) (point-min) (point-max)))))))
       (should (= same (* 2 steps))))))
 
 (ert-deftest emacs-redisplay-test-fontification-function-cannot-stop-redisplay ()

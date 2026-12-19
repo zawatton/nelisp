@@ -5163,6 +5163,18 @@ Once a run has measured its font, printable ASCII needs no further lookup."
                         (list :height height) buffer default-height))
               (setq found t)))))
       (when (and (not found) (<= start end))
+        ;; A window's worth of lines shares the answers kept for the layout.
+        (when (< (- end start) 16384)
+          (with-current-buffer buffer
+            (save-excursion
+              (while (and (< position end) (not found))
+                (goto-char position)
+                (let ((to (or (search-forward "\n" end t) end)))
+                  (dolist (span (emacs-redisplay--line-property-spans
+                                 buffer position to))
+                    (let ((face (plist-get (nth 2 span) 'face)))
+                      (when (and face (funcall deviates face)) (setq found t))))
+                  (setq position to))))))
         (while (and (< position end) (not found))
           (let ((face (condition-case nil
                           (get-text-property position 'face buffer)
@@ -12059,6 +12071,9 @@ will be added after layout, once the body width is known."
   '(display invisible line-prefix wrap-prefix)
   "Text properties that keep a source range off the plain newline path.")
 
+(defvar-local emacs-redisplay--layout-properties-answer nil
+  "Last direct answer as (TICK START END ANSWER), or nil.")
+
 (defun emacs-redisplay--layout-properties-in-p (buffer start end)
   "Whether [START, END) of BUFFER has a non-nil layout text property.
 Without `category', aliases or default properties, one property scan each
@@ -12071,13 +12086,23 @@ answers this exactly; otherwise read the inherited span values."
                      (not (cl-some (lambda (property)
                                      (assq property char-property-alias-alist))
                                    emacs-redisplay--layout-text-properties))
-                     (or (>= start end)
-                         (not (text-property-not-all start end 'category nil)))
-                     (list (and (< start end)
-                                (cl-some (lambda (property)
-                                           (text-property-not-all
-                                            start end property nil))
-                                         emacs-redisplay--layout-text-properties))))))))
+                     ;; One paint asks about the same range several times.
+                     (let ((last emacs-redisplay--layout-properties-answer)
+                           (tick (buffer-modified-tick)))
+                       (if (and last (eql (car last) tick) (eql (nth 1 last) start)
+                                (eql (nth 2 last) end))
+                           (nthcdr 3 last)
+                         (and (or (>= start end)
+                                  (not (text-property-not-all start end 'category nil)))
+                              (let ((answer
+                                     (list (and (< start end)
+                                                (cl-some (lambda (property)
+                                                           (text-property-not-all
+                                                            start end property nil))
+                                                         emacs-redisplay--layout-text-properties)))))
+                                (setq emacs-redisplay--layout-properties-answer
+                                      (cons tick (cons start (cons end answer))))
+                                answer)))))))))
     (if direct
         (and (car direct) t)
       (cl-some (lambda (span)
