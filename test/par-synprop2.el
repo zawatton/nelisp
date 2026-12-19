@@ -192,6 +192,22 @@
 
 ;;; looking-back
 
+;; More keyed ranges than the memo lists (64), then a key added, removed, and few again.
+(sp2-case many-ranges
+  (erase-buffer)
+  (dotimes (i 120) (insert (format "w%03dx " i)))
+  (let ((sum (lambda () (let ((r (sp2-scan))) (list (length r) (nth 70 r) (car (last r)))))))
+    (list (funcall sum)
+          (progn (dotimes (i 64) (put-text-property (+ 3 (* i 6)) (+ 4 (* i 6)) 'syntax-table (sp2-punct)))
+                 (funcall sum))
+          (progn (put-text-property (+ 3 (* 64 6)) (+ 4 (* 64 6)) 'syntax-table (sp2-punct)) (funcall sum))
+          (progn (put-text-property (+ 3 (* 110 6)) (+ 4 (* 110 6)) 'syntax-table (sp2-punct)) (funcall sum))
+          (progn (remove-text-properties 1 400 '(syntax-table nil)) (funcall sum))
+          (progn (put-text-property 3 4 'syntax-table (sp2-punct)) (funcall sum))
+          (progn (delete-region 1 400) (sp2-scan))
+          (progn (remove-text-properties (point-min) (point-max) '(syntax-table nil)) (sp2-scan))
+          (progn (put-text-property 8 9 'syntax-table (sp2-punct)) (sp2-scan)))))
+
 (defmacro sp2-lb (name &rest body)
   `(prin1 (cons ',name (condition-case e (with-temp-buffer (string-match "" "") (insert "xxabc abc") ,@body)
                          (error (list 'error (car e) (cdr e)))))))

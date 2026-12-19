@@ -5974,7 +5974,8 @@ Return `absent' when no interval of the whole owner buffer has either key, a
 list of (START . END) zero-based offset ranges that contain every interval
 with one of them (it may also cover intervals whose key was removed later),
 or nil when nothing can be said: the owner has handed out a live interval
-plist, the current buffer's tree is not the owner's, or the tree is stale.
+plist, the current buffer's tree is not the owner's, the tree is stale, or the
+ranges are too many for separate visits to beat one walk of the whole tree.
 The answer is remembered per owner buffer for its text tick and
 `nelisp--tp-syntax-epoch'.  Every writer that can add either key moves one of
 the two (see `nelisp--tp-apply-mutation' and the text edit paths), and a
@@ -5996,13 +5997,16 @@ A caller must still read each plist, category symbol and descriptor live."
                    (gethash owner nelisp--syntax-exposed-buffers)))
          (let ((memo (gethash owner nelisp--syntax-keys-memo))
                (tick (nelisp-buffer-tick owner)))
+           ;; `dense' claims nothing, so another key cannot make it wrong: a mode
+           ;; that marks every string does not pay one walk for each mark.
            (if (and memo (eql (aref memo 0) tick)
-                    (eql (aref memo 1) nelisp--tp-syntax-epoch))
-               (aref memo 2)
+                    (or (eql (aref memo 1) nelisp--tp-syntax-epoch)
+                        (eq (aref memo 2) 'dense)))
+               (and (not (eq (aref memo 2) 'dense)) (aref memo 2))
              (let ((result (or (nelisp--syntax-tree-key-ranges root) 'absent)))
                (puthash owner (vector tick nelisp--tp-syntax-epoch result)
                         nelisp--syntax-keys-memo)
-               result))))))
+               (and (not (eq result 'dense)) result)))))))
 
 (defun nelisp-syntax-table-properties-p (&optional include-overlays from to)
   "Return non-nil if accessible text in FROM..TO may have syntax properties.
@@ -14148,8 +14152,9 @@ searching from the root again at every font-lock boundary."
 
 (defun nelisp--syntax-tree-key-ranges (root)
   "Return merged (START . END) offset ranges of ROOT's intervals with a syntax key.
-An interval counts when its plist has `syntax-table' or `category'."
-  (let ((lo 0) (hi (aref root 4)) ranges)
+An interval counts when its plist has `syntax-table' or `category'.
+Return `dense' instead when there are more than 64 ranges."
+  (let ((lo 0) (hi (aref root 4)) (count 0) ranges)
     (nelisp--tp-do-span (node start root lo hi stop)
       (let ((plist (aref node 3)))
         (when (or (plist-member plist 'syntax-table)
@@ -14157,8 +14162,9 @@ An interval counts when its plist has `syntax-table' or `category'."
           (let ((end (+ start (aref node 2))))
             (if (and ranges (= (cdar ranges) start))
                 (setcdr (car ranges) end)
-              (setq ranges (cons (cons start end) ranges)))))))
-    (nreverse ranges)))
+              (setq ranges (cons (cons start end) ranges) count (1+ count))
+              (when (> count 64) (setq stop t)))))))
+    (if (> count 64) 'dense (nreverse ranges))))
 
 (defun nelisp--tp-node (len plist)
   "Return a fresh interval node of LEN characters carrying PLIST."
