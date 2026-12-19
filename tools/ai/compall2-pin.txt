@@ -188,6 +188,7 @@ functionp
 nelisp-cl-generic--call
 nelisp-cl-generic--value-tag
 type-of
+nelisp--type-of-reference
 hash-table-p
 plist-put
 nelisp--w202-property-change
@@ -359,6 +360,8 @@ nelisp--cc03-scan-lists-forward
 nelisp--cc03-scan-lists-backward
 nelisp--syntax-class
 nelisp-syntax-table-properties-p
+nelisp--syntax-keys-ranges
+nelisp--syntax-tree-key-ranges
 nelisp--syntax-tree-properties
 nelisp--syntax-flags-at
 nelisp--pps-advance

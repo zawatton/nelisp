@@ -276,6 +276,7 @@ nl--int-token-p	native-review	No classification row; review against Doc 211 §6.
 nl--read-float-token	native-review	Reader float-token parse (dc625be5c string-to-number native float path, exact on 932 GNU cases); like nl--read-int, clause 4 candidate (reader before first Lisp form) but not recorded
 nl--nthcdr	native-review	No classification row; review against Doc 211 §6.
 commandp	native-review	Clause 1: read live tagged function cells and interactive slots without constructing an interactive form. Lisp reference nelisp--commandp-reference in scripts/nelisp-stdlib-prelude.el.
+type-of	native-review	Clause 1: read the object kind, record type slot and list head of one tagged object. Lisp reference: `nelisp--type-of-reference'; differential par-type-of-all, test/tof-diff-dump.el.
 byte-code	native-must-stay	allocation/tagged-object primitive
 byte-code-function-p	native-must-stay	type predicate on tag bits
 make-byte-code	native-must-stay	allocation/tagged-object primitive
