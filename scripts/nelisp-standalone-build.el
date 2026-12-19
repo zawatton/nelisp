@@ -43135,65 +43135,63 @@ bytes are written into a fresh 8-byte buffer instead."
                     (if (= (logand g 7) 6)
                         (if (> g 4096)
                             (if (= (logand (ptr-read-u64 (- g 6) 0) 63) 8)
-                                (if (>= (nl_vector_length g) 30) g 0)
+                                (if (>= (sar (ptr-read-u64 (- g 6) 0) 8) 30) g 0)
                               0)
                           0)
                       0)))))))))
+    ;; A cons word has low bits 2, so it is never a closure object: only the car matters.
+    ;; (builtin ...) answers subr as the reference does; a font-spec car answers
+    ;; font-spec; a car whose own car is nemacs-frame answers frame.  Slots: 3 cons,
+    ;; 7 subr, 17 frame, 26 builtin, 27 font-spec, 28 emacs-cc-font-2--font-spec, 29 nemacs-frame.
     (defun bf_type_of_cons (w tbl)
-      (let* ((ca (nl_cons_car_word w)))
-        (if (or (= (logand ca 3) 1) (= ca 3) (= (logand ca 7) 4)) (nl_vector_slot_word tbl 3)
+      (let* ((ca (ptr-read-u64 (- w 2) 0)))
+        (if (or (= (logand ca 3) 1) (= ca 3) (= (logand ca 7) 4)) (ptr-read-u64 (- tbl 6) 32)
           (if (= (logand ca 7) 2)
-              (if (= (nl_cons_car_word ca) (nl_vector_slot_word tbl 29)) 0
-                (nl_vector_slot_word tbl 3))
-          (if (= (logand ca 7) 6)
-              (if (or (/= (nl_k23_name w) 0) (/= (nl_cl_unwrap w) w)) 0
-                (let* ((ck (logand (ptr-read-u64 (- ca 6) 0) 63)))
-                  (if (= ck 4)
-                      (if (or (= ca (nl_vector_slot_word tbl 26))
-                              (= ca (nl_vector_slot_word tbl 27))
-                              (= ca (nl_vector_slot_word tbl 28)))
-                          0 (nl_vector_slot_word tbl 3))
-                    (if (= (m5_string_tag_p ck) 1) (nl_vector_slot_word tbl 3) 0))))
-            0)))))
-    (defun bf_type_of_record (w tbl)
-      (let* ((tw (nl_record_type_word w)))
-        (if (/= (logand tw 7) 6) 0
-          (if (= tw (nl_vector_slot_word tbl 9)) 0
-            (let* ((i 10) (res tw))
-              (seq
-               (while (< i 26)
-                 (if (= tw (nl_vector_slot_word tbl i))
-                     (seq (setq res (nl_vector_slot_word tbl (+ i 1))) (setq i 26))
-                   (setq i (+ i 2))))
-               res))))))
+              (if (= (ptr-read-u64 (- ca 2) 0) (ptr-read-u64 (- tbl 6) 240)) (ptr-read-u64 (- tbl 6) 144) (ptr-read-u64 (- tbl 6) 32))
+            (if (= (logand ca 7) 6)
+                (if (< ca 4096) 0
+                  (let* ((ck (logand (ptr-read-u64 (- ca 6) 0) 63)))
+                    (if (= ck 4)
+                        (if (= ca (ptr-read-u64 (- tbl 6) 216)) (ptr-read-u64 (- tbl 6) 64)
+                          (if (= ca (ptr-read-u64 (- tbl 6) 224)) (ptr-read-u64 (- tbl 6) 224)
+                            (if (= ca (ptr-read-u64 (- tbl 6) 232)) (ptr-read-u64 (- tbl 6) 224) (ptr-read-u64 (- tbl 6) 32))))
+                      (if (= (m5_string_tag_p ck) 1) (ptr-read-u64 (- tbl 6) 32) 0))))
+              0)))))
     ;; Views, floats, bignums and every kind with no fast test above.
     (defun bf_type_of_slow_w (a0 tbl)
       (let* ((w (nl_word_canon a0)) (tag (nl_val_tag w)))
         (cond
-         ((= tag 13) (nl_vector_slot_word tbl 1))
-         ((= tag 3) (nl_vector_slot_word tbl 4))
+         ((= tag 13) (ptr-read-u64 (- tbl 6) 16))
+         ((= tag 3) (ptr-read-u64 (- tbl 6) 40))
          (t 0))))
     (defun bf_type_of_kernel_w (w env)
       (let* ((tbl (bf_type_of_table env)))
         (if (= tbl 0) 0
-          (if (= (logand w 3) 1) (nl_vector_slot_word tbl 1)
+          (if (= (logand w 3) 1) (ptr-read-u64 (- tbl 6) 16)
             (let* ((lo (logand w 7)))
-              (if (= lo 4) (nl_vector_slot_word tbl 0)
-                (if (or (= w 3) (= w 7)) (nl_vector_slot_word tbl 2)
+              (if (= lo 4) (ptr-read-u64 (- tbl 6) 8)
+                (if (or (= w 3) (= w 7)) (ptr-read-u64 (- tbl 6) 24)
                   (if (= lo 2) (bf_type_of_cons w tbl)
                     (if (= lo 6)
                         (if (< w 4096) 0
                           (let* ((k (logand (ptr-read-u64 (- w 6) 0) 63)))
                             (cond
-                             ((= k 12) (bf_type_of_record w tbl))
-                             ((= k 4) (nl_vector_slot_word tbl 2))
-                             ((= (m5_string_tag_p k) 1) (nl_vector_slot_word tbl 0))
-                             ((= k 22) (nl_vector_slot_word tbl 5))
-                             ((= k 17) (nl_vector_slot_word tbl 6))
-                             ((= k 20) (nl_vector_slot_word tbl 7))
+                             ((= k 12)
+                              ;; The type slot must be an object symbol; a record or
+                              ;; anything else there is the reference's.
+                              (let* ((tw (ptr-read-u64 (- w 6) 8)))
+                                (if (/= (logand tw 7) 6) 0
+                                  (if (< tw 4096) 0
+                                    (if (/= (logand (ptr-read-u64 (- tw 6) 0) 63) 4) 0
+                                      (if (= tw (ptr-read-u64 (- tbl 6) 80)) 0 (if (= tw (ptr-read-u64 (- tbl 6) 88)) (ptr-read-u64 (- tbl 6) 96) (if (= tw (ptr-read-u64 (- tbl 6) 104)) (ptr-read-u64 (- tbl 6) 112) (if (= tw (ptr-read-u64 (- tbl 6) 120)) (ptr-read-u64 (- tbl 6) 128) (if (= tw (ptr-read-u64 (- tbl 6) 136)) (ptr-read-u64 (- tbl 6) 144) (if (= tw (ptr-read-u64 (- tbl 6) 152)) (ptr-read-u64 (- tbl 6) 160) (if (= tw (ptr-read-u64 (- tbl 6) 168)) (ptr-read-u64 (- tbl 6) 176) (if (= tw (ptr-read-u64 (- tbl 6) 184)) (ptr-read-u64 (- tbl 6) 192) (if (= tw (ptr-read-u64 (- tbl 6) 200)) (ptr-read-u64 (- tbl 6) 208) tw))))))))))))))
+                             ((= k 4) (ptr-read-u64 (- tbl 6) 24))
+                             ((= (m5_string_tag_p k) 1) (ptr-read-u64 (- tbl 6) 8))
+                             ((= k 22) (ptr-read-u64 (- tbl 6) 48))
+                             ((= k 17) (ptr-read-u64 (- tbl 6) 56))
+                             ((= k 20) (ptr-read-u64 (- tbl 6) 64))
                              ((= k 23)
-                              (if (/= (nl_k23_name w) 0) (nl_vector_slot_word tbl 7)
-                                (if (= (nl_cl_unwrap w) w) 0 (nl_vector_slot_word tbl 8))))
+                              (if (/= (nl_k23_name w) 0) (ptr-read-u64 (- tbl 6) 64)
+                                (if (= (nl_cl_unwrap w) w) 0 (ptr-read-u64 (- tbl 6) 72))))
                              (t (bf_type_of_slow_w w tbl)))))
                       (bf_type_of_slow_w w tbl))))))))))
     (defun bf_type_of_w (args env _pad)
