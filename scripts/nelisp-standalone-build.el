@@ -68805,13 +68805,10 @@ correctly."
 ;; `nl_sf_cc_after_match'); on NO match the still-set flag lets an OUTER
 ;; condition-case re-trap the same signal (nested reraise) by rebuilding the
 ;; cons from the unchanged arena stash.  rc=1 on a non-signal abort (flag==0)
-;; falls through to `nl_cce_clear' + the original rc, so genuine errors still
+;; falls through to `nl_clx_write_nil' + the original rc, so genuine errors still
 ;; propagate.
 (defconst nelisp-standalone--reader-errstub-source
   '(seq
-    (defun nl_cce_clear (err_out)
-      (seq (ptr-write-u64 err_out 0 0) (ptr-write-u64 (+ err_out 8) 0 0)
-           (ptr-write-u64 (+ err_out 16) 0 0) (ptr-write-u64 (+ err_out 24) 0 0) 0))
     (defun nelisp_eval_call_with_err_w (form env _pad _err_out)
       ;; Doc 216 S6.2: no error view is written here.  Answers the value
       ;; WORD, or 0 when the form signalled (the signal stays stashed, the
@@ -68837,10 +68834,10 @@ correctly."
                      (/= (heap-read-u64 (data-addr nl_thread_registry) 0) 0)
                      (/= (nl_thread_registry_find env) 0))
                 (seq (nl_exit_condition_into err_out) 1)
-              (seq (nl_cce_clear err_out) 0))
+              (seq (nl_clx_write_nil err_out) 0))
           (if (= (heap-read-u64 268435472 0) 1)
               (seq (nl_exit_condition_into err_out) rc)
-            (seq (nl_cce_clear err_out) rc))))))
+            (seq (nl_clx_write_nil err_out) rc))))))
   "WAVE-2 condition-case-trapping nelisp_eval_call_with_err (PATCH 1): on a
 signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
 `nl_cc_match_and_bind' can match the handler; the no-error path is unchanged.")

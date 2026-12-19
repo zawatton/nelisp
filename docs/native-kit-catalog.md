@@ -420,17 +420,17 @@ the design document records semantic near-duplicates and deferred regexp helpers
 | nk-utf8 | [nl_win_utf8_wcs_dup](../scripts/nelisp-standalone-build.el#L64746) | nl win utf8 wcs dup — contract header pending. |
 | nk-mem | [nl_copy_bytes_into](../scripts/nelisp-standalone-build.el#L67170) | nl copy bytes into — contract header pending. |
 | nk-mem | [nl_cli_copy_bytes](../scripts/nelisp-standalone-build.el#L67383) | nl cli copy bytes — contract header pending. |
-| nk-hash | [nl_directcall_hash_rem](../scripts/nelisp-standalone-build.el#L75047) | nl directcall hash rem — contract header pending. |
-| nk-hash | [nl_directcall_hash_run](../scripts/nelisp-standalone-build.el#L75048) | nl directcall hash run — contract header pending. |
-| nk-hash | [nl_directcall_hash_get_leaf_w](../scripts/nelisp-standalone-build.el#L75071) | nl directcall hash get leaf w — contract header pending. |
-| nk-hash | [nl_directcall_hash_get](../scripts/nelisp-standalone-build.el#L75080) | nl directcall hash get — contract header pending. |
-| nk-hash | [nl_directcall_hash_slow](../scripts/nelisp-standalone-build.el#L75085) | nl directcall hash slow — contract header pending. |
-| nk-alloc | [nl_directcall_alloc_run](../scripts/nelisp-standalone-build.el#L75329) | nl directcall alloc run — contract header pending. |
-| nk-chars | [nl_s1_case_table](../scripts/nelisp-standalone-build.el#L81487) | The char-table to read for MODE (0 downcase, 1 upcase): the downcase table itself or its upcase extra slot; 0 declines. Extra slot 1 (the canonicalize table) must exist, as `nelisp--case-prepare-tabl… |
-| nk-chars | [nl_s1_case_map](../scripts/nelisp-standalone-build.el#L81499) | Simple mapping of ASCII char C through TBL, as `nelisp--case-simple-character': a non-negative integer entry wins, any other entry leaves C alone. -1 declines (entry outside ASCII). |
-| nk-chars | [nl_s1_case_wide](../scripts/nelisp-standalone-build.el#L81512) | Numeric casing for characters independent of the buffer's multibyte flag (casefiddle.c:248). Keep modifier bits and use the live slots, including any edits since set-case-table. Nil declines to Lisp. |
-| nk-chars | [nl_s1_case_string](../scripts/nelisp-standalone-build.el#L81531) | New string with every byte of ASCII-only S mapped through TBL, or nil. |
-| nk-chars | [nl_syntax_at_pos](../scripts/nelisp-standalone-build.el#L81787) | Shared syntax lookup over live intervals. Explicit nil shadows category; a category value is reread from its live symbol plist on every lookup. Alias routing remains guarded by the Lisp caller. |
+| nk-hash | [nl_directcall_hash_rem](../scripts/nelisp-standalone-build.el#L75044) | nl directcall hash rem — contract header pending. |
+| nk-hash | [nl_directcall_hash_run](../scripts/nelisp-standalone-build.el#L75045) | nl directcall hash run — contract header pending. |
+| nk-hash | [nl_directcall_hash_get_leaf_w](../scripts/nelisp-standalone-build.el#L75068) | nl directcall hash get leaf w — contract header pending. |
+| nk-hash | [nl_directcall_hash_get](../scripts/nelisp-standalone-build.el#L75077) | nl directcall hash get — contract header pending. |
+| nk-hash | [nl_directcall_hash_slow](../scripts/nelisp-standalone-build.el#L75082) | nl directcall hash slow — contract header pending. |
+| nk-alloc | [nl_directcall_alloc_run](../scripts/nelisp-standalone-build.el#L75326) | nl directcall alloc run — contract header pending. |
+| nk-chars | [nl_s1_case_table](../scripts/nelisp-standalone-build.el#L81484) | The char-table to read for MODE (0 downcase, 1 upcase): the downcase table itself or its upcase extra slot; 0 declines. Extra slot 1 (the canonicalize table) must exist, as `nelisp--case-prepare-tabl… |
+| nk-chars | [nl_s1_case_map](../scripts/nelisp-standalone-build.el#L81496) | Simple mapping of ASCII char C through TBL, as `nelisp--case-simple-character': a non-negative integer entry wins, any other entry leaves C alone. -1 declines (entry outside ASCII). |
+| nk-chars | [nl_s1_case_wide](../scripts/nelisp-standalone-build.el#L81509) | Numeric casing for characters independent of the buffer's multibyte flag (casefiddle.c:248). Keep modifier bits and use the live slots, including any edits since set-case-table. Nil declines to Lisp. |
+| nk-chars | [nl_s1_case_string](../scripts/nelisp-standalone-build.el#L81528) | New string with every byte of ASCII-only S mapped through TBL, or nil. |
+| nk-chars | [nl_syntax_at_pos](../scripts/nelisp-standalone-build.el#L81784) | Shared syntax lookup over live intervals. Explicit nil shadows category; a category value is reread from its live symbol plist on every lookup. Alias routing remains guarded by the Lisp caller. |
 ## nkit7 remaining private and duplicated helper families
 
 Counts are distinct word names in `tools/ai/native-inventory.tsv` matched by the name regular expression shown; they are an approximation of "words that implement the family" (a name can match two rows, subsystem users are included), not proven duplicates. Platform copies count once. Ranked by count:
