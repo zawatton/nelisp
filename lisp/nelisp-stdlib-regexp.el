@@ -3209,7 +3209,8 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
   "Immutable empty ASCII bitmap for a character-valued literal.")
 
 (defvar nlre--nat-standard-fold nil
-  "Non-nil while compiling for searches under the pristine standard case table.")
+  "Non-nil while compiling for searches under the pristine standard case table.
+The compiler sets it to `used' when the program depends on that table.")
 
 (defun nlre--nat-emit-char (c)
   "Emit a character literal, including Emacs internal and byte8 characters.
@@ -3230,6 +3231,7 @@ folded programs. Keep the established category/suffix byte-search plan."
           ;; Under the standard table the case cycle of C is known, so emit
           ;; plain byte literals: the byte scan can skip, unlike opcode 34.
           (let ((other (nelisp-unicode-equivalent-character c)))
+            (setq nlre--nat-standard-fold 'used)
             (if (= other c)
                 (nlre--nat-emit-utf8 c)
               (let ((branches (list (list (list :lit c)))))
@@ -3770,6 +3772,7 @@ every ASCII start, because its canon may map C to an ASCII character."
   (if (and nlre--nat-standard-fold
            (fboundp 'nelisp-unicode-equivalent-character))
       (let ((other (nelisp-unicode-equivalent-character c)) (steps 0))
+        (setq nlre--nat-standard-fold 'used)
         (while (and (/= other c) (< steps 32))
           (when (< other 128)
             (aset fm other 1)
@@ -4124,14 +4127,18 @@ The ordinary ASCII path needs no buffer/list identity checks or setter wrapper."
           (aset header (* 4 nlre--nat-header) 29)
           (concat header bytes))))))
 
-(defun nlre--nat-cache-entry (re table fold literal syntax classes &optional known-miss)
+(defun nlre--nat-cache-entry (re table fold literal syntax classes
+                                 &optional known-miss any-case-table)
   "Return the native cache entry for RE from TABLE.
 TABLE fixes the fold and syntax capabilities of the compiled program.
 Only ordinary (first match) syntax and the built-in translation are
 compiled here.  Syntax instructions read live maps.  Syntax-dependent set
 bitmaps add their generation and table key to the cache entry.
 An entry is [TABLE PRIVATE-PATTERN ANSWER ...]; nil ANSWER records a decline.
-KNOWN-MISS skips lookup when the caller already probed the same table."
+KNOWN-MISS skips lookup when the caller already probed the same table.
+ANY-CASE-TABLE is non-nil when TABLE holds programs for the standard case
+table only.  It is the table for programs that hold under every case table,
+and an entry whose program doesn't depend on the case table names it."
   (let ((last (unless known-miss nlre--nat-last)))
     (if (and last (eq table (aref last 0)) (equal re (aref last 1))
              ;; Plain entries have no live bitmap owner to validate.
@@ -4139,17 +4146,19 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
         (aref last 2)
       (let ((cached (unless known-miss (gethash re table))))
         (unless (and cached (nlre--nat-cache-valid-p cached))
-          (let* ((standard (or (eq table nlre--nat-lits-fold-std)
-                               (eq table nlre--nat-sprogs-fold-std)))
-                 (nlre--nat-standard-fold standard)
-                 (src (if literal (regexp-quote re) re))
+          (let* ((src (if literal (regexp-quote re) re))
                  (nlre--nat-allow-syn syntax)
                  (nlre--nat-allow-cls classes)
                  (prog (or (and literal (not fold)
                                 (nlre--nat-wide-literal-program re))
                            (and classes syntax
                                 (nlre--nat-reuse-syntax-program src fold))
-                           (nlre--nat-compile src fold)))
+                           (if any-case-table
+                               (let ((nlre--nat-standard-fold t))
+                                 (prog1 (nlre--nat-compile src fold)
+                                   (when (eq nlre--nat-standard-fold 'used)
+                                     (setq any-case-table nil))))
+                             (nlre--nat-compile src fold))))
                  (answer (and prog
                               ;; Category atoms decline during compilation
                               ;; when neither syntax nor class capability is set.
@@ -4172,29 +4181,30 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
                         ;; SRC is dead after compilation; keep the hit frame small.
                         (setq src (nlre--nat-syntax-key))
                         (nlre--nat-publish-syntax src)
-                        (vector table key answer nlre--syntax-cache-generation src))
-                    (vector table key answer)))
+                        (vector (or any-case-table table) key answer
+                                nlre--syntax-cache-generation src))
+                    (vector (or any-case-table table) key answer)))
             (puthash key cached table)))
         (setq nlre--nat-last cached)
         (aref cached 2)))))
 
 ;; A folded multibyte pattern has its own programs while the current case
-;; table is the standard one.  The test is written out in both callers: they
-;; run once per search, and an ASCII pattern must pay one primitive only.
+;; table is the standard one.  A repeated search
+;; whose program holds under every case table returns before that test.
 
 (defun nlre--nat-program (re fold literal)
   "Return (PROGRAM . GROUPS) for RE (a literal string when LITERAL), or nil."
-  (let ((table (if literal (if fold (if (and (multibyte-string-p re)
-                                             (null (nlre--current-translate-table)))
-                                        nlre--nat-lits-fold-std nlre--nat-lits-fold)
-                              nlre--nat-lits)
+  (let ((table (if literal (if fold nlre--nat-lits-fold nlre--nat-lits)
                  (if fold nlre--nat-progs-fold nlre--nat-progs)))
         (last nlre--nat-last))
     ;; These tables never embed a syntax-dependent bitmap. Class programs
     ;; use their own tables and validate their syntax key in the cache path.
     (if (and last (eq table (aref last 0)) (equal re (aref last 1)))
         (aref last 2)
-      (nlre--nat-cache-entry re table fold literal nil nil))))
+      (if (and fold literal (multibyte-string-p re)
+               (null (nlre--current-translate-table)))
+          (nlre--nat-cache-entry re nlre--nat-lits-fold-std fold t nil nil nil table)
+        (nlre--nat-cache-entry re table fold literal nil nil)))))
 
 ;; Word and symbol assertions read a live syntax map. Both buffer searches
 ;; and the string assertion route fill the map before running these programs.
@@ -4208,14 +4218,13 @@ KNOWN-MISS skips lookup when the caller already probed the same table."
 (defun nlre--nat-program-syn (re fold)
   "Like `nlre--nat-program' for a regexp RE, also compiling word and symbol
 assertions."
-  (let ((table (if fold (if (and (multibyte-string-p re)
-                                             (null (nlre--current-translate-table)))
-                            nlre--nat-sprogs-fold-std nlre--nat-sprogs-fold)
-                 nlre--nat-sprogs))
+  (let ((table (if fold nlre--nat-sprogs-fold nlre--nat-sprogs))
         (last nlre--nat-last))
     (if (and last (eq table (aref last 0)) (equal re (aref last 1)))
         (aref last 2)
-      (nlre--nat-cache-entry re table fold nil t nil))))
+      (if (and fold (multibyte-string-p re) (null (nlre--current-translate-table)))
+          (nlre--nat-cache-entry re nlre--nat-sprogs-fold-std fold nil t nil nil table)
+        (nlre--nat-cache-entry re table fold nil t nil)))))
 
 (defun nlre--nat-reuse-syntax-program (regexp fold)
   "Reuse REGEXP's cached word/symbol assertion program for a class caller.
