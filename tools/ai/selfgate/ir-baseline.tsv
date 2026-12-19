@@ -70,6 +70,8 @@ cb	20000	682
 fx	20000	3800
 sps	2000	41708
 spsb	2000	39711
+flel	1	1975858745
+flpy	1	38865699111
 aca	1	342007556
 # Tramp loaded, byte-compiled apropos caller on r81 (5d500caaa).
 apr	10	10049601

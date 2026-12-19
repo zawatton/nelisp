@@ -80,6 +80,78 @@
         (progn (put-text-property 12 13 'syntax-table (sp2-punct)) (sp2-scan))
         (progn (widen) (sp2-scan))))
 
+;; Key writes one by one, with a search after each: spans that touch, overlap, nest,
+;; join and go past the limit of 64 ranges, by every writer, with text edits between.
+(defun sp2-writes (seed n words)
+  (let ((x seed) (out nil) (c (make-symbol "c")))
+    (put c 'syntax-table (sp2-punct))
+    (erase-buffer)
+    (dotimes (i words) (insert (format "w%03dx " i)))
+    (dotimes (i n)
+      (setq x (% (+ (* x 1103) 12345) 65521))
+      (let* ((size (buffer-size)) (b (1+ (% x (- size 12)))) (e (+ b 1 (% (/ x 7) 9)))
+             (k (% (/ x 5) 11))
+             (v (if (= 0 (% (/ x 3) 4)) (string-to-syntax "w") (sp2-punct))))
+        (cond ((< k 5) (put-text-property b (1+ b) 'syntax-table v))
+              ((= k 5) (put-text-property b e 'syntax-table v))
+              ((= k 6) (add-text-properties b e (list 'face 'bold 'syntax-table v)))
+              ((= k 7) (put-text-property b e 'category c))
+              ((= k 8) (set-text-properties b e (list 'syntax-table v)))
+              ((= k 9) (remove-text-properties b e '(syntax-table nil category nil)))
+              ((= 0 (% x 3)) (goto-char b) (insert (propertize "zz" 'syntax-table v)))
+              (t (put-text-property b e 'face 'italic))))
+      (let ((r (sp2-scan)))
+        (push (list (length r) (nth (% i (max 1 (length r))) r)) out)))
+    (list (md5 (prin1-to-string (nreverse out))) (nth 5 out) (length (sp2-scan)))))
+
+(defmacro sp2-written ()
+  '(progn
+(sp2-case writes-few (sp2-writes 17 60 40))
+(sp2-case writes-many (sp2-writes 4242 260 200))
+(sp2-case writes-text (sp2-writes 999 200 30))
+
+;; One harmful key among harmless ones ("w" on a word character changes nothing), so a
+;; range missing from the memo lets the fast search run and gives the old answer.
+(defun sp2-one-harmful (seed n words writer)
+  (let ((x seed) (out nil) (w (string-to-syntax "w")))
+    (erase-buffer)
+    (dotimes (i words) (insert (format "word%03dxyz " i)))
+    (put-text-property 1 3 'face 'bold)
+    (push (length (sp2-scan)) out)
+    (dotimes (i n)
+      (setq x (% (+ (* x 1103) 12345) 65521))
+      (let* ((b (+ 3 (* 11 (% x words)) (% (/ x 7) 5))) (e (+ b 1 (% (/ x 3) 3))))
+        (funcall writer b e (sp2-punct))
+        (let ((r (sp2-scan))) (push (cons (length r) (nth (% x (length r)) r)) out))
+        (funcall writer b e w)
+        (push (length (sp2-scan)) out)))
+    (list (md5 (prin1-to-string (nreverse out))) (nth 1 out) (car out))))
+
+(sp2-case harmful-put
+  (sp2-one-harmful 11 90 30 (lambda (b e v) (put-text-property b e 'syntax-table v))))
+(sp2-case harmful-add
+  (sp2-one-harmful 12 60 30 (lambda (b e v) (add-text-properties b e (list 'syntax-table v)))))
+(sp2-case harmful-set
+  (sp2-one-harmful 13 60 30 (lambda (b e v) (set-text-properties b e (list 'syntax-table v)))))
+(sp2-case harmful-category
+  (let ((p (make-symbol "p")) (w (make-symbol "w")))
+    (put p 'syntax-table (sp2-punct)) (put w 'syntax-table (string-to-syntax "w"))
+    (sp2-one-harmful 14 60 30 (lambda (b e v) (put-text-property b e 'category (if (equal v (sp2-punct)) p w))))))
+;; A small harmless write inside a long keyed span must not cut the span short.
+(sp2-case harmful-nested
+  (let ((w (string-to-syntax "w")))
+    (put-text-property 1 3 'face 'bold)
+    (list (length (sp2-scan))
+          (progn (put-text-property 5 40 'syntax-table w) (put-text-property 30 31 'syntax-table (sp2-punct))
+                 (length (sp2-scan)))
+          (progn (put-text-property 9 10 'syntax-table w) (sp2-scan))
+          (progn (put-text-property 2 7 'syntax-table w) (sp2-scan))
+          (progn (put-text-property 38 44 'syntax-table w) (sp2-scan)))))
+(sp2-case harmful-many
+  (sp2-one-harmful 15 150 200 (lambda (b e v) (put-text-property b e 'syntax-table v))))))
+
+(sp2-written)
+
 (sp2-case indirect
   (let ((base (current-buffer))
         (ind (make-indirect-buffer (current-buffer) "sp2-ind")))
@@ -207,6 +279,18 @@
           (progn (delete-region 1 400) (sp2-scan))
           (progn (remove-text-properties (point-min) (point-max) '(syntax-table nil)) (sp2-scan))
           (progn (put-text-property 8 9 'syntax-table (sp2-punct)) (sp2-scan)))))
+
+;; Again now that an indirect buffer has existed, and through a live one.
+(sp2-written)
+
+(sp2-case harmful-indirect
+  (let ((base (current-buffer)) (ind (make-indirect-buffer (current-buffer) " *sp2-ind*")) (flip nil))
+    (unwind-protect
+        (sp2-one-harmful 16 40 20
+                         (lambda (b e v)
+                           (with-current-buffer (if (setq flip (not flip)) ind base)
+                             (put-text-property b e 'syntax-table v))))
+      (kill-buffer ind))))
 
 (defmacro sp2-lb (name &rest body)
   `(prin1 (cons ',name (condition-case e (with-temp-buffer (string-match "" "") (insert "xxabc abc") ,@body)
