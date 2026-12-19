@@ -46,6 +46,13 @@
   (dolist (directory '("lisp" "packages/nl-ffi/src"
                        "packages/nelisp-gui-win32/src"))
     (add-to-list 'load-path (expand-file-name directory root)))
+  ;; The bundle records its build-time vendor directory here; startup only
+  ;; moves paths that point into this tree.
+  (let ((etc (expand-file-name "vendor/emacs-etc/" root)))
+    (when (file-directory-p etc)
+      (setq data-directory etc
+            doc-directory etc
+            charset-map-path (list (expand-file-name "charsets" etc)))))
   (require 'nelisp-gui-win32)
   (unless (and (fboundp 'nemacs-main)
                (fboundp 'nelisp-gui-win32-run)
