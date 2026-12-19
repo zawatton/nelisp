@@ -14211,6 +14211,16 @@ its parent's.  Only the path to the node is touched.  Return the new root.  The 
           (setq tail cell rest (cdr rest))))
       head)))
 
+(defun nelisp--tp-cut-found (root k found fs)
+  "`nelisp--tp-cut' when the caller already located FOUND, the node of ROOT that
+contains offset K, starting at offset FS."
+  (if (or (<= k fs) (>= k (+ fs (aref found 2))))
+      root
+    (nelisp--tp-attach
+     root k (vector nil nil (- (+ fs (aref found 2)) k) (nelisp--tp-copy-plist (aref found 3))
+                    (- (+ fs (aref found 2)) k)
+                    (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647))))))
+
 (defun nelisp--tp-cut (root k)
   "Return ROOT with an interval boundary at offset K, as GNU split_interval_right
 does: the node containing K keeps its left part and a new node, carrying a copy of
@@ -14220,11 +14230,7 @@ K is already a boundary or outside the tree."
       root
     (let* ((found (nelisp--tp-find root k nelisp--tp-fsbox))
            (fs (aref nelisp--tp-fsbox 0)))
-      (if (or (<= k fs) (>= k (+ fs (aref found 2))))
-          root
-        (nelisp--tp-attach
-         root k (nelisp--tp-node (- (+ fs (aref found 2)) k)
-                                 (nelisp--tp-copy-plist (aref found 3))))))))
+      (nelisp--tp-cut-found root k found fs))))
 (unless (fboundp 'nelisp--tp-attach)
   (fset 'nelisp--tp-attach (symbol-function 'nelisp--tp-attach-reference)))
 
@@ -14505,8 +14511,12 @@ existing value as add-face-text-property does.  Return (NEW-ROOT . CHANGED)."
     (let* ((first-lacks (not (nelisp--tp-has-all props (aref first 3))))
            (last-lacks (if (eq first last) first-lacks
                          (not (nelisp--tp-has-all props (aref last 3))))))
-      (when (and first-lacks (< fs s)) (setq root (nelisp--tp-cut root s)))
-      (when (and last-lacks (> le e)) (setq root (nelisp--tp-cut root e))))
+      (when (and first-lacks (< fs s)) (setq root (nelisp--tp-cut-found root s first fs)))
+      (when (and last-lacks (> le e))
+        ;; Cutting FIRST at S changes the node that contains E when FIRST is LAST.
+        (setq root (if (and first-lacks (< fs s) (eq first last))
+                       (nelisp--tp-cut root e)
+                     (nelisp--tp-cut-found root e last ls)))))
     (setq changed (if mode
                       (nelisp--tp-span-reference root s e props mode)
                     (nelisp--tp-span root s e props)))

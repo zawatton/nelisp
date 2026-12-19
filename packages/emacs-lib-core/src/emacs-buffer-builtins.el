@@ -2074,7 +2074,9 @@ modification hooks to run, so only then is its range scanned for them.")
          found)))
 
 ;; Slot numbers of `emacs-buffer--ext' (see its cl-defstruct): TEXT-PROPS 3,
-;; MODIFIED-TICK 4, BASE-BUFFER 6, PROPERTY-DELTA 8.
+;; MODIFIED-TICK 4, BASE-BUFFER 6, PROPERTY-DELTA 8 for `nelisp--record-ref'; a
+;; record reads through `aref' one higher (the type tag is element 0), which is a
+;; direct call, unlike `nelisp--record-ref'.
 (defun emacs-buffer-builtins--note-property-commit (buffer)
   "Record a changed native property mapping on BUFFER.
 Same effects as (emacs-buffer--native-property-mutation-committed BUFFER t)
@@ -2082,17 +2084,17 @@ for an ext that is already registered, without the generic accessor layers."
   (let ((ext (gethash buffer emacs-buffer--state)))
     (if (not (and ext (fboundp 'nelisp--record-ref)))
         (emacs-buffer--native-property-mutation-committed buffer t)
-      (let* ((base (nelisp--record-ref ext 6))
+      (let* ((base (aref ext 7))
              (owner-ext (if base (emacs-buffer--ensure-text-property-ext base) ext)))
-        (when (nelisp--record-ref ext 3)
+        (when (aref ext 4)
           (nelisp--record-set ext 3 nil))
-        (when (and (not (eq owner-ext ext)) (nelisp--record-ref owner-ext 3))
+        (when (and (not (eq owner-ext ext)) (aref owner-ext 4))
           (nelisp--record-set owner-ext 3 nil))
-        (nelisp--record-set ext 4 (1+ (nelisp--record-ref ext 4)))
+        (nelisp--record-set ext 4 (1+ (aref ext 5)))
         (let* ((owner (or base buffer))
                (tick (nelisp-buffer-tick owner))
                (snapshot (gethash owner emacs-buffer--native-char-tick-snapshots))
-               (delta (nelisp--record-ref owner-ext 8)))
+               (delta (aref owner-ext 9)))
           (unless (and snapshot (= (car snapshot) tick))
             (puthash owner (cons tick delta) emacs-buffer--native-char-tick-snapshots))
           (nelisp--record-set owner-ext 8 (1+ delta)))
