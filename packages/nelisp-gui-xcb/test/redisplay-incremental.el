@@ -3911,6 +3911,49 @@
        (nelisp-gui-pango-paint r h)
        (should (= (length draws) (emacs-window-window-height w)))))))
 
+(ert-deftest gui-incremental/forced-redisplay-paints-each-typed-character ()
+  "The retained edit paint must draw the text the edit left in the buffer.
+It once repainted the row of a matrix nobody had rebuilt: each key was
+cheap, and the typed character never reached the screen."
+  (gui-incremental--world
+   (let* ((b (generate-new-buffer " *incremental-typing*"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init))
+          (r (vector 0 0 0 0 nil 80 25 (vector 0)
+                     nil nil nil (make-vector 4 nil)))
+          (retained (symbol-function 'nelisp-gui-pango--paint-retained-edit))
+          (nelisp-gui-pango-force-paint nil) (mark-active nil)
+          (painted nil) (retained-count 0))
+     (unwind-protect
+         (cl-letf (((symbol-function 'nelisp-gui-xcb-check) (lambda (&rest _) t))
+                   ((symbol-function 'nelisp-gui-xcb-call) (lambda (&rest _) 0))
+                   ((symbol-function 'nelisp-gui-pango--source) (lambda (&rest _) nil))
+                   ((symbol-function 'nelisp-gui-pango--rect) (lambda (&rest _) nil))
+                   ((symbol-function 'nelisp-gui-menu-paint) (lambda (&rest _) nil))
+                   ((symbol-function 'nelisp-gui-pango--paint-retained-edit)
+                    (lambda (&rest args)
+                      (let ((done (apply retained args)))
+                        (when done (setq retained-count (1+ retained-count)))
+                        done)))
+                   ((symbol-function 'nelisp-gui-pango-row)
+                    (lambda (_r row &rest _)
+                      (push (emacs-redisplay-glyph-row-text row) painted))))
+           (set-buffer b)
+           (insert "alpha\nbeta\ngamma\n")
+           (setq mode-line-format nil)
+           (goto-char 11)
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w 11)
+           (nelisp-gui-pango-paint r h)
+           (dolist (text '("betax" "betaxy" "betaxyz"))
+             (setq painted nil)
+             (insert (substring text -1))
+             (emacs-window-set-window-point w (point))
+             (nelisp-gui-pango-paint r h)
+             (should (member text painted)))
+           ;; Without this the test would also pass through full repaints.
+           (should (= 3 retained-count)))
+       (kill-buffer b)))))
+
 (ert-deftest gui-incremental/face-spans-reuse-with-shift-and-invalidate-on-change ()
   (gui-incremental--world
    (let* ((b (generate-new-buffer " *incremental-faces*"))
