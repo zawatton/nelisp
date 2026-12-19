@@ -58,7 +58,11 @@ def layout(data, pointers):
                 if ptr & 7 == 6:
                     target = ptr - 6 - fixed
                     if not 8 <= target < total:
-                        raise ValueError(f'invalid hash vector address: table={off}, meta={meta}, slot={slot}, ptr={ptr:#x}')
+                        # A raw scratch block that looks like a hash table
+                        # (observed on r159 bases): not a table, keep its tag.
+                        special.pop(meta - 8, None)
+                        special.pop(index - 8, None)
+                        break
                     special[target - 8] = name
         off += size
     # String footer: header-array begin/end are ARENA OFFSETS, not pointers.
