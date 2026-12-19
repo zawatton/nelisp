@@ -274,11 +274,13 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
         (ptr-write-u64 (data-addr nl_vmproto_mode) 8 pc)
         (ptr-write-u64 (data-addr nl_vmproto_mode) 16 sp)
         (ptr-write-u64 (data-addr nl_vmproto_mode) 32 curfp)
+        (ptr-write-u64 (data-addr nl_vmproto_mode) 24 env)
         (ptr-write-u64 (data-addr nl_vmproto_mode) 40
                        (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
                          (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
                            (if (/= (ptr-read-u64 env 168) 0) 1
-                             (if (/= (logand (heap-read-u64 env 112) 2097156) 0) 1 0)))))
+                             (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env) 1
+                               (if (/= (logand (heap-read-u64 env 112) 2097156) 0) 1 0))))))
         (wf_vmproto_run code-data code-len mem depth cdata nconst)))))
 (defun nelisp-standalone--vmproto-units (units)
   (if (not (nelisp-standalone--vmproto-p)) units
