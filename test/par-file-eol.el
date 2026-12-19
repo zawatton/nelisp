@@ -8,6 +8,9 @@
 (setq print-escape-newlines t make-backup-files nil auto-save-default nil
       create-lockfiles nil mode-require-final-newline nil
       require-final-newline nil)
+;; GNU sets this default from the locale; fix it so that the rows don't depend on one.
+(setq-default buffer-file-coding-system 'utf-8-unix)
+
 (defvar pfe-dir (make-temp-file "par-file-eol-" t))
 (defvar pfe-f (expand-file-name "a.txt" pfe-dir))
 (defvar pfe-g (expand-file-name "b.txt" pfe-dir))
@@ -150,7 +153,7 @@
          (when (file-exists-p pfe-g) (delete-file pfe-g))
          (let ((kill-ring nil) (kill-ring-yank-pointer nil))
            (kill-new (string ?x #x3fffe9 #x65e5))
-           (with-temp-buffer (yank)
+           (with-temp-buffer (let ((inhibit-message t)) (yank))
                              (let ((coding-system-for-write 'utf-8-unix))
                                (write-region (point-min) (point-max) pfe-g))))
          (pfe-chars (pfe-raw pfe-g)))
@@ -170,7 +173,8 @@
          (let ((b (generate-new-buffer "pfe")))
            (unwind-protect
                (with-current-buffer b
-                 (insert-file-contents pfe-f)
+                 (let ((coding-system-for-read 'utf-8-unix))
+                   (insert-file-contents pfe-f))
                  (let ((coding-system-for-write 'utf-8-unix))
                    (write-region (point-min) (point-max) pfe-g))
                  (pfe-chars (pfe-raw pfe-g)))
