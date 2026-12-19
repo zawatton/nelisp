@@ -5,7 +5,7 @@
 (defconst nelisp-native-rooted-build-evidence-metadata-limit (* 8 1024 1024)
   "Maximum byte size of active-unit-metadata.json.")
 
-(defconst nelisp-native-rooted-build-evidence-unit-limit (* 32 1024 1024)
+(defconst nelisp-native-rooted-build-evidence-unit-limit (* 64 1024 1024)
   "Maximum serialized unit size accepted by the rooted prelink readers.")
 
 (defun nelisp-native-rooted-build-evidence-source-hash (path limit)
@@ -153,7 +153,7 @@ evidence before compiling the driver. Unknown or ambiguous inputs are refused."
           (when (stringp (cdr section))
             (setq size (+ size (string-bytes (cdr section))))))
         (setq total (+ total size))
-        (unless (and (<= size 16777216) (<= total 33554432))
+        (unless (and (<= size 33554432) (<= total 67108864))
           (error "Active unit byte input bound"))
         (let ((path (expand-file-name (concat name ".unit") directory)))
           ;; Unit serialization canonicalises metadata sharing so fresh and
@@ -175,8 +175,9 @@ evidence before compiling the driver. Unknown or ambiguous inputs are refused."
             ;; Encoded bounds are twice the raw byte bounds above: each section byte
             ;; prints as two hex digits.  The old 16/32 MiB encoded limits equalled
             ;; the raw limits and were exceeded once applyfn-reader.obj grew past
-            ;; ~8 MiB of text (larger AOT code), failing the Windows build.
-            (unless (<= encoded-total 67108864) (error "Encoded active unit aggregate bound"))
+            ;; ~8 MiB of text (larger AOT code), failing the Windows build.  Doubled
+            ;; again when Windows took the baked native rows.
+            (unless (<= encoded-total 134217728) (error "Encoded active unit aggregate bound"))
             (setq hash (if (and ascii (= (length printed)
                                          (file-attribute-size (file-attributes path)))
                                 (<= (length printed) nelisp-native-rooted-build-evidence-unit-limit))
