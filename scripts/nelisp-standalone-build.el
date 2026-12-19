@@ -81485,9 +81485,6 @@ retains the checkout default. Application outputs still go to OUTPUT."
       (append nelisp-standalone--shim-source
               (cdr nelisp-cc-variable-alias-public--source)))
 
-(load (expand-file-name "scripts/native/nk-chars.el" nelisp-standalone--repo-root) nil t t)
-(load (expand-file-name "scripts/native/nk-text.el" nelisp-standalone--repo-root) nil t t)
-
 ;; strings1 lane: native case/width/base64 helpers (Lisp definitions in the
 ;; prelude remain the reference; every helper declines with nil outside its domain).
 (setq nelisp-standalone--applyfn-m5-helpers
