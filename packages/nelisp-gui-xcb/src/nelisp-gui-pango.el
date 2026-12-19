@@ -4827,33 +4827,6 @@ rebuild, the full painter uses that matrix instead of building it again.  The
 painter clears it before anything that can run Lisp, so overlays and settings
 cannot have changed since the rebuild.")
 
-(defun nelisp-gui-pango--edit-rebuild-inputs (window)
-  "Return the cheap inputs that identify WINDOW's matrix rebuild."
-  (let ((buffer (emacs-window-window-buffer window)))
-    (with-current-buffer buffer
-      (list buffer (buffer-modified-tick) (point) (point-min) (point-max)
-            (emacs-window-window-start window) emacs-redisplay--face-generation
-            (emacs-window-window-edges window)))))
-
-(defun nelisp-gui-pango--edit-rebuilt-matrix
-    (window number-mode capacity truncate-p truncation-width)
-  "Return the matrix a declined retained edit has just built for WINDOW, or nil.
-The painter's NUMBER-MODE, pixel CAPACITY, TRUNCATE-P and TRUNCATION-WIDTH
-must be those the matrix was built with, and WINDOW's inputs unchanged."
-  (let* ((matrix (car nelisp-gui-pango--edit-rebuild))
-         (fp (and matrix (not number-mode)
-                  (emacs-redisplay-glyph-matrix-fingerprint matrix))))
-    (and (vectorp fp)
-         (eq window (nth 1 nelisp-gui-pango--edit-rebuild))
-         (equal (nth 2 nelisp-gui-pango--edit-rebuild)
-                (nelisp-gui-pango--edit-rebuild-inputs window))
-         (equal capacity (aref fp 28))
-         (eq (and truncate-p t) (and (aref fp 29) t))
-         (equal truncation-width (aref fp 30))
-         (eq (= nelisp-gui-pango-left-fringe 0) (and (aref fp 31) t))
-         (eq (= nelisp-gui-pango-right-fringe 0) (and (aref fp 32) t))
-         matrix)))
-
 (defun nelisp-gui-pango--paint-retained-edit (r handle)
   "Paint a single-line printable insertion using the retained row cache.
 Fall back when the change affects window layout or any row outside the edit."
@@ -4929,8 +4902,7 @@ Fall back when the change affects window layout or any row outside the edit."
                                           handle window))
                           (setq nelisp-gui-pango--edit-rebuild
                                 (list matrix window
-                                      (nelisp-gui-pango--edit-rebuild-inputs
-                                       window)))))
+                                      (emacs-redisplay--rebuild-inputs window)))))
                       (emacs-redisplay-glyph-matrix-fingerprint matrix))))
              (rows (emacs-redisplay-glyph-matrix-rows matrix))
              (inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
@@ -5293,9 +5265,13 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                     (let ((emacs-redisplay--cursor-number-label-only
                            (memq number-mode '(t relative)))
                           (emacs-redisplay--xcb-paint-overlay-layer t))
-                      (prog1 (or (nelisp-gui-pango--edit-rebuilt-matrix
-                                  w number-mode pixel-row-capacity truncate-p
-                                  truncation-width)
+                      (prog1 (or (and (not number-mode)
+                                      (emacs-redisplay--rebuilt-matrix
+                                       nelisp-gui-pango--edit-rebuild w
+                                       pixel-row-capacity truncate-p
+                                       truncation-width
+                                       nelisp-gui-pango-left-fringe
+                                       nelisp-gui-pango-right-fringe))
                                  (nelisp-gui-pango--redisplay-window-matrix
                                   handle w))
                         ;; Another window's redisplay can run Lisp.

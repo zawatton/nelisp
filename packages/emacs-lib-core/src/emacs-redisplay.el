@@ -10257,6 +10257,33 @@ pixels.  Return a list of the paint overlay snapshot when equal, else nil."
          (list (unless (eq emacs-redisplay--xcb-paint-overlay-snapshot :capture)
                  emacs-redisplay--xcb-paint-overlay-snapshot)))))
 
+(defun emacs-redisplay--rebuild-inputs (window)
+  "Return the cheap inputs that identify a rebuild of WINDOW's matrix."
+  (let ((buffer (emacs-window-window-buffer window)))
+    (with-current-buffer buffer
+      (list buffer (buffer-modified-tick) (point) (point-min) (point-max)
+            (emacs-window-window-start window) emacs-redisplay--face-generation
+            (emacs-window-window-edges window)))))
+
+(defun emacs-redisplay--rebuilt-matrix
+    (rebuild window capacity truncate-p truncation-width left-fringe right-fringe)
+  "Return the matrix in REBUILD if it is still right for WINDOW, or nil.
+REBUILD is nil or (MATRIX WINDOW INPUTS), with INPUTS from
+`emacs-redisplay--rebuild-inputs'.  The painter's pixel CAPACITY, TRUNCATE-P,
+TRUNCATION-WIDTH, LEFT-FRINGE and RIGHT-FRINGE must be those the matrix was
+built with."
+  (let* ((matrix (car rebuild))
+         (fp (and matrix (emacs-redisplay-glyph-matrix-fingerprint matrix))))
+    (and (vectorp fp)
+         (eq window (nth 1 rebuild))
+         (equal (nth 2 rebuild) (emacs-redisplay--rebuild-inputs window))
+         (equal capacity (aref fp 28))
+         (eq (and truncate-p t) (and (aref fp 29) t))
+         (equal truncation-width (aref fp 30))
+         (eq (= left-fringe 0) (and (aref fp 31) t))
+         (eq (= right-fringe 0) (and (aref fp 32) t))
+         matrix)))
+
 ;;;###autoload
 (defun emacs-redisplay-redisplay-window (handle window)
   "Run a redisplay pass on WINDOW under HANDLE.

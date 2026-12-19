@@ -4045,17 +4045,17 @@ rows of the matrix must be those of a matrix built from nothing."
            (emacs-window-set-window-point w (point))
            (let* ((matrix (emacs-redisplay-redisplay-window h w))
                   (fp (emacs-redisplay-glyph-matrix-fingerprint matrix))
-                  (nelisp-gui-pango-left-fringe (if (aref fp 31) 0 8))
-                  (nelisp-gui-pango-right-fringe (if (aref fp 32) 0 8))
-                  (nelisp-gui-pango--edit-rebuild
-                   (list matrix w (nelisp-gui-pango--edit-rebuild-inputs w)))
-                  (get (lambda (&optional numbers capacity)
-                         (nelisp-gui-pango--edit-rebuilt-matrix
-                          w numbers (or capacity (aref fp 28)) (aref fp 29)
-                          (aref fp 30)))))
+                  (rebuild (list matrix w (emacs-redisplay--rebuild-inputs w)))
+                  (get (lambda (&optional capacity left)
+                         (emacs-redisplay--rebuilt-matrix
+                          rebuild w (or capacity (aref fp 28)) (aref fp 29)
+                          (aref fp 30) (or left (if (aref fp 31) 0 8))
+                          (if (aref fp 32) 0 8)))))
              (should (eq matrix (funcall get)))
-             (should-not (funcall get t))
-             (should-not (funcall get nil 12345))
+             (should-not (emacs-redisplay--rebuilt-matrix
+                          nil w (aref fp 28) (aref fp 29) (aref fp 30) 8 8))
+             (should-not (funcall get 12345))
+             (should-not (funcall get nil (if (aref fp 31) 8 0)))
              (goto-char 2)
              (should-not (funcall get))
              (goto-char (point-max))
