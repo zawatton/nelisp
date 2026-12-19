@@ -43163,6 +43163,14 @@ bytes are written into a fresh 8-byte buffer instead."
         (cond
          ((= tag 13) (ptr-read-u64 (- tbl 6) 16))
          ((= tag 3) (ptr-read-u64 (- tbl 6) 40))
+         ;; `symbol-function' of a primitive answers a cons view (builtin NAME):
+         ;; its head is matched by name, as in `bf_functionp_value_w'.
+         ((= tag 7)
+          (if (= (logand w 7) 2) (bf_type_of_cons w tbl)
+            (let* ((head (nl_cons_car_word w)))
+              (if (= (nl_val_tag head) 4)
+                  (if (= (sexp-name-eq head "builtin") 1) (ptr-read-u64 (- tbl 6) 64) 0)
+                0))))
          (t 0))))
     (defun bf_type_of_kernel_w (w env)
       (let* ((tbl (bf_type_of_table env)))
