@@ -194,7 +194,8 @@
     (underflow 14 0 (136 192 135) [1] 1)
     (underflow-call 14 0 (192 33 135) [1] 2)
     (overflow 15 0 (192 192 135) [1] 1)
-    (depth-mismatch 16 0 (192 131 6 0 192 192 135) [1] 2)
+    (depth-mismatch 16 0 (192 134 6 0 192 192 135) [1] 2)
+    (handler-depth-mismatch 16 0 (192 50 6 0 192 192 135) [1] 2)
     (falls-off-end 17 0 (192) [1] 1)
     (switch-no-constant 18 0 (192 137 183 135) [1] 2)
     (switch-not-hash 19 0 (192 193 183 135) [1 2] 2)
@@ -203,10 +204,11 @@
     (discardN-preserve-too-many 14 0 (192 182 130 135) [1] 2)))
 
 (defun nelisp-bcv-test--switch-fixture (target)
-  "A switch whose table maps key a to TARGET.  Code: const key, const table, switch, then two returns."
+  "A switch whose table maps key a to TARGET and b to 3.  Code: const key, const table, switch,
+const+return at 3, goto 3 at 5 (a valid target is 3 or 5; 6 is an operand byte)."
   (let ((h (make-hash-table :test 'eq)))
-    (puthash 'a target h) (puthash 'b 7 h)
-    (nelisp-bcv-test--mk 0 '(192 193 183 192 135 192 135 135) (vector 'a h) 2)))
+    (puthash 'a target h) (puthash 'b 3 h)
+    (nelisp-bcv-test--mk 0 '(192 193 183 192 135 130 3 0) (vector 'a h) 2)))
 
 (defun nelisp-bcv-test-run ()
   (let ((fails 0) (reason-of (lambda (r) (if (eq r 0) 0 (logand r 255)))))
@@ -217,8 +219,8 @@
       (check 'ok-const-return (nelisp--byte-code-verify (nelisp-bcv-test--mk 0 '(192 135) [1] 1)) 0)
       (check 'ok-handler (nelisp--byte-code-verify
                           (nelisp-bcv-test--mk 0 '(192 50 6 0 192 135 135) [1] 2)) 0)
-      (check 'ok-switch (nelisp--byte-code-verify (nelisp-bcv-test--switch-fixture 7)) 0)
-      (check 'ref-ok-switch (nelisp-bcv-ref (nelisp-bcv-test--switch-fixture 7)) 0)
+      (check 'ok-switch (nelisp--byte-code-verify (nelisp-bcv-test--switch-fixture 5)) 0)
+      (check 'ref-ok-switch (nelisp-bcv-ref (nelisp-bcv-test--switch-fixture 5)) 0)
       ;; negatives, native and reference
       (dolist (n nelisp-bcv-test--negatives)
         (let* ((obj (nelisp-bcv-test--mk (nth 2 n) (nth 3 n) (nth 4 n) (nth 5 n)))
@@ -226,19 +228,19 @@
           (check (list (nth 0 n) 'native) (funcall reason-of nat) (nth 1 n))
           (check (list (nth 0 n) 'ref) (funcall reason-of ref) (nth 1 n))))
       ;; switch: a table value that is not an instruction start / outside, and a jump onto the switch
-      (check 'switch-target-not-start (funcall reason-of (nelisp--byte-code-verify (nelisp-bcv-test--switch-fixture 1))) 12)
+      (check 'switch-target-not-start (funcall reason-of (nelisp--byte-code-verify (nelisp-bcv-test--switch-fixture 6))) 12)
       (check 'switch-target-outside (funcall reason-of (nelisp--byte-code-verify (nelisp-bcv-test--switch-fixture 99))) 11)
       (check 'switch-entered-by-jump
              (funcall reason-of (nelisp--byte-code-verify
                                  (let ((h (make-hash-table :test 'eq)))
-                                   (puthash 'a 6 h) (puthash 'b 6 h)
-                                   (nelisp-bcv-test--mk 0 '(192 193 183 130 2 0 135) (vector 'a h) 2))))
+                                   (puthash 'a 7 h) (puthash 'b 7 h)
+                                   (nelisp-bcv-test--mk 0 '(192 193 130 6 0 193 183 192 135) (vector 'a h) 2))))
              21)
       ;; handler depth: pushcatch at depth 1 leaves 0 on the fall-through path and 1 at the target;
       ;; a target that expects another depth is a mismatch
       (check 'handler-target-depth
              (funcall reason-of (nelisp--byte-code-verify
-                                 (nelisp-bcv-test--mk 0 '(192 50 7 0 192 135 192 192 135) [1] 3)))
+                                 (nelisp-bcv-test--mk 0 '(192 50 6 0 192 192 135) [1] 2)))
              16))
     (princ (format "negative/positive fixtures: %d failures\n" fails))
     fails))
