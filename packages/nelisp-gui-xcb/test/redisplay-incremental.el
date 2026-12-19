@@ -4064,6 +4064,70 @@ rows of the matrix must be those of a matrix built from nothing."
              (should-not (funcall get))))
        (kill-buffer b)))))
 
+(defun gui-incremental--typed-rows (splice column)
+  "Type three characters at COLUMN of a line and return the matrix contents.
+With SPLICE nil the edited line is always built from its text.  The result is
+\(SPLICED . ROWS), SPLICED counting the rows made from the old row's glyphs."
+  (gui-incremental--world
+   (let* ((b (generate-new-buffer " *incremental-splice*"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init))
+          (original (symbol-function 'emacs-redisplay--splice-inserted-glyph))
+          (emacs-redisplay--pixel-cell-width 10)
+          (emacs-redisplay--pixel-row-capacity 800)
+          (nelisp-gui-pango--default-monospace-p t)
+          (mark-active nil) (spliced 0) matrix)
+     (unwind-protect
+         (cl-letf (((symbol-function 'emacs-redisplay--measure-pixel-font)
+                    (lambda (&rest _) '(10 . "Mono")))
+                   ((symbol-function 'emacs-redisplay--splice-inserted-glyph)
+                    (lambda (&rest args)
+                      (let ((row (and splice (apply original args))))
+                        (when row (setq spliced (1+ spliced)))
+                        row))))
+           (set-buffer b)
+           (insert "first line\nplain (bold) tail end\nlast line\n")
+           (put-text-property 18 24 'face 'bold)
+           (put-text-property 18 24 'mouse-face 'highlight)
+           (setq mode-line-format nil)
+           (goto-char (+ 12 column))
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w (point))
+           (setq matrix (emacs-redisplay-redisplay-window h w))
+           (dotimes (i 3)
+             (insert-and-inherit (string (+ ?a i)))
+             (emacs-window-set-window-point w (point))
+             (setq matrix (emacs-redisplay-redisplay-window h w)))
+           (cons spliced
+                 (list (mapcar
+                        (lambda (row)
+                          (list (emacs-redisplay-glyph-row-used row)
+                                (emacs-redisplay-glyph-row-hash row)
+                                (emacs-redisplay-glyph-row-start-pos row)
+                                (emacs-redisplay-glyph-row-end-pos row)
+                                (mapcar
+                                 (lambda (glyph)
+                                   (and glyph
+                                        (list (emacs-redisplay--effective-buf-pos
+                                               row glyph)
+                                              glyph)))
+                                 (append (emacs-redisplay-glyph-row-glyphs row)
+                                         nil))))
+                        (append (emacs-redisplay-glyph-matrix-rows matrix) nil))
+                       (append (emacs-redisplay-glyph-matrix-line-cache matrix) nil)
+                       (emacs-redisplay-glyph-matrix-cursor matrix))))
+       (kill-buffer b)))))
+
+(ert-deftest gui-incremental/typed-row-from-old-glyphs-equals-a-built-row ()
+  "Glyphs kept from the old row must equal those built from the line's text."
+  (dolist (column '(0 1 5 8 12 21))
+    (let ((reused (gui-incremental--typed-rows t column))
+          (built (gui-incremental--typed-rows nil column)))
+      (ert-info ((format "column %d" column))
+        ;; The first edit after the initial display takes another path.
+        (should (= 2 (car reused)))
+        (should (= 0 (car built)))
+        (should (equal (cdr built) (cdr reused)))))))
+
 (ert-deftest gui-incremental/face-spans-reuse-with-shift-and-invalidate-on-change ()
   (gui-incremental--world
    (let* ((b (generate-new-buffer " *incremental-faces*"))

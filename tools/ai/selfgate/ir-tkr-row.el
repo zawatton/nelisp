@@ -6,8 +6,9 @@
 ;; line and choosing what to paint are measured.  The row fails unless the last
 ;; paint drew the typed text: r144 to r159 were cheap here because they painted
 ;; a row that nobody had rebuilt.
-;; Goal: GNU Emacs 31.1 takes 0.8 ms per key on the same workload with a real
-;; display, where r160 takes about 3.8 ms.  Lower this row toward that.
+;; Provisional goal: GNU Emacs 31.1 takes 0.8 ms per key on the same workload
+;; with a real display, where r160 takes about 3.8 ms.  GNU's figure may leave
+;; out part of the drawing.  Lower this row toward it.
 
 (defvar selfgate-tkr-painted nil)
 (defvar nelisp-gui-pango--default-monospace-p)

@@ -4924,8 +4924,11 @@ text-property `mouse-face' by the same priority rule."
               nil)
             nil)))
 
-(defun emacs-redisplay--make-text-glyph (char pos face display buffer overlays)
-  "Make a rendering glyph at POS, honoring text and overlay FACE."
+(defvar emacs-redisplay--pixel-variable-row-height-p)
+
+(defun emacs-redisplay--make-text-glyph-1
+    (char pos face display buffer overlays)
+  "Build the glyph of `emacs-redisplay--make-text-glyph' from its inputs."
   (let* ((run-state emacs-redisplay--glyph-run-state)
          (g (emacs-redisplay--mint-glyph
              :char char :buf-pos pos
@@ -4972,6 +4975,23 @@ text-property `mouse-face' by the same priority rule."
                     (nth 1 metrics))
                   (emacs-redisplay-glyph-pixel-height g) (nth 2 metrics))))))
     g))
+
+(defsubst emacs-redisplay--make-text-glyph
+    (char pos face display buffer overlays)
+  "Make a rendering glyph at POS, honoring text and overlay FACE.
+Once a run has measured its font, printable ASCII needs no further lookup."
+  (let ((run emacs-redisplay--glyph-run-state))
+    (if (and run (eq (aref run 3) t)
+             (integerp char) (<= ?\s char) (<= char ?~)
+             (not emacs-redisplay--pixel-variable-row-height-p))
+        (emacs-redisplay--mint-glyph
+         :char char :buf-pos pos :face (aref run 0)
+         :realized-face (aref run 1) :width 1 :display-spec display
+         :mouse-face (aref run 2)
+         :pixel-advance (car-safe (aref run 4))
+         :pixel-family (cdr-safe (aref run 4)))
+      (emacs-redisplay--make-text-glyph-1
+       char pos face display buffer overlays))))
 
 (defvar emacs-redisplay--pixel-variable-row-height-p nil)
 (defvar emacs-redisplay--rebuild-pixel-face-cache nil)
@@ -8550,6 +8570,73 @@ property outside the rebuilt row changed."
          (eql (aref region 8) (aref new-fp 39))
          region)))
 
+(defsubst emacs-redisplay--moved-plain-glyph (glyph char position)
+  "Return a glyph like the plain GLYPH, for CHAR at POSITION.
+`copy-sequence' on a record costs many times this constructor call."
+  (emacs-redisplay--mint-glyph
+   :char char :buf-pos position
+   :face (emacs-redisplay--glyph-slot glyph face)
+   :realized-face (emacs-redisplay--glyph-slot glyph realized-face)
+   :face-id (emacs-redisplay--glyph-slot glyph face-id) :width 1
+   :mouse-face (emacs-redisplay--glyph-slot glyph mouse-face)
+   :pixel-advance (emacs-redisplay--glyph-slot glyph pixel-advance)
+   :pixel-family (emacs-redisplay--glyph-slot glyph pixel-family)
+   :pixel-height (emacs-redisplay--glyph-slot glyph pixel-height)))
+
+(defun emacs-redisplay--splice-inserted-glyph
+    (row point start end char buffer width)
+  "Return ROW's glyphs with CHAR inserted at POINT, or nil to rebuild the row.
+START and END bound the row's text after the insertion in BUFFER, the current
+buffer.  Only a row that shows each source character as one plain ASCII glyph
+qualifies, and only when CHAR has the properties of the character before it;
+its glyph is then a copy of that neighbour's.  Glyphs before POINT are reused
+and those after it copied, since other rows may hold the same records."
+  (let* ((old (emacs-redisplay-glyph-row-glyphs row))
+         (delta (emacs-redisplay-glyph-row-pos-delta row))
+         (line-end (if (eq (char-before end) ?\n) (1- end) end))
+         (n (- line-end start))         ; glyphs after the insertion
+         (at (- point start)))
+    (when (and (= (emacs-redisplay-glyph-row-used row) (1- n))
+               (> at 0) (= delta 0)
+               (or (< line-end end) (= end (point-max)))
+               (not mark-active)
+               (null (emacs-redisplay--effective-display-table buffer))
+               (emacs-redisplay--pixel-ascii-run-p buffer)
+               (equal (text-properties-at point buffer)
+                      (text-properties-at (1- point) buffer))
+               ;; Well inside the row, so no wrap or truncation can start.
+               (< (+ n 2) (emacs-redisplay--wrap-capacity width))
+               ;; Glyphs without a measured advance wrap by columns alone.
+               (or (null (emacs-redisplay--glyph-slot
+                          (aref old (1- at)) pixel-advance))
+                   (not (numberp emacs-redisplay--pixel-row-capacity))
+                   (<= emacs-redisplay--pixel-row-capacity 0)
+                   (< (* (+ n 2) emacs-redisplay--pixel-cell-width)
+                      emacs-redisplay--pixel-row-capacity)))
+      (let ((new (make-vector n nil)) (i 0) (plain t))
+        (while (and plain (< i (1- n)))
+          (let* ((g (aref old i))
+                 (c (and g (emacs-redisplay--glyph-slot g char))))
+            (if (and (integerp c) (<= 32 c) (<= c 126)
+                     (eql (emacs-redisplay--glyph-slot g buf-pos) (+ start i))
+                     (eql (emacs-redisplay--glyph-slot g width) 1)
+                     (null (emacs-redisplay--glyph-slot g display-spec))
+                     (null (emacs-redisplay--glyph-slot g composition))
+                     (null (emacs-redisplay--glyph-slot g synthetic))
+                     (null (emacs-redisplay--glyph-slot g pixel-size))
+                     ;; A wider font could overflow the row in pixels.
+                     (<= (or (emacs-redisplay--glyph-slot g pixel-advance) 0)
+                         emacs-redisplay--pixel-cell-width))
+                (if (< i at) (aset new i g)
+                  (aset new (1+ i) (emacs-redisplay--moved-plain-glyph
+                                    g c (+ start i 1))))
+              (setq plain nil)))
+          (setq i (1+ i)))
+        (when plain
+          (aset new at (emacs-redisplay--moved-plain-glyph
+                        (aref new (1- at)) char point))
+          new)))))
+
 (defun emacs-redisplay--visible-row-insert-only-p
     (buffer window matrix old-fp new-fp width height)
   "Update one visible row after a printable single-character insertion."
@@ -8642,10 +8729,20 @@ property outside the rebuilt row changed."
                           (aref old-fp 6) (aref new-fp 4) buffer))
                (text (with-current-buffer buffer
                        (buffer-substring-no-properties row-start new-row-end)))
-               (tokens (emacs-redisplay--display-tokens
-                        text row-start buffer overlays))
-               (entries (emacs-redisplay--token-rows
-                         tokens row-start new-row-end body-width buffer))
+               (spliced
+                (and (null numbers) (null silent) (null overlays)
+                     (eq buffer (current-buffer))
+                     (emacs-redisplay--splice-inserted-glyph
+                      row old-point row-start new-row-end (aref inserted 0)
+                      buffer body-width)))
+               (entries
+                (if spliced
+                    (list (list spliced row-start new-row-end nil nil nil nil
+                                nil nil))
+                  (emacs-redisplay--token-rows
+                   (emacs-redisplay--display-tokens
+                    text row-start buffer overlays)
+                   row-start new-row-end body-width buffer)))
                (_numbered
                 (when numbers
                   (setq entries
