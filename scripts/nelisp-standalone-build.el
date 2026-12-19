@@ -30653,6 +30653,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (target (wf_bytecode_switch mem sp (wf_vl_codelen (heap-read-u64 foot 24)) (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)))))
              (if (< target -1) -2
                (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 2160 target) (- sp 2)))))
+          ;; current-buffer first: a decline falls through to the buffer group below, which asks again.
+          ((and (= base 112) (= (nl_buf_opcode_select_or_current env (+ mem (* sp 8)) 0) 0)) (+ sp 1))
           ;; v14: the older loop's early-band answers (fixnum quo/rem/negate/max/min; nreverse, nconc walks)
           ((and (or (= base 91) (= base 93) (= base 94) (= base 165) (= base 166))
                 (>= (setq fv (wf_bytecode_fast_arith mem sp base)) 0))
