@@ -75806,6 +75806,39 @@ remains the reference. No production hit/fallback counters are emitted."
         (let* ((outw (frame-alloc-or-heap 8 :word))
                (rc (nl_directcall_list_values_s args env applyp count fn original outw)))
           (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2))))
+      (defun wf_bytecode_call_leaf_legacy (env mem fi argc cell)
+        ;; A symbol whose function cell holds the legacy builtin list (builtin NAME)
+        ;; (what `fset' stores for a builtin under another symbol).  `nl_directcall_id'
+        ;; grants an id for such a list only to the symbol NAME itself, so the leaf
+        ;; declined every alias.  The list names the builtin, so the id is read for NAME,
+        ;; with the arity test `nl_directcall_id' makes, and only the pure word-body ids of
+        ;; `nl_directcall_leaf_value' run.  The checks are the leaf's own: policy word,
+        ;; state and depth.  Anything else answers 2 with nothing written.
+        (let* ((rest (nl_cons_cdr_word cell))
+               (name (if (= rest 0) 0 (nl_cons_car_word rest)))
+               (id (if (= name 0) 0 (nl_directcall_id cell name argc))))
+          (if (if (= id 92) 0
+                (if (if (>= id 94) (<= id 99) 0) 0
+                  (if (= id 100) (/= argc 2)
+                    (if (if (>= id 126) (<= id 131) 0) 0
+                      (if (if (>= id 136) (<= id 141) 0) 0 1)))))
+              2
+            (if (/= (logand (ptr-read-u64 env 112)
+                            (- 3145728 (shl (nl_directcall_readonly_p id) 20))) 0)
+                2
+              (let* ((state (ptr-read-u64 env 176)))
+                (if (= state 0) 2
+                  (if (>= (ptr-read-u64 state 0) 32768) 2
+                    (let* ((out (+ mem (shl fi 3))) (base (+ out 8))
+                           (a (if (> argc 0) (ptr-read-u64 base 0) 3))
+                           (b (if (> argc 1) (ptr-read-u64 base 8) 3))
+                           (w (nl_directcall_leaf_value id a b env)))
+                      (if (= w 0) 2
+                        (seq (ptr-write-u64 out 0 w)
+                             (let* ((j 0))
+                               (while (< j argc)
+                                 (seq (ptr-write-u64 base (shl j 3) 3) (setq j (+ j 1)))))
+                             0))))))))))
       (defun wf_bytecode_call_leaf_alias (env mem fi argc alias fw)
         (let* ((fn (ptr-read-u64 alias 18))
                (hdr (if (and (= (logand fn 7) 6) (>= fn 4096))
@@ -75841,7 +75874,8 @@ remains the reference. No production hit/fallback counters are emitted."
           (let* ((kind (logand (ptr-read-u64 (- fw 6) 0) 63))
                  (cell (if (= kind 4) (ptr-read-u64 fw 18)
                          (if (= kind 20) fw 0))))
-            (if (/= (logand cell 7) 6) 2
+            (if (/= (logand cell 7) 6)
+                (if (= (logand cell 7) 2) (wf_bytecode_call_leaf_legacy env mem fi argc cell) 2)
               (if (< cell 4096) 2
                 (let* ((hdr (ptr-read-u64 (- cell 6) 0))
                        (desc (sar hdr 8))
