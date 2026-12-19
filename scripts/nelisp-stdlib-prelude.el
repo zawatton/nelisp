@@ -13551,6 +13551,9 @@ not inherit, `insert-and-inherit' does."
          (src (gethash text nelisp--tp-string-properties))
          (inherit nelisp--tp-inherit)
          (pos (1- at)) (size (nelisp-buffer-len b)))
+    ;; GNU insert_from_string_1 returns before touching the intervals when
+    ;; nothing is inserted; a zero-length node would split an interval.
+    (when (> n 0)
     (when root (setq root (nelisp--tp-pad root (- size n))))
     (cond (root
            (setq root (if inherit (nelisp--tp-adjust-insert root pos n)
@@ -13559,7 +13562,7 @@ not inherit, `insert-and-inherit' does."
     (when (and root src)
       (setq root (nelisp--tp-graft root pos src n inherit))
       (setf (nelisp-buffer-tp-tail b) nil))
-    (setf (nelisp-buffer-text-properties b) root)))
+    (setf (nelisp-buffer-text-properties b) root))))
 
 (unless (fboundp 'insert-and-inherit)
   (defun insert-and-inherit (&rest args)
@@ -13993,7 +13996,8 @@ key, distinguishable from `put-text-property' PROP nil via
 
 (defvar nelisp--tp-seed 48271)
 
-(defvar nelisp--tp-fs 0 "Start offset of the node found by `nelisp--tp-find'.")
+(defvar nelisp--tp-fsbox (vector 0)
+  "One-slot vector that receives the start offset of the node found by `nelisp--tp-find'.")
 
 (defvar nelisp--tp-changed nil "Set by the range mutators when a plist changed.")
 
@@ -14152,13 +14156,15 @@ copy_properties: the right part gets its own copy of the plist."
                  (nelisp--tp-fix n)
                  (cons n (nelisp--tp-join rn old-right))))))))
 
-(defun nelisp--tp-cut (root k)
-  "Return ROOT with an interval boundary at offset K, as GNU split_interval_right
-does: the node containing K keeps its left part and a new node, carrying a copy of
-its plist, becomes its in-order successor.  That is a treap insertion: the new node
-is attached as a leaf (the left child of the leftmost node of the right subtree, or
-the right child when there is none), the totals on that path grow, and it rotates up
-while its priority beats its parent's.  Only the path to the node is touched."
+(defun nelisp--tp-attach-reference (root k m)
+  "Treap insertion of the fresh node M (length = the part of the interval
+containing offset K that lies at or after K) as the in-order successor of that
+interval, as GNU split_interval_right does: the interval keeps its left part and M,
+carrying a copy of its plist, becomes its successor.  M is attached as a leaf (the
+left child of the leftmost node of the right subtree, or the right child when there
+is none), the totals on that path grow, and it rotates up while its priority beats
+its parent's.  Only the path to the node is touched.  Return the new root.  The native
+`nelisp--tp-attach' (nl_tp_attach_run) does the same and declines to this."
   (let ((n root) (b 0) (path nil) (found nil) (fs 0))
     (while (and n (null found))
       (let* ((l (aref n 0)) (lt (if l (aref l 4) 0)) (len (aref n 2)))
@@ -14168,7 +14174,6 @@ while its priority beats its parent's.  Only the path to the node is touched."
     (if (or (null found) (<= k fs) (>= k (+ fs (aref found 2))))
         root
       (let* ((cutlen (- k fs)) (mlen (- (aref found 2) cutlen))
-             (m (nelisp--tp-node mlen (copy-sequence (aref found 3))))
              (r (aref found 1)) (chain nil) (p nil) (g nil))
         (aset found 2 cutlen)
         (if (null r)
@@ -14195,17 +14200,55 @@ while its priority beats its parent's.  Only the path to the node is touched."
           (setq chain (cdr chain) p g))
         root))))
 
-(defun nelisp--tp-find (n k)
+(defun nelisp--tp-copy-plist (plist)
+  "A fresh copy of the proper list PLIST (the cells are new, the elements shared)."
+  (if (null plist)
+      nil
+    (let* ((head (cons (car plist) nil)) (tail head) (rest (cdr plist)))
+      (while rest
+        (let ((cell (cons (car rest) nil)))
+          (setcdr tail cell)
+          (setq tail cell rest (cdr rest))))
+      head)))
+
+(defun nelisp--tp-cut-found (root k found fs)
+  "`nelisp--tp-cut' when the caller already located FOUND, the node of ROOT that
+contains offset K, starting at offset FS."
+  (if (or (<= k fs) (>= k (+ fs (aref found 2))))
+      root
+    (nelisp--tp-attach
+     root k (vector nil nil (- (+ fs (aref found 2)) k) (nelisp--tp-copy-plist (aref found 3))
+                    (- (+ fs (aref found 2)) k)
+                    (setq nelisp--tp-seed (% (* nelisp--tp-seed 48271) 2147483647))))))
+
+(defun nelisp--tp-cut (root k)
+  "Return ROOT with an interval boundary at offset K, as GNU split_interval_right
+does: the node containing K keeps its left part and a new node, carrying a copy of
+its plist, becomes its in-order successor (`nelisp--tp-attach').  ROOT itself when
+K is already a boundary or outside the tree."
+  (if (null root)
+      root
+    (let* ((found (nelisp--tp-find root k nelisp--tp-fsbox))
+           (fs (aref nelisp--tp-fsbox 0)))
+      (nelisp--tp-cut-found root k found fs))))
+(unless (fboundp 'nelisp--tp-attach)
+  (fset 'nelisp--tp-attach (symbol-function 'nelisp--tp-attach-reference)))
+
+(defun nelisp--tp-find-reference (n k box)
   "Return the node containing offset K of the tree N (the last node when K is
-the total length) and leave its start offset in `nelisp--tp-fs'."
+the total length) and leave its start offset in slot 0 of BOX unless BOX is nil.
+The native
+`nelisp--tp-find' (nl_tp_find_run) answers the same and declines to this."
   (let ((base 0) found)
     (while (and n (not found))
       (let* ((l (aref n 0)) (lt (if l (aref l 4) 0)) (len (aref n 2)))
         (cond ((< k (+ base lt)) (setq n l))
               ((or (< k (+ base lt len)) (null (aref n 1)))
-               (setq nelisp--tp-fs (+ base lt) found n))
+               (when box (aset box 0 (+ base lt))) (setq found n))
               (t (setq base (+ base lt len) n (aref n 1))))))
     found))
+(unless (fboundp 'nelisp--tp-find)
+  (fset 'nelisp--tp-find (symbol-function 'nelisp--tp-find-reference)))
 
 (defun nelisp--tp-grow (n k delta)
   "Add DELTA to the length of the node of N containing offset K (the last node
@@ -14442,49 +14485,69 @@ overlap [S, E), one recursion and no callback per node (the put-text-property ca
             (setq nelisp--tp-changed t))))
       (nelisp--tp-add1 (aref n 1) (+ st len) s e key val))))
 
-(defun nelisp--tp-add (root s e props)
+(defun nelisp--tp-face-combine (old new mode)
+  "GNU add_properties with a set_type for the face value OLD and the face NEW.
+MODE is `append' or `prepend' (the VALUE argument of an `add' mutation).
+A list OLD that does not start with a keyword is copied with NEW appended or
+consed onto (add-face-text-property is not destructive); any other OLD becomes a
+two element list."
+  (if (and (consp old) (not (keywordp (car old))))
+      (if (eq mode 'prepend)
+          (cons new old)
+        (append old (list new)))
+    (if (eq mode 'prepend) (list new old) (list old new))))
+
+(defun nelisp--tp-add (root s e props &optional mode)
   "GNU add_text_properties_1 on the tree ROOT over [S, E), 0 <= S < E <= total.
 An interval is split at S or E only when it lacks some of PROPS (GNU splits
-no interval it does not change).  Return (NEW-ROOT . CHANGED)."
+no interval it does not change).  MODE `append' or `prepend' combines a differing
+existing value as add-face-text-property does.  Return (NEW-ROOT . CHANGED)."
   (let ((changed nil) (first nil) (fs 0) (last nil) (ls 0) (e1 (1- e)) (le 0))
-    (nelisp--tp-locate root s first fs)
+    (setq first (nelisp--tp-find root s nelisp--tp-fsbox) fs (aref nelisp--tp-fsbox 0))
     ;; The range usually ends inside the first interval: no second descent.
     (if (< e1 (+ fs (aref first 2)))
         (setq last first ls fs)
-      (nelisp--tp-locate root e1 last ls))
+      (setq last (nelisp--tp-find root e1 nelisp--tp-fsbox) ls (aref nelisp--tp-fsbox 0)))
     (setq le (+ ls (aref last 2)))
     (let* ((first-lacks (not (nelisp--tp-has-all props (aref first 3))))
            (last-lacks (if (eq first last) first-lacks
                          (not (nelisp--tp-has-all props (aref last 3))))))
-      (when (and first-lacks (< fs s)) (setq root (nelisp--tp-cut root s)))
-      (when (and last-lacks (> le e)) (setq root (nelisp--tp-cut root e))))
-    (if (null (cdr (cdr props)))
-        ;; One property (put-text-property): no loop over PROPS.
-        (let ((sym (car props)) (val (car (cdr props))))
-          (nelisp--tp-do-span (nd st root s e stop)
-            (let ((tail (aref nd 3)))
-              (while (and (consp tail) (not (eq (car tail) sym)))
-                (setq tail (cdr (cdr tail))))
-              (if (consp tail)
-                  (unless (eq val (car (cdr tail)))
-                    (setcar (cdr tail) val)
-                    (setq changed t))
-                (aset nd 3 (cons sym (cons val (aref nd 3))))
-                (setq changed t)))))
-      (nelisp--tp-do-span (nd st root s e stop)
-        (let ((p props))
-          (while (consp p)
-            (let ((sym (car p)) (val (car (cdr p))) (tail (aref nd 3)))
-              (while (and (consp tail) (not (eq (car tail) sym)))
-                (setq tail (cdr (cdr tail))))
-              (if (consp tail)
-                  (unless (eq val (car (cdr tail)))
-                    (setcar (cdr tail) val)
-                    (setq changed t))
-                (aset nd 3 (cons sym (cons val (aref nd 3))))
-                (setq changed t)))
-            (setq p (cdr (cdr p)))))))
+      (when (and first-lacks (< fs s)) (setq root (nelisp--tp-cut-found root s first fs)))
+      (when (and last-lacks (> le e))
+        ;; Cutting FIRST at S changes the node that contains E when FIRST is LAST.
+        (setq root (if (and first-lacks (< fs s) (eq first last))
+                       (nelisp--tp-cut root e)
+                     (nelisp--tp-cut-found root e last ls)))))
+    (setq changed (if mode
+                      (nelisp--tp-span-reference root s e props mode)
+                    (nelisp--tp-span root s e props)))
     (cons root changed)))
+
+(defun nelisp--tp-span-reference (root s e props &optional mode)
+  "Add the plist PROPS to every node of ROOT overlapping [S, E), without splitting
+(`eq' values already there stay; a different value is replaced, or combined with
+the new one by MODE `append' or `prepend').  Return non-nil when a plist changed.
+The native `nelisp--tp-span' (nl_tp_span_run) does the same for a nil MODE and
+declines to this."
+  (let ((changed nil))
+    (nelisp--tp-do-span (nd st root s e stop)
+      (let ((p props))
+        (while (consp p)
+          (let ((sym (car p)) (val (car (cdr p))) (tail (aref nd 3)))
+            (while (and (consp tail) (not (eq (car tail) sym)))
+              (setq tail (cdr (cdr tail))))
+            (if (consp tail)
+                (unless (eq val (car (cdr tail)))
+                  (setcar (cdr tail) (if mode
+                                         (nelisp--tp-face-combine (car (cdr tail)) val mode)
+                                       val))
+                  (setq changed t))
+              (aset nd 3 (cons sym (cons val (aref nd 3))))
+              (setq changed t)))
+          (setq p (cdr (cdr p))))))
+    changed))
+(unless (fboundp 'nelisp--tp-span)
+  (fset 'nelisp--tp-span (symbol-function 'nelisp--tp-span-reference)))
 
 (defun nelisp--tp-remove (root s e keys plistp)
   "GNU Fremove_text_properties on the tree ROOT over [S, E).  KEYS is a plist
@@ -14518,7 +14581,7 @@ nothing is left.  An interval shrinks, it is not cut in two."
           (t (when (> b tot) (setq b tot))
              (if (and (= a 0) (= b tot))
                  nil
-               (let* ((n (nelisp--tp-find root a)) (ns nelisp--tp-fs))
+               (let* ((n (nelisp--tp-find root a nelisp--tp-fsbox)) (ns (aref nelisp--tp-fsbox 0)))
                  (if (and (<= b (+ ns (aref n 2)))
                           (< (- b a) (aref n 2)))
                      (nelisp--tp-grow root a (- a b))
@@ -14608,8 +14671,8 @@ join it: GNU adjust_intervals_for_insertion then splits the interval."
   "Insert LEN characters at the interval boundary POS of ROOT (or its end), the
 new text taking the properties it inherits from its neighbours."
   (let* ((tot (aref root 4))
-         (prev (and (> pos 0) (nelisp--tp-find root (1- pos))))
-         (i (and (< pos tot) (nelisp--tp-find root pos)))
+         (prev (and (> pos 0) (nelisp--tp-find root (1- pos) nelisp--tp-fsbox)))
+         (i (and (< pos tot) (nelisp--tp-find root pos nelisp--tp-fsbox)))
          (newp (nelisp--tp-merge-sticky (and prev (aref prev 3)) (and i (aref i 3)))))
     (cond ((null prev)
            (if (nelisp--tp-plists-equal (aref i 3) newp nil)
@@ -14629,7 +14692,7 @@ the new text inheriting by stickiness.  ROOT must be non-nil."
   (let ((tot (aref root 4)))
     (if (>= pos tot)
         (nelisp--tp-insert-boundary root tot len)
-      (let* ((i (nelisp--tp-find root pos)) (si nelisp--tp-fs))
+      (let* ((i (nelisp--tp-find root pos nelisp--tp-fsbox)) (si (aref nelisp--tp-fsbox 0)))
         (cond ((= pos si) (nelisp--tp-insert-boundary root pos len))
               ((nelisp--tp-sticky-problem (aref i 3))
                (nelisp--tp-insert-boundary (nelisp--tp-cut root pos) pos len))
@@ -14667,12 +14730,12 @@ and SRC's are added where missing; otherwise SRC's plists replace them."
   "GNU copy_intervals: a fresh tree for offsets [A, B) of ROOT, plists copied,
 or nil where GNU answers no intervals."
   (when (and root (< a b))
-    (let* ((i (nelisp--tp-find root a)) (is nelisp--tp-fs))
+    (let* ((i (nelisp--tp-find root a nelisp--tp-fsbox)) (is (aref nelisp--tp-fsbox 0)))
       (unless (and (null (aref i 3)) (< (+ (- a is) 1 (- b a)) (aref i 2)))
         (let ((nodes nil))
           (nelisp--tp-do-span (n st root a b stop)
             (push (nelisp--tp-node (- (min (+ st (aref n 2)) b) (max st a))
-                                   (copy-sequence (aref n 3)))
+                                   (nelisp--tp-copy-plist (aref n 3)))
                   nodes))
           (nelisp--tp-build (nreverse nodes)))))))
 
@@ -14773,7 +14836,7 @@ offsets and in `nelisp--tp-vabs' as the absolute start."
 (defun nelisp--tp-plist-at (pos root)
   "Return the plist at the 0-based offset POS of the tree ROOT, nil past its end."
   (when (and root (>= pos 0) (< pos (aref root 4)))
-    (aref (nelisp--tp-find root pos) 3)))
+    (aref (nelisp--tp-find root pos nil) 3)))
 
 (defun nelisp--tp-value-at (pos prop root)
   "Return PROP's value at the 0-based offset POS of the tree ROOT, or nil."
@@ -14840,9 +14903,24 @@ Each receives RESULT, SOURCE, FROM and TO.")
 
 (defun nelisp--tp-copy-buffer-range-to-string (buf start end newstring)
   "GNU copy_intervals_to_string: give NEWSTRING the intervals of BUF's [START, END)."
-  (let ((new (nelisp--tp-copy-clipped (nelisp-buffer-text-properties buf)
-                                      (1- start) (1- end))))
-    (when new (nelisp--tp-set-intervals newstring new))))
+  (let ((root (nelisp-buffer-text-properties buf)) (a (1- start)) (b (1- end)))
+    (when (and root (< a b))
+      ;; GNU make_buffer_string_both copies the intervals only when the range
+      ;; has properties at its start or a property change inside it: a range
+      ;; made of several intervals without properties gives a plain string.
+      ;; Properties at the start decide at once; otherwise the intervals after
+      ;; the first are examined only when the range leaves it.
+      (let* ((i (nelisp--tp-find root a nelisp--tp-fsbox))
+             (from (+ (aref nelisp--tp-fsbox 0) (aref i 2)))
+             (copy (or (aref i 3)
+                       (and (< from b)
+                            (let ((any nil))
+                              (nelisp--tp-do-span (n st root from b stop)
+                                (when (aref n 3) (setq any t stop t)))
+                              any)))))
+        (when copy
+          (let ((new (nelisp--tp-copy-clipped root a b)))
+            (when new (nelisp--tp-set-intervals newstring new))))))))
 
 (defun nelisp--tp-copy-all (source result)
   "Give RESULT an exact copy of SOURCE's intervals (GNU Fcopy_sequence)."
@@ -14857,8 +14935,8 @@ Each receives RESULT, SOURCE, FROM and TO.")
         (rb (gethash b nelisp--tp-string-properties))
         (pos 0) (end (length a)) (ok t))
     (while (and ok (< pos end))
-      (let* ((na (and ra (nelisp--tp-find ra pos))) (ea (if na (+ nelisp--tp-fs (aref na 2)) end))
-             (nb (and rb (nelisp--tp-find rb pos))) (eb (if nb (+ nelisp--tp-fs (aref nb 2)) end)))
+      (let* ((na (and ra (nelisp--tp-find ra pos nelisp--tp-fsbox))) (ea (if na (+ (aref nelisp--tp-fsbox 0) (aref na 2)) end))
+             (nb (and rb (nelisp--tp-find rb pos nelisp--tp-fsbox))) (eb (if nb (+ (aref nelisp--tp-fsbox 0) (aref nb 2)) end)))
         (unless (nelisp--tp-plists-equal (and na (aref na 3)) (and nb (aref nb 3)) t)
           (setq ok nil))
         (setq pos (min ea eb))))
@@ -22878,7 +22956,7 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
           (cond
            ((null root) nil)
            ((= (aref root 4) (nelisp--tp-blen buffer))
-            (let ((plist (aref (nelisp--tp-find root (1- position)) 3)))
+            (let ((plist (aref (nelisp--tp-find root (1- position) nil) 3)))
               (if (and (consp plist) (eq prop (car plist)))
                   (car (cdr plist))
                 (nelisp--tp-textget plist prop))))
@@ -22892,7 +22970,7 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
          ((and (fixnump position) (<= 0 position) (<= position (length object)))
           (let ((root (gethash object nelisp--tp-string-properties)))
             (when (and root (< position (aref root 4)))
-              (nelisp--tp-textget (aref (nelisp--tp-find root position) 3) prop))))
+              (nelisp--tp-textget (aref (nelisp--tp-find root position nil) 3) prop))))
          (t (nelisp--tp-read-property position prop object))))
        (t (nelisp--tp-read-property position prop object))))))
 
@@ -22986,7 +23064,8 @@ Keep the change result for `put' too; public callers mask its return value."
                (result (if remove-p
                            (nelisp--tp-remove tree start end payload (eq operation 'remove))
                          (nelisp--tp-add tree start end
-                                         (if (eq operation 'put) (list payload value) payload)))))
+                                         (if (eq operation 'put) (list payload value) payload)
+                                         (and (eq operation 'add) value)))))
           (unless (eq (car result) root)
             (if (stringp object)
                 (nelisp--tp-set-intervals object (car result))
@@ -23001,8 +23080,12 @@ Keep the change result for `put' too; public callers mask its return value."
     (setq object (or object nelisp--current-buffer))
     (if (and (not (stringp object))
              (fboundp 'emacs-buffer-builtins--mutate-buffer-text-properties))
-        (emacs-buffer-builtins--mutate-buffer-text-properties
-         operation object start end payload value)
+        ;; The current buffer goes straight to the layer that does the work.
+        (if (eq object nelisp--current-buffer)
+            (emacs-buffer-builtins--mutate-current-text-properties
+             operation start end payload value)
+          (emacs-buffer-builtins--mutate-buffer-text-properties
+           operation object start end payload value))
       (let ((root (nelisp--tp-validate object start end nil nil))
             (lo nelisp--tp-vs) (hi nelisp--tp-ve))
         ;; Validation leaves its offsets unchanged for an empty range.
@@ -29676,7 +29759,8 @@ any other -- to find the final function binding and return it."
        nelisp--gb-char nelisp--gb-move nelisp--gb-reserve nelisp--gb-insert nelisp--gb-column delete-region
        buffer-substring buffer-substring-no-properties)
     (3 nelisp--symbol-position-op aset nelisp--native-pin-copy nelisp--native-unbox-reference
-       nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines)
+       nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines
+       nelisp--tp-find)
     (4 nelisp--native-pin-copy-v2 nelisp--pbkdf2-sha256)
     (5 nelisp--gb-find-char nelisp--gb-insert-file)
     (7 ptr-call))
