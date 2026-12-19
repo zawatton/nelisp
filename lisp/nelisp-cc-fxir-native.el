@@ -605,6 +605,49 @@ form, needed by the guarded (redefinable) primitives."
       (`(stringp . 1) `(if (= (logand ,a 7) 4) 7
                          (if (= (logand ,a 7) 6) (nc_pred6 59 ,a)
                            (if (= (logand ,a 7) 0) 0 3))))
+      ;; type-of predicates: header-kind tests of an object word (class 110),
+      ;; guarded by the live function cell (directcall id + 17 as `recordp').
+      ((or `(hash-table-p . 1) `(nelisp--native-hash-table-p . 1)
+           `(byte-code-function-p . 1) `(nelisp--native-sub-char-table-p . 1)
+           `(nelisp--closure-p . 1))
+       (let ((spec (pcase name
+                     ((or 'hash-table-p 'nelisp--native-hash-table-p) '(127 . 22))
+                     ('byte-code-function-p '(138 . 17))
+                     ('nelisp--native-sub-char-table-p '(137 . 24))
+                     (_ '(140 . 23)))))
+         `(if ,(nelisp-cc-fxir-native--subr-guard (or site 'site) (+ 17 (car spec)))
+              (let* ((tag (logand ,a 7)))
+                (if (= tag 6)
+                    (if (< ,a 4096) 0
+                      (if (= (logand (ptr-read-u8 (- ,a 6) 0) 63) ,(cdr spec)) 7 3))
+                  (if (= tag 0) 0 3)))
+            0)))
+      ;; char-table-p: kind 9 is one; vectors (8) and records (12) may be
+      ;; char-tables by their contents and take the generic call.
+      (`(char-table-p . 1)
+       `(if ,(nelisp-cc-fxir-native--subr-guard (or site 'site) (+ 17 136))
+            (let* ((tag (logand ,a 7)))
+              (if (= tag 6)
+                  (if (< ,a 4096) 0
+                    (let* ((k (logand (ptr-read-u8 (- ,a 6) 0) 63)))
+                      (if (= k 9) 7 (if (= k 8) 0 (if (= k 12) 0 3)))))
+                (if (= tag 0) 0 3)))
+          0))
+      ;; A Lisp primitive: kind 23 with a name in the last slot (size 2 or 5).
+      (`(nelisp--lisp-primitive-p . 1)
+       `(if ,(nelisp-cc-fxir-native--subr-guard (or site 'site) (+ 17 139))
+            (let* ((tag (logand ,a 7)))
+              (if (= tag 6)
+                  (if (< ,a 4096) 0
+                    (let* ((h (ptr-read-u64 (- ,a 6) 0)))
+                      (if (= (logand h 63) 23)
+                          (let* ((size (sar h 8)))
+                            (if (if (= size 2) 1 (= size 5))
+                                (if (= (ptr-read-u64 (- ,a 6) (* size 8)) 0) 3 7)
+                              3))
+                        3)))
+                (if (= tag 0) 0 3)))
+          0))
       (`(listp . 1) `(if (= ,a 3) 7 (if (= (logand ,a 7) 2) 7
                                      (if (= (logand ,a 7) 6) (nc_pred6 60 ,a)
                                        (if (= (logand ,a 7) 0) 0 3)))))

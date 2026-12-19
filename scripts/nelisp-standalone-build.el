@@ -35159,6 +35159,11 @@ bytes are written into a fresh 8-byte buffer instead."
        ((= id 129) (bf_sequencep_value_w a))
        ((= id 130) (bf_bufferp_value_w a))
        ((= id 131) (bf_markerp_value_w a))
+       ((= id 136) (nl_char_table_p_word a))
+       ((= id 137) (if (= (nl_word_tag64 a) 24) 7 3))
+       ((= id 138) (if (= (nl_val_tag a) 17) 7 3))
+       ((= id 139) (if (= (nl_k23_name (nl_word_canon a)) 0) 3 7))
+       ((= id 140) (let* ((w (nl_word_canon a))) (if (= (nl_cl_unwrap w) w) 3 7)))
        (t 0)))
     (defun m5_fx_leaf_header (cache)
       (let* ((sym (if (= (logand cache 7) 6)
@@ -40539,8 +40544,9 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; determines the actual extra count and INIT fills those physical slots.
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun bf_char_table_p_w (args _pad)
-      (let* ((object (wf_arg_word args 0))
-             (tag (nl_val_tag object)))
+      (nl_char_table_p_word (wf_arg_word args 0)))
+    (defun nl_char_table_p_word (object)
+      (let* ((tag (nl_val_tag object)))
         (if (= tag 9) 7
           (if (= tag 8)
               ;; Sparse char-tables use tagged vectors, including the legacy
@@ -74751,6 +74757,10 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
       ("symbol-with-pos-p" 90) ("atom" 91) ("vectorp" 92) ("floatp" 93)
     ("recordp" 126) ("hash-table-p" 127) ("arrayp" 128) ("sequencep" 129)
     ("bufferp" 130) ("markerp" 131)
+    ;; type-of predicates (leaf bodies in `nl_directcall_leaf_value').
+    ("char-table-p" 136) ("nelisp--native-sub-char-table-p" 137)
+    ("byte-code-function-p" 138) ("nelisp--lisp-primitive-p" 139)
+    ("nelisp--closure-p" 140)
     ("nelisp--local-file-test" 132) ("nelisp--expand-clean-file-name" 133)
     ("nelisp--rx-exec" 134)
     ;; Existing native command classifier, shared by every callback caller.
@@ -75012,7 +75022,8 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; consume values only, and neither bind a variable nor call Lisp.
         ;; Both callers validate the live definition and its arity first.
         (if (if (or (and (>= id 90) (<= id 102))
-                    (and (>= id 126) (or (<= id 131) (= id 134))))
+                    (and (>= id 126) (or (<= id 131) (= id 134)
+                                         (and (>= id 136) (<= id 140)))))
                 (if (= id 100) (= argc 2) 1) 0)
             (let* ((state (ptr-read-u64 env 176)))
               (if (if (= state 0) 1 (>= (ptr-read-u64 state 0) 32768)) 2
@@ -75354,6 +75365,9 @@ remains the reference. No production hit/fallback counters are emitted."
           (if (>= id 134)
               ;; Keep new high IDs inside the existing range branch: ordinary
               ;; primitives must not pay another comparison for commandp.
+              (if (>= id 136)
+                  (let* ((word (nl_directcall_leaf_value id (ptr-read-u64 base 0) 3 env)))
+                    (if (= word 0) -3 (m5_fx_take word result)))
               (if (= id 135)
                   (let* ((word (bf_commandp_values_w
                                 (ptr-read-u64 base 0)
@@ -75366,7 +75380,7 @@ remains the reference. No production hit/fallback counters are emitted."
                    (cddr (assoc '(:lit "nelisp--rx-exec")
                                 nelisp-standalone--applyfn-dispatch-table))
                    'base 7)
-                 result))
+                 result)))
             (let* ((word (nl_directcall_leaf_value id (ptr-read-u64 base 0) 3 env)))
               (if (= word 0) -3 (m5_fx_take word result)))))
          ((>= id 112) (nl_directcall_alloc_run id base argc result))
