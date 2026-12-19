@@ -270,7 +270,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
       '(wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
     '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
              (/= (heap-read-u64 foot 0) 3)
-             (= (wf_vl_ready vfn) 0))
+             (= (wf_vl_ready (if (= (logand pre 7) 6) pre 0)) 0))
          (wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
        (seq
         (ptr-write-u64 (data-addr nl_vmproto_mode) 8 pc)
@@ -28237,7 +28237,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           (nl_record_slot_word func 1)
                           (nl_record_slot_word func 2)
                           (wf_bytecode_w_int (nl_record_slot_word func 3))
-                          env out 0 0 0 0 0 0 0 0 0 0)))
+                          env out 0 0 0 0 0 0 0 0 0)))
                 (seq (wf_bytecode_unbind (+ env 32) bound) rc)))))))
     (defun wf_bytecode_bind_argframe (env formals frame argc)
       ;; The caller keeps all FRAME values rooted. Rest owns one fresh spine;
@@ -28290,7 +28290,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                             (nl_record_slot_word func 1)
                             (nl_record_slot_word func 2)
                             (wf_bytecode_w_int (nl_record_slot_word func 3))
-                            env out 0 0 0 0 0 0 0 0 0 func))))
+                            env out 0 0 0 0 0 0 0 0 func))))
                 (seq (if (< bound 0) 0 (wf_bytecode_unbind (+ env 32) bound)) rc)))))))
     (defun wf_bytecode_jit_dispatch_active_p (env)
       (let* ((name-buf (alloc-bytes 40 8))
@@ -28412,7 +28412,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                          (nl_record_slot_word func 1)
                          (nl_record_slot_word func 2)
                          (wf_bytecode_w_int (nl_record_slot_word func 3))
-                         env out 0 argc maxargs rest frame 0 0 0 0 func)))))))))))
+                         env out 0 argc maxargs rest frame 0 0 0 func)))))))))))
     (defun wf_bytecode_function (func args env out)
       (nl_abi_word_to_rc (wf_bytecode_function_w func args env 0) out))
     (defun wf_bytecode_literal_value_s (func outw)
@@ -28473,7 +28473,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                    (nl_record_slot_word func 1)
                                    (nl_record_slot_word func 2)
                                    (wf_bytecode_w_int (nl_record_slot_word func 3))
-                                   env 0 args argc maxargs rest 0 0 result 0 0 func)))
+                                   env 0 args argc maxargs rest 0 0 result 0 func)))
                           (if (= rc 0) (heap-read-u64 result 0) 0)))))))
           (if (if (= (wf_bytecode_w_nilp dw) 1) 1 (wf_bytecode_w_consp dw))
               (let* ((shape (wf_bytecode_arglist_shape dw 0 0 0)))
@@ -28489,7 +28489,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                   (nl_record_slot_word func 1)
                                   (nl_record_slot_word func 2)
                                   (wf_bytecode_w_int (nl_record_slot_word func 3))
-                                  env 0 0 0 0 0 0 0 result 0 0 func)))
+                                  env 0 0 0 0 0 0 0 result 0 func)))
                         (seq (wf_bytecode_unbind (+ env 32) bound)
                              (if (= rc 0) (heap-read-u64 result 0) 0)))))))
             (nl_abi_fail (bf_wrong_type_fixnump (wf_bytecode_w_view dw (alloc-bytes 32 8))) 0)))))
@@ -28513,7 +28513,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         (seq (ptr-write-u64 result 0 (nl_vector_slot_word vp 0)) 0)
                       (wf_bytecode_execute_frame cp vp depth env out
                        initial-args initial-argc initial-maxargs initial-rest
-                       0 0 result 0 0 0))))
+                       0 0 result 0 0))))
            (if (= (heap-read-u64 268436360 0) 1)
                (setq word (bf_error_w out 0))
              (if (= rc 0) (setq word (heap-read-u64 result 0))
@@ -28526,7 +28526,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                     initial-argc initial-maxargs initial-rest)
       (wf_bytecode_execute_frame code constants (heap-read-u64 depth-p 8) env out
                                 initial-args initial-argc initial-maxargs
-                                initial-rest 0 0 0 0 0 0))
+                                initial-rest 0 0 0 0 0))
     ;; ---- Word frame (tools/ai/bytecode-word-progress.org) ----
     ;; The operand stack of an activation is the data of a fresh Lisp
     ;; vector of 64-bit WORDs held in a root-stack slot, as the word VM's
@@ -28915,7 +28915,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                (ptr-read-u64 rp 16)
                                (wf_bytecode_w_int (ptr-read-u64 rp 24))
                                env out 0 argc maxargs rest 0
-                               (+ mem (* first 8)) outw 0 pre func)
+                               (+ mem (* first 8)) outw 0 (if (= pre 0) func pre))
                             (if (= aw 0) 1
                               (seq (ptr-write-u64 outw 0 aw) 0)))))))))))))))
     (defun wf_bytecode_w_dynamic_function (func formals mem first argc env outw out)
@@ -28933,7 +28933,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (nl_record_slot_word func 1)
                (nl_record_slot_word func 2)
                (wf_bytecode_w_int (nl_record_slot_word func 3))
-               env out 0 argc 0 0 0 (+ mem (* first 8)) outw formals 0 func))))))
+               env out 0 argc 0 0 0 (+ mem (* first 8)) outw formals func))))))
     (defun wf_bytecode_scratch (cell)
       ;; The activation's 128-byte scratch, four 32-byte views for the helpers
       ;; that take a Sexp view of a word.  Allocated on first use; the
@@ -32641,7 +32641,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
 
     (defun wf_bytecode_execute_frame (code constants depth env out initial-args
                                      initial-argc initial-maxargs initial-rest
-                                     initial-frame initial-words outw formals pre vfn)
+                                     initial-frame initial-words outw formals pre)
       ;; maphx: PRE is 0, or the cell of a pair of WORD frames (the 4-word cell,
       ;; then the DEPTH+7 word frame, contiguous) a callback walker reserved
       ;; once for this function (`wf_cb_reserve').  The activation then uses
@@ -32713,7 +32713,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (cdata (+ (nl_word_payload constants) 8))
              (nconst (vector-len constants))
              (mark (if (< initial-frame 0) initial-args (nl_root_mark env)))
-             (prez (if (= pre 0) 0 (if (= (ptr-read-u64 (+ pre 40) 0) (+ depth 7)) pre 0)))
+             (prez (if (= pre 0) 0 (if (= (logand pre 7) 6) 0 (if (= (ptr-read-u64 (+ pre 40) 0) (+ depth 7)) pre 0))))
              (cellf (if (or (< depth 0) (> depth 131063)) 0
                       (if (= prez 0) (nl_root_frame env 4) prez)))
              (fp (if (= cellf 0) 0
