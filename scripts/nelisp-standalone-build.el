@@ -264,11 +264,13 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
   "Absolute path of this build script (= source file of the glue units).")
 
 ;;; vmproto experiment helpers (NELISP_VMPROTO=1 only)
-(defun nelisp-standalone--vmproto-p () (equal (getenv "NELISP_VMPROTO") "1"))
+(defun nelisp-standalone--vmproto-p () t)
 (defun nelisp-standalone--vmproto-fast-run-form ()
   (if (not (nelisp-standalone--vmproto-p))
       '(wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
-    '(if (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
+    '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
+             (/= (heap-read-u64 foot 0) 3)
+             (= (wf_vl_ready vfn) 0))
          (wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
        (seq
         (ptr-write-u64 (data-addr nl_vmproto_mode) 8 pc)
@@ -25957,7 +25959,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
 ;; carry the checker as unused code and no Lisp name.
 (defun nelisp-standalone--bcverify-p ()
   "Non-nil when `nelisp--byte-code-verify' is compiled in."
-  (equal (getenv "NELISP_BCVERIFY") "1"))
+  t)
 
 (defconst nelisp-standalone--applyfn-bytecode-helpers
   `((data-blob wf_bytecode_name_equal_bytes "equal" rodata)
@@ -28235,7 +28237,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           (nl_record_slot_word func 1)
                           (nl_record_slot_word func 2)
                           (wf_bytecode_w_int (nl_record_slot_word func 3))
-                          env out 0 0 0 0 0 0 0 0 0)))
+                          env out 0 0 0 0 0 0 0 0 0 0)))
                 (seq (wf_bytecode_unbind (+ env 32) bound) rc)))))))
     (defun wf_bytecode_bind_argframe (env formals frame argc)
       ;; The caller keeps all FRAME values rooted. Rest owns one fresh spine;
@@ -28288,7 +28290,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                             (nl_record_slot_word func 1)
                             (nl_record_slot_word func 2)
                             (wf_bytecode_w_int (nl_record_slot_word func 3))
-                            env out 0 0 0 0 0 0 0 0 0))))
+                            env out 0 0 0 0 0 0 0 0 0 func))))
                 (seq (if (< bound 0) 0 (wf_bytecode_unbind (+ env 32) bound)) rc)))))))
     (defun wf_bytecode_jit_dispatch_active_p (env)
       (let* ((name-buf (alloc-bytes 40 8))
@@ -28410,7 +28412,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                          (nl_record_slot_word func 1)
                          (nl_record_slot_word func 2)
                          (wf_bytecode_w_int (nl_record_slot_word func 3))
-                         env out 0 argc maxargs rest frame 0 0 0 0)))))))))))
+                         env out 0 argc maxargs rest frame 0 0 0 0 func)))))))))))
     (defun wf_bytecode_function (func args env out)
       (nl_abi_word_to_rc (wf_bytecode_function_w func args env 0) out))
     (defun wf_bytecode_literal_value_s (func outw)
@@ -28471,7 +28473,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                    (nl_record_slot_word func 1)
                                    (nl_record_slot_word func 2)
                                    (wf_bytecode_w_int (nl_record_slot_word func 3))
-                                   env 0 args argc maxargs rest 0 0 result 0 0)))
+                                   env 0 args argc maxargs rest 0 0 result 0 0 func)))
                           (if (= rc 0) (heap-read-u64 result 0) 0)))))))
           (if (if (= (wf_bytecode_w_nilp dw) 1) 1 (wf_bytecode_w_consp dw))
               (let* ((shape (wf_bytecode_arglist_shape dw 0 0 0)))
@@ -28487,7 +28489,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                   (nl_record_slot_word func 1)
                                   (nl_record_slot_word func 2)
                                   (wf_bytecode_w_int (nl_record_slot_word func 3))
-                                  env 0 0 0 0 0 0 0 result 0 0)))
+                                  env 0 0 0 0 0 0 0 result 0 0 func)))
                         (seq (wf_bytecode_unbind (+ env 32) bound)
                              (if (= rc 0) (heap-read-u64 result 0) 0)))))))
             (nl_abi_fail (bf_wrong_type_fixnump (wf_bytecode_w_view dw (alloc-bytes 32 8))) 0)))))
@@ -28511,7 +28513,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         (seq (ptr-write-u64 result 0 (nl_vector_slot_word vp 0)) 0)
                       (wf_bytecode_execute_frame cp vp depth env out
                        initial-args initial-argc initial-maxargs initial-rest
-                       0 0 result 0 0))))
+                       0 0 result 0 0 0))))
            (if (= (heap-read-u64 268436360 0) 1)
                (setq word (bf_error_w out 0))
              (if (= rc 0) (setq word (heap-read-u64 result 0))
@@ -28524,7 +28526,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                     initial-argc initial-maxargs initial-rest)
       (wf_bytecode_execute_frame code constants (heap-read-u64 depth-p 8) env out
                                 initial-args initial-argc initial-maxargs
-                                initial-rest 0 0 0 0 0))
+                                initial-rest 0 0 0 0 0 0))
     ;; ---- Word frame (tools/ai/bytecode-word-progress.org) ----
     ;; The operand stack of an activation is the data of a fresh Lisp
     ;; vector of 64-bit WORDs held in a root-stack slot, as the word VM's
@@ -28913,7 +28915,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                (ptr-read-u64 rp 16)
                                (wf_bytecode_w_int (ptr-read-u64 rp 24))
                                env out 0 argc maxargs rest 0
-                               (+ mem (* first 8)) outw 0 pre)
+                               (+ mem (* first 8)) outw 0 pre func)
                             (if (= aw 0) 1
                               (seq (ptr-write-u64 outw 0 aw) 0)))))))))))))))
     (defun wf_bytecode_w_dynamic_function (func formals mem first argc env outw out)
@@ -28931,7 +28933,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (nl_record_slot_word func 1)
                (nl_record_slot_word func 2)
                (wf_bytecode_w_int (nl_record_slot_word func 3))
-               env out 0 argc 0 0 0 (+ mem (* first 8)) outw formals 0))))))
+               env out 0 argc 0 0 0 (+ mem (* first 8)) outw formals 0 func))))))
     (defun wf_bytecode_scratch (cell)
       ;; The activation's 128-byte scratch, four 32-byte views for the helpers
       ;; that take a Sexp view of a word.  Allocated on first use; the
@@ -30422,6 +30424,25 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (while (< i count) (seq (setq r (wf_bytecode_verify_run fn base cap)) (setq i (+ i 1))))
            (nl_os_free_chunk base cap)
            r))))
+    ;; vmloop1 R1: header bit 7 (128) of a byte-code object (kind 17) = prepared, i.e. it
+    ;; passed `wf_bytecode_verify_run'.  Bit 6 is the AOT flag.  Fresh headers start clear.
+    ;; 1 when FN is prepared (verifying and marking it first if needed), else 0.
+    (defun wf_vl_ready (fn)
+      (if (/= (logand fn 7) 6) 0
+        (if (< fn 4096) 0
+          (let* ((h (ptr-read-u64 fn -6)))
+            (if (/= (logand h 63) 17) 0
+              (if (/= (logand h 128) 0) 1
+                (if (/= (wf_bytecode_verify fn) 0) 0
+                  (seq (ptr-write-u8 fn -6 (logior (ptr-read-u8 fn -6) 128)) 1))))))))
+    (defun wf_vl_prepare_w (fn)
+      (+ (shl (wf_vl_ready fn) 2) 1))
+    (defun wf_vl_prepared_p_w (fn)
+      (+ (shl (if (= (logand fn 7) 6)
+                  (if (< fn 4096) 0
+                    (if (= (logand (ptr-read-u64 fn -6) 63) 17)
+                        (if (/= (logand (ptr-read-u64 fn -6) 128) 0) 1 0) 0))
+                0) 2) 1))
     (defun wf_bytecode_verify_w (fn)
       (+ (shl (wf_bytecode_verify fn) 2) 1))
     (defun wf_bytecode_verify_n_w (fn countw)
@@ -32620,7 +32641,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
 
     (defun wf_bytecode_execute_frame (code constants depth env out initial-args
                                      initial-argc initial-maxargs initial-rest
-                                     initial-frame initial-words outw formals pre)
+                                     initial-frame initial-words outw formals pre vfn)
       ;; maphx: PRE is 0, or the cell of a pair of WORD frames (the 4-word cell,
       ;; then the DEPTH+7 word frame, contiguous) a callback walker reserved
       ;; once for this function (`wf_cb_reserve').  The activation then uses
@@ -47890,6 +47911,8 @@ families.")
 (when (nelisp-standalone--bcverify-p)
   (setq nelisp-standalone--applyfn-bf-arms
         (append '(((:lit "nelisp--byte-code-verify") :word . (wf_bytecode_verify_w (wf_arg_word args 0)))
+                  ((:lit "nelisp--byte-code-prepare") :word . (wf_vl_prepare_w (wf_arg_word args 0)))
+                  ((:lit "nelisp--byte-code-prepared-p") :word . (wf_vl_prepared_p_w (wf_arg_word args 0)))
                   ((:lit "nelisp--byte-code-verify-n") :word . (wf_bytecode_verify_n_w (wf_arg_word args 0) (wf_arg_word args 1))))
                 nelisp-standalone--applyfn-bf-arms)))
 
@@ -49210,7 +49233,9 @@ This is build-time metadata, not another native entry point.")
 ;; bcverify1: arity row for `nelisp--byte-code-verify' (NELISP_BCVERIFY=1 builds only).
 (when (nelisp-standalone--bcverify-p)
   (let ((row (assoc '(1 . 1) nelisp-standalone--builtin-arity-ranges)))
-    (setcdr row (cons 'nelisp--byte-code-verify (cdr row))))
+    (setcdr row (cons 'nelisp--byte-code-verify (cdr row)))
+    (setcdr row (cons 'nelisp--byte-code-prepare (cdr row)))
+    (setcdr row (cons 'nelisp--byte-code-prepared-p (cdr row))))
   (let ((row (assoc '(2 . 2) nelisp-standalone--builtin-arity-ranges)))
     (setcdr row (cons 'nelisp--byte-code-verify-n (cdr row)))))
 
@@ -56601,7 +56626,8 @@ value (matches the binary's M8 read+eval-loop driver)."
     (when (nelisp-standalone--runtime-reload-enabled-p)
       '("nelisp--native-runtime-symbol-addr"))
     (when (nelisp-standalone--bcverify-p)
-      '("nelisp--byte-code-verify" "nelisp--byte-code-verify-n"))
+      '("nelisp--byte-code-verify" "nelisp--byte-code-verify-n"
+        "nelisp--byte-code-prepare" "nelisp--byte-code-prepared-p"))
     (when (nelisp-standalone--census-p)
       '("nelisp--repr-census")))
   "Builtin names installed into the reader binary's mirror.

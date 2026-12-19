@@ -1,5 +1,5 @@
 ;;; nelisp-vmproto.el --- prototype fast byte-code loop (experiment) -*- lexical-binding: t; -*-
-;; Built only when NELISP_VMPROTO=1.  Emits `wf_vmproto_run' with raw x86-64 bytes
+;; Always built (vmloop1 R1); selected at run time by (nelisp--vmproto-mode N), default 0.  Emits `wf_vmproto_run' with raw x86-64 bytes
 ;; and links it with a 2112-byte data block `nl_vmproto_mode' (see .lane-tmp/NOTES.md).
 (require 'nelisp-asm-x86_64)
 (require 'nelisp-static-linker)
@@ -220,7 +220,7 @@
         (vmp-movzx8 vmp-rdx (list 'M vmp-rsi -6)) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 17) (dj 'ne)
         (vmp--label 'c-have)
         (vmp-ld vmp-rdx vmp-rsi -6) (vmp-mov vmp-rcx vmp-rdx) (vmp-shri vmp-rcx 8) (vmp-cmpi vmp-rcx 4) (dj 'b)
-        (vmp-testi8 vmp-rdx 64) (dj 'ne)
+        (vmp-testi8 vmp-rdx 64) (dj 'ne) (vmp-testi8 vmp-rdx 128) (dj 'e)
         (vmp-cmpi (list 'M vmp-rsi 10) 1) (dj 'ne)
         (vmp-ld vmp-rdi vmp-rsi 34) (vmp-mov-load vmp-rcx vmp-rdi) (vmp-andi32 vmp-rcx 3) (vmp-cmpi vmp-rcx 1) (dj 'ne)
         (vmp-sari vmp-rdi 2) (vmp-cmpi32 vmp-rdi 131063) (dj 'g)
