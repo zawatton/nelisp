@@ -40,6 +40,17 @@
                   "nemacs-runtime-image-preload.el"))
     (load (expand-file-name (concat "scripts/" name) root) nil t t))
   (nemacs-runtime-image-preload-batch root bootstrap)
+  ;; The bundle's load path names the build tree, where the vendored Lisp sits
+  ;; in "vendor-build".  Point it at this tree before the first reinit records
+  ;; the path it relocates at startup.
+  (let ((base (file-name-as-directory root)) paths)
+    (dolist (path load-path)
+      (let ((new (cond ((string-prefix-p base path) path)
+                       ((string-match "/vendor-build/\\(.+\\)\\'" path)
+                        (concat base "vendor/" (match-string 1 path))))))
+        (when (and new (file-directory-p new) (not (member new paths)))
+          (push new paths))))
+    (setq load-path (nreverse paths)))
   (load (expand-file-name "scripts/nemacs-runtime-dump-reinit.el" root)
         nil t t)
   (nemacs-runtime-dump-reinit)
@@ -61,6 +72,10 @@
                (not (or (featurep 'evil) (featurep 'magit)
                         (featurep 'skk))))
     (error "nemacs-win32-image: GUI stock-image scope assertion failed"))
+  (dolist (library '("org" "ox-html" "japan-util" "dired"))
+    (unless (string-prefix-p (file-name-as-directory root)
+                             (or (locate-library library) ""))
+      (error "nemacs-win32-image: %s is not found in the deployed tree" library)))
   (princ "WIN32_GUI_STOCK_IMAGE_READY\n")
   (nelisp--arena-dump-image-stream output)))
 (kill-emacs 0)
