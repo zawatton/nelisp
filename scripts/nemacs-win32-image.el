@@ -57,6 +57,10 @@
   (dolist (directory '("lisp" "packages/nl-ffi/src"
                        "packages/nelisp-gui-win32/src"))
     (add-to-list 'load-path (expand-file-name directory root)))
+  ;; GNU preloads this on Windows.  Startup needs its
+  ;; `w32-untranslated-canonical-name' to find nested load-path directories,
+  ;; because `file-attributes' reports inode 0 for all of them here.
+  (load (expand-file-name "vendor/emacs-lisp/dos-w32.el" root) nil t t)
   ;; The bundle records its build-time vendor directory here; startup only
   ;; moves paths that point into this tree.
   (let ((etc (expand-file-name "vendor/emacs-etc/" root)))
