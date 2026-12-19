@@ -1,0 +1,8 @@
+(defalias 'vmp-fgc #[0 "\301 \10\207" [vmp-v garbage-collect] 2])
+(defalias 'vmp-ferr #[0 "\301\302\10\"\207" [vmp-v error "boom %d"] 3])
+(defalias 'vmp-fthrow #[0 "\300\301\302\"\207" [throw vmp-tag 42] 3])
+(defalias 'vmp-fquit #[0 "\300\301\302\"\207" [signal quit nil] 3])
+(defalias 'c4 #[257 "\300\211\1\3W\203&\0\1\301\246\300U\203\31\0\211\302 \\\262\1\202\37\0\211\303 \\\262\1\1T\262\2\202\2\0\207" [0 1000 vmp-fgc vmp-f0] 5 "\n\n(fn N)"])
+(defalias 'cerr #[257 "\300\211\2W\203\16\0\301 \210T\202\1\0\302 \207" [0 vmp-f0 vmp-ferr] 4 "\n\n(fn N)"])
+(defalias 'cthrow #[257 "\3002\27\0\301\211\2W\203\22\0\302 \210T\202\5\0\303 \262\0010\207" [vmp-tag 0 vmp-f0 vmp-fthrow] 4 "\n\n(fn N)"])
+(defalias 'cquit #[257 "\300\211\2W\203\16\0\301 \210T\202\1\0\302 \207" [0 vmp-f0 vmp-fquit] 4 "\n\n(fn N)"])
