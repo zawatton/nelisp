@@ -3394,6 +3394,27 @@ unknown spans are represented by nil."
    :error (nelisp-artifact--reload-error-string condition)
    :reason reason))
 
+(defun nelisp-artifact--reload-lexical-p (source)
+  "Return the binding mode `load' would use for SOURCE.
+That is the `lexical-binding' cookie on its first line, or the global default."
+  (let ((line (substring source 0 (string-match "\n\\|\\'" source))))
+    (if (string-match "-\\*-.*lexical-binding:[ \t]*\\([^ \t;]+\\).*-\\*-" line)
+        (not (equal (match-string 1 line) "nil"))
+      (and (if (fboundp 'default-toplevel-value)
+               (default-toplevel-value 'lexical-binding)
+             (default-value 'lexical-binding))
+           t))))
+
+(defun nelisp-artifact--reload-publish (item form lexical)
+  "Replay module ITEM, then define FORM in the running NeLisp session.
+The replay installs ITEM for the hosted evaluator, which keeps variables of its
+own.  In a standalone session a call through that evaluator would neither see
+the session's special variables nor change them, so the session's function cell
+must hold the ordinary definition of FORM, evaluated with LEXICAL binding."
+  (nelisp-artifact--replay-module-item item)
+  (when (fboundp 'nelisp--native-env)
+    (eval form lexical)))
+
 ;;;###autoload
 (defun nelisp-artifact-reload-source-file (source-path &optional build-id)
   "Strictly rebuild and publish top-level `defun' forms from SOURCE-PATH.
@@ -3570,12 +3591,14 @@ modified definition in `:attempted', together with the candidate's provenance."
                 (setq attempt-generation (1+ generation)
                       nelisp-artifact--reload-generation attempt-generation)
                 (condition-case err
-                    (progn
+                    (let ((pending forms)
+                          (lexical (nelisp-artifact--reload-lexical-p source)))
                       (dolist (item module)
                         (let ((name (nelisp-artifact--reload-module-item-name
                                      item)))
                           (setq attempted name)
-                          (nelisp-artifact--replay-module-item item)
+                          (nelisp-artifact--reload-publish
+                           item (pop pending) lexical)
                           (setq published (cons name published)
                                 attempted nil)))
                       (setq published (nreverse published))
