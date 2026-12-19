@@ -262,7 +262,7 @@
         ;; switch to the callee: constants from kw (rdx), code from cw (r8)
         (vmp-mov-load 0 vmp-rdx) (vmp-andi32 0 7) (vmp-jcc 'ne 'c-kalt)
         (vmp-ld 0 vmp-rdx 8) (vmp-jmp 'c-kdone)
-        (vmp--label 'c-kalt) (vmp-mov 0 vmp-rdx) (vmp-mov vmp-rcx vmp-rdx) (vmp-andi32 vmp-rcx 6) (vmp-sub64 0 vmp-rcx)
+        (vmp--label 'c-kalt) (vmp-mov 0 vmp-rdx) (vmp-mov vmp-rcx vmp-rdx) (vmp-andi32 vmp-rcx 6) (vmp-sub64 vmp-rcx 0)
         (vmp--label 'c-kdone) (vmp-lea vmp-rbp (list 'M 0 8))
         (vmp-ld vmp-r13 vmp-r8 20) (vmp-mov vmp-r12 vmp-r13)
         (vmp-lea vmp-r14 (list 'M vmp-r11 32)) (vmp-mov vmp-rbx vmp-r14)
