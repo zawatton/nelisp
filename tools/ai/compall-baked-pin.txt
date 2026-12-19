@@ -416,3 +416,5 @@ emacs-buffer-builtins--text-properties-at-private
 nlre--nat-props-run
 nlre--nat-props-run-buffer
 nlre--nat-props-sm-cls
+# evalcost4: scan the live branch only after the native conservative scan.
+nelisp--live-loop-p

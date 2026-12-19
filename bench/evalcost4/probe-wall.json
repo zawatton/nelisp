@@ -1,0 +1,366 @@
+{
+  "base": {
+    "eval lexical": {
+      "median_ms": 14.44,
+      "samples_ms": [
+        14.21,
+        14.44,
+        14.55
+      ]
+    },
+    "eval dynamic": {
+      "median_ms": 34.39,
+      "samples_ms": [
+        34.26,
+        34.39,
+        34.85
+      ]
+    },
+    "eval dynamic, through funcall": {
+      "median_ms": 34.47,
+      "samples_ms": [
+        34.21,
+        34.47,
+        34.63
+      ]
+    },
+    "eval lexical again": {
+      "median_ms": 14.51,
+      "samples_ms": [
+        14.3,
+        14.51,
+        14.51
+      ]
+    },
+    "match-beginning                                lex 0.40  dyn": {
+      "median_ms": 2.35,
+      "samples_ms": [
+        2.35,
+        2.33,
+        2.5
+      ]
+    },
+    "string-match                                   lex 0.75  dyn": {
+      "median_ms": 5.93,
+      "samples_ms": [
+        5.83,
+        5.93,
+        6.29
+      ]
+    },
+    "add-face-text-property                         lex 3.83  dyn": {
+      "median_ms": 17.72,
+      "samples_ms": [
+        17.72
+      ]
+    },
+    "propertize                                     lex 2.49  dyn": {
+      "median_ms": 5.77,
+      "samples_ms": [
+        5.77
+      ]
+    },
+    "substring-no-properties                        lex 0.90  dyn": {
+      "median_ms": 3.4,
+      "samples_ms": [
+        3.4
+      ]
+    },
+    "split-string                                   lex 1.39  dyn": {
+      "median_ms": 4.29,
+      "samples_ms": [
+        4.29
+      ]
+    },
+    "file-name-nondirectory                         lex 1.91  dyn": {
+      "median_ms": 5.07,
+      "samples_ms": [
+        4.96,
+        5.18
+      ]
+    },
+    "expand-file-name                               lex 1.21  dyn": {
+      "median_ms": 3.445,
+      "samples_ms": [
+        3.36,
+        3.53
+      ]
+    },
+    "string-trim                                    lex 1.92  dyn": {
+      "median_ms": 5.66,
+      "samples_ms": [
+        5.66
+      ]
+    },
+    "looking-at                                     lex 0.72  dyn": {
+      "median_ms": 2.01,
+      "samples_ms": [
+        2.01,
+        2.0,
+        2.04
+      ]
+    },
+    "format-time-string                             lex 2.94  dyn": {
+      "median_ms": 4.24,
+      "samples_ms": [
+        4.24,
+        4.24
+      ]
+    },
+    "add-face-text-property                         lex 3.86  dyn": {
+      "median_ms": 17.89,
+      "samples_ms": [
+        17.89
+      ]
+    },
+    "propertize                                     lex 2.44  dyn": {
+      "median_ms": 5.67,
+      "samples_ms": [
+        5.67
+      ]
+    },
+    "substring-no-properties                        lex 0.88  dyn": {
+      "median_ms": 3.44,
+      "samples_ms": [
+        3.37,
+        3.51
+      ]
+    },
+    "split-string                                   lex 1.40  dyn": {
+      "median_ms": 4.42,
+      "samples_ms": [
+        4.33,
+        4.51
+      ]
+    },
+    "file-name-nondirectory                         lex 1.93  dyn": {
+      "median_ms": 4.93,
+      "samples_ms": [
+        4.93
+      ]
+    },
+    "expand-file-name                               lex 1.20  dyn": {
+      "median_ms": 3.35,
+      "samples_ms": [
+        3.35
+      ]
+    },
+    "string-trim                                    lex 1.93  dyn": {
+      "median_ms": 5.57,
+      "samples_ms": [
+        5.57
+      ]
+    },
+    "add-face-text-property                         lex 3.98  dyn": {
+      "median_ms": 17.97,
+      "samples_ms": [
+        17.97
+      ]
+    },
+    "propertize                                     lex 2.54  dyn": {
+      "median_ms": 5.96,
+      "samples_ms": [
+        5.96
+      ]
+    },
+    "string-trim                                    lex 1.97  dyn": {
+      "median_ms": 5.91,
+      "samples_ms": [
+        5.91
+      ]
+    },
+    "format-time-string                             lex 3.07  dyn": {
+      "median_ms": 4.39,
+      "samples_ms": [
+        4.39
+      ]
+    }
+  },
+  "candidate": {
+    "eval lexical": {
+      "median_ms": 14.68,
+      "samples_ms": [
+        14.57,
+        14.96,
+        14.68
+      ]
+    },
+    "eval dynamic": {
+      "median_ms": 14.56,
+      "samples_ms": [
+        14.53,
+        14.89,
+        14.56
+      ]
+    },
+    "eval dynamic, through funcall": {
+      "median_ms": 14.67,
+      "samples_ms": [
+        14.53,
+        14.83,
+        14.67
+      ]
+    },
+    "eval lexical again": {
+      "median_ms": 14.7,
+      "samples_ms": [
+        14.55,
+        14.94,
+        14.7
+      ]
+    },
+    "match-beginning                                lex 0.39  dyn": {
+      "median_ms": 0.86,
+      "samples_ms": [
+        0.86,
+        0.86,
+        0.86
+      ]
+    },
+    "string-match                                   lex 0.76  dyn": {
+      "median_ms": 1.26,
+      "samples_ms": [
+        1.26,
+        1.25,
+        1.26
+      ]
+    },
+    "add-face-text-property                         lex 3.84  dyn": {
+      "median_ms": 5.22,
+      "samples_ms": [
+        5.22
+      ]
+    },
+    "propertize                                     lex 2.41  dyn": {
+      "median_ms": 3.21,
+      "samples_ms": [
+        3.21
+      ]
+    },
+    "substring-no-properties                        lex 0.86  dyn": {
+      "median_ms": 1.34,
+      "samples_ms": [
+        1.33,
+        1.35
+      ]
+    },
+    "split-string                                   lex 1.45  dyn": {
+      "median_ms": 1.84,
+      "samples_ms": [
+        1.84
+      ]
+    },
+    "file-name-nondirectory                         lex 1.93  dyn": {
+      "median_ms": 2.43,
+      "samples_ms": [
+        2.43
+      ]
+    },
+    "expand-file-name                               lex 1.23  dyn": {
+      "median_ms": 1.76,
+      "samples_ms": [
+        1.76
+      ]
+    },
+    "string-trim                                    lex 1.92  dyn": {
+      "median_ms": 2.46,
+      "samples_ms": [
+        2.46,
+        2.52,
+        2.46
+      ]
+    },
+    "looking-at                                     lex 0.71  dyn": {
+      "median_ms": 1.2,
+      "samples_ms": [
+        1.2,
+        1.2
+      ]
+    },
+    "format-time-string                             lex 3.03  dyn": {
+      "median_ms": 3.48,
+      "samples_ms": [
+        3.48
+      ]
+    },
+    "add-face-text-property                         lex 3.96  dyn": {
+      "median_ms": 5.32,
+      "samples_ms": [
+        5.32
+      ]
+    },
+    "propertize                                     lex 2.39  dyn": {
+      "median_ms": 4.79,
+      "samples_ms": [
+        4.79
+      ]
+    },
+    "substring-no-properties                        lex 0.94  dyn": {
+      "median_ms": 1.38,
+      "samples_ms": [
+        1.38
+      ]
+    },
+    "split-string                                   lex 1.44  dyn": {
+      "median_ms": 1.92,
+      "samples_ms": [
+        1.92
+      ]
+    },
+    "file-name-nondirectory                         lex 1.97  dyn": {
+      "median_ms": 2.46,
+      "samples_ms": [
+        2.46
+      ]
+    },
+    "expand-file-name                               lex 1.24  dyn": {
+      "median_ms": 1.77,
+      "samples_ms": [
+        1.76,
+        1.78
+      ]
+    },
+    "looking-at                                     lex 0.72  dyn": {
+      "median_ms": 1.2,
+      "samples_ms": [
+        1.2
+      ]
+    },
+    "format-time-string                             lex 3.01  dyn": {
+      "median_ms": 3.51,
+      "samples_ms": [
+        3.51
+      ]
+    },
+    "add-face-text-property                         lex 3.95  dyn": {
+      "median_ms": 5.4,
+      "samples_ms": [
+        5.4
+      ]
+    },
+    "propertize                                     lex 2.38  dyn": {
+      "median_ms": 3.43,
+      "samples_ms": [
+        3.43
+      ]
+    },
+    "split-string                                   lex 1.43  dyn": {
+      "median_ms": 1.85,
+      "samples_ms": [
+        1.85
+      ]
+    },
+    "file-name-nondirectory                         lex 2.03  dyn": {
+      "median_ms": 2.53,
+      "samples_ms": [
+        2.53
+      ]
+    },
+    "format-time-string                             lex 3.02  dyn": {
+      "median_ms": 3.49,
+      "samples_ms": [
+        3.49
+      ]
+    }
+  }
+}

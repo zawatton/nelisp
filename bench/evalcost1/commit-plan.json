@@ -1,0 +1,70 @@
+{
+  "base": "dde45ee1922189936b45e4bb71f51e38a3ade95a",
+  "status": "Commit plan fallback authorized by the user; git add/commit cannot create the shared worktree index.lock on the read-only filesystem. No commits were created.",
+  "commits": [
+    {
+      "order": 1,
+      "title": "Add evaluator/dispatch Ir rows measured on seeded r150",
+      "files": [
+        "tools/ai/selfgate/ir-rows.el",
+        "tools/ai/selfgate/ir-baseline.tsv",
+        "bench/evalcost1/r150-control.json"
+      ]
+    },
+    {
+      "order": 2,
+      "title": "Cache reused minor-mode maps with binding, alias and buffer invalidation",
+      "files": [
+        "packages/emacs-lib-core/src/emacs-keymap.el"
+      ]
+    },
+    {
+      "order": 3,
+      "title": "Compile bare declarations of already globally special variables",
+      "files": [
+        "scripts/nelisp-stdlib-prelude.el"
+      ]
+    },
+    {
+      "order": 4,
+      "title": "Name primitive activations and classify native dispatch only while profiling",
+      "files": [
+        "scripts/nelisp-standalone-profiler.el"
+      ],
+      "native_note": "Existing evaluator bookkeeping (clause 2): nl_prof_enter reuses the bounded callable resolver, closure/name readers, and public Subr conversion generator. No new native word or Lisp builtin."
+    },
+    {
+      "order": 5,
+      "title": "Report anonymous activation caller contexts without dropping small edges",
+      "files": [
+        "tools/dev/nelisp-profiler.py"
+      ]
+    },
+    {
+      "order": 6,
+      "title": "Exercise cache dependencies and profiler/FX behavior; record comparison evidence",
+      "files": [
+        "test/nelisp-minor-map-cache-test.el",
+        "test/par-minor-map-cache.el",
+        "test/par-minor-map-cache.gnu",
+        "test/par-fx-special-defvar.el",
+        "test/par-fx-special-defvar.gnu",
+        "test/nelisp-profiler-reference.el",
+        "test/nelisp-profiler-native-tier-test.py",
+        "test/nelisp-profiler-context-test.py",
+        "bench/evalcost1/results.json",
+        "bench/evalcost1/commit-plan.json",
+        "bench/evalcost1/tree-before.json",
+        "bench/evalcost1/tree-before.tsv"
+      ]
+    },
+    {
+      "order": 7,
+      "title": "Self-gate receipt",
+      "files": [
+        "bench/selfgate/receipt.txt"
+      ],
+      "note": "Receipt alone, last. Keep the genuine FAIL provenance while sources are uncommitted; regenerate on the committed source tree before intake."
+    }
+  ]
+}

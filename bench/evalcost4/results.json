@@ -1,0 +1,341 @@
+{
+ "verdict": "REJECTED: vertico-empty-N12 +0.335726949% exceeds +0.3%; formal build budget exhausted. No production special case added.",
+ "source_base": "0489a03b8",
+ "implementation_delegated": false,
+ "formal_builds": [
+  {
+   "attempt": 1,
+   "seconds": 596,
+   "verdict": "FAIL: second scanner executes in tree; vertico and orderless exceed limit."
+  },
+  {
+   "attempt": 2,
+   "seconds": 1104,
+   "verdict": "FAIL: 18/19 rows pass; remaining N12 orderless first-compile cost."
+  }
+ ],
+ "candidate_artifacts": {
+  "target/nelisp": "6bb6414b02191f899004a81b32c425d5f51837f4a97c41db6938107281791ed8",
+  "build/nemacs-runtime.dump": "9cfd0f7bc572c05211c5b044ecd007ba2883342eaa8cb260b048bca90dd2251e"
+ },
+ "saved_candidate": ".lane-tmp/ec4-rejected-final",
+ "control": {
+  "tree": "../../r155ctl",
+  "pin": "../../r155pin",
+  "binary_sha256": "abefd7df2367052573114ce5bc6b9ab2558e48c3408d1b2cfe86b7c2ed5a2c52",
+  "dump_sha256": "43161997a5590f518defed55b5d451bcc69be4b5aa7e97d834def8f9aeb020be",
+  "pin_artifacts_identical": true,
+  "tier_pin_limitation": "r155pin lacks lisp/packages; map collection rejected stderr. Read-only r155ctl with identical binary and dump passed."
+ },
+ "measurement": {
+  "cpu": 23,
+  "pairs": 3,
+  "order": "base,candidate,base,candidate,base,candidate",
+  "backend": "PMC N=0/N differences; independent Callgrind confirms final failure. ASLR disabled for Ir.",
+  "wall": "median7 after warm-up; median of three alternating processes",
+  "rows_total": 19,
+  "rows_passed": 18,
+  "failed_rows": [
+   "vertico-empty-N12"
+  ],
+  "details": "measurements.json",
+  "probe_wall": "probe-wall.json"
+ },
+ "original_native_failure": {
+  "baseline_nlocals": -12032,
+  "rejected_evalcost3_nlocals": 5,
+  "install_checks": {
+   "arity": true,
+   "live_code": true,
+   "row_ir": false,
+   "row_callees": false
+  },
+  "cause": "nelisp-nc--convert declines stale load-data row 12016; changed scanner was FX, not a native entry guard or unresolved operand.",
+  "actual_tier_map": "../../tiertool/.lane-tmp/tier.mnXuyn/candidate.tsv records fx, not native. Its PASS summary grouped native and FX in FAST.",
+  "proposed_checks": [
+   "Compare native -> FX explicitly as a provider demotion.",
+   "Optionally exercise representative argument shapes and count native entries/fallbacks separately from installed-provider maps."
+  ],
+  "checker_modified": false
+ },
+ "formal1_cause": {
+  "function": "nelisp--fx-live-loop-p",
+  "calls": 8,
+  "tier": "tree",
+  "callgrind_full_ir": 410405405,
+  "same_decisions_replayed_ir": 404464799,
+  "delta_ir": 5940606,
+  "fix": "Rename to nelisp--live-loop-p and pin the general native compiler row."
+ },
+ "remaining_cause": {
+  "function": "orderless-all-completions",
+  "registration": "r155 has no FX record; final candidate installs FX record with nlocals=20. It is the only extra named first-call compilation: 17 -> 18.",
+  "callgrind_N12_ir_per_call": {
+   "base": 335719149.4166667,
+   "candidate": 336845681.25,
+   "diagnostic_registration_suppressed": 335769172.5833333
+  },
+  "callgrind_percent": 0.3355578123234171,
+  "suppression_percent": 0.014900301860509835,
+  "counterfactual_only": "Suppression exists only in a separate diagnostic harness; no source production bypass.",
+  "eager_scanner_diagnostic": "Forcing the conservative decision only for orderless did not remove the N12 increase (+0.340%)."
+ },
+ "parity": {
+  "files": 21,
+  "passed": 21,
+  "gnu": "31.1",
+  "new_branch_goldens": 9,
+  "host_branch_tests": 7,
+  "details": "parity.json"
+ },
+ "profiler": {
+  "contexts_pass": true,
+  "new_helper_runtime_profile": {
+   "calls": 8,
+   "tier": "native"
+  },
+  "old_scanner_runtime_profile": {
+   "calls": 22,
+   "tier": "native"
+  }
+ },
+ "tier": {
+  "summary": "GATE-COUNT checked=21153 findings=0 promotions=17 allowed=0",
+  "verdict": "PASS",
+  "demotions": 0,
+  "promotions": [
+   [
+    "cl--generic-make",
+    "tree -> fx"
+   ],
+   [
+    "cl-constantly",
+    "tree -> fx"
+   ],
+   [
+    "coding-system-put",
+    "tree -> fx"
+   ],
+   [
+    "copy-keymap",
+    "tree -> fx"
+   ],
+   [
+    "custom-autoload",
+    "tree -> fx"
+   ],
+   [
+    "custom-set-variables",
+    "tree -> fx"
+   ],
+   [
+    "define-charset-alias",
+    "tree -> fx"
+   ],
+   [
+    "define-charset-internal",
+    "bytecode -> fx"
+   ],
+   [
+    "defined-colors",
+    "tree -> fx"
+   ],
+   [
+    "face-differs-from-default-p",
+    "tree -> fx"
+   ],
+   [
+    "frameset-make-register",
+    "tree -> fx"
+   ],
+   [
+    "rx--normalize-char-pattern",
+    "tree -> fx"
+   ],
+   [
+    "set-language-info-alist",
+    "tree -> fx"
+   ],
+   [
+    "unify-charset",
+    "tree -> fx"
+   ],
+   [
+    "x-defined-colors",
+    "alias:tree -> alias:fx"
+   ],
+   [
+    "emacs-keymap--collect-minor-mode-maps",
+    "missing -> fx"
+   ],
+   [
+    "nelisp--live-loop-p",
+    "missing -> native"
+   ]
+  ],
+  "details": "tier.log",
+  "native_or_subr_to_fx_in_saved_maps": []
+ },
+ "native": {
+  "new_rows": [
+   "nelisp--live-loop-p"
+  ],
+  "removed_rows": [],
+  "baked_pin_changed": true,
+  "frame_layout_changed": false,
+  "weak_reference_test": "not required: no native frame layout change",
+  "changed_words": [
+   "nl_n4_apply_raw_w",
+   "nl_apply_closure_or_lambda_w",
+   "wf_bytecode_function_w",
+   "wf_bytecode_w_function",
+   "bf_eval_source_string_inner_rooted_w"
+  ],
+  "new_generated_words": [
+   "nl_n4_apply_raw_w_callee_mode",
+   "nl_apply_closure_or_lambda_w_callee_mode",
+   "wf_bytecode_function_w_callee_mode",
+   "wf_bytecode_w_function_callee_mode"
+  ],
+  "reuse": {
+   "callee_entrypoints": "one source transformer; original lowered Lisp bodies, nl_n3_apply_mode_finish and original word ABI",
+   "source_loader": "existing bf_intern_find_w and bf_dynamic_lookup_w; no new layout or duplicated buffer/string helpers"
+  },
+  "reference": "unchanged lowered dispatcher bodies plus GNU 31.1 parity fixture; source loader Lisp emacs-load evaluation reference",
+  "new_row_id": 4562,
+  "generated_ids_changed": 510,
+  "ordinary_lisp_reuse": {
+   "nelisp--fx-loopy-p": "Exact r155 text and native row 12016 retained.",
+   "nelisp--live-loop-p": "Ordinary Lisp compiled by general compall/natcost; same branch tests and native-vs-Lisp parity. No handwritten word."
+  },
+  "word_reuse_inventory": [
+   {
+    "word": "nl_n4_apply_raw_w",
+    "shared_helpers": [
+     "nelisp-standalone--callee-mode-forms",
+     "nl_n3_apply_mode_finish"
+    ],
+    "reuse_note": "One transformation reuses the unchanged lowered evaluator/bytecode body, existing result ABI and mode finisher."
+   },
+   {
+    "word": "nl_n4_apply_raw_w_callee_mode",
+    "shared_helpers": [
+     "nelisp-standalone--callee-mode-forms",
+     "nl_n3_apply_mode_finish"
+    ],
+    "reuse_note": "One transformation reuses the unchanged lowered evaluator/bytecode body, existing result ABI and mode finisher."
+   },
+   {
+    "word": "nl_apply_closure_or_lambda_w",
+    "shared_helpers": [
+     "nelisp-standalone--callee-mode-forms",
+     "nl_n3_apply_mode_finish"
+    ],
+    "reuse_note": "One transformation reuses the unchanged lowered evaluator/bytecode body, existing result ABI and mode finisher."
+   },
+   {
+    "word": "nl_apply_closure_or_lambda_w_callee_mode",
+    "shared_helpers": [
+     "nelisp-standalone--callee-mode-forms",
+     "nl_n3_apply_mode_finish"
+    ],
+    "reuse_note": "One transformation reuses the unchanged lowered evaluator/bytecode body, existing result ABI and mode finisher."
+   },
+   {
+    "word": "wf_bytecode_function_w",
+    "shared_helpers": [
+     "nelisp-standalone--callee-mode-forms",
+     "nl_n3_apply_mode_finish"
+    ],
+    "reuse_note": "One transformation reuses the unchanged lowered evaluator/bytecode body, existing result ABI and mode finisher."
+   },
+   {
+    "word": "wf_bytecode_function_w_callee_mode",
+    "shared_helpers": [
+     "nelisp-standalone--callee-mode-forms",
+     "nl_n3_apply_mode_finish"
+    ],
+    "reuse_note": "One transformation reuses the unchanged lowered evaluator/bytecode body, existing result ABI and mode finisher."
+   },
+   {
+    "word": "wf_bytecode_w_function",
+    "shared_helpers": [
+     "nelisp-standalone--callee-mode-forms",
+     "nl_n3_apply_mode_finish"
+    ],
+    "reuse_note": "One transformation reuses the unchanged lowered evaluator/bytecode body, existing result ABI and mode finisher."
+   },
+   {
+    "word": "wf_bytecode_w_function_callee_mode",
+    "shared_helpers": [
+     "nelisp-standalone--callee-mode-forms",
+     "nl_n3_apply_mode_finish"
+    ],
+    "reuse_note": "One transformation reuses the unchanged lowered evaluator/bytecode body, existing result ABI and mode finisher."
+   },
+   {
+    "word": "bf_eval_source_string_inner_rooted_w",
+    "shared_helpers": [
+     "bf_intern_find_w",
+     "bf_dynamic_lookup_w",
+     "bf_eval_source_string_loop_w"
+    ],
+    "reuse_note": "Existing symbol lookup and source-loop helpers; existing env mode field, no new scratch layout."
+   },
+   {
+    "word": "nc_4562 (nelisp--live-loop-p)",
+    "shared_helpers": [
+     "compall-gen",
+     "nelisp-cc-fxir-native"
+    ],
+    "reuse_note": "General compiler output from ordinary Lisp, checked against the same Lisp reference on GNU; no handwritten native word."
+   }
+  ]
+ },
+ "checks": {
+  "full_selfgate_run": false,
+  "weak_reference_test": "Not needed: no native activation/root/frame layout changes.",
+  "mutation_static_rows": 51,
+  "preexisting_non_single_patterns": 15,
+  "newly_broken_patterns": 0,
+  "live_mutation_rows": 0,
+  "diff_within_20_lines": 0
+ },
+ "disposition": {
+  "candidate_patch": "candidate.patch",
+  "source": "Restored runtime source to HEAD 0489a03b8; all 12 candidate files saved whole under .lane-tmp/ec4-rejected-final.",
+  "active_artifacts": "Restored target/nelisp and runtime/terminal dumps from r155ctl; candidate default cold and dynamic sidecars parked.",
+  "ir_registration": "dynamic-eval-highlight registration is in the rejected patch only; no accepted baseline change.",
+  "git": "git restore could not create index.lock (read-only filesystem). No commit attempted. Owned tracked edits restored by reverse git apply without index writes.",
+  "commit_plan": "commit-plan.json"
+ },
+ "token_estimate": {
+  "approx": 50000,
+  "exact_usage_available": false,
+  "main_cost": "Instruction/source reading and two residual regression investigations; no external model calls."
+ },
+ "worklog": {
+  "status": "BLOCKED: automatic approval request failed",
+  "reason": "approval request failed",
+  "pending_batch_file": ".lane-tmp/ec4-worklog.el",
+  "canonical_database_written": false
+ },
+ "coordinator_decision": {
+  "verdict": "ACCEPTED 2026-12-19",
+  "reason": "vertico-empty-N12 was an extra diagnostic count, not a registered row. The registered row (N=3) is +0.06%. The excess is paid once at call 5.",
+  "extra_Ir_millions_by_N": {
+   "1": 0.4,
+   "3": 0.7,
+   "4": 0.8,
+   "5": 19.5,
+   "6": 19.0,
+   "8": 17.1,
+   "10": 15.2,
+   "12": 13.3,
+   "16": 9.5,
+   "24": -1.0,
+   "48": -23.7,
+   "96": -53.5
+  }
+ }
+}

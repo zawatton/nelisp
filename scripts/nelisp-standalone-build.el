@@ -25818,12 +25818,45 @@ baked build's own `<'/`>'/`=' arms need it too.")
 ;; P1: the deliberately small native byte-code loop.  Its value stack uses
 ;; addresses reserved on the GC root stack, so values stay live across every
 ;; allocation made while interpreting code or reporting an error.
+(defun nelisp-standalone--callee-mode-forms (forms names)
+  "Give evaluator entrypoints NAMES in FORMS their callee's binding mode.
+Only a dynamic caller takes the cold wrapper.  Tree lambdas establish
+their definition's mode in `nl_n3_apply_mode_w'; compiled code binds its
+own parameters.  Nonlocal exits are explicit results, so the existing
+mode finisher restores the caller on every result, including binding
+errors.  No activation, root, debugger or profiler layout changes."
+  (let (result)
+    (dolist (form forms (nreverse result))
+      (if (not (and (eq (car-safe form) 'defun) (memq (cadr form) names)))
+          (push form result)
+        (let* ((name (cadr form)) (args (nth 2 form))
+               (cold (intern (concat (symbol-name name) "_callee_mode"))))
+          (push `(defun ,cold ,args
+                   (seq
+                    ;; Mark this application so the first lookup of an
+                    ;; absent body of its own activation's closure records a
+                    ;; sighting instead of entering the Lisp first-call hook
+                    ;; (`m5_fx_defer_first').
+                    (ptr-write-u64 env 112
+                      (logior (logand (ptr-read-u64 env 112) -2097153) 4194304))
+                    ;; Keep this edge acyclic: calling NAME here would
+                    ;; make ordinary bytecode entries recursively opaque
+                    ;; to the native inliner. Only the cold path duplicates
+                    ;; the lowered body; the Lisp reference is unchanged.
+                    (nl_n3_apply_mode_finish (seq ,@(cdddr form)) env 2097152 0)))
+                result)
+          (push `(defun ,name ,args
+                   (if (/= (logand (ptr-read-u64 env 112) 2097152) 0)
+                       (,cold ,@args)
+                     (seq ,@(cdddr form)))) result))))))
+
 (defun nelisp-standalone--target-bytecode-helpers ()
   "`nelisp-standalone--applyfn-bytecode-helpers' for the current target.
 Readonly data blobs exist only in Linux x86-64 objects (see
 `nelisp-standalone--copy-lit-u64-defuns'); elsewhere the \"equal\" name
 bytes are written into a fresh 8-byte buffer instead."
-  (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+  (nelisp-standalone--callee-mode-forms
+   (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
       nelisp-standalone--applyfn-bytecode-helpers
     (cons '(defun wf_bytecode_name_equal_addr ()
              (let* ((b (alloc-bytes 8 8)))
@@ -25831,7 +25864,8 @@ bytes are written into a fresh 8-byte buffer instead."
                (seq (ptr-write-u64 b 0 465491554661) b)))
           (cl-remove-if (lambda (f) (memq (cadr f) '(wf_bytecode_name_equal_bytes
                                                      wf_bytecode_name_equal_addr)))
-                        nelisp-standalone--applyfn-bytecode-helpers))))
+                        nelisp-standalone--applyfn-bytecode-helpers)))
+   '(wf_bytecode_function_w wf_bytecode_w_function)))
 
 (defconst nelisp-standalone--callpath-disabled
   (equal (getenv "NELISP_CALLPATH_DISABLE") "1")
@@ -36170,12 +36204,51 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; but never called -- is compiled now (`m5_fx_first_call') and looked up
     ;; again, so the call that compiled it already runs its record.  A body
     ;; the policy deferred is still absent (1): this call runs interpreted.
+    ;; A callee entered through the cold dynamic-caller wrapper (bit 4194304
+    ;; of the mode word) that is absent from the table gets a sighting mark,
+    ;; nil (word 3), instead of the interpreted Lisp hook: a one-shot closure,
+    ;; such as a defcustom default, never pays for admission.  The bit is
+    ;; consumed by the first lookup, so it covers exactly one application.
+    ;; Lisp reads a nil value as vacant, and `nl_fx_lookup_in' answers 1 for
+    ;; it, so the next sight takes the ordinary first-call path unchanged.
+    ;; Answers 1 when the call was deferred.
+    ;; The body list of the closure that the innermost activation applies,
+    ;; or 0.  Callers push the callee's activation just before applying it, so
+    ;; a body that matches belongs to a call made on a function object; a
+    ;; named function, or any callee nested below one, never matches.
+    (defun nl_fx_op_body (env)
+      (let* ((state (ptr-read-u64 env 176)))
+        (if (= state 0) 0
+          (let* ((depth (ptr-read-u64 state 0)))
+            (if (= depth 0) 0
+              (if (> depth 32768) 0
+                (let* ((def (nl_cl_unwrap
+                             (ptr-read-u64 (+ state (+ 64 (shl (- depth 1) 6))) 0))))
+                  (if (= (m5_fx_word_cons_p def 0) 1)
+                      (let* ((c1 (nl_cons_cdr_word def)))
+                        (if (= (m5_fx_word_cons_p c1 0) 1)
+                            (let* ((c2 (nl_cons_cdr_word c1)))
+                              (if (= (m5_fx_word_cons_p c2 0) 1)
+                                  (nl_cons_cdr_word c2) 0))
+                          0))
+                    0)))))))) 
+    (defun m5_fx_defer_first (body env)
+      (let* ((mode (heap-read-u64 (+ env 112) 0)))
+        (if (= (logand mode 4194304) 0) 0
+          (seq (ptr-write-u64 (+ env 112) 0 (logand mode -4194305))
+               (let* ((tbl (nl_fx_table_word env 0)))
+                 (if (= tbl 0) 0
+                   (if (/= (nl_fx_op_body env) body) 0
+                    (if (= (nl_fx_table_value body tbl) 2)
+                       (seq (nl_ht_put_values_w body 3 tbl 0) 1)
+                     0))))))))
     (defun m5_fx_rec_or_first (body env captured formals)
       (let* ((r (nl_fx_lookup body env 0 0)))
         (if (= r 1)
-            (seq (m5_fx_first_call body env captured formals)
-                 (let* ((r2 (nl_fx_lookup body env 0 0)))
-                   (if (= r2 1) 0 (m5_fx_rec_pick body env r2 captured formals))))
+            (if (= (m5_fx_defer_first body env) 1) 0
+              (seq (m5_fx_first_call body env captured formals)
+                   (let* ((r2 (nl_fx_lookup body env 0 0)))
+                     (if (= r2 1) 0 (m5_fx_rec_pick body env r2 captured formals)))))
           (m5_fx_rec_pick body env r captured formals))))
     ;; F391/F396: a record is keyed by the body cons alone, but its code bakes
     ;; in the environment's declared markers, the outer environment constant
@@ -37322,6 +37395,7 @@ bytes are written into a fresh 8-byte buffer instead."
       (if (= tbl 0) 0
         (let* ((w (nl_fx_table_value body tbl)))
           (if (= w 2) 1
+           (if (= w 3) 1
             (if (= (logand w 3) 1)
                 ;; S4: a fixnum is the anonymous lambda's remaining-call
                 ;; countdown. At 1, let the first-call compiler run.
@@ -37330,7 +37404,7 @@ bytes are written into a fresh 8-byte buffer instead."
                   1)
               (if (if (= (logand w 1) 0) (= (heap-sexp-tag-word w) 8) 0)
                   (if (= (nl_fx_out_of_range w) 1) 0 w)
-                0))))))
+                0)))))))
     ;; `nl_apply_lambda_inner''s lookup: skipped when the call path just found
     ;; BODY not covered (`nl_fx_hint').
     (defun m5_fx_inner_lookup (body env captured formals)
@@ -44894,8 +44968,19 @@ bytes are written into a fresh 8-byte buffer instead."
          (result (alloc-bytes 32 8)) (out (alloc-bytes 32 8))
          (statew (nelisp_cons_construct_w 3 3 0))
          (prevcap (heap-read-u64 268436448 0))
-         ;; The stream uses dynamic evaluation. Keep load bookkeeping
-         ;; distinct from that mode, which ordinary `eval' also uses.
+         ;; The loader's implementation is lexical, but SOURCE has the
+         ;; mode selected by its cookie and bound in lexical-binding.
+         (source-mode
+          (if (= compiled 1) 2097152
+            (let* ((bytes (alloc-bytes 16 8)))
+              (seq
+               (ptr-write-u64 bytes 0 3273098108790662508)
+               (ptr-write-u64 bytes 8 29113321536776546)
+               (let* ((symbol (bf_intern_find_w bytes 15))
+                      (value (if (= symbol 3) 2 (bf_dynamic_lookup_w env symbol 0))))
+                 (if (= value 2) (logand (heap-read-u64 env 112) 2097152)
+                   (if (= (nl_val_tag value) 0) 2097152 0)))))))
+         ;; Load bookkeeping is distinct from source evaluation mode.
          (saved (logand (heap-read-u64 env 112)
                         ,(logior 2097152 nelisp-standalone--compiled-load-flag))))
     (seq
@@ -44904,20 +44989,18 @@ bytes are written into a fresh 8-byte buffer instead."
      (ptr-write-u64 cursor 0 2) (ptr-write-u64 cursor 8 start)
      (ptr-write-u64 state 0 statew)
      (ptr-write-u64 268436448 0 cap)
-     (if (= compiled 1)
-         (ptr-write-u64 env 112
-                        (logior (heap-read-u64 env 112)
-                                ,(logior 2097152 nelisp-standalone--compiled-load-flag)))
-       0)
+     (ptr-write-u64 env 112
+       (logior (logand (heap-read-u64 env 112)
+                       ,(lognot (logior 2097152 nelisp-standalone--compiled-load-flag)))
+               (logior source-mode
+                       (if (= compiled 1) ,nelisp-standalone--compiled-load-flag 0))))
      (let* ((word (bf_eval_source_string_loop_w
                    src cursor result pool env out bsym statew compiled)))
        (seq
-        (if (= compiled 1)
-            (ptr-write-u64 env 112
+        (ptr-write-u64 env 112
                            (logior (logand (heap-read-u64 env 112)
                                            ,(lognot (logior 2097152 nelisp-standalone--compiled-load-flag)))
                                    saved))
-          0)
         (if (/= word 0) (wf_dirty) 0)
         (ptr-write-u64 268436448 0 prevcap)
         word)))))
@@ -69544,7 +69627,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
          (wf_write_nil out) 0)))
     (defun nl_n3_apply_mode_finish (rc env saved _pad)
       (seq (ptr-write-u64 (+ env 112) 0
-                           (logior (logand (heap-read-u64 (+ env 112) 0) -2097153) saved)) rc))
+                           (logior (logand (heap-read-u64 (+ env 112) 0) -6291457) saved)) rc))
     (defun nl_n3_apply_mode_w (captured formals body args env _pad)
       (let* ((saved (logand (heap-read-u64 (+ env 112) 0) 2097152)))
         (seq
@@ -74119,7 +74202,8 @@ tails run against a private box), and the (rc, OUT) adapter F."
                        (if (= direct-status 2) (seq ,@(cdddr form)) direct-status)))
                   result)
           (push form result))))
-    (nreverse result)))
+    (nelisp-standalone--callee-mode-forms
+     (nreverse result) '(nl_n4_apply_raw_w nl_apply_closure_or_lambda_w))))
 
 ;; Preserve the original lowered evaluator body as the executable reference.
 (setq nelisp-standalone--n4-source

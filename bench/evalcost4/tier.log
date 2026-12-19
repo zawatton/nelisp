@@ -1,0 +1,20 @@
+tier evidence: /home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/tiertool/tools/ai/selfgate/../../../.lane-tmp/tier.UpubA5
+PROMOTION	cl--generic-make	tree -> fx
+PROMOTION	cl-constantly	tree -> fx
+PROMOTION	coding-system-put	tree -> fx
+PROMOTION	copy-keymap	tree -> fx
+PROMOTION	custom-autoload	tree -> fx
+PROMOTION	custom-set-variables	tree -> fx
+PROMOTION	define-charset-alias	tree -> fx
+PROMOTION	define-charset-internal	bytecode -> fx
+PROMOTION	defined-colors	tree -> fx
+PROMOTION	face-differs-from-default-p	tree -> fx
+PROMOTION	frameset-make-register	tree -> fx
+PROMOTION	rx--normalize-char-pattern	tree -> fx
+PROMOTION	set-language-info-alist	tree -> fx
+PROMOTION	unify-charset	tree -> fx
+PROMOTION	x-defined-colors	alias:tree -> alias:fx
+PROMOTION	emacs-keymap--collect-minor-mode-maps	missing -> fx
+PROMOTION	nelisp--live-loop-p	missing -> native
+GATE-COUNT checked=21153 findings=0 promotions=17 allowed=0
+tier: PASS

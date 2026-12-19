@@ -34120,7 +34120,16 @@ the variables a closure and the compiled code must share."
        ((and (symbolp op)
              (or (memq op nelisp--fx-native-heads)
                  (special-form-p op)))
-        (nelisp--fxc-unsupported x))
+        ;; A bare declaration of an already globally special variable has
+        ;; no value-cell or binding-classification effect. Unknown local
+        ;; declarations stay interpreted. Keep this in the existing special
+        ;; form branch so other AST nodes pay no extra admission check.
+        (if (and (eq op 'defvar) (consp (cdr x)) (null (cddr x))
+                 (symbolp (cadr x)) (cadr x) (not (eq (cadr x) t))
+                 (not (keywordp (cadr x)))
+                 (fboundp 'special-variable-p) (special-variable-p (cadr x)))
+            (nelisp--fxc-irk :const (nelisp--fxc-emit 1 (cadr x)))
+          (nelisp--fxc-unsupported x)))
        ((and (symbolp op) (assq op nelisp--fx-inline-ops)
              (= (length (cdr x)) (cddr (assq op nelisp--fx-inline-ops))))
         (let ((args nil))
@@ -34745,6 +34754,34 @@ called 300 times 22% less (threshold sweep on build46).")
           (setq x (cdr x)))))
     found))
 
+(defun nelisp--live-loop-p (body)
+  "Non-nil when BODY's current path, scanned boundedly, contains a loop.
+For an IF testing a bound special symbol or a boolean literal, inspect
+only the selected branch. This is a first-call cost hint, not compilation
+specialization: existing records remain valid when the variable changes.
+Other tests are never evaluated and keep the conservative full scan."
+  (let ((todo (list body)) (budget 4000) (found nil))
+    (while (and todo (not found) (> budget 0))
+      (let ((x (pop todo)))
+        (while (and (consp x) (not found) (> budget 0))
+          (setq budget (1- budget))
+          (cond
+           ((memq (car x) '(while dolist dotimes cl-loop loop))
+            (setq found t))
+           ((and (eq (car x) 'if) (symbolp (cadr x))
+                 (or (memq (cadr x) '(nil t))
+                     (and (boundp (cadr x))
+                          (fboundp 'special-variable-p)
+                          (special-variable-p (cadr x)))))
+            ;; An optional slow branch must not force compilation of a
+            ;; short call that never enters its loop. Keep the ordinary
+            ;; named/anonymous countdown for this call instead.
+            (push (if (symbol-value (cadr x)) (list (nth 2 x)) (cdddr x)) todo)
+            (setq x nil))
+           ((consp (car x)) (push (car x) todo)))
+          (setq x (cdr x)))))
+    found))
+
 (defvar nelisp--fx-named (make-hash-table :test 'eq :weakness 'key)
   "Body -> an owning name for each closure body installed as a function or macro.
 Only a body outside this set is an anonymous lambda: a function the prelude
@@ -34822,7 +34859,8 @@ the environment is accepted by `nelisp--fx-env-ok-p' or `nelisp--fx-cap-names'."
         ;; Keep the pending name until the countdown expires. Retried and
         ;; loopy bodies use the usual eager admission path.
         (if (and name (null tries) (null cur) nelisp--fx-anon-ready
-                 (not (nelisp--fx-loopy-p body)))
+                 (not (and (nelisp--fx-loopy-p body)
+                           (nelisp--live-loop-p body))))
             (progn (puthash body (if (and (boundp 'load-in-progress)
                                           load-in-progress)
                                      nelisp--fx-load-named-calls
@@ -34848,7 +34886,9 @@ the environment is accepted by `nelisp--fx-env-ok-p' or `nelisp--fx-cap-names'."
                      (nelisp--fx-active-p) (fboundp 'nelisp--fx-run))
             (let ((left (cond (expired 0)
                               (counting counting)
-                              (t (if (nelisp--fx-loopy-p body) 1 (1- nelisp--fx-anon-calls))))))
+                              (t (if (and (nelisp--fx-loopy-p body)
+                                          (nelisp--live-loop-p body))
+                                     1 (1- nelisp--fx-anon-calls))))))
               (if (> left 0)
                   (progn (puthash body left nelisp--fx-table)
                          (setq first-sight t))
@@ -35607,11 +35647,21 @@ its behalf. A decline keeps the compiler's ordinary `none' state."
         ;; Prepare their allocation entry without eagerly admitting field
         ;; accessors and unrelated compiler-macro-backed functions.
         (maphash (lambda (_body name)
-                   (when (and (get name 'compiler-macro) (fboundp name)
-                              (eq (car-safe (car (nthcdr 3
-                                      (nelisp--closure-cons (symbol-function name)))))
-                                  'record))
-                     (push name names)))
+                   (when (and (get name 'compiler-macro) (fboundp name))
+                     (let* ((fn (nelisp--closure-cons (symbol-function name)))
+                            (body (nthcdr 3 fn))
+                            (body (if (stringp (car body)) (cdr body) body))
+                            (form (car body)))
+                       ;; Generated constructors can carry a docstring and
+                       ;; a named block around the allocation expression.
+                       (when (and (eq (car-safe form) 'cl-block)
+                                  (null (cdddr form)))
+                         (setq form (nth 2 form)))
+                       (when (eq (car-safe form) 'record)
+                         (push name names)
+                         ;; A pre-macro boot attempt can leave `none'.
+                         ;; Retry the same ordinary compiler, in place.
+                         (nelisp--fx-register-fn name fn t)))))
                  nelisp--fx-pending)
       (dolist (n names)
         (let ((fn (and (symbolp n) (fboundp n) (nelisp--closure-cons (symbol-function n)))))
