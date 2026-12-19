@@ -24863,9 +24863,16 @@ eval applyfn.")
               (if (= (nl_val_tag fold) 0)
                   (let* ((fast (if (and (= from1 0) (= from2 0))
                                    (bf_compare_strings_ascii_w first to1 second to2) 0)))
+                    (seq
+                    (if (if (= fast 0)
+                            (if (and (= from1 0) (= from2 0) (= to1 len1) (= to2 len2))
+                                (if (or (= (nl_val_tag first) 5) (= (nl_val_tag first) 6))
+                                    (or (= (nl_val_tag second) 5) (= (nl_val_tag second) 6)) 0) 0) 0)
+                        (setq fast (bf_compare_strings_mb_w first (nl_bi_strlen first)
+                                                            second (nl_bi_strlen second))) 0)
                     (if (/= fast 0) fast
                       (let* ((r (m5_string_compare_range first from1 to1 second from2 to2 1)))
-                        (if (= r 0) 7 (wf_write_int_w 0 r)))))
+                        (if (= r 0) 7 (wf_write_int_w 0 r))))))
                 (nl_argframe_list_only
                  (let* ((context (wf_slow_named_w 3 env 3255381746650998126
                                                  3271146467178147683 7957688113213694307
@@ -24878,6 +24885,29 @@ eval applyfn.")
                        ;; Keep the reference for bootstrap and old sparse tables.
                        (wf_slow_named_w args env 3255381746650998126 3271146467178147683
                                         3275075077941654643 49 25)))))))))))
+    ;; Whole multibyte strings of N and M bytes: skip the equal bytes eight at a time, then decide at the
+    ;; first character that differs.  UTF-8 bytes sort as their characters do, except the raw-byte
+    ;; characters (lead byte C0 or C1), which are the greatest.
+    (defun bf_compare_strings_mb_w (first n second m)
+      (let* ((p (nl_bi_strptr first)) (q (nl_bi_strptr second))
+             (limit (if (< n m) n m)) (i 0) (go 1) (a 0) (b 0))
+        (seq
+         (while (if (= go 1) (<= (+ i 8) limit) 0)
+           (if (= (ptr-read-u64 p i) (ptr-read-u64 q i)) (setq i (+ i 8)) (setq go 0)))
+         (setq go 1)
+         (while (if (= go 1) (< i limit) 0)
+           (if (= (heap-read-u8 p i) (heap-read-u8 q i)) (setq i (+ i 1)) (setq go 0)))
+         (if (= i limit)
+             (if (= n m) 7
+               (if (< n m) (wf_write_int_w 0 (- 0 (+ (wf_cmpl_nchars p i) 1)))
+                 (wf_write_int_w 0 (+ (wf_cmpl_nchars p i) 1))))
+           (seq
+            (setq a (heap-read-u8 p i)) (setq b (heap-read-u8 q i))
+            (if (= (logand a 254) 192) (setq a (+ a 256)) 0)
+            (if (= (logand b 254) 192) (setq b (+ b 256)) 0)
+            (setq i (wf_cmpl_back p i))
+            (if (< a b) (wf_write_int_w 0 (- 0 (+ (wf_cmpl_nchars p i) 1)))
+              (wf_write_int_w 0 (+ (wf_cmpl_nchars p i) 1))))))))
     (defun bf_compare_strings_ascii_w (first n second m)
       ;; For ranges starting at zero, bytes and character positions agree
       ;; until either string presents a non-ASCII byte.
@@ -43091,6 +43121,16 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; (builtin ...) answers subr as the reference does; a font-spec car answers
     ;; font-spec; a car whose own car is nemacs-frame answers frame.  Slots: 3 cons,
     ;; 7 subr, 17 frame, 26 builtin, 27 font-spec, 28 emacs-cc-font-2--font-spec, 29 nemacs-frame.
+    ;; A baked function cell holds its head as a symbol view: match it by name.  Kept apart so that the
+    ;; common heads stay in the kernel's own code.
+    (defun bf_type_of_cons_view (ca tbl)
+      (if (< ca 4096) 0
+        (if (/= (nl_val_tag ca) 4) 0
+          (if (= (sexp-name-eq ca "builtin") 1) (ptr-read-u64 (- tbl 6) 64)
+            (if (or (= (sexp-name-eq ca "font-spec") 1)
+                    (= (sexp-name-eq ca "emacs-cc-font-2--font-spec") 1))
+                0
+              (ptr-read-u64 (- tbl 6) 32))))))
     (defun bf_type_of_cons (w tbl)
       (let* ((ca (ptr-read-u64 (- w 2) 0)))
         (if (or (= (logand ca 3) 1) (= ca 3) (= (logand ca 7) 4)) (ptr-read-u64 (- tbl 6) 32)
@@ -43104,14 +43144,7 @@ bytes are written into a fresh 8-byte buffer instead."
                           (if (= ca (ptr-read-u64 (- tbl 6) 224)) (ptr-read-u64 (- tbl 6) 224)
                             (if (= ca (ptr-read-u64 (- tbl 6) 232)) (ptr-read-u64 (- tbl 6) 224) (ptr-read-u64 (- tbl 6) 32))))
                       (if (= (m5_string_tag_p ck) 1) (ptr-read-u64 (- tbl 6) 32) 0))))
-              ;; A baked function cell holds its head as a symbol view: match it by name.
-              (if (< ca 4096) 0
-                (if (/= (nl_val_tag ca) 4) 0
-                  (if (= (sexp-name-eq ca "builtin") 1) (ptr-read-u64 (- tbl 6) 64)
-                    (if (or (= (sexp-name-eq ca "font-spec") 1)
-                            (= (sexp-name-eq ca "emacs-cc-font-2--font-spec") 1))
-                        0
-                      (ptr-read-u64 (- tbl 6) 32))))))))))
+              (bf_type_of_cons_view ca tbl))))))
     ;; The answer for a vector object W.  Char-tables, fonts, terminals and processes of the Lisp
     ;; layers are vectors marked by their first element (slots 31-40, and the fixnum "proc"):
     ;; those are the reference's.
@@ -43172,11 +43205,11 @@ bytes are written into a fresh 8-byte buffer instead."
                               ;; anything else there is the reference's.
                               (bf_type_of_rec (ptr-read-u64 (- w 6) 8) tbl))
                              ((= k 4) (ptr-read-u64 (- tbl 6) 24))
-                             ((= k 8) (bf_type_of_vec w tbl))
                              ((= (m5_string_tag_p k) 1) (ptr-read-u64 (- tbl 6) 8))
                              ((= k 22) (ptr-read-u64 (- tbl 6) 48))
                              ((= k 17) (ptr-read-u64 (- tbl 6) 56))
                              ((= k 20) (ptr-read-u64 (- tbl 6) 64))
+                             ((= k 8) (bf_type_of_vec w tbl))
                              ((= k 23)
                               (if (/= (nl_k23_name w) 0) (ptr-read-u64 (- tbl 6) 64)
                                 (if (= (nl_cl_unwrap w) w) 0 (ptr-read-u64 (- tbl 6) 72))))

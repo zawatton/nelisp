@@ -889,15 +889,34 @@ Every other coding system keeps the conversion of its own decoder.")
 
 (defun files--common-suffix-length (a b limit)
   "Return how many trailing characters of A and B agree, at most LIMIT.
-Equality of the last N characters is monotonic in N, so a bisection of
-native `compare-strings' calls finds the answer without a per-char loop."
-  (let ((la (length a)) (lb (length b)) (lo 0) (hi limit))
-    (while (< lo hi)
-      (let ((mid (/ (+ lo hi 1) 2)))
-        (if (eq t (compare-strings a (- la mid) nil b (- lb mid) nil))
-            (setq lo mid)
-          (setq hi (1- mid)))))
-    lo))
+A bisection: each step compares one half of what is left as a block of
+memory and goes on in the half that holds the last difference, so the
+whole search reads the text about twice."
+  (if (not (eq (multibyte-string-p a) (multibyte-string-p b)))
+      (let ((la (length a)) (lb (length b)) (lo 0))
+        (while (< lo limit)
+          (let ((mid (/ (+ lo limit 1) 2)))
+            (if (eq t (compare-strings a (- la mid) (- la lo)
+                                       b (- lb mid) (- lb lo)))
+                (setq lo mid)
+              (setq limit (1- mid)))))
+        lo)
+    (setq a (substring a (- (length a) limit))
+          b (substring b (- (length b) limit)))
+    ;; A and B are the parts still open, both LIMIT characters long.
+    (let ((found 0))
+      (while (> limit 0)
+        (if (string= a b)
+            (setq found (+ found limit) limit 0)
+          (let* ((half (/ limit 2))
+                 (ta (substring a (- limit half)))
+                 (tb (substring b (- limit half))))
+            (cond ((= half 0) (setq limit 0))
+                  ((string= ta tb)
+                   (setq found (+ found half) limit (- limit half)
+                         a (substring a 0 limit) b (substring b 0 limit)))
+                  (t (setq a ta b tb limit half))))))
+      found)))
 
 ;; Raw-byte characters (the eight-bit chars an invalid UTF-8 byte decodes to)
 ;; must be written back as the single byte they stand for.  `string-as-unibyte'
