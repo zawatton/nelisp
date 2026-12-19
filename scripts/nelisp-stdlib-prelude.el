@@ -14156,13 +14156,15 @@ copy_properties: the right part gets its own copy of the plist."
                  (nelisp--tp-fix n)
                  (cons n (nelisp--tp-join rn old-right))))))))
 
-(defun nelisp--tp-cut (root k)
-  "Return ROOT with an interval boundary at offset K, as GNU split_interval_right
-does: the node containing K keeps its left part and a new node, carrying a copy of
-its plist, becomes its in-order successor.  That is a treap insertion: the new node
-is attached as a leaf (the left child of the leftmost node of the right subtree, or
-the right child when there is none), the totals on that path grow, and it rotates up
-while its priority beats its parent's.  Only the path to the node is touched."
+(defun nelisp--tp-attach-reference (root k m)
+  "Treap insertion of the fresh node M (length = the part of the interval
+containing offset K that lies at or after K) as the in-order successor of that
+interval, as GNU split_interval_right does: the interval keeps its left part and M,
+carrying a copy of its plist, becomes its successor.  M is attached as a leaf (the
+left child of the leftmost node of the right subtree, or the right child when there
+is none), the totals on that path grow, and it rotates up while its priority beats
+its parent's.  Only the path to the node is touched.  Return the new root.  The native
+`nelisp--tp-attach' (nl_tp_attach_run) does the same and declines to this."
   (let ((n root) (b 0) (path nil) (found nil) (fs 0))
     (while (and n (null found))
       (let* ((l (aref n 0)) (lt (if l (aref l 4) 0)) (len (aref n 2)))
@@ -14172,7 +14174,6 @@ while its priority beats its parent's.  Only the path to the node is touched."
     (if (or (null found) (<= k fs) (>= k (+ fs (aref found 2))))
         root
       (let* ((cutlen (- k fs)) (mlen (- (aref found 2) cutlen))
-             (m (nelisp--tp-node mlen (copy-sequence (aref found 3))))
              (r (aref found 1)) (chain nil) (p nil) (g nil))
         (aset found 2 cutlen)
         (if (null r)
@@ -14198,6 +14199,23 @@ while its priority beats its parent's.  Only the path to the node is touched."
                 (t (aset g 1 m)))
           (setq chain (cdr chain) p g))
         root))))
+
+(defun nelisp--tp-cut (root k)
+  "Return ROOT with an interval boundary at offset K, as GNU split_interval_right
+does: the node containing K keeps its left part and a new node, carrying a copy of
+its plist, becomes its in-order successor (`nelisp--tp-attach').  ROOT itself when
+K is already a boundary or outside the tree."
+  (if (null root)
+      root
+    (let* ((found (nelisp--tp-find root k nelisp--tp-fsbox))
+           (fs (aref nelisp--tp-fsbox 0)))
+      (if (or (<= k fs) (>= k (+ fs (aref found 2))))
+          root
+        (nelisp--tp-attach
+         root k (nelisp--tp-node (- (+ fs (aref found 2)) k)
+                                 (copy-sequence (aref found 3))))))))
+(unless (fboundp 'nelisp--tp-attach)
+  (fset 'nelisp--tp-attach (symbol-function 'nelisp--tp-attach-reference)))
 
 (defun nelisp--tp-find-reference (n k box)
   "Return the node containing offset K of the tree N (the last node when K is
@@ -14467,48 +14485,47 @@ An interval is split at S or E only when it lacks some of PROPS (GNU splits
 no interval it does not change).  MODE `append' or `prepend' combines a differing
 existing value as add-face-text-property does.  Return (NEW-ROOT . CHANGED)."
   (let ((changed nil) (first nil) (fs 0) (last nil) (ls 0) (e1 (1- e)) (le 0))
-    (nelisp--tp-locate root s first fs)
+    (setq first (nelisp--tp-find root s nelisp--tp-fsbox) fs (aref nelisp--tp-fsbox 0))
     ;; The range usually ends inside the first interval: no second descent.
     (if (< e1 (+ fs (aref first 2)))
         (setq last first ls fs)
-      (nelisp--tp-locate root e1 last ls))
+      (setq last (nelisp--tp-find root e1 nelisp--tp-fsbox) ls (aref nelisp--tp-fsbox 0)))
     (setq le (+ ls (aref last 2)))
     (let* ((first-lacks (not (nelisp--tp-has-all props (aref first 3))))
            (last-lacks (if (eq first last) first-lacks
                          (not (nelisp--tp-has-all props (aref last 3))))))
       (when (and first-lacks (< fs s)) (setq root (nelisp--tp-cut root s)))
       (when (and last-lacks (> le e)) (setq root (nelisp--tp-cut root e))))
-    (if (null (cdr (cdr props)))
-        ;; One property (put-text-property): no loop over PROPS.
-        (let ((sym (car props)) (val (car (cdr props))))
-          (nelisp--tp-do-span (nd st root s e stop)
-            (let ((tail (aref nd 3)))
-              (while (and (consp tail) (not (eq (car tail) sym)))
-                (setq tail (cdr (cdr tail))))
-              (if (consp tail)
-                  (unless (eq val (car (cdr tail)))
-                    (setcar (cdr tail) (if mode
-                                           (nelisp--tp-face-combine (car (cdr tail)) val mode)
-                                         val))
-                    (setq changed t))
-                (aset nd 3 (cons sym (cons val (aref nd 3))))
-                (setq changed t)))))
-      (nelisp--tp-do-span (nd st root s e stop)
-        (let ((p props))
-          (while (consp p)
-            (let ((sym (car p)) (val (car (cdr p))) (tail (aref nd 3)))
-              (while (and (consp tail) (not (eq (car tail) sym)))
-                (setq tail (cdr (cdr tail))))
-              (if (consp tail)
-                  (unless (eq val (car (cdr tail)))
-                    (setcar (cdr tail) (if mode
-                                           (nelisp--tp-face-combine (car (cdr tail)) val mode)
-                                         val))
-                    (setq changed t))
-                (aset nd 3 (cons sym (cons val (aref nd 3))))
-                (setq changed t)))
-            (setq p (cdr (cdr p)))))))
+    (setq changed (if mode
+                      (nelisp--tp-span-reference root s e props mode)
+                    (nelisp--tp-span root s e props)))
     (cons root changed)))
+
+(defun nelisp--tp-span-reference (root s e props &optional mode)
+  "Add the plist PROPS to every node of ROOT overlapping [S, E), without splitting
+(`eq' values already there stay; a different value is replaced, or combined with
+the new one by MODE `append' or `prepend').  Return non-nil when a plist changed.
+The native `nelisp--tp-span' (nl_tp_span_run) does the same for a nil MODE and
+declines to this."
+  (let ((changed nil))
+    (nelisp--tp-do-span (nd st root s e stop)
+      (let ((p props))
+        (while (consp p)
+          (let ((sym (car p)) (val (car (cdr p))) (tail (aref nd 3)))
+            (while (and (consp tail) (not (eq (car tail) sym)))
+              (setq tail (cdr (cdr tail))))
+            (if (consp tail)
+                (unless (eq val (car (cdr tail)))
+                  (setcar (cdr tail) (if mode
+                                         (nelisp--tp-face-combine (car (cdr tail)) val mode)
+                                       val))
+                  (setq changed t))
+              (aset nd 3 (cons sym (cons val (aref nd 3))))
+              (setq changed t)))
+          (setq p (cdr (cdr p))))))
+    changed))
+(unless (fboundp 'nelisp--tp-span)
+  (fset 'nelisp--tp-span (symbol-function 'nelisp--tp-span-reference)))
 
 (defun nelisp--tp-remove (root s e keys plistp)
   "GNU Fremove_text_properties on the tree ROOT over [S, E).  KEYS is a plist
