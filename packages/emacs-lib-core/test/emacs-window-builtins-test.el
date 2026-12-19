@@ -395,6 +395,58 @@ renamed to a private uninterned symbol.  Returns (RENAMED-SYMBOL . FORM)."
               (should-not (buffer-modified-p)))))
       (when (get-buffer "*t87-tbwshow*") (kill-buffer "*t87-tbwshow*")))))
 
+(defvar nelisp-gui-frontend--xcb)
+
+(defun emacs-window-builtins-test--call-with-gui-rows (width function)
+  "Call FUNCTION with a GUI window of WIDTH columns showing the current buffer."
+  (require 'emacs-redisplay)
+  (let ((noninteractive nil)
+        (nelisp-gui-frontend--xcb (make-vector 8 0))
+        (window (emacs-window-selected-window))
+        (buffer (current-buffer)))
+    (cl-letf (((symbol-function 'window-buffer) (lambda (&rest _) buffer))
+              ((symbol-function 'emacs-window-window-buffer) (lambda (&rest _) buffer))
+              ((symbol-function 'emacs-window-window-width) (lambda (&rest _) width)))
+      (funcall function window))))
+
+(defun emacs-window-builtins-test--check-row-motion (rows window)
+  "Check motion in WINDOW from every row of ROWS, the expected row starts."
+  (dotimes (from (length rows))
+    (dotimes (to (length rows))
+      (should (equal (cons (nth to rows) (- to from))
+                     (emacs-window-builtins--gui-row-motion
+                      (nth from rows) (- to from) window))))))
+
+(ert-deftest emacs-window-builtins-test-gui-row-motion-counts-wrapped-rows ()
+  "The row starts and end positions are those GNU Emacs 31.1 gave at 80 columns."
+  (with-temp-buffer
+    (insert "short\n" (make-string 200 ?a) "\nnext\n" (make-string 170 ?b) "\nend\n")
+    (emacs-window-builtins-test--call-with-gui-rows
+     80
+     (lambda (window)
+       (emacs-window-builtins-test--check-row-motion
+        '(1 7 87 167 208 213 293 373 384 388) window)
+       (should (equal '(87 . 0) (emacs-window-builtins--gui-row-motion 92 0 window)))
+       (should (equal '(388 . 1) (emacs-window-builtins--gui-row-motion 384 3 window)))
+       (should (equal '(1 . -1) (emacs-window-builtins--gui-row-motion 7 -3 window)))))))
+
+(ert-deftest emacs-window-builtins-test-gui-row-motion-skips-folded-lines ()
+  "Hidden lines take no row, in motion and when point is centred."
+  (with-temp-buffer
+    (dotimes (i 200) (insert (format "%03d line\n" i)))
+    (setq buffer-invisibility-spec '((o . t)))
+    (dotimes (i 20)
+      (let ((start (1+ (* i 90))))
+        (put-text-property (+ start 8) (+ start 89) 'invisible 'o)))
+    (emacs-window-builtins-test--call-with-gui-rows
+     80
+     (lambda (window)
+       (emacs-window-builtins-test--check-row-motion
+        (append (number-sequence 1 1711 90) '(1801)) window)
+       (should (= 901 (emacs-window-builtins--visible-line-start 950)))
+       (should (= 20 (emacs-window-builtins--gui-screen-row 1 1801 window 30)))
+       (should (= 901 (emacs-redisplay--centered-start window 1801 20)))))))
+
 (provide 'emacs-window-builtins-test)
 
 ;;; emacs-window-builtins-test.el ends here

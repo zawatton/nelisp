@@ -10010,6 +10010,41 @@ marked so the XCB painter can repaint only their number columns."
   "Hook called with WINDOW and the actual branch after redisplay selection.
 The hook is normally nil; tests can observe behavior without enabling trace.")
 
+(defun emacs-redisplay--point-outside-possible-p (window buffer old new)
+  "Whether point may lie outside WINDOW, which shows BUFFER.
+OLD is the painted fingerprint or nil and NEW the current one.  A nil answer
+needs no row count: the painted rows still show point's line."
+  (let ((start (aref new 6)) (point (aref new 7))
+        (end (emacs-window-window-parameter window 'emacs-redisplay-window-end)))
+    (not (and old (eq (aref old 0) buffer) (integerp end)
+              (<= start point)
+              (or (= start point)
+                  (and (integerp (aref old 6)) (>= start (aref old 6))
+                       (or (< point end)
+                           (with-current-buffer buffer
+                             (save-excursion
+                               (goto-char point)
+                               (< (line-beginning-position) end))))))))))
+
+(defun emacs-redisplay--centered-start (window point height)
+  "Return the start that puts POINT in the middle of HEIGHT rows of WINDOW.
+The current buffer must be WINDOW's.  When a line above point wraps, GNU
+31.1 leaves one row more above point if HEIGHT is odd, or if point ends the
+buffer and the middle row begins a line.  This follows what it displays."
+  (let* ((rows (/ height 2))
+         (start (car (emacs-window-builtins--gui-motion-scan point (- rows) window)))
+         (line (and (or (= 1 (% height 2))
+                        (and (= point (point-max))
+                             (or (= start (point-min)) (eq (char-before start) ?\n))))
+                    (emacs-redisplay--move-by-visible-lines
+                     (current-buffer)
+                     (emacs-window-builtins--visible-line-start point t)
+                     (- rows)))))
+    (emacs-window-builtins--visible-line-start
+     (if (and line (< line start))
+         (car (emacs-window-builtins--gui-motion-scan point (- (1+ rows)) window))
+       start))))
+
 (defun emacs-redisplay--scroll-margin-start (window start point height margin)
   "Return a new WINDOW start when POINT enters its scroll margin.
 The current buffer must be WINDOW's buffer."
@@ -10039,9 +10074,7 @@ The current buffer must be WINDOW's buffer."
                     ((<= (abs distance) step)
                      (emacs-window-builtins--gui-motion-scan
                       start (if (< distance 0) (- step) step) window))
-                    (t
-                     (emacs-window-builtins--gui-motion-scan
-                      point (- (/ height 2)) window))))))
+                    (t (list (emacs-redisplay--centered-start window point height)))))))
         (emacs-window-builtins--visible-line-start new-start)))))
 
 (defun emacs-redisplay--xcb-cursor-line-spans (window buffer width old new)
@@ -10255,30 +10288,6 @@ face registry) must invoke
                   (emacs-redisplay--clear-line-number-row-state
                    (aref old-rows i)))))
             nil))
-         (_restore-start-after-property-change
-          (let* ((old-fp (and old-matrix
-                              (emacs-redisplay-glyph-matrix-fingerprint old-matrix)))
-                 (old-start (and old-fp (aref old-fp 6)))
-                 (old-point (and old-fp (aref old-fp 7)))
-                 (property-only-change
-                  (and old-fp
-                       (eq (aref old-fp 0) buffer)
-                       (integerp old-start) (integerp old-point)
-                       (<= old-start old-point)
-                       (= old-point (aref new-fp 7))
-                       (/= old-start (aref new-fp 6))
-                       (not (equal (aref old-fp 5) (aref new-fp 5)))
-                       (> (length old-fp) 39)
-                       (equal (aref old-fp 39) (aref new-fp 39)))))
-            ;; Visibility changes such as `org-cycle' can move window-start
-            ;; before redisplay sees the changed buffer.  Restore the painted
-            ;; start when point is unchanged and only text properties changed.
-            (when property-only-change
-              (emacs-window-set-window-start window old-start)
-              ;; Window start is fingerprint slot 6.  The first snapshot
-              ;; deferred line spans, so patching this one changed input is
-              ;; equivalent to rebuilding all forty-plus slots.
-              (aset new-fp 6 old-start))))
          (_backward-point-scroll
           (let* ((old-fp (and old-matrix
                               (emacs-redisplay-glyph-matrix-fingerprint
@@ -10290,15 +10299,20 @@ face registry) must invoke
                  (body-height
                   (and standard (not minibuffer-p) (not noninteractive)
                        (integerp new-start) (integerp new-point)
-                       (> (emacs-redisplay--ml-local 'scroll-margin buffer 0) 0)
-                       (display-graphic-p (window-frame window))
+                       (if (> (emacs-redisplay--ml-local 'scroll-margin buffer 0) 0)
+                           (display-graphic-p (window-frame window))
+                         (emacs-redisplay--gui-rows-p window))
                        (window-body-height window)))
                  (margin (and body-height
                               (with-current-buffer buffer
                                 (emacs-window-builtins--line-scroll-margin body-height)))))
             (cond
-             ((and margin (> margin 0))
+             ((and margin
+                   (or (> margin 0)
+                       (emacs-redisplay--point-outside-possible-p
+                        window buffer old-fp new-fp)))
               (when (or (null old-fp) (not (eq (aref old-fp 0) buffer))
+                        (= margin 0)
                         (not (eql new-point old-point)))
                 (let ((start (with-current-buffer buffer
                                (emacs-redisplay--scroll-margin-start
@@ -11513,6 +11527,47 @@ when every source line is guaranteed to fit even with double-width glyphs."
       (when (and valid (not (string-match-p "[\t\r]" text))
                  (> (length starts) height))
         (nth (/ height 2) starts)))))
+
+(defun emacs-redisplay--gui-rows-p (window)
+  "Whether scrolling can use the screen rows of WINDOW's GUI layout."
+  (and (not noninteractive)
+       (fboundp 'emacs-window-builtins--gui-motion-scan)
+       (emacs-redisplay--window-xcb-p window)
+       (emacs-redisplay--standard-buffer-p (emacs-window-window-buffer window))))
+
+(defun emacs-redisplay--screen-row-starts (window start end)
+  "Return the start positions of WINDOW's screen rows for START..END.
+START must begin a visible line.  The rows come from the layout that paints
+the window, so wrapping, hidden text and prefixes count as on the screen.
+The window's cached layout state is left as it was."
+  (let* ((buffer (emacs-window-window-buffer window))
+         (emacs-redisplay--xcb-window-p (emacs-redisplay--window-xcb-p window))
+         (emacs-redisplay-truncate-lines
+          (or (buffer-local-value 'truncate-lines buffer)
+              (emacs-redisplay--truncate-partial-width-p
+               window (emacs-window-total-cols window))))
+         (emacs-redisplay-word-wrap (buffer-local-value 'word-wrap buffer))
+         (emacs-redisplay-default-tab-width (buffer-local-value 'tab-width buffer))
+         (reserved (emacs-window-window-parameter
+                    window 'emacs-redisplay-native-body-columns-reserved))
+         (width (max 1 (- (emacs-window-window-width window)
+                          (if (emacs-redisplay--right-divider-p window) 1 0)
+                          (if (and (integerp reserved) (> reserved 0)) reserved 0)
+                          (emacs-redisplay--line-number-columns buffer))))
+         (source (emacs-window-window-parameter window 'emacs-redisplay-source-cache))
+         (spans (emacs-window-window-parameter window 'emacs-redisplay-fold-line-spans)))
+    (unwind-protect
+        (let ((rows nil))
+          (dolist (entry (emacs-redisplay--source-entries-build
+                          window (emacs-redisplay--buffer-substring buffer start end)
+                          start end width buffer
+                          (emacs-redisplay--overlays-in start end buffer)))
+            ;; A range that ends in a newline has an empty row at END.
+            (when (and (nth 1 entry) (< (nth 1 entry) end))
+              (push (nth 1 entry) rows)))
+          (nreverse rows))
+      (emacs-window-set-window-parameter window 'emacs-redisplay-source-cache source)
+      (emacs-window-set-window-parameter window 'emacs-redisplay-fold-line-spans spans))))
 
 (defun emacs-redisplay--right-divider-p (window)
   "Whether WINDOW has another leaf to its right in the same frame tree."
@@ -13024,7 +13079,10 @@ representations."
   "Return the source start that places POINT at the default middle row.
 Count rendered rows in a bounded source range so wrapping and folding both
 participate in the scroll decision."
-  (when (and (emacs-redisplay--standard-buffer-p buffer)
+  (if (emacs-redisplay--gui-rows-p window)
+      (with-current-buffer buffer
+        (emacs-redisplay--centered-start window point height))
+   (when (and (emacs-redisplay--standard-buffer-p buffer)
              (integerp point) (integerp width) (integerp height)
              (> height 1))
     (with-current-buffer buffer
@@ -13103,7 +13161,7 @@ participate in the scroll decision."
                                     (goto-char entry-start)
                                     (line-beginning-position)))
                               (nth 1 (nth (1+ index) entries)))))
-                    entry-start))))))))))
+                    entry-start)))))))))))
 
 (defvar emacs-redisplay--visible-rtl-strong-p :unknown
   "Whether the current redisplay viewport contains a strong R/AL character.")
@@ -14119,8 +14177,10 @@ replacement ranges render once, and overlay strings contribute to row width."
       (emacs-window-set-window-start window start)
       (aset new-fp 6 start))
     (let ((eob-start
-           (emacs-redisplay--eob-leading-wrapped-row-start
-            buffer point entries)))
+           ;; A GUI start was chosen above and may be a continuation row.
+           (and (not (emacs-redisplay--gui-rows-p window))
+                (emacs-redisplay--eob-leading-wrapped-row-start
+                 buffer point entries))))
       (when (and (integerp eob-start) (< eob-start end))
         (setq start eob-start
               visible (emacs-redisplay--buffer-substring buffer start end)
@@ -14442,6 +14502,18 @@ replacement ranges render once, and overlay strings contribute to row width."
                      (aref (emacs-redisplay-glyph-row-glyphs row) (1- used)))))
     (and glyph (eql position (emacs-redisplay--effective-buf-pos row glyph)))))
 
+(defun emacs-redisplay--point-below-row-p (row point buffer)
+  "Whether POINT, found in ROW of BUFFER, belongs to the row after it.
+That is so when a visible newline ends ROW just before POINT."
+  (let ((start (emacs-redisplay-glyph-row-start-pos row)))
+    (and (eql point (emacs-redisplay-glyph-row-end-pos row))
+         (integerp start) (< start point)
+         (bufferp buffer) (buffer-live-p buffer)
+         (with-current-buffer buffer
+           (and (<= (point-min) start) (<= point (point-max))
+                (eq (char-before point) ?\n)
+                (not (invisible-p (1- point))))))))
+
 (defun emacs-redisplay--cursor-for-point (matrix point &optional hint)
   "Return (ROW . COL) in MATRIX corresponding to buffer POINT, or nil.
 HINT, when non-nil, is a row index near the answer.  Row positions never
@@ -14540,7 +14612,12 @@ decrease, so rows above one that starts before POINT cannot contain it."
                         (setq col (1+ i))))))
                   (setq found (cons r col))))))
             (throw 'done nil)))))
-    found))
+    (and found
+         (not (emacs-redisplay--point-below-row-p
+               (aref rows (car found)) point
+               (and (vectorp fingerprint) (> (length fingerprint) 0)
+                    (aref fingerprint 0))))
+         found)))
 
 ;;;###autoload
 (defun emacs-redisplay-redisplay (handle &optional _frame)
