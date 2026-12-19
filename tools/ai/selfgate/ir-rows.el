@@ -357,6 +357,15 @@ defcustom and defun evaluation."
       (dotimes (i 6)
         (load (expand-file-name (format "sgsk%d.el" i) dir) nil t t)))))
 
+(defun selfgate-skd (n)
+  "Load the six generated sources N times with lexical-binding nil (row skd).
+SELFGATE_SKDDIR holds the row sk fixture with its cookie switched to nil, so
+the first load takes the dynamic-mode defcustom path that row sk does not."
+  (let ((dir (getenv "SELFGATE_SKDDIR")))
+    (dotimes (_ n)
+      (dotimes (i 6)
+        (load (expand-file-name (format "sgsk%d.el" i) dir) nil t t)))))
+
 (defun selfgate-cs (n)
   "Look up the syntax of an ASCII letter."
   (dotimes (_ n)

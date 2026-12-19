@@ -96,7 +96,7 @@ build_child_env() {
   CHILD_ENV=(env -i "PATH=$PATH" "HOME=$HOME" "TMPDIR=$work" "PWD=$PWD"
     "LC_ALL=C" "NELISP_HOME=${NELISP_HOME:-$PWD}")
   local key
-  for key in SELFGATE_FIXTURE_ROOT SELFGATE_SKDIR SELFGATE_DFRDIR SELFGATE_ORGMB1_DIR SELFGATE_LDSWDIR \
+  for key in SELFGATE_FIXTURE_ROOT SELFGATE_SKDIR SELFGATE_SKDDIR SELFGATE_DFRDIR SELFGATE_ORGMB1_DIR SELFGATE_LDSWDIR \
       SELFGATE_BCM_ELC SELFGATE_DDSKK SELFGATE_LDSW_MODE SELFGATE_NCML_ELC \
       SELFGATE_NCML_DISABLE_JIT SELFGATE_NC_WORKLOAD SELFGATE_NC_TIER \
       CUSTOM_ROWS_FIXTURES; do
@@ -264,6 +264,13 @@ start=$SECONDS
 # Row sk loads generated sources; generate them outside the measured process.
 export SELFGATE_SKDIR=$work/sk
 python3 "$ir_tools/gen-sk-fixture.py" "$SELFGATE_SKDIR" || fail "ir: could not generate the sk fixture"
+# Row skd: the same sources with the cookie switched to dynamic binding.
+export SELFGATE_SKDDIR=$work/skd
+mkdir -p "$SELFGATE_SKDDIR"
+for f in "$SELFGATE_SKDIR"/sgsk*.el; do
+  sed '1s/lexical-binding: t/lexical-binding: nil/' "$f" > "$SELFGATE_SKDDIR/${f##*/}" ||
+    fail "ir: could not generate the skd fixture"
+done
 if grep -Eq '^org(jp|en)[[:space:]]' "$ir_tools/ir-baseline.tsv"; then
   export SELFGATE_ORGMB1_DIR=$work/orgmb1
   mkdir -p "$SELFGATE_ORGMB1_DIR"
