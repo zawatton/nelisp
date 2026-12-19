@@ -134,6 +134,7 @@
     ;; exit paths
     (vmp--label 'exit1) (vmp-subi vmp-r12 1)
     (vmp--label 'exit)
+    (vmp-addm1 vmp-r15 2120 1)
     (vmp--op t #x89 vmp-r12 0) (vmp-sub64 vmp-r13 0) (vmp-shli 0 17)
     (vmp--op t #x89 vmp-rbx vmp-rdx) (vmp-sub64 vmp-r14 vmp-rdx) (vmp-shri vmp-rdx 3) (vmp-or64 vmp-rdx 0)
     (vmp-mov-load vmp-rcx (list 'M vmp-r15 32))
@@ -254,7 +255,7 @@
         (vmp-mov 0 vmp-r14) (vmp-shli 0 2) (vmp-addi 0 1) (vmp-st vmp-rcx 0 0)
         (vmp-mov 0 vmp-rbx) (vmp-sub64 vmp-r14 0) (vmp-lea 0 (list 'M 0 -3)) (vmp-st vmp-rcx 8 0)
         (vmp-mov 0 vmp-r12) (vmp-sub64 vmp-r13 0) (vmp-shli 0 2) (vmp-addi 0 1) (vmp-st vmp-rcx 16 0)
-        (vmp-st vmp-rcx 24 vmp-r8) (vmp-ld vmp-rdx vmp-rsi 20) (vmp-st vmp-rcx 32 vmp-rdx) (vmp-sti vmp-rcx 40 3)
+        (vmp-st vmp-rcx 24 vmp-r8) (vmp-ld vmp-rdx vmp-rsi 26) (vmp-st vmp-rcx 32 vmp-rdx) (vmp-sti vmp-rcx 40 3)
         (vmp-ld 0 vmp-r15 32) (vmp-sti 0 16 7)
         ;; switch to the callee: constants from kw (rdx), code from cw (r8)
         (vmp-mov-load 0 vmp-rdx) (vmp-andi32 0 7) (vmp-jcc 'ne 'c-kalt)

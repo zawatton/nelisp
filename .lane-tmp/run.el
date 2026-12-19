@@ -1,7 +1,7 @@
 (load (expand-file-name ".lane-tmp/fns.el") nil t)
 (let* ((n (string-to-number (getenv "N"))) (c (getenv "CASE")) (m (equal (getenv "MODE") "1")))
   (when (getenv "STRESS") (setq gc-cons-threshold 20000))
-  (when m (nelisp--vmproto-mode 1))
+  (when m (nelisp--vmproto-mode 1) (nelisp--vmproto-mode 5))
   (let ((r (funcall (intern c) n)))
     (when m (princ (format "reason=%S " (nelisp--vmproto-mode 0))))
     (princ (if (listp r) (if (getenv "MEAS") (car r) (list (length r) (car r) (car (last r)))) r))))

@@ -30977,7 +30977,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                                       (if
                                                                                           (=
                                                                                            ct
-                                                                                           5)
+                                                                                           21)
                                                                                           1
                                                                                         (=
                                                                                          ct
@@ -83758,7 +83758,12 @@ The native dialect takes one ELSE expression; use seq for several effects."
                 '((defun wf_vmproto_mode_w (args _pad)
                     (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 0
                                         (sar (wf_arg_word args 0) 2))
-                         (+ (shl (ptr-read-u64 (data-addr nl_vmproto_mode) 2112) 2) 1))))))
+                         (if (= (wf_arg_word args 0) 21)
+                             (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 2112 0)
+                                  (ptr-write-u64 (data-addr nl_vmproto_mode) 2120 0)
+                                  21)
+                           (+ (shl (+ (ptr-read-u64 (data-addr nl_vmproto_mode) 2112)
+                                      (shl (ptr-read-u64 (data-addr nl_vmproto_mode) 2120) 8)) 2) 1)))))))
   (setq nelisp-standalone--builtin-arity-ranges
         (cons '((1 . 1) nelisp--vmproto-mode) nelisp-standalone--builtin-arity-ranges))
   (setq nelisp-standalone--reader-builtins
