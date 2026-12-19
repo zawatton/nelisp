@@ -82525,8 +82525,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                    (nl_gb_dec tp pos lim)))
                             (c (sar dec 3))
                             (c (if (and (= huni 1) (>= c 128)) (+ c 4194048) c))
-                            (table (if (= fold 0) 3 (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset)))
-                            (env (if (= fold 0) 0 (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)))
+                            ;; Only header bit 16384 makes the entry write the two
+                            ;; table words.  A folded program without it lists
+                            ;; every case variant itself, so it compares exactly.
+                            (exact (if (= fold 0) 1 (if (= (logand (m5_rx_w pp 2) 16384) 0) 1 0)))
+                            (table (if (= exact 1) 3 (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset)))
+                            (env (if (= exact 1) 0 (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)))
                             (a (nk_chars_fold table c env))
                             (b (nk_chars_fold table (m5_rx_w pp (+ pc 1)) env)))
                        (if (or (< a 0) (< b 0)) (setq res -2)
