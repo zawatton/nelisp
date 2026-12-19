@@ -974,18 +974,42 @@ Only adaptation is done here; bounds, motion and edits stay in libraries.")
     ;; the queue tail and rotate a multi-event batch.
     nil))
 
+(defun nelisp-gui-frontend--timer-paint-unneeded-p ()
+  "Whether timers left the completely painted frame unchanged.
+Only the selected frame without visible child frames qualifies; the
+renderer then compares the selected window's inputs with its last paint."
+  (and nelisp-gui-frontend--renderer nelisp-gui-frontend--redisplay
+       (not nelisp-gui-frontend--redisplay-trace-enabled)
+       (not (and (hash-table-p nelisp-gui-frontend--child-frames)
+                 (catch 'visible
+                   (maphash (lambda (frame _state)
+                              (when (and (not (emacs-frame-dead-p frame))
+                                         (emacs-frame-visible frame))
+                                (throw 'visible t)))
+                            nelisp-gui-frontend--child-frames)
+                   nil)))
+       (nelisp-gui-pango-retained-current-p
+        nelisp-gui-frontend--renderer nelisp-gui-frontend--redisplay)))
+
 (defun nelisp-gui-frontend--service ()
   "Service shared callbacks between bounded OS waits, without dispatching keys."
-  (let ((changed nil))
+  (let ((changed nil) (timers nil)
+        (painted (not nelisp-gui-frontend--paint-needed)))
     (when (fboundp 'emacs-process-dispatch-pending)
       (when (emacs-process-dispatch-pending) (setq changed t)))
     (when (and (fboundp 'emacs-timer-run-pending)
                (or (not (boundp 'timer-list)) timer-list))
-      (when (> (emacs-timer-run-pending) 0) (setq changed t)))
+      (when (> (emacs-timer-run-pending) 0) (setq timers t)))
     (when (and (fboundp 'emacs-timer-run-idle) (fboundp 'emacs-timer-idle-seconds)
                (or (not (boundp 'timer-idle-list)) timer-idle-list))
-      (when (> (emacs-timer-run-idle (emacs-timer-idle-seconds)) 0) (setq changed t)))
-    (when changed (setq nelisp-gui-frontend--paint-needed t))))
+      (when (> (emacs-timer-run-idle (emacs-timer-idle-seconds)) 0) (setq timers t)))
+    ;; Like GNU redisplay after timers, skip a frame that would draw nothing.
+    ;; Process output and paint requests made elsewhere still paint.
+    (when (or changed
+              (and timers
+                   (not (and painted (not nelisp-gui-frontend--paint-needed)
+                             (nelisp-gui-frontend--timer-paint-unneeded-p)))))
+      (setq nelisp-gui-frontend--paint-needed t))))
 
 (defun nelisp-gui-frontend--wait-ms ()
   "Use the shared timer deadline; periodically service active process callbacks."
