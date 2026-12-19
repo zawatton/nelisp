@@ -1,7 +1,10 @@
 ;;; nelisp-gui-pango.el --- Cairo/Pango consumer of shared glyph matrices -*- lexical-binding: t; -*-
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 (require 'nelisp-gui-xcb)
-(eval-when-compile (require 'nelisp-gui-xcb-macros))
+(eval-when-compile
+  ;; A stale compiled macro file would expand to helpers that no longer exist.
+  (let ((load-prefer-newer t))
+    (require 'nelisp-gui-xcb-macros)))
 (require 'emacs-redisplay)
 (require 'emacs-window)
 (require 'emacs-frame-pixels)

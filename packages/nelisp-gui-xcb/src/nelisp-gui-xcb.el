@@ -210,6 +210,13 @@ These calls are too many to expand each one in place."
         (ptr-call address arg 0 0 0 0 0)
       (nelisp-gui-xcb--call-site-resolve site arg))))
 
+(defun nelisp-gui-xcb--call-point (site arg x y)
+  "Call SITE, a void function of a pointer and two doubles, with ARG, X, Y."
+  (let ((address (gethash site nelisp-gui-xcb--call-sites)))
+    (if (and address (integerp arg) (numberp x) (numberp y))
+        (ptr-call-typed address 6 arg (float x) (float y) 0 0 0)
+      (nelisp-gui-xcb--call-site-resolve site arg x y))))
+
 (defun nelisp-gui-xcb-widget-draw (widget cairo)
   "Draw mapped GTK WIDGET into CAIRO after its parent has allocated it.
 GTK3 rejects `gtk_widget_draw' while a widget still has a pending allocation.
