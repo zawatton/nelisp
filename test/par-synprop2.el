@@ -15,11 +15,11 @@
       (nreverse r))))
 
 (defun sp2-scan (&optional re)
-  "All matches of RE, found again until 40 searches have run on this text.
-The memo is built only after 32 questions, so the first answer comes without it
+  "All matches of RE, found again until 110 searches have run on this text.
+The memo is built only after 100 questions, so the first answer comes without it
 and the last with it; they must agree."
   (let* ((re (or re "\\sw+")) (first (sp2-scan-once re)) (last first))
-    (dotimes (_ (1+ (/ 40 (1+ (length first))))) (setq last (sp2-scan-once re)))
+    (dotimes (_ (1+ (/ 110 (1+ (length first))))) (setq last (sp2-scan-once re)))
     (if (equal first last) last (list 'changed first last))))
 
 (defun sp2-punct () (string-to-syntax "."))

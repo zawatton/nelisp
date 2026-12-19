@@ -5991,7 +5991,7 @@ with one of them (it may also cover intervals whose key was removed later),
 or nil when nothing can be said: the owner has handed out a live interval
 plist, the current buffer's tree is not the owner's, the tree is stale, or the
 ranges are too many for separate visits to beat one walk of the whole tree.
-Unless NOW, also return nil for the first 32 questions about one text:
+Unless NOW, also return nil for the first 100 questions about one text:
 indentation asks a few between two edits, and collecting the ranges would cost
 more than it saves.  A caller that would scan the whole text itself passes NOW.
 The answer is remembered per owner buffer for its text tick and
@@ -6001,15 +6001,17 @@ removal only shrinks the true set, so the remembered ranges stay a superset.
 A caller must still read each plist, category symbol and descriptor live."
   (let* ((buffer nelisp--current-buffer)
          (asked nelisp--syntax-keys-asked)
-         (name (nelisp-buffer-name buffer))
-         (seen (nelisp-buffer-tick buffer))
+         ;; Slots 1 and 11 are `nelisp-buffer-name' and `nelisp-buffer-tick': an
+         ;; edit loop asks once per edit, and two calls cost more than the answer.
+         (name (aref buffer 1))
+         (seen (aref buffer 11))
          (same (eq (aref asked 0) name)))
     (cond
-     ((and same (not now) (not (eql (aref asked 1) seen)))
+     ((and same (not now) (not (eq (aref asked 1) seen)))
       (aset asked 1 seen)
       (aset asked 2 1)
       nil)
-     ((and same (not now) (< (aref asked 2) 32))
+     ((and same (not now) (< (aref asked 2) 100))
       (aset asked 2 (1+ (aref asked 2)))
       nil)
      (t
@@ -6041,7 +6043,7 @@ A caller must still read each plist, category symbol and descriptor live."
                  (aset memo 1 nelisp--tp-syntax-epoch)
                  (aset memo 2 result))
                 (t (setq result nil)))
-               (and result (aset asked 2 32))
+               (and result (aset asked 2 100))
                (and (not (eq result 'dense)) result))))))))
 
 (defun nelisp-syntax-table-properties-p (&optional include-overlays from to)
