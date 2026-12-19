@@ -305,7 +305,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
       ;; (`wf_vl_frame_fn').
       '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
                (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 0)
-               (if (= (heap-read-u64 foot 0) 3)
+               (if (= (ptr-read-u64 foot 0) 3)
                    (= (wf_vl_ready2 (if (= (logand pre 7) 6) pre 0)) 0)
                  (if (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 2) (= (wf_vl_frame_fn foot 1) 0) 1)))
            (seq (wf_vl_gnote foot pre)
@@ -331,8 +331,8 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
       '(wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
     '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
              (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 0)
-             (if (= (heap-read-u64 foot 0) 3)
-                 (= (wf_vl_ready2 (if (= (logand pre 7) 6) pre 0)) 0)
+             (if (= (ptr-read-u64 foot 0) 3)
+                 (= (wf_vl_ready2 (if (= (logand pre 7) 6) pre (wf_vl_cbfn foot))) 0)
                (if (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 2) (= (wf_vl_frame_fn foot 1) 0) 1))
              ;; vmloop12: while one of these states holds the new loop leaves at every call, return, generic
              ;; arm and backward jump, so the older loop takes the frame instead of one entry per opcode.
@@ -340,7 +340,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
                          (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
                            (if (/= (ptr-read-u64 env 168) 0) 1
                              (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env) 1
-                               (if (/= (logand (heap-read-u64 env 112) 2097156) 0) 1 0))))) 0))
+                               (if (/= (logand (ptr-read-u64 env 112) 2097156) 0) 1 0))))) 0))
          (wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
        (seq
         (ptr-write-u64 (data-addr nl_vmproto_mode) 8 pc)
@@ -350,6 +350,17 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
         (ptr-write-u64 (data-addr nl_vmproto_mode) 24 env)
         (ptr-write-u64 (data-addr nl_vmproto_mode) 40 0)
         (wf_vmproto_run code-data code-len mem depth cdata nconst)))))))
+;; vmloop14 (D): the quoted helper list below cannot unquote, so its callback entry marks the place of the
+;; gate with the form (wf_vl_gate_inline); this replaces the mark by the gate form of the present build.
+(defun nelisp-standalone--subst-gate (tree)
+  (cond ((equal tree '(wf_vl_gate_inline)) (nelisp-standalone--vmproto-fast-run-form))
+        ((consp tree)
+         (let (acc)
+           (while (consp tree)
+             (push (nelisp-standalone--subst-gate (car tree)) acc)
+             (setq tree (cdr tree)))
+           (nconc (nreverse acc) tree)))
+        (t tree)))
 (defun nelisp-standalone--vmproto-units (units)
   (if (not (nelisp-standalone--vmproto-p)) units
     (load (expand-file-name "nelisp-vmproto.el" (file-name-directory nelisp-standalone--this-file)) nil t t)
@@ -24384,7 +24395,7 @@ eval applyfn.")
                             (seq
                              (ptr-write-u64 pre 0 3) (ptr-write-u64 pre 8 3)
                              (ptr-write-u64 pre 16 3) (ptr-write-u64 pre 24 3)
-                             (ptr-write-u64 foot 0 3) (ptr-write-u64 foot 8 3)
+                             (ptr-write-u64 foot 0 3) (ptr-write-u64 foot 8 target)
                              (ptr-write-u64 foot 16 3) (ptr-write-u64 foot 24 code)
                              (ptr-write-u64 foot 32 constants) (ptr-write-u64 foot 40 3)
                              (ptr-write-u64 mem 0 (ptr-read-u64 roots 32))
@@ -24401,9 +24412,10 @@ eval applyfn.")
                                                       (if (< first-op 192)
                                                           (if (/= (logand 55169526056108926 (shl 1 (- first-op 128))) 0) 1 0)
                                                         1))) 1)
-                                               (wf_bytecode_w_fast_run code-data code-len mem depth
-                                                                       (+ (nl_word_payload constants) 8)
-                                                                       (vector-len constants) 0 slots env pre)
+                                               (let* ((curfp pre) (pre target) (pc 0) (sp slots)
+                                                      (cdata (+ (nl_word_payload constants) 8))
+                                                      (nconst (vector-len constants)))
+                                                 (wf_vl_gate_inline))
                                              slots))
                                     (pc (if (< state 0) code-len (sar state 17)))
                                     (sp (logand state 131071)))
@@ -25586,6 +25598,8 @@ eval applyfn.")
   "Segment G1 native fast paths for `nth'/`nthcdr'/`last'/`butlast'/
 `append'/`assoc'/`plist-get'/`mapcar'.  See the file-level comment just
 above this defconst for the shadow-vs-delegate rationale.")
+(setq nelisp-standalone--applyfn-fast-list-helpers
+      (nelisp-standalone--subst-gate nelisp-standalone--applyfn-fast-list-helpers))
 
 ;; Doc 190 Phase A: Bignum (Sexp tag 13) construction from a decimal
 ;; token.  Reader-only (uses `str-byte-at'/`str-len'/`alloc-bytes', the
@@ -30527,7 +30541,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (if (= b 1)
                       (if (> count 0) (wf_bytecode_cleanup_kind_p (ptr-read-u64 slot 0)) 0)
                     0)
-                  1
+                  ;; vmloop14 (B): a buffer-scope cleanup (save-excursion, save-restriction,
+                  ;; save-current-buffer) runs inline as the older loop does (no Lisp runs); an
+                  ;; unwind-protect cleanup (word 5) stays with the older loop.  2 = it signalled.
+                  (if (= (ptr-read-u64 slot 0) 5) 1
+                    (if (= (wf_bytecode_unwind_inline_cleanup env ctx slot) 0) 0 2))
                 (if (= (wf_bytecode_w_fast_unbind env ctx b) 0) 0 1)))))))
     ;; &rest list of a call from the fast loop: cons ARGC-1 down to MAXARGS onto the nil in DST.
     (defun wf_vl_rest (src dst argc maxargs)
@@ -30582,6 +30600,17 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                             2)))
                     (rc (if (= st 2) (wf_bytecode_call_subr env mem fi argc cell fw) st)))
                (if (= rc 0) 0 (if (= rc 2) 2 1))))))))
+    ;; vmloop14 (A): a kind 23 callee (primitive words) straight from the assembler's kind test; the same
+    ;; steps as `wf_vl_callb' for kind 23 (debug flag -> call_subr, else call_words, status 2 -> call_subr).
+    ;; The function slot is read from MEM at FI; FUNC is the resolved callee (after alias links).
+    (defun wf_vl_call23 (env mem fi argc func cell)
+      (let* ((fw (ptr-read-u64 mem (* fi 8)))
+             (st (if (/= (logand (ptr-read-u64 env 112) 4) 0) 2
+                   (if ,(if nelisp-standalone--callpath-disabled 0 1)
+                       (wf_bytecode_w_call_words env fw mem fi argc func 23)
+                     2)))
+             (rc (if (= st 2) (wf_bytecode_call_subr env mem fi argc cell fw) st)))
+        (if (= rc 0) 0 (if (= rc 2) 2 1))))
     ;; vmloop1 item 2/3: the generic arm of the fast loop.  One call runs the present loop's own body
     ;; for BASE (same helpers, same arguments): returns the new sp (>= 0), -2 declined before any
     ;; effect (the present loop repeats the op and signals or handles it), -1 signalled.  OPERAND is
@@ -30847,7 +30876,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; constants vector are exactly the frame's (footer +24, +32).  Returns the function word when it is
     ;; prepared (VERIFY 1 prepares it first), else 0.
     (defun wf_vl_frame_fn (foot verify)
-      (let* ((f0 (heap-read-u64 foot 0)) (f8 (heap-read-u64 foot 8)))
+      (let* ((f0 (ptr-read-u64 foot 0)) (f8 (ptr-read-u64 foot 8)))
         (if (if (/= (logand f0 3) 1) 1 (/= (logand f8 3) 1)) 0
           (let* ((cm (sar f0 2)) (fi (sar (sar f8 2) 1)))
             (if (if (< cm 4096) 1 (< fi 0)) 0
@@ -30860,10 +30889,21 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        (if (/= (logand fn 7) 6) 0
                          (if (< fn 4096) 0
                            (if (/= (logand (ptr-read-u64 fn -6) 63) 17) 0
-                             (if (if (= verify 1) (= (wf_vl_ready2 fn) 0) (= (logand (ptr-read-u64 fn -6) 128) 0)) 0
-                               (if (/= (ptr-read-u64 fn 18) (heap-read-u64 foot 24)) 0
-                                 (if (/= (ptr-read-u64 fn 26) (heap-read-u64 foot 32)) 0
+                             (if (if (/= (logand (ptr-read-u64 fn -6) 128) 0) 0
+                                   (if (= verify 1) (= (wf_vl_ready2 fn) 0) 1)) 0
+                               (if (/= (ptr-read-u64 fn 18) (ptr-read-u64 foot 24)) 0
+                                 (if (/= (ptr-read-u64 fn 26) (ptr-read-u64 foot 32)) 0
                                    fn))))))))))))))))
+    ;; vmloop14 (D): the function of a callback frame made by `wf_cb_lean_call' (foot+0 = 3, foot+8 = the
+    ;; function word), or 0.  Same checks as `wf_vl_frame_fn' against the frame's code and constants.
+    (defun wf_vl_cbfn (foot)
+      (let* ((fn (ptr-read-u64 foot 8)))
+        (if (/= (logand fn 7) 6) 0
+          (if (< fn 4096) 0
+            (if (/= (logand (ptr-read-u64 fn -6) 63) 17) 0
+              (if (/= (ptr-read-u64 fn 18) (ptr-read-u64 foot 24)) 0
+                (if (/= (ptr-read-u64 fn 26) (ptr-read-u64 foot 32)) 0
+                  fn)))))))
     ;; Counting build helpers (NELISP_OPCOUNT=2); block offsets: key 1067008, current unprepared entry
     ;; 1067016, gate counters 1067072+8i, non-starter by op 1067520, re-entry by op 1069568, present ops by
     ;; key*2+nonfirst 1072000, frames pushed by the present call arm by key 2120576, exits at depth >= 1 by
@@ -30948,7 +30988,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (wf_bytecode_w_local_read env name)))))
     (defun wf_vl_keep (fn)
       (if (= (+ fn 1) fn)
-          (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (+ (wf_vl_gen 0 0 0 0 0 0) (wf_vl_lref 0 0)))))))
+          (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (+ (wf_vl_call23 0 0 0 0 0 0) (+ (wf_vl_gen 0 0 0 0 0 0) (wf_vl_lref 0 0))))))))
         0))
     (defun wf_vl_prepare_w (fn)
       (+ (shl (wf_vl_ready fn) 2) (+ 1 (shl (wf_vl_keep fn) 2))))
