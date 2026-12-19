@@ -75284,7 +75284,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ,(if nelisp-standalone--callpath-disabled
              '(if (or (= id 1) (= id 87) (= id 88)
                       (and (>= id 90) (<= id 102))
-                      (and (>= id 123) (<= id 135))) 1 0)
+                      (and (>= id 123) (<= id 140))) 1 0)
            (let ((small (apply #'logior
                                (mapcar (lambda (entry) (ash 1 (+ entry 16)))
                                        '(-16 1 3 4 7 10 11))))
@@ -75295,7 +75295,7 @@ remains the reference. No production hit/fallback counters are emitted."
                   (if (< id -16) 0 (logand (shr ,small (+ id 16)) 1))
                 (if (< id 112)
                     (if (< id 87) 0 (logand (shr ,middle (- id 87)) 1))
-                  (if (< id 123) 0 (<= id 135)))))))
+                  (if (< id 123) 0 (<= id 140)))))))
       (defun nl_directcall_length_w (value)
         ;; Count only direct proper lists on the fast path. The checked
         ;; sequence implementation handles cycles, other kinds and errors.
@@ -75738,7 +75738,10 @@ remains the reference. No production hit/fallback counters are emitted."
                                (= (logand hdr 63) 4))
                           (wf_bytecode_call_leaf_alias env mem fi argc cell fw) 2)
                     (if (if (= lo 0) 1 (if (> lo 128)
-                                           (or (< lo 140) (> lo 148)) 0))
+                                           ;; Ids 123-131 and 136-140 only.
+                                           (if (<= lo 148) (< lo 140)
+                                             (or (< lo 153) (> lo 157)))
+                                           0))
                         ;; A live apply Subr is not a leaf call. Its immutable
                         ;; interpreter descriptor also covers held Subr objects.
                         (if (= (logand (shr hdr 33) 63) 14)
@@ -75860,7 +75863,8 @@ remains the reference. No production hit/fallback counters are emitted."
                                      ;; rooted operands and a validated live descriptor.
                                      ;; Enter their word bodies before the general id router.
                                      (if (or (= id 92) (and (>= id 94) (<= id 99))
-                                             (and (= id 100) (= argc 2)) (and (>= id 126) (<= id 131)))
+                                             (and (= id 100) (= argc 2)) (and (>= id 126) (<= id 131))
+                                             (and (>= id 136) (<= id 140)))
                                          (let* ((b (if (> argc 1) (ptr-read-u64 base 8) 3))
                                                 (w (nl_directcall_leaf_value id a b env)))
                                            (if (= w 0)
@@ -75938,7 +75942,8 @@ remains the reference. No production hit/fallback counters are emitted."
                             (- 3145728 (shl (nl_directcall_readonly_p id) 20))) 0))
             2
            (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
-                        (or (<= id 114) (= id 116) (and (>= id 122) (<= id 134))))
+                        (or (<= id 114) (= id 116) (and (>= id 122) (<= id 134))
+                            (and (>= id 136) (<= id 140))))
                    (let* ((state (ptr-read-u64 env 176)))
                      (if (= state 0) 0 (< (ptr-read-u64 state 0) 32768)))
                  0)
