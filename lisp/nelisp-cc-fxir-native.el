@@ -1268,11 +1268,11 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
                                   (name (nelisp-cc-fxir-native--cv (nth 3 it)))
                                   (init (if (nth 4 it) `(nl_cons_cdr_word ,v) v)))
 ;; Read the live declared_special bit of a symbol object inline: a
-                              ;; symbol object whose kind is 4 or 16 and whose bit is clear
-                              ;; is lexical at once, so a `defvar' run by any callee is seen
-                              ;; and no call is made.  Anything else (special, other name
-                              ;; kinds) takes the shared test.  Kept small: the units have a
-                              ;; size bound.
+                              ;; symbol object whose low six flag bits are 4 and whose bit
+                              ;; is clear is lexical at once, so a `defvar' run by any callee
+                              ;; is seen and no call is made.  Anything else (special, other
+                              ;; kinds such as 16) takes the shared test.  Kept small: the
+                              ;; units have a size bound.
                               (list (cons (nelisp-cc-fxir-native--op-fallible-p :late-bind)
                                           `(if (if (= (logand (if (= (logand ,name 7) 6) (ptr-read-u64 (- ,name 6) 0) 0) 16447) 4)
                                                    1
