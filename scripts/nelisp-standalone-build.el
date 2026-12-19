@@ -33930,7 +33930,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (let* ((value (heap-read-u64 top 0))
                              (cell (heap-read-u64 next 0)))
                         (if (= (wf_bytecode_w_consp cell) 1)
-                            (seq (wf_dirty)
+                            (seq ;; As both fast loops: only a cons a prepared record depends on bumps the epoch.
+                             (if (= (logand cell 7) 2)
+                                 (if (= base 160) (wf_dirty_fx_object cell) (wf_dirty_fx_cdr cell))
+                               (wf_dirty))
                                  (ptr-write-u64 (nl_word_payload cell)
                                                 (if (= base 160) 0 8) value)
                                  (ptr-write-u64 next 0 value)
