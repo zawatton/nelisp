@@ -80,6 +80,10 @@
              (insert-file-contents pfe-f t)
              (list (buffer-modified-p) (and buffer-file-name t) buffer-file-coding-system
                    (eq (current-buffer) (get-file-buffer pfe-f))))))
+(pfe-row visit-nonempty
+         (pfe-put pfe-f "a\n")
+         (with-temp-buffer (insert "zz")
+                           (condition-case e (insert-file-contents pfe-f t) (error (cdr e)))))
 ;; C. REPLACE keeps the shared head and tail; point maps proportionally.
 (dolist (file '("a\nb\n" "a\r\nb\r\n" "abcdef\r\n" "abcdef\n" "\r\n"))
   (pfe-put pfe-f file)

@@ -252,6 +252,7 @@
 (read-missing (ERR file-missing))
 ((visit-state "a\nb\n") (nil t undecided-dos t))
 ((visit-state "a\nb\n") (nil t undecided-unix t))
+(visit-nonempty ("Cannot do file visiting in a non-empty buffer"))
 ((replace "a\nb\n" "XY" 1) (1 4 (97 10 98 10) undecided-unix))
 ((replace "a\nb\n" "XY" 2) (3 4 (97 10 98 10) undecided-unix))
 ((replace "a\nb\n" "XY" 3) (5 4 (97 10 98 10) undecided-unix))

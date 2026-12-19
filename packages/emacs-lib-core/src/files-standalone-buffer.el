@@ -911,6 +911,9 @@ native `compare-strings' calls finds the answer without a per-char loop."
       (signal 'wrong-type-argument (list 'file-offset offset))))
   (when (and visit (or beg end))
     (error "Attempt to visit less than an entire file"))
+  ;; fileio.c: visiting needs an empty buffer unless REPLACE is given.
+  (when (and visit (not replace) (> (buffer-size) 0))
+    (error "Cannot do file visiting in a non-empty buffer"))
   (setq filename (files--expand-file-name filename))
   (when (file-directory-p filename)
     (signal 'file-error (list "Read error" "Is a directory" filename)))
