@@ -1,0 +1,50 @@
+{
+  "commits": [
+    {
+      "title": "Record rejected evalcost4 candidate and orderless compile regression",
+      "files": [
+        "bench/evalcost4/candidate.patch",
+        "bench/evalcost4/commit-plan.json",
+        "bench/evalcost4/formal1-scanner-ablation.tsv",
+        "bench/evalcost4/formal1-vertico-callgrind.tsv",
+        "bench/evalcost4/formal2-eager-diagnostic.tsv",
+        "bench/evalcost4/formal2-registration-suppression.tsv",
+        "bench/evalcost4/formal2-vertico-N12-callgrind.tsv",
+        "bench/evalcost4/measurements.json",
+        "bench/evalcost4/mutation-sites.json",
+        "bench/evalcost4/mutations2.log",
+        "bench/evalcost4/native-base.log",
+        "bench/evalcost4/native-install-probe.el",
+        "bench/evalcost4/native-rejected.log",
+        "bench/evalcost4/native2.log",
+        "bench/evalcost4/orderless-register-suppression.el",
+        "bench/evalcost4/parity.json",
+        "bench/evalcost4/probe-wall.json",
+        "bench/evalcost4/raw-ir.tsv",
+        "bench/evalcost4/results.json",
+        "bench/evalcost4/tier.log",
+        "bench/evalcost4/v12-base-trace.log",
+        "bench/evalcost4/v12-base.trace",
+        "bench/evalcost4/v12-candidate-trace.log",
+        "bench/evalcost4/v12-candidate.trace"
+      ]
+    }
+  ],
+  "rejected_runtime_whole_files": [
+    "lisp/nelisp-fxir-native-data.el",
+    "scripts/nelisp-standalone-build.el",
+    "scripts/nelisp-stdlib-prelude.el",
+    "test/nelisp-profiler-native-tier-test.py",
+    "tools/ai/compall-baked-pin.txt",
+    "tools/ai/selfgate/ir-baseline.tsv",
+    "test/fixtures/eval-callee-dynamic.el",
+    "test/nelisp-fx-loopy-branch-test.el",
+    "test/par-eval-callee-mode.el",
+    "test/par-eval-callee-mode.gnu",
+    "test/par-fx-loop-admission.el",
+    "test/par-fx-loop-admission.gnu"
+  ],
+  "source_state": ".lane-tmp/ec4-rejected-final",
+  "formal1_state": ".lane-tmp/ec4-formal1-state",
+  "git_status": "No commit: read-only shared git index."
+}

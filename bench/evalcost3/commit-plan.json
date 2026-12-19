@@ -1,0 +1,30 @@
+{
+  "commits": [
+    {
+      "number": 1,
+      "commit": "8a16b1afd",
+      "title": "Add bounded dynamic-mode refusal probes and stream row profiles",
+      "files": [
+        "tools/ai/callgrind-row-delta.py",
+        "tools/ai/dynamic-mode-sites.py",
+        "tools/ai/selfgate/ir-dynamic-eval-highlight-row.el",
+        "tools/ai/selfgate/probe-dynamic-eval-highlight.el"
+      ],
+      "saved_state": ".lane-tmp/ec3-commit1-state"
+    },
+    {
+      "number": 2,
+      "title": "Record rejected evalcost3 candidate and alternating r155 evidence",
+      "files": [
+        "bench/evalcost3/candidate.patch",
+        "bench/evalcost3/results.json",
+        "bench/evalcost3/parity.json",
+        "bench/evalcost3/mutation-sites.json",
+        "bench/evalcost3/dyn-eval-probe.el",
+        "bench/evalcost3/raw-ir.tsv",
+        "bench/evalcost3/commit-plan.json"
+      ],
+      "saved_state": ".lane-tmp/ec3-commit2-state"
+    }
+  ]
+}

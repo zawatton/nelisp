@@ -1,0 +1,6 @@
+before closure=(t) formals=(body) head=(5 (t) (body) nil)
+after closure=(t) formals=(body) head=(5 (t) (body) nil)
+install-check arity=t code=t ir=nil callees=nil stored=(list not car-safe cdr consp not memq car consp car cons car cdr) live=(list not car-safe cdr consp not memq car eq car symbolp car cdr memq car cdr boundp car cdr fboundp special-variable-p car cdr cons symbol-value car cdr list nth cdr cdr cdr consp car cons car cdr)
+EC4-NATIVE-PROBE-DONE
+"EC4-NATIVE-PROBE-DONE
+"

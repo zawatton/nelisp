@@ -31,7 +31,7 @@ def profile(path, binary):
     total = None
     positions = 1
     ir_index = 0
-    for line in Path(path).read_text().splitlines():
+    for line in profile_lines(path):
         if line.startswith('positions:'):
             positions = len(line.split()) - 1
         elif line.startswith('events:'):
@@ -72,6 +72,13 @@ def profile(path, binary):
         for index in range(2):
             result[name][index] += values[index]
     return total, result
+
+
+def profile_lines(path):
+    """Keep profile text bounded by one line, independent of row duration."""
+    with Path(path).open() as stream:
+        for line in stream:
+            yield line.rstrip('\n')
 
 
 def owners(path):
