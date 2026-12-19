@@ -172,14 +172,17 @@ for &optional/&rest functions; argc is then in xmm0."
           (vmp-addi vmp-r12 width) (vmp-movq-to-xmm 0 vmp-rcx))
         (let ((dk 0) (stubs nil))
         (cl-flet ((dj (cc) (setq dk (1+ dk)) (push dk stubs) (vmp-jcc cc (intern (format "d%d_%d" op dk))))
+                  ;; vmloop13: callee words the older loop sends to wf_bytecode_call_subr (non-object, not &7=6,
+                  ;; tiny header, AOT-tagged byte code) go to the call machinery here too (c-bi); the number is kept.
+                  (djb (cc) (setq dk (1+ dk)) (vmp-jcc cc (intern (format "c-bi_%d" op))))
                   (L (s) (intern (format "%s_%d" s op))))
         (vmp-cmpi (list 'M vmp-r15 40) 0) (dj 'ne)
         (vmp-lea-sym 0 "nl_gc_until") (vmp-cmpi (list 'M 0 0) 0) (dj 'l)
         ;; The general entry (op 300) gets a checked function in rsi from `c-togen'; the operand forms
         ;; (38, 39: DIRECT) come straight from the dispatcher and must load and check it themselves.
         (cond (direct (vmp--rbxp op nil 0) (vmp-ld 0 0 -8)) ((not gen) (vmp-ld 0 vmp-rbx (- (+ 8 (* 8 k))))))
-        (when (or direct (not gen)) (vmp-cmpi32 0 4096) (dj 'b)
-        (vmp-mov-load vmp-rcx 0) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx 6) (dj 'ne)
+        (when (or direct (not gen)) (vmp-cmpi32 0 4096) (djb 'b)
+        (vmp-mov-load vmp-rcx 0) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx 6) (djb 'ne)
         (vmp-mov vmp-rsi 0)
         (vmp-movzx8 vmp-rdx (list 'M 0 -6)) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 17) (vmp-jcc 'e (L 'c-have))
         (vmp-cmpi vmp-rdx 4) (vmp-jcc 'ne (L 'c-bi))
@@ -187,8 +190,8 @@ for &optional/&rest functions; argc is then in xmm0."
         (vmp-mov-load vmp-rcx vmp-rsi) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx 6) (vmp-jcc 'ne (L 'c-bi))
         (vmp-movzx8 vmp-rdx (list 'M vmp-rsi -6)) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 17) (vmp-jcc 'ne (L 'c-bi))
         (vmp--label (L 'c-have)))
-        (when (or direct (not gen)) (vmp-ld vmp-rdx vmp-rsi -6) (vmp-mov vmp-rcx vmp-rdx) (vmp-shri vmp-rcx 8) (vmp-cmpi vmp-rcx 4) (dj 'b)
-        (vmp-testi8 vmp-rdx 64) (dj 'ne) (vmp-testi8 vmp-rdx 128) (vmp-jcc 'e (L 'c-prep))
+        (when (or direct (not gen)) (vmp-ld vmp-rdx vmp-rsi -6) (vmp-mov vmp-rcx vmp-rdx) (vmp-shri vmp-rcx 8) (vmp-cmpi vmp-rcx 4) (djb 'b)
+        (vmp-testi8 vmp-rdx 64) (djb 'ne) (vmp-testi8 vmp-rdx 128) (vmp-jcc 'e (L 'c-prep))
          (unless gen (vmp-cmpi32 (list 'M vmp-rsi 10) (+ 1 (ash k 10) (ash k 2))) (vmp-jcc 'ne (L 'c-togen))))
         (vmp-ld vmp-rdi vmp-rsi 34) (vmp-mov-load vmp-rcx vmp-rdi) (vmp-andi32 vmp-rcx 3) (vmp-cmpi vmp-rcx 1) (dj 'ne)
         (vmp-sari vmp-rdi 2) (vmp-cmpi32 vmp-rdi 131063) (dj 'g)
@@ -319,7 +322,7 @@ wf_vl_unbind): K is the embedded index or `byte' for a one-byte operand.  A refu
 
 (defun vmp--emit-varref (op width k)
   (vmp--handler op (lambda ()
-    (let ((vr (vmp--l op "vr")) (rare (vmp--l op "rare")) (vok (vmp--l op "vok")) (vpush (vmp--l op "vpush")))
+    (let ((vr (vmp--l op "vr")) (rare (vmp--l op "rare")) (vok (vmp--l op "vok")) (vval (vmp--l op "vval")) (vpush (vmp--l op "vpush")))
       (pcase width
         (0 (vmp-ld 0 vmp-rbp (* 8 k)))
         (1 (vmp-movzx8 vmp-rcx (list 'M vmp-r12 0)) (vmp-addi vmp-r12 1) (vmp-mov-load 0 (list 'M vmp-rbp 0 vmp-rcx 8)))
@@ -328,10 +331,17 @@ wf_vl_unbind): K is the embedded index or `byte' for a one-byte operand.  A refu
       (vmp-cmpi (list 'M vmp-r15 40) 0)
       (if (= width 0) (vmp-dj 'ne 101) (vmp-jcc 'ne rare))
       (vmp-mov-load vmp-rcx 0) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx 6) (vmp-jcc 'ne vr)
-      (vmp-ld vmp-rdx 0 -6) (vmp-and32i32 vmp-rdx 831) (vmp-cmpi vmp-rdx 4) (vmp-jcc 'e vok) (vmp-cmpi vmp-rdx 772) (vmp-jcc 'ne vr) (vmp--label vok)
+      (vmp-ld vmp-rdx 0 -6) (vmp-and32i32 vmp-rdx 831) (vmp-cmpi vmp-rdx 4) (vmp-jcc 'e vok) (vmp-cmpi vmp-rdx 772) (vmp-jcc 'e vok)
+      ;; vmloop11: a localized symbol (516) reads the selected buffer's cell through wf_vl_lref (the lean arm's route);
+      ;; 0 (no local cell, checks refused) takes the generic arm.
+      (vmp-cmpi vmp-rdx 516) (vmp-jcc 'ne vr)
+      (vmp-subi vmp-rsp 16) (vmp-st vmp-rsp 0 vmp-r8) (vmp-ld vmp-rdi vmp-r15 24) (vmp-mov vmp-rsi 0)
+      (vmp-call-sym "wf_vl_lref") (vmp-ld vmp-r8 vmp-rsp 0) (vmp-addi vmp-rsp 16)
+      (vmp--op t #x85 0 0) (vmp-jcc (quote e) vr) (vmp-jmp vval)
+      (vmp--label vok)
       ;; value: an immediate, a direct string/cons word (&7 = 2 or 4) or an object word that is not the
       ;; uninterned unbound marker (kind 16) is pushed here; views and 0 take the generic arm.
-      (vmp-ld 0 0 10) (vmp-testi8 0 1) (vmp-jcc 'ne vpush)
+      (vmp-ld 0 0 10) (vmp--label vval) (vmp-testi8 0 1) (vmp-jcc 'ne vpush)
       (vmp-mov-load vmp-rcx 0) (vmp-andi32 vmp-rcx 7)
       (vmp-cmpi vmp-rcx 2) (vmp-jcc 'e vpush) (vmp-cmpi vmp-rcx 4) (vmp-jcc 'e vpush) (vmp-cmpi vmp-rcx 6) (vmp-jcc 'ne vr)
       (vmp-movzx8 vmp-rdx (list 'M 0 -6)) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 16) (vmp-jcc 'e vr)

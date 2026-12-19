@@ -333,7 +333,14 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
              (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 0)
              (if (= (heap-read-u64 foot 0) 3)
                  (= (wf_vl_ready2 (if (= (logand pre 7) 6) pre 0)) 0)
-               (if (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 2) (= (wf_vl_frame_fn foot 1) 0) 1)))
+               (if (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 2) (= (wf_vl_frame_fn foot 1) 0) 1))
+             ;; vmloop12: while one of these states holds the new loop leaves at every call, return, generic
+             ;; arm and backward jump, so the older loop takes the frame instead of one entry per opcode.
+             (/= (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
+                         (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
+                           (if (/= (ptr-read-u64 env 168) 0) 1
+                             (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env) 1
+                               (if (/= (logand (heap-read-u64 env 112) 2097156) 0) 1 0))))) 0))
          (wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
        (seq
         (ptr-write-u64 (data-addr nl_vmproto_mode) 8 pc)
@@ -341,12 +348,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
         (ptr-write-u64 (data-addr nl_vmproto_mode) 32 curfp)
         (ptr-write-u64 (data-addr nl_vmproto_mode) 2128 foot)
         (ptr-write-u64 (data-addr nl_vmproto_mode) 24 env)
-        (ptr-write-u64 (data-addr nl_vmproto_mode) 40
-                       (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
-                         (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
-                           (if (/= (ptr-read-u64 env 168) 0) 1
-                             (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env) 1
-                               (if (/= (logand (heap-read-u64 env 112) 2097156) 0) 1 0))))))
+        (ptr-write-u64 (data-addr nl_vmproto_mode) 40 0)
         (wf_vmproto_run code-data code-len mem depth cdata nconst)))))))
 (defun nelisp-standalone--vmproto-units (units)
   (if (not (nelisp-standalone--vmproto-p)) units
@@ -30487,7 +30489,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (/= (logand word 7) 6) 1
         (if (= (logand target 7) 0) 1
           (let* ((hdr (ptr-read-u64 (- word 6) 0)))
-            (if (/= (logand hdr 36671) 4) 1
+            (if (if (= (logand hdr 36671) 4) 0 (/= (logand hdr 36671) 516)) 1
               (if (/= (ptr-read-u64 env 168) 0) 1
                 (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
                   (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
@@ -30498,9 +30500,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                    (if (< n 1) 0 (if (= (heap-read-u8 (heap-read-u64 sb 24) 0) 58) 1 0)))
                                (bf_keyword_raw word))) 1)
                         1
-                      (seq (if (= (logand target 1) 0) (wf_dirty_escape) 0)
-                           (ptr-write-u64 (- word 6) 16 target)
-                           0))))))))))
+                      ;; localized symbol (hdr bits 8-9 = 2): store into the selected buffer's cell as the lean arm does
+                      (if (= (logand hdr 3903) 516)
+                          (wf_bytecode_w_local_set env word target)
+                        (seq (if (= (logand target 1) 0) (wf_dirty_escape) 0)
+                             (ptr-write-u64 (- word 6) 16 target)
+                             0)))))))))))
     ;; varbind on the running frame's own specpdl block (the present loop's lean binder).
     (defun wf_vl_varbind (env foot name value)
       (let* ((ref (ptr-read-u64 foot 40)))
@@ -30597,6 +30602,48 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (cond ((= raw 96) 40) ((= raw 98) 43) ((= raw 100) 42) ((= raw 101) 41) ((= raw 109) 47) ((= raw 111) 46)
             ((= raw 125) 48) ((= raw 126) 49) ((= raw 102) 50) ((= raw 103) 52) ((= raw 104) 53) ((= raw 108) 57)
             ((= raw 110) 56) ((= raw 117) 67) ((= raw 119) 68) ((= raw 121) 64) (t 0)))
+    ;; v14: the older loop's early-band nreverse (raw 159) and nconc (raw 164) walks for the generic arm: read-only
+    ;; bounded walk first (4097 cdr steps), then the in-place writes; -1 declines with nothing written.
+    (defun wf_vl_nreverse (mem sp)
+      (let* ((head (heap-read-u64 mem (* (- sp 1) 8))) (p head) (prev 3) (nx 0) (n 0) (st 0))
+        (if (= head 3) sp
+          (if (/= (logand head 7) 2) -1
+            (seq
+             (while (= st 0)
+               (seq (setq nx (ptr-read-u64 (- p 2) 8))
+                    (if (= (logand nx 7) 2)
+                        (seq (setq p nx) (setq n (+ n 1)) (if (> n 4096) (setq st 2) 0))
+                      (setq st (if (= nx 3) 1 2)))))
+             (if (= st 1)
+                 (seq (wf_dirty)
+                      (setq p head)
+                      (while (/= p 3)
+                        (seq (setq nx (ptr-read-u64 (- p 2) 8))
+                             (ptr-write-u64 (- p 2) 8 prev)
+                             (setq prev p)
+                             (setq p nx)))
+                      (ptr-write-u64 mem (* (- sp 1) 8) prev)
+                      sp)
+               -1))))))
+    (defun wf_vl_nconc (mem sp)
+      (let* ((nfirst (heap-read-u64 mem (* (- sp 2) 8)))
+             (nsecond (heap-read-u64 mem (* (- sp 1) 8)))
+             (tail nfirst) (nx 0) (n 0) (st 0))
+        (if (= nfirst 3)
+            (seq (ptr-write-u64 mem (* (- sp 2) 8) nsecond) (- sp 1))
+          (if (if (= (logand nfirst 7) 2) (/= (logand nsecond 7) 0) 0)
+              (seq
+               (while (= st 0)
+                 (seq (setq nx (ptr-read-u64 (- tail 2) 8))
+                      (if (= (logand nx 7) 2)
+                          (seq (setq tail nx) (setq n (+ n 1)) (if (> n 4096) (setq st 2) 0))
+                        (setq st (if (= (logand nx 7) 0) 2 1)))))
+               (if (= st 1)
+                   (seq (wf_dirty_fx_cdr tail)
+                        (ptr-write-u64 (- tail 2) 8 nsecond)
+                        (- sp 1))
+                 -1))
+            -1))))
     (defun wf_vl_gen (env mem sp base operand cell)
       (let* ((top (+ mem (* (- sp 1) 8)))
              (next (+ mem (* (- sp 2) 8)))
@@ -30606,6 +30653,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (target (wf_bytecode_switch mem sp (wf_vl_codelen (heap-read-u64 foot 24)) (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)))))
              (if (< target -1) -2
                (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 2160 target) (- sp 2)))))
+          ;; v14: the older loop's early-band answers (fixnum quo/rem/negate/max/min; nreverse, nconc walks)
+          ((and (or (= base 91) (= base 93) (= base 94) (= base 165) (= base 166))
+                (>= (setq fv (wf_bytecode_fast_arith mem sp base)) 0))
+           fv)
+          ((and (= base 159) (>= sp 1) (>= (setq fv (wf_vl_nreverse mem sp)) 0)) fv)
+          ((and (= base 164) (>= sp 2) (>= (setq fv (wf_vl_nconc mem sp)) 0)) fv)
           ((and (>= base 71) (<= base 73) (>= (setq fv (wf_bytecode_fast_slot mem sp base env)) 0)) fv)
           ((or (= base 96) (and (>= base 98) (<= base 106)) (and (>= base 108) (<= base 113)) (and (>= base 116) (<= base 127)))
            ;; Same routes as the lean arm: the leaf table, then the by-name provider for what the leaf declines.
@@ -30884,9 +30937,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  (seq (ptr-write-u64 e 8 (+ (ptr-read-u64 e 8) 1)) (ptr-write-u64 b 1067016 e))
                (ptr-write-u64 b 1067016 0)))))))
     ;; Keeps the loop's helpers reachable (they are called from emitted machine code only).
+    ;; vmloop11: varref of a localized symbol (header &831 = 516) for the fast loop; the lean arm's
+    ;; conditions (no direct-env flag, no workers, no root-pin capture).  The value word, or 0 to decline.
+    (defun wf_vl_lref (env name)
+      (if (/= (ptr-read-u64 env 168) 0) 0
+        (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0
+          (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 0
+            (wf_bytecode_w_local_read env name)))))
     (defun wf_vl_keep (fn)
       (if (= (+ fn 1) fn)
-          (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (wf_vl_gen 0 0 0 0 0 0))))))
+          (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (+ (wf_vl_gen 0 0 0 0 0 0) (wf_vl_lref 0 0)))))))
         0))
     (defun wf_vl_prepare_w (fn)
       (+ (shl (wf_vl_ready fn) 2) (+ 1 (shl (wf_vl_keep fn) 2))))
