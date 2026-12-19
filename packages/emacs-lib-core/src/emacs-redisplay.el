@@ -1575,8 +1575,9 @@ Such a viewport can still carry paint-only overlays drawn after layout."
 
 ;; No lambda here or in `emacs-redisplay--visible-overlay-fingerprint': the
 ;; native row harvest declines a function whose body holds one.
-(defun emacs-redisplay--split-xcb-overlays (start end buffer)
+(defun emacs-redisplay--split-xcb-overlays (start end buffer &optional snapshot)
   "Return (LAYOUT . PAINT) overlay data for BUFFER between START and END.
+LAYOUT lists overlays, or their snapshots when SNAPSHOT is non-nil.
 A viewport containing a layout overlay keeps the existing merge and priority
 rules during tokenization.  Overlays that only hide text (folding) contribute
 no face, so face-only overlays beside them still paint after layout, unless
@@ -1587,25 +1588,40 @@ one overlaps hidden text."
           paint hidden)
       (catch 'layout
         (dolist (overlay overlays)
-          (let ((style (emacs-redisplay--paint-overlay-style overlay)))
+          ;; A hiding overlay never has a paint style.  Test for it first:
+          ;; folded buffers have many, and the style lookup costs more.
+          (let ((props (overlay-properties overlay)) style)
             (cond
-             (style (push (cons overlay style) paint))
-             ((emacs-redisplay--hiding-only-props-p (overlay-properties overlay))
-              (push overlay hidden))
-             (t (throw 'layout (cons overlays nil))))))
+             ((emacs-redisplay--hiding-only-props-p props)
+              (push (cons overlay props) hidden))
+             ((setq style (emacs-redisplay--paint-overlay-style overlay))
+              (push (cons overlay style) paint))
+             (t (throw 'layout
+                       (cons (if snapshot
+                                 (mapcar #'emacs-redisplay--overlay-snapshot overlays)
+                               overlays)
+                             nil))))))
         (when hidden
           (dolist (entry paint)
             (let ((p-start (overlay-start (car entry)))
                   (p-end (overlay-end (car entry))))
-              (dolist (overlay hidden)
-                (when (and (< p-start (overlay-end overlay))
-                           (< (overlay-start overlay) p-end))
-                  (throw 'layout (cons overlays nil)))))))
-        (cons (and hidden
-                   (let (layout)
-                     (dolist (overlay overlays)
-                       (when (memq overlay hidden) (push overlay layout)))
-                     (nreverse layout)))
+              (dolist (item hidden)
+                (when (and (< p-start (overlay-end (car item)))
+                           (< (overlay-start (car item)) p-end))
+                  (throw 'layout
+                         (cons (if snapshot
+                                   (mapcar #'emacs-redisplay--overlay-snapshot overlays)
+                                 overlays)
+                               nil)))))))
+        (cons (let (layout)
+                ;; HIDDEN is in reverse order, so this restores the original.
+                (dolist (item hidden)
+                  (push (if snapshot
+                            (list (overlay-start (car item)) (overlay-end (car item))
+                                  (emacs-redisplay--copy-property-list (cdr item)))
+                          (car item))
+                        layout))
+                layout)
               (let (spans)
                 (dolist (entry (sort paint #'emacs-redisplay--overlay-entry-before-p))
                   (push (list (overlay-start (car entry)) (overlay-end (car entry))
@@ -6614,27 +6630,26 @@ previous row of the same logical line (Doc 06 E1)."
   "Snapshot overlays whose state is represented in the matrix."
   (when (and (emacs-redisplay--standard-buffer-p buffer)
              (integerp start) (integerp end) (<= start end))
-    (let ((layout
-           (if emacs-redisplay--xcb-paint-overlay-layer
-               (let ((partition (emacs-redisplay--split-xcb-overlays start (1+ end) buffer)))
-                 (when (eq emacs-redisplay--xcb-paint-overlay-snapshot :capture)
-                   (setq emacs-redisplay--xcb-paint-overlay-snapshot (cdr partition)))
-                 (car partition))
-             (emacs-redisplay--overlays-in start (1+ end) buffer))))
-      (mapcar #'emacs-redisplay--overlay-snapshot layout))))
+    (if emacs-redisplay--xcb-paint-overlay-layer
+        (let ((partition (emacs-redisplay--split-xcb-overlays
+                          start (1+ end) buffer t)))
+          (when (eq emacs-redisplay--xcb-paint-overlay-snapshot :capture)
+            (setq emacs-redisplay--xcb-paint-overlay-snapshot (cdr partition)))
+          (car partition))
+      (mapcar #'emacs-redisplay--overlay-snapshot
+              (emacs-redisplay--overlays-in start (1+ end) buffer)))))
 
 (defun emacs-redisplay--overlay-snapshot (overlay)
   "Return OVERLAY's bounds and a copy of its properties."
   (list (overlay-start overlay) (overlay-end overlay)
-        (emacs-redisplay--copy-overlay-properties overlay)))
+        (emacs-redisplay--copy-property-list (overlay-properties overlay))))
 
-(defun emacs-redisplay--copy-overlay-properties (overlay)
-  "Return a copy of OVERLAY's property list that later changes cannot alter."
-  (let* ((properties (overlay-properties overlay))
-         (rest properties))
+(defun emacs-redisplay--copy-property-list (properties)
+  "Return overlay PROPERTIES in a form that later changes cannot alter.
+PROPERTIES must be a fresh list, as `overlay-properties' returns it."
+  (let ((rest properties))
     (while (and rest (atom (car rest)))
       (setq rest (cdr rest)))
-    ;; `overlay-properties' already returns a fresh list.
     (if rest (copy-tree properties) properties)))
 
 (defun emacs-redisplay--snapshot-fingerprint (window buffer width height &optional defer-lines)
