@@ -679,6 +679,17 @@ The `car' test keeps repeated edits of one buffer O(1)."
              (not (eq (car-safe undo-auto--undoably-changed-buffers) (current-buffer))))
     (condition-case nil (undo-auto--undoable-change) (error nil))))
 
+(defvar undo-inhibit-record-point)
+(defvar files--undo-boundary-point nil
+  "Buffer and point at the last `undo-boundary' outside a command.")
+
+(defsubst files--undo-point-context ()
+  "Buffer and point that undo.c record_point would record, or nil.
+That is the start of the current command, or the last `undo-boundary'."
+  (and (not (bound-and-true-p undo-inhibit-record-point))
+       (or (bound-and-true-p emacs-command-loop--undo-point)
+           files--undo-boundary-point)))
+
 (defun files--record-insert (beg end unmodified)
   "Record insertion from BEG to END, preserving UNMODIFIED state for undo."
   (when (and (< beg end) (not (eq buffer-undo-list t)))
@@ -687,7 +698,7 @@ The `car' test keeps repeated edits of one buffer O(1)."
     (unless (local-variable-p 'buffer-undo-list)
       (make-local-variable 'buffer-undo-list))
     (let ((boundary (null (car-safe buffer-undo-list)))
-          (context (bound-and-true-p emacs-command-loop--undo-point)))
+          (context (files--undo-point-context)))
       (when unmodified
         (setq buffer-undo-list
               (cons (cons t (if (fboundp 'visited-file-modtime)
@@ -725,7 +736,7 @@ adjustment records captured before it."
     (unless (local-variable-p 'buffer-undo-list)
       (make-local-variable 'buffer-undo-list))
     (let ((boundary (null (car-safe buffer-undo-list)))
-          (context (bound-and-true-p emacs-command-loop--undo-point)))
+          (context (files--undo-point-context)))
       (when unmodified
         (setq buffer-undo-list
               (cons (cons t (if (fboundp 'visited-file-modtime)

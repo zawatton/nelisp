@@ -42,6 +42,11 @@
 (when (emacs-undo-builtins--install-function-p 'undo)
   (defalias 'undo #'emacs-undo-undo))
 
+(defvar undo-auto--last-boundary-cause)
+(defvar emacs-command-loop--undo-point)
+(defvar files--undo-boundary-point nil
+  "Buffer and point at the last `undo-boundary' outside a command.")
+
 (when (emacs-undo-builtins--install-function-p 'undo-boundary)
   (defun undo-boundary ()
     "Separate preceding changes from subsequent undo information.
@@ -51,6 +56,14 @@ already is a boundary.  Return nil."
       (unless (local-variable-p 'buffer-undo-list)
         (make-local-variable 'buffer-undo-list))
       (setq buffer-undo-list (cons nil buffer-undo-list)))
+    ;; undo.c: an edit after this boundary records point as it is now.  With
+    ;; undo disabled GNU leaves both alone.
+    (unless (eq buffer-undo-list t)
+      (when (boundp 'undo-auto--last-boundary-cause)
+        (setq undo-auto--last-boundary-cause 'explicit))
+      (if (bound-and-true-p emacs-command-loop--undo-point)
+          (setq emacs-command-loop--undo-point (cons (current-buffer) (point)))
+        (setq files--undo-boundary-point (cons (current-buffer) (point)))))
     nil))
 
 (when (emacs-undo-builtins--install-function-p 'primitive-undo)
