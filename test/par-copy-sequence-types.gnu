@@ -1,0 +1,13 @@
+(copy-sequence m) => (wrong-type-argument sequencep)
+(copy-sequence (list m)) => (#<marker at 4 in  *temp*>)
+(copy-sequence 5) => (wrong-type-argument sequencep)
+(copy-sequence 'a) => (wrong-type-argument sequencep)
+(copy-sequence nil) => nil
+(copy-sequence "ab") => "ab"
+(copy-sequence [1 2]) => [1 2]
+(copy-sequence '(1 2 . 3)) => (wrong-type-argument listp)
+(copy-sequence (make-bool-vector 3 t)) => #&3""
+(copy-sequence (current-buffer)) => (wrong-type-argument sequencep)
+(copy-sequence 1.5) => (wrong-type-argument sequencep)
+(copy-sequence (lambda (x) x)) => (wrong-type-argument sequencep)
+(copy-sequence (propertize "ab" 'face 'bold)) => #("ab" 0 2 (face bold))

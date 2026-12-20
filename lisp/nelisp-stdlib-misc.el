@@ -103,7 +103,10 @@ FRESH buffer (the old `(t seq)' arm returned the same object, so a following
    ;; Records are sequences in host Emacs.  The standalone record length
    ;; includes the type tag, while `nelisp--record-ref' indexes payload
    ;; slots, so copy only the length minus that tag.
-   ((and (fboundp 'recordp) (recordp seq))
+   ((and (fboundp 'recordp) (recordp seq)
+         ;; A marker, buffer or overlay is a record here, not a sequence.
+         (not (markerp seq)) (not (bufferp seq))
+         (not (and (fboundp 'overlayp) (overlayp seq))))
     (let ((i 0) (n (1- (nelisp--record-length seq))) (slots nil))
       (while (< i n)
         (setq slots (cons (nelisp--record-ref seq i) slots)
