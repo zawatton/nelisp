@@ -15474,8 +15474,12 @@ is a no-op returning 0.  Returns the total segment count emitted."
                      (flush-hashes
                       (emacs-redisplay--flush-hash-vector m h)))
                 (dotimes (r h)
-                  (when (aref dirty r)
-                    (let ((row (aref rows r)))
+                  ;; A rebuild before this flush resets the dirty bits of the
+                  ;; one before it, so the hash of the shown row decides.
+                  (let ((row (aref rows r)))
+                    (when (or (aref dirty r)
+                              (not (equal (aref flush-hashes r)
+                                          (emacs-redisplay-glyph-row-hash row))))
                       (unless (equal (aref flush-hashes r)
                                      (emacs-redisplay-glyph-row-hash row))
                         ;; Paint a clearing space band first to ensure
