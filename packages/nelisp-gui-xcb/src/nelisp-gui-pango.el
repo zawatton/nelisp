@@ -60,6 +60,9 @@
 (defvar nelisp-gui-pango--body-y-offset 0
   "Physical correction from rounded window rows to exact top chrome pixels.")
 (defvar nelisp-gui-pango--cells-dirty t)
+(defvar nelisp-gui-pango--rows-shifted nil
+  "Non-nil after an edit painted its own row only.
+The hit map of the rows below then still has their old buffer positions.")
 (defvar nelisp-gui-pango--row-inset 0)
 (defvar nelisp-gui-pango--region nil)
 (defvar nelisp-gui-pango--row-pos-delta 0)
@@ -4046,8 +4049,46 @@ The line numbers of BUFFER take their columns from the row."
                      mapping (eq (nth 2 mapping) 'right-arrow)
                      'right)))))
 
+(defun nelisp-gui-pango--shift-hit-rows (r)
+  "Move the hit map of rows whose text moved in the buffer, but was not painted."
+  (dolist (w (emacs-window-window-list))
+    (let* ((cache (cdr (assq (emacs-window-id w) (aref r 8))))
+           (handle (bound-and-true-p nelisp-gui-frontend--redisplay))
+           (matrix (and cache handle (emacs-redisplay--get-matrix handle w)))
+           (rows (and matrix (emacs-redisplay-glyph-matrix-rows matrix))))
+      (dotimes (i (min (length cache) (length rows)))
+        (let* ((entry (aref cache i)) (row (aref rows i))
+               (old (and entry (> (length entry) 5) (aref entry 4)))
+               (new (emacs-redisplay-glyph-row-start-pos row)))
+          (when (and (integerp old) (integerp new) (/= old new))
+            (let* ((shift (- new old))
+                   (delta (emacs-redisplay-glyph-row-pos-delta row))
+                   (offset (if (eql (aref entry 2) delta)
+                               (+ (or (aref entry 5) delta) shift)
+                             delta))
+                   (pending (aref entry 3)))
+              (aset entry 2 delta) (aset entry 4 new) (aset entry 5 offset)
+              (if pending
+                  (aset entry 3 (append (nelisp-gui-pango--take pending 5)
+                                         (list offset)))
+                (aset entry 1 (mapcar (lambda (cell)
+                                        (cons (car cell)
+                                              (cons (+ (nth 1 cell) shift)
+                                                    (nthcdr 2 cell))))
+                                      (aref entry 1)))
+                (setq nelisp-gui-pango--rows
+                      (mapcar (lambda (known)
+                                (if (and (eq (nth 0 known) w) (eql (nth 4 known) i))
+                                    (cons w (cons new (nthcdr 2 known)))
+                                  known))
+                              nelisp-gui-pango--rows)))
+              (setq nelisp-gui-pango--cells-dirty t))))))))
+
 (defun nelisp-gui-pango--ensure-cells (r)
   "Materialize pending hit-map rows only when a pixel consumer requests them."
+  (when nelisp-gui-pango--rows-shifted
+    (setq nelisp-gui-pango--rows-shifted nil)
+    (nelisp-gui-pango--shift-hit-rows r))
   (when nelisp-gui-pango--cells-dirty
     (let (cell-rows)
       (dolist (w (emacs-window-window-list))
@@ -5052,7 +5093,8 @@ Fall back when the change affects window layout or any row outside the edit."
                     ;; the lists inside are never changed and can be shared.
                     (setcdr saved (copy-sequence (nth 8 previous)))))
                 (setq nelisp-gui-pango--retained-edit-count
-                      (1+ nelisp-gui-pango--retained-edit-count))
+                      (1+ nelisp-gui-pango--retained-edit-count)
+                      nelisp-gui-pango--rows-shifted t)
                 (emacs-redisplay--clear-frame-line-span-cache)
                 t))))))))
 
