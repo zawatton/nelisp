@@ -26434,7 +26434,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                        (ptr-write-u64 (+ (nl_word_payload m) 16) 8
                                                       (+ (shl (if (< v 1) 1 (if (> v limit) limit v)) 2) 1))
                                        (ptr-write-u64 dst 0 m)
-                                       0))))))))))))))))
+                                       0))))))))))))))))))
     (defun wf_bytecode_call_primitive (env mem sp opcode)
       (if (if (or (= opcode 148) (= opcode 149)) (= (wf_mb_kernel env mem sp opcode) 0)
             (if (= opcode 147) (= (wf_sm_kernel env mem sp) 0) 0))
