@@ -26405,8 +26405,39 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                      (seq (ptr-write-u64 slot 0 (ptr-read-u64 (- ent 2) (if (= opcode 148) 0 8))) 0)
                                    -1))))
                          -1)))))))))))
+;; flprim1: set-marker (opcode 147) on a fixnum position in the marker's own buffer.
+    ;; The buffer must be the marker's current buffer (the explicit argument, or the
+    ;; current buffer when it is nil): no chain or unchain is needed then, so only the
+    ;; clamped position is stored, as `set-marker' in the prelude does.  Anything else
+    ;; answers -1 with nothing touched and the Lisp provider runs.
+    (defun wf_sm_kernel (env mem sp)
+      (if (< sp 3) -1
+        (let* ((dst (+ mem (* (- sp 3) 8)))
+               (m (ptr-read-u64 dst 0))
+               (p (ptr-read-u64 (+ mem (* (- sp 2) 8)) 0))
+               (b (ptr-read-u64 (+ mem (* (- sp 1) 8)) 0)))
+          (if (/= (logand p 3) 1) -1
+            (if (/= (logand m 7) 6) -1
+              (if (< m 4096) -1
+                (if (/= (bf_markerp_value_w m) 7) -1
+                  (let* ((old (nl_record_slot_word m 0)))
+                    (if (/= (logand old 7) 6) -1
+                      (if (< old 4096) -1
+                        (if (/= (logand (ptr-read-u64 (- old 6) 0) 63) 12) -1
+                          (let* ((buf (if (= b 3) (nl_buf_current env) b)))
+                            (if (/= buf old) -1
+                              (if (< (nl_record_length old) 14) -1
+                                (let* ((sz (nl_record_slot_word old 13)))
+                                  (if (/= (logand sz 3) 1) -1
+                                    (let* ((limit (+ (sar sz 2) 1)) (v (sar p 2)))
+                                      (seq
+                                       (ptr-write-u64 (+ (nl_word_payload m) 16) 8
+                                                      (+ (shl (if (< v 1) 1 (if (> v limit) limit v)) 2) 1))
+                                       (ptr-write-u64 dst 0 m)
+                                       0))))))))))))))))
     (defun wf_bytecode_call_primitive (env mem sp opcode)
-      (if (if (or (= opcode 148) (= opcode 149)) (= (wf_mb_kernel env mem sp opcode) 0) 0)
+      (if (if (or (= opcode 148) (= opcode 149)) (= (wf_mb_kernel env mem sp opcode) 0)
+            (if (= opcode 147) (= (wf_sm_kernel env mem sp) 0) 0))
           0
       (if (= (wf_bytecode_small_arithmetic mem sp opcode) 0)
           0
@@ -36151,6 +36182,62 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (= (logand value 7) 2)
           (ptr-read-u64 (- value 2) (if (= id 1) 0 8))
         (if (= value 3) 3 0)))
+;; flprim1: leaf kernels for `assoc' (id 142, no test function) and `copy-sequence'
+    ;; (id 143, short proper lists).  A word, or 0 to decline with nothing touched; the
+    ;; builtin's own body stays the reference for every other shape and every error.
+    (defun nl_fl_assoc (base argc)
+      (let* ((key (ptr-read-u64 base 0)) (l (ptr-read-u64 base 8))
+             (mode (if (= (wf_bytecode_w_canon_p key) 1) 1
+                     (if (= (logand key 7) 0) 0
+                       (if (= (m5_string_tag_p (nl_val_tag key)) 1) 2 0)))))
+        (if (if (= mode 0) 1 (if (= argc 3) (/= (ptr-read-u64 base 16) 3) 0)) 0
+          (let* ((cur l) (res 0) (n 0))
+            (seq
+             (while (if (= res 0) (= (logand cur 7) 2) 0)
+               (let* ((e (ptr-read-u64 (- cur 2) 0)))
+                 (if (= (logand e 7) 0) (setq res 1)
+                   (seq
+                    (if (= (logand e 7) 2)
+                        (let* ((k (ptr-read-u64 (- e 2) 0)))
+                          (if (= mode 1)
+                              (if (= k key) (setq res e)
+                                (if (= (wf_bytecode_w_canon_p k) 0) (setq res 1) 0))
+                            (if (= (logand k 7) 0) (setq res 1)
+                              (if (= (m5_string_tag_p (nl_val_tag k)) 1)
+                                  (if (= (m5_streq key k) 1) (setq res e) 0)
+                                0))))
+                      0)
+                    (if (= res 0)
+                        (seq (setq cur (ptr-read-u64 (- cur 2) 8))
+                             (setq n (+ n 1))
+                             (if (> n 4096) (setq res 1) 0))
+                      0)))))
+             (if (= res 1) 0 (if (/= res 0) res (if (= cur 3) 3 0))))))))
+    (defun nl_fl_copyseq (base)
+      (let* ((src (ptr-read-u64 base 0)))
+        (if (= src 3) 3
+          (if (/= (logand src 7) 2) 0
+            (let* ((n 0) (cur src) (ok 1))
+              (seq
+               (while (if (= ok 1) (= (logand cur 7) 2) 0)
+                 (seq (if (= (logand (ptr-read-u64 (- cur 2) 0) 7) 0) (setq ok 0) 0)
+                      (setq n (+ n 1))
+                      (if (> n 16) (setq ok 0) 0)
+                      (setq cur (ptr-read-u64 (- cur 2) 8))))
+               (if (if (= ok 1) (= cur 3) 0)
+                   (let* ((lst 3) (k (- n 1)))
+                     (seq
+                      (while (>= k 0)
+                        (let* ((p src) (j 0))
+                          (seq (while (< j k)
+                                 (seq (setq p (ptr-read-u64 (- p 2) 8)) (setq j (+ j 1))))
+                               (setq lst (nelisp_cons_construct_w (ptr-read-u64 (- p 2) 0) lst 0))
+                               (setq k (- k 1)))))
+                      lst))
+                 0)))))))
+    (defun nl_fl_value (id base argc)
+      (if (= id 142) (nl_fl_assoc base argc)
+        (if (= id 143) (nl_fl_copyseq base) 0)))
     (defun nl_directcall_leaf_value (id a b env)
       ;; The caller validates the Subr, arity and debug policy. These leaves
       ;; return a WORD or zero before any callout or mutation.
@@ -36211,7 +36298,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (id (- (logand (sar header 8) 255) 17)))
         (if (if (/= header 0)
                 (if (= (logand (sar header 16) 65535) (+ argc (shl argc 8))) 1
-                  (if (or (= id 89) (= id 100) (= id 101) (= id 116) (= id 120))
+                  (if (or (= id 89) (= id 100) (= id 101) (= id 116) (= id 120) (= id 142))
                       (if (>= argc (logand (sar header 16) 255))
                           (let* ((max (logand (sar header 24) 255)))
                             (if (= max 127) 1 (<= argc max))) 0)
@@ -36222,6 +36309,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                    ((or (= id -14) (= id -15))
                     (m5_fx_primitive_run id slot argc argc slot env 0))
                    ((= id 116) (nl_directcall_text_run id slot argc slot))
+                   ((or (= id 142) (= id 143))
+                    (let* ((word (nl_fl_value id slot argc)))
+                      (if (= word 0) -3 (seq (ptr-write-u64 slot 0 word) 0))))
                    (t
                     (let* ((b (if (> argc 1) (heap-read-u64 slot 8) 3))
                            (word
@@ -75975,6 +76065,8 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     ("char-table-p" 136) ("nelisp--native-sub-char-table-p" 137)
     ("byte-code-function-p" 138) ("nelisp--lisp-primitive-p" 139)
     ("nelisp--closure-p" 140) ("type-of" 141)
+    ;; flprim1: short routes for assoc and copy-sequence (bodies in `nl_fl_value').
+    ("assoc" 142) ("copy-sequence" 143)
     ("nelisp--local-file-test" 132) ("nelisp--expand-clean-file-name" 133)
     ("nelisp--rx-exec" 134)
     ;; Existing native command classifier, shared by every callback caller.
@@ -76530,6 +76622,9 @@ remains the reference. No production hit/fallback counters are emitted."
          (t 0)))
       (defun nl_directcall_run (id base argc result env)
         (cond
+         ((if (= id 142) 1 (= id 143))
+          (let* ((word (nl_fl_value id base argc)))
+            (if (= word 0) -3 (m5_fx_take word result))))
          ;; Reuse the file helpers' word bodies. A zero result declines to
          ;; the ordinary entry, which owns allocation failure and its signal.
          ((or (= id 132) (= id 133))
@@ -76955,7 +77050,7 @@ remains the reference. No production hit/fallback counters are emitted."
                     (if (if (= lo 0) 1 (if (> lo 128)
                                            ;; Ids 123-131 and 136-141 only.
                                            (if (<= lo 148) (< lo 140)
-                                             (or (< lo 153) (> lo 158)))
+                                             (or (< lo 153) (> lo 160)))
                                            0))
                         ;; A live apply Subr is not a leaf call. Its immutable
                         ;; interpreter descriptor also covers held Subr objects.
@@ -77158,7 +77253,7 @@ remains the reference. No production hit/fallback counters are emitted."
             2
            (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                         (or (<= id 114) (= id 116) (and (>= id 122) (<= id 134))
-                            (and (>= id 136) (<= id 141))))
+                            (and (>= id 136) (<= id 143))))
                    (let* ((state (ptr-read-u64 env 176)))
                      (if (= state 0) 0 (< (ptr-read-u64 state 0) 32768)))
                  0)
