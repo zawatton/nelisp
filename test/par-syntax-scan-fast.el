@@ -48,11 +48,8 @@
                                (0 '(1)) (1 '(4 . 41)) (2 '(5 . 40)) (_ other))))))))
 
 (defun pssf-call (label thunk)
-  (let ((r (list label (condition-case e (funcall thunk) (error (list 'err (car e) (and (not (eq (car e) 'scan-error)) (cdr e))))))))
-    (unless (memq (car label) pssf-skip) (prin1 r) (terpri))))
-
-(defvar pssf-skip '(2 6 9 12 14 17 19 21 24 48 51 54 56 58 59 62 68 73 76 79 81 87 88 89 91 )
-  "Cases whose scan-lists/scan-sexps edge results NeLisp does not yet match.")
+  (let ((r (list label (condition-case e (funcall thunk) (error (list 'err (car e) (cdr e)))))))
+    (prin1 r) (terpri)))
 
 (dotimes (case 100)
   (with-temp-buffer
@@ -67,7 +64,7 @@
             (let ((p (+ (point-min) (pssf-rnd (1+ (- (point-max) (point-min))))))
                   (n (- (pssf-rnd 5) 2)) (d (- (pssf-rnd 3) 1)))
               (pssf-call (list case ignore lookup 'sexps p n) (lambda () (scan-sexps p n)))
-              (pssf-call (list case 'lists p n) (lambda () (scan-lists p (abs n) 0)))
+              (pssf-call (list case 'lists p n d) (lambda () (scan-lists p n d)))
               (pssf-call (list case 'pps p) (lambda () (parse-partial-sexp (point-min) p)))
               (pssf-call (list case 'skip p)
                          (lambda () (goto-char p) (list (skip-syntax-forward "w_") (point)
