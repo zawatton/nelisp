@@ -6457,8 +6457,11 @@ bit MASK (bit N for class code N) and, if STRICT, CH has no comment or prefix fl
 (defun nelisp--scan-window (w pos lo hi)
   "Set window vector W for POS: [PLAIN-LO PLAIN-HI SLOW-LO SLOW-HI ALIASED].
 Characters at positions PLAIN-LO..PLAIN-HI carry no `syntax-table' property
-and need no propertization; SLOW-LO..SLOW-HI carry one."
-  (let ((lim nelisp--syntax-propertize-limit))
+and need no propertization; SLOW-LO..SLOW-HI carry one.  A window reaches at
+most 512 characters to either side of POS: finding the next property change
+walks the text-property intervals, which is dear over a long distance."
+  (let ((lim nelisp--syntax-propertize-limit)
+        (up (min hi (+ pos 512))) (down (max lo (- pos 512))))
     (aset w 0 1) (aset w 1 0) (aset w 2 1) (aset w 3 0)
     (cond
      ((aref w 4) (aset w 2 lo) (aset w 3 hi))
@@ -6466,11 +6469,11 @@ and need no propertization; SLOW-LO..SLOW-HI carry one."
      ((not parse-sexp-lookup-properties)
       (aset w 0 lo) (aset w 1 (1- (min hi (or lim hi)))))
      ((get-text-property pos 'syntax-table)
-      (aset w 2 (previous-single-property-change (1+ pos) 'syntax-table nil lo))
-      (aset w 3 (1- (min (next-single-property-change pos 'syntax-table nil hi) (or lim hi)))))
+      (aset w 2 (previous-single-property-change (1+ pos) 'syntax-table nil down))
+      (aset w 3 (1- (min (next-single-property-change pos 'syntax-table nil up) (or lim hi)))))
      (t
-      (aset w 0 (previous-single-property-change (1+ pos) 'syntax-table nil lo))
-      (aset w 1 (1- (min (next-single-property-change pos 'syntax-table nil hi) (or lim hi))))))))
+      (aset w 0 (previous-single-property-change (1+ pos) 'syntax-table nil down))
+      (aset w 1 (1- (min (next-single-property-change pos 'syntax-table nil up) (or lim hi))))))))
 
 (defun nelisp--scan-raw-slow (w table text pos c)
   "Raw descriptor of the character C at POS, honouring a `syntax-table' property."
