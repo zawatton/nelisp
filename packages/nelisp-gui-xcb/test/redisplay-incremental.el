@@ -4242,6 +4242,34 @@ every edit; with FRESH non-nil the last one builds a new matrix."
 
 ;; A goal column past a short row is the end of its line; a float column,
 ;; as `line-move-visual' passes it, counts as a whole one.
+;; A point query after a paint must reuse the painted matrix.
+(ert-deftest emacs-redisplay-test-point-query-keeps-a-current-matrix ()
+  (with-temp-buffer
+    (insert "one\ntwo\n")
+    (let* ((window (emacs-window-selected-window))
+           (nelisp-gui-pango-cell-width 9)
+           (emacs-redisplay--pixel-cell-width nil)
+           (fingerprint (make-vector 40 nil))
+           (matrix (emacs-redisplay--make-glyph-matrix)))
+      (cl-letf (((symbol-function 'face-attribute) (lambda (&rest _) 'painted))
+                ((symbol-function 'selected-frame) (lambda () 'frame)))
+        (aset fingerprint 0 (current-buffer))
+        (aset fingerprint 1 (buffer-size))
+        (aset fingerprint 3 (point-min))
+        (aset fingerprint 4 (point-max))
+        (aset fingerprint 5 (buffer-modified-tick))
+        (aset fingerprint 6 (emacs-window-window-start window))
+        (aset fingerprint 8 (emacs-window-window-width window))
+        (aset fingerprint 9 (emacs-window-window-height window))
+        (aset fingerprint 24 emacs-redisplay--face-generation)
+        (aset fingerprint 27 '(painted painted painted painted))
+        (setf (emacs-redisplay-glyph-matrix-fingerprint matrix) fingerprint)
+        (should-not (nelisp-gui-pango--matrix-stale-for-point-query-p
+                     matrix window (current-buffer)))
+        (aset fingerprint 27 '(other painted painted painted))
+        (should (nelisp-gui-pango--matrix-stale-for-point-query-p
+                 matrix window (current-buffer)))))))
+
 ;; The numbers of a wrapped line must not land in its position offset.
 (ert-deftest emacs-redisplay-test-numbered-wrapped-row-slots ()
   (with-temp-buffer

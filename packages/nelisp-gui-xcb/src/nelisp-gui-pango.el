@@ -1236,7 +1236,11 @@ The ordered FcFontList projection is cached independently of frame rules."
         (not (= (emacs-window-window-width window) (aref fingerprint 8)))
         (not (= (emacs-window-window-height window) (aref fingerprint 9)))
         (not (equal emacs-redisplay--face-generation (aref fingerprint 24)))
-        (not (equal (emacs-redisplay--pixel-default-face-signature)
+        ;; The signature is nil unless the painter's cell width is bound, which
+        ;; made every query outside a paint rebuild the matrix.
+        (not (equal (let ((emacs-redisplay--pixel-cell-width
+                           nelisp-gui-pango-cell-width))
+                      (emacs-redisplay--pixel-default-face-signature))
                     (aref fingerprint 27)))
         (if (emacs-redisplay--standard-buffer-p buffer)
             (with-current-buffer buffer
