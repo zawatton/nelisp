@@ -1905,13 +1905,16 @@ layout fontifies the text it reads."
                  (eql (aref old-fp 6) (emacs-window-start window))
                  (not (and done (eq (cdr done) functions)
                            (eql (car done) (buffer-modified-tick buffer)))))
-        (emacs-redisplay--fontify-unfontified
-         buffer (aref old-fp 6)
-         (emacs-redisplay--fontify-window-end
-          window buffer (aref old-fp 6)
-          ;; An edit moves the end of the visible text.
-          (+ end (max 0 (- (with-current-buffer buffer (buffer-size))
-                           (aref old-fp 1))))))
+        (let ((grown (- (with-current-buffer buffer (buffer-size))
+                        (aref old-fp 1))))
+          (emacs-redisplay--fontify-unfontified
+           buffer (aref old-fp 6)
+           ;; Opening folds keeps the size of the text.  After an edit the
+           ;; last end is right but for the edit, so do not walk the lines.
+           (if (zerop grown)
+               (emacs-redisplay--fontify-window-end
+                window buffer (aref old-fp 6) end)
+             (+ end (max 0 grown)))))
         (emacs-window-set-window-parameter
          window 'emacs-redisplay-fontified
          (cons (buffer-modified-tick buffer) functions))))))
