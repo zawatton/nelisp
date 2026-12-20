@@ -2017,7 +2017,10 @@ Invisible runs are crossed by property or overlay boundaries."
                ;; The nearest boundary stays valid until POSITION reaches it:
                ;; no invisible property or overlay changes in between.  Reuse
                ;; it so each visible line does not rescan to the buffer edge.
-               (cached-boundary nil))
+               (cached-boundary nil)
+               ;; Non-nil when a backward search stopped at its limit inside a
+               ;; visible line: a newline just before POSITION still counts.
+               (inside-line nil))
           (while (and (> remaining 0)
                       (if backward (> position minimum) (< position maximum)))
             (let* ((char-position (if backward (1- position) position))
@@ -2042,24 +2045,37 @@ Invisible runs are crossed by property or overlay boundaries."
                               (t (min maximum (+ position 2000)))))))))
               (cond
                (hidden
-                (setq position
+                (setq inside-line nil
+                      position
                       (if backward
                           (if (< boundary position) boundary (max minimum (1- position)))
                         (if (> boundary position) boundary (min maximum (1+ position))))))
                (t
                 (let ((newline
                        (save-excursion
-                         (goto-char (if backward (1- position) position))
+                         (goto-char (if (and backward (not inside-line))
+                                        (1- position)
+                                      position))
                          (if backward
                              (search-backward "\n" boundary t)
                            (search-forward "\n" boundary t)))))
                   (if newline
                       (progn
-                        (setq remaining (1- remaining))
-                        (setq position
-                              (if (and backward (> remaining 0)) newline
-                                (if backward (1+ newline) newline))))
-                    (setq position
+                        (setq remaining (1- remaining) inside-line nil)
+                        (setq position (if backward (1+ newline) newline))
+                        ;; Nothing is hidden before BOUNDARY, so count the
+                        ;; lines up to there without testing each again.
+                        (if backward
+                            (while (and (> remaining 0) (> position boundary)
+                                        (progn (goto-char (1- position))
+                                               (search-backward "\n" boundary t)))
+                              (setq remaining (1- remaining) position (1+ (point))))
+                          (goto-char position)
+                          (while (and (> remaining 0) (< position boundary)
+                                      (search-forward "\n" boundary t))
+                            (setq remaining (1- remaining) position (point)))))
+                    (setq inside-line t
+                          position
                           (if backward
                               (if (< boundary position) boundary (max minimum (1- position)))
                             (if (> boundary position) boundary (min maximum (1+ position)))))))))))

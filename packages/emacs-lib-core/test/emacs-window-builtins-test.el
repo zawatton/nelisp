@@ -471,6 +471,35 @@ renamed to a private uninterned symbol.  Returns (RENAMED-SYMBOL . FORM)."
                (should (= 1 calls))))
            (should-not emacs-window-builtins--shared-rows)))))))
 
+(ert-deftest emacs-window-builtins-test-visible-lines-count-empty-lines ()
+  "Without hidden text, visible lines are the lines `forward-line' counts.
+A fold takes no line, whichever way it is crossed."
+  (require 'emacs-redisplay)
+  (with-temp-buffer
+    (dotimes (i 40)
+      (insert (make-string (* 9 (% i 4)) ?a) (if (= i 20) (make-string 2500 ?b) "") "\n"))
+    (dolist (line '(0 1 2 17 21 39 40))
+      (goto-char (point-min))
+      (forward-line line)
+      (let ((start (point)))
+        (dolist (count '(-50 -21 -5 -4 -3 -2 -1 1 2 3 4 5 21 50))
+          (goto-char start)
+          (forward-line count)
+          (should (= (point) (emacs-redisplay--move-by-visible-lines
+                              (current-buffer) start count)))))))
+  (with-temp-buffer
+    (insert "a\n\n\nhead\nhidden\n\nhidden\n\nb\n")
+    (setq buffer-invisibility-spec '((o . t)))
+    ;; From the end of "head" to the end of the last hidden line.
+    (put-text-property 9 24 'invisible 'o)
+    (let ((starts '(1 3 4 5 25 26 28)))
+      (dotimes (from (length starts))
+        (dotimes (to (length starts))
+          (unless (= from to)
+            (should (= (nth to starts)
+                       (emacs-redisplay--move-by-visible-lines
+                        (current-buffer) (nth from starts) (- to from))))))))))
+
 (defvar nelisp-gui-frontend--redisplay)
 (defvar nelisp-gui-pango-cell-width)
 (defvar emacs-redisplay--current-handle)
