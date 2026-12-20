@@ -948,10 +948,12 @@ character."
         (should (emacs-window-pos-visible-in-window-p pmax w))))))
 
 (defun emacs-window-test--walked-position (p start width height)
-  "Return (X Y) of P in a window at START, counting every character, or nil."
-  (let ((row 0) (column 0) (at start))
+  "Return (X Y) of P in a window at START, counting every character, or nil.
+P can be t for the start of the last row, or the end of the buffer before it."
+  (let ((row 0) (column 0) (at start) (last (eq p t)))
+    (when last (setq p (point-max)))
     (when (<= start p (point-max))
-      (while (and (< at p) (< row height))
+      (while (and (< at p) (< row height) (not (and last (= row (1- height)))))
         (let ((char (char-after at)))
           (if (= char ?\n) (setq row (1+ row) column 0)
             (setq column (+ column (if (= char ?\t) (- tab-width (% column tab-width))
@@ -977,11 +979,12 @@ character."
                   ((symbol-function 'emacs-window--cell-size) (lambda (&rest _) 1)))
           (setf (emacs-window-total-lines w) 12)
           (dolist (truncate-lines '(nil t))
-            (dolist (start (list 1 30 (- (point-max) 100) (point-max)))
+            (dolist (start (append (number-sequence 1 900 13)
+                                   (list (- (point-max) 100) (point-max))))
               (setf (emacs-window-start w) start)
               (dolist (p (append (number-sequence (max 1 (- start 3))
-                                                  (min (point-max) (+ start 600)))
-                                 (list (point-max))))
+                                                  (min (point-max) (+ start 600)) 7)
+                                 (list (point-max) t)))
                 (let ((expected (emacs-window-test--walked-position p start 20 12)))
                   (when expected (setq seen (1+ seen)))
                   (should (equal expected (emacs-window-pos-visible-in-window-p
