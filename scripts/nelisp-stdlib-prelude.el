@@ -13677,20 +13677,23 @@ tree and are grafted by `nelisp-buffer--tp-after-insert'."
            (ovt (nelisp-buffer-overlays b)))
       (when ovt
         (nelisp-ov--before-change b at at))
-      (let ((n (nelisp--gb-insert b text)))
+      (let ((n (nelisp--gb-insert b text))
+            (tick (nelisp-buffer-tick b)))
         (when (nelisp-buffer-narrow-end b)
           (setf (nelisp-buffer-narrow-end b)
                 (+ (nelisp-buffer-narrow-end b) n)))
         (setf (nelisp-buffer-modified b) t)
         (setf (nelisp-buffer-tick b)
-              (+ (nelisp-buffer-tick b) (nelisp--case-modiff-ticks n)))
+              (+ tick (nelisp--case-modiff-ticks n)))
         ;; Empty metadata is the common case; skip the interpreted helpers then.
         (when (nelisp-buffer-markers b)
           (nelisp-buffer--shift-markers-on-insert b at n))
         (when ovt
           (nelisp-buffer--shift-overlays-on-insert b at n))
         (when (or propertized (nelisp-buffer-text-properties b))
-          (nelisp-buffer--tp-after-insert b at n text))
+          (nelisp-buffer--tp-after-insert b at n text)
+          (unless (and propertized (nelisp--syntax-tree-key-ranges propertized))
+            (nelisp--syntax-keys-shift b tick (1- at) n)))
         (when ovt
           (nelisp-ov--after-change b at 0 n)))))
   nil)
@@ -13733,6 +13736,7 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
     (when ovt
       (nelisp-ov--before-change b s e))
     (let* ((delta (- e s))
+           (tick (nelisp-buffer-tick b))
            (old-min (nelisp-buffer-narrow-start b))
            (old-max (nelisp-buffer-narrow-end b))
            (new-point (cond ((<= point-before s) point-before)
@@ -13752,7 +13756,7 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
                     (t s))))
       (setf (nelisp-buffer-modified b) t)
       (setf (nelisp-buffer-tick b)
-            (+ (nelisp-buffer-tick b) (nelisp--case-modiff-ticks delta)))
+            (+ tick (nelisp--case-modiff-ticks delta)))
       (when (nelisp-buffer-markers b)
         (if (eq b nelisp--delete-marker-undo)
             (setq nelisp--delete-marker-undo
@@ -13761,7 +13765,8 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
       (when ovt
         (nelisp-buffer--shift-overlays-on-delete b s e))
       (when (nelisp-buffer-text-properties b)
-        (nelisp-buffer--shift-text-properties-on-delete b s e))
+        (nelisp-buffer--shift-text-properties-on-delete b s e)
+        (nelisp--syntax-keys-shift b tick (1- s) (- delta)))
       (nelisp-goto-char new-point b)
       (when ovt
         (nelisp-ov--after-change b s delta 0)))))
@@ -14220,6 +14225,34 @@ If the memo of BUFFER's owner is current, add that range instead of losing it."
                            (nconc (nreverse before) (cons (cons start end) ranges)))))))
         (aset memo 2 ranges)
         (aset memo 1 new)))))
+
+(defun nelisp--syntax-keys-shift (buffer tick pos delta)
+  "Keep the remembered syntax-key ranges of BUFFER across one text edit.
+TICK is BUFFER's text tick just before the edit: DELTA characters that carry
+no syntax key of their own went in at offset POS, or -DELTA went out there.
+An inserted character can inherit a key from the interval on either side, so
+a range that touches POS grows.  Anything else stays with the old tick, and
+the next question walks the tree: a memo that was not current, `dense', and
+the text of indirect buffers."
+  (let ((memo (gethash buffer nelisp--syntax-keys-memo)))
+    (when (and memo (eql (aref memo 0) tick) (not (eq (aref memo 2) 'dense))
+               (eq (nelisp--syntax-keys-owner buffer) buffer))
+      (unless (eq (aref memo 2) 'absent)
+        (let ((ranges (aref memo 2)) (stop (- pos delta)) moved)
+          (while ranges
+            (let ((start (caar ranges)) (end (cdar ranges)))
+              (if (> delta 0)
+                  (progn (when (> start pos) (setq start (+ start delta)))
+                         (when (>= end pos) (setq end (+ end delta))))
+                (when (> start pos) (setq start (if (< start stop) pos (+ start delta))))
+                (when (> end pos) (setq end (if (< end stop) pos (+ end delta)))))
+              (when (< start end)
+                (if (and moved (>= (cdar moved) start))
+                    (setcdr (car moved) (max end (cdar moved)))
+                  (setq moved (cons (cons start end) moved)))))
+            (setq ranges (cdr ranges)))
+          (aset memo 2 (or (nreverse moved) 'absent))))
+      (aset memo 0 (nelisp-buffer-tick buffer)))))
 
 (defun nelisp--syntax-tree-key-ranges (root)
   "Return merged (START . END) offset ranges of ROOT's intervals with a syntax key.
