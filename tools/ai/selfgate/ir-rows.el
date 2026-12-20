@@ -315,6 +315,62 @@ load evaluates them.")
         (unless (= (funcall step) expected)
           (error "Unexpected forward-sexp endpoint"))))))
 
+;; The primitives Org's font-lock calls most, through a byte-code call each.
+(defvar selfgate-fp-list '(("a" . 1) ("b" . 2) ("c" . 3)))
+(defvar selfgate-fp-marker nil)
+(defun selfgate-mbe (n)
+  "Read both ends of two groups N times 1000."
+  (with-temp-buffer
+    (insert "alpha beta gamma")
+    (goto-char 1)
+    (looking-at "\\(a[a-z]*\\) \\(b\\)")
+    (let ((s 0))
+      (dotimes (_ (* 1000 n))
+        (setq s (+ (match-beginning 0) (match-end 1) (match-beginning 2) (match-end 2))))
+      (setq selfgate-sink s)))
+  (princ "IR-ROW-COMPLETE\n"))
+(defun selfgate-stm (n)
+  "Move a marker within its buffer N times 1000."
+  (with-temp-buffer
+    (insert "alpha beta gamma")
+    (setq selfgate-fp-marker (make-marker))
+    (set-marker selfgate-fp-marker 1)
+    (dotimes (i (* 1000 n)) (set-marker selfgate-fp-marker (if (= 0 (% i 2)) 3 5)))
+    (setq selfgate-sink (marker-position selfgate-fp-marker))
+    (set-marker selfgate-fp-marker nil))
+  (princ "IR-ROW-COMPLETE\n"))
+(defun selfgate-aso (n)
+  "Find the last of three string keys N times 1000."
+  (let (r)
+    (dotimes (_ (* 1000 n)) (setq r (assoc "c" selfgate-fp-list)))
+    (setq selfgate-sink r))
+  (princ "IR-ROW-COMPLETE\n"))
+(defun selfgate-cps (n)
+  "Copy a list of three N times 1000."
+  (let (r)
+    (dotimes (_ (* 1000 n)) (setq r (copy-sequence selfgate-fp-list)))
+    (setq selfgate-sink r))
+  (princ "IR-ROW-COMPLETE\n"))
+(defun selfgate-ubm (n)
+  "Leave a binding, an excursion and an inner binding with one unbind, N times 1000."
+  (with-temp-buffer
+    (insert "alpha beta gamma")
+    (dotimes (i (* 1000 n))
+      (let ((selfgate-fp-marker i))
+        (save-excursion
+          (goto-char 3)
+          (let ((selfgate-fp-list selfgate-fp-marker))
+            (setq selfgate-sink selfgate-fp-list))))))
+  (princ "IR-ROW-COMPLETE\n"))
+(defun selfgate-syw (n)
+  "Parse 6000 characters of Japanese text N times with a fresh state."
+  (with-temp-buffer
+    (dotimes (i 300)
+      (insert "設備点検の結果を確認した。(報告書)\n"))
+    (dotimes (_ n)
+      (setq selfgate-sink (parse-partial-sexp (point-min) (point-max)))))
+  (princ "IR-ROW-COMPLETE\n"))
+
 (defun selfgate-fl (n)
   "Fontify a generated 8 KB Emacs Lisp buffer from scratch."
   (with-temp-buffer
