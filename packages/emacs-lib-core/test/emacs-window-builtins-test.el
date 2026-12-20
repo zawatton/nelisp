@@ -484,6 +484,27 @@ renamed to a private uninterned symbol.  Returns (RENAMED-SYMBOL . FORM)."
          (should (= (cdr case) (emacs-redisplay--centered-start
                                 window (point-max) (car case)))))))))
 
+(defvar nelisp-gui-pango-line-height)
+
+(ert-deftest emacs-window-builtins-test-centered-start-measures-fallback-rows ()
+  "Rows with CJK fallback glyphs are taller, so fewer fit above the middle."
+  (with-temp-buffer
+    (dotimes (i 300) (insert (format "%03d 日\n" i)))
+    (emacs-window-builtins-test--call-with-gui-rows
+     80
+     (lambda (window)
+       (let ((nelisp-gui-pango-line-height 18))
+         (cl-letf (((symbol-function 'emacs-redisplay--gui-rows-p) (lambda (_) t))
+                   ((symbol-function 'emacs-window-builtins--row-height-with-family) #'ignore)
+                   ((symbol-function 'nelisp-gui-pango--layout-font-metrics) #'ignore)
+                   ((symbol-function 'emacs-redisplay--fallback-row-height)
+                    (lambda (_start _end) 23)))
+           ;; Rows above point as GNU Emacs 31.1 shows them.
+           (dolist (case '((20 . 8) (25 . 10) (28 . 11) (30 . 12) (34 . 14)))
+             (should (= (- (point-max) (* 6 (cdr case)))
+                        (emacs-redisplay--centered-start
+                         window (point-max) (car case)))))))))))
+
 (ert-deftest emacs-window-builtins-test-visible-lines-count-empty-lines ()
   "Without hidden text, visible lines are the lines `forward-line' counts.
 A fold takes no line, whichever way it is crossed."

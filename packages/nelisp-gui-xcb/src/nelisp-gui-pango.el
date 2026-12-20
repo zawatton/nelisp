@@ -1236,7 +1236,11 @@ The ordered FcFontList projection is cached independently of frame rules."
         (not (= (emacs-window-window-width window) (aref fingerprint 8)))
         (not (= (emacs-window-window-height window) (aref fingerprint 9)))
         (not (equal emacs-redisplay--face-generation (aref fingerprint 24)))
-        (not (equal (emacs-redisplay--pixel-default-face-signature)
+        ;; The signature is nil unless the painter's cell width is bound, which
+        ;; made every query outside a paint rebuild the matrix.
+        (not (equal (let ((emacs-redisplay--pixel-cell-width
+                           nelisp-gui-pango-cell-width))
+                      (emacs-redisplay--pixel-default-face-signature))
                     (aref fingerprint 27)))
         (if (emacs-redisplay--standard-buffer-p buffer)
             (with-current-buffer buffer
@@ -3984,9 +3988,14 @@ is active; the window list leaves that window out, so draw it here."
             (nelisp-gui-pango--special-glyph-pixel-width ?/))))
 
 (defun nelisp-gui-pango--pixel-row-capacity
-    (pixel-width truncate-p no-special-glyphs)
-  "Return usable text pixels matching Pango's row continuation reserve."
+    (pixel-width truncate-p no-special-glyphs &optional buffer)
+  "Return usable text pixels matching Pango's row continuation reserve.
+The line numbers of BUFFER take their columns from the row."
   (max 1 (- pixel-width
+            (if buffer
+                (* (emacs-redisplay--line-number-columns buffer)
+                   nelisp-gui-pango-cell-width)
+              0)
             (or (nelisp-gui-pango--continuation-width
                  truncate-p no-special-glyphs)
                 0))))
@@ -4137,7 +4146,8 @@ accessor."
                (nelisp-gui-pango--special-glyph-pixel-width ?$)))
          (pixel-row-capacity
           (nelisp-gui-pango--pixel-row-capacity
-           text-width truncate-p no-special-glyphs)))
+           text-width truncate-p no-special-glyphs
+           (emacs-window-window-buffer window))))
     (when handle
       (let ((emacs-redisplay--pixel-cell-width nelisp-gui-pango-cell-width)
             (emacs-redisplay--pixel-row-capacity pixel-row-capacity)
@@ -5238,7 +5248,8 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                 (nelisp-gui-pango--pixel-row-capacity
                  (- (plist-get geometry :text-right)
                     (plist-get geometry :text-left))
-                 truncate-p no-special-glyphs))
+                 truncate-p no-special-glyphs
+                 (emacs-window-window-buffer w)))
                (m (let ((emacs-redisplay--pixel-cell-width nelisp-gui-pango-cell-width)
                         (emacs-redisplay--pixel-row-capacity pixel-row-capacity)
                         (emacs-redisplay--pixel-truncation-width truncation-width)

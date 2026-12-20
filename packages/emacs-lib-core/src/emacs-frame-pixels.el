@@ -409,8 +409,13 @@ selection, or buffer-local state is changed."
           (throw 'found cell))))
     nil))
 
+(declare-function emacs-redisplay-posn-from-rows "emacs-redisplay")
+(declare-function emacs-redisplay-position-cell "emacs-redisplay")
+
 (defun emacs-frame-pixels-posn-at-point (&optional position window)
-  "Return the first visible glyph containing POSITION, or nil."
+  "Return the position list of POSITION in WINDOW, or nil when not visible.
+A position without a glyph, such as the end of a line, is answered from the
+rows around it."
   (let* ((window (or window (emacs-window-selected-window)))
          (position (or position (emacs-window-window-point window)))
          (live-gui-handle
@@ -420,14 +425,15 @@ selection, or buffer-local state is changed."
           (and live-gui-handle
                (condition-case nil
                    (or (emacs-frame-pixels-query :cell-at-point window position)
-                       ;; The direct lookup can miss the renderer's exclusive
-                       ;; end boundary although its current row map has the
-                       ;; glyph.  Use that map as the compatibility fallback.
-                       (emacs-frame-pixels--cell-at-position
-                        window position (emacs-frame-pixels-query :cells)))
+                       ;; The map of painted runs is the last resort: a run
+                       ;; counts every cell of a tab as one position.
+                       (and (null (emacs-redisplay-position-cell position window))
+                            (emacs-frame-pixels--cell-at-position
+                             window position (emacs-frame-pixels-query :cells))))
                  (error nil)))))
     (if live-gui-handle
-        (when fresh-cell
+        (if (null fresh-cell)
+            (emacs-redisplay-posn-from-rows position window)
           (let* ((correction
                   (condition-case nil
                       (emacs-frame-pixels-query :row-y-correction

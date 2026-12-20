@@ -188,14 +188,18 @@ LINES is a count, which leaves point at the row's start, or (COLS . COUNT)."
 (defun emacs-cc-indent-1--vertical-motion (lines &optional cur-col window)
   "Move point by LINES displayed lines and return the number traversed.
 Use the GUI row matrix when available, and skip hidden runs when requested."
-  (let* ((cols (and (consp lines) (car lines)))
+  (let* ((cols (let ((value (and (consp lines) (car lines))))
+                 ;; `line-move-visual' gives its goal column as a float;
+                 ;; the rows below count whole columns.
+                 (if (floatp value) (truncate value) value)))
          (n (if (consp lines) (cdr lines) lines))
          (minimum (point-min))
          (maximum (point-max))
          (line-start (emacs-cc-indent-1--line-start))
          (remaining (abs (if (integerp n) n
                            (signal 'wrong-type-argument (list 'fixnump n)))))
-         (column (or cols cur-col (current-column)))
+         ;; Without a column the motion ends at the start of the row.
+         (column (or cols 0))
          (display-moved
           (and (not noninteractive)
                (not (and (bound-and-true-p line-move-ignore-invisible)
@@ -227,7 +231,11 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
           (let ((next (emacs-cc-indent-1--visible-line-step
                        start direction minimum maximum)))
             (if (or (null next) (= next start) (>= next maximum))
-                (setq start (if next next maximum)
+                ;; Past the last newline there is one more, empty, line.
+                (setq moved (if (and next (> next start) (> direction 0))
+                                (1+ moved)
+                              moved)
+                      start (if next next maximum)
                       remaining 0)
               (setq start next
                     moved (+ moved direction)
@@ -263,8 +271,10 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
                   (point)))
       (let ((col 0))
         (while (and (< (point) end) (< col column))
-          (setq col (+ col (max 1 (or (and (fboundp 'char-width)
-                                          (char-width (char-after))) 1))))
+          (setq col (+ col (if (eq (char-after) ?\t)
+                               (- tab-width (% col tab-width))
+                             (max 1 (or (and (fboundp 'char-width)
+                                             (char-width (char-after))) 1)))))
           (forward-char 1))))
     moved))
 

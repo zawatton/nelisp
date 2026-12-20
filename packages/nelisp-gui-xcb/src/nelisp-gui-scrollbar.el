@@ -357,7 +357,11 @@ argument block per prepared CIF instead of allocating one on every call."
           ;; Keep the target window's point on screen without selecting it.
           (let ((last (min maximum (+ start page))))
             (unless (and (>= old-point start) (<= old-point last))
-              (emacs-window-set-window-point window start)))))
+              (emacs-window-set-window-point window start)
+              ;; Redisplay takes the selected window's point from its buffer
+              ;; and would scroll back to a point left off screen.
+              (when (eq window (emacs-window-selected-window))
+                (goto-char start))))))
       (when nelisp-gui-scrollbar--trace-enabled
         (princ (format "GUI-SCROLLBAR-DRAG-SET|window=%d|ratio=%d/%d|start=%d|point=%d|time=%.6f|\n"
                        (emacs-window-id window) (car ratio) (cdr ratio)
