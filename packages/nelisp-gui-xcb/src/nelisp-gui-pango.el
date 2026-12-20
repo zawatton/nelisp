@@ -1980,7 +1980,7 @@ pixels as four edge strips with half the scalar calls."
       )
       (nelisp-gui-xcb-fast-call "pango_cairo_show_layout" [:void :pointer :pointer] cr layout)
       (when (cdr (assq :underline face))
-        (nelisp-gui-pango--rect r 0 (+ nelisp-gui-pango-baseline 2) width 1)
+        (nelisp-gui-pango--rect r 0 (+ nelisp-gui-pango-baseline 1) width 1)
         (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] cr))
       (unless plain-default
         (nelisp-gui-xcb-fast-call "cairo_restore" [:void :pointer] cr)))))
@@ -2452,7 +2452,7 @@ Return non-nil when the rows have uniform geometry suitable for this path."
                           (nelisp-gui-pango--rect
                            renderer
                            (+ text-left (* column nelisp-gui-pango-cell-width))
-                           (+ y nelisp-gui-pango-baseline 2)
+                           (+ y nelisp-gui-pango-baseline 1)
                            nelisp-gui-pango-cell-width 1)))))))
               (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] cr))
             (nelisp-gui-xcb-fast-call "cairo_restore" [:void :pointer] cr)))
