@@ -1,0 +1,36 @@
+;;; par-syntax-wide-scan.el --- syntax scans over non-ASCII text  -*- lexical-binding: t; -*-
+;; The partial parser remembers the syntax codes of non-ASCII characters per table.  Cover characters
+;; that share a slot (512 apart), changes of a table between scans, a parent's change, two tables in
+;; turn, and syntax-table properties on such characters.
+(defun pws-state (from to)
+  (let ((s (parse-partial-sexp from to))) (list (nth 0 s) (nth 1 s) (nth 2 s) (nth 3 s) (nth 4 s) (nth 5 s) (nth 8 s))))
+(defun pws-line (tag &rest v) (princ (format "(%s %S)\n" tag v)))
+(defun pws-scan (tag) (pws-line tag (pws-state (point-min) (point-max))
+  (let (r) (dolist (p '(3 5 8 11)) (when (< p (point-max)) (push (pws-state (point-min) p) r))) (nreverse r))))
+(let* ((a #x3042) (b (+ a 512)) (c (+ a 1024)) (parent (make-syntax-table)) (t1 (make-syntax-table parent)) (t2 (make-syntax-table)))
+  (with-temp-buffer
+    (insert (string a ?x b ?\( c a b ?\) c ?\s a b c))
+    (set-syntax-table t1)
+    (pws-scan 'plain)
+    (modify-syntax-entry b "\"" t1) (pws-scan 'b-string)
+    (modify-syntax-entry b "w" t1) (pws-scan 'b-word)
+    (modify-syntax-entry c "(" t1) (pws-scan 'c-open)
+    (modify-syntax-entry a ")" t1) (pws-scan 'a-close)
+    (set-syntax-table t2) (pws-scan 'other-table)
+    (set-syntax-table t1) (pws-scan 'back)
+    (modify-syntax-entry a "w" t1) (modify-syntax-entry c "w" t1) (pws-scan 'reset)
+    (let ((t3 (make-syntax-table parent)))
+      (set-syntax-table t3) (pws-scan 'child)
+      (modify-syntax-entry b "|" parent) (pws-scan 'parent-changed)
+      (modify-syntax-entry (cons a (+ a 80)) "<" parent) (modify-syntax-entry ?\s ">" parent) (pws-scan 'comment-range))
+    (set-syntax-table t2)
+    (setq parse-sexp-lookup-properties t)
+    (put-text-property 3 4 'syntax-table '(7)) (syntax-ppss-flush-cache 1) (pws-scan 'property)
+    (put-text-property 3 4 'syntax-table t1) (pws-scan 'table-property)
+    (remove-text-properties 1 (point-max) '(syntax-table nil)) (pws-scan 'removed))
+  (with-temp-buffer
+    (set-syntax-table t2)
+    (dotimes (i 1400) (insert (+ #x4e00 (* 7 i))) (when (= 0 (% i 50)) (insert "(")))
+    (pws-line 'many (pws-state 1 (point-max)))
+    (dotimes (k 6) (modify-syntax-entry (+ #x4e00 (* 7 (+ 100 (* k 97)))) (if (= 0 (% k 2)) "(" ")") t2))
+    (pws-line 'many-changed (pws-state 1 (point-max)) (pws-state 1 700))))
