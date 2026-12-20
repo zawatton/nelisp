@@ -26369,10 +26369,48 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (if (= w -1)
                           2
                         (seq (ptr-write-u64 dst 0 w) 0))))))))))))
+;; flprim1: short path for the opcodes match-beginning (148) and match-end (149).
+    ;; Answers 0 with the value in the operand slot, or -1 with nothing touched, so
+    ;; the Lisp provider (`nlre-match-beginning') stays the reference for errors and
+    ;; rare shapes.  `nlre--last-caps' is read through `bf_symbol_value_fast_w', the
+    ;; reader `symbol-value' uses, so a dynamic binding is honoured.  The symbol is
+    ;; interned by name (no allocation of a new object: the variable exists), and no
+    ;; collection can start before the next poll.
+    (defun wf_mb_kernel (env mem sp opcode)
+      (let* ((slot (+ mem (* (- sp 1) 8))) (n (ptr-read-u64 slot 0)))
+        (if (/= (logand n 3) 1) -1
+          (if (< n 0) -1
+            (let* ((name (alloc-bytes 16 1)) (sym (alloc-bytes 32 8)))
+              (seq
+               (ptr-write-u64 name 0 7020035592162536558)
+               (ptr-write-u64 name 8 32493185899787379)
+               (nl_alloc_symbol name 15 sym)
+               (let* ((caps (bf_symbol_value_fast_w (nl_word_canon sym) env)))
+                 (if (= caps 0) -1
+                   (if (= caps 3) (seq (ptr-write-u64 slot 0 3) 0)
+                     (if (= (logand caps 3) 1)
+                         (if (= n 1)
+                             (let* ((c (sar caps 2)))
+                               (seq (ptr-write-u64 slot 0
+                                      (if (= opcode 148)
+                                          (+ (shl (sar c 31) 2) 1)
+                                        (+ (shl (logand c 2147483647) 2) 1)))
+                                    0))
+                           (seq (ptr-write-u64 slot 0 3) 0))
+                       (if (= (heap-sexp-tag-word caps) 8)
+                           (if (>= n (+ (shl (vector-len caps) 2) 1)) (seq (ptr-write-u64 slot 0 3) 0)
+                             (let* ((ent (ptr-read-u64 (+ (nl_word_payload caps) 8) (* (sar n 2) 8))))
+                               (if (= ent 3) (seq (ptr-write-u64 slot 0 3) 0)
+                                 (if (= (logand ent 7) 2)
+                                     (seq (ptr-write-u64 slot 0 (ptr-read-u64 (- ent 2) (if (= opcode 148) 0 8))) 0)
+                                   -1))))
+                         -1)))))))))))
     (defun wf_bytecode_call_primitive (env mem sp opcode)
+      (if (if (or (= opcode 148) (= opcode 149)) (= (wf_mb_kernel env mem sp opcode) 0) 0)
+          0
       (if (= (wf_bytecode_small_arithmetic mem sp opcode) 0)
           0
-        (wf_bytecode_call_primitive_slow env mem sp opcode)))
+        (wf_bytecode_call_primitive_slow env mem sp opcode))))
     ;; The arithmetic and comparison opcodes (83-95, 165, 166) compute on numbers
     ;; here.  An operand that is not a number -- a marker, an object a library
     ;; owns, a wrong-type value -- goes through the opcode's symbol instead, i.e.
