@@ -6403,33 +6403,116 @@ recognize an unterminated comment at HI."
         (nelisp--syntax-prepare-comment-cache)))
     from))
 
+(defvar nelisp--syntax-scan-boring-cache nil
+  "Last [TABLE EPOCH ASCII OUTSIDE INSIDE] built by `nelisp--syntax-scan-boring'.")
+
+(defun nelisp--syntax-scan-boring (table)
+  "Return [TABLE EPOCH ASCII OUTSIDE INSIDE] for the ASCII range of TABLE.
+ASCII is `nelisp--syntax-scan-ascii'.  OUTSIDE and INSIDE are 128-slot
+vectors: a slot is non-nil when the character cannot change a list scan
+outside a string (no comment flag, class among whitespace, punctuation,
+word, symbol, prefix, math and comment end) or inside one (class neither a
+string quote, a fence, nor an escape).  The answer is remembered under the
+key of `nelisp--syntax-scan-ascii': the table object and the char-table
+write epoch."
+  (let ((epoch (+ nelisp--chartab-lisp-epoch (nelisp--char-table-epoch)))
+        (cache nelisp--syntax-scan-boring-cache))
+    (if (and cache (eq (aref cache 0) table) (= (aref cache 1) epoch))
+        cache
+      (let* ((asc (nelisp--syntax-scan-ascii table))
+             (outside (make-vector 128 nil)) (inside (make-vector 128 nil))
+             (ch 0))
+        (while (< ch 128)
+          (let* ((entry (aref asc ch))
+                 (raw (if (consp entry) (car entry) 0))
+                 (bit (ash 1 (logand raw 255))))
+            (aset outside ch (and (< raw 65536) (/= 0 (logand bit 4431))))
+            (aset inside ch (= 0 (logand bit 34432))))
+          (setq ch (1+ ch)))
+        (setq nelisp--syntax-scan-boring-cache
+              (vector table epoch asc outside inside))))))
+
+;; The text subject is a string or a live buffer subject.
+(defmacro nelisp--scan-char-at (text index)
+  "Character at zero-based INDEX of the scan subject TEXT."
+  `(if (stringp ,text) (aref ,text ,index) (nelisp--gb-char ,text ,index)))
+
+(defun nelisp--syntax-scan-aliased-p ()
+  "Non-nil if `syntax-table' text properties may be aliased in this buffer."
+  (or (and (boundp 'default-text-properties)
+           (memq 'syntax-table default-text-properties))
+      (and (boundp 'char-property-alias-alist)
+           (assq 'syntax-table char-property-alias-alist))))
+
 (defun nelisp--cc03-scan-lists-forward (from count depth)
-  "Scan COUNT lists forward with initial DEPTH, tracking error positions."
+  "Scan COUNT lists forward with initial DEPTH, tracking error positions.
+Characters outside every `syntax-table' text property are classified from
+the table's ASCII descriptors, and runs of characters that cannot change the
+scan are stepped over without further questions."
   (let* ((v (nelisp--pps-decode nil)) (pos from) (start from)
          (hi (point-max)) (text (nelisp--syntax-buffer-subject nelisp--current-buffer))
          (table (syntax-table)) (minimum (min 0 depth))
          (flagged (and parse-sexp-ignore-comments (nelisp--syntax-flagged table)))
+         (scan (nelisp--syntax-scan-boring table))
+         (asc (aref scan 2)) (outside (aref scan 3)) (inside (aref scan 4))
+         (fast (not (nelisp--syntax-scan-aliased-p))) (pend 0) (pslow 0)
          (stopped nil))
     (aset v 0 depth)
     (while (and (> count 0) (not stopped))
       (let ((found nil))
         (while (and (< pos hi) (not found))
-          (let* ((blocked (or (aref v 3) (aref v 5) (aref v 6)))
-                 (class (unless blocked (nelisp--syntax-class table text pos)))
-                 (skip (and parse-sexp-ignore-comments (not blocked)
-                            (or flagged (memq class '(?< ?!)))
-                            (nelisp--syntax-skip-comment table text pos hi))))
-            (if skip
-                (setq pos skip)
-              (when (and (= (aref v 0) 0) (not blocked)
-                         (memq class '(?\( ?\" ?|)))
-                (setq start pos))
-              (nelisp--pps-advance v pos text table class)
-              (setq pos (1+ pos))
+          ;; Window [pos, PEND) holds no `syntax-table' property and nothing
+          ;; to propertize; [pos, PSLOW) holds one.
+          (when (and fast (>= pos pend) (>= pos pslow))
+            (let ((lim (or nelisp--syntax-propertize-limit hi)))
               (cond
-               ((and (eq class ?\)) (< (aref v 0) minimum))
-                (signal 'scan-error (list "Containing expression ends prematurely" (1- pos) pos)))
-               ((and (memq class '(?\( ?\))) (= (aref v 0) 0)) (setq found t))))))
+               ((>= pos lim))
+               ((not parse-sexp-lookup-properties) (setq pend lim))
+               ((get-text-property pos 'syntax-table)
+                (setq pslow (min lim (next-single-property-change pos 'syntax-table nil hi))))
+               (t (setq pend (min lim (next-single-property-change pos 'syntax-table nil hi)))))))
+          (when (and (< pos pend) (not (aref v 5)) (not (aref v 6)))
+            (let ((b (if (aref v 3) inside outside))
+                  (e (min pend hi)) (c 0))
+              (while (and (< pos e)
+                          (progn
+                            (setq c (nelisp--scan-char-at text (1- pos)))
+                            (if (< c 128) (aref b c)
+                              (let* ((entry (aref table c))
+                                     (raw (if (consp entry) (car entry) 0))
+                                     (bit (ash 1 (logand raw 255))))
+                                (if (aref v 3) (= 0 (logand bit 34432))
+                                  (and (< raw 65536) (/= 0 (logand bit 4431))))))))
+                (setq pos (1+ pos)))))
+          (when (< pos hi)
+            (let* ((blocked (or (aref v 3) (aref v 5) (aref v 6)))
+                   (plain (< pos pend))
+                   (raw 0) (pclass nil)
+                   (class nil))
+              (if plain
+                  (let* ((c (nelisp--scan-char-at text (1- pos)))
+                         (entry (if (< c 128) (aref asc c) (aref table c))))
+                    (setq raw (if (consp entry) (car entry) 0)
+                          pclass (aref nelisp--syntax-code-classes (logand raw 255))))
+                (unless blocked
+                  (setq pclass (nelisp--syntax-class table text pos))))
+              (unless blocked (setq class pclass))
+              (let ((skip (and parse-sexp-ignore-comments (not blocked)
+                               (if plain
+                                   (or (>= raw 65536) (memq class '(?< ?!)))
+                                 (or flagged (memq class '(?< ?!))))
+                               (nelisp--syntax-skip-comment table text pos hi))))
+                (if skip
+                    (setq pos skip)
+                  (when (and (= (aref v 0) 0) (not blocked)
+                             (memq class '(?\( ?\" ?|)))
+                    (setq start pos))
+                  (nelisp--pps-advance v pos text table pclass)
+                  (setq pos (1+ pos))
+                  (cond
+                   ((and (eq class ?\)) (< (aref v 0) minimum))
+                    (signal 'scan-error (list "Containing expression ends prematurely" (1- pos) pos)))
+                   ((and (memq class '(?\( ?\))) (= (aref v 0) 0)) (setq found t))))))))
         (if found (setq count (1- count) start pos)
           (if (or (/= (aref v 0) 0) (aref v 3))
               (signal 'scan-error (list "Unbalanced parentheses" start pos))
