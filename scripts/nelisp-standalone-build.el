@@ -30576,22 +30576,6 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; wf_bytecode_call_boxed_subr (status 2 -> wf_bytecode_call_subr); anything else -> call_subr.
     ;; Byte code (kind 17, e.g. a two-hop alias) keeps the generic route.
     (defun wf_vl_callb (env mem sp argc cell)
-      ;; Byte code and boxed primitives in the function slot first; everything else as wf_vl_callb_gen.
-      (let* ((fi (- sp (+ argc 1)))
-             (fw (if (< fi 0) 0 (ptr-read-u64 mem (* fi 8)))))
-        (if (if (< fw 4096) 1
-              (if (/= (logand fw 7) 6) 1 (/= (logand (ptr-read-u64 env 112) 4) 0)))
-            (wf_vl_callb_gen env mem sp argc cell)
-          (let* ((kind (logand (ptr-read-u8 fw -6) 63)))
-            (if (= kind 17)
-                (let* ((rc (wf_bytecode_call env mem sp argc cell 0)))
-                  (if (= rc 0) 0 (if (= rc 2) 2 1)))
-              (if (if (= kind 20) (if (<= argc 3) ,(if nelisp-standalone--callpath-disabled 0 1) 0) 0)
-                  (let* ((st (wf_bytecode_call_boxed_subr env mem fi argc cell fw fw))
-                         (rc (if (= st 2) (wf_bytecode_call_subr env mem fi argc cell fw) st)))
-                    (if (= rc 0) 0 (if (= rc 2) 2 1)))
-                (wf_vl_callb_gen env mem sp argc cell)))))))
-    (defun wf_vl_callb_gen (env mem sp argc cell)
       (let* ((fi (- sp (+ argc 1)))
              (fw (if (< fi 0) 0 (ptr-read-u64 mem (* fi 8))))
              (func fw)
@@ -30599,7 +30583,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (seq
          (if (< fi 0) 0
            (if (if (< fw 4096) 1
-                 (if (/= (logand (heap-read-u64 env 112) 4) 0) 1
+                 (if (/= (logand (ptr-read-u64 env 112) 4) 0) 1
                    (/= (logand fw 7) 6)))
                0
              (seq
@@ -30633,6 +30617,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; vmloop14 (A): a kind 23 callee (primitive words) straight from the assembler's kind test; the same
     ;; steps as `wf_vl_callb' for kind 23 (debug flag -> call_subr, else call_words, status 2 -> call_subr).
     ;; The function slot is read from MEM at FI; FUNC is the resolved callee (after alias links).
+    (defun wf_vl_call20 (env mem fi argc func cell)
+      ;; The same for a boxed primitive (kind 20, ARGC <= 3).
+      (let* ((fw (ptr-read-u64 mem (* fi 8)))
+             (st (if (/= (logand (ptr-read-u64 env 112) 4) 0) 2
+                   (if ,(if nelisp-standalone--callpath-disabled 0 1)
+                       (wf_bytecode_call_boxed_subr env mem fi argc cell fw func)
+                     2)))
+             (rc (if (= st 2) (wf_bytecode_call_subr env mem fi argc cell fw) st)))
+        (if (= rc 0) 0 (if (= rc 2) 2 1))))
     (defun wf_vl_call23 (env mem fi argc func cell)
       (let* ((fw (ptr-read-u64 mem (* fi 8)))
              (st (if (/= (logand (ptr-read-u64 env 112) 4) 0) 2
@@ -31026,7 +31019,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (wf_bytecode_w_local_read env name)))))
     (defun wf_vl_keep (fn)
       (if (= (+ fn 1) fn)
-          (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_ret_aux 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (+ (wf_vl_call23 0 0 0 0 0 0) (+ (wf_vl_gen 0 0 0 0 0 0) (wf_vl_lref 0 0)))))))))
+          (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_ret_aux 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (+ (wf_vl_call23 0 0 0 0 0 0) (+ (wf_vl_call20 0 0 0 0 0 0) (+ (wf_vl_gen 0 0 0 0 0 0) (wf_vl_lref 0 0))))))))))
         0))
     (defun wf_vl_prepare_w (fn)
       (+ (shl (wf_vl_ready fn) 2) (+ 1 (shl (wf_vl_keep fn) 2))))
