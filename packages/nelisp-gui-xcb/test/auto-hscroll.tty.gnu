@@ -106,4 +106,63 @@ key a: hscroll 0 line 1 column 5 x 5 left (2 8 14 74 76 81)
 key C-b: hscroll 0 line 1 column 4 x 4 left (2 8 14 74 76 81)
 key C-d: hscroll 0 line 1 column 4 x 4 left (2 7 13 73 75 80)
 key DEL: hscroll 0 line 1 column 3 x 3 left (2 6 12 72 74 79)
+shown prefix 62: hscroll 0 x 45 left -
+shown prefix 67: hscroll 0 x 50 left -
+shown prefix 82: hscroll 0 x 65 left -
+shown prefix 90: hscroll 0 x 73 left -
+shown prefix 93: hscroll 36 x 40 left -
+shown prefix 107: hscroll 36 x 54 left -
+shown prefix 122: hscroll 36 x 69 left -
+shown prefix 72: hscroll 36 x 19 left -
+shown prefix 62: hscroll 36 x 9 left -
+shown prefix typed: hscroll 35 x 47
+shown local-prefix 62: hscroll 0 x 45 left -
+shown local-prefix 67: hscroll 0 x 50 left -
+shown local-prefix 82: hscroll 0 x 65 left -
+shown local-prefix 90: hscroll 0 x 73 left -
+shown local-prefix 93: hscroll 36 x 40 left -
+shown local-prefix 107: hscroll 36 x 54 left -
+shown local-prefix 122: hscroll 36 x 69 left -
+shown local-prefix 72: hscroll 36 x 19 left -
+shown local-prefix 62: hscroll 36 x 9 left -
+shown local-prefix typed: hscroll 36 x 46
+shown display 62: hscroll 0 x 0 left -
+shown display 67: hscroll 0 x 49 left -
+shown display 82: hscroll 0 x 64 left -
+shown display 90: hscroll 0 x 72 left -
+shown display 93: hscroll 35 x 40 left -
+shown display 107: hscroll 35 x 54 left -
+shown display 122: hscroll 35 x 69 left -
+shown display 72: hscroll 35 x 19 left -
+shown display 62: hscroll 0 x 0 left -
+shown display typed: hscroll 35 x 46
+shown before-string 62: hscroll 0 x 0 left -
+shown before-string 67: hscroll 0 x 50 left -
+shown before-string 82: hscroll 0 x 65 left -
+shown before-string 90: hscroll 0 x 73 left -
+shown before-string 93: hscroll 36 x 40 left -
+shown before-string 107: hscroll 36 x 54 left -
+shown before-string 122: hscroll 36 x 69 left -
+shown before-string 72: hscroll 36 x 19 left -
+shown before-string typed: hscroll 35 x 47
+shown joined 62: hscroll 0 x 60 left -
+shown joined 67: hscroll 0 x 65 left -
+shown joined 82: hscroll 40 x 40 left -
+shown joined 90: hscroll 40 x 48 left -
+shown joined 93: hscroll 40 x 51 left -
+shown joined 107: hscroll 40 x 65 left -
+shown joined 122: hscroll 44 x 76 left -
+shown joined 72: hscroll 44 x 26 left -
+shown joined 62: hscroll 44 x 16 left -
+shown joined typed: hscroll 45 x 52
+shown tall 62: hscroll 0 x 0 left -
+shown tall 67: hscroll 0 x 5 left -
+shown tall 82: hscroll 0 x 20 left -
+shown tall 90: hscroll 0 x 28 left -
+shown tall 93: hscroll 0 x 31 left -
+shown tall 107: hscroll 0 x 45 left -
+shown tall 122: hscroll 0 x 60 left -
+shown tall 72: hscroll 0 x 10 left -
+shown tall 62: hscroll 0 x 0 left -
+shown tall typed: hscroll 0 x 37
 DONE

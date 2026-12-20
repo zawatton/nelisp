@@ -60,9 +60,9 @@
 (defvar nelisp-gui-pango--body-y-offset 0
   "Physical correction from rounded window rows to exact top chrome pixels.")
 (defvar nelisp-gui-pango--cells-dirty t)
-(defvar nelisp-gui-pango--rows-shifted nil
-  "Non-nil after an edit painted its own row only.
-The hit map of the rows below then still has their old buffer positions.")
+(defvar nelisp-gui-pango--rows-shifted nil)
+(declare-function emacs-window-builtins--shift-hit-rows "emacs-window-builtins")
+(declare-function emacs-window-builtins--preflight-mini-window "emacs-window-builtins")
 (defvar nelisp-gui-pango--row-inset 0)
 (defvar nelisp-gui-pango--region nil)
 (defvar nelisp-gui-pango--row-pos-delta 0)
@@ -4003,20 +4003,6 @@ The line numbers of BUFFER take their columns from the row."
                  truncate-p no-special-glyphs)
                 0))))
 
-(defun nelisp-gui-pango--mini-preflight-pixel-width
-    (pixel-width active will-wrap no-special-glyphs)
-  "Return mini preflight capacity matching active and echo-area painting."
-  (if active
-      (nelisp-gui-pango--pixel-row-capacity
-       pixel-width (not will-wrap) no-special-glyphs)
-    pixel-width))
-
-(defun nelisp-gui-pango--mini-resize-needed-p (active text current-height)
-  "Whether minibuffer preflight must run for ACTIVE TEXT and CURRENT-HEIGHT."
-  (or active
-      (and (stringp text) (> (length text) 0))
-      (/= current-height 1)))
-
 (defun nelisp-gui-pango--pixel-truncation-marker-p (glyph)
   "Return non-nil only for a measured synthetic marker from hidden-fringe rows."
   (and glyph
@@ -4049,46 +4035,11 @@ The line numbers of BUFFER take their columns from the row."
                      mapping (eq (nth 2 mapping) 'right-arrow)
                      'right)))))
 
-(defun nelisp-gui-pango--shift-hit-rows (r)
-  "Move the hit map of rows whose text moved in the buffer, but was not painted."
-  (dolist (w (emacs-window-window-list))
-    (let* ((cache (cdr (assq (emacs-window-id w) (aref r 8))))
-           (handle (bound-and-true-p nelisp-gui-frontend--redisplay))
-           (matrix (and cache handle (emacs-redisplay--get-matrix handle w)))
-           (rows (and matrix (emacs-redisplay-glyph-matrix-rows matrix))))
-      (dotimes (i (min (length cache) (length rows)))
-        (let* ((entry (aref cache i)) (row (aref rows i))
-               (old (and entry (> (length entry) 5) (aref entry 4)))
-               (new (emacs-redisplay-glyph-row-start-pos row)))
-          (when (and (integerp old) (integerp new) (/= old new))
-            (let* ((shift (- new old))
-                   (delta (emacs-redisplay-glyph-row-pos-delta row))
-                   (offset (if (eql (aref entry 2) delta)
-                               (+ (or (aref entry 5) delta) shift)
-                             delta))
-                   (pending (aref entry 3)))
-              (aset entry 2 delta) (aset entry 4 new) (aset entry 5 offset)
-              (if pending
-                  (aset entry 3 (append (nelisp-gui-pango--take pending 5)
-                                         (list offset)))
-                (aset entry 1 (mapcar (lambda (cell)
-                                        (cons (car cell)
-                                              (cons (+ (nth 1 cell) shift)
-                                                    (nthcdr 2 cell))))
-                                      (aref entry 1)))
-                (setq nelisp-gui-pango--rows
-                      (mapcar (lambda (known)
-                                (if (and (eq (nth 0 known) w) (eql (nth 4 known) i))
-                                    (cons w (cons new (nthcdr 2 known)))
-                                  known))
-                              nelisp-gui-pango--rows)))
-              (setq nelisp-gui-pango--cells-dirty t))))))))
-
 (defun nelisp-gui-pango--ensure-cells (r)
   "Materialize pending hit-map rows only when a pixel consumer requests them."
   (when nelisp-gui-pango--rows-shifted
     (setq nelisp-gui-pango--rows-shifted nil)
-    (nelisp-gui-pango--shift-hit-rows r))
+    (emacs-window-builtins--shift-hit-rows r))
   (when nelisp-gui-pango--cells-dirty
     (let (cell-rows)
       (dolist (w (emacs-window-window-list))
@@ -4434,38 +4385,6 @@ Discard stale row layouts when a cached window changes height."
   "Whether PREVIOUS scene can be reused for idle WINDOWS without repaint."
   (and previous (not force-paint) (not paint-needed)
        (equal windows (mapcar #'car (car (car previous))))))
-
-(defun nelisp-gui-pango--preflight-mini-window
-    (mini active text current-height)
-  "Resize MINI before display when its text or allocation requires it.
-Skip frame geometry and pixel-width queries for an unchanged one-line mini
-window, whose resize predicate is false."
-  (when (and mini
-             (nelisp-gui-pango--mini-resize-needed-p
-              active text current-height))
-    (let* ((frame (nelisp-gui-pango--current-frame))
-           (geometry (nelisp-gui-pango--window-geometry mini frame))
-           (text-pixels (and geometry
-                             (- (plist-get geometry :text-right)
-                                (plist-get geometry :text-left))))
-           (text-width (and text-pixels
-                            (max 1 (/ text-pixels nelisp-gui-pango-cell-width))))
-           (no-special-glyphs
-            (and (fboundp 'emacs-frame-frame-parameter)
-                 (emacs-frame-frame-parameter frame 'no-special-glyphs)))
-           (will-wrap (and active
-                           (boundp 'resize-mini-windows) resize-mini-windows
-                           t))
-           (pixel-width
-            (and text-pixels
-                 (nelisp-gui-pango--mini-preflight-pixel-width
-                  text-pixels active will-wrap no-special-glyphs))))
-      (when (emacs-redisplay--resize-mini-window-before-display
-             text-width pixel-width)
-        (setq nelisp-gui-pango-force-paint t)
-        (when (boundp 'nelisp-gui-frontend--paint-needed)
-          (setq nelisp-gui-frontend--paint-needed t))
-        t))))
 
 (defun nelisp-gui-pango--paint-child-frame-border (r frame)
   "Paint FRAME's internal border into renderer R."
@@ -5103,16 +5022,24 @@ Fall back when the change affects window layout or any row outside the edit."
   ;; Scroll before the fast painters compare the window with its last paint.
   (let* ((nelisp-gui-pango--edit-rebuild nil)
          (window (emacs-window-selected-window))
-         (_ (emacs-redisplay--auto-hscroll window))
-         (emacs-redisplay--hscroll-checked window))
-    (if (and (not nelisp-gui-pango-force-paint)
-             (not (bound-and-true-p nelisp-gui-frontend--redisplay-trace-enabled))
-             (not (bound-and-true-p nemacs-main--startup-trace-on))
-             (not (bound-and-true-p nelisp-gui-frontend--timing))
-             (or (nelisp-gui-pango--paint-retained-edit r handle)
-                 (nelisp-gui-pango--paint-retained-cursor r handle)))
-        (aref r 4)
-      (nelisp-gui-pango--paint-frame r handle))))
+         (emacs-redisplay--hscroll-pending nil)
+         (_ (emacs-redisplay--auto-hscroll window t))
+         (emacs-redisplay--hscroll-checked window)
+         (surface
+          (if (and (not nelisp-gui-pango-force-paint)
+                   (not (bound-and-true-p nelisp-gui-frontend--redisplay-trace-enabled))
+                   (not (bound-and-true-p nemacs-main--startup-trace-on))
+                   (not (bound-and-true-p nelisp-gui-frontend--timing))
+                   (or (nelisp-gui-pango--paint-retained-edit r handle)
+                       (nelisp-gui-pango--paint-retained-cursor r handle)))
+              (aref r 4)
+            (nelisp-gui-pango--paint-frame r handle))))
+    ;; The scroll is no longer 0 when this paints a second time.
+    (if (and emacs-redisplay--hscroll-pending
+             (emacs-redisplay--late-hscroll
+              handle window emacs-redisplay--hscroll-pending))
+        (nelisp-gui-pango-paint r handle)
+      surface)))
 
 (defun nelisp-gui-pango--paint-frame (r handle)
   "Paint only damaged matrix rows, restoring old and new cursor rows.
@@ -5168,7 +5095,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                   (equal idle-key (nth 4 (aref r 9))))
        ;; Resizing the mini window can run Lisp.
        (when mini (setq nelisp-gui-pango--edit-rebuild nil))
-       (nelisp-gui-pango--preflight-mini-window mini active text mini-height))
+       (emacs-window-builtins--preflight-mini-window mini active text mini-height))
      (setq mini-preflight-key idle-key))
   (nelisp-gui-pango--trace-add-ms 31 nelisp-gui-pango--trace-preflight-start)
   (setq nelisp-gui-pango--trace-preflight-start nil)

@@ -31,6 +31,7 @@
 (require 'emacs-window)
 (require 'emacs-tui-backend)
 (require 'emacs-redisplay)
+(require 'emacs-window-builtins)
 (require 'emacs-frame-pixels)
 (require 'emacs-faces-builtins)
 
@@ -1307,7 +1308,7 @@ still checks the face mutator when run without that task-specific file."
   (with-temp-buffer
     (let* ((limit 10)
            (fits (lambda (&optional prefix)
-                   (and (emacs-redisplay--point-fits-p
+                   (and (emacs-window-builtins--hscroll-point-fits-p
                          (line-beginning-position) (point) limit prefix)
                         t)))
            (after (lambda (text &optional prefix)

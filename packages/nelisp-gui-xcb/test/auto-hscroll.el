@@ -127,11 +127,37 @@
   (goto-char 5) (redisplay t)
   (mapc #'auto-hscroll-key '("a" "a" "DEL" "DEL" "a" "C-b" "C-d" "DEL")))
 
+;; Lines that would fit as plain text, but are shown wider.
+(defun auto-hscroll-shown ()
+  (dolist (kind '(prefix local-prefix display before-string joined tall))
+    (auto-hscroll-buffer (concat (make-string 60 ?x) "\n" (make-string 60 ?y) "\nshort\n"))
+    (let ((wide (make-string 45 ?-)))
+      (pcase kind
+        ('prefix (put-text-property 62 122 'line-prefix wide))
+        ('local-prefix (setq-local line-prefix wide))
+        ('display (put-text-property 64 65 'display wide))
+        ('before-string (overlay-put (make-overlay 64 65) 'before-string wide))
+        ('joined (put-text-property 61 62 'invisible t))
+        ('tall (put-text-property 62 122 'face '(:height 2.0)))))
+    (redisplay t)
+    ;; GNU Emacs leaves point hidden when it returns to a line start before
+    ;; such an overlay string.  That is not copied.
+    (dolist (column (if (eq kind 'before-string) '(0 5 20 28 31 45 60 10)
+                      '(0 5 20 28 31 45 60 10 0)))
+      (auto-hscroll-at (format "shown %s" kind) (+ 62 column) nil t))
+    (goto-char 1) (redisplay t) (goto-char 87) (redisplay t)
+    (dotimes (_ 12)
+      (let ((last-command-event ?a)) (call-interactively #'self-insert-command))
+      (redisplay t))
+    (auto-hscroll-say "shown %s typed: hscroll %d x %S" kind (window-hscroll)
+                      (auto-hscroll-x))))
+
 (defun auto-hscroll-run ()
   (setq auto-hscroll-gui (display-graphic-p))
   (condition-case err
       (progn (auto-hscroll-rule) (auto-hscroll-hand) (auto-hscroll-mixed)
-             (auto-hscroll-japanese) (auto-hscroll-keys))
+             (auto-hscroll-japanese) (auto-hscroll-keys)
+             (auto-hscroll-shown))
     (error (auto-hscroll-say "ERROR %S" err)))
   (auto-hscroll-say "DONE") (kill-emacs 0))
 (run-with-timer 80 nil (lambda () (auto-hscroll-say "WATCHDOG") (kill-emacs 1)))

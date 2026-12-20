@@ -1365,8 +1365,8 @@ backward (scroll-down).  N nil means almost a full window."
                      (error nil))))
         ;; Text scrolled out sideways has no position on the screen, but its
         ;; line may be visible: the caller then counts the rows.
-        (unless (and (null posn) (fboundp 'emacs-redisplay--scrolled-out-p)
-                     (emacs-redisplay--scrolled-out-p point window))
+        (unless (and (null posn) (fboundp 'emacs-window-builtins--scrolled-out-p)
+                     (emacs-window-builtins--scrolled-out-p point window))
           (cons 'pixel-visible
                 (if posn
                     (if partially
@@ -1375,7 +1375,7 @@ backward (scroll-down).  N nil means almost a full window."
                   nil)))))))
 
 (declare-function emacs-redisplay--cursor-for-point "emacs-redisplay")
-(declare-function emacs-redisplay--scrolled-out-p "emacs-redisplay")
+(declare-function emacs-window-builtins--scrolled-out-p "emacs-window-builtins")
 (declare-function emacs-redisplay-glyph-matrix-line-cache "emacs-redisplay")
 (declare-function emacs-redisplay-glyph-matrix-pixel-row-offsets "emacs-redisplay")
 (declare-function emacs-redisplay-glyph-matrix-rows "emacs-redisplay")

@@ -6650,220 +6650,43 @@ A wide character at the edge is replaced by two marks."
       (when (and wide (> (length vec) 1)) (aset vec 1 mark))
       vec)))
 
-(defun emacs-redisplay--point-fits-p (start point limit prefix)
-  "Whether POINT is surely shown left of column LIMIT in an unscrolled window.
-START is the start of its line and PREFIX the line prefix.  Only the text before
-point counts.  The answer nil means that the line must be measured."
-  (let ((size (- point start)))
-    (and (< size limit)
-         (or (null prefix) (stringp prefix))
-         (not (and (> start (point-min)) (invisible-p (1- start))))
-         (let ((bound (if prefix (+ size (* 2 (length prefix))) size)))
-           (when (> size 0)
-             (let ((text (buffer-substring-no-properties start point)))
-               (when (string-match-p "[^ -~]" text)
-                 (setq bound (+ bound size))
-                 (dotimes (i size)
-                   (let ((char (aref text i)))
-                     (cond ((= char ?\t) (setq bound (+ bound tab-width)))
-                           ((or (< char ?\s) (<= #x7f char #x9f))
-                            (setq bound (+ bound 2)))))))))
-           (< bound limit))
-         ;; Other text may be shown in place of this text, or larger.
-         (or (= size 0)
-             (emacs-redisplay--text-property-free-p (current-buffer) start point)
-             (let ((plain t))
-               (dolist (span (emacs-redisplay--line-property-spans
-                              (current-buffer) start point))
-                 (when (or (plist-get (nth 2 span) 'display)
-                           (plist-get (nth 2 span) 'invisible))
-                   (setq plain nil)))
-               (and plain
-                    (not (emacs-redisplay--buffer-variable-row-height-p
-                          (current-buffer) start point nil)))))
-         ;; An overlay that ends at START can have a string there.
-         (let ((plain t))
-           (dolist (overlay (overlays-in (max (point-min) (1- start))
-                                         (min (point-max) (1+ point))))
-             (when (or (overlay-get overlay 'before-string)
-                       (overlay-get overlay 'after-string)
-                       (overlay-get overlay 'display)
-                       (overlay-get overlay 'invisible)
-                       (overlay-get overlay 'line-prefix)
-                       (and (> size 0) (overlay-get overlay 'face)
-                            (emacs-redisplay--buffer-variable-row-height-p
-                             (current-buffer) start start (list overlay))))
-               (setq plain nil)))
-           plain))))
-
-(defun emacs-redisplay--measure-line (window buffer start end point unit)
-  "Measure the line START..END of BUFFER in WINDOW as if it were not cut.
-Return (X TOTAL AT-END): the distance of POINT and of the end of the line from
-its start, in pixels if UNIT is a cell width greater than 1, and whether POINT
-is at the end of the line."
-  (let* ((emacs-redisplay--hscroll nil)
-         (overlays (emacs-redisplay--overlays-in start end buffer))
-         (emacs-redisplay--pixel-variable-row-height-p
-          (emacs-redisplay--buffer-variable-row-height-p buffer start end overlays))
-         (tokens (emacs-redisplay--display-tokens
-                  (emacs-redisplay--buffer-substring buffer start end)
-                  start buffer overlays))
-         (pixels (and emacs-redisplay--xcb-window-p emacs-redisplay--pixel-cell-width))
-         (total 0) (x nil) (at-end nil) (done nil)
-         (hidden (and (< point (point-max)) (invisible-p point)))
-         (size (lambda (glyph)
-                 (if pixels
-                     (or (emacs-redisplay-glyph-pixel-advance glyph)
-                         (* unit (emacs-redisplay-glyph-width glyph)))
-                   (emacs-redisplay-glyph-width glyph)))))
-    (ignore window)
-    (dolist (glyph (emacs-redisplay--prefix-glyphs start buffer nil 100000))
-      (setq total (+ total (funcall size glyph))))
-    (dolist (token tokens)
-      (unless done
-        (if (emacs-redisplay--token-newline-p token)
-            (setq done t)
-          (let ((position (emacs-redisplay-glyph-buf-pos token)))
-            ;; Point is shown after the overlay strings at its position.  At
-            ;; a fold GNU Emacs measures up to the last dot of the ellipsis.
-            (when (and (or (null x) (and hidden (eql position point)))
-                       position (>= position point)
-                       (not (emacs-redisplay--overlay-string-glyph-p token)))
-              (setq x total)))
-          (setq total (+ total (funcall size token))))))
-    (unless x (setq x total at-end t))
-    (list x total at-end)))
-
 (defvar emacs-redisplay--hscroll-checked nil
   "The window whose scroll the paint in progress has already checked.")
 
-(defun emacs-redisplay--auto-hscroll (window)
+(declare-function emacs-window-builtins--scrolled-out-p "emacs-window-builtins")
+(defvar emacs-redisplay--hscroll-pending nil
+  "Column that the painted cursor must not reach, or nil if that is known.")
+
+(defun emacs-redisplay--auto-hscroll (window &optional late)
   "Scroll WINDOW horizontally so that point is visible, as GNU Emacs does.
 Return non-nil if the scroll changed.  This is `hscroll_window_tree' of
 xdisp.c for text that runs from left to right: a scroll set by hand stays until
-point moves."
+point moves.  With LATE, a line that fits as plain text is left to
+`emacs-redisplay--late-hscroll' after the paint."
   (unless (eq window emacs-redisplay--hscroll-checked)
     (let ((buffer (emacs-window-window-buffer window)))
       (when (and (fboundp 'set-window-hscroll)
-                 (fboundp 'emacs-window-builtins--visible-line-start))
+                 (fboundp 'emacs-window-builtins--auto-hscroll))
         ;; The current buffer is always a standard buffer.
         (cond ((eq buffer (current-buffer))
-               (emacs-redisplay--auto-hscroll-1 window buffer))
+               (emacs-window-builtins--auto-hscroll window buffer late))
               ((emacs-redisplay--standard-buffer-p buffer)
                (with-current-buffer buffer
-                 (emacs-redisplay--auto-hscroll-1 window buffer))))))))
+                 (emacs-window-builtins--auto-hscroll window buffer late))))))))
 
-(defun emacs-redisplay--auto-hscroll-1 (window buffer)
-  "Do the work of `emacs-redisplay--auto-hscroll' in the current BUFFER."
-  (let* ((current (emacs-redisplay--window-hscroll window))
-         (point (if (eq window emacs-window--selected) (point)
-                  (emacs-redisplay--hscroll-point window)))
-         (state (or (cdr (assq 'emacs-redisplay-hscroll-state
-                               (emacs-window-parameters window)))
-                    (let ((new (vector 0 point nil nil)))
-                      (emacs-window-set-window-parameter
-                       window 'emacs-redisplay-hscroll-state new)
-                      new))))
-    (unless (= current (aref state 0))
-      (aset state 0 current)
-      (aset state 2 t))
-    (unless (eql point (aref state 1))
-      (aset state 1 point)
-      (aset state 2 nil))
-    (when (and (not (aref state 2))
-               (or (> current 0) truncate-lines
-                   (and truncate-partial-width-windows
-                        (let ((columns (emacs-window-total-cols window)))
-                          (and (or (not (integerp truncate-partial-width-windows))
-                                   (< columns truncate-partial-width-windows))
-                               (emacs-redisplay--truncate-partial-width-p
-                                window columns)))))
-               (bound-and-true-p auto-hscroll-mode))
-      (let ((width (emacs-window--text-cols window))
-            (numbers (if (bound-and-true-p display-line-numbers)
-                         (emacs-redisplay--line-number-columns buffer)
-                       0)))
-        ;; While nothing is scrolled, only a point near the right edge counts.
-        (unless (or (and (= current 0)
-                         (let ((line (if (bolp) point (line-beginning-position))))
-                           (emacs-redisplay--point-fits-p
-                            line point
-                            ;; The last column can be a divider.
-                            (- width numbers 1
-                               (max 1 (if (integerp hscroll-margin) hscroll-margin 0)))
-                            (or (get-text-property line 'line-prefix)
-                                (bound-and-true-p line-prefix)))))
-                    (and (eq (bound-and-true-p bidi-paragraph-direction)
-                             'right-to-left)
-                         (eq (emacs-redisplay--explicit-buffer-paragraph-direction
-                              buffer)
-                             'right-to-left)))
-          (let* ((current-line
-                  (and (eq auto-hscroll-mode 'current-line)
-                       (emacs-window-builtins--visible-line-start point t)))
-                 ;; The line that point left is shown unscrolled again, and
-                 ;; the new one starts unscrolled.
-                 (from (if (and current-line (not (eql current-line (aref state 3))))
-                           (or (emacs-window-window-parameter
-                                window 'ccore-min-hscroll)
-                               0)
-                         current))
-                 (new (emacs-redisplay--wanted-hscroll
-                       window buffer point from width numbers)))
-            (aset state 3 current-line)
-            (unless (= new current)
-              (set-window-hscroll window new)
-              (aset state 0 new)
-              t)))))))
-
-(defun emacs-redisplay--wanted-hscroll (window buffer point current width numbers)
-  "Return the scroll that keeps POINT of BUFFER visible in WINDOW.
-CURRENT is the scroll now.  WIDTH is the text width in columns, of which
-NUMBERS show line numbers."
-  (let* ((emacs-redisplay--xcb-window-p (emacs-redisplay--window-xcb-p window))
-         (emacs-redisplay--pixel-cell-width
-          (and emacs-redisplay--xcb-window-p
-               (or emacs-redisplay--pixel-cell-width
-                   (bound-and-true-p nelisp-gui-pango-cell-width))))
-         (emacs-redisplay-truncate-lines t)
-         (emacs-redisplay-default-tab-width tab-width)
-         (unit (or emacs-redisplay--pixel-cell-width 1))
-         (start (emacs-window-builtins--visible-line-start point t))
-         (end (or (emacs-redisplay--hscroll-line-end buffer start) (point-max)))
-         ;; Font Lock can hide text, such as the target of a link.
-         (_ (emacs-redisplay--fontify-unfontified buffer start end))
-         (measure (emacs-redisplay--measure-line window buffer start end point unit))
-         (offset (* numbers unit))
-         (x (+ offset (nth 0 measure)))
-         (area (* width unit))
-         (margin (* unit (max 0 (if (integerp hscroll-margin) hscroll-margin 0))))
-         (cursor (- x (* current unit)))
-         (relative (and (floatp hscroll-step) hscroll-step))
-         (step (if (and (integerp hscroll-step) (> hscroll-step 0)) hscroll-step 0))
-         (minimum (or (emacs-window-window-parameter window 'ccore-min-hscroll) 0))
-         (terminal (not emacs-redisplay--xcb-window-p))
-         ;; The mark for cut text covers the last column of a terminal row.
-         (right (and (> (- (+ offset (nth 1 measure)) (* current unit)) area)
-                     (>= cursor (if terminal (min (- area margin) (1- area))
-                                  (- area margin)))))
-         ;; The mark at the left takes one column from the margin there.
-         (margin (if (and terminal (not right)) (1- margin) margin))
-         (left (and (> current 0) (<= cursor (+ margin offset)))))
-    ;; Beyond the right edge counts as right even when only the newline is
-    ;; there; a window with a fringe shows the cursor at the edge itself.
-    (if (not (or right left (if terminal (>= cursor area) (> cursor area))))
-        current
-      (max minimum
-           (floor
-            (max 0
-                 (- x
-                    (cond
-                     ((and (null relative) (= step 0))
-                      (if (nth 2 measure) (- area (* 4 unit)) (/ area 2)))
-                     (left (+ margin (if relative (* area relative) (* step unit))))
-                     (t (- area margin
-                           (if relative (* area relative) (* step unit)))))))
-            unit)))))
+(defun emacs-redisplay--late-hscroll (handle window limit)
+  "Scroll WINDOW if its painted cursor reaches column LIMIT.
+Prefixes, display strings and large faces count here: the layout knows them.
+Return non-nil if the scroll changed and HANDLE must paint again."
+  (let* ((matrix (emacs-redisplay--get-matrix handle window))
+         (cursor (and matrix (emacs-redisplay-glyph-matrix-cursor matrix)))
+         (rows (and cursor (emacs-redisplay-glyph-matrix-rows matrix))))
+    (unless (and cursor (< (cdr cursor) limit) (< (car cursor) (length rows))
+                 ;; In a row of another height the columns are no cells.
+                 (not (emacs-redisplay-glyph-row-pixel-height
+                       (aref rows (car cursor)))))
+      (let ((emacs-redisplay--hscroll-checked nil))
+        (emacs-redisplay--auto-hscroll window)))))
 
 (defun emacs-redisplay--token-rows (tokens start end width &optional buffer)
   "Wrap TOKENS into (GLYPHS START END CONTINUATION-P) visual rows.
@@ -11694,32 +11517,6 @@ The cell after a wide glyph belongs to it."
 (defvar emacs-redisplay--ignore-cursor-property nil
   "Non-nil when looking up a position, not the place to draw the cursor.")
 
-(defun emacs-redisplay--scrolled-out-p (position window)
-  "Whether the horizontal scroll of WINDOW hides POSITION at the left."
-  (let ((buffer (emacs-window-window-buffer window))
-        (columns (emacs-redisplay--window-hscroll window)))
-    (and (> columns 0) (emacs-redisplay--standard-buffer-p buffer)
-         (with-current-buffer buffer
-           (let* ((emacs-redisplay-truncate-lines
-                   (or truncate-lines
-                       (emacs-redisplay--truncate-partial-width-p
-                        window (emacs-window-total-cols window))))
-                  (emacs-redisplay--hscroll
-                   (emacs-redisplay--hscroll-state window buffer)))
-             (when emacs-redisplay--hscroll
-               (let* ((emacs-redisplay--xcb-window-p
-                       (emacs-redisplay--window-xcb-p window))
-                      (emacs-redisplay--pixel-cell-width
-                       (and emacs-redisplay--xcb-window-p (frame-char-width)))
-                      (unit (or emacs-redisplay--pixel-cell-width 1))
-                      (start (emacs-window-builtins--visible-line-start position t)))
-                 (< (car (emacs-redisplay--measure-line
-                          window buffer start
-                          (or (emacs-redisplay--hscroll-line-end buffer start)
-                              (point-max))
-                          position unit))
-                    (* unit (emacs-redisplay--line-hscroll start))))))))))
-
 (defun emacs-redisplay-position-cell (position window)
   "Return (CELL ROW PIXELS) of POSITION in WINDOW's last paint, or nil.
 PIXELS is the distance from the left edge of the text.  Unlike a glyph lookup
@@ -11738,7 +11535,7 @@ this also answers at the end of a line."
                         (emacs-redisplay--visual-cursor-for-point
                          matrix position)))))
     (when (and cursor (integerp (cdr cursor))
-               (not (emacs-redisplay--scrolled-out-p position window)))
+               (not (emacs-window-builtins--scrolled-out-p position window)))
       (let* ((row (aref (emacs-redisplay-glyph-matrix-rows matrix) (car cursor)))
              (glyphs (emacs-redisplay-glyph-row-glyphs row))
              (used (emacs-redisplay-glyph-row-used row))
@@ -11772,7 +11569,7 @@ painted rows answer; without a current paint the text is measured."
          (char-height (if gui (frame-char-height) 1))
          (cell (emacs-redisplay-position-cell position window))
          (seen (and (null cell)
-                    (not (emacs-redisplay--scrolled-out-p position window))
+                    (not (emacs-window-builtins--scrolled-out-p position window))
                     (emacs-window-pos-visible-in-window-p position window t)))
          (x (cond (cell (if gui (nth 2 cell) (car cell))) (seen (car seen))))
          (y (cond (cell (or (and gui (nth 2 (emacs-window-line-height

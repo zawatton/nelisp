@@ -411,8 +411,7 @@ selection, or buffer-local state is changed."
 
 (declare-function emacs-redisplay-posn-from-rows "emacs-redisplay")
 (declare-function emacs-redisplay-position-cell "emacs-redisplay")
-(declare-function emacs-redisplay--standard-buffer-p "emacs-redisplay")
-(declare-function emacs-redisplay--window-hscroll "emacs-redisplay")
+(declare-function emacs-window-builtins--empty-row-point "emacs-window-builtins")
 
 (defun emacs-frame-pixels-posn-at-point (&optional position window)
   "Return the position list of POSITION in WINDOW, or nil when not visible.
@@ -484,14 +483,6 @@ rows around it."
         (nelisp-ec-with-current-buffer buffer (nelisp-ec-point-max))
       (with-current-buffer buffer (point-max)))))
 
-(defun emacs-frame-pixels--line-end (window position)
-  "Return the end of the line of POSITION in WINDOW's buffer."
-  (let ((buffer (emacs-window-window-buffer window)))
-    (if (and (integerp position) (emacs-redisplay--standard-buffer-p buffer))
-        (with-current-buffer buffer
-          (save-excursion (goto-char position) (line-end-position)))
-      position)))
-
 (defun emacs-frame-pixels--posn-for-window (window geometry x y timestamp)
   "Build a point or area position for WINDOW at absolute pixels X,Y."
   (let* ((left (or (plist-get geometry :box-left) (plist-get geometry :left)))
@@ -551,11 +542,8 @@ rows around it."
                                 (and (null area)
                                      (>= x (+ (nth 2 cell) (nth 4 cell)))))))
            (point (cond ((memq area '(mode-line header-line tab-line)) nil)
-                        (empty-row
-                         (if (> (emacs-redisplay--window-hscroll window) 0)
-                             ;; The whole line is scrolled out: its end is hit.
-                             (emacs-frame-pixels--line-end window (nth 1 empty-row))
-                           (nth 1 empty-row)))
+                        (empty-row (emacs-window-builtins--empty-row-point
+                                    window (nth 1 empty-row)))
                         ((or (null cell) (and (> last-bottom 0) (>= y last-bottom)))
                          (emacs-frame-pixels--buffer-end window))
                         ((and (< x text-left) first-cell) (nth 1 first-cell))
