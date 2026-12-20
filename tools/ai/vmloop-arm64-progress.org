@@ -60,8 +60,8 @@ evidence: target/vmloop-evidence/step4-par-compare.txt sha256=191e3d1f71d6026d87
 #+NOTE: test/vm-gc-poll-stress.el turns the conservative scan off (debug switch 28) and dies with rc 139 in both modes. It dies the same way on Linux x86-64 (r164 and r165), so the cause is not specific to ARM64; it is not known, and the Linux side takes it. An earlier note here blamed the missing ARM64 stack maps without proof.
 #+NOTE: ARM64 has no stack-map table: (nelisp--debug-switch 97 2) answers -1, and nl_gc_conserv_scan then always takes the conservative scan. The walk of the 64-byte frame at block word +2168 (nl_stackmap_maponly) therefore never runs there. The offsets of that frame are checked by the byte test of vmp-enter only, not by a run.
 #+NOTE: the every-poll run (budget all) was stopped before its end in both modes; it has no result. The Linux side does not require it.
-#+NOTE: pending until the kit of the Linux side (handoff/nelisp-arm64, stress.md) has passed.
-pending
+#+NOTE: kit of the Linux side (Notes handoff/nelisp-arm64 69ce5b3d7), scan on: corpus 196/196 with 5065 collections, control and seven par files pass in both modes; 10743 loop entries in the mode 2 corpus, 0 in mode 0.
+evidence: target/vmloop-evidence/r165-linux-kit.txt sha256=a078e59b182814f74d5b5ebe9a63ef8b7d3a59a0d5000e79582f1be3b80a02a8
 
 ** S4.3 No timed job is slower in mode 2 than in mode 0
 pending
