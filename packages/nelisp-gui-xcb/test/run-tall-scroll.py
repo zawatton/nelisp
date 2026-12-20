@@ -37,7 +37,8 @@ def results(editor, name):
 
 def main():
     failed = False
-    for name in ("tall-scroll", "tall-session", "wrapped-motion", "row-heights"):
+    for name in ("tall-scroll", "tall-session", "wrapped-motion", "row-heights",
+                 "minibuffer-root"):
         lines = results(sys.argv[1], name)
         golden = HERE / f"{name}.gnu"
         if sys.argv[2:] == ["--record"]:

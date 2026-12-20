@@ -1152,6 +1152,16 @@ from the top is a count of rows."
                                         (fboundp 'emacs-frame-selected-frame)
                                         (eq frame (emacs-frame-selected-frame))))
                                (emacs-window-selected-window)))))))
+      ;; The minibuffer window is not in the tree: start from the window
+      ;; selected before it, or from the frame's other selected window.
+      (when (and root (emacs-window-window-parameter root 'minibuffer))
+        (let ((before (and (fboundp 'minibuffer-selected-window)
+                           (minibuffer-selected-window))))
+          (unless (and before (window-live-p before))
+            (setq before (frame-selected-window (window-frame root))))
+          (when (and before (window-live-p before)
+                     (not (emacs-window-window-parameter before 'minibuffer)))
+            (setq root before))))
       (while (emacs-window-parent root) (setq root (emacs-window-parent root)))
       root)))
 
