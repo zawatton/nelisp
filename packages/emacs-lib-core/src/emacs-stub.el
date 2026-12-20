@@ -1301,10 +1301,16 @@ nadvice, etc.; the runtime previously left it void."
 
 (unless (fboundp 'line-number-display-width)
   (defun line-number-display-width (&optional pixelwise)
-    "Return the line-number width of the headless selected window.
-There is no redisplay margin in the standalone.  The `columns' unit
-returns a float, while pixels and face columns return an integer."
-    (if (eq pixelwise 'columns) 0.0 0)))
+    "Return the width of the line numbers in the selected window.
+The `columns' unit returns a float that includes the blank on each side, any
+other non-nil unit returns pixels, and nil the columns of the number itself."
+    (let ((columns (if (and (not noninteractive)
+                            (fboundp 'emacs-redisplay--line-number-columns))
+                       (emacs-redisplay--line-number-columns (window-buffer))
+                     0)))
+      (cond ((eq pixelwise 'columns) (float columns))
+            (pixelwise (* columns (frame-char-width)))
+            (t (max 0 (- columns 2)))))))
 
 (unless (boundp 'display-line-numbers)
   (defvar display-line-numbers nil))

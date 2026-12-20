@@ -1370,6 +1370,76 @@ backward (scroll-down).  N nil means almost a full window."
                     t)
                 nil))))))
 
+(declare-function emacs-redisplay--cursor-for-point "emacs-redisplay")
+(declare-function emacs-redisplay-glyph-matrix-line-cache "emacs-redisplay")
+(declare-function emacs-redisplay-glyph-matrix-pixel-row-offsets "emacs-redisplay")
+(declare-function emacs-redisplay-glyph-matrix-rows "emacs-redisplay")
+(declare-function emacs-redisplay-glyph-row-pixel-height "emacs-redisplay")
+
+(defun emacs-window-line-height (line window)
+  "Return (HEIGHT VPOS YPOS OFFBOT) of text LINE in WINDOW's last paint.
+LINE nil is the line the cursor was painted on; a negative one counts from
+the end.  As in GNU Emacs the answer is nil when the window has changed since.
+It is also nil with a header or tab line or a vertical scroll offset; the
+caller then measures the text itself."
+  (let* ((handle (or (and (fboundp 'emacs-redisplay-current-handle)
+                          (emacs-redisplay-current-handle))
+                     (bound-and-true-p nelisp-gui-frontend--redisplay)))
+         (matrix (and handle (fboundp 'emacs-redisplay-glyph-matrix)
+                      (emacs-redisplay-glyph-matrix handle window))))
+    (when (and matrix (or (null line) (integerp line))
+               (emacs-window--redisplay-matrix-current-p handle window)
+               (eql 0 (window-vscroll window t)))
+      (let* ((rows (emacs-redisplay-glyph-matrix-rows matrix))
+             (inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
+             (offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
+             (default-height (frame-char-height))
+             (bottom (window-body-height window t))
+             (first (and inputs (> (length inputs) 0) (aref inputs 0)))
+             (index 0) (y 0) (height default-height) target)
+        (unless (memq (car-safe first) '(:tab :header))
+          (setq target
+                (or line
+                    (car-safe (emacs-redisplay--cursor-for-point
+                               matrix
+                               (aref (emacs-redisplay-glyph-matrix-fingerprint
+                                      matrix)
+                                     7)))
+                    :unknown))
+          (cond
+           ((eq target :unknown) nil)
+           ((null offsets)
+            ;; All rows have the default height.  The last line is the first
+            ;; one that reaches the bottom.
+            (let ((last (1- (/ (+ bottom default-height -1) default-height))))
+              (setq index (cond ((null line) target)
+                                ((< line 0) (+ last line 1))
+                                (t (min line last)))
+                    y (* index default-height))))
+           (t
+            (let ((tops nil) (size (length rows)) (done nil))
+              (while (not done)
+                (let ((input (and inputs (< index (length inputs))
+                                  (aref inputs index))))
+                  (setq height
+                        (or (and (< index size) (not (eq (car-safe input) :mode))
+                                 (emacs-redisplay-glyph-row-pixel-height
+                                  (aref rows index)))
+                            default-height)))
+                (push (cons y height) tops)
+                (if (or (>= (+ y height) bottom)
+                        (and (>= target 0) (= index target)))
+                    (setq done t)
+                  (setq y (+ y height) index (1+ index))))
+              (when (and line (< line -1))
+                (setq index (+ index line 1))
+                (when (>= index 0)
+                  (let ((top (nth (- -1 line) tops)))
+                    (setq y (car top) height (cdr top))))))))
+          (when (and (integerp target) (>= index 0) (< y bottom))
+            (let ((hidden (max 0 (- (+ y height) bottom))))
+              (list (- height hidden) index y hidden))))))))
+
 (defun emacs-window-pos-visible-in-window-p (&optional pos window partially)
   "Return whether POS is visible in live WINDOW's canonical cell viewport.
 Support both buffer families. Native buffer rows include wrapping and tabs,

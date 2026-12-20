@@ -2,6 +2,7 @@
 
 ;;; Code:
 
+(declare-function emacs-redisplay-posn-from-rows "emacs-redisplay")
 (defun emacs-cc-census-display-w401--arity (name arguments maximum)
   "Signal an arity error when NAME receives more than MAXIMUM ARGUMENTS."
   (when (> (length arguments) maximum)
@@ -28,7 +29,12 @@ validating the window and position."
           (signal 'error '("Marker does not point anywhere"))))
       ;; No range check: even out-of-buffer integer positions simply have
       ;; no visible glyph in GNU's batch session.
-      nil)))
+      (unless (or noninteractive
+                  (not (fboundp 'emacs-redisplay-posn-from-rows)))
+        (emacs-redisplay-posn-from-rows
+         (if position (if (markerp position) (marker-position position) position)
+           (window-point window))
+         window)))))
 
 (unless (fboundp 'redisplay)
   (defun redisplay (&rest arguments)

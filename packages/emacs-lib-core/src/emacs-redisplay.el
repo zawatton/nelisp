@@ -5796,10 +5796,46 @@ FACE-HEIGHT is the live height when the resolved plist omits it."
                (or (equal family requested-family) cjk-metric)
                (cons advance family)))
       (error nil))))
+(defun emacs-redisplay--tab-glyphs (pos face display buffer overlays col)
+  "Return (GLYPHS . COLUMN) for a tab at POS that starts in column COL.
+GLYPHS are the spaces up to the next tab stop, last one first."
+  (let ((tab (max 1 emacs-redisplay-default-tab-width)) (out nil))
+    (if (and emacs-redisplay--token-pixel-x
+             (numberp emacs-redisplay--pixel-cell-width)
+             (> emacs-redisplay--pixel-cell-width 0))
+        (let* ((space-glyph (emacs-redisplay--make-text-glyph
+                             ?\s pos face display buffer overlays))
+               (space-pixels (or (emacs-redisplay-glyph-pixel-advance space-glyph)
+                                 emacs-redisplay--pixel-cell-width))
+               (stop (* tab space-pixels))
+               (advance (- stop (% emacs-redisplay--token-pixel-x stop))))
+          ;; GNU xdisp advances to the next pixel tab stop, then skips
+          ;; that stop if less than one font space remains.
+          (when (< advance space-pixels)
+            (setq advance (+ advance stop)))
+          (let ((spaces (/ (+ advance space-pixels -1) space-pixels)))
+            (dotimes (index spaces)
+              (let ((glyph (if (= index (1- spaces)) space-glyph
+                             (emacs-redisplay--make-text-glyph
+                              ?\s pos face display buffer overlays))))
+                (setf (emacs-redisplay-glyph-pixel-advance glyph)
+                      (if (= index (1- spaces))
+                          (- advance (* index space-pixels))
+                        space-pixels))
+                (push glyph out)))
+            (setq col (+ col spaces)
+                  emacs-redisplay--token-pixel-x
+                  (+ emacs-redisplay--token-pixel-x advance))))
+      (let ((spaces (- tab (% col tab))))
+        (dotimes (_ spaces)
+          (push (emacs-redisplay--make-text-glyph
+                 ?\s pos face display buffer overlays) out))
+        (setq col (+ col spaces))))
+    (cons out col)))
+
 (defun emacs-redisplay--string-tokens (string pos face display buffer overlays col)
   "Return (REVERSED-TOKENS . COLUMN) for a display STRING anchored at POS."
-  (let ((out nil) (previous nil) (i 0)
-        (rd-tab (max 1 emacs-redisplay-default-tab-width)))
+  (let ((out nil) (previous nil) (i 0))
     (while (< i (length string))
       (let* ((ch (aref string i))
              (own-face (emacs-redisplay--string-face-at string i face)))
@@ -5813,38 +5849,9 @@ FACE-HEIGHT is the live height when the resolved plist omits it."
           (setf (emacs-redisplay-glyph-composition previous)
                 (append (emacs-redisplay-glyph-composition previous) (list ch))))
          ((= ch ?\t)
-          (if (and emacs-redisplay--token-pixel-x
-                   (numberp emacs-redisplay--pixel-cell-width)
-                   (> emacs-redisplay--pixel-cell-width 0))
-              (let* ((space-glyph (emacs-redisplay--make-text-glyph
-                                   ?\s pos own-face display buffer overlays))
-                     (space-pixels (or (emacs-redisplay-glyph-pixel-advance space-glyph)
-                                       emacs-redisplay--pixel-cell-width))
-                     (stop (* rd-tab space-pixels))
-                     (residual (% emacs-redisplay--token-pixel-x stop))
-                     (advance (- stop residual)))
-                ;; GNU xdisp advances to the next pixel tab stop, then skips
-                ;; that stop if less than one font space remains.
-                (when (< advance space-pixels)
-                  (setq advance (+ advance stop)))
-                (let ((spaces (/ (+ advance space-pixels -1) space-pixels)))
-                  (dotimes (index spaces)
-                    (let* ((glyph (if (= index (1- spaces)) space-glyph
-                                    (emacs-redisplay--make-text-glyph
-                                     ?\s pos own-face display buffer overlays)))
-                           (pixels (if (= index (1- spaces))
-                                       (- advance (* index space-pixels))
-                                     space-pixels)))
-                      (setf (emacs-redisplay-glyph-pixel-advance glyph) pixels)
-                      (push glyph out)))
-                  (setq col (+ col spaces)
-                        emacs-redisplay--token-pixel-x
-                        (+ emacs-redisplay--token-pixel-x advance))))
-            (let ((spaces (- rd-tab (% col rd-tab))))
-              (dotimes (_ spaces)
-                (push (emacs-redisplay--make-text-glyph
-                       ?\s pos own-face display buffer overlays) out))
-              (setq col (+ col spaces)))))
+          (let ((tab (emacs-redisplay--tab-glyphs
+                      pos own-face display buffer overlays col)))
+            (setq out (append (car tab) out) col (cdr tab))))
          (t
           (setq previous (emacs-redisplay--make-text-glyph
                           ch pos own-face display buffer overlays))
@@ -6231,6 +6238,11 @@ changes.  Source positions remain absolute even when display text shrinks."
                                                (* (max 1 (emacs-redisplay-glyph-width glyph))
                                                   emacs-redisplay--pixel-cell-width))))))))
                           (unless last-glyph (setq previous nil))))
+                       ((= char ?\t)
+                        (let ((tab (emacs-redisplay--tab-glyphs
+                                    char-pos face display buffer active col)))
+                          (setq out (append (car tab) out) col (cdr tab)
+                                previous nil hidden-before nil)))
                        ((and (or (< char 32) (= char 127) (>= char #x3fff80)
                                  (and unibyte (>= char 128)))
                              emacs-redisplay--xcb-window-p
@@ -6904,8 +6916,8 @@ Two consecutive redisplays with `equal' fingerprints can reuse the
 cached matrix and skip the rebuild (= Phase 3.B.5 short-circuit).
 Captures: buffer identity + size + point + narrow bounds + modification
 tick (including property changes for native buffers),
-plus window start/point/width/height.  XCB also captures visible overlay
-state so movement and property changes can invalidate retained rows."
+plus window start/point/width/height and the state of the visible overlays,
+so their movement and property changes can invalidate retained rows."
   (let ((buf-size 0)
         (buf-point 0)
         (buf-narrow-start nil)
@@ -7002,11 +7014,11 @@ state so movement and property changes can invalidate retained rows."
             (and emacs-redisplay--xcb-window-p
                  (emacs-redisplay--display-table-style buffer))
             (emacs-redisplay--tab-line-spans window buffer width)
-            (and emacs-redisplay--xcb-window-p
-                 (emacs-redisplay--visible-overlay-fingerprint
-                  buffer (emacs-window-start window)
-                  (emacs-window-window-parameter
-                   window 'emacs-redisplay-window-end)))
+            ;; An overlay changes without any buffer tick.
+            (emacs-redisplay--visible-overlay-fingerprint
+             buffer (emacs-window-start window)
+             (emacs-window-window-parameter
+              window 'emacs-redisplay-window-end))
             (and emacs-redisplay--xcb-window-p (boundp 'face-remapping-alist)
                  (copy-tree
                   (emacs-redisplay--ml-local 'face-remapping-alist buffer nil)))
@@ -11193,6 +11205,82 @@ POINT on MATRIX's current rows."
         (setq i (1+ i))))
     (and cursor (cons row-index (or column (cdr cursor))))))
 
+(defun emacs-redisplay--row-cells (row)
+  "Return a vector of the cells where ROW's glyphs start, and where they end.
+The cell after a wide glyph belongs to it."
+  (let* ((glyphs (emacs-redisplay-glyph-row-glyphs row))
+         (used (emacs-redisplay-glyph-row-used row))
+         (cells (make-vector (1+ used) 0))
+         (cell 0) (wide nil) (index 0))
+    (while (< index used)
+      (let* ((glyph (aref glyphs index))
+             (width (if glyph (max 1 (or (emacs-redisplay-glyph-width glyph) 1))
+                      (if wide 0 1))))
+        (aset cells index cell)
+        (setq cell (+ cell width) wide (and glyph (> width 1)) index (1+ index))))
+    (aset cells used cell)
+    cells))
+
+(defun emacs-redisplay-position-cell (position window)
+  "Return (CELL ROW PIXELS) of POSITION in WINDOW's last paint, or nil.
+PIXELS is the distance from the left edge of the text.  Unlike a glyph lookup
+this also answers at the end of a line."
+  (let* ((handle (or (and (fboundp 'emacs-redisplay-current-handle)
+                          (emacs-redisplay-current-handle))
+                     (bound-and-true-p nelisp-gui-frontend--redisplay)
+                     (bound-and-true-p nemacs-main--redisplay)))
+         (matrix (and handle (emacs-redisplay-handlep handle)
+                      (emacs-redisplay-handle-alive-p handle)
+                      (fboundp 'emacs-window--redisplay-matrix-current-p)
+                      (emacs-window--redisplay-matrix-current-p handle window)
+                      (emacs-redisplay--get-matrix handle window)))
+         (cursor (and matrix
+                      (emacs-redisplay--visual-cursor-for-point matrix position))))
+    (when (and cursor (integerp (cdr cursor)))
+      (let* ((row (aref (emacs-redisplay-glyph-matrix-rows matrix) (car cursor)))
+             (glyphs (emacs-redisplay-glyph-row-glyphs row))
+             (used (emacs-redisplay-glyph-row-used row))
+             (column (min (cdr cursor) used)))
+        ;; Blanks that fill the row belong to no character.  The empty slot
+        ;; after a wide glyph is its second half.
+        (when (= column used)
+          (while (and (> column 0)
+                      (let ((glyph (aref glyphs (1- column)))
+                            (before (and (> column 1) (aref glyphs (- column 2)))))
+                        (if glyph
+                            (and (null (emacs-redisplay-glyph-buf-pos glyph))
+                                 (eq (emacs-redisplay-glyph-char glyph) ?\s))
+                          (not (and before (> (or (emacs-redisplay-glyph-width
+                                                   before) 1) 1))))))
+            (setq column (1- column))))
+        (list (aref (emacs-redisplay--row-cells row) column) (car cursor)
+              (emacs-redisplay-glyph-row-pixel-offset
+               row column (or emacs-redisplay--pixel-cell-width
+                              (frame-char-width))))))))
+
+(declare-function emacs-window-line-height "emacs-window")
+(declare-function emacs-window-pos-visible-in-window-p "emacs-window")
+
+(defun emacs-redisplay-posn-from-rows (position window)
+  "Return a position list for POSITION in WINDOW without a glyph of its own.
+That is the end of a line, an empty line, or any position of a terminal.  The
+painted rows answer; without a current paint the text is measured."
+  (let* ((gui (bound-and-true-p nelisp-gui-frontend--redisplay))
+         (char-width (if gui (frame-char-width) 1))
+         (char-height (if gui (frame-char-height) 1))
+         (cell (emacs-redisplay-position-cell position window))
+         (seen (and (null cell)
+                    (emacs-window-pos-visible-in-window-p position window t)))
+         (x (cond (cell (if gui (nth 2 cell) (car cell))) (seen (car seen))))
+         (y (cond (cell (or (and gui (nth 2 (emacs-window-line-height
+                                             (nth 1 cell) window)))
+                            (* (nth 1 cell) char-height)))
+                  (seen (cadr seen)))))
+    (when (and x y)
+      (list window position (cons x y) 0 nil position
+            (cons (/ x char-width) (/ y char-height))
+            nil (cons 0 0) (cons char-width char-height)))))
+
 (defun emacs-redisplay-move-point-vertically (column count)
   "Move point by COUNT painted rows to COLUMN using the selected GUI matrix.
 Return COUNT when the target row is already in the matrix, or nil when the
@@ -11200,9 +11288,7 @@ caller should use its general vertical-motion fallback."
   (when (and (integerp column) (integerp count)
              (fboundp 'emacs-window-selected-window)
              (emacs-redisplay--standard-buffer-p (current-buffer)))
-    (if (= count 0)
-        0
-      (let* ((window (emacs-window-selected-window))
+    (let* ((window (emacs-window-selected-window))
              (handle (or (and (fboundp 'emacs-redisplay-current-handle)
                               (emacs-redisplay-current-handle))
                          (and (boundp 'nelisp-gui-frontend--redisplay)
@@ -11212,6 +11298,8 @@ caller should use its general vertical-motion fallback."
              (matrix (and window handle
                           (emacs-redisplay-handlep handle)
                           (emacs-redisplay-handle-alive-p handle)
+                          (fboundp 'emacs-window--redisplay-matrix-current-p)
+                          (emacs-window--redisplay-matrix-current-p handle window)
                           (emacs-redisplay--get-matrix handle window)))
              (cursor (and matrix
                           (emacs-redisplay--visual-cursor-for-point matrix (point))))
@@ -11222,22 +11310,31 @@ caller should use its general vertical-motion fallback."
           (let* ((row (aref rows target-index))
                  (glyphs (emacs-redisplay-glyph-row-glyphs row))
                  (used (emacs-redisplay-glyph-row-used row))
-                 (cell 0) (best-position nil) (best-distance nil))
+                 (cells (and glyphs (emacs-redisplay--row-cells row)))
+                 ;; COLUMN counts from the text, after any line number.
+                 (column (+ column (emacs-redisplay--line-number-columns
+                                    (window-buffer))))
+                 (best-position nil) (best-distance nil) (text-end 0))
             (when (and glyphs (> used 0))
               (dotimes (i used)
                 (let* ((glyph (aref glyphs i))
                        (position (and glyph
                                       (emacs-redisplay--effective-buf-pos row glyph)))
-                       (width (max 1 (or (and glyph
-                                              (emacs-redisplay-glyph-width glyph))
-                                         1)))
+                       (cell (aref cells i)) (next (aref cells (1+ i)))
                        (distance (cond ((< column cell) (- cell column))
-                                       ((< column (+ cell width)) 0)
-                                       (t (- column (1- (+ cell width)))))))
+                                       ((< column next) 0)
+                                       (t (- column (1- next))))))
+                  (when position (setq text-end next))
                   (when (and position
                              (or (null best-distance) (< distance best-distance)))
-                    (setq best-position position best-distance distance))
-                  (setq cell (+ cell width))))
+                    (setq best-position position best-distance distance))))
+            ;; A column past a short line is the end of that line, not its
+            ;; last character.
+            (when (and best-position (>= column text-end)
+                       (< best-position (point-max))
+                       (not (eq (char-after best-position) ?\n))
+                       (memq (char-after (1+ best-position)) '(nil ?\n)))
+              (setq best-position (1+ best-position)))
             (setq best-position
                   (or best-position
                       (emacs-redisplay-glyph-row-start-pos row)))
@@ -11245,7 +11342,7 @@ caller should use its general vertical-motion fallback."
                        (<= (point-min) best-position)
                        (<= best-position (point-max)))
               (goto-char best-position)
-              count))))))))
+              count)))))))
 
 (defun emacs-redisplay-line-is-continued-p ()
   "Return non-nil if POINT's selected-window display row wraps onward.
@@ -11672,7 +11769,9 @@ jumps use the sparse line index so folded regions do not need a full scan."
           (aset vec (+ i margin) (aref body i)))
         ;; Slots 9-12 track gutter width, line number, source position, and the
         ;; disable property for cheap cursor-only updates.
+        ;; A wrapped row carries fewer slots than a whole line.
         (push (append (list vec) (cdr entry)
+                      (make-list (max 0 (- 9 (length entry))) nil)
                       (list columns line position disabled))
               out)
         (setq previous-position position previous-line line))

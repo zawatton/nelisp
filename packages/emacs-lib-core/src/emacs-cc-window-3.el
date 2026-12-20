@@ -2,6 +2,7 @@
 
 ;;; Code:
 
+(declare-function emacs-window-line-height "emacs-window")
 (defun emacs-cc-window-3--check-window (window live)
   "Check WINDOW using the requested LIVE predicate and return it."
   (let ((predicate (if live 'window-live-p 'window-valid-p)))
@@ -118,7 +119,10 @@
       (when (and line (not (memq line '(header-line mode-line)))
                  (not (integerp line)))
         (signal 'wrong-type-argument (list 'integerp line)))
-      nil)))
+      ;; A batch frame has no painted rows.
+      (unless (or noninteractive (symbolp (or line 0))
+                  (not (fboundp 'emacs-window-line-height)))
+        (emacs-window-line-height line win)))))
 
 (unless (fboundp 'window-lines-pixel-dimensions)
   (defun window-lines-pixel-dimensions (&optional window first last body inverse left)

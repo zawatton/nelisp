@@ -3495,6 +3495,12 @@
                      (emacs-redisplay-mini-required-lines
                       (make-string 19 ?a) 10 20 capacity)))))
       (should (= 80 (nelisp-gui-pango--pixel-row-capacity 80 t nil)))
+      (with-temp-buffer
+        (insert "a\n")
+        (setq-local display-line-numbers t)
+        (let ((nelisp-gui-pango-cell-width 9))
+          (should (= (- 80 36) (nelisp-gui-pango--pixel-row-capacity
+                                80 nil t (current-buffer))))))
       (should (= 80 (nelisp-gui-pango--pixel-row-capacity 80 nil t)))
       (should (= 80
                  (nelisp-gui-pango--mini-preflight-pixel-width
@@ -4233,6 +4239,136 @@ every edit; with FRESH non-nil the last one builds a new matrix."
         (let ((typed (gui-incremental--font-lock-rows edits nil)))
           (should-not (equal plain typed))
           (should (equal (gui-incremental--font-lock-rows edits t) typed)))))))
+
+;; A goal column past a short row is the end of its line; a float column,
+;; as `line-move-visual' passes it, counts as a whole one.
+;; The numbers of a wrapped line must not land in its position offset.
+(ert-deftest emacs-redisplay-test-numbered-wrapped-row-slots ()
+  (with-temp-buffer
+    (insert "one\n" (make-string 30 ?a) "\n")
+    (setq-local display-line-numbers t)
+    (let ((rows (emacs-redisplay--numbered-rows
+                 (list (list (make-vector 10 nil) 5 15 nil)
+                       (list (make-vector 10 nil) 15 25 t nil nil nil nil nil))
+                 (current-buffer) 14 4 1)))
+      (dolist (row rows)
+        (should-not (nth 5 row))
+        (should (= (nth 9 row) 4))
+        (should (= (nth 10 row) 2))))))
+
+;; Hiding text with an overlay changes no buffer tick.
+(ert-deftest emacs-redisplay-test-terminal-snapshot-sees-overlays ()
+  (with-temp-buffer
+    (insert "one\ntwo\nthree\n")
+    (let* ((emacs-redisplay--xcb-window-p nil)
+           (emacs-redisplay--xcb-paint-overlay-layer nil)
+           (overlay (make-overlay 4 8))
+           (before (emacs-redisplay--visible-overlay-fingerprint
+                    (current-buffer) 1 10)))
+      (overlay-put overlay 'invisible t)
+      (should-not (equal before (emacs-redisplay--visible-overlay-fingerprint
+                                 (current-buffer) 1 10))))))
+
+;; A tab in buffer text fills the cells up to the next tab stop.
+(ert-deftest emacs-redisplay-test-buffer-text-tab-stops ()
+  (with-temp-buffer
+    (insert "\tone\tx\nab\tcd\n")
+    (let* ((emacs-redisplay--token-pixel-x nil)
+           (emacs-redisplay-default-tab-width 8)
+           (tokens (emacs-redisplay--display-tokens
+                    (buffer-string) 1 (current-buffer) nil))
+           (column 0) (seen nil))
+      (dolist (token tokens)
+        (if (emacs-redisplay--token-newline-p token) (setq column 0)
+          (should-not (eq (emacs-redisplay-glyph-char token) ?\t))
+          (unless (assq (emacs-redisplay-glyph-buf-pos token) seen)
+            (push (cons (emacs-redisplay-glyph-buf-pos token) column) seen))
+          (setq column (+ column (emacs-redisplay-glyph-width token)))))
+      (should (equal (nreverse seen)
+                     '((1 . 0) (2 . 8) (3 . 9) (4 . 10) (5 . 11) (6 . 16)
+                       (8 . 0) (9 . 1) (10 . 2) (11 . 8) (12 . 9)))))))
+
+(ert-deftest emacs-redisplay-test-vertical-motion-goal-column ()
+  (require 'emacs-cc-indent-1)
+  (with-temp-buffer
+    (insert "long line\nend\nlast")
+    (let* ((glyphs (lambda (from to)
+                     (vconcat (mapcar (lambda (p) (emacs-redisplay--make-glyph
+                                                   :char (char-after p) :width 1
+                                                   :buf-pos p))
+                                      (number-sequence from to)))))
+           (rows (vector (emacs-redisplay--make-glyph-row
+                          :glyphs (funcall glyphs 1 9) :used 9 :start-pos 1)
+                         (emacs-redisplay--make-glyph-row
+                          :glyphs (funcall glyphs 11 13) :used 3 :start-pos 11)
+                         (emacs-redisplay--make-glyph-row
+                          :glyphs (funcall glyphs 15 18) :used 4 :start-pos 15)))
+           (matrix (emacs-redisplay--make-glyph-matrix :rows rows))
+           (noninteractive nil) (line-move-visual t)
+           (line-move-ignore-invisible nil)
+           (move (lambda (column count)
+                   (goto-char 3)
+                   (emacs-cc-indent-1--vertical-motion (cons column count))
+                   (point))))
+      (cl-letf (((symbol-function 'emacs-redisplay-current-handle) (lambda () 'h))
+                ((symbol-function 'emacs-redisplay-handlep) (lambda (_) t))
+                ((symbol-function 'emacs-redisplay-handle-alive-p) (lambda (_) t))
+                ((symbol-function 'emacs-redisplay--standard-buffer-p) (lambda (_) t))
+                ((symbol-function 'emacs-redisplay--get-matrix) (lambda (&rest _) matrix))
+                ((symbol-function 'emacs-redisplay--effective-buf-pos)
+                 (lambda (_row glyph) (emacs-redisplay-glyph-buf-pos glyph)))
+                ((symbol-function 'emacs-redisplay--visual-cursor-for-point)
+                 (lambda (&rest _) '(0 . 2))))
+        (should (= (funcall move 2 1) 13))
+        (should (= (funcall move 2.0 1) 13))
+        (should (= (funcall move 3 1) 14))
+        (should (= (funcall move 8.0 1) 14))
+        (should (= (funcall move 1.5 1) 12))
+        (should (= (funcall move 9 2) 19))))))
+
+;; `window-line-height' answers from the painted rows, as GNU Emacs does.
+(ert-deftest emacs-redisplay-test-window-line-height-from-painted-rows ()
+  (with-temp-buffer
+    (insert "one\ntwo\nthree\nfour\nfive\n")
+    (goto-char 5)
+    (let* ((buffer (current-buffer))
+           (window (emacs-window-selected-window))
+           (rows (vconcat (mapcar (lambda (_) (emacs-redisplay--make-glyph-row))
+                                  '(1 2 3 4 5))))
+           (fingerprint (make-vector 40 nil))
+           (matrix (emacs-redisplay--make-glyph-matrix :rows rows))
+           (current t) (bottom 90))
+      (aset fingerprint 0 buffer)
+      (aset fingerprint 7 5)
+      (setf (emacs-redisplay-glyph-matrix-fingerprint matrix) fingerprint)
+      (cl-letf (((symbol-function 'emacs-redisplay-current-handle) (lambda () 'h))
+                ((symbol-function 'emacs-redisplay-glyph-matrix)
+                 (lambda (&rest _) matrix))
+                ((symbol-function 'emacs-window--redisplay-matrix-current-p)
+                 (lambda (&rest _) current))
+                ((symbol-function 'emacs-redisplay--cursor-for-point)
+                 (lambda (_matrix point) (and (= point 5) '(1 . 0))))
+                ((symbol-function 'frame-char-height) (lambda (&rest _) 18))
+                ((symbol-function 'window-vscroll) (lambda (&rest _) 0))
+                ((symbol-function 'window-body-height) (lambda (&rest _) bottom)))
+        (should (equal (emacs-window-line-height nil window) '(18 1 18 0)))
+        (should (equal (emacs-window-line-height 2 window) '(18 2 36 0)))
+        (should (equal (emacs-window-line-height -1 window) '(18 4 72 0)))
+        (should (equal (emacs-window-line-height 40 window) '(18 4 72 0)))
+        (should-not (emacs-window-line-height -6 window))
+        ;; Values of GNU Emacs 31.1 for a partly visible last line.
+        (setq bottom 77)
+        (should (equal (emacs-window-line-height -1 window) '(5 4 72 13)))
+        (should (equal (emacs-window-line-height -2 window) '(18 3 54 0)))
+        ;; A taller second row moves the rows after it.
+        (setf (emacs-redisplay-glyph-row-pixel-height (aref rows 1)) 36
+              (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix)
+              (vector 0 0 18 18 18))
+        (should (equal (emacs-window-line-height nil window) '(36 1 18 0)))
+        (should (equal (emacs-window-line-height 2 window) '(18 2 54 0)))
+        (should (equal (emacs-window-line-height -1 window) '(5 3 72 13)))
+        (setq current nil)
+        (should-not (emacs-window-line-height nil window))))))
 
 ;; The text kept around a typed row leaves out folded text.
 (ert-deftest emacs-redisplay-test-visible-text-pieces-skip-folds ()
