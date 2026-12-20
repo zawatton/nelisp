@@ -5118,6 +5118,15 @@ text-property `mouse-face' by the same priority rule."
 
 (defvar emacs-redisplay--pixel-variable-row-height-p)
 
+(defun emacs-redisplay--fallback-font-height (family metrics)
+  "Return the height of fallback FAMILY in a face with font METRICS.
+Return nil when FAMILY is the face's own or the size is the default one."
+  (and family (nth 2 metrics) (not (equal family (car metrics)))
+       (condition-case nil
+           (emacs-frame-pixels-query
+            :font-height family (nth 1 metrics) 400 0)
+         (error nil))))
+
 (defun emacs-redisplay--make-text-glyph-1
     (char pos face display buffer overlays)
   "Build the glyph of `emacs-redisplay--make-text-glyph' from its inputs."
@@ -5165,7 +5174,10 @@ text-property `mouse-face' by the same priority rule."
                   (unless (= (round nelisp-gui-pango--realized-font-size)
                              (nth 1 metrics))
                     (nth 1 metrics))
-                  (emacs-redisplay-glyph-pixel-height g) (nth 2 metrics))))))
+                  (emacs-redisplay-glyph-pixel-height g)
+                  (or (emacs-redisplay--fallback-font-height
+                       (cdr-safe pixel-font) metrics)
+                      (nth 2 metrics)))))))
     g))
 
 (defsubst emacs-redisplay--make-text-glyph
@@ -5296,15 +5308,14 @@ Once a run has measured its font, printable ASCII needs no further lookup."
             (setq found t))))
       found)))
 
-(defun emacs-redisplay--pixel-face-metrics (face buffer &optional integer-size)
-  "Return (FAMILY SIZE ROW-HEIGHT) for FACE, cached during one rebuild.
-INTEGER-SIZE selects whole-pixel font metrics for tab-line decorations."
+(defun emacs-redisplay--pixel-face-metrics (face buffer)
+  "Return (FAMILY SIZE ROW-HEIGHT) for FACE, cached during one rebuild."
   (when emacs-redisplay--pixel-variable-row-height-p
     (let* ((remapping (and buffer (boundp 'face-remapping-alist)
                            (condition-case nil
                                (buffer-local-value 'face-remapping-alist buffer)
                              (error nil))))
-           (key (list face remapping integer-size))
+           (key (list face remapping))
            (cached (and emacs-redisplay--rebuild-pixel-face-cache
                         (gethash key emacs-redisplay--rebuild-pixel-face-cache
                                  'emacs-redisplay--cache-miss))))
@@ -5362,8 +5373,8 @@ INTEGER-SIZE selects whole-pixel font metrics for tab-line decorations."
                                        (* effective-height remap-height)
                                      remap-height)))
           (setq size (max 1.0 (/ (* effective-height dpi) 720.0)))
-          (when integer-size
-            (setq size (float (floor size))))
+          ;; GNU Emacs opens a font at whole pixels.
+          (setq size (float (floor size)))
           (unless (= size (round renderer-size))
             (setq row-height
                   (or (condition-case nil
@@ -7074,7 +7085,7 @@ previous row of the same logical line (Doc 06 E1)."
           (let* ((face (emacs-redisplay-glyph-face glyph))
                  (data
                   (or (gethash face metrics-by-face)
-                      (let* ((metrics (emacs-redisplay--pixel-face-metrics face buffer t))
+                      (let* ((metrics (emacs-redisplay--pixel-face-metrics face buffer))
                              (attributes (emacs-redisplay--face-resolve-spec face 0 nil))
                              (box (plist-get attributes :box))
                              (edges (if (consp box) (plist-get box :line-width) box))

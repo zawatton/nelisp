@@ -1179,6 +1179,38 @@ The ordered FcFontList projection is cached independently of frame rules."
         (puthash key height nelisp-gui-pango--font-height-cache)
         height))))
 
+(defun nelisp-gui-pango--font-baseline (family pixel-size)
+  "Return the baseline of FAMILY at PIXEL-SIZE, in pixels from its top.
+The size is taken in whole pixels, as GNU Emacs opens a font."
+  (let* ((size (float (max 1 (floor pixel-size))))
+         (key (list :baseline family size nelisp-gui-pango-dpi)))
+    (or (gethash key nelisp-gui-pango--font-height-cache)
+        (puthash key (nth 2 (nelisp-gui-pango--layout-font-metrics
+                             (or family nelisp-gui-pango-font) size 400 0))
+                 nelisp-gui-pango--font-height-cache))))
+
+(defun nelisp-gui-pango--row-baseline (row)
+  "Return the baseline of text ROW, that of its tallest font."
+  (let ((baseline nelisp-gui-pango-baseline))
+    (when (and (emacs-redisplay-glyph-row-pixel-height row)
+               (not (memq (car-safe nelisp-gui-pango--row-input)
+                          '(:mode :tab :header))))
+      (let ((glyphs (emacs-redisplay-glyph-row-glyphs row)) (i 0)
+            (used (emacs-redisplay-glyph-row-used row)) family size)
+        (while (< i used)
+          (let* ((glyph (aref glyphs i))
+                 (glyph-size (and glyph (emacs-redisplay-glyph-pixel-size glyph))))
+            ;; A run of one font is asked for once.
+            (when (and glyph-size
+                       (not (and (eql glyph-size size)
+                                 (equal family (emacs-redisplay-glyph-pixel-family glyph)))))
+              (setq size glyph-size
+                    family (emacs-redisplay-glyph-pixel-family glyph)
+                    baseline (max baseline
+                                  (nelisp-gui-pango--font-baseline family size)))))
+          (setq i (1+ i)))))
+    baseline))
+
 (defun nelisp-gui-pango--font-width (family pixel-size weight style)
   "Return Pango's realized monospace advance for FAMILY at PIXEL-SIZE."
   (let* ((key (list family pixel-size weight style nelisp-gui-pango-dpi))
@@ -2200,6 +2232,7 @@ pixels as four edge strips with half the scalar calls."
            nelisp-gui-pango--default-background))
          (paint-start (and nelisp-gui-pango--trace-fields (float-time)))
          (batch-painted nil)
+         (nelisp-gui-pango-baseline (nelisp-gui-pango--row-baseline row))
          (nelisp-gui-pango--row-y-offset row-y-offset)
          (nelisp-gui-pango--current-row-height height)
          (nelisp-gui-pango--row-inset row-inset)
@@ -2944,7 +2977,8 @@ ITERATION-GUARD, when non-nil, is called once for each visited row."
 
 (defun nelisp-gui-pango-row (r glyph-row left top width)
   "Paint the shared matrix row, reusing glyph grouping when its inputs match."
-  (let* ((span (and (null (cdr nelisp-gui-pango--row-paint-overlays))
+  (let* ((nelisp-gui-pango-baseline (nelisp-gui-pango--row-baseline glyph-row))
+         (span (and (null (cdr nelisp-gui-pango--row-paint-overlays))
                     (car nelisp-gui-pango--row-paint-overlays)))
          (row-face (and span
                         (null nelisp-gui-pango--region)
