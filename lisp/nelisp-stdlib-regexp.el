@@ -33,6 +33,8 @@
 (defvar nelisp-casetab--native-range)
 
 (defvar nelisp--current-buffer)
+(defvar syntax-propertize-function)
+(defvar char-property-alias-alist)
 
 (defvar nlre--last-buffer)
 
@@ -4953,8 +4955,8 @@ FROM is the first one-based position the search can read: the character before
 its start, or nil (the buffer start) when the caller cannot name one."
   (or (nlre--nat-property-independent-p program)
     ;; Every read of a special variable costs about 100 instructions here, so
-    ;; the buffer is read once.
-    (let ((buffer (and (boundp 'nelisp--current-buffer) nelisp--current-buffer)))
+    ;; the buffer is read once.  The runtime defines all of them at boot.
+    (let ((buffer nelisp--current-buffer))
     (when buffer
     (let ((end (if (integerp search-end)
                    (min (1+ (aref buffer 14))
@@ -4971,7 +4973,7 @@ its start, or nil (the buffer start) when the caller cannot name one."
 		(or (null (aref buffer 8))
                     (= (aref buffer 8)
                        (1+ (aref buffer 14)))))
-	   (or (not (and (boundp 'syntax-propertize-function) syntax-propertize-function))
+	   (or (not syntax-propertize-function)
                (and (boundp 'syntax-propertize--done)
                     (integerp syntax-propertize--done)
                     (>= syntax-propertize--done end)))
@@ -4979,10 +4981,8 @@ its start, or nil (the buffer start) when the caller cannot name one."
              (and proof
 		  (progn
                     (nlre--nat-cls-fill)
-                    (if (and (not (and (boundp 'default-text-properties)
-                                       default-text-properties))
-                             (not (and (boundp 'char-property-alias-alist)
-                                       (assq 'syntax-table char-property-alias-alist))))
+                    (if (and (not default-text-properties)
+                             (not (assq 'syntax-table char-property-alias-alist)))
                         (let ((answer :decline) (keys :none))
                           ;; With nothing remembered, only a buffer that has keys starts a memo.
                           (if (> (hash-table-count nelisp--synmemo-table) 0)

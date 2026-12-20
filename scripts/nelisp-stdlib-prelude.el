@@ -1675,24 +1675,38 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
 
 ;; Doc 143 worklist A (WRITE): delq/delete were void in the reader runtime
 ;; (not in source).  List forms (the dominant use); rebuild semantics.
-(defun delq (elt list)
-  (unless (listp list) (signal 'wrong-type-argument (list 'listp list)))
-  (let ((acc nil) (tail list) (slow list) (power 2) (left 2))
-    (when (proper-list-p list)
-      ;; The native check is cheaper than counting cells in this loop.
-      (while tail
-        (if (not (eq (car tail) elt))
-            (setq acc (cons (car tail) acc)))
-        (setq tail (cdr tail))))
-    ;; GNU FOR_EACH_TAIL: a cycle signals (circular-list TAIL) at detection.
+(defun nelisp--circular-error (list)
+  "Signal `circular-list' for a circular LIST, naming GNU's cell; or return.
+GNU FOR_EACH_TAIL finds the cycle with the same walk."
+  (let ((tail list) (slow list) (power 2) (left 2))
     (while (consp tail)
-      (if (not (eq (car tail) elt))
-          (setq acc (cons (car tail) acc)))
+      (setq tail (cdr tail))
+      (setq left (1- left))
+      (if (= left 0)
+          (setq power (* power 2) left power slow tail)
+        (if (eq tail slow) (signal 'circular-list (list tail)))))))
+(defun nelisp--delete-improper (elt seq)
+  "Signal GNU's error of `delete' for a circular or dotted SEQ.
+The elements before the error are removed first, as there."
+  (let ((prev nil) (tail seq) (slow seq) (power 2) (left 2))
+    (while (consp tail)
+      (if (equal (car tail) elt)
+          (if prev (setcdr prev (cdr tail)) (setq seq (cdr tail)))
+        (setq prev tail))
       (setq tail (cdr tail))
       (setq left (1- left))
       (if (= left 0)
           (setq power (* power 2) left power slow tail)
         (if (eq tail slow) (signal 'circular-list (list tail)))))
+    (signal 'wrong-type-argument (list 'listp seq))))
+(defun delq (elt list)
+  (unless (listp list) (signal 'wrong-type-argument (list 'listp list)))
+  (unless (proper-list-p list) (nelisp--circular-error list))
+  (let ((acc nil) (tail list))
+    (while (consp tail)
+      (if (not (eq (car tail) elt))
+          (setq acc (cons (car tail) acc)))
+      (setq tail (cdr tail)))
     ;; GNU names the list without the elements deleted so far.
     (when tail
       (while acc (setq tail (cons (car acc) tail) acc (cdr acc)))
@@ -1712,27 +1726,15 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
     ;; end-of-list check comes AFTER the leading drop and names what is left:
     ;; (delete 1 '(1 . 2)) is `listp 2' while (delete nil '(1 . 2)) is
     ;; `listp (1 . 2)', because the first call has already walked past the 1.
-    (let ((prev nil) (tail seq) (slow seq) (power 2) (left 2))
-      (when (proper-list-p seq)
-        (while (and seq (equal (car seq) elt))
-          (setq seq (cdr seq)))
-        (setq prev seq tail nil)
-        (while prev
-          (setq slow (cdr prev))
-          (if (and slow (equal (car slow) elt))
-              (setcdr prev (cdr slow))
-            (setq prev slow))))
-      (while (consp tail)
-        (if (equal (car tail) elt)
-            (if prev (setcdr prev (cdr tail)) (setq seq (cdr tail)))
-          (setq prev tail))
-        (setq tail (cdr tail))
-        (setq left (1- left))
-        (if (= left 0)
-            (setq power (* power 2) left power slow tail)
-          (if (eq tail slow) (signal 'circular-list (list tail)))))
-      (when tail (signal 'wrong-type-argument (list 'listp seq)))
-      seq))
+    (if (proper-list-p seq)
+        (let ((prev nil) (tail seq))
+          (while tail
+            (if (equal (car tail) elt)
+                (if prev (setcdr prev (cdr tail)) (setq seq (cdr tail)))
+              (setq prev tail))
+            (setq tail (cdr tail)))
+          seq)
+      (nelisp--delete-improper elt seq)))
    ((or (vectorp seq) (stringp seq))
     (let ((keep nil) (i 0) (n (length seq)))
       (while (< i n)
@@ -2572,16 +2574,17 @@ ACTION is `upper', `lower', `capitalize', or `initials'."
     n))
 
 (defun proper-list-p (object)
-  ;; A circular list is not proper: Brent's walk stops it instead of looping.
-  (let ((n 0) (cur object) (slow object) (power 2) (left 2) (ok t))
-    (while (if ok (consp cur) nil)
-      (setq n (1+ n))
-      (setq cur (cdr cur))
-      (setq left (1- left))
-      (if (= left 0)
-          (setq power (* power 2) left power slow cur)
-        (if (eq cur slow) (setq ok nil))))
-    (if (null cur) n nil)))
+  (let ((n 0) (cur object))
+    ;; Count a short list plainly; only a longer one is worth a cycle check.
+    (while (if (consp cur) (< n 256) nil)
+      (setq n (1+ n) cur (cdr cur)))
+    (if (null cur) n
+      (if (consp cur)
+          ;; `safe-length' stops on a circular list, and then the cell it
+          ;; stopped at is still there; a dotted list leaves its last atom.
+          (let ((m (safe-length object)))
+            (if (nthcdr m object) nil m))
+        nil))))
 
 (defun nelisp--path-split (s)
   ;; Split S on / and drop empty components, so a// collapses like Emacs.
@@ -7731,18 +7734,16 @@ quotes in OBJECTS are preserved.
   (cond
    ((null seq) nil)
    ((consp seq)
-    (let ((acc nil) (tail seq) (slow seq) (power 2) (left 2))
-      (when (proper-list-p seq)
+    (let ((acc nil) (tail seq) (left 256))
+      (while (if tail (> left 0) nil)
+        (setq acc (cons (car tail) acc))
+        (setq tail (cdr tail) left (1- left)))
+      ;; A long list: look for a cycle once.
+      (when tail
+        (unless (proper-list-p tail) (nelisp--circular-error seq))
         (while tail
           (setq acc (cons (car tail) acc))
           (setq tail (cdr tail))))
-      (while tail
-        (car tail)
-        (setq tail (cdr tail))
-        (setq left (1- left))
-        (if (= left 0)
-            (setq power (* power 2) left power slow tail)
-          (if (eq tail slow) (signal 'circular-list (list tail)))))
       acc))
    ((stringp seq)
     (or (and (fboundp 'nelisp--copy-reversed-string)
@@ -7932,9 +7933,9 @@ FRESH buffer (the old `(t seq)' arm returned the same object, so a following
    ;; includes the type tag, while `nelisp--record-ref' indexes payload
    ;; slots, so copy only the length minus that tag.
    ((and (fboundp 'recordp) (recordp seq)
-         ;; These are records here, but not sequences.
-         (not (memq (type-of seq)
-                    '(marker buffer overlay window frame subr primitive-function))))
+         ;; These are records here, but not sequences.  A window is refused
+         ;; by GNU too, but emacs-window.el copies its nodes with this.
+         (not (memq (type-of seq) '(marker buffer overlay))))
     (let ((i 0) (n (1- (nelisp--record-length seq))) (slots nil))
       (while (< i n)
         (setq slots (cons (nelisp--record-ref seq i) slots)

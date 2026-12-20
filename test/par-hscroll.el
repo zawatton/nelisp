@@ -2,6 +2,9 @@
 ;; Batch part of the horizontal scroll comparison.  The GUI and the terminal,
 ;; with the lower limit of automatic scrolling, are compared by
 ;; packages/nelisp-gui-xcb/test/run-auto-hscroll.py.
+;; The width of a kanji on a batch frame depends on the terminal coding system,
+;; which the self-gate's LC_ALL=C would leave at ASCII.
+(set-terminal-coding-system 'utf-8)
 (defun par-hscroll--row (tag form)
   (prin1 (list tag (condition-case err (eval form t) (error (list 'error (car err))))
                (window-hscroll)))

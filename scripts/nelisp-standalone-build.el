@@ -39902,8 +39902,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (ptr-write-u64 cursor 0 revision)))))))
     (defun wf_obarray_cached_next (slot base end cursor)
       (let* ((revision (ptr-read-u64 cursor 0)))
-        (if (or (= revision 0)
-                (/= revision (+ (ptr-read-u64 268436296 0)
+        ;; A closed cursor holds 0, which no live revision is.
+        (if (or (/= revision (+ (ptr-read-u64 268436296 0)
                                 (ptr-read-u64 (+ base 68157440) 0)))
                 (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
             (seq
@@ -39942,17 +39942,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; Every vacant group skips four slots. This leaf scan keeps the raw
     ;; cursor separate from the result builder and runs without a safepoint.
     (defun wf_obarray_next_match (slot end bytes n first)
-      (let* ((match end))
+      (let* ((match end) (base (ptr-read-u64 268436288 0)))
         (seq
          (while (< slot end)
            (seq
-            (while (if (<= (+ slot 64) end)
-                       (= (logior (ptr-read-u64 slot 0)
-                                   (logior (ptr-read-u64 slot 16)
-                                           (logior (ptr-read-u64 slot 32)
-                                                   (ptr-read-u64 slot 48)))) 0)
-                     0)
-              (setq slot (+ slot 64)))
+            ;; The occupancy map tells eight vacant slots with one read.
+            (if (= (ptr-read-u64 slot 0) 0)
+                (setq slot (wf_obarray_next_symbol_slot slot base end)) 0)
             (if (< slot end)
                 (let* ((len (ptr-read-u64 slot 0)))
                   (if (if (<= len n) 0
@@ -40117,7 +40113,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                      (slot base) (end (+ base 16777216))
                      (fast 1) (failed 0) (cursor (alloc-bytes 24 8))
                      (cache (+ base ,(plist-get nelisp-standalone--intern-walk-cache-layout :base)))
-                     (revision 0) (building 0) (count 0))
+                     (revision 0) (building 0) (count 0) (quiet 0))
                 (seq
                  (ptr-write-u64 roots 0 (nl_vector_slot_word request 0))
                  (ptr-write-u64 roots 8 request)
@@ -40151,7 +40147,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                               (wf_obarray_next_match slot end bytes n (ptr-read-u8 bytes 0))
                             (if (= building 1)
                                 (wf_obarray_next_symbol_slot slot base end)
-                              (wf_obarray_cached_next slot base end cursor))))
+                              ;; No callback since the last check: the
+                              ;; cursor is still valid.
+                              (if (if (= quiet 1) (/= (ptr-read-u64 cursor 0) 0) 0)
+                                  (let* ((p (ptr-read-u64 cursor 8)))
+                                    (if (>= p (ptr-read-u64 cursor 16)) end
+                                      (seq (ptr-write-u64 cursor 8 (+ p 4))
+                                           (+ base (ptr-read-u32 p 0)))))
+                                (seq (setq quiet 1)
+                                     (wf_obarray_cached_next slot base end cursor))))))
                     (if (>= slot end) 0
                       (seq
                        (if (= (nl_intern_slot_unbound_marker_p slot) 1) 0
@@ -40174,6 +40178,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        ;; iteration. A fallback can change input and settings.
                        (if (= (ptr-read-u64 roots 64) 7)
                            (seq (ptr-write-u64 roots 64 3)
+                                (setq quiet 0)
                                 (setq n (nl_bi_strlen (ptr-read-u64 roots 40)))
                                 (setq bytes (nl_bi_strptr (ptr-read-u64 roots 40)))
                                 (setq fast
@@ -44373,8 +44378,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (sexp-write-symbol-lit view "nelisp--command-implementation-specs")
              (let* ((rc (nl_sym_find_value_s env view outw))
                     (specs (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2)))
-                    (keys (wf_cmpl_var_w env 3255381746650998126 8098719394645765987
-                                        495957928749 21))
+                    (keyrc (seq (sexp-write-symbol-lit view "nelisp--commandp-keys")
+                                (nl_sym_find_value_s env view outw)))
+                    (keys (if (= keyrc 0) (ptr-read-u64 outw 0) 3))
                     (detail (bf_commandp_detail_w original fun specs keys env)))
                detail))))))
     ;; type-of kernel: the type symbol from the object's kind, as GNU's Fcl_type_of

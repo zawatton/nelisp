@@ -341,12 +341,15 @@
 
 ;; A batch or terminal frame has one-character cells, as in GNU; only a
 ;; graphical frame keeps the 8x16 pseudo-pixel cell.
+;; The variable costs a tenth of `display-graphic-p', and redisplay asks often.
 (fset 'frame-char-width
-      '(lambda (&optional frame)
-         (if (and (fboundp 'display-graphic-p) (display-graphic-p frame)) 8 1)))
+      #'(lambda (&optional frame)
+         (ignore frame)
+         (if window-system 8 1)))
 (fset 'frame-char-height
-      '(lambda (&optional frame)
-         (if (and (fboundp 'display-graphic-p) (display-graphic-p frame)) 16 1)))
+      #'(lambda (&optional frame)
+         (ignore frame)
+         (if window-system 16 1)))
 
 (fset 'frame-pixel-width
       #'(lambda (&optional frame)
