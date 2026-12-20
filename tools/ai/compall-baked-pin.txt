@@ -448,3 +448,4 @@ nelisp--tp-range-probe
 emacs-buffer-builtins--note-hook-key
 emacs-buffer-builtins--plain-property-keys-p
 emacs-buffer-builtins--apply-property-change
+nelisp--cc03-scan
