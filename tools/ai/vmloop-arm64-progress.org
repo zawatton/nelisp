@@ -39,10 +39,12 @@ cmd: emacs --batch -Q -L lisp -L src -L scripts -L test -l ert -l test/nelisp-vm
 cmd: emacs --batch -Q -L lisp -L src -L scripts -L test -l ert -l test/nelisp-arm64-branch-range-test.el -f ert-run-tests-batch-and-exit
 
 ** S3.2 Entry, exit, dispatch and simple handlers agree with mode 0
-pending
+#+NOTE: measured at e14e75dff on the r164 base, no runtime dump; run again when the loop text changes.
+evidence: target/vmloop-evidence/step4-par-compare.txt sha256=191e3d1f71d6026d870a097a78df1b958906915523fa3f169a277cb74ae34d83
 
 ** S3.3 Arithmetic, comparison, type test, car, cdr and cons handlers agree with mode 0
-pending
+#+NOTE: measured at e14e75dff on the r164 base, no runtime dump; run again when the loop text changes.
+evidence: target/vmloop-evidence/step4-par-compare.txt sha256=191e3d1f71d6026d870a097a78df1b958906915523fa3f169a277cb74ae34d83
 
 ** S3.4 Variable, call, return, generic, switch and r165 handlers agree with mode 0
 pending
@@ -50,7 +52,8 @@ pending
 * S4 End to end on the Mac
 
 ** S4.1 Every par file gives the same output in mode 2 and mode 0
-pending
+#+NOTE: measured at e14e75dff on the r164 base, no runtime dump; run again when the loop text changes.
+evidence: target/vmloop-evidence/step4-par-compare.txt sha256=191e3d1f71d6026d870a097a78df1b958906915523fa3f169a277cb74ae34d83
 
 ** S4.2 Collector stress passes in modes 0 and 2
 pending
