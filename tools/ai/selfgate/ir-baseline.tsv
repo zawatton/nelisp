@@ -289,7 +289,11 @@ ckr	16	3340504	window
 ppj	1	50463944	window
 tfe	16	17031499	window
 tfo	16	21510803	window
-cfe	8	3540065	window
-cfo	8	3317636	window
-sfe	8	51879617	window
-sfo	8	39153381	window
+cfe	8	15816704	window
+cfo	8	11161395	window
+sfe	8	60433014	window
+sfo	8	46592044	window
+lto	4	43322266	window
+lco	8	11162027	window
+lso	4	48546618	window
+lst	8	36544645	window

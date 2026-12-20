@@ -6,6 +6,11 @@
 ;; drawing calls are stubs, so the rows need no display.  From 2026-12-04 to
 ;; r160 redisplay never fontified, so every row fails unless the text it shows
 ;; is fontified and the painted glyphs carry faces.
+;;
+;; Rows lto lco lso (typed key, cursor key, scroll) use an Org buffer of 4,000
+;; entries, about 600 KB, whose first 100,000 characters are fontified, as after
+;; some use.  Work that grows with the buffer or with its property runs shows
+;; only there.  Row lst scrolls the same amount of plain text without faces.
 
 (defvar selfgate-gfl-painted nil)
 (defvar nelisp-gui-pango--default-monospace-p)
@@ -34,15 +39,19 @@
         nelisp-gui-pango-cell-width 8 nelisp-gui-pango-line-height 16
         nelisp-gui-frontend--xcb (make-vector 8 0)))
 
-(defun selfgate-gfl--fill (kind)
-  "Fill the current buffer with KIND, `el' or `org', and turn on Font Lock."
-  (dotimes (i 60)
+(defun selfgate-gfl--fill (kind &optional entries)
+  "Fill the current buffer with ENTRIES of KIND and turn on Font Lock.
+KIND is `el', `org', or `text' for the Org text in Fundamental mode."
+  (dotimes (i (or entries 60))
     (insert
      (if (eq kind 'el)
          (format ";; Function %d does a thing.\n(defun ty-fn-%d (x &optional y)\n  \"Docstring %d with `quoted' text.\"\n  (let ((s \"string\") (n %d))\n    (when (and x y) (message \"%%s %%d\" s n))))\n\n" i i i i)
        (format "* TODO Heading %d :tag:\nSCHEDULED: <2026-01-05 Mon>\n:PROPERTIES:\n:ID: ok-%d\n:END:\nPlain body text of entry %d here.\n- item one\n- item two with *bold*\n** Child %d\nMore text.\n\n" i i i i))))
-  (if (eq kind 'el) (emacs-lisp-mode) (org-mode))
-  (let ((noninteractive nil)) (font-lock-mode 1)))
+  (unless (eq kind 'text)
+    (if (eq kind 'el) (emacs-lisp-mode) (org-mode))
+    (let ((noninteractive nil)) (font-lock-mode 1))
+    (when entries
+      (let ((noninteractive nil)) (jit-lock-fontify-now 1 100001)))))
 
 (defun selfgate-gfl--check-faces (window)
   "Fail unless the text WINDOW shows is fontified and painted with faces."
@@ -58,9 +67,16 @@
                      selfgate-gfl-painted)
       (error "No painted glyph has a face"))))
 
-(defun selfgate-gfl-run (kind operation n)
-  "Run OPERATION, `type', `cursor' or `scroll', N times in a KIND buffer."
+(defun selfgate-gfl--as-gui (command)
+  "Call COMMAND as in a GUI frame: batch mode moves and scrolls by other rules."
+  (let ((noninteractive nil)) (funcall command)))
+
+(defun selfgate-gfl-run (kind operation n &optional entries)
+  "Run OPERATION, `type', `cursor' or `scroll', N times in a KIND buffer.
+ENTRIES makes it a large buffer; see `selfgate-gfl--fill'."
   (selfgate-gfl--load)
+  ;; Once, outside the steps: each redefinition costs the next calls.
+  (fset 'display-graphic-p (lambda (&rest _) t))
   (let* ((buffer (get-buffer-create "selfgate-gfl"))
          (handle (emacs-redisplay-init))
          (window (emacs-window-selected-window))
@@ -75,24 +91,26 @@
             ('type (lambda () (self-insert-command 1 ?x) (funcall paint)))
             ('cursor (lambda ()
                        (setq this-command 'next-line)
-                       (call-interactively #'next-line)
+                       (selfgate-gfl--as-gui
+                        (lambda () (call-interactively #'next-line)))
                        (setq last-command 'next-line)
                        (funcall paint)))
             ('scroll (lambda ()
-                       ;; Batch mode scrolls by other rules than a GUI frame.
-                       (let ((noninteractive nil)) (scroll-up 3))
+                       (selfgate-gfl--as-gui (lambda () (scroll-up 3)))
                        (funcall paint))))))
     (unless (emacs-redisplay--window-xcb-p window)
       (error "The window is not taken for a GUI window"))
+    ;; As in a GUI frame, so that commands find the painted rows.
+    (setq nelisp-gui-frontend--redisplay handle)
     (switch-to-buffer buffer)
-    (selfgate-gfl--fill kind)
+    (selfgate-gfl--fill kind entries)
     (goto-char (point-min))
     (when (eq operation 'type)
       (search-forward (if (eq kind 'el) "Function 2 does a thing."
                         "Plain body text of entry 2 here.")))
     (funcall paint)
     (dotimes (_ (if (eq operation 'cursor) 2 8)) (funcall step))
-    (selfgate-gfl--check-faces window)
+    (unless (eq kind 'text) (selfgate-gfl--check-faces window))
     (let ((size (buffer-size)) (line (line-number-at-pos))
           (top (line-number-at-pos (window-start window))))
       (pcf-ir-request 0)
@@ -108,5 +126,5 @@
       (nelisp-gui-pango-paint (vector 0 0 0 0 nil 80 25 (vector 0)
                                       nil nil nil (make-vector 4 nil))
                               handle)
-      (selfgate-gfl--check-faces window)))
+      (unless (eq kind 'text) (selfgate-gfl--check-faces window))))
   (princ "IR-ROW-COMPLETE\n"))
