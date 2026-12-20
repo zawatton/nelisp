@@ -1458,3 +1458,43 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
     (unless (= (selfgate-edcl-call 37) 37)
       (error "Lost special declaration binding")))
   (unless (= selfgate-edcl-value 0) (error "Leaked special binding")))
+
+(defun selfgate-sfi (n)
+  "Insert a character and ask a syntax class regexp N times in a buffer with 6000 face runs.
+The first question after an edit must not walk every run.  Setup cancels in the N minus 0 difference."
+  (with-temp-buffer
+    (dotimes (_ 20000)
+      (insert "some words of text on a line of sixty characters, more or less\n"))
+    (dotimes (i 6000)
+      (put-text-property (+ 1 (* i 100)) (+ 40 (* i 100)) 'face 'bold))
+    (setq-local parse-sexp-lookup-properties t)
+    (setq selfgate-sink (progn (goto-char 600001) (looking-at "\\S-+q")))
+    (dotimes (_ n)
+      (goto-char 600001)
+      (insert "a")
+      (goto-char 600001)
+      (setq selfgate-sink
+            (looking-at "\\(\\\\\\[\\|\\(#\\+begin_\\|\\\\begin{\\)\\S-+\\)"))))
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-sfx (n)
+  "Search after a face change in a 1.2 MB buffer with 6000 face runs.
+One `category' key and one `syntax-table' key sit far from the search, and
+`parse-sexp-lookup-properties' is on.  Before the key ranges were used, each
+search walked all 6000 intervals; now it visits only the two keyed ones.
+Setup is the same at every N and cancels in the N minus 0 difference."
+  (with-temp-buffer
+    (dotimes (_ 20000)
+      (insert "some words of text on a line of sixty characters, more or less\n"))
+    (dotimes (i 6000)
+      (put-text-property (+ 1 (* i 100)) (+ 40 (* i 100)) 'face 'bold))
+    (put-text-property 5 9 'category 'selfgate-sfx-category)
+    (put-text-property 700000 700001 'syntax-table '(1))
+    (setq-local parse-sexp-lookup-properties t)
+    (goto-char 600001)
+    (dotimes (i n)
+      (put-text-property (+ 600001 (% i 50)) (+ 600002 (% i 50)) 'face
+                         (if (= 0 (% i 2)) 'italic 'bold))
+      (setq selfgate-sink
+            (looking-at "\\(\\\\\\[\\|\\(#\\+begin_\\|\\\\begin{\\)\\S-+\\)"))))
+  (princ "IR-ROW-COMPLETE\n"))
