@@ -332,3 +332,71 @@
         (goto-char p)
         (psp-out "after" 'fwd-end re p (re-search-forward re nil t)))
       (psp-flush "after" re))))
+
+;; Validity of what is remembered.  Every mark below is safe where it is first
+;; searched (the word descriptor over letters only); the change then makes it
+;; unsafe in a way only one kind of bookkeeping can see, so a stale answer
+;; would take the native matcher over text whose syntax differs.
+(defvar psp-text2 "alpha beta gamma delta eps zeta eta theta iota kappa\nmu nu xi omicron pi rho\n")
+(defmacro psp-valid (label &rest body)
+  (declare (indent 1))
+  `(psp-item ,label psp-text2
+     (psp-mark 1 6 psp-word) (psp-mark 12 17 psp-word) (psp-mark 18 23 psp-word)
+     ,@body))
+(psp-valid "v-tick"
+  (psp-twice "v0")
+  (goto-char 26) (insert (propertize "xx" 'syntax-table psp-dot)) (psp-twice "v1")
+  (delete-region 26 28) (psp-twice "v2")
+  (goto-char 3) (insert-and-inherit "k") (psp-twice "v3"))
+(psp-valid "v-table-identity"
+  (let ((a (make-syntax-table)) (b (make-syntax-table)))
+    (modify-syntax-entry ?a "." b)
+    (set-syntax-table a) (psp-twice "w0")
+    (set-syntax-table b) (psp-twice "w1")
+    (set-syntax-table a) (psp-twice "w2")
+    (set-syntax-table (standard-syntax-table))))
+(psp-valid "v-table-generation"
+  (let ((a (make-syntax-table)))
+    (set-syntax-table a) (psp-twice "g0")
+    (modify-syntax-entry ?a "." a) (psp-twice "g1")
+    (modify-syntax-entry ?a "w" a) (psp-twice "g2")
+    (set-syntax-table (standard-syntax-table))))
+(psp-valid "v-table-aset"
+  (let ((a (make-syntax-table)))
+    (set-syntax-table a) (psp-twice "x0")
+    (aset a ?l (string-to-syntax ".")) (psp-twice "x1")
+    (aset a ?l (string-to-syntax "w")) (psp-twice "x2")
+    (set-syntax-table (standard-syntax-table))))
+(psp-item "v-descriptor" psp-text2
+  (let ((d (list 2)))
+    (psp-mark 1 6 d) (psp-mark 12 17 d) (psp-twice "d0")
+    (setcar d 1) (psp-twice "d1")
+    (setcar d 2) (psp-twice "d2")))
+(psp-item "v-category-symbol" psp-text2
+  (put 'psp-cat3 'syntax-table psp-word)
+  (put-text-property 1 6 'category 'psp-cat3) (put-text-property 12 17 'category 'psp-cat3)
+  (psp-twice "c0")
+  (put 'psp-cat3 'syntax-table psp-dot) (psp-twice "c1")
+  (put 'psp-cat3 'syntax-table psp-word) (psp-twice "c2")
+  (setplist 'psp-cat3 (list 'syntax-table psp-sym)) (psp-twice "c3"))
+(psp-item "v-category-descriptor" psp-text2
+  (let ((d (list 2)))
+    (put 'psp-cat4 'syntax-table d)
+    (put-text-property 1 6 'category 'psp-cat4) (psp-twice "e0")
+    (setcar d 1) (psp-twice "e1")))
+(psp-valid "v-writers"
+  (psp-twice "r0")
+  (psp-mark 12 17 psp-dot) (psp-twice "r1")
+  (psp-mark 12 17 psp-word) (psp-twice "r2")
+  (add-text-properties 18 23 (list 'syntax-table psp-dot)) (psp-twice "r3")
+  (psp-mark 18 23 psp-word) (psp-twice "r4")
+  (set-text-properties 1 6 (list 'syntax-table psp-dot)) (psp-twice "r5"))
+(put 'psp-cat5 'syntax-table psp-dot)
+(psp-valid "v-uncover"
+  (put-text-property 1 6 'category 'psp-cat5) (put-text-property 12 17 'category 'psp-cat5)
+  (put-text-property 18 23 'category 'psp-cat5)
+  (psp-twice "u0")
+  (remove-text-properties 1 6 '(syntax-table nil)) (psp-twice "u1")
+  (remove-list-of-text-properties 12 17 '(syntax-table)) (psp-twice "u2")
+  (psp-mark 1 6 psp-word) (psp-twice "u3")
+  (set-text-properties 18 23 (list 'category 'psp-cat5)) (psp-twice "u4"))
