@@ -3911,6 +3911,688 @@
        (nelisp-gui-pango-paint r h)
        (should (= (length draws) (emacs-window-window-height w)))))))
 
+(ert-deftest gui-incremental/forced-redisplay-paints-each-typed-character ()
+  "The retained edit paint must draw the text the edit left in the buffer.
+It once repainted the row of a matrix nobody had rebuilt: each key was
+cheap, and the typed character never reached the screen."
+  (gui-incremental--world
+   (let* ((b (generate-new-buffer " *incremental-typing*"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init))
+          (r (vector 0 0 0 0 nil 80 25 (vector 0)
+                     nil nil nil (make-vector 4 nil)))
+          (retained (symbol-function 'nelisp-gui-pango--paint-retained-edit))
+          (nelisp-gui-pango-force-paint nil) (mark-active nil)
+          (painted nil) (retained-count 0))
+     (unwind-protect
+         (cl-letf (((symbol-function 'nelisp-gui-xcb-check) (lambda (&rest _) t))
+                   ((symbol-function 'nelisp-gui-xcb-call) (lambda (&rest _) 0))
+                   ((symbol-function 'nelisp-gui-pango--source) (lambda (&rest _) nil))
+                   ((symbol-function 'nelisp-gui-pango--rect) (lambda (&rest _) nil))
+                   ((symbol-function 'nelisp-gui-menu-paint) (lambda (&rest _) nil))
+                   ((symbol-function 'nelisp-gui-pango--paint-retained-edit)
+                    (lambda (&rest args)
+                      (let ((done (apply retained args)))
+                        (when done (setq retained-count (1+ retained-count)))
+                        done)))
+                   ((symbol-function 'nelisp-gui-pango-row)
+                    (lambda (_r row &rest _)
+                      (push (emacs-redisplay-glyph-row-text row) painted))))
+           (set-buffer b)
+           (insert "alpha\nbeta\ngamma\n")
+           (setq mode-line-format nil)
+           (goto-char 11)
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w 11)
+           (nelisp-gui-pango-paint r h)
+           (dolist (text '("betax" "betaxy" "betaxyz"))
+             (setq painted nil)
+             (insert (substring text -1))
+             (emacs-window-set-window-point w (point))
+             (nelisp-gui-pango-paint r h)
+             (should (member text painted)))
+           ;; Without this the test would also pass through full repaints.
+           (should (= 3 retained-count)))
+       (kill-buffer b)))))
+
+(defvar nelisp-gui-frontend--paint-needed)
+
+(defun gui-incremental--count-edit-rebuilds (setup edits &optional paint-needed)
+  "Return the matrix rebuilds of each of EDITS, painted after SETUP.
+PAINT-NEEDED is the frontend's flag: nil under a forced redisplay, t for a key
+the command loop has read.
+SETUP fills the current buffer and leaves point there.  After every edit the
+rows of the matrix must be those of a matrix built from nothing."
+  (gui-incremental--world
+   (let* ((b (generate-new-buffer " *incremental-rebuilds*"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init))
+          (r (vector 0 0 0 0 nil 80 25 (vector 0)
+                     nil nil nil (make-vector 4 nil)))
+          (redisplay (symbol-function 'emacs-redisplay-redisplay-window))
+          (nelisp-gui-pango-force-paint nil) (mark-active nil)
+          (nelisp-gui-frontend--paint-needed paint-needed)
+          (count 0) (counts nil)
+          (texts (lambda (handle)
+                   (mapcar (lambda (row) (and row (emacs-redisplay-glyph-row-text row)))
+                           (append (emacs-redisplay-glyph-matrix-rows
+                                    (emacs-redisplay--get-matrix handle w))
+                                   nil)))))
+     (unwind-protect
+         (cl-letf (((symbol-function 'nelisp-gui-xcb-check) (lambda (&rest _) t))
+                   ((symbol-function 'nelisp-gui-xcb-call) (lambda (&rest _) 0))
+                   ((symbol-function 'nelisp-gui-pango--source) (lambda (&rest _) nil))
+                   ((symbol-function 'nelisp-gui-pango--rect) (lambda (&rest _) nil))
+                   ((symbol-function 'nelisp-gui-menu-paint) (lambda (&rest _) nil))
+                   ((symbol-function 'nelisp-gui-pango-row) (lambda (&rest _) nil))
+                   ((symbol-function 'emacs-redisplay-redisplay-window)
+                    (lambda (&rest args)
+                      (setq count (1+ count))
+                      (apply redisplay args))))
+           (set-buffer b)
+           (setq mode-line-format nil)
+           (funcall setup)
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w (point))
+           (nelisp-gui-pango-paint r h)
+           (dolist (edit edits)
+             (funcall edit)
+             (emacs-window-set-window-point w (point))
+             (setq count 0)
+             (nelisp-gui-pango-paint r h)
+             (push count counts)
+             (let ((fresh (emacs-redisplay-init)))
+               (funcall redisplay fresh w)
+               (should (equal (funcall texts h) (funcall texts fresh))))))
+       (kill-buffer b))
+     (nreverse counts))))
+
+(ert-deftest gui-incremental/hidden-insert-rebuilds-the-matrix-once ()
+  "A retained edit that declines hands its matrix to the full painter."
+  (dolist (paint-needed '(nil t))
+    (let ((type (lambda () (insert "x"))))
+      (should
+       (equal '(1 1 1)
+              (gui-incremental--count-edit-rebuilds
+               (lambda ()
+                 (insert "* one\nhidden body\nmore body\n* two\n")
+                 (overlay-put (make-overlay 6 28) 'invisible t)
+                 (setq buffer-invisibility-spec t)
+                 (goto-char 12))
+               (list type type type) paint-needed))))))
+
+(ert-deftest gui-incremental/numbered-insert-rebuilds-the-matrix-once ()
+  "With line numbers the retained edit declines before it rebuilds."
+  (let ((type (lambda () (insert "x"))))
+    (should
+     (equal '(1 1)
+            (gui-incremental--count-edit-rebuilds
+             (lambda ()
+               (insert "alpha\nbeta\ngamma\n")
+               (setq-local display-line-numbers t)
+               (goto-char 11))
+             (list type type))))))
+
+(ert-deftest gui-incremental/changed-inputs-do-not-reuse-an-edit-rebuild ()
+  "A rebuild is reused only while the window's inputs are those it was built from."
+  (gui-incremental--world
+   (let* ((b (generate-new-buffer " *incremental-reuse*"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init)))
+     (unwind-protect
+         (progn
+           (set-buffer b)
+           (insert "alpha\nbeta\n")
+           (setq mode-line-format nil)
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w (point))
+           (let* ((matrix (emacs-redisplay-redisplay-window h w))
+                  (fp (emacs-redisplay-glyph-matrix-fingerprint matrix))
+                  (rebuild (list matrix w (emacs-redisplay--rebuild-inputs w)))
+                  (get (lambda (&optional capacity left)
+                         (emacs-redisplay--rebuilt-matrix
+                          rebuild w (or capacity (aref fp 28)) (aref fp 29)
+                          (aref fp 30) (or left (if (aref fp 31) 0 8))
+                          (if (aref fp 32) 0 8)))))
+             (should (eq matrix (funcall get)))
+             (should-not (emacs-redisplay--rebuilt-matrix
+                          nil w (aref fp 28) (aref fp 29) (aref fp 30) 8 8))
+             (should-not (funcall get 12345))
+             (should-not (funcall get nil (if (aref fp 31) 8 0)))
+             (goto-char 2)
+             (should-not (funcall get))
+             (goto-char (point-max))
+             (should (eq matrix (funcall get)))
+             (put-text-property 1 3 'face 'bold)
+             (should-not (funcall get))))
+       (kill-buffer b)))))
+
+(defun gui-incremental--typed-rows (splice column &optional table)
+  "Type three characters at COLUMN of a line and return the matrix contents.
+With SPLICE nil the edited line is always built from its text.  TABLE is the
+buffer's display table.  The result is
+\(SPLICED . ROWS), SPLICED counting the rows made from the old row's glyphs."
+  (gui-incremental--world
+   (let* ((b (generate-new-buffer " *incremental-splice*"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init))
+          (original (symbol-function 'emacs-redisplay--splice-inserted-glyph))
+          (emacs-redisplay--pixel-cell-width 10)
+          (emacs-redisplay--pixel-row-capacity 800)
+          (nelisp-gui-pango--default-monospace-p t)
+          (mark-active nil) (spliced 0) matrix)
+     (unwind-protect
+         (cl-letf (((symbol-function 'emacs-redisplay--measure-pixel-font)
+                    (lambda (&rest _) '(10 . "Mono")))
+                   ((symbol-function 'emacs-redisplay--splice-inserted-glyph)
+                    (lambda (&rest args)
+                      (let ((row (and splice (apply original args))))
+                        (when row (setq spliced (1+ spliced)))
+                        row))))
+           (set-buffer b)
+           (insert "first line\nplain (bold) tail end\nlast line\n")
+           (setq buffer-display-table table)
+           (put-text-property 18 24 'face 'bold)
+           (put-text-property 18 24 'mouse-face 'highlight)
+           (setq mode-line-format nil)
+           (goto-char (+ 12 column))
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w (point))
+           (setq matrix (emacs-redisplay-redisplay-window h w))
+           (dotimes (i 3)
+             (insert-and-inherit (string (+ ?a i)))
+             (emacs-window-set-window-point w (point))
+             (setq matrix (emacs-redisplay-redisplay-window h w)))
+           (cons spliced
+                 (list (mapcar
+                        (lambda (row)
+                          (list (emacs-redisplay-glyph-row-used row)
+                                (emacs-redisplay-glyph-row-hash row)
+                                (emacs-redisplay-glyph-row-start-pos row)
+                                (emacs-redisplay-glyph-row-end-pos row)
+                                (mapcar
+                                 (lambda (glyph)
+                                   (and glyph
+                                        (list (emacs-redisplay--effective-buf-pos
+                                               row glyph)
+                                              glyph)))
+                                 (append (emacs-redisplay-glyph-row-glyphs row)
+                                         nil))))
+                        (append (emacs-redisplay-glyph-matrix-rows matrix) nil))
+                       (append (emacs-redisplay-glyph-matrix-line-cache matrix) nil)
+                       (emacs-redisplay-glyph-matrix-cursor matrix))))
+       (kill-buffer b)))))
+
+(ert-deftest gui-incremental/typed-row-from-old-glyphs-equals-a-built-row ()
+  "Glyphs kept from the old row must equal those built from the line's text."
+  (dolist (column '(0 1 5 8 12 21))
+    (let ((reused (gui-incremental--typed-rows t column))
+          (built (gui-incremental--typed-rows nil column)))
+      (ert-info ((format "column %d" column))
+        ;; The first edit after the initial display takes another path.
+        (should (= 2 (car reused)))
+        (should (= 0 (car built)))
+        (should (equal (cdr built) (cdr reused)))))))
+
+(defun gui-incremental--check-typed-row-cursor (hide)
+  "Type into a row and compare its cursor columns with a scan.
+With HIDE, the end of the row is hidden, so its text is longer than its glyphs."
+  (gui-incremental--world
+   (let* ((b (generate-new-buffer " *incremental-cursor*"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init)) matrix)
+     (unwind-protect
+         (progn
+           (set-buffer b)
+           (insert "first line\nab\tcd 日本 end\nhidden one\nhidden two\nlast line\n")
+           (when hide
+             (setq buffer-invisibility-spec '((fold . t)))
+             (overlay-put (make-overlay 24 46) 'invisible 'fold))
+           (setq mode-line-format nil)
+           (goto-char 17)
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w (point))
+           (emacs-redisplay-redisplay-window h w)
+           (dotimes (_ 3)
+             (insert "x")
+             (emacs-window-set-window-point w (point))
+             (setq matrix (emacs-redisplay-redisplay-window h w)))
+           (let* ((inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
+                  (row (aref (emacs-redisplay-glyph-matrix-rows matrix) 1))
+                  (vec (emacs-redisplay-glyph-row-glyphs row))
+                  (used (emacs-redisplay-glyph-row-used row))
+                  (start (emacs-redisplay-glyph-row-start-pos row))
+                  (end (emacs-redisplay-glyph-row-end-pos row)))
+             ;; Typing left a glyph key here; otherwise this tests nothing new.
+             (should (consp (aref inputs 1)))
+             (should-not (keywordp (car (aref inputs 1))))
+             (should (eq (and hide t) (> (- end start 1) used)))
+             (cl-loop
+              for point from start below end do
+              (ert-info ((format "point %d" point))
+                (should
+                 (equal (cons 1 (or (cl-position-if
+                                     (lambda (glyph)
+                                       (let ((position
+                                              (and glyph
+                                                   (emacs-redisplay--effective-buf-pos
+                                                    row glyph))))
+                                         (and position (>= position point))))
+                                     vec)
+                                    used))
+                        (emacs-redisplay--cursor-for-point matrix point)))))))
+       (kill-buffer b)))))
+
+(defun gui-incremental--font-lock-rows (edits fresh)
+  "Apply EDITS to an Emacs Lisp buffer and return the faces in its matrix.
+Each edit is (TEXT . STRING): insert STRING before TEXT.  Redisplay follows
+every edit; with FRESH non-nil the last one builds a new matrix."
+  (gui-incremental--world
+   (let* ((noninteractive nil)
+          (b (generate-new-buffer "incremental-font-lock"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init))
+          (mark-active nil) matrix)
+     (unwind-protect
+         (progn
+           (set-buffer b)
+           (dotimes (i 4)
+             (insert (format "(defun f-%d (x)\n  (list x 'sym (car x)))\n;; end %d\n" i i)))
+           (emacs-lisp-mode)
+           (font-lock-mode 1)
+           (setq mode-line-format nil)
+           (goto-char (point-min))
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w (point))
+           (setq matrix (emacs-redisplay-redisplay-window h w))
+           (dolist (edit edits)
+             (goto-char (point-min))
+             (search-forward (car edit))
+             (goto-char (match-beginning 0))
+             (dolist (char (append (cdr edit) nil))
+               (insert-and-inherit char)
+               (emacs-window-set-window-point w (point))
+               (setq matrix (emacs-redisplay-redisplay-window h w))))
+           (when fresh
+             (setq matrix (emacs-redisplay-redisplay-window
+                           (emacs-redisplay-init) w)))
+           (mapcar (lambda (row)
+                     (mapcar (lambda (glyph)
+                               (and glyph
+                                    (cons (emacs-redisplay-glyph-char glyph)
+                                          (emacs-redisplay-glyph-face glyph))))
+                             (append (emacs-redisplay-glyph-row-glyphs row) nil)))
+                   (append (emacs-redisplay-glyph-matrix-rows matrix) nil)))
+       (kill-buffer b)))))
+
+(ert-deftest gui-incremental/typed-text-is-fontified-like-a-new-matrix ()
+  "Faces after typing must equal those of a matrix built from nothing."
+  (let ((plain (gui-incremental--font-lock-rows nil nil)))
+    ;; The first redisplay shows faces at all.
+    (should (cl-some (lambda (row)
+                       (cl-some (lambda (cell) (and (eql (car cell) ?d) (cdr cell))) row))
+                     plain))
+    (dolist (edits '((("'sym" . "ab")) (("'sym" . "\"")) (("'sym" . ";"))
+                     (("'sym" . "\"a\" ")) (("end 1" . "xy"))
+                     (("defun f-2" . ";")) (("f-1" . "g"))))
+      (ert-info ((format "edits %S" edits))
+        (let ((typed (gui-incremental--font-lock-rows edits nil)))
+          (should-not (equal plain typed))
+          (should (equal (gui-incremental--font-lock-rows edits t) typed)))))))
+
+;; The text kept around a typed row leaves out folded text.
+(ert-deftest emacs-redisplay-test-visible-text-pieces-skip-folds ()
+  (with-temp-buffer
+    (insert "* One\nhidden body\n* Two\n* Three\n")
+    (let* ((window (emacs-window-selected-window)) (buffer (current-buffer))
+           (saved (emacs-window-window-parameter
+                   window 'emacs-redisplay-fold-line-spans))
+           (overlay (make-overlay 6 18)) (end (point-max)))
+      (setq buffer-invisibility-spec t)
+      (overlay-put overlay 'invisible t)
+      (unwind-protect
+          (let (runs pieces)
+            (emacs-window-set-window-parameter
+             window 'emacs-redisplay-fold-line-spans
+             (cons :fold (cons 7 (emacs-redisplay--fold-line-spans
+                                  buffer 1 end (list overlay)))))
+            (setq runs (emacs-redisplay--visible-text-runs window 7 1 end))
+            (should (equal runs (list (cons 1 6) (cons 18 end))))
+            ;; A snapshot of another tick says nothing about the folds.
+            (should (equal (emacs-redisplay--visible-text-runs window 8 1 end)
+                           (list (cons 1 end))))
+            (setq pieces (emacs-redisplay--text-pieces runs 1))
+            (put-text-property 8 12 'face 'bold)
+            (should (emacs-redisplay--text-pieces-equal-p pieces 1))
+            (put-text-property 20 21 'face 'bold)
+            (should-not (emacs-redisplay--text-pieces-equal-p pieces 1))
+            (should (equal (emacs-redisplay--hidden-overlay-ranges buffer 1 end)
+                           '((6 . 18))))
+            (overlay-put (make-overlay 10 20) 'invisible t)
+            (should-not (emacs-redisplay--hidden-overlay-ranges buffer 1 end)))
+        (emacs-window-set-window-parameter
+         window 'emacs-redisplay-fold-line-spans saved)))))
+
+(ert-deftest gui-incremental/line-snapshot-after-an-insert-equals-a-new-one ()
+  "Moving the snapshot past an inserted character must equal recording it again."
+  (with-temp-buffer
+    (insert "ab\n\ncd (e)\nlast")
+    (put-text-property 5 7 'face 'bold)
+    (let ((b (current-buffer)))
+      (dotimes (i (point-max))
+        (let* ((point (1+ i))
+               (entries (emacs-redisplay--fold-line-spans b 1 (point-max) nil)))
+          (goto-char point)
+          (insert-and-inherit "x")
+          (should (equal (emacs-redisplay--fold-line-spans b 1 (point-max) nil)
+                         (emacs-redisplay--fold-line-spans-after-insert
+                          entries b point nil)))
+          (delete-region point (1+ point)))))))
+
+(ert-deftest gui-incremental/typing-in-a-fontified-row-rebuilds-only-that-row ()
+  "Typing on one line, then on another, must not lay the window out again."
+  (let ((full 0)
+        (original (symbol-function 'emacs-redisplay--redisplay-window-rebuild)))
+    (cl-letf (((symbol-function 'emacs-redisplay--redisplay-window-rebuild)
+               (lambda (&rest args) (setq full (1+ full)) (apply original args))))
+      (gui-incremental--font-lock-rows '(("'sym" . "abc") ("end 1" . "xyz")) nil))
+    ;; The first display, and the cursor's jump to each place.
+    (should (<= full 3))))
+
+(ert-deftest gui-incremental/another-window-keeps-its-own-line-number ()
+  "Moving point in one window leaves `%l' of another on the same buffer alone."
+  (dolist (gui '(nil t))
+    (gui-incremental--world
+     (let* ((b (generate-new-buffer "incremental-two-windows"))
+            (w (emacs-window-selected-window)) (h (emacs-redisplay-init))
+            (emacs-redisplay-paint-mode-line-p t) (mark-active nil)
+            (other nil)
+            (lines (lambda (handle window)
+                     (seq-filter
+                      (lambda (text) (string-match-p "\\`LINE" text))
+                      (mapcar (lambda (row) (or (and row (emacs-redisplay-glyph-row-text row)) ""))
+                              (append (emacs-redisplay-glyph-matrix-rows
+                                       (emacs-redisplay--get-matrix handle window))
+                                      nil))))))
+       (unwind-protect
+           (cl-letf (((symbol-function 'emacs-redisplay--window-xcb-p)
+                      (lambda (&rest _) gui)))
+             (set-buffer b)
+             (dotimes (i 30) (insert (format "row %d\n" i)))
+             (goto-char (point-min))
+             (setq mode-line-format "LINE%l")
+             (emacs-window-set-window-buffer w b)
+             (emacs-window-set-window-point w (point))
+             (setq other (emacs-window-split-window w))
+             (emacs-window-set-window-buffer other b)
+             (emacs-window-set-window-point other 1)
+             (emacs-window-select-window w)
+             (emacs-redisplay-redisplay-window h w)
+             (emacs-redisplay-redisplay-window h other)
+             (dolist (line '(3 5 4))
+               (goto-char (point-min)) (forward-line (1- line))
+               (emacs-window-set-window-point w (point))
+               (emacs-redisplay-redisplay-window h w)
+               (emacs-redisplay-redisplay-window h other)
+               (should (string-match-p (format "\\`LINE%d *\\'" line)
+                                       (or (car (funcall lines h w)) "none")))
+               (should (string-match-p "\\`LINE1 *\\'"
+                                       (or (car (funcall lines h other)) "none")))))
+         (kill-buffer b))))))
+
+;; Keys at the end of a folded heading, with Font Lock's timer between them.
+(defun gui-incremental--folded-heading-rebuilds (body between)
+  "Type at the end of a heading whose BODY is hidden behind an ellipsis.
+Call BETWEEN before each repaint without a key.  Return the matrix builds of
+each of three keys and repaints; every matrix must equal a fresh one."
+  (gui-incremental--world
+   (let* ((b (generate-new-buffer "incremental-folded-heading"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init))
+          (original (symbol-function 'emacs-redisplay--redisplay-window-rebuild))
+          (builds 0) (counts nil) (mark-active nil)
+          (rows (lambda (handle)
+                  (mapcar (lambda (row)
+                            (mapcar (lambda (glyph)
+                                      (and glyph
+                                           (cons (emacs-redisplay-glyph-char glyph)
+                                                 (emacs-redisplay-glyph-face glyph))))
+                                    (append (emacs-redisplay-glyph-row-glyphs row) nil)))
+                          (append (emacs-redisplay-glyph-matrix-rows
+                                   (emacs-redisplay--get-matrix handle w))
+                                  nil))))
+          (paint (lambda ()
+                   (setq builds 0)
+                   (emacs-window-set-window-point w (point))
+                   (emacs-redisplay-redisplay-window h w)
+                   (push builds counts)
+                   (let ((fresh (emacs-redisplay-init)))
+                     (emacs-redisplay-redisplay-window fresh w)
+                     (should (equal (funcall rows h) (funcall rows fresh))))
+                   ;; One ellipsis, however many lines are hidden.
+                   (should (= 3 (cl-count ?. (apply #'append (funcall rows h))
+                                          :key #'car-safe))))))
+     (unwind-protect
+         (cl-letf (((symbol-function 'emacs-redisplay--redisplay-window-rebuild)
+                    (lambda (&rest args)
+                      (setq builds (1+ builds)) (apply original args))))
+           (set-buffer b)
+           (insert "* one\n* two")
+           (let ((from (point)))
+             (insert "\n" body)
+             ;; Org folds through an alias of `invisible'.
+             (setq-local char-property-alias-alist '((invisible test-fold)))
+             (put-text-property from (point) 'test-fold 'outline)
+             (insert "\n* three\n* four\n")
+             (setq buffer-invisibility-spec '((outline . t)) mode-line-format nil)
+             (put-text-property (point-min) (point-max) 'fontified t)
+             (goto-char from))
+           (add-hook 'after-change-functions
+                     (lambda (from to _length)
+                       (with-silent-modifications
+                         (put-text-property from to 'fontified nil)
+                         (put-text-property from to 'fontified t)))
+                     nil t)
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w (point))
+           (emacs-redisplay-redisplay-window h w)
+           (dotimes (_ 3)
+             (insert "x") (funcall paint)
+             (with-silent-modifications (funcall between))
+             (funcall paint)))
+       (kill-buffer b))
+     (nreverse counts))))
+
+(ert-deftest gui-incremental/keys-before-an-ellipsis-do-not-rebuild-the-matrix ()
+  "Clearing and setting `fontified' after a key leaves the matrix alone."
+  (dolist (body (list "hidden body" (make-string 30000 ?b)))
+    (should (equal '(0 0 0 0)
+                   (nthcdr 2 (gui-incremental--folded-heading-rebuilds
+                              body
+                              (lambda ()
+                                (put-text-property 1 8 'fontified nil)
+                                (put-text-property 1 8 'fontified t))))))))
+
+(ert-deftest gui-incremental/a-property-change-after-a-folded-key-is-shown ()
+  "A display string set without a key, on any row, is painted."
+  (dolist (body (list "hidden body" (make-string 30000 ?b)))
+    (dolist (place '(3 9 end))
+      (let ((shown "Y"))
+        (should (equal '(1 1 1)
+                       (let ((counts (gui-incremental--folded-heading-rebuilds
+                                      body
+                                      (lambda ()
+                                        (setq shown (if (equal shown "Y") "Z" "Y"))
+                                        (let ((at (if (eq place 'end) (- (point-max) 4)
+                                                    place)))
+                                          (put-text-property at (1+ at) 'display shown))))))
+                         (list (nth 1 counts) (nth 3 counts) (nth 5 counts)))))))))
+
+(defun gui-incremental--stub-fontified-rows (string fresh)
+  "Type STRING on the middle line of a buffer with its own fontifier.
+Typing `c' also changes a face on the first line, `e' one on the last.  Return
+\(CHECKS . FACES): how often every other line was read, and the matrix faces."
+  (gui-incremental--world
+   (let* ((b (generate-new-buffer "incremental-stub-font-lock"))
+          (w (emacs-window-selected-window)) (h (emacs-redisplay-init))
+          (original (symbol-function 'emacs-redisplay--edit-properties-confined-p))
+          (checks 0) (mark-active nil) matrix)
+     (unwind-protect
+         (cl-letf (((symbol-function 'emacs-redisplay--edit-properties-confined-p)
+                    (lambda (&rest args)
+                      (setq checks (1+ checks)) (apply original args))))
+           (set-buffer b)
+           (insert "first line\nsecond\nmiddle line\nfourth\nlast line\n")
+           (setq mode-line-format nil)
+           (add-hook 'after-change-functions
+                     (lambda (from to _length)
+                       (with-silent-modifications
+                         (put-text-property from to 'fontified nil)))
+                     nil t)
+           (setq-local fontification-functions
+                       (list (lambda (start)
+                               (with-silent-modifications
+                                 (put-text-property
+                                  start (or (text-property-any
+                                             start (point-max) 'fontified t)
+                                            (point-max))
+                                  'fontified t)
+                                 (put-text-property start (1+ start) 'face 'bold)
+                                 (pcase (char-after start)
+                                   (?c (put-text-property 2 4 'face 'italic))
+                                   (?e (put-text-property
+                                        (- (point-max) 5) (- (point-max) 3)
+                                        'face 'underline)))))))
+           (goto-char 21)
+           (emacs-window-set-window-buffer w b)
+           (emacs-window-set-window-point w (point))
+           (setq matrix (emacs-redisplay-redisplay-window h w))
+           (dolist (char (append string nil))
+             (insert char)
+             (emacs-window-set-window-point w (point))
+             (setq matrix (emacs-redisplay-redisplay-window h w)))
+           (when fresh
+             (setq matrix (emacs-redisplay-redisplay-window
+                           (emacs-redisplay-init) w)))
+           (cons checks
+                 (mapcar (lambda (row)
+                           (mapcar (lambda (glyph)
+                                     (and glyph
+                                          (cons (emacs-redisplay-glyph-char glyph)
+                                                (emacs-redisplay-glyph-face glyph))))
+                                   (append (emacs-redisplay-glyph-row-glyphs row) nil)))
+                         (append (emacs-redisplay-glyph-matrix-rows matrix) nil))))
+       (kill-buffer b)))))
+
+(ert-deftest gui-incremental/a-face-changed-on-another-line-while-typing-is-shown ()
+  "The text kept around a typed row must not hide a change made elsewhere."
+  (dolist (string '("abd" "abdc" "abde" "abdcab" "abdeabcab"))
+    (ert-info ((format "typed %S" string))
+      (should (equal (cdr (gui-incremental--stub-fontified-rows string t))
+                     (cdr (gui-incremental--stub-fontified-rows string nil))))))
+  (should-not (equal (cdr (gui-incremental--stub-fontified-rows "abdc" nil))
+                     (cdr (gui-incremental--stub-fontified-rows "abda" nil))))
+  ;; Further keys in the same row do not read the other lines one by one.
+  (should (= (car (gui-incremental--stub-fontified-rows "abd" nil))
+             (car (gui-incremental--stub-fontified-rows "abdabdabd" nil)))))
+
+(ert-deftest gui-incremental/ellipsis-looks-like-the-text-before-it ()
+  "The face comes from the character before the hidden text, as in GNU."
+  (gui-incremental--world
+   (with-temp-buffer
+     (setq buffer-invisibility-spec '((f . t)))
+     (insert (propertize "ab" 'face 'bold)
+             (propertize "cd" 'face 'italic 'invisible 'f) "\nef"
+             (propertize "gh" 'face 'italic 'invisible 'f) "\n")
+     (let ((overlay (make-overlay 1 3)) faces)
+       (overlay-put overlay 'face 'underline)
+       (dolist (overlays (list nil (list overlay)))
+         (push (mapcar #'emacs-redisplay-glyph-face
+                       (cl-remove-if-not
+                        (lambda (token)
+                          (and (emacs-redisplay-glyph-p token)
+                               (eql (emacs-redisplay-glyph-char token) ?.)))
+                        (emacs-redisplay--display-tokens
+                         (buffer-substring-no-properties 1 (point-max))
+                         1 (current-buffer) overlays)))
+               faces))
+       (dolist (dots faces) (should (= 6 (length dots))))
+       (let ((b-face (lambda (overlays)
+                       (emacs-redisplay-glyph-face
+                        (cl-find-if (lambda (token)
+                                      (and (emacs-redisplay-glyph-p token)
+                                           (eql (emacs-redisplay-glyph-char token) ?b)))
+                                    (emacs-redisplay--display-tokens
+                                     "ab" 1 (current-buffer) overlays))))))
+         (should (equal (car (nth 1 faces)) (funcall b-face nil)))
+         (should (equal (car (nth 0 faces)) (funcall b-face (list overlay))))
+         (should-not (equal (car (nth 0 faces)) (car (nth 1 faces)))))
+       (should-not (nth 3 (nth 1 faces)))))))
+
+(ert-deftest gui-incremental/newline-count-of-short-ranges ()
+  "Ranges of zero or one character are counted without a search."
+  (with-temp-buffer
+    (insert "a\n\nbc\n")
+    (goto-char 3)
+    (dolist (start (number-sequence 1 (point-max)))
+      (dolist (end (number-sequence start (point-max)))
+        (should (= (emacs-redisplay--ml-count-newlines start end)
+                   (cl-count ?\n (buffer-substring start end))))))
+    (should (= (point) 3))))
+
+(ert-deftest gui-incremental/mode-line-cache-values-notice-every-change ()
+  "The in-place comparison must agree with comparing freshly built keys."
+  (with-temp-buffer
+    (let ((symbols '(gui-incremental--ml-a gui-incremental--ml-b)))
+      (dolist (case '(("x" "x") ("x" "y") (nil nil) (nil "x") (sym sym)
+                      ((a "b") (a "b")) ((a "b") (a "c")) ((a) nil)))
+        (defvar gui-incremental--ml-a) (defvar gui-incremental--ml-b)
+        (let* ((gui-incremental--ml-a "same") (gui-incremental--ml-b (car case))
+               (build (lambda ()
+                        (mapcar (lambda (symbol)
+                                  (cons symbol (emacs-redisplay--ml-cache-value-key
+                                                (symbol-value symbol))))
+                                symbols)))
+               (entries (funcall build)))
+          (setq gui-incremental--ml-b (cadr case))
+          (ert-info ((format "%S" case))
+            (should (eq (equal entries (funcall build))
+                        (and (emacs-redisplay--ml-cache-values-current-p
+                              entries symbols (current-buffer))
+                             t)))))))))
+
+(ert-deftest gui-incremental/typed-row-reuses-glyphs-under-an-empty-display-table ()
+  "Only a display table that remaps ASCII may stop the reuse of old glyphs."
+  (require 'disp-table)
+  (let ((empty (make-display-table)) (remapping (make-display-table)))
+    (aset remapping ?b (vector ?B))
+    (let ((reused (gui-incremental--typed-rows t 8 empty)))
+      (should (= 2 (car reused)))
+      (should (equal (cdr (gui-incremental--typed-rows nil 8 empty)) (cdr reused))))
+    (should (= 0 (car (gui-incremental--typed-rows t 8 remapping))))))
+
+(ert-deftest gui-incremental/cursor-in-a-typed-row-matches-a-full-scan ()
+  "Every point of a row updated by typing must map to the scanned column."
+  (gui-incremental--check-typed-row-cursor nil))
+
+(ert-deftest gui-incremental/cursor-in-a-typed-folded-row-matches-a-full-scan ()
+  "A point in the hidden end of a row must not map past the row's glyphs."
+  (gui-incremental--check-typed-row-cursor t))
+
+(ert-deftest gui-incremental/line-number-field-differs-only-across-a-newline ()
+  "The %l field need not be computed for two points on one line."
+  (gui-incremental--world
+   (let ((b (generate-new-buffer " *incremental-line-field*"))
+         (w (emacs-window-selected-window)))
+     (unwind-protect
+         (progn
+           (set-buffer b)
+           (insert "alpha\nbeta\ngamma\n")
+           (emacs-window-set-window-buffer w b)
+           (dolist (case '(("L%l" 2 4 t) ("L%l" 7 11 t) ("L%l" 4 8 nil)
+                           ("L%l" 8 4 nil) ("L%l" 6 7 nil) ("L%l" 1 18 nil)
+                           ("C%c" 2 4 nil) ("L%l C%c" 2 4 nil) ("%p" 4 8 t)))
+             (setq mode-line-format (car case))
+             (ert-info ((format "%S" case))
+               (should (eq (nth 3 case)
+                           (and (emacs-redisplay--mode-line-point-values-equal-p
+                                 w b (nth 1 case) (nth 2 case) 80)
+                                t))))))
+       (kill-buffer b)))))
+
 (ert-deftest gui-incremental/face-spans-reuse-with-shift-and-invalidate-on-change ()
   (gui-incremental--world
    (let* ((b (generate-new-buffer " *incremental-faces*"))

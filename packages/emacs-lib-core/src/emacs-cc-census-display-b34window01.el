@@ -105,12 +105,4 @@
           (emacs-redisplay-redisplay handle)))
       t)))
 
-(unless (fboundp 'redraw-display)
-  (defun redraw-display ()
-    "Request a complete display refresh."
-    (let ((handle (emacs-redisplay-current-handle)))
-      (when handle
-        (emacs-redisplay-redraw-display handle)))
-    nil))
-
 (provide 'emacs-cc-census-display-b34window01)

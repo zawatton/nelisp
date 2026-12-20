@@ -160,6 +160,31 @@ When POSITION is omitted, use point."
             overlays (cdr overlays)))
     found))
 
+(declare-function emacs-window-builtins--gui-row-motion "emacs-window-builtins" (position count window))
+
+;; The GUI counts the rows its own layout makes, as GNU's iterator does.
+(defun emacs-cc-indent-1--gui-vertical-motion (lines window)
+  "Move point by LINES screen rows of GUI WINDOW; return the rows moved.
+LINES is a count, which leaves point at the row's start, or (COLS . COUNT)."
+  (let* ((cols (and (consp lines) (car lines)))
+         (motion (emacs-window-builtins--gui-row-motion
+                  (point) (if (consp lines) (cdr lines) lines) window)))
+    (goto-char (car motion))
+    (when (and cols (> cols 0))
+      (let* ((start (point))
+             (next (emacs-window-builtins--gui-row-motion start 1 window))
+             (limit (if (= (cdr next) 1)
+                        (if (eq (char-before (car next)) ?\n)
+                            ;; Stay before the line's newline, hidden text
+                            ;; before the next row included.
+                            (line-end-position)
+                          (1- (car next)))
+                      (point-max))))
+        (move-to-column (+ (current-column) (truncate cols)))
+        (when (> (point) limit) (goto-char limit))
+        (when (< (point) start) (goto-char start))))
+    (cdr motion)))
+
 (defun emacs-cc-indent-1--vertical-motion (lines &optional cur-col window)
   "Move point by LINES displayed lines and return the number traversed.
 Use the GUI row matrix when available, and skip hidden runs when requested."
@@ -248,7 +273,17 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
     "Move point by LINES screen lines and return the number traversed."
     (unless (and (<= 1 (length args)) (<= (length args) 3))
       (signal 'wrong-number-of-arguments (list 'vertical-motion (length args))))
-    (emacs-cc-indent-1--vertical-motion
-     (car args) (nth 2 args) (or (cadr args) (selected-window)))))
+    (let* ((lines (car args))
+           (window (or (cadr args) (selected-window)))
+           (count (if (consp lines) (cdr lines) lines)))
+      ;; A column motion to a painted row uses the matrix below.
+      (or (and (integerp count)
+               (not (and (consp lines) (/= count 0)
+                         (bound-and-true-p line-move-visual)))
+               (fboundp 'emacs-window-builtins--gui-rows-p)
+               (eq (window-buffer window) (current-buffer))
+               (emacs-window-builtins--gui-rows-p window)
+               (emacs-cc-indent-1--gui-vertical-motion lines window))
+          (emacs-cc-indent-1--vertical-motion lines (nth 2 args) window)))))
 
 (provide 'emacs-cc-indent-1)

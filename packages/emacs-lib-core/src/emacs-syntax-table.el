@@ -448,10 +448,11 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
   "Last [TABLE EPOCH CODES] used by the partial parser.")
 
 (defun emacs-syntax-table--parse-ascii-codes (table)
-  "Return raw syntax codes of TABLE's ASCII characters.
-Elements 128 and up remember other characters of TABLE, filled in by
-`emacs-syntax-table--parse-code': character CH at 128 + (CH mod 512) and its
-code 512 further on.  They live and die with the ASCII codes."
+  "Return the raw syntax codes the partial parser keeps for TABLE.
+Slots 0 to 127 hold the ASCII characters.  Slots 128 to 383 hold the
+non-ASCII characters seen so far, at 128 plus the low byte, and slots 384
+to 639 their codes; `emacs-syntax-table--parse-code' fills them.  All are
+valid for one table and one char-table epoch."
   (let ((epoch (and (fboundp 'nelisp--char-table-epoch)
                     (+ nelisp--chartab-lisp-epoch (nelisp--char-table-epoch))))
         (cached emacs-syntax-table--parse-ascii-cache))
@@ -459,7 +460,7 @@ code 512 further on.  They live and die with the ASCII codes."
              (= (aref cached 1) epoch))
         (aref cached 2)
       (let* ((values (emacs-char-table-ascii-values table))
-             (codes (make-vector 1152 nil)))
+             (codes (make-vector 640 nil)))
         (dotimes (ch 128)
           (let ((entry (if values (aref values ch)
                          (emacs-char-table-ref table ch))))
@@ -478,13 +479,14 @@ code 512 further on.  They live and die with the ASCII codes."
     (let ((entry (emacs-char-table-ref property ch)))
       (if (consp entry) (car entry) 2)))
    ((< ch 128) (aref ascii ch))
-   (t (let* ((entry (emacs-char-table-ref table ch))
-             (code (if (consp entry) (car entry) 2)))
-        (unless property
-          (let ((slot (+ 128 (% ch 512))))
+   (t (let ((slot (+ 128 (logand ch 255))))
+        (if (eq (aref ascii slot) ch)
+            (aref ascii (+ slot 256))
+          (let* ((entry (emacs-char-table-ref table ch))
+                 (code (if (consp entry) (car entry) 2)))
             (aset ascii slot ch)
-            (aset ascii (+ slot 512) code)))
-        code))))
+            (aset ascii (+ slot 256) code)
+            code))))))
 
 (defsubst emacs-syntax-table--parse-comment-style (primary secondary)
   "Return the comment style for PRIMARY and SECONDARY syntax flags."
@@ -634,13 +636,28 @@ Large subjects retain direct reads. Never copy text on an edit tick."
     (while (and (< i end) (not done))
       (setq abs (+ offset i))
       (setq ch (if buffer-text (nelisp--gb-char region i) (aref region i))
-            raw (cond
-                 (syntax-property
+            raw (if (and (null syntax-property) (< ch 128))
+                    (aref ascii ch)
+                  ;; Pass the plain non-ASCII characters that follow a plain
+                  ;; one: like those of an ASCII run they change no state.
+                  ;; `emacs-syntax-table--parse-ascii-run' cannot do this: each
+                  ;; temporary there costs every call, also for ASCII text.
+                  (when (and buffer-text (null syntax-property)
+                             (not (or quoted-syntax afterq stopbefore)))
+                    (setq code (emacs-syntax-table--parse-code tbl ascii ch nil))
+                    (let ((literal (or instr incomment)) next slot)
+                      (while (and (if literal (< code 7)
+                                    (or (= code 2) (= code 3)))
+                                  (< (1+ i) end)
+                                  (>= (setq next (nelisp--gb-char region (1+ i)))
+                                      128)
+                                  (progn (setq slot (+ 128 (logand next 255)))
+                                         (eq (aref ascii slot) next))
+                                  (progn (setq code (aref ascii (+ slot 256)))
+                                         (if literal (< code 7)
+                                           (or (= code 2) (= code 3)))))
+                        (setq i (1+ i)))))
                   (emacs-syntax-table--parse-code tbl ascii ch syntax-property))
-                 ((< ch 128) (aref ascii ch))
-                 ((eq (aref ascii (+ 128 (% ch 512))) ch)
-                  (aref ascii (+ 640 (% ch 512))))
-                 (t (emacs-syntax-table--parse-code tbl ascii ch nil)))
             code (logand raw 255)
             pending quoted-syntax
             quoted-syntax nil
