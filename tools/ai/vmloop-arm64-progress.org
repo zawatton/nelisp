@@ -17,7 +17,8 @@ cmd: target/nelisp --version | grep -q aarch64-macos && test "$(target/nelisp --
 cmd: grep -q 'GUARD rc=0' target/vmloop-evidence/step1-reader-test.guard
 
 ** S1.5 All par files compared with the stored GNU output in mode 0
-pending
+#+NOTE: older loop, no runtime dump on macOS: 560 files, 14744 lines, 237 files match, no crash and no timeout; the classes of the other 323 are in the evidence file.
+evidence: target/vmloop-evidence/step1-par-classes.txt sha256=f10d54d467a85ebcc780ce95263e679f5592e9bde1cab28c01aac0182937a911
 
 * S2 One source of handlers, x86-64 text unchanged
 
@@ -25,12 +26,17 @@ pending
 cmd: emacs -Q --batch -L lisp -L scripts --eval '(progn (load (expand-file-name "scripts/nelisp-vmproto.el") nil t) (unless (equal (secure-hash (quote sha256) (nelisp-vmproto-text)) "1fc346d60cbe2ce5e40fada818396ab5435ad6262060b8dceebc90a58a8c6bce") (kill-emacs 1)))'
 
 ** S2.2 Every raw vmp--op and vmp--b use outside the helpers has a named helper
-pending
+#+NOTE: emits text only through helpers, so the ARM64 back end produces the whole loop without an x86-64 byte.
+#+TIMEOUT: 120
+cmd: emacs --batch -Q -L lisp -L src -L scripts -L test -l ert -l test/nelisp-vmproto-arm64-test.el -f ert-run-tests-batch-and-exit
 
 * S3 ARM64 back end
 
 ** S3.1 ARM64 helpers match clang byte for byte
-pending
+#+TIMEOUT: 120
+cmd: emacs --batch -Q -L lisp -L src -L scripts -L test -l ert -l test/nelisp-vmproto-arm64-test.el -f ert-run-tests-batch-and-exit
+#+TIMEOUT: 120
+cmd: emacs --batch -Q -L lisp -L src -L scripts -L test -l ert -l test/nelisp-arm64-branch-range-test.el -f ert-run-tests-batch-and-exit
 
 ** S3.2 Entry, exit, dispatch and simple handlers agree with mode 0
 pending
