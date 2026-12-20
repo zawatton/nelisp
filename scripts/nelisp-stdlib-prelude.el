@@ -13692,8 +13692,7 @@ tree and are grafted by `nelisp-buffer--tp-after-insert'."
           (nelisp-buffer--shift-overlays-on-insert b at n))
         (when (or propertized (nelisp-buffer-text-properties b))
           (nelisp-buffer--tp-after-insert b at n text)
-          (unless (and propertized (nelisp--syntax-tree-key-ranges propertized))
-            (nelisp--syntax-keys-shift b tick (1- at) n)))
+          (nelisp--syntax-keys-shift b tick (1- at) n propertized))
         (when ovt
           (nelisp-ov--after-change b at 0 n)))))
   nil)
@@ -14226,17 +14225,18 @@ If the memo of BUFFER's owner is current, add that range instead of losing it."
         (aset memo 2 ranges)
         (aset memo 1 new)))))
 
-(defun nelisp--syntax-keys-shift (buffer tick pos delta)
+(defun nelisp--syntax-keys-shift (buffer tick pos delta &optional source)
   "Keep the remembered syntax-key ranges of BUFFER across one text edit.
-TICK is BUFFER's text tick just before the edit: DELTA characters that carry
-no syntax key of their own went in at offset POS, or -DELTA went out there.
-An inserted character can inherit a key from the interval on either side, so
-a range that touches POS grows.  Anything else stays with the old tick, and
-the next question walks the tree: a memo that was not current, `dense', and
-the text of indirect buffers."
+TICK is BUFFER's text tick just before the edit: DELTA characters went in at
+offset POS, with the intervals of the tree SOURCE if non-nil, or -DELTA went
+out there.  An inserted character can inherit a key from the interval on
+either side, so a range that touches POS grows.  Anything else stays with the
+old tick, and the next question walks the tree: a memo that was not current,
+`dense', the text of indirect buffers, and a SOURCE with a syntax key."
   (let ((memo (gethash buffer nelisp--syntax-keys-memo)))
     (when (and memo (eql (aref memo 0) tick) (not (eq (aref memo 2) 'dense))
-               (eq (nelisp--syntax-keys-owner buffer) buffer))
+               (eq (nelisp--syntax-keys-owner buffer) buffer)
+               (not (and source (nelisp--syntax-tree-key-ranges source))))
       (unless (eq (aref memo 2) 'absent)
         (let ((ranges (aref memo 2)) (stop (- pos delta)) moved)
           (while ranges
