@@ -42232,7 +42232,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (bf_copy_sequence_vector_w source env)
             ;; The compatibility copier's append walk expects a finite
             ;; list. Validate with GNU's cycle-aware tail walk first.
-            (if (and (= tag 7) (= (bf_length_list_w source 0 0) 0)) 0
+            ;; GNU Fcopy_sequence runs FOR_EACH_TAIL from the cdr, so the
+            ;; circular-list datum comes from a walk that starts there.
+            (if (and (= tag 7) (= (nl_val_tag (nl_cons_cdr_word source)) 7)
+                     (= (bf_length_list_w (nl_cons_cdr_word source) 0 0) 0)) 0
               (nl_argframe_list_only
                (wf_slow_named_w args env 3255381746650998126 8171063738081767267
                                 8389974544297649525 7497064 27)))))))
