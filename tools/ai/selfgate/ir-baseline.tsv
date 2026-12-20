@@ -315,3 +315,7 @@ qfn	2	44796776	verify
 # Measured on r164ctl (base e349ac2db), CPU 4, pmcrun2, (Ir(N=3) - Ir(0)) / 3, two runs within 2k Ir.
 nrw	3	222134000	verify
 cfl	3	1277499000	verify
+# synmemo1: pfl = perl-mode font-lock of a 30-line Perl buffer with quote-like operators and a here-document; sfl = sh-mode font-lock of a 35-line shell script with here-documents.
+# Measured on r164ctl (dump as is, base d68b18572 not built), CPU 6, pmcrun2, (Ir(N=3) - Ir(0)) / 3. Expect lower after this lane; the formal build re-measures.
+pfl	3	181088000	verify
+sfl	3	51453000	verify
