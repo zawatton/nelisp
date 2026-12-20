@@ -1699,18 +1699,25 @@ The elements before the error are removed first, as there."
           (setq power (* power 2) left power slow tail)
         (if (eq tail slow) (signal 'circular-list (list tail)))))
     (signal 'wrong-type-argument (list 'listp seq))))
-(defun delq (elt list)
-  (unless (listp list) (signal 'wrong-type-argument (list 'listp list)))
-  (unless (proper-list-p list) (nelisp--circular-error list))
+(defun nelisp--delq-improper (elt list)
+  "Signal GNU's error of `delq' for a circular or dotted LIST."
+  (nelisp--circular-error list)
   (let ((acc nil) (tail list))
     (while (consp tail)
       (if (not (eq (car tail) elt))
           (setq acc (cons (car tail) acc)))
       (setq tail (cdr tail)))
     ;; GNU names the list without the elements deleted so far.
-    (when tail
-      (while acc (setq tail (cons (car acc) tail) acc (cdr acc)))
-      (signal 'wrong-type-argument (list 'listp tail)))
+    (while acc (setq tail (cons (car acc) tail) acc (cdr acc)))
+    (signal 'wrong-type-argument (list 'listp tail))))
+(defun delq (elt list)
+  (unless (listp list) (signal 'wrong-type-argument (list 'listp list)))
+  (unless (proper-list-p list) (nelisp--delq-improper elt list))
+  (let ((acc nil))
+    (while list
+      (if (not (eq (car list) elt))
+          (setq acc (cons (car list) acc)))
+      (setq list (cdr list)))
     (nreverse acc)))
 
 ;; `delete' is destructive in Emacs: it rewrites the list in place and the
@@ -2561,8 +2568,11 @@ ACTION is `upper', `lower', `capitalize', or `initials'."
 ;; way to ask about a dotted list at all.  `safe-length' counts cons cells
 ;; and stops; `proper-list-p' answers the length only when the list really
 ;; ends in nil, and nil otherwise.
-(defun safe-length (list)
-  ;; GNU FOR_EACH_TAIL_SAFE: stop counting where Brent's walk meets a cycle.
+(defun nelisp--long-length (list)
+  "The length of LIST by the native walk, or nil if it is dotted or circular."
+  (condition-case nil (length list) (error nil)))
+(defun nelisp--circular-length (list)
+  "Count LIST until Brent's walk meets a cycle, as GNU FOR_EACH_TAIL_SAFE does."
   (let ((n 0) (cur list) (slow list) (power 2) (left 2))
     (while (consp cur)
       (setq n (1+ n))
@@ -2572,19 +2582,21 @@ ACTION is `upper', `lower', `capitalize', or `initials'."
           (setq power (* power 2) left power slow cur)
         (if (eq cur slow) (setq cur nil))))
     n))
-
-(defun proper-list-p (object)
-  (let ((n 0) (cur object))
+(defun safe-length (list)
+  (let ((n 0) (cur list))
     ;; Count a short list plainly; only a longer one is worth a cycle check.
     (while (if (consp cur) (< n 256) nil)
       (setq n (1+ n) cur (cdr cur)))
+    (if (consp cur)
+        (or (nelisp--long-length list) (nelisp--circular-length list))
+      n)))
+
+(defun proper-list-p (object)
+  (let ((n 0) (cur object))
+    (while (if (consp cur) (< n 256) nil)
+      (setq n (1+ n) cur (cdr cur)))
     (if (null cur) n
-      (if (consp cur)
-          ;; `safe-length' stops on a circular list, and then the cell it
-          ;; stopped at is still there; a dotted list leaves its last atom.
-          (let ((m (safe-length object)))
-            (if (nthcdr m object) nil m))
-        nil))))
+      (if (consp cur) (nelisp--long-length object) nil))))
 
 (defun nelisp--path-split (s)
   ;; Split S on / and drop empty components, so a// collapses like Emacs.
@@ -13587,8 +13599,9 @@ in between, plus one when the region does not end at a line start (`count-lines'
       (setq col (if (eq (nelisp--gb-char b i) 9)
                     (* width (1+ (/ col width)))
                   (let ((c (nelisp--gb-char b i)))
-                    ;; A byte from 128 on of a unibyte buffer is an octal escape.
-                    (+ col (if (and (>= c 128) (nelisp-buffer-unibyte b)) 4 (char-width c))))))
+                    (if (and (< c 127) (>= c 32)) (1+ col)
+                      ;; A byte from 128 on of a unibyte buffer is an octal escape.
+                      (+ col (if (and (>= c 128) (nelisp-buffer-unibyte b)) 4 (char-width c)))))))
       (setq i (1+ i)))
     col))
 (unless (fboundp 'nelisp--gb-column)
@@ -23588,32 +23601,27 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
 (defun nelisp--tp-apply-mutation (operation object root start end payload value)
   "Apply OPERATION over validated offsets START..END in OBJECT.
 Keep the change result for `put' too; public callers mask its return value."
-  ;; Only a buffer can own remembered ranges.  `remove' never adds a key;
-  ;; a single put is tested with the field/category key test below.
-  (unless (or (stringp object) (eq operation 'put)
-              (eq operation 'remove) (eq operation 'remove-list))
-    (let ((keys payload) (clipped nil))
-      (while (consp keys)
-        (if (or (eq (car keys) 'syntax-table) (eq (car keys) 'category))
-            (progn (nelisp--syntax-keys-note (or object nelisp--current-buffer) start end)
-                   (nelisp--synmemo-clip object start)
-                   (setq clipped t keys nil))
-          (setq keys (cdr-safe (cdr keys)))))
-      ;; Replacing the whole plist can remove a key the payload does not name.
-      (when (and (eq operation 'set) (not clipped))
-        (nelisp--synmemo-clip object start))))
-  ;; A removal never adds a key, but it can uncover another one (a category
-  ;; under a syntax-table), which the proof memo must not remember.
+  ;; Only a buffer can own remembered ranges.  `remove' never adds a key, but
+  ;; it can uncover another one (a category under a syntax-table), which the
+  ;; proof memo must not remember.
   (unless (stringp object)
-   (when (or (eq operation 'remove) (eq operation 'remove-list))
-    (let ((keys payload) (plistp (eq operation 'remove)))
-      (while (consp keys)
-        (if (or (eq (car keys) 'syntax-table) (eq (car keys) 'category))
-            (progn (nelisp--synmemo-clip object start) (setq keys nil))
-          (setq keys (if plistp (cdr-safe (cdr keys)) (cdr keys)))))))
-   (when (and (eq operation 'put)
-              (or (eq payload 'syntax-table) (eq payload 'category)))
-     (nelisp--synmemo-clip object start)))
+    (if (eq operation 'put)
+        (when (or (eq payload 'syntax-table) (eq payload 'category))
+          (nelisp--synmemo-clip object start))
+      (let* ((keys payload) (clipped nil)
+             (listp (eq operation 'remove-list))
+             (removep (or listp (eq operation 'remove))))
+        (while (consp keys)
+          (if (or (eq (car keys) 'syntax-table) (eq (car keys) 'category))
+              (progn
+                (unless removep
+                  (nelisp--syntax-keys-note (or object nelisp--current-buffer) start end))
+                (nelisp--synmemo-clip object start)
+                (setq clipped t keys nil))
+            (setq keys (if listp (cdr keys) (cdr-safe (cdr keys))))))
+        ;; Replacing the whole plist can remove a key the payload does not name.
+        (when (and (eq operation 'set) (not clipped))
+          (nelisp--synmemo-clip object start)))))
   ;; Only field/category keys or a whole-plist replacement can change
   ;; physical field presence. Other attributes preserve either cached state.
   ;; Ordinary single-property writes need only compare their key. Inspect the

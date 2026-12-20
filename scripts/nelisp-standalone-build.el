@@ -39925,19 +39925,17 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_obarray_next_literal_slot (slot base end literal)
       (let* ((needle (nl_bi_strptr literal)) (width (nl_bi_strlen literal)) (hit end))
         (seq
+         (setq slot (wf_obarray_next_symbol_slot slot base end))
          (while (< slot end)
-           (seq
-            (setq slot (wf_obarray_next_symbol_slot slot base end))
-            (if (< slot end)
-                (let* ((bytes (ptr-read-u64 slot 8))
-                       (len (- (ptr-read-u64 slot 0) 1)))
-                  ;; Rejected raw names need no reserved-marker check.
-                  ;; The permanent marker's name bytes are safe to inspect too.
-                  (if (and (>= len width)
-                           (>= (m5_string_search_bytes bytes needle width 0 (- len width)) 0)
-                           (= (nl_intern_slot_unbound_marker_p slot) 0))
-                      (seq (setq hit slot) (setq slot end))
-                    (setq slot (+ slot 16)))) 0)))
+           (let* ((bytes (ptr-read-u64 slot 8))
+                  (len (- (ptr-read-u64 slot 0) 1)))
+             ;; Rejected raw names need no reserved-marker check.
+             ;; The permanent marker's name bytes are safe to inspect too.
+             (if (and (>= len width)
+                      (>= (m5_string_search_bytes bytes needle width 0 (- len width)) 0)
+                      (= (nl_intern_slot_unbound_marker_p slot) 0))
+                 (seq (setq hit slot) (setq slot end))
+               (setq slot (wf_obarray_next_symbol_slot (+ slot 16) base end)))))
          hit)))
     ;; Every vacant group skips four slots. This leaf scan keeps the raw
     ;; cursor separate from the result builder and runs without a safepoint.

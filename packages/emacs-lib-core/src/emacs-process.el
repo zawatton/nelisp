@@ -2036,8 +2036,13 @@ The core adapter fires the sentinel; GNU then reports a killed process as
 
 ;;;; --- shell-command / shell-command-to-string ----------------------
 
-(defvar emacs-process-shell-file-name)
-(defvar emacs-process-shell-command-switch)
+
+(defvar emacs-process-shell-file-name
+  (emacs-process-resolve-shell-file-name)
+  "Substrate-internal mirror of `shell-file-name'.")
+
+(defvar emacs-process-shell-command-switch "-c"
+  "Substrate-internal mirror of `shell-command-switch'.")
 
 (defun emacs-process-shell-invocation (command &optional shell)
   "Return the program and arguments that run COMMAND in a shell.
@@ -2047,13 +2052,6 @@ runtime has no /bin/sh, so there the user's `shell-file-name' counts."
       (list shell-file-name shell-command-switch command)
     (list (or shell emacs-process-shell-file-name)
           emacs-process-shell-command-switch command)))
-
-(defvar emacs-process-shell-file-name
-  (emacs-process-resolve-shell-file-name)
-  "Substrate-internal mirror of `shell-file-name'.")
-
-(defvar emacs-process-shell-command-switch "-c"
-  "Substrate-internal mirror of `shell-command-switch'.")
 
 (defun emacs-process-shell-command (command &optional output-buffer error-buffer)
   "Execute COMMAND through the shell.

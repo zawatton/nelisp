@@ -554,8 +554,6 @@ empty everything is flushed."
 
 ;;;; Installation
 
-(defvar w32-allow-system-shell)
-(defvar w32-quote-process-args)
 
 (defun emacs-process-windows--shell ()
   "Return $SHELL if runnable, as GNU does, else the system shell.
@@ -584,8 +582,9 @@ The name has forward slashes, which `file-name-nondirectory' needs here."
             emacs-process-shell-command-switch switch)
       ;; The system shell is the intended fallback here, so GNU's startup
       ;; check (`w32-check-shell-configuration') must not warn about it.
-      (setq w32-allow-system-shell (and system-shell t)
-            w32-quote-process-args (not system-shell)))
+      (progn
+        (set 'w32-allow-system-shell (and system-shell t))
+        (set 'w32-quote-process-args (not system-shell))))
     t))
 
 (defun emacs-process-windows-install ()

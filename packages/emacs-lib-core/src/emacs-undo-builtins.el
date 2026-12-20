@@ -42,8 +42,7 @@
 (when (emacs-undo-builtins--install-function-p 'undo)
   (defalias 'undo #'emacs-undo-undo))
 
-(defvar undo-auto--last-boundary-cause)
-(defvar emacs-command-loop--undo-point)
+(defvar emacs-command-loop--undo-point nil)
 (defvar files--undo-boundary-point nil
   "Buffer and point at the last `undo-boundary' outside a command.")
 
@@ -60,8 +59,8 @@ already is a boundary.  Return nil."
     ;; undo disabled GNU leaves both alone.
     (unless (eq buffer-undo-list t)
       (when (boundp 'undo-auto--last-boundary-cause)
-        (setq undo-auto--last-boundary-cause 'explicit))
-      (if (bound-and-true-p emacs-command-loop--undo-point)
+        (set 'undo-auto--last-boundary-cause 'explicit))
+      (if emacs-command-loop--undo-point
           (setq emacs-command-loop--undo-point (cons (current-buffer) (point)))
         (setq files--undo-boundary-point (cons (current-buffer) (point)))))
     nil))

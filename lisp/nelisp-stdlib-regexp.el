@@ -33,8 +33,10 @@
 (defvar nelisp-casetab--native-range)
 
 (defvar nelisp--current-buffer)
-(defvar syntax-propertize-function)
-(defvar char-property-alias-alist)
+;; With values: a declaration without one joins the lexical environment of
+;; every closure made later, and each call that prepares one walks that list.
+(defvar syntax-propertize-function nil)
+(defvar char-property-alias-alist nil)
 
 (defvar nlre--last-buffer)
 
@@ -6122,7 +6124,8 @@ then the program with \\= failing scans on; point itself is never cached."
                              (nlre--nat-point-ok-p regexp)
                              (nlre--nat-point-entry regexp fold 'empty 2))))
              (program (car entry))
-             (op (and program (aref program (* 4 nlre--nat-header)))))
+             ;; The word after the header: 4 * `nlre--nat-header'.
+             (op (and program (aref program 148))))
         (cond
          ((null op) t)
          ;; A leading BOL depends only on the live buffer.

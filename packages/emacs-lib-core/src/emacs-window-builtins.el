@@ -1261,17 +1261,7 @@ It is the larger ascent plus the larger descent of the two fonts."
 ;; `emacs-redisplay--auto-hscroll' calls this.  It is here and not in
 ;; emacs-redisplay.el because a GUI start loads that file again.
 
-(defvar emacs-redisplay--hscroll)
-(defvar emacs-redisplay--hscroll-pending)
 (declare-function emacs-redisplay-glyph-pixel-size "emacs-redisplay")
-(defvar nelisp-gui-pango-force-paint)
-(defvar nelisp-gui-frontend--paint-needed)
-(defvar emacs-redisplay--xcb-window-p)
-(defvar emacs-redisplay--pixel-cell-width)
-(defvar emacs-redisplay--pixel-variable-row-height-p)
-(defvar emacs-redisplay-truncate-lines)
-(defvar emacs-redisplay-default-tab-width)
-(defvar nelisp-gui-pango-cell-width)
 (declare-function emacs-redisplay--buffer-substring "emacs-redisplay")
 (declare-function emacs-redisplay--buffer-variable-row-height-p "emacs-redisplay")
 (declare-function emacs-redisplay--display-tokens "emacs-redisplay")
@@ -1353,6 +1343,15 @@ point counts.  The answer nil means that the line must be measured."
                (setq plain nil)))
            plain))))
 
+;; With values: a declaration without one joins the lexical environment of
+;; every closure made later, and each call that prepares one walks that list.
+;; The values are those of emacs-redisplay.el.
+(defvar emacs-redisplay--hscroll nil)
+(defvar emacs-redisplay--xcb-window-p nil)
+(defvar emacs-redisplay--pixel-cell-width nil)
+(defvar emacs-redisplay--pixel-variable-row-height-p nil)
+(defvar emacs-redisplay-truncate-lines t)
+(defvar emacs-redisplay-default-tab-width 8)
 (defun emacs-window-builtins--hscroll-measure-line (window buffer start end point unit)
   "Measure the line START..END of BUFFER in WINDOW as if it were not cut.
 Return (X TOTAL AT-END): the distance of POINT and of the end of the line from
@@ -1438,12 +1437,12 @@ LATE is as there."
                            (if (and late
                                     (emacs-window-builtins--hscroll-text-fits-p
                                      (- point line) line point (- limit numbers)))
-                               (setq emacs-redisplay--hscroll-pending limit)
+                               (set 'emacs-redisplay--hscroll-pending limit)
                              ;; Outside a paint the height check needs the cell.
                              (let ((emacs-redisplay--pixel-cell-width
                                     (or emacs-redisplay--pixel-cell-width
                                         (and (emacs-redisplay--window-xcb-p window)
-                                             nelisp-gui-pango-cell-width))))
+                                             (symbol-value 'nelisp-gui-pango-cell-width)))))
                                (emacs-window-builtins--hscroll-point-fits-p
                                 line point (- limit numbers)
                                 (or (get-text-property line 'line-prefix)
@@ -1563,8 +1562,6 @@ hit at its end."
 ;; their old buffer positions in the hit map of nelisp-gui-pango.el.  This is
 ;; here for the same reason as the scrolling above.
 
-(defvar nelisp-gui-pango--rows)
-(defvar nelisp-gui-pango--cells-dirty)
 (declare-function nelisp-gui-pango--take "nelisp-gui-pango")
 (declare-function emacs-redisplay-glyph-row-pos-delta "emacs-redisplay")
 (declare-function emacs-redisplay-glyph-row-start-pos "emacs-redisplay")
@@ -1598,13 +1595,13 @@ hit at its end."
                                               (cons (+ (nth 1 cell) shift)
                                                     (nthcdr 2 cell))))
                                       (aref entry 1)))
-                (setq nelisp-gui-pango--rows
+                (set 'nelisp-gui-pango--rows
                       (mapcar (lambda (known)
                                 (if (and (eq (nth 0 known) w) (eql (nth 4 known) i))
                                     (cons w (cons new (nthcdr 2 known)))
                                   known))
-                              nelisp-gui-pango--rows)))
-              (setq nelisp-gui-pango--cells-dirty t))))))))
+                              (symbol-value 'nelisp-gui-pango--rows))))
+              (set 'nelisp-gui-pango--cells-dirty t))))))))
 
 ;;; Height of the GUI mini-window, here for the same reason
 
@@ -1642,7 +1639,7 @@ window, whose resize predicate is false."
                              (- (plist-get geometry :text-right)
                                 (plist-get geometry :text-left))))
            (text-width (and text-pixels
-                            (max 1 (/ text-pixels nelisp-gui-pango-cell-width))))
+                            (max 1 (/ text-pixels (symbol-value 'nelisp-gui-pango-cell-width)))))
            (no-special-glyphs
             (and (fboundp 'emacs-frame-frame-parameter)
                  (emacs-frame-frame-parameter frame 'no-special-glyphs)))
@@ -1655,9 +1652,9 @@ window, whose resize predicate is false."
                   text-pixels active will-wrap no-special-glyphs))))
       (when (emacs-redisplay--resize-mini-window-before-display
              text-width pixel-width)
-        (setq nelisp-gui-pango-force-paint t)
+        (set 'nelisp-gui-pango-force-paint t)
         (when (boundp 'nelisp-gui-frontend--paint-needed)
-          (setq nelisp-gui-frontend--paint-needed t))
+          (set 'nelisp-gui-frontend--paint-needed t))
         t))))
 
 (provide 'emacs-window-builtins)

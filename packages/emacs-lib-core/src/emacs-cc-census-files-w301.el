@@ -2,7 +2,6 @@
 
 ;;; Code:
 
-(defvar emacs-cc-census-files--windows-modes)
 (defvar emacs-cc-census-files-w301--visited-time 0
   "Recorded modification time, made local when a buffer records a value.")
 
@@ -70,7 +69,7 @@ allocated by this runtime."
     (unless (integerp mode)
       (signal 'wrong-type-argument (list 'fixnump mode)))
     (if (eq system-type 'windows-nt)
-        (setq emacs-cc-census-files--windows-modes (logand mode #o777))
+        (set 'emacs-cc-census-files--windows-modes (logand mode #o777))
       (let* ((os (nelisp--target-os-code))
              (arch (nelisp--target-arch-code))
              (number (cond ((= os 1) #x200003c)

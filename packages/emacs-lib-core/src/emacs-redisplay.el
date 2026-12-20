@@ -10557,7 +10557,6 @@ height, but the start must be GNU's."
        (car (emacs-window-builtins--gui-motion-scan point (- (1+ rows)) window)))
       (t start)))))
 
-(defvar emacs-window-builtins--shared-rows)
 
 (defun emacs-redisplay--painted-row (window matrix old new height)
   "Return the screen row of point in WINDOW from its painted MATRIX.
@@ -10645,6 +10644,9 @@ The current buffer must be WINDOW's buffer."
             (and (or starts ended)
                  (cons row (or (not ended) (> total height))))))))))
 
+;; With values: a declaration without one joins the lexical environment of
+;; every closure made later, and each call that prepares one walks that list.
+(defvar emacs-window-builtins--shared-rows nil)
 (defun emacs-redisplay--scroll-margin-start
     (window start point height margin &optional painted)
   "Return a new WINDOW start when POINT enters its scroll margin.

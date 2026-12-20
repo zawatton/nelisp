@@ -679,16 +679,18 @@ The `car' test keeps repeated edits of one buffer O(1)."
              (not (eq (car-safe undo-auto--undoably-changed-buffers) (current-buffer))))
     (condition-case nil (undo-auto--undoable-change) (error nil))))
 
-(defvar undo-inhibit-record-point)
 (defvar files--undo-boundary-point nil
   "Buffer and point at the last `undo-boundary' outside a command.")
 
+;; With values: a bare declaration would join the lexical environment of every
+;; later closure in this file, and preparing each of them walks that list.
+(defvar undo-inhibit-record-point nil)
+(defvar emacs-command-loop--undo-point nil)
 (defsubst files--undo-point-context ()
   "Buffer and point that undo.c record_point would record, or nil.
 That is the start of the current command, or the last `undo-boundary'."
-  (and (not (bound-and-true-p undo-inhibit-record-point))
-       (or (bound-and-true-p emacs-command-loop--undo-point)
-           files--undo-boundary-point)))
+  (and (not undo-inhibit-record-point)
+       (or emacs-command-loop--undo-point files--undo-boundary-point)))
 
 (defun files--record-insert (beg end unmodified)
   "Record insertion from BEG to END, preserving UNMODIFIED state for undo."
