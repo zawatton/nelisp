@@ -1055,7 +1055,7 @@ CODING is the coding system that decides, or nil.  GNU coding.c: a coding
 system with a line-end suffix fixes the type; a binary file (NUL byte) and
 `inhibit-eol-conversion' keep the line ends; otherwise they are detected."
   (if (bound-and-true-p inhibit-eol-conversion)
-      'unix
+      nil
     (let* ((cr (string-search "\r" text))
            ;; Without a CR the file's own preference changes nothing.
            (asked (or coding (and cr (files--file-read-coding filename text))))
@@ -1270,12 +1270,19 @@ whole search reads the text about twice."
                  (or (null beg) (<= (truncate beg) 0)))
         (setq text (substring text 1)
               bom t))
-      (setq eol (if (or (eq detected 'no-conversion) (eq base 'no-conversion))
-                    'unix
+      (setq eol (cond
+                 ((or (eq detected 'no-conversion) (eq base 'no-conversion))
+                  'unix)
+                 ;; A unibyte buffer reads `raw-text': the line ends are
+                 ;; detected even in a file with a NUL byte.
+                 ((not enable-multibyte-characters)
+                  (unless (bound-and-true-p inhibit-eol-conversion)
+                    (files--detect-eol text)))
+                 (t
                   (files--read-eol
                    text
                    (if (memq detected '(nil utf-8)) coding detected)
-                   filename))
+                   filename)))
             text (files--eol-decode text eol)
             used (files--coding-with-eol
                   (cond ((not enable-multibyte-characters) (or coding 'raw-text))
@@ -1583,7 +1590,8 @@ One system call does both, so two processes cannot create the same file."
     (when (eq mustbenew 'excl)
       (setq filename (files--expand-file-name filename))
       (files--create-exclusively filename))
-    (prog1 (files--write-file-text filename text append visit lockname nil)
+    (progn
+      (files--write-file-text filename text append visit lockname nil)
       ;; GNU fileio.c `write_region': a VISIT of t or a file name makes
       ;; the buffer visit that file and marks it unmodified, recording
       ;; the file's modification time.
