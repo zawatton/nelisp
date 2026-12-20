@@ -156,7 +156,7 @@
     (let* ((args (cons arg1 rest))
            (operation (car args))
            (target (cond ((eq operation 'insert-file-contents) (cadr args))
-                         ((eq operation 'write-region) (nth 2 args))
+                         ((eq operation 'write-region) (nth 3 args))
                          ((memq operation '(call-process call-process-region start-process open-network-stream)) (car (last args)))
                          (t nil)))
            (alist (cond ((memq operation '(insert-file-contents write-region))
@@ -165,13 +165,25 @@
                          (and (boundp 'process-coding-system-alist) process-coding-system-alist))
                         ((eq operation 'open-network-stream)
                          (and (boundp 'network-coding-system-alist) network-coding-system-alist))))
-           (entry (and (stringp target) (assoc-if (lambda (re) (string-match-p re target)) alist))))
+           (entry nil))
+      ;; `insert-file-contents' may name (FILENAME . BUFFER).
+      (when (consp target) (setq target (car target)))
       (unless (memq operation '(insert-file-contents write-region call-process call-process-region start-process open-network-stream))
         (error "Invalid first argument"))
+      (while (and alist (stringp target) (not entry))
+        (when (and (consp (car alist)) (stringp (caar alist))
+                   (string-match-p (caar alist) target))
+          (setq entry (car alist)))
+        (setq alist (cdr alist)))
+      ;; coding.c: a pair is the answer, a coding system stands for both
+      ;; directions, and any other function computes one of these.
       (let ((value (cdr entry)))
-        (if entry
-            (if (functionp value) (funcall value args) value)
-          (when (memq operation '(insert-file-contents write-region)) '(undecided)))))))
+        (when (and value (symbolp value) (not (coding-system-p value))
+                   (fboundp value))
+          (setq value (funcall value args)))
+        (cond ((consp value) value)
+              ((and value (symbolp value) (coding-system-p value))
+               (cons value value)))))))
 
 (unless (fboundp 'read-coding-system)
   (defun read-coding-system (prompt &optional default-coding-system)

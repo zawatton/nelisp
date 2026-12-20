@@ -1197,23 +1197,25 @@ Emacs' `make-temp-name'; it does NOT create the file."
 
 (defun emacs-fileio--create-temp-file (prefix dir-flag suffix text)
   "Create a unique file from PREFIX without calling `make-temp-file'."
-  (let ((name (emacs-fileio-make-temp-name prefix)))
-    ;; A suffix can re-introduce a collision; bump until the full name is free.
-    (when (stringp suffix)
-      (setq name (concat name suffix))
-      (while (nelisp-ec-file-exists-p (expand-file-name name))
-        (setq name (concat (emacs-fileio-make-temp-name prefix)
-                           suffix))))
-    (let ((path (expand-file-name name)))
-      (cond
-       (dir-flag
-        (if (fboundp 'make-directory)
-            (make-directory path)
-          (signal 'file-error
-                  (list "make-temp-file: directory creation unsupported" path))))
-       (t
-        (write-region (if (stringp text) text "") nil path)))
-      (set-file-modes path (if dir-flag #o700 #o600)))
+  (let ((tries 0) name path)
+    (while (not path)
+      (setq name (concat (emacs-fileio-make-temp-name prefix) suffix)
+            path (expand-file-name name)
+            tries (1+ tries))
+      ;; Another process may take the name first; creation must fail then.
+      (condition-case err
+          (if dir-flag
+              (if (fboundp 'make-directory)
+                  (make-directory path)
+                (signal 'file-error
+                        (list "make-temp-file: directory creation unsupported"
+                              path)))
+            (write-region (if (stringp text) text "") nil path nil nil nil
+                          'excl))
+        (file-already-exists
+         (when (>= tries 1000) (signal (car err) (cdr err)))
+         (setq path nil))))
+    (set-file-modes path (if dir-flag #o700 #o600))
     name))
 
 (defun emacs-fileio-make-temp-file (prefix &optional dir-flag suffix text)

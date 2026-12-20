@@ -21527,7 +21527,7 @@ run time of the generated code."
         (and v (not (member v '("" "0")))))))
 
 (defconst nelisp-aot-compiler--win64-dynamic-align-names
-  '(CreateFileW ReadFile WriteFile CloseHandle MoveFileExW
+  '(CreateFileW ReadFile WriteFile CloseHandle MoveFileExW SetFileAttributesW SetFileTime
     CreateProcessW WaitForSingleObject GetExitCodeProcess
     VirtualAlloc VirtualFree CreatePipe SetHandleInformation PeekNamedPipe
     GetLastError GetEnvironmentStringsW FreeEnvironmentStringsW
@@ -30166,7 +30166,7 @@ variable in rbx."
 (defun nelisp-aot-compiler--vm-reg-slot-offset ()
   "Frame slot index offset (from the rounded param+let area) of the first r12
 save word."
-  (if (eq nelisp-aot-compiler--abi 'win64) 25 3))
+  (if (eq nelisp-aot-compiler--abi 'win64) 5 3))
 
 (defun nelisp-aot-compiler--vm-reg-var-slot (var defun-ir)
   "Return the frame slot of VAR in DEFUN-IR when every use is a plain
@@ -30635,10 +30635,6 @@ return reg, untouched by epilogue)."
                             (1+ rt-slot-count)))
          (win64-callee-save-slot-base
           (+ param-slot-rounded rt-slot-rounded))
-         (win64-xmm-callee-save-regs
-          nelisp-asm-x86_64--abi-win64-xmm-callee-saved)
-         (win64-xmm-callee-save-slot-base
-          (+ win64-callee-save-slot-base 4))
          ;; Track this defun's arity for `--emit-extern-call' (Doc 111
          ;; §111.E #19-#26 stack alignment fix).  Inner emit helpers
          ;; bound under this `let*' see the param count via the dynvar
@@ -30922,18 +30918,10 @@ return reg, untouched by epilogue)."
              buf 'rbp (- (* 8 (+ 2 win64-callee-save-slot-base))) 'rdi)
             (nelisp-asm-x86_64-mov-mem-reg-disp8
              buf 'rbp (- (* 8 (+ 3 win64-callee-save-slot-base))) 'rsi)
-            (nelisp-asm-x86_64--sub-imm32-inline
-             buf 'rsp (+ (* 16 (length win64-xmm-callee-save-regs))
-                         (if nelisp-aot-compiler--vm-reg-pairs 32 0)))
-            (cl-loop for xreg in win64-xmm-callee-save-regs
-                     for idx from 0
-                     do
-                     (nelisp-asm-x86_64-movdqu-mem-disp8-xmm
-                      buf 'rbp
-                      (- (* 8 (+ win64-xmm-callee-save-slot-base
-                                  2
-                                  (* 2 idx))))
-                      xreg)))
+            ;; XMM6-15 are callee-saved too, but this compiler never writes
+            ;; them, so no function saves them.
+            (when nelisp-aot-compiler--vm-reg-pairs
+              (nelisp-asm-x86_64--sub-imm32-inline buf 'rsp 32)))
         ;; ---- SysV ABI prologue (unchanged) ----
         (cond
          ;; GP class — for the original six-register surface, keep the
@@ -31069,7 +31057,7 @@ return reg, untouched by epilogue)."
       ;; a GTK `draw' func that paints via cairo `extern-call's — would
       ;; otherwise return to its caller with rbx destroyed.  rdi/rsi/xmm are
       ;; caller-saved in SysV, so rbx is the only register that needs saving
-      ;; (Win64 additionally saves rdi/rsi/xmm6-15 because those are callee-
+      ;; (Win64 additionally saves rdi/rsi because those are callee-
       ;; saved there, handled in the Win64 prologue branch above).  One rbx
       ;; slot + one pad = 16 bytes, placed below all public param/let-rt slots
       ;; (= the same slot base as Win64), keeps rsp 16-aligned for the body's
@@ -31103,14 +31091,6 @@ return reg, untouched by epilogue)."
       (when nelisp-aot-compiler--vm-reg-pairs
         (nelisp-aot-compiler--emit-vm-reg-restores buf))
       (when (eq nelisp-aot-compiler--abi 'win64)
-        (cl-loop for xreg in win64-xmm-callee-save-regs
-                 for idx from 0
-                 do
-                 (nelisp-heap-accessors-x86_64-movdqu-xmm-mem-disp8
-                  buf xreg 'rbp
-                  (- (* 8 (+ win64-xmm-callee-save-slot-base
-                              2
-                              (* 2 idx))))))
         (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8
          buf 'rbx 'rbp (- (* 8 (1+ win64-callee-save-slot-base))))
         (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8

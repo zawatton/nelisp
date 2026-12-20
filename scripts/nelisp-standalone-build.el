@@ -48147,8 +48147,11 @@ Wave-2 (C) appends bf_ash (shl/sar compose) + bf_str_lt (byte-lexicographic).")
   (if (not (memq (nelisp-standalone-arena-rewrite-target)
                  '(windows-x86_64 windows-aarch64)))
       nelisp-standalone--process-posix-dispatch-arms
+    ;; The first windows arm (`nelisp-process-call-process') is the POSIX
+    ;; fork arm; Windows has no fork, so calling it crashed.  Leave it out so
+    ;; it falls through to the catchable unsupported-primitive error below.
     (let ((real (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
-                    nelisp-standalone--process-windows-real-arms
+                    (cdr nelisp-standalone--process-windows-real-arms)
                   (list (car nelisp-standalone--process-windows-real-arms)
                         (nth 3 nelisp-standalone--process-windows-real-arms))))
           (unsupported (list :word 'seq
@@ -51902,14 +51905,42 @@ the shared implementations preserve all handlers within the metadata bound."
     ;; err<0) returns nil so callers' `(while (setq c (read-stdin-bytes N)))'
     ;; slurp loops terminate at EOF (matches nelisp--cli-slurp-stdin).
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
+    ;; A read that ends inside a UTF-8 character is completed with the bytes
+    ;; the character lacks, so up to three more than LIMIT come back: each
+    ;; result is a string of its own, and `concat' does not join the halves.
+    (defun nl_bi_utf8_missing (buf n)
+      (let* ((i (- n 1))
+             (low (if (> n 4) (- n 4) 0))
+             (b (heap-read-u8 buf i)))
+        (seq
+         (while (if (> i low) (if (> b 127) (< b 192) 0) 0)
+           (seq
+            (setq i (- i 1))
+            (setq b (heap-read-u8 buf i))))
+         (let* ((end (+ i (if (< b 194) 1
+                            (if (< b 224) 2
+                              (if (< b 240) 3
+                                (if (< b 245) 4 1)))))))
+           (if (> end n) (- end n) 0)))))
     (defun nl_bi_read_stdin_bytes_w (args _pad)
       (seq
       (let* ((limit (wf_argval args 0))
-             (buf (alloc-bytes limit 1))
-             (n (nl_os_read_stdin buf limit)))
-        (if (< n 1)
-            (seq 3)
-          (seq (nl_alloc_str_w buf n 0))))
+             (buf (alloc-bytes (+ limit 3) 1))
+             (n (nl_os_read_stdin buf limit))
+             (missing (if (< n 1) 0 (nl_bi_utf8_missing buf n)))
+             (got 0))
+        (seq
+         (while (> missing 0)
+           (seq
+            (setq got (nl_os_read_stdin (+ buf n) missing))
+            (if (< got 1)
+                (setq missing 0)
+              (seq
+               (setq n (+ n got))
+               (setq missing (- missing got))))))
+         (if (< n 1)
+             (seq 3)
+           (seq (nl_alloc_str_w buf n 0)))))
         ))
     ;; TTY raw/input support for standalone interactive -nw.
     ;; Fixed slots: saved_flag in the first low-memory page, the rest in the
@@ -52481,18 +52512,28 @@ those async names unsupported."
                         (setq i (+ i 1))))))))
               (ptr-write-u8 dst p 34)
               (+ p 1)))))
+       ;; An argument given as (STRING) is written verbatim: cmd.exe does not
+       ;; follow the CommandLineToArgvW rules.
+       (defun nl_win_arg_string (arg_sx)
+         (if (= (sexp-tag arg_sx) 7) (nl_cons_car_ptr arg_sx) arg_sx))
        (defun nl_win_cmdline_bound (arglst)
          (if (= (sexp-tag arglst) 7)
-             (+ (+ (* 2 (nl_bi_strlen (nl_cons_car_ptr arglst))) 3)
+             (+ (+ (* 2 (nl_bi_strlen (nl_win_arg_string
+                                       (nl_cons_car_ptr arglst)))) 3)
                 (nl_win_cmdline_bound (nl_cons_cdr_ptr arglst)))
            0))
        (defun nl_win_cmdline_write_args (dst pos lst)
          (if (= (sexp-tag lst) 7)
-             (let* ((car_sx (nl_cons_car_ptr lst)) (p (+ pos 1)))
+             (let* ((car_sx (nl_cons_car_ptr lst))
+                    (str_sx (nl_win_arg_string car_sx))
+                    (ptr (nl_bi_strptr str_sx))
+                    (len (nl_bi_strlen str_sx))
+                    (p (+ pos 1)))
                (seq
                 (ptr-write-u8 dst pos 32)
-                (setq p (nl_win_quote_arg
-                         dst p (nl_bi_strptr car_sx) (nl_bi_strlen car_sx)))
+                (setq p (if (= (sexp-tag car_sx) 7)
+                            (nl_win_write_raw dst p ptr len)
+                          (nl_win_quote_arg dst p ptr len)))
                 (nl_win_cmdline_write_args dst p (nl_cons_cdr_ptr lst))))
            pos))
        ;; argv[0] gets forward slashes converted to backslashes: cmd.exe (and
@@ -52916,9 +52957,15 @@ Other targets return nil, preserving their generated process source exactly."
            object)))
       (defun nl_bi_process_windows_poll (args out)
         (nl_abi_word_to_rc (nl_bi_process_windows_poll_w args 0) out))
+      ;; A fixnum before the program is a HANDLE the child inherits as stderr;
+      ;; the caller opened it as inheritable and still owns it.  Without one,
+      ;; stderr shares the stdout pipe.
       (defun nl_bi_process_windows_start_w (args _pad)
-        (let* ((program_sx (wf_arg_ptr args 0))
-               (arglst (nl_cons_cdr_ptr args))
+        (let* ((stderr_given (if (= (nl_val_tag (wf_arg_word args 0)) 2) 1 0))
+               (child_stderr (if (= stderr_given 1) (wf_argval args 0) 0))
+               (command (if (= stderr_given 1) (nl_cons_cdr_ptr args) args))
+               (program_sx (wf_arg_ptr command 0))
+               (arglst (nl_cons_cdr_ptr command))
                (sa (nl_win_inheritable_sa))
                (stdout_pipe (nl_win_valloc 16))
                (stdin_pipe (nl_win_valloc 16))
@@ -52959,7 +53006,8 @@ Other targets return nil, preserving their generated process source exactly."
                   (ptr-write-u32 si 60 256) ; STARTF_USESTDHANDLES
                   (ptr-write-u64 si 80 child_stdin)
                   (ptr-write-u64 si 88 child_stdout)
-                  (ptr-write-u64 si 96 child_stdout)
+                  (ptr-write-u64 si 96 (if (= stderr_given 1) child_stderr
+                                         child_stdout))
                   (setq created (extern-call CreateProcessW
                                               0 cmdline 0 0 1 0 0 0 si pi))))
                (extern-call VirtualFree cmdline 0 32768)
@@ -57716,6 +57764,10 @@ dispatch arm in `nelisp-standalone--applyfn-dispatch-table'.")
                     ;; case): backs `nelisp--syscall-path-int' access(2)
                     ;; F_OK checks, i.e. `file-exists-p' and friends.
                     "GetFileAttributesW"
+                    ;; `nl_os_win_chmod' (same windows case): `set-file-modes'.
+                    "SetFileAttributesW"
+                    ;; `nl_os_utimes_path' (same windows case): `set-file-times'.
+                    "SetFileTime"
                     ;; Doc 201 §4 item 2, same windows case:
                     ;; `nl_os_stat_path'/`nl_os_lstat_path' (file-attributes)
                     ;; and `nl_os_open_dir'/`nl_os_getdents64'/
@@ -63808,12 +63860,25 @@ boundary (Doc 151 Phase B):
          (let* ((wpath (nl_win_utf8_wcs_dup cpath))
                 (ok (extern-call DeleteFileW wpath)))
            (if (= ok 0) (nl_os_win_errno) 0)))
+       ;; chmod(2): like w32.c sys_chmod (_wchmod), only the owner write bit
+       ;; (#o200) counts; it clears or sets FILE_ATTRIBUTE_READONLY (1).
+       ;; FILE_ATTRIBUTE_NORMAL (128) stands for "no attributes".
+       (defun nl_os_win_chmod (cpath mode)
+         (let* ((wpath (nl_win_utf8_wcs_dup cpath))
+                (attrs (extern-call GetFileAttributesW wpath))
+                (bad (if (= attrs 4294967295) 1 (if (= attrs -1) 1 0)))
+                (base (- attrs (logand attrs 1)))
+                (new (if (= (logand mode 128) 0) (+ base 1)
+                       (if (= base 0) 128 base)))
+                (ok (if (= bad 1) 0 (extern-call SetFileAttributesW wpath new))))
+           (if (= ok 0) (nl_os_win_errno) 0)))
        (defun nl_os_syscall_path (nr cpath)
          (if (= nr 84) (nl_os_win_rmdir cpath)
            (if (= nr 87) (nl_os_win_unlink cpath) (- 0 38))))
        (defun nl_os_syscall_path_int (nr cpath iarg)
          (if (= nr 21) (nl_os_win_access cpath)
-           (if (= nr 83) (nl_os_win_mkdir cpath) (- 0 38))))
+           (if (= nr 83) (nl_os_win_mkdir cpath)
+             (if (= nr 90) (nl_os_win_chmod cpath iarg) (- 0 38)))))
        (defun nl_os_syscall_path2 (nr c1 c2)
          (if (= nr 82)
              ;; Adapt GNU fileio.c Frename_file's same-volume fast path and
@@ -63981,7 +64046,24 @@ boundary (Doc 151 Phase B):
               pos))))
        (defun nl_os_close_dir (st)
          (if (< st 0) 0 (nl_seq2 (extern-call FindClose (heap-read-u64 st 0)) 0)))
-       (defun nl_os_utimes_path (_cpath _buf) (- 0 38))
+       (defun nl_win_put_filetime (ft pos sec nsec)
+         ;; The inverse of `nl_win_filetime_unix': 100ns ticks from 1601.
+         (ptr-write-u64 ft pos (+ (+ (* sec 10000000) (/ nsec 100))
+                                  116444736000000000)))
+       ;; BUF is the callers' {atime.sec, 0, mtime.sec, 0}.
+       ;; FILE_WRITE_ATTRIBUTES, share everything, OPEN_EXISTING;
+       ;; FILE_FLAG_BACKUP_SEMANTICS also opens directories.
+       (defun nl_os_utimes_path (cpath buf)
+         (let* ((wpath (nl_win_utf8_wcs_dup cpath))
+                (h (extern-call CreateFileW wpath 256 7 0 3 33554432 0)))
+           (if (= h -1) (nl_os_win_errno)
+             (let* ((ft (alloc-bytes 16 8)))
+               (seq
+                (nl_win_put_filetime ft 0 (heap-read-u64 buf 0) (heap-read-u64 buf 8))
+                (nl_win_put_filetime ft 8 (heap-read-u64 buf 16) (heap-read-u64 buf 24))
+                (let* ((ok (extern-call SetFileTime h 0 ft (+ ft 8)))
+                       (rc (if (= ok 0) (nl_os_win_errno) 0)))
+                  (nl_seq2 (extern-call CloseHandle h) rc)))))))
        (defun nl_os_statx_path (_cpath _flags _buf) (- 0 38))
        ;; Doc 213: kernel32 Sleep takes milliseconds.  A positive request
        ;; below 1 ms sleeps 1 ms rather than Sleep(0), which only yields
@@ -68228,10 +68310,13 @@ correctly."
                    (nl_cstr_eq_batch word)) 1) 1
             (nl_cli_leading_option_p sp0
               (+ idx (if (= (nl_cli_ldir_flag_p word) 1) 2 1)) limit option)))))
+    ;; The entry stack holds an envp only on ELF targets.  On Windows SP0 is an
+    ;; argv block built by `nl_os_argv_init', so reading past it faults; there
+    ;; only the --no-runtime-dump option counts.
     (defun nl_cli_no_runtime_dump_env_p (sp0 argc)
       (let ((ep (+ sp0 (* (+ argc 2) 8))) (i 0) (hit 0))
         (seq
-         (if (= sp0 0) 0
+         (if ,(if (eq (nelisp-standalone--target-os) 'windows) 1 '(= sp0 0)) 0
            (while (and (= hit 0) (/= (heap-read-u64 ep (* i 8)) 0))
              (let ((p (heap-read-u64 ep (* i 8))))
                (seq

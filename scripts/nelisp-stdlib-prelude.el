@@ -27206,10 +27206,14 @@ Windows drive path keeps `C:', and a relative path stays relative."
     (nelisp--check-string dir)
     (setq dir (expand-file-name dir))
     (dolist (path (if parents (nelisp--make-directory-prefixes dir) (list dir)))
-      (let ((rc (nelisp--make-directory-1 path)))
-        (when (and (< rc 0)
-                   (not (and parents (= rc -17) (file-directory-p path))))
-          (nelisp--signal-file-errno "Creating directory" rc (list path)))))
+      ;; A bare drive prefix ("C:") is a root, not a directory to create;
+      ;; mkdir on it fails with EACCES on Windows.
+      (unless (and (eq system-type 'windows-nt)
+                   (string-match-p "\\`[A-Za-z]:/?\\'" path))
+        (let ((rc (nelisp--make-directory-1 path)))
+          (when (and (< rc 0)
+                     (not (and parents (= rc -17) (file-directory-p path))))
+            (nelisp--signal-file-errno "Creating directory" rc (list path))))))
     nil))
 
 ;; `kill-emacs' -- terminate the process now (v1.2.0 parity gap 3).  The
