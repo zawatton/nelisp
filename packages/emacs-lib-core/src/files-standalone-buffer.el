@@ -802,17 +802,26 @@ The file functions convert the line ends themselves."
 (defun files--excerpt (text)
   "Return the first 1K and the last 3K of TEXT, where cookies may be."
   (if (<= (length text) 4096) text
-    (concat (substring text 0 1024) (substring text -3072))))
+    ;; A negative index costs a walk over the whole text and back.
+    (concat (substring text 0 1024)
+            (substring text (- (length text) 3072)))))
 
 (defun files--auto-coding (filename text)
   "Return the coding system that a cookie or the name asks for, or nil."
   (when (bound-and-true-p set-auto-coding-function)
-    (let* ((excerpt (files--excerpt text))
+    (let* ((excerpt (and (or (<= (length text) 4096)
+                             ;; Taking the end of a long text walks all of it;
+                             ;; a text that does not even say "coding" has no
+                             ;; cookie to find there.
+                             (string-search "coding" text))
+                         (files--excerpt text)))
            (coding
             (if (and (fboundp 'auto-coding-alist-lookup)
-                     (not (let ((case-fold-search t))
-                            (string-match-p
-                             "coding\\|charset\\|unibyte\\|\\`BABYL" excerpt))))
+                     (not (and excerpt
+                               (let ((case-fold-search t))
+                                 (string-match-p
+                                  "coding\\|charset\\|unibyte\\|\\`BABYL"
+                                  excerpt)))))
                 ;; Nothing in the text names a coding system.  Opening an
                 ;; ordinary file need not pay for a temporary buffer.
                 (auto-coding-alist-lookup filename)
@@ -879,6 +888,33 @@ This handles mostly ASCII text without decoding all of it."
   "Return non-nil if BYTES is valid UTF-8."
   ;; A raw byte takes two bytes in the multibyte representation.
   (= (string-bytes (files--decode-utf-8 bytes)) (length bytes)))
+
+;; A whole file read natively comes decoded as UTF-8 (a byte that is not part
+;; of a valid sequence becomes a raw-byte character).  Checking all of a text
+;; costs several times the read: a character position in a multibyte string
+;; costs a walk from its start, and validating dense non-ASCII text runs at
+;; about 100 instructions a byte.  So only the characters that decide the
+;; matter in practice are checked: the first `files--utf-8-window' ones from
+;; the first non-ASCII character, when that is near the start.  A file whose
+;; first non-ASCII character comes later, or that turns invalid after the
+;; window, stays UTF-8 with raw-byte characters, which write back byte for byte.
+(defconst files--utf-8-window 2048
+  "Number of characters checked from the first non-ASCII one of a text.")
+
+(defconst files--utf-8-check-limit 32768
+  "A text whose first non-ASCII character is further out is not checked.")
+
+(defun files--utf-8-text-p (text first)
+  "Return non-nil if TEXT, whose first non-ASCII character is at FIRST, is UTF-8.
+`string-as-unibyte' turns a raw-byte character into its byte and an overlong
+form into a lone byte, so neither passes the validity check."
+  (or (> first files--utf-8-check-limit)
+      (let ((bytes (string-as-unibyte
+                    (substring text first
+                               (min (length text) (+ first files--utf-8-window))))))
+        (if (fboundp 'nelisp--load-external-utf8-p)
+            (nelisp--load-external-utf8-p bytes)
+          (files--utf-8-p bytes)))))
 
 (defun files--japanese-p ()
   "Return non-nil if legacy text is likely to be Japanese here."
@@ -1048,28 +1084,34 @@ does that, and the test first avoids the copy for text without any."
                                     seen)))
                      text "")))))))
 
-(defun files--read-eol (text coding filename)
+(defun files--read-eol (text coding filename &optional nul-checked)
   "Return the end-of-line type for decoding TEXT read from FILENAME.
 The value is `unix', `dos', `mac', or nil when TEXT has no line end.
 CODING is the coding system that decides, or nil.  GNU coding.c: a coding
 system with a line-end suffix fixes the type; a binary file (NUL byte) and
-`inhibit-eol-conversion' keep the line ends; otherwise they are detected."
-  (if (bound-and-true-p inhibit-eol-conversion)
-      nil
-    (let* ((cr (string-search "\r" text))
-           ;; Without a CR the file's own preference changes nothing.
-           (asked (or coding (and cr (files--file-read-coding filename text))))
-           (fixed (and asked (symbolp asked) (files--coding-eol asked))))
-      (cond
-       (fixed)
-       ;; A NUL byte marks a binary file.
-       ((and cr
-             (or (not asked)
-                 (memq (coding-system-base asked) '(undecided prefer-utf-8)))
-             (not (bound-and-true-p inhibit-null-byte-detection))
-             (string-search "\0" text))
-        'unix)
-       (t (files--detect-eol text))))))
+`inhibit-eol-conversion' keep the line ends; otherwise they are detected.
+A bare LF as the first line end (the usual case) settles it at once.
+NUL-CHECKED non-nil says the caller has looked for a NUL byte already."
+  (cond
+   ((bound-and-true-p inhibit-eol-conversion) nil)
+   ((and coding (symbolp coding) (files--coding-eol coding)))
+   (t
+    (let ((detected (files--detect-eol text)))
+      (if (not (memq detected '(dos mac)))
+          detected
+        ;; A CR is there: a cookie or `file-coding-system-alist' may fix the
+        ;; type, and a binary file keeps its CRs.
+        (let* ((asked (or coding (files--file-read-coding filename text)))
+               (fixed (and asked (symbolp asked) (files--coding-eol asked))))
+          (cond
+           (fixed)
+           ((and (or (not asked)
+                     (memq (coding-system-base asked) '(undecided prefer-utf-8)))
+                 (not nul-checked)
+                 (not (bound-and-true-p inhibit-null-byte-detection))
+                 (string-search "\0" text))
+            'unix)
+           (t detected))))))))
 
 (defun files--visit-file-direct (filename)
   "Make the current buffer visit FILENAME as fileio.c's VISIT argument does.
@@ -1216,8 +1258,10 @@ whole search reads the text about twice."
                           (null (and (boundp 'buffer-undo-list) buffer-undo-list))
                           (= (point-min) (point-max))
                           (= (buffer-size) 0)))
-         ;; The bytes of the file; every decoding below starts from them.
-         (text (files--read-file-text filename t))
+         ;; A whole file without a coding system comes decoded from the
+         ;; native reader; everything else starts from the bytes.
+         (fast (and undecided enable-multibyte-characters (null beg) (null end)))
+         (text (files--read-file-text filename (not fast)))
          (pos (point))
          ;; Memo of the last UTF-8 decode, for this file only.
          (files--utf-8-memo nil)
@@ -1244,14 +1288,30 @@ whole search reads the text about twice."
      ;; A part of a file: no detection, as a character may be cut.
      ((or beg end)
       (setq text (files--decode-file-bytes text 'utf-8-unix)))
-     ;; A whole file without a coding system.  Pure ASCII needs nothing more.
-     ;; Anything else is detected: UTF-8 (with or without a byte order mark),
-     ;; cp932, EUC-JP, UTF-16, ISO-2022-JP, a NUL byte (binary), or what a
-     ;; coding cookie or `file-coding-system-alist' asks for.
-     ((or (string-match-p "[^[:ascii:]]" text)
-          (string-search "\e$" text))
-      (setq detected (files--detect-coding text filename)
-            text (files--decode-file-bytes text detected))))
+     ;; A whole file without a coding system, decoded as UTF-8 by the reader.
+     ;; Pure ASCII needs nothing more.  Valid UTF-8 needs no detection either.
+     ;; A NUL byte (binary), ESC $ (ISO-2022-JP), bytes that are not UTF-8
+     ;; (cp932, EUC-JP, UTF-16, Latin-1, ...) send it to the byte route,
+     ;; which looks at a coding cookie and `file-coding-system-alist' too.
+     (t
+      (let ((odd (string-match-p "[^[:ascii:]]" text))
+            (nul (and (not (bound-and-true-p inhibit-null-byte-detection))
+                      (string-search "\0" text))))
+        (cond
+         ((and (null odd) nul) (setq detected 'no-conversion))
+         ((null odd)
+          (when (string-search "\e$" text)
+            (setq text (files--read-file-text filename t)
+                  detected (files--detect-coding text filename)
+                  text (files--decode-file-bytes text detected))))
+         ((or nul (not (files--utf-8-text-p text odd)))
+          (setq text (files--read-file-text filename t)
+                detected (files--detect-coding text filename)
+                text (files--decode-file-bytes text detected)))
+         ((eq (aref text 0) #xfeff)
+          (setq text (substring text 1)
+                detected 'utf-8-with-signature))
+         (t (setq detected 'utf-8))))))
     ;; GNU coding.c: `undecided' on text with a NUL byte is binary
     ;; (`no-conversion', nothing converted); otherwise the line-end type is
     ;; detected unless the coding system or `inhibit-eol-conversion' fixes it.
@@ -1259,7 +1319,7 @@ whole search reads the text about twice."
      ((and (not enable-multibyte-characters) coding)
       (setq used coding))
      (t
-      (when (and undecided (null detected) enable-multibyte-characters
+      (when (and undecided (null detected) (not fast) enable-multibyte-characters
                  (not (bound-and-true-p inhibit-null-byte-detection))
                  (string-search "\0" text))
         (setq detected 'no-conversion))
@@ -1282,7 +1342,7 @@ whole search reads the text about twice."
                   (files--read-eol
                    text
                    (if (memq detected '(nil utf-8)) coding detected)
-                   filename)))
+                   filename fast)))
             text (files--eol-decode text eol)
             used (files--coding-with-eol
                   (cond ((not enable-multibyte-characters) (or coding 'raw-text))
