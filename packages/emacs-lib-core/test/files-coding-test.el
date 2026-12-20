@@ -127,14 +127,8 @@ Return the buffer text before the edit and the bytes after it."
         (should (equal (nth 1 (files-coding-test--edit file bytes coding))
                        (concat bytes "z\n")))))))
 
-(ert-deftest files-coding-test-unencodable-is-not-saved ()
-  ;; GNU Emacs asks for another coding system, which fails in batch mode.
-  (skip-unless noninteractive)
-  (files-coding-test--with-file file
-    (let ((bytes (unibyte-string #x93 #xfa 10)))
-      (dolist (text '("한" "é" "😀"))
-        (should-error (files-coding-test--edit file bytes 'cp932-unix text))
-        (should (equal (files-coding-test--bytes file) bytes))))))
+;; Saving text the coding system lacks: test/par-file-unencodable.el (GNU batch
+;; saves it as UTF-8).
 
 (ert-deftest files-coding-test-append-keeps-coding ()
   (files-coding-test--with-file file

@@ -898,23 +898,36 @@ This handles mostly ASCII text without decoding all of it."
 ;; the first non-ASCII character, when that is near the start.  A file whose
 ;; first non-ASCII character comes later, or that turns invalid after the
 ;; window, stays UTF-8 with raw-byte characters, which write back byte for byte.
-(defconst files--utf-8-window 2048
-  "Number of characters checked from the first non-ASCII one of a text.")
+(defconst files--utf-8-window 6144
+  "Number of bytes checked from the first non-ASCII one of a text.")
 
 (defconst files--utf-8-check-limit 32768
   "A text whose first non-ASCII character is further out is not checked.")
 
 (defun files--utf-8-text-p (text first)
   "Return non-nil if TEXT, whose first non-ASCII character is at FIRST, is UTF-8.
-`string-as-unibyte' turns a raw-byte character into its byte and an overlong
-form into a lone byte, so neither passes the validity check."
-  (or (> first files--utf-8-check-limit)
-      (let ((bytes (string-as-unibyte
-                    (substring text first
-                               (min (length text) (+ first files--utf-8-window))))))
-        (if (fboundp 'nelisp--load-external-utf8-p)
-            (nelisp--load-external-utf8-p bytes)
-          (files--utf-8-p bytes)))))
+TEXT holds the bytes of the file as they are, so it may be malformed: look at
+it as bytes only.  `string-as-unibyte' shortens an overlong form that looks
+like an internal raw byte, which the size comparison finds."
+  (let* ((small (<= (string-bytes text) 65536))
+         ;; Cutting a malformed text near its end can fail; far from it, it is
+         ;; safe, and copying only the head keeps a large file cheap.
+         (head (if small text
+                 (substring text 0 (min (length text)
+                                        (+ (min first files--utf-8-check-limit)
+                                           files--utf-8-window)))))
+         (bytes (string-as-unibyte head))
+         (size (length bytes)))
+    (and (= size (string-bytes head))
+         (or (> first files--utf-8-check-limit)
+             (let ((end (min size (+ first files--utf-8-window))))
+               ;; End the window before a character, not inside one.
+               (while (and (< end size) (= (logand (aref bytes end) #xc0) #x80))
+                 (setq end (1+ end)))
+               (let ((window (substring bytes first end)))
+                 (if (fboundp 'nelisp--load-external-utf8-p)
+                     (nelisp--load-external-utf8-p window)
+                   (files--utf-8-p window))))))))
 
 (defun files--japanese-p ()
   "Return non-nil if legacy text is likely to be Japanese here."
@@ -1026,28 +1039,35 @@ Whatever the answer, encoding the decoded text gives BYTES again."
 (defvar files--encodable-cache nil
   "Alist of a base coding system and a hash table of encodable characters.")
 
-(defun files--check-encodable (text coding)
-  "Signal an error if CODING cannot represent all characters of TEXT."
-  (let* ((base (coding-system-base coding))
-         (cache (or (cdr (assq base files--encodable-cache))
-                    (let ((table (make-hash-table :test 'eql)))
-                      (push (cons base table) files--encodable-cache)
-                      table)))
-         (unix (files--unix-coding coding)))
-    (mapc (lambda (char)
-            (unless (or (< char 128) (gethash char cache))
-              ;; Raw bytes are written back as they are.
-              (when (and (< char #x3fff80)
-                         (emacs-cc-coding-3--unencodable-p char unix))
-                (error "Not saved: %s cannot encode %c (U+%04X, character %d); choose another coding system with C-x RET f"
-                       base char char
-                       (1+ (string-search (string char) text))))
-              (puthash char t cache)))
-          text)))
+(defun files--encodable-p (text coding)
+  "Non-nil if CODING can represent all characters of TEXT.
+Raw bytes count as encodable: they are written back as they are."
+  (let ((base (coding-system-base coding)))
+    (or (not (multibyte-string-p text))
+        (memq base '(utf-8 utf-8-emacs emacs-internal utf-8-with-signature
+                     utf-8-auto undecided prefer-utf-8 raw-text no-conversion))
+        (string-prefix-p "utf-16" (symbol-name base))
+        (not (string-match-p "[^[:ascii:]]" text))
+        (let ((cache (or (cdr (assq base files--encodable-cache))
+                         (let ((table (make-hash-table :test 'eql)))
+                           (push (cons base table) files--encodable-cache)
+                           table)))
+              (unix (files--unix-coding coding)))
+          (catch 'files--unencodable
+            (mapc (lambda (char)
+                    (unless (or (< char 128) (gethash char cache))
+                      (when (and (< char #x3fff80)
+                                 (or (eq base 'us-ascii)
+                                     (emacs-cc-coding-3--unencodable-p char unix)))
+                        (throw 'files--unencodable nil))
+                      (puthash char t cache)))
+                  text)
+            t)))))
 
 (defun files--encode-file-text (text coding &optional force)
   "Encode TEXT for a file with CODING, except line ends.
-Signal an error for a character CODING lacks, unless FORCE is non-nil.
+FORCE means the caller named CODING (`coding-system-for-write'): characters it
+lacks are replaced; otherwise `files--resolve-write-coding' chose one that fits.
 Raw-byte characters (the eight-bit chars an invalid UTF-8 byte decodes to)
 must be written back as the single byte they stand for; `string-as-unibyte'
 does that, and the test first avoids the copy for text without any."
@@ -1063,6 +1083,8 @@ does that, and the test first avoids the copy for text without any."
         (concat files--utf-8-bom text)))
      ((memq base '(raw-text no-conversion))
       (if (multibyte-string-p text) (string-as-unibyte text) text))
+     ((and force (eq base 'us-ascii) (multibyte-string-p text))
+      (replace-regexp-in-string "[^[:ascii:]]" "?" text t t))
      ((memq base '(utf-8 undecided prefer-utf-8 utf-8-auto us-ascii))
       (if (files--needs-unibyte-p text) (string-as-unibyte text) text))
      ;; Bytes in a unibyte string are written as they are.
@@ -1070,8 +1092,6 @@ does that, and the test first avoids the copy for text without any."
            (string-match-p "[^[:ascii:]]" text))
       text)
      (t
-      (unless (or force (string-prefix-p "utf-16" (symbol-name base)))
-        (files--check-encodable text coding))
       (setq coding (files--unix-coding coding))
       (if (not (memq (coding-system-type coding) '(charset shift-jis)))
           (encode-coding-string text coding)
@@ -1294,7 +1314,9 @@ whole search reads the text about twice."
      ;; (cp932, EUC-JP, UTF-16, Latin-1, ...) send it to the byte route,
      ;; which looks at a coding cookie and `file-coding-system-alist' too.
      (t
-      (let ((odd (string-match-p "[^[:ascii:]]" text))
+      (let ((odd (or (string-match-p "[^[:ascii:]]" text)
+                     ;; A stray continuation byte can hide from the search.
+                     (and (/= (string-bytes text) (length text)) 0)))
             (nul (and (not (bound-and-true-p inhibit-null-byte-detection))
                       (string-search "\0" text))))
         (cond
@@ -1586,6 +1608,9 @@ is none, but CRLF on Windows.  The result always carries a suffix."
     (when (and (not explicit)
                (memq (coding-system-base coding) '(undecided prefer-utf-8))
                (string-match-p "[^[:ascii:]]" text))
+      (setq coding (files--coding-with-eol 'utf-8 (files--coding-eol coding))))
+    ;; GNU batch saves text the chosen system lacks as UTF-8, without a question.
+    (unless (or explicit (files--encodable-p text coding))
       (setq coding (files--coding-with-eol 'utf-8 (files--coding-eol coding))))
     (if (memq coding '(utf-8-unix undecided-unix no-conversion))
         coding
