@@ -246,6 +246,9 @@ t (frame default) or nil (no cursor) — matching Emacs `cursor-type'."
   "Non-nil means reserve the last row of each window for a mode line.")
 
 (defvar nelisp-gui-pango-font-size)
+(defvar nelisp-gui-pango-line-height)
+(declare-function nelisp-gui-pango--row-height-with-family "nelisp-gui-pango" (family))
+(declare-function nelisp-gui-pango--fallback-family "nelisp-gui-pango" (char))
 
 (defvar emacs-redisplay--pixel-cell-width nil
   "Nominal GUI cell width while building rows for a pixel renderer.
@@ -10301,10 +10304,54 @@ needs no row count: the painted rows still show point's line."
                                (goto-char point)
                                (< (line-beginning-position) end))))))))))
 
+(defun emacs-redisplay--fallback-row-height (start end)
+  "Return GNU's pixel height for a row showing START..END, or nil.
+It is nil unless visible text there needs a CJK fallback font that is taller
+than the default font.  The current buffer holds the text."
+  (save-excursion
+    (goto-char start)
+    (let ((family nil))
+      (while (and (not family)
+                  (progn (skip-chars-forward "\0-\u2e7f" end) (< (point) end)))
+        (cond
+         ((invisible-p (point))
+          (goto-char (next-single-char-property-change (point) 'invisible nil end)))
+         ((emacs-redisplay--cjk-character-p (char-after))
+          (setq family (or (nelisp-gui-pango--fallback-family (char-after)) t)))
+         (t (forward-char 1))))
+      (and (stringp family)
+           (let ((height (nelisp-gui-pango--row-height-with-family family)))
+             (and (> height nelisp-gui-pango-line-height) height))))))
+
+(defun emacs-redisplay--pixel-centered-start (window point start height)
+  "Return the start that puts POINT in the middle of WINDOW by pixels, or nil.
+The rows from START to POINT are measured; HEIGHT is WINDOW's height in rows.
+It is nil when no row there is taller than a default row, or when these rows
+do not fill the upper half."
+  (when (and (fboundp 'nelisp-gui-pango--row-height-with-family)
+             (emacs-redisplay--gui-rows-p window)
+             (emacs-redisplay--fallback-row-height start point))
+    (let* ((end (car (emacs-window-builtins--gui-motion-scan point 0 window)))
+           (half (/ (* height nelisp-gui-pango-line-height) 2))
+           (line (emacs-window-builtins--visible-line-start start t))
+           (rows (and (< line end)
+                      (emacs-redisplay--screen-row-starts window line end)))
+           (pixels 0) (best nil))
+      (dolist (row (reverse rows))
+        (when (and (< row end) (< pixels half))
+          (setq pixels (+ pixels (or (emacs-redisplay--fallback-row-height row end)
+                                     nelisp-gui-pango-line-height))
+                best row end row)))
+      (and (>= pixels half) best))))
+
 (defun emacs-redisplay--centered-start (window point height)
   "Return the start that puts POINT in the middle of HEIGHT rows of WINDOW.
 The current buffer must be WINDOW's.  When a line above point wraps, GNU
-31.1 leaves one row more above point if HEIGHT is odd."
+31.1 leaves one row more above point if HEIGHT is odd.
+
+GNU measures the upper half in pixels.  Rows with CJK fallback glyphs are
+taller there, so fewer of them fit; our rows are painted at the default
+height, but the start must be GNU's."
   ;; This rule is fitted to GNU's output, not taken from xdisp.c.  It gives
   ;; GNU's start in 719 of 720 cases: windows of 20 to 25 rows over 40 texts
   ;; of short lines mixed with lines of 60 to 389 characters, with point sent
@@ -10319,9 +10366,11 @@ The current buffer must be WINDOW's.  When a line above point wraps, GNU
                      (emacs-window-builtins--visible-line-start point t)
                      (- rows)))))
     (emacs-window-builtins--visible-line-start
-     (if (and line (< line start))
-         (car (emacs-window-builtins--gui-motion-scan point (- (1+ rows)) window))
-       start))))
+     (cond
+      ((emacs-redisplay--pixel-centered-start window point start height))
+      ((and line (< line start))
+       (car (emacs-window-builtins--gui-motion-scan point (- (1+ rows)) window)))
+      (t start)))))
 
 (defun emacs-redisplay--scroll-margin-start (window start point height margin)
   "Return a new WINDOW start when POINT enters its scroll margin.

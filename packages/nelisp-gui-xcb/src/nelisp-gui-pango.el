@@ -1176,6 +1176,54 @@ The ordered FcFontList projection is cached independently of frame rules."
         (puthash key height nelisp-gui-pango--font-height-cache)
         height))))
 
+(declare-function emacs-redisplay--measure-cjk-pixel-font "emacs-redisplay" (char))
+
+(defvar nelisp-gui-pango--fallback-family-cache (make-hash-table :test #'equal)
+  "The fallback family of a character, by character and default font.")
+
+(defun nelisp-gui-pango--fallback-family (char)
+  "Return the family that shows the CJK CHAR, or nil if the default font does.
+Unlike `emacs-redisplay--measure-pixel-font' this also works outside a paint."
+  (let* ((rules (condition-case nil
+                    (nelisp-gui-pango--cached-frame-fontset-rules (selected-frame))
+                  (error nil)))
+         (key (list char nelisp-gui-pango-font nelisp-gui-pango-font-size rules))
+         (cached (gethash key nelisp-gui-pango--fallback-family-cache 'missing)))
+    (if (not (eq cached 'missing))
+        cached
+      (let* ((font (nelisp-gui-pango--font-object-for-family-char
+                    nelisp-gui-pango-font char))
+             (family
+              (or (and rules
+                       (fboundp 'emacs-cc-fontset-1--family-for-char-in-rules)
+                       (emacs-cc-fontset-1--family-for-char-in-rules char rules))
+                  (and (not (and font (equal (font-get font :family)
+                                             nelisp-gui-pango-font)))
+                       (cdr-safe (emacs-redisplay--measure-cjk-pixel-font char))))))
+        (when (>= (hash-table-count nelisp-gui-pango--fallback-family-cache) 1024)
+          (clrhash nelisp-gui-pango--fallback-family-cache))
+        (puthash key family nelisp-gui-pango--fallback-family-cache)))))
+
+(defvar nelisp-gui-pango--family-row-height-cache (make-hash-table :test #'equal))
+
+(defun nelisp-gui-pango--row-height-with-family (family)
+  "Return GNU's height of a row that mixes the default font with FAMILY.
+It is the larger ascent plus the larger descent of the two fonts."
+  (let* ((size (or nelisp-gui-pango--realized-font-size nelisp-gui-pango-font-size))
+         (key (list family nelisp-gui-pango-font size nelisp-gui-pango-dpi
+                    nelisp-gui-pango-line-height)))
+    (or (gethash key nelisp-gui-pango--family-row-height-cache)
+        (let* ((own (nelisp-gui-pango--layout-font-metrics
+                     nelisp-gui-pango-font size 400 0))
+               (other (nelisp-gui-pango--layout-font-metrics family size 400 0))
+               (ascent (round (nth 2 own)))
+               (other-ascent (round (nth 2 other)))
+               (total (+ (max ascent other-ascent)
+                         (max (- (nth 1 own) ascent)
+                              (- (nth 1 other) other-ascent)))))
+          (puthash key (+ nelisp-gui-pango-line-height (- total (nth 1 own)))
+                   nelisp-gui-pango--family-row-height-cache)))))
+
 (defun nelisp-gui-pango--font-width (family pixel-size weight style)
   "Return Pango's realized monospace advance for FAMILY at PIXEL-SIZE."
   (let* ((key (list family pixel-size weight style nelisp-gui-pango-dpi))
