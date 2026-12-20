@@ -10664,14 +10664,9 @@ The current buffer must be WINDOW's buffer."
          (target
           (cond
            ((and (< row margin) (> start (point-min))) margin)
-           ((and (> row last-row)
-                 ;; Allow point into the bottom margin when the window
-                 ;; already shows the end of the buffer.
-                 (or (>= row height)
-                     (if painted (cdr painted)
-                       (= height (cdr (emacs-window-builtins--gui-motion-scan
-                                       start height window))))))
-            last-row))))
+           ;; As in GNU, also when the window already shows the end of the
+           ;; buffer.
+           ((> row last-row) last-row))))
     (when target
       (let* ((distance (- row target))
              (new-start
