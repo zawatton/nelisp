@@ -877,6 +877,10 @@ REQUIRED means the package policy selected this source over bytecode."
     (dolist (range (cdr spec))
       (emacs-cc-charset--prepare-width-scan
        (car spec) (car range) (cdr range))))
+  ;; Every file read asks `auto-coding-alist'.  Keep its compiled regexps in
+  ;; the dump: the first read would spend 7 million instructions on them.
+  (when (fboundp 'auto-coding-alist-lookup)
+    (auto-coding-alist-lookup "/nelisp"))
   (nemacs-runtime-dump-reinit--record-load-path root)
   (nemacs-runtime-dump-reinit--package-paths (file-name-as-directory root) t)
   (setq load-path

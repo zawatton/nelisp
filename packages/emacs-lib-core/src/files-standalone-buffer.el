@@ -829,10 +829,11 @@ The file functions convert the line ends themselves."
            (coding
             (if (and (fboundp 'auto-coding-alist-lookup)
                      (not (and excerpt
-                               (let ((case-fold-search t))
-                                 (string-match-p
-                                  "coding\\|charset\\|unibyte\\|\\`BABYL"
-                                  excerpt)))))
+                               (let ((lower (downcase excerpt)))
+                                 (or (string-search "coding" lower)
+                                     (string-search "charset" lower)
+                                     (string-search "unibyte" lower)
+                                     (string-prefix-p "babyl" lower))))))
                 ;; Nothing in the text names a coding system.  Opening an
                 ;; ordinary file need not pay for a temporary buffer.
                 (auto-coding-alist-lookup filename)

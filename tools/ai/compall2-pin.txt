@@ -206,7 +206,6 @@ nelisp--tp-plists-equal
 nelisp--w202-property-find
 nelisp--tp-copy-clipped
 nelisp--tp-copy-buffer-range-to-string
-nelisp--tp-sub-props
 nelisp--tp-cat-props
 nelisp--tp-strings-equal
 nelisp--tp-graft

@@ -1677,8 +1677,14 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
 ;; (not in source).  List forms (the dominant use); rebuild semantics.
 (defun delq (elt list)
   (unless (listp list) (signal 'wrong-type-argument (list 'listp list)))
-  ;; GNU FOR_EACH_TAIL: a cycle signals (circular-list TAIL) at detection.
   (let ((acc nil) (tail list) (slow list) (power 2) (left 2))
+    (when (proper-list-p list)
+      ;; The native check is cheaper than counting cells in this loop.
+      (while tail
+        (if (not (eq (car tail) elt))
+            (setq acc (cons (car tail) acc)))
+        (setq tail (cdr tail))))
+    ;; GNU FOR_EACH_TAIL: a cycle signals (circular-list TAIL) at detection.
     (while (consp tail)
       (if (not (eq (car tail) elt))
           (setq acc (cons (car tail) acc)))
@@ -1687,7 +1693,10 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
       (if (= left 0)
           (setq power (* power 2) left power slow tail)
         (if (eq tail slow) (signal 'circular-list (list tail)))))
-    (when tail (signal 'wrong-type-argument (list 'listp list)))
+    ;; GNU names the list without the elements deleted so far.
+    (when tail
+      (while acc (setq tail (cons (car acc) tail) acc (cdr acc)))
+      (signal 'wrong-type-argument (list 'listp tail)))
     (nreverse acc)))
 
 ;; `delete' is destructive in Emacs: it rewrites the list in place and the
@@ -1704,6 +1713,15 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
     ;; (delete 1 '(1 . 2)) is `listp 2' while (delete nil '(1 . 2)) is
     ;; `listp (1 . 2)', because the first call has already walked past the 1.
     (let ((prev nil) (tail seq) (slow seq) (power 2) (left 2))
+      (when (proper-list-p seq)
+        (while (and seq (equal (car seq) elt))
+          (setq seq (cdr seq)))
+        (setq prev seq tail nil)
+        (while prev
+          (setq slow (cdr prev))
+          (if (and slow (equal (car slow) elt))
+              (setcdr prev (cdr slow))
+            (setq prev slow))))
       (while (consp tail)
         (if (equal (car tail) elt)
             (if prev (setcdr prev (cdr tail)) (setq seq (cdr tail)))
@@ -6433,6 +6451,10 @@ ASCII is `nelisp--syntax-scan-ascii'; VECTORS is an alist that
       (setq nelisp--syntax-scan-boring-cache
             (vector table epoch (nelisp--syntax-scan-ascii table) nil)))))
 
+(defmacro nelisp--scan-class-bit (code)
+  "Bit of the syntax class CODE, 0 to 15.  `ash' costs a call in native code."
+  `(aref [1 2 4 8 16 32 64 128 256 512 1024 2048 4096 8192 16384 32768] ,code))
+
 (defun nelisp--syntax-scan-vec (scan mask strict)
   "128-slot vector of SCAN: slot CH is non-nil when the class of CH is in the
 bit MASK (bit N for class code N) and, if STRICT, CH has no comment or prefix flag."
@@ -6443,8 +6465,9 @@ bit MASK (bit N for class code N) and, if STRICT, CH has no comment or prefix fl
         (while (< ch 128)
           (let* ((entry (aref asc ch)) (raw (if (consp entry) (car entry) 0))
                  (code (logand raw 255)))
-            (aset vec ch (and (< code 16) (/= 0 (logand (ash 1 code) mask))
-                              (or (not strict) (< raw 65536)))))
+            (if (< code 16)
+                (if (= 0 (logand (nelisp--scan-class-bit code) mask)) nil
+                  (if (or (not strict) (< raw 65536)) (aset vec ch t)))))
           (setq ch (1+ ch)))
         (aset scan 3 (cons (cons key vec) (aref scan 3)))
         vec))))
@@ -6528,7 +6551,7 @@ walks the text-property intervals, which is dear over a long distance."
       (setq c (nelisp--scan-char-at text (1- from)))
       (if (if (< c 128) (aref vec c)
             (let* ((e (aref table c)) (raw (if (consp e) (car e) 0)) (code (logand raw 255)))
-              (and (< code 16) (/= 0 (logand (ash 1 code) mask))
+              (and (< code 16) (/= 0 (logand (nelisp--scan-class-bit code) mask))
                    (or (not strict) (< raw 65536)))))
           (setq from (1+ from))
         (setq go nil)))
@@ -6541,7 +6564,7 @@ walks the text-property intervals, which is dear over a long distance."
       (setq c (nelisp--scan-char-at text (- from 2)))
       (if (if (< c 128) (aref vec c)
             (let* ((e (aref table c)) (raw (if (consp e) (car e) 0)) (code (logand raw 255)))
-              (and (< code 16) (/= 0 (logand (ash 1 code) mask))
+              (and (< code 16) (/= 0 (logand (nelisp--scan-class-bit code) mask))
                    (or (not strict) (< raw 65536)))))
           (setq from (1- from))
         (setq go nil)))
@@ -7709,8 +7732,12 @@ quotes in OBJECTS are preserved.
    ((null seq) nil)
    ((consp seq)
     (let ((acc nil) (tail seq) (slow seq) (power 2) (left 2))
+      (when (proper-list-p seq)
+        (while tail
+          (setq acc (cons (car tail) acc))
+          (setq tail (cdr tail))))
       (while tail
-        (setq acc (cons (car tail) acc))
+        (car tail)
         (setq tail (cdr tail))
         (setq left (1- left))
         (if (= left 0)
@@ -7750,11 +7777,16 @@ quotes in OBJECTS are preserved.
     (let ((prev nil) (cur seq) next)
       (while (consp cur)
         (setq next (cdr cur))
-        ;; GNU Fnreverse: coming back to SEQ means the list is circular.
-        (when (eq next seq) (signal 'circular-list (list seq)))
         (setcdr cur prev)
         (setq prev cur cur next))
       (when cur (signal 'wrong-type-argument (list 'listp seq)))
+      ;; The walk ends at SEQ again only for a circular list.  GNU Fnreverse
+      ;; stops one cell earlier; give the cells the links they have there.
+      (when (and (eq prev seq) (cdr seq))
+        (setq next (cdr seq))
+        (setcdr seq nil)
+        (setcdr next seq)
+        (signal 'circular-list (list seq)))
       prev))
    ((stringp seq) (reverse seq))
    ((or (vectorp seq) (bool-vector-p seq))
@@ -15422,35 +15454,6 @@ add_properties, i.e. reversed) with property-less gaps; they are built in one pa
 (defvar nelisp--tp-sub-props-hook nil
   "Functions that copy additional string properties for `substring'.
 Each receives RESULT, SOURCE, FROM and TO.")
-
-(defun nelisp--tp-sub-props (result source &optional from to)
-  "GNU copy_text_properties for Fsubstring: copy the intervals of SOURCE's
-[FROM, TO) onto RESULT (built in one pass, see `nelisp--tp-cat-props')."
-  (when (stringp source)
-    (let* ((sroot (gethash source nelisp--tp-string-properties))
-           (n nil) (start (or from 0)) (end (or to (setq n (length source))))
-           (pos 0) (nodes nil))
-      (when (< start 0)
-        (setq start (+ (or n (setq n (length source))) start)))
-      (when (< end 0)
-        (setq end (+ (or n (length source)) end)))
-      (when (and sroot (< start end))
-        (nelisp--tp-do-span (nd st sroot start end stop)
-          (when (aref nd 3)
-            (let ((s (- (max st start) start)) (e (- (min (+ st (aref nd 2)) end) start)))
-              (when (> s pos) (push (nelisp--tp-node (- s pos) nil) nodes))
-              (let ((nn (nelisp--tp-node (- e s) nil)))
-                (nelisp--tp-add-props (aref nd 3) nn)
-                (push nn nodes))
-              (setq pos e))))
-        (when nodes
-          (when (< pos (- end start)) (push (nelisp--tp-node (- (- end start) pos) nil) nodes))
-          ;; A single copied interval is already in source order.
-          (nelisp--tp-set-intervals
-           result (nelisp--tp-build (if (cdr nodes) (nreverse nodes) nodes))))))
-    (when nelisp--tp-sub-props-hook
-      (run-hook-with-args 'nelisp--tp-sub-props-hook result source from to)))
-  result)
 
 (defun nelisp--tp-copy-buffer-range-to-string (buf start end newstring)
   "GNU copy_intervals_to_string: give NEWSTRING the intervals of BUF's [START, END)."
@@ -23493,7 +23496,7 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
   (defun get-text-property (position prop &optional object)
     (let ((buffer nelisp--current-buffer))
       (cond
-       ((and buffer (or (null object) (eq object buffer)) (fixnump position)
+       ((and buffer (or (null object) (eq object buffer)) (integerp position)
              (<= (nelisp--tp-bmin buffer) position)
              (< position (nelisp--tp-bmax buffer)))
         (let ((root (nelisp--tp-broot buffer)))
@@ -23515,7 +23518,7 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
                (gethash object emacs-buffer--string-state)
                (fboundp 'emacs-buffer-builtins--get-text-property-around))
           (emacs-buffer-builtins--get-text-property-around position prop object))
-         ((and (fixnump position) (<= 0 position) (<= position (length object)))
+         ((and (integerp position) (<= 0 position) (<= position (length object)))
           (let ((root (gethash object nelisp--tp-string-properties)))
             (when (and root (< position (aref root 4)))
               (nelisp--tp-textget (aref (nelisp--tp-find root position nil) 3) prop))))

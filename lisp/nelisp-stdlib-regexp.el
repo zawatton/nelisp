@@ -4952,23 +4952,25 @@ syntax classes are allowed only when every consuming mask is unchanged.
 FROM is the first one-based position the search can read: the character before
 its start, or nil (the buffer start) when the caller cannot name one."
   (or (nlre--nat-property-independent-p program)
-    (when (and (boundp 'nelisp--current-buffer) nelisp--current-buffer)
+    ;; Every read of a special variable costs about 100 instructions here, so
+    ;; the buffer is read once.
+    (let ((buffer (and (boundp 'nelisp--current-buffer) nelisp--current-buffer)))
+    (when buffer
     (let ((end (if (integerp search-end)
-                   (min (1+ (aref nelisp--current-buffer 14))
+                   (min (1+ (aref buffer 14))
 			(max 1
                              (+ search-end
 				(if (/= 0 (logand (aref program 8) 16)) 1 0))))
-		 (1+ (aref nelisp--current-buffer 14)))))
+		 (1+ (aref buffer 14)))))
       (and (>= (length nlre--nat-caps) 460)
 	   (fboundp 'nelisp-buffer-overlays)
-           (boundp 'nelisp--current-buffer) nelisp--current-buffer
            ;; Reject in O(1), without enumerating every overlay on each search.
-           (null (nelisp-buffer-overlays nelisp--current-buffer))
-	   (and (or (null (aref nelisp--current-buffer 7))
-                    (= (aref nelisp--current-buffer 7) 1))
-		(or (null (aref nelisp--current-buffer 8))
-                    (= (aref nelisp--current-buffer 8)
-                       (1+ (aref nelisp--current-buffer 14)))))
+           (null (nelisp-buffer-overlays buffer))
+	   (and (or (null (aref buffer 7))
+                    (= (aref buffer 7) 1))
+		(or (null (aref buffer 8))
+                    (= (aref buffer 8)
+                       (1+ (aref buffer 14)))))
 	   (or (not (and (boundp 'syntax-propertize-function) syntax-propertize-function))
                (and (boundp 'syntax-propertize--done)
                     (integerp syntax-propertize--done)
@@ -4995,9 +4997,9 @@ its start, or nil (the buffer start) when the caller cannot name one."
                                ((eq keys 'absent) t)
                                ((consp keys)
                                 (nlre--nat-syntax-proof-ranges
-                                 (aref nelisp--current-buffer 9) keys end (car proof)))
+                                 (aref buffer 9) keys end (car proof)))
                                (t (nlre--nat-syntax-proof-intervals
-                                   (aref nelisp--current-buffer 9) end (car proof)))))))
+                                   (aref buffer 9) end (car proof)))))))
                       (let ((safe t) (p 1) (classes (car proof)))
                         ;; Unchanged characters use the existing native maps.
                         ;; Only property overrides need the equivalence proof.
@@ -5009,7 +5011,7 @@ its start, or nil (the buffer start) when the caller cannot name one."
                                              value classes (1- p) (1- next) nil)))
                               (setq safe nil))
                             (setq p next)))
-                        safe))))))))))
+                        safe)))))))))))
 
 (defun nlre--nat-syntax-ranges-absent-p (root ranges low high)
   "Whether no interval of ROOT inside RANGES, clipped to LOW..HIGH, carries a syntax key.

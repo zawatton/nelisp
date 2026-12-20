@@ -2185,13 +2185,18 @@ Same effects as `--commit-native-property-change' with undo disabled."
         (signal 'args-out-of-range (list start end)))
       (let* ((root (nelisp-buffer-text-properties buffer))
              (check-read-only (not (and inhibit-read-only (not (consp inhibit-read-only)))))
+             (silent inhibit-modification-hooks)
+             ;; Font-lock's case (`with-silent-modifications'): nothing has to
+             ;; look at the old properties, the write finds out what it changes.
+             (direct (and silent (not check-read-only) (eq buffer-undo-list t)))
              ;; One walk over the range answers whether OPERATION changes
              ;; anything, and whether read-only or modification-hooks text
              ;; is in it (bits 1, 2 and 4 of FLAGS).
-             (hooks-p (or emacs-buffer-builtins--modification-hooks-seen
+             (hooks-p (or direct
+                          emacs-buffer-builtins--modification-hooks-seen
                           (assq 'modification-hooks char-property-alias-alist)
                           (plist-get default-text-properties 'modification-hooks)))
-             (flags (and root (not (eq operation 'set))
+             (flags (and root (not direct) (not (eq operation 'set))
                          (nelisp--tp-range-probe root start end operation
                                                  payload value hooks-p)))
              (known (and flags (if (= 0 (logand flags 1)) 'same 'diff))))
@@ -2201,7 +2206,7 @@ Same effects as `--commit-native-property-change' with undo disabled."
             ;; The range already has the properties: GNU returns before any
             ;; read-only check, hook or undo record.
             (progn (emacs-buffer-builtins--note-hook-key operation payload) nil)
-          (let* ((quiet (or inhibit-modification-hooks
+          (let* ((quiet (or silent
                             (and (null before-change-functions)
                                  (null after-change-functions)
                                  (null first-change-hook)
@@ -2222,7 +2227,7 @@ Same effects as `--commit-native-property-change' with undo disabled."
                                                      buffer-read-only))))))
             (emacs-buffer-builtins--note-hook-key operation payload)
             (cond
-             ((and quiet (not check-read-only) (eq buffer-undo-list t))
+             ((or direct (and quiet (not check-read-only) (eq buffer-undo-list t)))
               ;; Nothing has to inspect the old properties before the write, and
               ;; with undo disabled there is nothing to record.
               (emacs-buffer-builtins--apply-property-change
