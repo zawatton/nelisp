@@ -14621,6 +14621,48 @@ property with VALUE for put, or a plist for add, remove, and set."
             (setq changed t stop t))))
       changed))))
 
+(defun nelisp--tp-range-probe (root start end operation payload value hooks-p)
+  "One walk over START..END of the buffer tree ROOT before a property change.
+START and END are validated buffer positions.  Return a bit mask: 1 when
+OPERATION (see `nelisp--tp-mutation-needed-p') would change an interval, 2
+when some character has a non-nil `read-only' property, 4 when HOOKS-P and some
+character has a non-nil `modification-hooks' property.  Both properties are
+read as `get-text-property' does, through `category', the alias table and
+`default-text-properties'."
+  (let ((s (1- start)) (e (1- end))
+        (put-p (eq operation 'put))
+        (remove-p (memq operation '(remove remove-list)))
+        (plistp (eq operation 'remove))
+        (slow (or (assq 'read-only char-property-alias-alist)
+                  (assq 'modification-hooks char-property-alias-alist)
+                  (consp default-text-properties)))
+        (full (if hooks-p 7 3))
+        (flags 0))
+    (nelisp--tp-do-span (node pos root s e stop)
+      (let* ((plist (aref node 3)) (tail plist) (ro nil) (mh nil) (cat nil) (hit nil))
+        ;; One pass over the plist serves the put test and both property reads.
+        (while (consp tail)
+          (let ((key (car tail)))
+            (when (and put-p (eq key payload))
+              (setq hit (eq (car (cdr tail)) value)))
+            (cond ((eq key 'read-only) (setq ro (car (cdr tail))))
+                  ((eq key 'modification-hooks) (setq mh (car (cdr tail))))
+                  ((eq key 'category) (setq cat t))))
+          (setq tail (cdr (cdr tail))))
+        (when (= 0 (logand flags 1))
+          (when (cond
+                 (put-p (not hit))
+                 (remove-p (nelisp--tp-has-some payload plist plistp))
+                 (t (not (nelisp--tp-has-all payload plist))))
+            (setq flags (logior flags 1))))
+        (when (or cat slow)
+          (setq ro (nelisp--tp-textget plist 'read-only)
+                mh (nelisp--tp-textget plist 'modification-hooks)))
+        (when ro (setq flags (logior flags 2)))
+        (when (and mh hooks-p) (setq flags (logior flags 4)))
+        (when (= flags full) (setq stop t))))
+    flags))
+
 (defun nelisp--tp-add-props (props node)
   "GNU add_properties on NODE: new properties are consed on the front, an
 existing property gets its value replaced in place.  Return non-nil on change."
