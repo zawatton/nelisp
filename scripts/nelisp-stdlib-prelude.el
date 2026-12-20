@@ -2571,8 +2571,8 @@ ACTION is `upper', `lower', `capitalize', or `initials'."
 (defun nelisp--long-length (list)
   "The length of LIST by the native walk, or nil if it is dotted or circular."
   (condition-case nil (length list) (error nil)))
-(defun nelisp--circular-length (list)
-  "Count LIST until Brent's walk meets a cycle, as GNU FOR_EACH_TAIL_SAFE does."
+(defun safe-length (list)
+  ;; GNU FOR_EACH_TAIL_SAFE: stop counting where Brent's walk meets a cycle.
   (let ((n 0) (cur list) (slow list) (power 2) (left 2))
     (while (consp cur)
       (setq n (1+ n))
@@ -2582,14 +2582,6 @@ ACTION is `upper', `lower', `capitalize', or `initials'."
           (setq power (* power 2) left power slow cur)
         (if (eq cur slow) (setq cur nil))))
     n))
-(defun safe-length (list)
-  (let ((n 0) (cur list))
-    ;; Count a short list plainly; only a longer one is worth a cycle check.
-    (while (if (consp cur) (< n 256) nil)
-      (setq n (1+ n) cur (cdr cur)))
-    (if (consp cur)
-        (or (nelisp--long-length list) (nelisp--circular-length list))
-      n)))
 
 (defun proper-list-p (object)
   (let ((n 0) (cur object))
