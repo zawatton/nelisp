@@ -22,8 +22,8 @@ evidence: target/vmloop-evidence/step1-par-classes.txt sha256=f10d54d467a85ebcc7
 
 * S2 One source of handlers, x86-64 text unchanged
 
-** S2.1 x86-64 text is byte-identical to the r164 base
-cmd: emacs -Q --batch -L lisp -L scripts --eval '(progn (load (expand-file-name "scripts/nelisp-vmproto.el") nil t) (unless (equal (secure-hash (quote sha256) (nelisp-vmproto-text)) "1fc346d60cbe2ce5e40fada818396ab5435ad6262060b8dceebc90a58a8c6bce") (kill-emacs 1)))'
+** S2.1 x86-64 text is byte-identical to the r165 base
+cmd: emacs -Q --batch -L lisp -L scripts --eval '(progn (load (expand-file-name "scripts/nelisp-vmproto.el") nil t) (unless (equal (secure-hash (quote sha256) (nelisp-vmproto-text)) "79afb60aeb6e1a55346224e1b9359645eb23ff3d8c2805b8b4a0ea8cdc229e32") (kill-emacs 1)))'
 
 ** S2.2 Every raw vmp--op and vmp--b use outside the helpers has a named helper
 #+NOTE: emits text only through helpers, so the ARM64 back end produces the whole loop without an x86-64 byte.

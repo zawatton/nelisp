@@ -434,11 +434,11 @@ wf_vl_hpush and wf_vl_uwpush, which run no Lisp.  A refusal leaves before any ef
   (vmp--handler 48 (lambda ()
     (vmp-ld vmp-rdi vmp-r15 24) (vmp--foot-to-rsi)
     (vmp-subi vmp-rsp 16) (vmp-call-sym "wf_vl_hpop") (vmp-addi vmp-rsp 16)
-    (vmp--op nil #x85 0 0) (vmp-jcc 'ne 'exit1) (vmp--dispatch)))
+    (vmp-test32 vmp-rax vmp-rax) (vmp-jcc 'ne 'exit1) (vmp--dispatch)))
   (vmp--handler 142 (lambda ()
     (vmp-ld vmp-rdi vmp-r15 24) (vmp--foot-to-rsi) (vmp-ld vmp-rdx vmp-rbx -8)
     (vmp-subi vmp-rsp 16) (vmp-call-sym "wf_vl_uwpush") (vmp-addi vmp-rsp 16)
-    (vmp--op nil #x85 0 0) (vmp-jcc 'ne 'exit1) (vmp-subi vmp-rbx 8) (vmp--dispatch)))
+    (vmp-test32 vmp-rax vmp-rax) (vmp-jcc 'ne 'exit1) (vmp-subi vmp-rbx 8) (vmp--dispatch)))
   (dolist (op '(49 50))
     (vmp--handler op (lambda ()
       (vmp-ld vmp-rdi vmp-r15 24) (vmp--foot-to-rsi)
@@ -447,7 +447,7 @@ wf_vl_hpush and wf_vl_uwpush, which run no Lisp.  A refusal leaves before any ef
       (vmp-mov vmp-r8 vmp-rbx) (vmp-sub64 vmp-r14 vmp-r8) (vmp-shri vmp-r8 3) (vmp-subi vmp-r8 1)
       (vmp-movi32 vmp-r9 op)
       (vmp-subi vmp-rsp 16) (vmp-call-sym "wf_vl_hpush") (vmp-addi vmp-rsp 16)
-      (vmp--op nil #x85 0 0) (vmp-jcc 'ne 'exit3) (vmp-subi vmp-rbx 8) (vmp--dispatch)))))
+      (vmp-test32 vmp-rax vmp-rax) (vmp-jcc 'ne 'exit3) (vmp-subi vmp-rbx 8) (vmp--dispatch)))))
 (defun vmp--gsl (op) (intern (format "gs%d" op)))
 
 

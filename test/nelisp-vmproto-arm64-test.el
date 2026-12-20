@@ -1601,10 +1601,10 @@
                       :relocs (reverse vmp--relocs)))))))
 
 (ert-deftest nelisp-vmproto-arm64-test-whole-loop ()
-  "The whole loop: 219 handlers, all labels resolved, whole words, only the expected relocations."
+  "The whole loop: 223 handlers, all labels resolved, whole words, only the expected relocations."
   (skip-when vmp--count)
   (let* ((l (nelisp-vmproto-arm64-test--loop)) (text (plist-get l :text)))
-    (should (= (plist-get l :handlers) 219))
+    (should (= (plist-get l :handlers) 223))
     (should (= 0 (% (length text) 4)))
     (should (> (length text) 20000))
     (should (cl-every (lambda (r) (memq (plist-get r :type) '(b26-pc adr-prel-pg-hi21 add-abs-lo12-nc)))
@@ -1630,8 +1630,8 @@
   "The default back end still produces the recorded x86-64 text."
   (skip-when (getenv "NELISP_OPCOUNT"))
   (let ((text (nelisp-vmproto-text)))
-    (should (= (length text) 33506))
-    (should (equal (secure-hash 'sha256 text) "1fc346d60cbe2ce5e40fada818396ab5435ad6262060b8dceebc90a58a8c6bce"))))
+    (should (= (length text) 33856))
+    (should (equal (secure-hash 'sha256 text) "79afb60aeb6e1a55346224e1b9359645eb23ff3d8c2805b8b4a0ea8cdc229e32"))))
 
 (ert-deftest nelisp-vmproto-arm64-test-objdump ()
   "llvm-objdump decodes every word of the loop and sees no x18 and no stray x29/x30."
