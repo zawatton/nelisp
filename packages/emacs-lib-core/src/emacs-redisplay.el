@@ -15142,7 +15142,9 @@ replacement ranges render once, and overlay strings contribute to row width."
                      (cl-subseq entries 0 (min (length entries) content-height)) buffer body-width margin point)))
     (dotimes (r content-height)
       (let ((entry (pop entries)) (index (+ header-rows r)))
-        (unless (and (not fresh-matrix-p) (null entry) (null (aref cache index)))
+        ;; A row can still hold text when its cache entry is gone.
+        (unless (and (not fresh-matrix-p) (null entry) (null (aref cache index))
+                     (null (emacs-redisplay-glyph-row-start-pos (aref rows index))))
 	  (let* ((vec (or (car entry) []))
 	         (resolved-levels nil)
 		 (row (aref rows (+ header-rows r)))
@@ -15170,7 +15172,7 @@ replacement ranges render once, and overlay strings contribute to row width."
 		           (and reuse-state
 		                (emacs-redisplay--glyph-row-state-layout-compatible-p
 		                 reuse-state entry body-glyphs bidi-enabled)))))
-		 (reuse (and (not fresh-matrix-p)
+		 (reuse (and entry (not fresh-matrix-p)
 	                       (if relative-numbers-p
 	                           (and (or (equal key current-key) reuse-state)
 	                                reuse-layout-ok
@@ -15235,10 +15237,11 @@ replacement ranges render once, and overlay strings contribute to row width."
 		  (emacs-redisplay--shift-row-positions
 		   row (- row-start (or (emacs-redisplay-glyph-row-start-pos row) row-start))
 		   row-start row-end))
-              ;; Fresh rows already contain nil cells.  A populated row is filled
-              ;; completely below; only a formerly populated, now empty row needs
-              ;; a separate clear pass.
-              (unless (or entry fresh-matrix-p)
+              ;; A populated row is filled completely below; only a formerly
+              ;; populated, now empty row needs a separate clear pass.  Rows
+              ;; that count as fresh can still hold text when the window's
+              ;; whole matrix is built again.
+              (unless (or entry (and fresh-matrix-p (null (emacs-redisplay-glyph-row-start-pos row))))
 		(emacs-redisplay--clear-row row)
                 (when numbers (emacs-redisplay--clear-line-number-row-state row)))
               (when entry
