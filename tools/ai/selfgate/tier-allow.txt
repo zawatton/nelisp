@@ -5,4 +5,3 @@ advice--interactive-form	Not a lost tier: the FX record is made when the functio
 advice--interactive-form-1	Same as advice--interactive-form: fx again after use, checked 2026-12-20.
 files--coding-converter	deleted; files--encode-file-text and files--decode-file-bytes replace it
 loop	Removed on purpose: GNU 31.1 has no loop alias after startup, and it coloured loop as a macro.
-nelisp--tp-sub-props	Removed: nothing has called it since substring copies the properties natively.

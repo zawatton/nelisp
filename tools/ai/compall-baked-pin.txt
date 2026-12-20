@@ -423,7 +423,6 @@ nelisp--live-loop-p
 # flprim1: replace-match updates the match data after every replacement.
 emacs-buffer-builtins--replace-match-around
 emacs-buffer-builtins--update-match-data
-nlre--nat-narrow-text
 nlre--nat-narrow-fold-ok
 nlre--nat-run-region
 nlre--nat-bsearch-narrow
@@ -437,14 +436,12 @@ nelisp--synmemo-clip
 nlre--nat-bsearch-narrowed
 nlre--nat-bsearch-late
 nlre--nat-maps-fill-1
-nlre--nat-maps-evict
 nelisp--syntax-scan-boring
 nelisp--syntax-scan-aliased-p
 nelisp--tp-split-in
 nelisp--tp-remove-node
 nelisp--tp-range-probe
 emacs-buffer-builtins--note-hook-key
-emacs-buffer-builtins--plain-property-keys-p
 emacs-buffer-builtins--apply-property-change
 nelisp--scan-raw-at
 nelisp--scan-raw-slow

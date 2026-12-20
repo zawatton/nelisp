@@ -15455,6 +15455,37 @@ add_properties, i.e. reversed) with property-less gaps; they are built in one pa
   "Functions that copy additional string properties for `substring'.
 Each receives RESULT, SOURCE, FROM and TO.")
 
+(defun nelisp--tp-sub-props (result source &optional from to)
+  "GNU copy_text_properties for Fsubstring: copy the intervals of SOURCE's
+[FROM, TO) onto RESULT (built in one pass, see `nelisp--tp-cat-props').
+The native `substring' calls this (`wf_string_props_finish_w'): the name is
+built there, so a text search finds no caller."
+  (when (stringp source)
+    (let* ((sroot (gethash source nelisp--tp-string-properties))
+           (n nil) (start (or from 0)) (end (or to (setq n (length source))))
+           (pos 0) (nodes nil))
+      (when (< start 0)
+        (setq start (+ (or n (setq n (length source))) start)))
+      (when (< end 0)
+        (setq end (+ (or n (length source)) end)))
+      (when (and sroot (< start end))
+        (nelisp--tp-do-span (nd st sroot start end stop)
+          (when (aref nd 3)
+            (let ((s (- (max st start) start)) (e (- (min (+ st (aref nd 2)) end) start)))
+              (when (> s pos) (push (nelisp--tp-node (- s pos) nil) nodes))
+              (let ((nn (nelisp--tp-node (- e s) nil)))
+                (nelisp--tp-add-props (aref nd 3) nn)
+                (push nn nodes))
+              (setq pos e))))
+        (when nodes
+          (when (< pos (- end start)) (push (nelisp--tp-node (- (- end start) pos) nil) nodes))
+          ;; A single copied interval is already in source order.
+          (nelisp--tp-set-intervals
+           result (nelisp--tp-build (if (cdr nodes) (nreverse nodes) nodes))))))
+    (when nelisp--tp-sub-props-hook
+      (run-hook-with-args 'nelisp--tp-sub-props-hook result source from to)))
+  result)
+
 (defun nelisp--tp-copy-buffer-range-to-string (buf start end newstring)
   "GNU copy_intervals_to_string: give NEWSTRING the intervals of BUF's [START, END)."
   (let ((root (nelisp-buffer-text-properties buf)) (a (1- start)) (b (1- end)))
