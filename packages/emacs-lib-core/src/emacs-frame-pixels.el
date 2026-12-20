@@ -411,6 +411,7 @@ selection, or buffer-local state is changed."
 
 (declare-function emacs-redisplay-posn-from-rows "emacs-redisplay")
 (declare-function emacs-redisplay-position-cell "emacs-redisplay")
+(declare-function emacs-window-builtins--empty-row-point "emacs-window-builtins")
 
 (defun emacs-frame-pixels-posn-at-point (&optional position window)
   "Return the position list of POSITION in WINDOW, or nil when not visible.
@@ -541,7 +542,8 @@ rows around it."
                                 (and (null area)
                                      (>= x (+ (nth 2 cell) (nth 4 cell)))))))
            (point (cond ((memq area '(mode-line header-line tab-line)) nil)
-                        (empty-row (nth 1 empty-row))
+                        (empty-row (emacs-window-builtins--empty-row-point
+                                    window (nth 1 empty-row)))
                         ((or (null cell) (and (> last-bottom 0) (>= y last-bottom)))
                          (emacs-frame-pixels--buffer-end window))
                         ((and (< x text-left) first-cell) (nth 1 first-cell))

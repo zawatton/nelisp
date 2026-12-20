@@ -435,20 +435,6 @@ must not starve screen updates indefinitely.")
       (when (functionp nelisp-gui-frontend--native-frame-position)
         (funcall nelisp-gui-frontend--native-frame-position frame)))))
 
-(defun nelisp-gui-frontend--resize-mini-window-around
-    (original requested-lines &optional force-one)
-  "Keep the default GUI minibuffer allocation when a reader exits."
-  (let* ((frame (and (fboundp 'emacs-frame-selected-frame)
-                     (emacs-frame-selected-frame)))
-         (gui-default (and force-one frame
-                           (eq (emacs-frame-backend frame) 'xcb)
-                           1)))
-    (if gui-default
-        ;; GUI frames keep the bottom allocation used by GNU's visible text
-        ;; area; the minibuffer's user resize policy still governs the reset.
-        (funcall original gui-default nil)
-      (funcall original requested-lines force-one))))
-
 (defun nelisp-gui-frontend--drawn-top-chrome-pixels (frame)
   "Return FRAME's physically realized menu and tool bar pixel height."
   (+ (emacs-frame-pixels-menu-bar-height frame)
@@ -1934,8 +1920,6 @@ Return non-nil when the frame is open."
                         #'nelisp-gui-frontend--scroll-bar-command-changed)
             (advice-add 'toggle-scroll-bar :after
                         #'nelisp-gui-frontend--scroll-bar-command-changed)
-            (advice-add 'emacs-window-resize-mini-window :around
-                        #'nelisp-gui-frontend--resize-mini-window-around)
             (advice-add 'menu-bar-mode :after
                         #'nelisp-gui-frontend--menu-bar-mode-changed)
             (advice-add 'tool-bar-mode :after
@@ -2176,8 +2160,6 @@ Open the frame first unless startup already did (`nelisp-gui-frontend-open')."
                        #'nelisp-gui-frontend--scroll-bar-command-changed)
         (advice-remove 'toggle-scroll-bar
                        #'nelisp-gui-frontend--scroll-bar-command-changed)
-        (advice-remove 'emacs-window-resize-mini-window
-                       #'nelisp-gui-frontend--resize-mini-window-around)
         (advice-remove 'menu-bar-mode
                        #'nelisp-gui-frontend--menu-bar-mode-changed)
         (advice-remove 'tool-bar-mode

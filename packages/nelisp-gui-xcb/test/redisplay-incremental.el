@@ -2,6 +2,7 @@
 (require 'ert)
 (require 'cl-lib)
 (require 'emacs-redisplay)
+(require 'emacs-window-builtins)
 (require 'nelisp-gui-pango)
 (require 'nelisp-gui-frontend)
 (require 'emacs-frame-builtins)
@@ -3249,23 +3250,6 @@
                            (emacs-frame-frame-height frame))))
       (should (equal '((120 40) (120 30) (100 30)) calls))))))
 
-(ert-deftest gui-incremental/mini-window-exit-restores-gui-default-rows ()
-  (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
-        (emacs-frame--id-counter emacs-frame--id-counter)
-        (emacs-frame--backend-dispatch nil))
-    (let ((frame (emacs-frame-make-frame '((width . 80) (height . 36)))) calls)
-      (setf (emacs-frame-backend frame) 'xcb)
-      (cl-letf (((symbol-function 'emacs-frame-selected-frame)
-                 (lambda () frame)))
-        (let ((original (lambda (requested force-one)
-                          (push (list requested force-one) calls))))
-          (nelisp-gui-frontend--resize-mini-window-around original 1 t)
-          (emacs-frame-set-frame-size frame 80 30)
-          (nelisp-gui-frontend--resize-mini-window-around original 1 t)
-          (emacs-frame-set-frame-size frame 80 40)
-          (nelisp-gui-frontend--resize-mini-window-around original 1 t)
-          (should (equal '((1 nil) (1 nil) (1 nil)) (nreverse calls))))))))
-
 (ert-deftest gui-incremental/initial-tool-bar-mode-matches-gui-default ()
   (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
         (emacs-frame--id-counter emacs-frame--id-counter)
@@ -3511,14 +3495,14 @@
                                 80 nil t (current-buffer))))))
       (should (= 80 (nelisp-gui-pango--pixel-row-capacity 80 nil t)))
       (should (= 80
-                 (nelisp-gui-pango--mini-preflight-pixel-width
+                 (emacs-window-builtins--mini-preflight-pixel-width
                   80 nil t nil))))))
 
 (ert-deftest gui-incremental/mini-preflight-skips-an-unchanged-one-line-mini-window ()
-  (should-not (nelisp-gui-pango--mini-resize-needed-p nil nil 1))
-  (should (nelisp-gui-pango--mini-resize-needed-p t nil 1))
-  (should (nelisp-gui-pango--mini-resize-needed-p nil "prompt" 1))
-  (should (nelisp-gui-pango--mini-resize-needed-p nil nil 2)))
+  (should-not (emacs-window-builtins--mini-resize-needed-p nil nil 1))
+  (should (emacs-window-builtins--mini-resize-needed-p t nil 1))
+  (should (emacs-window-builtins--mini-resize-needed-p nil "prompt" 1))
+  (should (emacs-window-builtins--mini-resize-needed-p nil nil 2)))
 
 (ert-deftest gui-incremental/mini-preflight-fast-path-skips-frame-geometry ()
   (cl-letf (((symbol-function 'emacs-frame-selected-frame)
@@ -3526,7 +3510,7 @@
             ((symbol-function 'nelisp-gui-pango--window-geometry)
              (lambda (&rest _) (ert-fail "idle mini preflight queried geometry"))))
     (should-not
-     (nelisp-gui-pango--preflight-mini-window 'mini nil nil 1))))
+     (emacs-window-builtins--preflight-mini-window 'mini nil nil 1))))
 
 (defun nelisp-gui-test--rects-match-bitmap-p (bitmap rects x y width height)
   "Whether RECTS exactly cover the visible bitmap pixels within the clip."

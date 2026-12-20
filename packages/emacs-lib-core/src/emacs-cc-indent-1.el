@@ -1,5 +1,6 @@
 ;;; emacs-cc-indent-1.el --- indent.c primitives -*- lexical-binding: t; -*-
 
+(declare-function emacs-redisplay--window-hscroll "emacs-redisplay" (window))
 (defun emacs-cc-indent-1--text ()
   "Return current buffer text without properties."
   (buffer-substring-no-properties (point-min) (point-max)))
@@ -180,7 +181,8 @@ LINES is a count, which leaves point at the row's start, or (COLS . COUNT)."
                             (line-end-position)
                           (1- (car next)))
                       (point-max))))
-        (move-to-column (+ (current-column) (truncate cols)))
+        ;; Columns count from the left edge of a window scrolled sideways.
+        (move-to-column (+ (current-column) (truncate cols) (emacs-redisplay--window-hscroll window)))
         (when (> (point) limit) (goto-char limit))
         (when (< (point) start) (goto-char start))))
     (cdr motion)))
