@@ -935,4 +935,28 @@ REQUIRED means the package policy selected this source over bytecode."
                           matches))
                   (nreverse matches))))))))
 
+;; vmloop1: mark every byte-code object reachable from a symbol as prepared (header bit 7)
+;; before the dump is written, so the dumped image keeps the checker's verdict.  Runs once, at
+;; bake time (loading this file), never per boot.  Objects the checker rejects stay unmarked.
+(when (fboundp 'nelisp--byte-code-prepare)
+  (let ((seen (make-hash-table :test 'eq)) (stack nil) (ok 0) (bad 0))
+    (cl-flet ((push-obj (o)
+                (when (and o (not (symbolp o)) (not (numberp o)) (not (stringp o))
+                           (not (gethash o seen)))
+                  (puthash o t seen) (push o stack))))
+      (mapatoms (lambda (s)
+                  (when (boundp s) (push-obj (symbol-value s)))
+                  (when (fboundp s) (push-obj (symbol-function s)))
+                  (push-obj (symbol-plist s))))
+      (while stack
+        (let ((o (pop stack)))
+          (cond ((byte-code-function-p o)
+                 (if (eq (nelisp--byte-code-prepare o) 1) (setq ok (1+ ok)) (setq bad (1+ bad)))
+                 (push-obj (aref o 2)) (push-obj (aref o 0)))
+                ((consp o) (push-obj (car o)) (push-obj (cdr o)))
+                ((vectorp o) (dotimes (i (length o)) (push-obj (aref o i))))
+                ((hash-table-p o) (maphash (lambda (k v) (push-obj k) (push-obj v)) o))
+                ((recordp o) (dotimes (i (length o)) (push-obj (aref o i))))))))
+    (message "vmloop1: prepared %d byte-code objects, %d rejected" ok bad)))
+
 (provide 'nemacs-runtime-dump-reinit)
