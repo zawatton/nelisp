@@ -50500,14 +50500,42 @@ the shared implementations preserve all handlers within the metadata bound."
     ;; err<0) returns nil so callers' `(while (setq c (read-stdin-bytes N)))'
     ;; slurp loops terminate at EOF (matches nelisp--cli-slurp-stdin).
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
+    ;; A read that ends inside a UTF-8 character is completed with the bytes
+    ;; the character lacks, so up to three more than LIMIT come back: each
+    ;; result is a string of its own, and `concat' does not join the halves.
+    (defun nl_bi_utf8_missing (buf n)
+      (let* ((i (- n 1))
+             (low (if (> n 4) (- n 4) 0))
+             (b (heap-read-u8 buf i)))
+        (seq
+         (while (if (> i low) (if (> b 127) (< b 192) 0) 0)
+           (seq
+            (setq i (- i 1))
+            (setq b (heap-read-u8 buf i))))
+         (let* ((end (+ i (if (< b 194) 1
+                            (if (< b 224) 2
+                              (if (< b 240) 3
+                                (if (< b 245) 4 1)))))))
+           (if (> end n) (- end n) 0)))))
     (defun nl_bi_read_stdin_bytes_w (args _pad)
       (seq
       (let* ((limit (wf_argval args 0))
-             (buf (alloc-bytes limit 1))
-             (n (nl_os_read_stdin buf limit)))
-        (if (< n 1)
-            (seq 3)
-          (seq (nl_alloc_str_w buf n 0))))
+             (buf (alloc-bytes (+ limit 3) 1))
+             (n (nl_os_read_stdin buf limit))
+             (missing (if (< n 1) 0 (nl_bi_utf8_missing buf n)))
+             (got 0))
+        (seq
+         (while (> missing 0)
+           (seq
+            (setq got (nl_os_read_stdin (+ buf n) missing))
+            (if (< got 1)
+                (setq missing 0)
+              (seq
+               (setq n (+ n got))
+               (setq missing (- missing got))))))
+         (if (< n 1)
+             (seq 3)
+           (seq (nl_alloc_str_w buf n 0)))))
         ))
     ;; TTY raw/input support for standalone interactive -nw.
     ;; Fixed slots: saved_flag in the first low-memory page, the rest in the
