@@ -10854,7 +10854,9 @@ that of the selected window."
                (not (aref old 48))
                (not (emacs-window-window-parameter window 'minibuffer))
                (not (> (or (emacs-redisplay--ml-local 'scroll-margin buffer 0) 0) 0))
-               (not (and mark-active transient-mark-mode)))
+               (not (and mark-active transient-mark-mode))
+               ;; GNU scrolls when point reaches a row shown cut off.
+               (not (emacs-redisplay--point-in-cut-row-p matrix position)))
       (let* ((width (emacs-window-window-width window))
              (height (emacs-window-window-height window))
              (emacs-redisplay--xcb-window-p (emacs-redisplay--window-xcb-p window))

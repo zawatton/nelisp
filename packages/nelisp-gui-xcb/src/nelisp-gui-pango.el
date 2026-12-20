@@ -4541,22 +4541,30 @@ TOP is the pixel top of the cursor's grid row when the caller knows it."
 )
 
 (defun nelisp-gui-pango--paint-retained-text-row
-    (renderer row input overlay-spans row-index edges geometry body-top row-height)
-  "Repaint text in one unchanged row slot, leaving fringe pixels intact."
+    (renderer row input overlay-spans row-index edges geometry body-top row-height
+              &optional text-bottom)
+  "Repaint text in one unchanged row slot, leaving fringe pixels intact.
+With TEXT-BOTTOM, a row of its own height is cut off there like a full paint."
   (let* ((text-left (plist-get geometry :text-left))
          (text-right (plist-get geometry :text-right))
          (top (+ body-top (* row-index row-height)
                  (or nelisp-gui-pango--row-y-offset 0)))
+         ;; A row of its own height is cleared and drawn at that height.
+         (own (or (emacs-redisplay-glyph-row-pixel-height row) row-height))
+         (height (if text-bottom (max 0 (min own (- text-bottom top))) own))
+         (nelisp-gui-pango--current-row-height height)
          (nelisp-gui-pango--row-input input)
          (nelisp-gui-pango--row-inset (plist-get geometry :grid-origin))
          (nelisp-gui-pango--row-pos-delta (emacs-redisplay-glyph-row-pos-delta row))
          (nelisp-gui-pango--row-paint-overlays overlay-spans)
-         (nelisp-gui-pango--row-cleared t))
-    (nelisp-gui-pango--source renderer (cdr nelisp-gui-pango--paint-colors))
-    (nelisp-gui-pango--rect renderer text-left top (- text-right text-left) row-height)
-    (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref renderer 1))
-    (nelisp-gui-pango-row renderer row (nth 0 edges) (+ row-index (nth 1 edges))
-                          (emacs-redisplay-glyph-row-used row))))
+         ;; Runs in a row cut off at the text bottom clip themselves.
+         (nelisp-gui-pango--row-cleared (>= height own)))
+    (when (> height 0)
+      (nelisp-gui-pango--source renderer (cdr nelisp-gui-pango--paint-colors))
+      (nelisp-gui-pango--rect renderer text-left top (- text-right text-left) height)
+      (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref renderer 1))
+      (nelisp-gui-pango-row renderer row (nth 0 edges) (+ row-index (nth 1 edges))
+                            (emacs-redisplay-glyph-row-used row)))))
 
 (defun nelisp-gui-pango--paint-retained-mode-line
     (renderer row edges geometry index top row-height)
@@ -4649,7 +4657,10 @@ PREVIOUS is the renderer's retained state."
                (eq window (emacs-window-selected-window))
                (eq matrix (emacs-redisplay--get-matrix handle window))
                (eq old (emacs-redisplay-glyph-matrix-fingerprint matrix))
-               (not (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
+               ;; Rows of their own height are placed by their offsets;
+               ;; line numbers are not, so those go to the main painter.
+               (or (not (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
+                   (not (aref old 16)))
                (equal (nth 1 window-scene) (emacs-window-window-edges window))
                ;; This path does not repaint the scrollbar.  Let the main
                ;; painter reconcile a range whose slider has moved.
@@ -4686,7 +4697,8 @@ PREVIOUS is the renderer's retained state."
              (inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
              (dirty (emacs-redisplay-glyph-matrix-dirty-set matrix))
              (old-position (nth 2 old-cursor))
-             (old-index (car old-position)))
+             (old-index (car old-position))
+             (offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix)))
         (when (and (vectorp cache) (>= (length cache) (length rows))
                    (nelisp-gui-pango--cursor-cell-restorable-p
                     (aref inputs old-index) (aref rows old-index))
@@ -4725,7 +4737,7 @@ PREVIOUS is the renderer's retained state."
                          (nelisp-gui-pango--row-paint-spans (aref rows old-index) overlays)))
                     (nelisp-gui-pango--restore-old-cursor-cell
                      r rows (length rows) cursor old-position edges left right body-top
-                     row-height nil inset nil (not (equal shape (nth 4 old-cursor)))
+                     row-height offsets inset nil (not (equal shape (nth 4 old-cursor)))
                      (nth 4 old-cursor))))
                 (when mode
                   (let ((nelisp-gui-pango--number-label-context
@@ -4744,9 +4756,13 @@ PREVIOUS is the renderer's retained state."
                       (if (eq (car-safe input) :mode)
                           (nelisp-gui-pango--paint-retained-mode-line
                            r row edges geometry index (+ body-top (* index row-height)) row-height)
-                        (nelisp-gui-pango--paint-retained-text-row
-                         r row input (nelisp-gui-pango--row-paint-spans row overlays)
-                         index edges geometry body-top row-height))
+                        (let ((nelisp-gui-pango--row-y-offset
+                               (and offsets (aref offsets index))))
+                          (nelisp-gui-pango--paint-retained-text-row
+                           r row input (nelisp-gui-pango--row-paint-spans row overlays)
+                           index edges geometry body-top row-height
+                           (and offsets (nelisp-gui-pango--text-bottom
+                                         inputs body-top row-height)))))
                       (aset dirty index nil))))
                 (nelisp-gui-pango--draw-cursor
                  r new-cursor window-scene frame
@@ -5634,7 +5650,8 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                        (nelisp-gui-pango--row-input (aref inputs i))
                        (nelisp-gui-pango--row-paint-overlays
                         (nelisp-gui-pango--row-paint-spans row window-overlays))
-                       (nelisp-gui-pango--row-cleared t)
+                       ;; Runs in a row cut off at the text bottom clip themselves.
+                       (nelisp-gui-pango--row-cleared (>= display-height row-height))
                        ;; Clear on the same shifted baseline used by the row
                        ;; glyphs; a fixed grid Y erases the previous tall row.
                        (y (+ body-top (* i row-pixel-height)
