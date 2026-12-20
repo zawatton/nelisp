@@ -2716,7 +2716,10 @@ when they do not invalidate the compiled cache."
                                  (not (eq before after)) split)))
                (if reverse (not boundary) boundary))
            (if reverse (and before (or (not after) split))
-             (and after (or (not before) split))))
+             ;; GNU wordbeg/symbeg read the character at POS and fail at the
+             ;; search limit, where none is left.
+             (and after (or (not before) split)
+                  (nlre--can-consume-p pos n))))
          pos)))
 
 (defvar nlre--buffer-point-position nil

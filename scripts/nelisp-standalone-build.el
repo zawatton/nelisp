@@ -83787,7 +83787,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                  (if (= st -2) (setq res -2)
                                                    (seq (setq pos (+ pos k)) (setq pc nxt))))))))
                                        (if (if (>= op 16) (<= op 21) 0)
-                                           (let* ((r (m5_rx_bnd tp n pos op sm huni sc)))
+                                           ;; GNU wordbeg/symbeg fail at the search limit, though text goes on.
+                                           (let* ((r (if (if (>= pos lim) (if (= op 16) 1 (= op 20)) 0)
+                                                         0
+                                                       (m5_rx_bnd tp n pos op sm huni sc))))
                                              (if (= r 1) (setq pc (+ pc 1))
                                                (if (= r 0) (setq failing 1) (setq res -2))))
                                          (if (= op 22)
