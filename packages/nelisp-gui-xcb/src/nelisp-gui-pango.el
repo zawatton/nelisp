@@ -1199,7 +1199,11 @@ The size is taken in whole pixels, as GNU Emacs opens a font."
             (used (emacs-redisplay-glyph-row-used row)) family size)
         (while (< i used)
           (let* ((glyph (aref glyphs i))
-                 (glyph-size (and glyph (emacs-redisplay-glyph-pixel-size glyph))))
+                 (glyph-size (and glyph
+                                  (or (emacs-redisplay-glyph-pixel-size glyph)
+                                      ;; A fallback font at the default size.
+                                      (and (emacs-redisplay-glyph-pixel-family glyph)
+                                           nelisp-gui-pango--realized-font-size)))))
             ;; A run of one font is asked for once.
             (when (and glyph-size
                        (not (and (eql glyph-size size)

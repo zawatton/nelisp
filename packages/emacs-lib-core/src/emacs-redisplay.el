@@ -247,7 +247,6 @@ t (frame default) or nil (no cursor) — matching Emacs `cursor-type'."
 
 (defvar nelisp-gui-pango-font-size)
 (defvar nelisp-gui-pango-line-height)
-(declare-function emacs-window-builtins--row-height-with-family "emacs-window-builtins" (family))
 (declare-function emacs-window-builtins--fallback-family "emacs-window-builtins" (char))
 
 (defvar emacs-redisplay--pixel-cell-width nil
@@ -5121,7 +5120,7 @@ text-property `mouse-face' by the same priority rule."
 (defun emacs-redisplay--fallback-font-height (family metrics)
   "Return the height of fallback FAMILY in a face with font METRICS.
 Return nil when FAMILY is the face's own or the size is the default one."
-  (and family (nth 2 metrics) (not (equal family (car metrics)))
+  (and family (not (equal family (car metrics)))
        (condition-case nil
            (emacs-frame-pixels-query
             :font-height family (nth 1 metrics) 400 0)
@@ -5231,6 +5230,42 @@ Once a run has measured its font, printable ASCII needs no further lookup."
              (/= value 1.0)
            (/= value default-height)))))
 
+;; GNU gives a row the height of its tallest font, also of a fallback font.
+(defvar emacs-redisplay--tall-fallback-cache nil
+  "Cons of a font key and whether Japanese text is taller than that font.")
+
+(defun emacs-redisplay--tall-fallback-p ()
+  "Return non-nil when the fallback font of Japanese text makes rows taller."
+  (let ((key (list (bound-and-true-p nelisp-gui-pango-font)
+                   (bound-and-true-p nelisp-gui-pango--realized-font-size)
+                   emacs-redisplay--face-generation)))
+    (unless (equal key (car emacs-redisplay--tall-fallback-cache))
+      (let ((family (cdr-safe (emacs-redisplay--measure-cjk-pixel-font #x3042)))
+            (size (nth 1 key)))
+        (setq emacs-redisplay--tall-fallback-cache
+              (cons key
+                    (and family (numberp size)
+                         (> (or (condition-case nil
+                                    (emacs-frame-pixels-query
+                                     :font-height family (float (floor size)) 400 0)
+                                  (error nil))
+                                0)
+                            (emacs-frame-frame-char-height)))))))
+    (cdr emacs-redisplay--tall-fallback-cache)))
+
+(defun emacs-redisplay--tall-fallback-text-p (buffer start end)
+  "Return non-nil when BUFFER shows Japanese text from START to END in tall rows."
+  (and (< start end)
+       ;; The answer for the font is kept; the text is searched only then.
+       (emacs-redisplay--tall-fallback-p)
+       (with-current-buffer buffer
+         (save-excursion
+           (goto-char start)
+           (save-match-data
+             (re-search-forward
+              "[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef]"
+              end t))))))
+
 (defun emacs-redisplay--buffer-variable-row-height-p (buffer start end overlays)
   "Return non-nil when visible BUFFER content has a non-default face height."
   (when (and emacs-redisplay--pixel-cell-width
@@ -5255,7 +5290,8 @@ Once a run has measured its font, printable ASCII needs no further lookup."
                                 face buffer default-height)))
                     (push (cons face value) seen)
                     value)))))
-           (position start) (found nil))
+           (position start)
+           (found (emacs-redisplay--tall-fallback-text-p buffer start end)))
       (when default-map
         (dolist (spec (cdr default-map))
           (let ((height (and (listp spec) (plist-get spec :height))))
@@ -10482,47 +10518,6 @@ needs no row count: the painted rows still show point's line."
                                (goto-char point)
                                (< (line-beginning-position) end))))))))))
 
-(defun emacs-redisplay--fallback-row-height (start end)
-  "Return GNU's pixel height for a row showing START..END, or nil.
-It is nil unless visible text there needs a CJK fallback font that is taller
-than the default font.  The current buffer holds the text."
-  (save-excursion
-    (goto-char start)
-    (let ((family nil))
-      (while (and (not family)
-                  (progn (skip-chars-forward "\0-\u2e7f" end) (< (point) end)))
-        (cond
-         ((invisible-p (point))
-          (goto-char (next-single-char-property-change (point) 'invisible nil end)))
-         ((emacs-redisplay--cjk-character-p (char-after))
-          (setq family (or (emacs-window-builtins--fallback-family (char-after)) t)))
-         (t (forward-char 1))))
-      (and (stringp family)
-           (let ((height (emacs-window-builtins--row-height-with-family family)))
-             (and (> height nelisp-gui-pango-line-height) height))))))
-
-(defun emacs-redisplay--pixel-centered-start (window point start height)
-  "Return the start that puts POINT in the middle of WINDOW by pixels, or nil.
-The rows from START to POINT are measured; HEIGHT is WINDOW's height in rows.
-It is nil when no row there is taller than a default row, or when these rows
-do not fill the upper half."
-  (when (and (fboundp 'emacs-window-builtins--row-height-with-family)
-             (fboundp 'nelisp-gui-pango--layout-font-metrics)
-             (emacs-redisplay--gui-rows-p window)
-             (emacs-redisplay--fallback-row-height start point))
-    (let* ((end (car (emacs-window-builtins--gui-motion-scan point 0 window)))
-           (half (/ (* height nelisp-gui-pango-line-height) 2))
-           (line (emacs-window-builtins--visible-line-start start t))
-           (rows (and (< line end)
-                      (emacs-redisplay--screen-row-starts window line end)))
-           (pixels 0) (best nil))
-      (dolist (row (reverse rows))
-        (when (and (< row end) (< pixels half))
-          (setq pixels (+ pixels (or (emacs-redisplay--fallback-row-height row end)
-                                     nelisp-gui-pango-line-height))
-                best row end row)))
-      (and (>= pixels half) best))))
-
 (defun emacs-redisplay--pixel-rows (window position before after)
   "Return (ABOVE . BELOW), the rows of WINDOW around POSITION, or nil.
 A row is (START . PIXEL-HEIGHT).  BELOW starts with the row of POSITION, and
@@ -10610,8 +10605,9 @@ WINDOW is HEIGHT default rows tall.  It is nil if no row is taller."
           (setq pixels (- pixels (if below (cdr (pop below)) default))))
         (emacs-redisplay--pixel-start-above rows pixels 0)))))
 
-(defun emacs-redisplay--point-in-cut-row-p (matrix point)
-  "Whether POINT is on or after a row that MATRIX shows cut off at the bottom."
+(defun emacs-redisplay--cut-row-index (matrix)
+  "Return the index of the text row that MATRIX shows cut off at the bottom.
+Return nil when every row is shown whole or rows have the default height."
   (let ((offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix)))
     (when offsets
       (let* ((rows (emacs-redisplay-glyph-matrix-rows matrix))
@@ -10626,17 +10622,22 @@ WINDOW is HEIGHT default rows tall.  It is nil if no row is taller."
             (setq sum (+ sum (or (emacs-redisplay-glyph-row-pixel-height row) default)))
             (when (and (not cut) (> sum pixels)
                        (emacs-redisplay-glyph-row-start-pos row))
-              (setq cut (emacs-redisplay-glyph-row-start-pos row)))))
-        (and cut (>= point cut))))))
+              (setq cut i))))
+        cut))))
+
+(defun emacs-redisplay--point-in-cut-row-p (matrix point)
+  "Whether POINT is on or after a row that MATRIX shows cut off at the bottom."
+  (let ((cut (emacs-redisplay--cut-row-index matrix)))
+    (and cut
+         (>= point (emacs-redisplay-glyph-row-start-pos
+                    (aref (emacs-redisplay-glyph-matrix-rows matrix) cut))))))
 
 (defun emacs-redisplay--centered-start (window point height)
   "Return the start that puts POINT in the middle of HEIGHT rows of WINDOW.
 The current buffer must be WINDOW's.  When a line above point wraps, GNU
 31.1 leaves one row more above point if HEIGHT is odd.
 
-GNU measures the upper half in pixels.  Rows with CJK fallback glyphs are
-taller there, so fewer of them fit; our rows are painted at the default
-height, but the start must be GNU's."
+GNU measures the upper half in pixels; see `emacs-redisplay--pixel-rows'."
   ;; This rule is fitted to GNU's output, not taken from xdisp.c.  It gives
   ;; GNU's start in 719 of 720 cases: windows of 20 to 25 rows over 40 texts
   ;; of short lines mixed with lines of 60 to 389 characters, with point sent
@@ -10659,7 +10660,6 @@ height, but the start must be GNU's."
     (if tall start
      (emacs-window-builtins--visible-line-start
      (cond
-      ((emacs-redisplay--pixel-centered-start window point start height))
       ((and line (< line start))
        (car (emacs-window-builtins--gui-motion-scan point (- (1+ rows)) window)))
       (t start))))))
@@ -14870,6 +14870,24 @@ one lazy position shift. The viewport end remains a simple source shift."
                            (= point (with-current-buffer buffer (point-max)))))
                 (aset reason-box 0 7)
                 (throw 'reject nil))))
+          ;; Row heights are unchanged, so the row cut off at the bottom is
+          ;; too; GNU leaves point on no such row, and the full build
+          ;; scrolls.
+          (let ((cut (emacs-redisplay--cut-row-index matrix)))
+            (when cut
+              (let* ((spliced (cl-position cut old-row-indices))
+                     (old-cut-start (emacs-redisplay-glyph-row-start-pos
+                                     (aref rows cut)))
+                     (cut-start
+                      (cond
+                       (spliced (nth 1 (nth spliced new-entries)))
+                       ((not (integerp old-cut-start)) nil)
+                       ((>= old-cut-start old-end) (+ old-cut-start delta))
+                       (t old-cut-start))))
+                (when (and (integerp cut-start) (>= point cut-start)
+                           (not (emacs-redisplay--point-hidden-p buffer point)))
+                  (aset reason-box 0 7)
+                  (throw 'reject nil)))))
           ;; Build into only the affected row objects.  New glyph vectors are
           ;; the ones returned by the local tokenization; unchanged vectors
           ;; remain owned by their old rows.
@@ -15299,12 +15317,17 @@ replacement ranges render once, and overlay strings contribute to row width."
                  entries text-height (emacs-frame-frame-char-height))
               text-height))
            (cut (and (< full-rows text-height)
-                     (emacs-redisplay--source-entries-contain-point-p
-                      entries point text-height)
-                     (not (emacs-redisplay--source-entries-contain-point-p
-                           entries point full-rows))))
+                     ;; Point right after a newline is on the next row.
+                     (let ((index 0) (row -1))
+                       (dolist (entry entries)
+                         (when (and (integerp (nth 1 entry)) (<= (nth 1 entry) point))
+                           (setq row index))
+                         (setq index (1+ index)))
+                       (and (>= row full-rows) (< row text-height)))))
            (point-visible
-            (or cursor-at-visible-end
+            (and
+             (not cut)
+             (or cursor-at-visible-end
                 (and (not emacs-redisplay--xcb-window-p)
                      (condition-case nil
                          (pos-visible-in-window-p nil window)
@@ -15314,7 +15337,7 @@ replacement ranges render once, and overlay strings contribute to row width."
                 ;; after edits and prevent needless recentering of a point
                 ;; that remains inside the visible viewport.
                 (emacs-redisplay--source-entries-contain-point-p
-                 entries point full-rows)))
+                 entries point full-rows))))
            (center-key (list buffer point width text-height))
            (center-eligible
             (and (emacs-redisplay--standard-buffer-p buffer)
@@ -15335,7 +15358,9 @@ replacement ranges render once, and overlay strings contribute to row width."
                          overlays)))
                  (= (or (and (boundp 'scroll-conservatively) scroll-conservatively) 0) 0)
                  (= (or (and (boundp 'scroll-margin) scroll-margin) 0) 0)
-                 (null (and (boundp 'recenter-position) recenter-position)))))
+                 ;; `recenter-position' is for C-l; a row cut off at the
+                 ;; bottom is always left by centring point.
+                 (or cut (null (and (boundp 'recenter-position) recenter-position))))))
       (when center-eligible
         (let* ((target-row (emacs-redisplay--recenter-target-row text-height))
                (centered-start
