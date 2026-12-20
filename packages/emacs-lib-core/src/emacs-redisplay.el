@@ -1837,6 +1837,25 @@ An error is logged and ends that function only."
                (message "Error during redisplay: (%S %S) signaled %S"
                         f position err)))))))))
 
+(defun emacs-redisplay--hidden-overlay-ranges (buffer start end)
+  "Return the ranges that overlays of BUFFER hide in START..END, ascending.
+Return nil when overlays with an `invisible' property overlap: then their
+priorities decide, and each position has to be asked."
+  (let ((spec (emacs-redisplay--ml-local 'buffer-invisibility-spec buffer t))
+        (ranges nil) (last nil) (out nil))
+    (dolist (overlay (with-current-buffer buffer (overlays-in start end)))
+      (let ((value (emacs-redisplay--ovly-prop overlay 'invisible))
+            (bounds (emacs-redisplay--ovly-bounds overlay)))
+        (when (and value bounds (< (car bounds) (cdr bounds)))
+          (push (cons bounds (emacs-redisplay--invisibility-value value spec))
+                ranges))))
+    (catch 'overlap
+      (dolist (range (sort ranges (lambda (a b) (< (caar a) (caar b)))))
+        (when (and last (< (caar range) last)) (throw 'overlap nil))
+        (setq last (cdar range))
+        (when (cdr range) (push (car range) out)))
+      (nreverse out))))
+
 (defun emacs-redisplay--fontify-unfontified (buffer start end)
   "Run BUFFER's `fontification-functions' on its visible text in [START, END).
 Each call gets the first visible position whose `fontified' property is nil and
@@ -1853,20 +1872,30 @@ same run of text."
                 (char-tick (buffer-chars-modified-tick))
                 (building emacs-redisplay--building-fingerprint)
                 (boundaries (emacs-redisplay--overlay-invisibility-boundaries
-                             (overlays-in start end))))
+                             (overlays-in start end)))
+                (hidden (emacs-redisplay--hidden-overlay-ranges buffer start end)))
             (save-match-data
               (save-excursion
                 (while position
+                  (while (and hidden (<= (cdar hidden) position))
+                    (setq hidden (cdr hidden)))
                   (let ((next
-                         (if (emacs-redisplay--invisible-at-p
-                              position buffer (overlays-at position))
-                             (emacs-redisplay--invisibility-boundary
-                              position buffer nil end boundaries)
+                         (cond
+                          ((and hidden (<= (caar hidden) position))
+                           (min end (cdar hidden)))
+                          ((emacs-redisplay--invisible-at-p
+                            position buffer (overlays-at position))
+                           (emacs-redisplay--invisibility-boundary
+                            position buffer nil end boundaries))
+                          (t
                            (emacs-redisplay--call-fontification-functions position)
+                           ;; They may have changed overlays.
+                           (setq hidden (emacs-redisplay--hidden-overlay-ranges
+                                         buffer position (min end (point-max))))
                            (if (get-text-property position 'fontified)
                                position
                              (next-single-property-change
-                              position 'fontified nil end)))))
+                              position 'fontified nil end))))))
                     (setq end (min end (point-max))
                           position
                           (and (integerp next) (< next end)
@@ -8798,6 +8827,49 @@ The entry that holds POINT is read again; OVERLAYS are the window's."
 (defconst emacs-redisplay--text-outside-row-limit 20000
   "Longest visible text, in characters, kept to compare after a typed key.")
 
+(defun emacs-redisplay--visible-text-runs (window tick from to)
+  "Return the runs (START . END) of FROM..TO that WINDOW's folds do not hide.
+The fold snapshot of TICK names the hidden runs.  They draw nothing while
+their overlays only move, which the overlay snapshot proves.  Without a
+snapshot that covers FROM..TO, the answer is the whole range."
+  (let ((fold (emacs-window-window-parameter
+               window 'emacs-redisplay-fold-line-spans))
+        (position from) (runs nil))
+    (when (and (eq (car-safe fold) :fold) (eql (cadr fold) tick))
+      (dolist (entry (cddr fold))
+        (let* ((key (car entry)) (start (max from (car key)))
+               (end (emacs-redisplay--confinement-entry-end key)))
+          (setq end (and end (min end to)))
+          (when (and end position (< start end))
+            (cond ((/= start position) (setq position nil))
+                  (t (when (stringp (nth 1 key))
+                       (if (and runs (= (cdar runs) start))
+                           (setcdr (car runs) end)
+                         (push (cons start end) runs)))
+                     (setq position end)))))))
+    (cond ((eql position to) (nreverse runs))
+          ((< from to) (list (cons from to))))))
+
+(defun emacs-redisplay--text-pieces (runs base)
+  "Return a vector of (OFFSET . TEXT) for RUNS of the current buffer.
+OFFSET counts from BASE, so the pieces stay right when they move with it."
+  (vconcat (mapcar (lambda (run)
+                     (cons (- (car run) base)
+                           (buffer-substring (car run) (cdr run))))
+                   runs)))
+
+(defun emacs-redisplay--text-pieces-equal-p (pieces base)
+  "Whether the current buffer still has PIECES, with properties, at BASE."
+  (let ((index 0) (same t))
+    (while (and same (< index (length pieces)))
+      (let* ((piece (aref pieces index)) (start (+ base (car piece)))
+             (end (+ start (length (cdr piece)))))
+        (setq same (and (<= (point-min) start) (<= end (point-max))
+                        (equal-including-properties
+                         (cdr piece) (buffer-substring start end)))
+              index (1+ index))))
+    same))
+
 (defun emacs-redisplay--text-outside-row-unchanged-p
     (window buffer tick row-start old-row-end)
   "Whether WINDOW's text outside one row kept its characters and properties.
@@ -8811,18 +8883,17 @@ around it at TICK."
          (with-current-buffer buffer
            (and (<= (point-min) (aref state 1))
                 (<= (1+ (aref state 4)) (point-max))
-                (equal-including-properties
-                 (aref state 5) (buffer-substring (aref state 1) row-start))
-                (equal-including-properties
-                 (aref state 6)
-                 (buffer-substring (1+ old-row-end) (1+ (aref state 4)))))))))
+                (emacs-redisplay--text-pieces-equal-p (aref state 5) row-start)
+                (emacs-redisplay--text-pieces-equal-p
+                 (aref state 6) (1+ old-row-end)))))))
 
 (defun emacs-redisplay--record-text-outside-row
     (window buffer rows old-tick new-tick row-start row-end)
   "Keep BUFFER's visible text around the row ROW-START..ROW-END of WINDOW.
 ROWS now show the buffer at NEW-TICK.  A record of the same row from OLD-TICK
 was just found unchanged, so it only moves by the inserted character.  The
-row's own text is always kept, the text around it only when it is short."
+row's own text is always kept, the text around it only when it is short.
+Hidden text is not kept: in a folded buffer it is most of the text."
   (let ((state (emacs-window-window-parameter
                 window 'emacs-redisplay-text-outside-row)))
     (if (and (vectorp state) (aref state 5) (eql (aref state 0) old-tick)
@@ -8845,11 +8916,22 @@ row's own text is always kept, the text around it only when it is short."
          (with-current-buffer buffer
            (setq from (max from (point-min)) to (min to (point-max)))
            (and (<= from row-start) (<= row-end to)
-                (let ((short (<= (- to from)
-                                 emacs-redisplay--text-outside-row-limit)))
+                (let* ((before (emacs-redisplay--visible-text-runs
+                                window new-tick from row-start))
+                       (after (emacs-redisplay--visible-text-runs
+                               window new-tick row-end to))
+                       (size (- row-end row-start))
+                       (short nil))
+                  (dolist (run before)
+                    (setq size (+ size (- (cdr run) (car run)))))
+                  (dolist (run after)
+                    (setq size (+ size (- (cdr run) (car run)))))
+                  (setq short (<= size emacs-redisplay--text-outside-row-limit))
                   (vector new-tick from row-start row-end to
-                          (and short (buffer-substring from row-start))
-                          (and short (buffer-substring row-end to))
+                          (and short (emacs-redisplay--text-pieces
+                                      before row-start))
+                          (and short (emacs-redisplay--text-pieces
+                                      after row-end))
                           (buffer-substring row-start row-end))))))))))
 
 (defun emacs-redisplay--keep-unchanged-text-tick (window buffer matrix old-fp)
@@ -8874,12 +8956,10 @@ typed row of MATRIX, the lines around it are compared as they were laid out."
                       (aref state 7)
                       (buffer-substring (aref state 2) (aref state 3)))
                      (if (aref state 5)
-                         (and (equal-including-properties
-                               (aref state 5)
-                               (buffer-substring (aref state 1) (aref state 2)))
-                              (equal-including-properties
-                               (aref state 6)
-                               (buffer-substring (aref state 3) (aref state 4))))
+                         (and (emacs-redisplay--text-pieces-equal-p
+                               (aref state 5) (aref state 2))
+                              (emacs-redisplay--text-pieces-equal-p
+                               (aref state 6) (aref state 3)))
                        (let ((start (aref state 2)) (end (aref state 3)))
                          (emacs-redisplay--edit-properties-confined-p
                           buffer matrix (vector start end start end 0) start end

@@ -4234,6 +4234,39 @@ every edit; with FRESH non-nil the last one builds a new matrix."
           (should-not (equal plain typed))
           (should (equal (gui-incremental--font-lock-rows edits t) typed)))))))
 
+;; The text kept around a typed row leaves out folded text.
+(ert-deftest emacs-redisplay-test-visible-text-pieces-skip-folds ()
+  (with-temp-buffer
+    (insert "* One\nhidden body\n* Two\n* Three\n")
+    (let* ((window (emacs-window-selected-window)) (buffer (current-buffer))
+           (saved (emacs-window-window-parameter
+                   window 'emacs-redisplay-fold-line-spans))
+           (overlay (make-overlay 6 18)) (end (point-max)))
+      (setq buffer-invisibility-spec t)
+      (overlay-put overlay 'invisible t)
+      (unwind-protect
+          (let (runs pieces)
+            (emacs-window-set-window-parameter
+             window 'emacs-redisplay-fold-line-spans
+             (cons :fold (cons 7 (emacs-redisplay--fold-line-spans
+                                  buffer 1 end (list overlay)))))
+            (setq runs (emacs-redisplay--visible-text-runs window 7 1 end))
+            (should (equal runs (list (cons 1 6) (cons 18 end))))
+            ;; A snapshot of another tick says nothing about the folds.
+            (should (equal (emacs-redisplay--visible-text-runs window 8 1 end)
+                           (list (cons 1 end))))
+            (setq pieces (emacs-redisplay--text-pieces runs 1))
+            (put-text-property 8 12 'face 'bold)
+            (should (emacs-redisplay--text-pieces-equal-p pieces 1))
+            (put-text-property 20 21 'face 'bold)
+            (should-not (emacs-redisplay--text-pieces-equal-p pieces 1))
+            (should (equal (emacs-redisplay--hidden-overlay-ranges buffer 1 end)
+                           '((6 . 18))))
+            (overlay-put (make-overlay 10 20) 'invisible t)
+            (should-not (emacs-redisplay--hidden-overlay-ranges buffer 1 end)))
+        (emacs-window-set-window-parameter
+         window 'emacs-redisplay-fold-line-spans saved)))))
+
 (ert-deftest gui-incremental/line-snapshot-after-an-insert-equals-a-new-one ()
   "Moving the snapshot past an inserted character must equal recording it again."
   (with-temp-buffer
