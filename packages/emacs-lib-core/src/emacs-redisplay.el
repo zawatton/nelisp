@@ -1882,6 +1882,17 @@ same run of text."
               (when (eql char-tick (aref building 39))
                 (aset building 39 (buffer-chars-modified-tick))))))))))
 
+(defun emacs-redisplay--fontify-window-end (window buffer start end)
+  "Return END, or less when WINDOW cannot show BUFFER's text from START to END.
+END is where the last paint ended.  If folds were opened since, that can be far
+below the window, and fontifying it all would delay the command that opened
+them."
+  (let ((height (emacs-window-window-height window)))
+    (if (<= (- end start) (* height (1+ (emacs-window-window-width window))))
+        end
+      (min end (or (emacs-redisplay--move-by-visible-lines buffer start height)
+                   end)))))
+
 (defun emacs-redisplay--fontify-window (window buffer old-fp)
   "Fontify what WINDOW shows of BUFFER before its inputs are compared.
 OLD-FP is the fingerprint of its matrix.  Without one, or after a scroll, the
@@ -1896,9 +1907,11 @@ layout fontifies the text it reads."
                            (eql (car done) (buffer-modified-tick buffer)))))
         (emacs-redisplay--fontify-unfontified
          buffer (aref old-fp 6)
-         ;; An edit moves the end of the visible text.
-         (+ end (max 0 (- (with-current-buffer buffer (buffer-size))
-                          (aref old-fp 1)))))
+         (emacs-redisplay--fontify-window-end
+          window buffer (aref old-fp 6)
+          ;; An edit moves the end of the visible text.
+          (+ end (max 0 (- (with-current-buffer buffer (buffer-size))
+                           (aref old-fp 1))))))
         (emacs-window-set-window-parameter
          window 'emacs-redisplay-fontified
          (cons (buffer-modified-tick buffer) functions))))))

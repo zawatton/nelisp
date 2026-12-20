@@ -500,6 +500,26 @@ A fold takes no line, whichever way it is crossed."
                        (emacs-redisplay--move-by-visible-lines
                         (current-buffer) (nth from starts) (- to from))))))))))
 
+(ert-deftest emacs-window-builtins-test-fontify-end-after-unfolding ()
+  "Text that was folded at the last paint is fontified only as far as it shows."
+  (with-temp-buffer
+    (dotimes (i 500) (insert (format "%03d line of text\n" i)))
+    (setq buffer-invisibility-spec '((o . t)))
+    (emacs-window-builtins-test--call-with-gui-rows
+     80
+     (lambda (window)
+       (cl-letf (((symbol-function 'emacs-window-window-height) (lambda (&rest _) 20)))
+         ;; Lines 10 to 399 are folded: the window shows lines 400 to 409.
+         (put-text-property 171 6801 'invisible 'o)
+         (should (= 6971 (emacs-redisplay--fontify-window-end
+                          window (current-buffer) 1 6971)))
+         ;; Opened: twenty lines of seventeen characters fit.
+         (remove-text-properties 171 6801 '(invisible nil))
+         (should (= 341 (emacs-redisplay--fontify-window-end
+                         window (current-buffer) 1 6971)))
+         (should (= 300 (emacs-redisplay--fontify-window-end
+                         window (current-buffer) 1 300))))))))
+
 (defvar nelisp-gui-frontend--redisplay)
 (defvar nelisp-gui-pango-cell-width)
 (defvar emacs-redisplay--current-handle)
