@@ -7598,7 +7598,7 @@ positions of the match.  Returns nil, leaving the caps unspecified, if none."
     (setq count (or count 1))
     (unless (integerp count)
       (signal 'wrong-type-argument (list 'integerp count)))
-    (if (= count 0) (funcall nlre--point-function)
+    (if (= count 0) (nlre--re-search-forward-lisp regexp bound noerror 0)
       (when (and bound (markerp bound))
 	(setq bound (marker-position bound)))
       (when (and bound (not (integerp bound)))

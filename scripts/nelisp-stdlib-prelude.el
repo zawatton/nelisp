@@ -32723,7 +32723,8 @@ Text after the value is not examined; the caller decides whether it is an error.
   "Search backward for REGEXP, validating regexp syntax even on empty text."
   (setq count (or count 1)
         bound (nelisp--cc03-search-args regexp bound count))
-  (if (= count 0) (point)
+  ;; COUNT 0 moves nothing but still sets the empty match at point.
+  (if (= count 0) (nlre--re-search-forward-lisp regexp bound noerror 0)
     (let ((origin (point)))
       (when (and bound (if (> count 0) (> bound origin) (< bound origin)))
         (error "Invalid search bound (wrong side of point)"))
@@ -32736,7 +32737,7 @@ Text after the value is not examined; the caller decides whether it is an error.
   "Search forward for REGEXP; negative COUNT searches backward."
   (setq count (or count 1)
         bound (nelisp--cc03-search-args regexp bound count))
-  (if (= count 0) (point)
+  (if (= count 0) (nlre--re-search-forward-lisp regexp bound noerror 0)
     (when (and bound (if (> count 0) (< bound (point)) (> bound (point))))
       (error "Invalid search bound (wrong side of point)"))
     (nelisp--cc03-validate-regexp regexp)
