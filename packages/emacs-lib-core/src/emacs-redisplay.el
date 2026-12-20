@@ -5215,7 +5215,9 @@ Once a run has measured its font, printable ASCII needs no further lookup."
                        (emacs-redisplay--face-height-deviates-p
                         (list :height height) buffer default-height))
               (setq found t)))))
-      (when (and (not found) (<= start end))
+      (when (and (not found) (<= start end)
+                 ;; Without text properties no text has a face of its own.
+                 (not (emacs-redisplay--text-property-free-p buffer start end)))
         ;; A window's worth of lines shares the answers kept for the layout.
         (when (< (- end start) 16384)
           (with-current-buffer buffer
@@ -11720,6 +11722,29 @@ It fits when that paint showed BUFFER at WIDTH with the current truncation."
          (eq (aref old 10) emacs-redisplay-truncate-lines)
          old)))
 
+(defun emacs-redisplay--plain-row-starts (window start end width)
+  "Return the row starts of START..END in WINDOW if each line is one row.
+START begins a line.  Return nil unless the range is printable ASCII without
+text properties or overlays, shown as it is in a monospace default font, and
+each line is clearly shorter than WIDTH columns.  Then no layout is needed."
+  (let ((buffer (emacs-window-window-buffer window)))
+    (when (and emacs-redisplay--xcb-window-p
+               (bound-and-true-p nelisp-gui-pango--default-monospace-p)
+               (emacs-redisplay--text-property-free-p buffer start end)
+               (null (emacs-redisplay--ml-local 'face-remapping-alist buffer nil))
+               (null (with-current-buffer buffer (overlays-in start end)))
+               (emacs-redisplay--plain-source-p buffer start end nil))
+      (let* ((text (emacs-redisplay--buffer-substring buffer start end))
+             (size (length text)) (offset 0) (rows nil))
+        (unless (string-match-p "[^ -~\n]" text)
+          (while (and offset (< offset size))
+            (let ((next (1+ (or (string-search "\n" text offset) size))))
+              (if (or emacs-redisplay-truncate-lines
+                      (< (- next offset) (- width 2)))
+                  (setq rows (cons (+ start offset) rows) offset next)
+                (setq rows nil offset nil))))
+          (nreverse rows))))))
+
 ;; Defined below; without this the binding here would be lexical.
 (defvar emacs-redisplay--visible-rtl-strong-p)
 
@@ -11771,23 +11796,25 @@ The window's cached layout state is left as it was."
          (emacs-redisplay--xcb-paint-overlay-layer
           (or emacs-redisplay--xcb-paint-overlay-layer
               emacs-redisplay--xcb-window-p)))
-    (unwind-protect
-        (let* ((rows nil)
-               (text (emacs-redisplay--buffer-substring buffer start end))
-               ;; As in a paint: without right-to-left text in the range, do
-               ;; not look for the start of the paragraph at each line.
-               (emacs-redisplay--visible-rtl-strong-p (cons :lazy text)))
-          (dolist (entry (emacs-redisplay--source-entries-build
-                          window text
-                          start end width buffer
-                          (emacs-redisplay--overlays-in start end buffer)))
-            ;; A range that ends in a newline has an empty row at END.
-            (when (and (nth 1 entry) (< (nth 1 entry) end))
-              (push (nth 1 entry) rows)))
-          (nreverse rows))
-      (emacs-window-set-window-parameter window 'emacs-redisplay-source-cache source)
-      (emacs-window-set-window-parameter window 'emacs-redisplay-fold-line-spans spans)
-      (emacs-window-set-window-parameter window 'emacs-redisplay-token-cache tokens))))
+    (or
+     (emacs-redisplay--plain-row-starts window start end width)
+     (unwind-protect
+         (let* ((rows nil)
+                (text (emacs-redisplay--buffer-substring buffer start end))
+                ;; As in a paint: without right-to-left text in the range, do
+                ;; not look for the start of the paragraph at each line.
+                (emacs-redisplay--visible-rtl-strong-p (cons :lazy text)))
+           (dolist (entry (emacs-redisplay--source-entries-build
+                           window text
+                           start end width buffer
+                           (emacs-redisplay--overlays-in start end buffer)))
+             ;; A range that ends in a newline has an empty row at END.
+             (when (and (nth 1 entry) (< (nth 1 entry) end))
+               (push (nth 1 entry) rows)))
+           (nreverse rows))
+       (emacs-window-set-window-parameter window 'emacs-redisplay-source-cache source)
+       (emacs-window-set-window-parameter window 'emacs-redisplay-fold-line-spans spans)
+       (emacs-window-set-window-parameter window 'emacs-redisplay-token-cache tokens)))))
 
 (defun emacs-redisplay--right-divider-p (window)
   "Whether WINDOW has another leaf to its right in the same frame tree."
