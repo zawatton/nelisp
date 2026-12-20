@@ -30678,6 +30678,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   ;; words: 3 = run it through the generic arm (wf_vl_gen base 41), which saves them.
                   3
                 (if (= (wf_bytecode_w_fast_unbind env ctx b) 0) 0 1)))))))
+    ;; Op 142 (unwind-protect): record CLEANUP on the running frame.  0 done, 1 declined before any effect.
+    (defun wf_vl_uwpush (env foot cleanup)
+      (let* ((ref (ptr-read-u64 foot 40)) (aux (if (= ref 3) 0 (sar ref 2))))
+        (seq
+         (if (if (= aux 0) (/= (heap-read-u64 env 176) 0) 0)
+             (setq aux (wf_bytecode_frame_aux env foot (heap-read-u64 env 176)))
+           0)
+         (if (= aux 0) 1 (wf_bytecode_unwind_push env aux 1 cleanup)))))
     ;; Ops 49 (pushconditioncase) and 50 (pushcatch) on the running frame, as the dispatcher runs them.
     ;; SP is the stack depth without the tag; OPERAND is the landing pc.  0 done, 1 declined before any effect.
     (defun wf_vl_hpush (env foot tag operand sp op)
@@ -31169,7 +31177,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (wf_bytecode_w_local_read env name)))))
     (defun wf_vl_keep (fn)
       (if (= (+ fn 1) fn)
-          (+ (+ (wf_vl_hpush 0 0 0 0 0 0) (wf_vl_hpop 0 0)) (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_ret_aux 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (+ (wf_vl_call23 0 0 0 0 0 0) (+ (wf_vl_call20 0 0 0 0 0 0) (+ (wf_vl_gen 0 0 0 0 0 0) (wf_vl_lref 0 0)))))))))))
+          (+ (+ (wf_vl_hpush 0 0 0 0 0 0) (+ (wf_vl_hpop 0 0) (wf_vl_uwpush 0 0 0))) (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_ret_aux 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (+ (wf_vl_call23 0 0 0 0 0 0) (+ (wf_vl_call20 0 0 0 0 0 0) (+ (wf_vl_gen 0 0 0 0 0 0) (wf_vl_lref 0 0)))))))))))
         0))
     (defun wf_vl_prepare_w (fn)
       (+ (shl (wf_vl_ready fn) 2) (+ 1 (shl (wf_vl_keep fn) 2))))
