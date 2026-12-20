@@ -4727,10 +4727,143 @@ The two cursor fields hold tagged fixnums and are reset for each subject.")
 		  nlre--nat-syntax-state)
 	      -1)))))
 
-(defun nlre--nat-syntax-properties-safe-p (program &optional search-end)
+;; ---- Per-buffer memo of the syntax-property proof ----
+;; `nlre--nat-syntax-properties-safe-p' proves that the syntax-table and
+;; category properties of the text a native search reads cannot change its
+;; result.  Walking them again for every search of a colouring pass is the
+;; dominant cost of Perl and shell highlighting, so the walk is remembered per
+;; owner buffer and class vector: FRONTIER is the offset below which the text
+;; has been examined, SPANS the unsafe (START . END) offset ranges found there,
+;; highest first.  A question for FROM..END examines only FRONTIER..END and
+;; answers nil exactly when an unsafe span meets FROM..END.
+;; The memo is dropped (never consulted) while any of these changed:
+;;  - the owner's text tick, tree or exposure (a live interval plist handed out);
+;;  - the syntax table object, `nlre--syntax-cache-generation' or the
+;;    char-table write epoch, which `nlre--nat-caps' follows;
+;;  - a remembered descriptor's class code (`setcar'), or a category symbol's
+;;    `syntax-table' property, each read live on every question.
+;; Writers that add, replace or remove a key call `nelisp--synmemo-clip', which
+;; keeps the text below the change.
+
+(defvar nlre--synmemo-hits 0
+  "Number of proofs answered through the memo; tests read it.")
+
+(defvar nlre--synmemo-walks 0
+  "Number of times the memo examined text; tests read it.")
+
+(defun nlre--synmemo-visit (m e root lo hi)
+  "Examine the intervals of ROOT overlapping offsets LO..HI for entry E of memo M.
+Record unsafe spans and the descriptors read.  Return nil once more than 32
+descriptors and category symbols were seen: the memo is then switched off."
+  (let ((classes (aref e 0)) (seen (aref m 4)) (n (aref m 5)) (spans (aref e 2))
+        (ok t))
+    (nelisp--tp-do-span (node position root lo hi stop)
+      (let ((tail (aref node 3)) (value nil) (found nil))
+        (while (and (consp tail) (not found))
+          (cond
+           ((eq (car tail) 'syntax-table)
+            (setq value (cadr tail) found t))
+           ((and (eq (car tail) 'category) (symbolp (cadr tail)))
+            (setq value (get (cadr tail) 'syntax-table))
+            (unless (assq (cadr tail) seen)
+              (setq seen (cons (cons (cadr tail) value) seen) n (1+ n)))))
+          (setq tail (cddr tail)))
+        (when value
+          (when (and (consp value) (not (assq value seen)))
+            (setq seen (cons (cons value (car value)) seen) n (1+ n)))
+          (when (> n 32) (setq ok nil stop t))
+          (when ok
+            (let ((from (if (> position lo) position lo))
+                  (to (+ position (aref node 2))))
+              (when (> to hi) (setq to hi))
+              (when (and (< from to)
+                         (not (nlre--nat-syntax-span-safe-p value classes from to nil)))
+                (if (and spans (= (cdar spans) from))
+                    (setcdr (car spans) to)
+                  (setq spans (cons (cons from to) spans)))))))))
+    (aset m 4 seen)
+    (aset m 5 n)
+    (aset e 2 spans)
+    ok))
+
+(defun nlre--synmemo-ask (classes end from)
+  "Answer the syntax-property proof of the current buffer from its memo.
+CLASSES is the class vector of the program, END the one-based position past
+the last character the search can read, FROM the one-based first position it
+can read (nil for the buffer start).  Return t or nil, or :decline when the
+memo cannot serve this buffer or question and the caller must walk as before."
+  (let* ((b nelisp--current-buffer)
+         (owner (nelisp--syntax-keys-owner b))
+         (root (aref owner 9))
+         (tick (aref owner 11))
+         (m nil))
+    (if (not (and root (eq (aref b 9) root)
+                  (= (aref root 4) (aref owner 14))
+                  (fboundp 'emacs-buffer-builtins--native-text-properties-at)
+                  (not (and nelisp--syntax-exposed-buffers
+                            (gethash owner nelisp--syntax-exposed-buffers)))))
+        :decline
+      (setq m (gethash owner nelisp--synmemo-table))
+      (unless (and m (eql (aref m 0) tick)
+                   (eq (aref m 1) nlre--nat-cls-key)
+                   (eql (aref m 2) nlre--syntax-cache-generation)
+                   (eql (aref m 3) nlre--ct-seen)
+                   (let ((l (aref m 4)) (same t))
+                     (while (and l same)
+                       (let ((k (car (car l))))
+                         (setq same (if (consp k)
+                                        (eq (car k) (cdr (car l)))
+                                      (eq (get k 'syntax-table) (cdr (car l))))))
+                       (setq l (cdr l)))
+                     same))
+        (setq m (puthash owner
+                         (vector tick nlre--nat-cls-key nlre--syntax-cache-generation
+                                 nlre--ct-seen nil 0 nil nil)
+                         nelisp--synmemo-table)))
+      (let ((l (aref m 6)) (e nil) (lim (1- end)))
+        (while (and l (not e))
+          (let ((c (aref (car l) 0)))
+            (when (or (eq c classes) (equal c classes)) (setq e (car l))))
+          (setq l (cdr l)))
+        (cond
+         ((and e (>= (aref e 1) lim)))
+         ((aref m 7) (setq e :decline))
+         (t
+          (let ((keys (nelisp--syntax-keys-ranges t)) (ok t))
+            (if (eq keys 'absent)
+                (setq e 'absent)
+              (unless e
+                (setq e (vector classes 0 nil))
+                (aset m 6 (cons e (aref m 6))))
+              (setq nlre--synmemo-walks (1+ nlre--synmemo-walks))
+              (if (consp keys)
+                  (while (and keys ok)
+                    (let ((lo (if (> (caar keys) (aref e 1)) (caar keys) (aref e 1)))
+                          (hi (if (< (cdar keys) lim) (cdar keys) lim)))
+                      (when (< lo hi)
+                        (setq ok (nlre--synmemo-visit m e root lo hi))))
+                    (setq keys (cdr keys)))
+                (when (< (aref e 1) lim)
+                  (setq ok (nlre--synmemo-visit m e root (aref e 1) lim))))
+              (if ok
+                  (when (< (aref e 1) lim) (aset e 1 lim))
+                (aset m 7 t)
+                (setq e :decline))))))
+        (cond
+         ((eq e :decline) :decline)
+         ((eq e 'absent) t)
+         (t
+          (setq nlre--synmemo-hits (1+ nlre--synmemo-hits))
+          (let ((sp (aref e 2)) (low (if from (if (> from 1) (1- from) 0) 0)))
+            (while (and sp (>= (caar sp) lim)) (setq sp (cdr sp)))
+            (or (null sp) (<= (cdar sp) low)))))))))
+
+(defun nlre--nat-syntax-properties-safe-p (program &optional search-end from)
   "Prove that PROGRAM's global syntax maps equal its effective syntax reads.
 No propertizer may run during the native match. Changes within the other
-syntax classes are allowed only when every consuming mask is unchanged."
+syntax classes are allowed only when every consuming mask is unchanged.
+FROM is the first one-based position the search can read: the character before
+its start, or nil (the buffer start) when the caller cannot name one."
   (or (nlre--nat-property-independent-p program)
     (when (and (boundp 'nelisp--current-buffer) nelisp--current-buffer)
     (let ((end (if (integerp search-end)
@@ -4761,14 +4894,17 @@ syntax classes are allowed only when every consuming mask is unchanged."
                                        default-text-properties))
                              (not (and (boundp 'char-property-alias-alist)
                                        (assq 'syntax-table char-property-alias-alist))))
-                        (let ((keys (nelisp--syntax-keys-ranges t)))
-                          (cond
-                           ((eq keys 'absent) t)
-                           ((consp keys)
-                            (nlre--nat-syntax-proof-ranges
-                             (aref nelisp--current-buffer 9) keys end (car proof)))
-                           (t (nlre--nat-syntax-proof-intervals
-                               (aref nelisp--current-buffer 9) end (car proof)))))
+                        (let ((answer (nlre--synmemo-ask (car proof) end from)))
+                          (if (not (eq answer :decline))
+                              answer
+                            (let ((keys (nelisp--syntax-keys-ranges t)))
+                              (cond
+                               ((eq keys 'absent) t)
+                               ((consp keys)
+                                (nlre--nat-syntax-proof-ranges
+                                 (aref nelisp--current-buffer 9) keys end (car proof)))
+                               (t (nlre--nat-syntax-proof-intervals
+                                   (aref nelisp--current-buffer 9) end (car proof)))))))
                       (let ((safe t) (p 1) (classes (car proof)))
                         ;; Unchanged characters use the existing native maps.
                         ;; Only property overrides need the equivalence proof.
@@ -4827,8 +4963,10 @@ without any writer running.  An alias or default for `syntax-table' or
        (aref nelisp--current-buffer 9) keys (1- (point-min)) (1- (point-max))))
      (t (not (text-property-not-all (point-min) (point-max) 'syntax-table nil))))))
 
-(defun nlre--nat-class-properties-safe-p (program)
-  "Whether the native class program can use buffer-global syntax."
+(defun nlre--nat-class-properties-safe-p (program &optional search-end from)
+  "Whether the native class program can use buffer-global syntax.
+SEARCH-END and FROM bound the text the proof covers, as for
+`nlre--nat-syntax-properties-safe-p'; without them it covers the buffer."
   (or (not parse-sexp-lookup-properties)
       (and (not (and (boundp 'syntax-propertize-function) syntax-propertize-function))
            (or (and (boundp 'nelisp--current-buffer)
@@ -4836,15 +4974,17 @@ without any writer running.  An alias or default for `syntax-table' or
                     (nlre--nat-layout-ok nelisp--current-buffer)
                     (null (aref nelisp--current-buffer 9)))
                (nlre--nat-syntax-keys-absent-p)))
-      (and (stringp program) (nlre--nat-syntax-properties-safe-p program))))
+      (and (stringp program)
+           (nlre--nat-syntax-properties-safe-p program search-end from))))
 
-(defun nlre--nat-cls-ensure (entry)
-  "Ready the syntax maps ENTRY reads; POSIX uses its validated cache owner."
+(defun nlre--nat-cls-ensure (entry &optional search-end from)
+  "Ready the syntax maps ENTRY reads; POSIX uses its validated cache owner.
+SEARCH-END and FROM bound the text the property proof covers."
   (if (nlre--nat-property-independent-p (car entry))
       ;; Compilation installed the owner; cache validation refreshes its key.
       t
     (and (>= (length nlre--nat-caps) 460)
-         (nlre--nat-class-properties-safe-p (car entry))
+         (nlre--nat-class-properties-safe-p (car entry) search-end from)
          (progn (nlre--nat-cls-fill) t))))
 
 (defun nlre--nat-string-properties-safe-p (program string)
@@ -5625,7 +5765,7 @@ a memoized copy of the region and positions are shifted by its start."
          (base (or (aref b 7) 1)))
     (if (or (> pt lim) (not (nlre--nat-narrow-fold-ok b regexp))
             (and (/= 0 (logand (aref (car entry) 8) 48))
-                 (not (nlre--nat-entry-ready entry lim))))
+                 (not (nlre--nat-entry-ready entry lim (1- pt)))))
         t
       (let ((text (nlre--nat-narrow-text b (- lim pt))))
         (if (null text) t
@@ -5654,7 +5794,7 @@ a memoized copy of the region and positions are shifted by its start."
          (end (or (aref b 8) (1+ (aref b 14)))))
     (if (or (< pt limit) (not (nlre--nat-narrow-fold-ok b regexp))
             (and (/= 0 (logand (aref (car entry) 8) 48))
-                 (not (nlre--nat-entry-ready entry))))
+                 (not (nlre--nat-entry-ready entry nil (1- limit)))))
         t
       (let ((text (nlre--nat-narrow-text b (- pt limit))))
         (if (null text) t
@@ -5732,8 +5872,8 @@ a memoized copy of the region and positions are shifted by its start."
                   t)
               (let ((r (if (and parse-sexp-lookup-properties
                                 (/= 0 (logand (aref (car entry) 8) 16))
-                                (not (or (nlre--nat-class-properties-safe-p (car entry))
-                                         (nlre--nat-syntax-properties-safe-p (car entry) lim))))
+                                (not (nlre--nat-class-properties-safe-p
+                                      (car entry) lim (1- pt))))
                            (nlre--nat-props-run-buffer entry b text (1- pt) (1- lim) nil lim)
                          (progn
                            (unless (= 0 (logand (aref (car entry) 8) 16)) (nlre--nat-syn-ensure))
@@ -5777,9 +5917,9 @@ then the program with \\= failing scans on; point itself is never cached."
             t
           (let* ((ea (car programs)) (eb (cdr programs))
                  (text (and (or (= 0 (logand (aref (car ea) 8) 48))
-                                (nlre--nat-entry-ready ea lim))
+                                (nlre--nat-entry-ready ea lim (1- pt)))
                             (or (= 0 (logand (aref (car eb) 8) 48))
-                                (nlre--nat-entry-ready eb lim))
+                                (nlre--nat-entry-ready eb lim (1- pt)))
                             (if narrowed
                                 (nlre--nat-narrow-text b (- lim pt))
                               (nlre--nat-searchable-text b regexp ea))))
@@ -5935,8 +6075,9 @@ then the program with \\= failing scans on; point itself is never cached."
                          (if (and (/= 0 (logand (aref program 8) 48))
                                   (or (and narrowed
                                            (/= 0 (logand (aref program 8) 16))
-                                           (not (nlre--nat-class-properties-safe-p program)))
-                                      (not (nlre--nat-entry-ready entry))))
+                                           (not (nlre--nat-class-properties-safe-p
+                                                 program nil (1- point))))
+                                      (not (nlre--nat-entry-ready entry nil (1- point)))))
                              ;; Text properties decide the syntax of this subject.
                              (cond
                               ((not narrowed)
@@ -5970,18 +6111,17 @@ then the program with \\= failing scans on; point itself is never cached."
 ;; F418: `nlre--nat-bsearch' declines class atoms, so the route below
 ;; handles them with the same preconditions and result protocol.
 
-(defun nlre--nat-entry-ready (entry &optional search-end)
-  "Ready the syntax maps ENTRY reads; nil when it must not run natively."
+(defun nlre--nat-entry-ready (entry &optional search-end from)
+  "Ready the syntax maps ENTRY reads; nil when it must not run natively.
+SEARCH-END is the search limit and FROM the first position the search can
+read, which bound the property proof; each defaults to the buffer's edge."
   (let ((program (car entry)))
     (if (= 0 (logand (aref program 8) 32))
         (if (= 0 (logand (aref program 8) 16)) t
           (and (or (not parse-sexp-lookup-properties)
-                   (nlre--nat-class-properties-safe-p program)
-                   (and search-end (nlre--nat-syntax-properties-safe-p program search-end)))
+                   (nlre--nat-class-properties-safe-p program search-end from))
                (progn (nlre--nat-syn-ensure) t)))
-      (or (nlre--nat-cls-ensure entry)
-          (and search-end (nlre--nat-syntax-properties-safe-p program search-end)
-               (progn (nlre--nat-cls-fill) t))))))
+      (nlre--nat-cls-ensure entry search-end from))))
 
 (defun nlre--nat-bsearch-cls (regexp bound noerror)
   "Native forward search from point for a class program.  Return t when declined."
@@ -5999,7 +6139,8 @@ then the program with \\= failing scans on; point itself is never cached."
          ((or (aref b 7) (aref b 8))
           (nlre--nat-bsearch-narrow entry b regexp bound noerror))
          (t
-          (let* ((ready (nlre--nat-entry-ready entry bound))
+          (let* ((ready (nlre--nat-entry-ready
+                         entry bound (1- (or (aref b 12) (1+ (aref b 13))))))
                  (blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
                  (pmax (1+ (aref b 14)))
@@ -6046,7 +6187,7 @@ is an integer already clamped to the buffer.  Return t when declined."
          ((or (aref b 7) (aref b 8))
           (nlre--nat-bsearch-back-narrow entry b regexp limit noerror count))
          (t
-          (let* ((ready (nlre--nat-entry-ready entry))
+          (let* ((ready (nlre--nat-entry-ready entry nil (1- limit)))
                  (blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
                  (text (and (>= pt limit) (nlre--nat-searchable-text b regexp entry))))
