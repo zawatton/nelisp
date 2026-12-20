@@ -4786,14 +4786,20 @@ descriptors and category symbols were seen: the memo is then switched off."
     (aset e 2 spans)
     ok))
 
-(defun nlre--synmemo-ask (classes end from)
+(defun nlre--synmemo-ask (classes end from keys0)
   "Answer the syntax-property proof of the current buffer from its memo.
 CLASSES is the class vector of the program, END the one-based position past
 the last character the search can read, FROM the one-based first position it
-can read (nil for the buffer start).  Return t or nil, or :decline when the
-memo cannot serve this buffer or question and the caller must walk as before."
+can read (nil for the buffer start).  KEYS0 is the answer of
+`nelisp--syntax-keys-ranges' when the caller already has it, else :none.
+Return t or nil, or :decline when the memo cannot serve this buffer or
+question and the caller must walk as before."
   (let* ((b nelisp--current-buffer)
-         (owner (nelisp--syntax-keys-owner b))
+         (owner (if (or (bound-and-true-p emacs-buffer-builtins--indirect-made)
+                        (and (boundp 'emacs-buffer--indirect-base-by-name)
+                             (> (hash-table-count emacs-buffer--indirect-base-by-name) 0)))
+                    (nelisp--syntax-keys-owner b)
+                  b))
          (root (aref owner 9))
          (tick (aref owner 11))
          (m nil))
@@ -4829,7 +4835,8 @@ memo cannot serve this buffer or question and the caller must walk as before."
          ((and e (>= (aref e 1) lim)))
          ((aref m 7) (setq e :decline))
          (t
-          (let ((keys (nelisp--syntax-keys-ranges t)) (ok t))
+          (let ((keys (if (eq keys0 :none) (nelisp--syntax-keys-ranges t) keys0))
+                (ok t))
             (if (eq keys 'absent)
                 (setq e 'absent)
               (unless e
@@ -4894,10 +4901,16 @@ its start, or nil (the buffer start) when the caller cannot name one."
                                        default-text-properties))
                              (not (and (boundp 'char-property-alias-alist)
                                        (assq 'syntax-table char-property-alias-alist))))
-                        (let ((answer (nlre--synmemo-ask (car proof) end from)))
+                        (let ((answer :decline) (keys :none))
+                          ;; With nothing remembered, only a buffer that has keys starts a memo.
+                          (if (> (hash-table-count nelisp--synmemo-table) 0)
+                              (setq answer (nlre--synmemo-ask (car proof) end from :none))
+                            (setq keys (nelisp--syntax-keys-ranges t))
+                            (unless (eq keys 'absent)
+                              (setq answer (nlre--synmemo-ask (car proof) end from keys))))
                           (if (not (eq answer :decline))
                               answer
-                            (let ((keys (nelisp--syntax-keys-ranges t)))
+                            (let ((keys (if (eq keys :none) (nelisp--syntax-keys-ranges t) keys)))
                               (cond
                                ((eq keys 'absent) t)
                                ((consp keys)

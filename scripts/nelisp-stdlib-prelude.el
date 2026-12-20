@@ -23220,8 +23220,9 @@ Keep the change result for `put' too; public callers mask its return value."
         (if (or (eq (car keys) 'syntax-table) (eq (car keys) 'category))
             (progn (nelisp--synmemo-clip object start) (setq keys nil))
           (setq keys (if plistp (cdr-safe (cdr keys)) (cdr keys)))))))
-  (when (and (eq operation 'put) (not (stringp object))
-             (or (eq payload 'syntax-table) (eq payload 'category)))
+  (when (and (eq operation 'put)
+             (or (eq payload 'syntax-table) (eq payload 'category))
+             (not (stringp object)))
     (nelisp--synmemo-clip object start))
   ;; Only field/category keys or a whole-plist replacement can change
   ;; physical field presence. Other attributes preserve either cached state.
