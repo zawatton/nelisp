@@ -2129,6 +2129,45 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
         (emacs-buffer-builtins--share-text-properties buffer)))
     (and (not put-p) result)))
 
+(defun emacs-buffer-builtins--note-hook-key (operation payload)
+  "Remember that a mutation named `modification-hooks' or `category'."
+  (unless emacs-buffer-builtins--modification-hooks-seen
+    (when (if (eq operation 'put)
+              (memq payload '(modification-hooks category))
+            (and (memq operation '(add set))
+                 (or (plist-member payload 'modification-hooks)
+                     (plist-member payload 'category))))
+      (setq emacs-buffer-builtins--modification-hooks-seen t))))
+
+(defun emacs-buffer-builtins--plain-property-keys-p (operation payload)
+  "Non-nil when OPERATION on PAYLOAD names no key the interval caches track.
+`syntax-table', `category' and `field' notify the syntax and field memos from
+`nelisp--tp-apply-mutation' even when the write turns out to change nothing."
+  (if (eq operation 'put)
+      (not (memq payload '(syntax-table category field)))
+    (let ((keys payload) (plistp (not (eq operation 'remove-list))) (plain t))
+      (while (and plain (consp keys))
+        (when (memq (car keys) '(syntax-table category field))
+          (setq plain nil))
+        (setq keys (if plistp (cdr-safe (cdr keys)) (cdr keys))))
+      plain)))
+
+(defun emacs-buffer-builtins--apply-property-change
+    (operation buffer root start end payload value)
+  "Apply a mutation that needs no undo record or notification, and commit it.
+Same effects as `--commit-native-property-change' with undo disabled."
+  (let ((result (nelisp--tp-apply-mutation
+                 operation buffer root (1- start) (1- end) payload value)))
+    (when result
+      (when root
+        (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
+              emacs-buffer-builtins--interval-insert-in-front-hooks nil))
+      (emacs-buffer-builtins--note-property-commit buffer)
+      (when (and emacs-buffer-builtins--indirect-made
+                 (emacs-buffer-builtins--indirect-family buffer))
+        (emacs-buffer-builtins--share-text-properties buffer)))
+    (and (not (eq operation 'put)) result)))
+
 (defun emacs-buffer-builtins--mutate-current-text-properties
     (operation start end payload value)
   "Apply a public text-property mutation to the current native buffer."
@@ -2146,54 +2185,67 @@ CHANGE-CHECKED means preparation has already committed to notifying a change."
         (signal 'args-out-of-range (list start end)))
       (let* ((root (nelisp-buffer-text-properties buffer))
              (check-read-only (not (and inhibit-read-only (not (consp inhibit-read-only)))))
-             (quiet (or inhibit-modification-hooks
-                        (and (null before-change-functions)
-                             (null after-change-functions)
-                             (null first-change-hook)
-                             (null combine-after-change-calls)
-                             (null emacs-buffer-builtins--after-change-buffer)
-                             (null (nelisp-buffer-overlays buffer))
-                             (not (emacs-buffer-builtins--property-hooks-p
-                                   root start end))))))
-        (unless emacs-buffer-builtins--modification-hooks-seen
-          (when (if (eq operation 'put)
-                    (memq payload '(modification-hooks category))
-                  (and (memq operation '(add set))
-                       (or (plist-member payload 'modification-hooks)
-                           (plist-member payload 'category))))
-            (setq emacs-buffer-builtins--modification-hooks-seen t)))
-        (cond
-         ((and quiet (not check-read-only) (eq buffer-undo-list t))
-          ;; Nothing has to inspect the old properties before the write, and
-          ;; with undo disabled there is nothing to record: apply and commit here
-          ;; (the same effects as `--commit-native-property-change').
-          (let ((result (nelisp--tp-apply-mutation
-                         operation buffer root (1- start) (1- end) payload value)))
-            (when result
-              (when root
-                (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
-                      emacs-buffer-builtins--interval-insert-in-front-hooks nil))
-              (emacs-buffer-builtins--note-property-commit buffer)
-              (when (and emacs-buffer-builtins--indirect-made
-                         (emacs-buffer-builtins--indirect-family buffer))
-                (emacs-buffer-builtins--share-text-properties buffer)))
-            (and (not (eq operation 'put)) result)))
-         ((emacs-buffer-builtins--property-change-p operation start end payload value)
-          (when check-read-only
-            (emacs-buffer-builtins--barf-if-buffer-read-only start end))
-          (if quiet
-              (progn
-                (when root
-                  (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
-                        emacs-buffer-builtins--interval-insert-in-front-hooks nil))
-                (emacs-buffer-builtins--commit-native-property-change
-                 operation buffer start end payload value t))
-            (emacs-buffer-builtins--public-change
-             start end (- end start)
-             (lambda ()
-               (emacs-buffer-builtins--commit-native-property-change
-                operation buffer start end payload value t))
-             t))))))))
+             ;; One walk over the range answers whether OPERATION changes
+             ;; anything, and whether read-only or modification-hooks text
+             ;; is in it (bits 1, 2 and 4 of FLAGS).
+             (hooks-p (or emacs-buffer-builtins--modification-hooks-seen
+                          (assq 'modification-hooks char-property-alias-alist)
+                          (plist-get default-text-properties 'modification-hooks)))
+             (flags (and root (not (eq operation 'set))
+                         (nelisp--tp-range-probe root start end operation
+                                                 payload value hooks-p)))
+             (known (and flags (if (= 0 (logand flags 1)) 'same 'diff))))
+        (if (and (eq known 'same)
+                 (or check-read-only
+                     (emacs-buffer-builtins--plain-property-keys-p operation payload)))
+            ;; The range already has the properties: GNU returns before any
+            ;; read-only check, hook or undo record.
+            (progn (emacs-buffer-builtins--note-hook-key operation payload) nil)
+          (let* ((quiet (or inhibit-modification-hooks
+                            (and (null before-change-functions)
+                                 (null after-change-functions)
+                                 (null first-change-hook)
+                                 (null combine-after-change-calls)
+                                 (null emacs-buffer-builtins--after-change-buffer)
+                                 (null (nelisp-buffer-overlays buffer))
+                                 (not (if flags
+                                          (/= 0 (logand flags 4))
+                                        (emacs-buffer-builtins--property-hooks-p
+                                         root start end))))))
+                 ;; No read-only text in the range and a writable buffer: nothing to check.
+                 (read-only-clear (and flags check-read-only
+                                       (= 0 (logand flags 2))
+                                       (or inhibit-read-only
+                                           (not (and (boundp 'buffer-read-only)
+                                                     buffer-read-only))))))
+            (emacs-buffer-builtins--note-hook-key operation payload)
+            (cond
+             ((and quiet (not check-read-only) (eq buffer-undo-list t))
+              ;; Nothing has to inspect the old properties before the write, and
+              ;; with undo disabled there is nothing to record.
+              (emacs-buffer-builtins--apply-property-change
+               operation buffer root start end payload value))
+             ((and quiet read-only-clear (eq known 'diff) (eq buffer-undo-list t))
+              (emacs-buffer-builtins--apply-property-change
+               operation buffer root start end payload value))
+             ((or (eq known 'diff)
+                  (emacs-buffer-builtins--property-change-p
+                   operation start end payload value))
+              (when (and check-read-only (not read-only-clear))
+                (emacs-buffer-builtins--barf-if-buffer-read-only start end))
+              (if quiet
+                  (progn
+                    (when root
+                      (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
+                            emacs-buffer-builtins--interval-insert-in-front-hooks nil))
+                    (emacs-buffer-builtins--commit-native-property-change
+                     operation buffer start end payload value t))
+                (emacs-buffer-builtins--public-change
+                 start end (- end start)
+                 (lambda ()
+                   (emacs-buffer-builtins--commit-native-property-change
+                    operation buffer start end payload value t))
+                 t))))))))))
 
 (defun emacs-buffer-builtins--mutate-buffer-text-properties
     (operation object start end payload value)

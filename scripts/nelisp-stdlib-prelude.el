@@ -14707,6 +14707,52 @@ property with VALUE for put, or a plist for add, remove, and set."
             (setq changed t stop t))))
       changed))))
 
+(defun nelisp--tp-range-probe (root start end operation payload value hooks-p)
+  "One walk over START..END of the buffer tree ROOT before a property change.
+START and END are validated buffer positions.  Return a bit mask: 1 when
+OPERATION (see `nelisp--tp-mutation-needed-p') would change an interval, 2
+when some character has a non-nil `read-only' property, 4 when HOOKS-P and some
+character has a non-nil `modification-hooks' property.  Both properties are
+read as `get-text-property' does, through `category', the alias table and
+`default-text-properties'."
+  (let ((s (1- start)) (e (1- end))
+        (put-p (eq operation 'put))
+        (remove-p (memq operation '(remove remove-list)))
+        (plistp (eq operation 'remove))
+        (slow (or (assq 'read-only char-property-alias-alist)
+                  (assq 'modification-hooks char-property-alias-alist)
+                  (consp default-text-properties)))
+        (full (if hooks-p 7 3))
+        (flags 0))
+    (nelisp--tp-do-span (node pos root s e stop)
+      (let* ((plist (aref node 3)) (tail plist) (ro nil) (mh nil) (cat nil) (hit nil)
+             (pseen nil) (roseen nil) (mhseen nil))
+        ;; One pass over the plist serves the put test and both property reads.
+        ;; The first occurrence of a duplicated key wins, as in `plist-get'.
+        (while (consp tail)
+          (let ((key (car tail)))
+            (when (and put-p (eq key payload) (not pseen))
+              (setq pseen t hit (eq (car (cdr tail)) value)))
+            (cond ((eq key 'read-only)
+                   (unless roseen (setq roseen t ro (car (cdr tail)))))
+                  ((eq key 'modification-hooks)
+                   (unless mhseen (setq mhseen t mh (car (cdr tail)))))
+                  ((eq key 'category) (setq cat t))))
+          (setq tail (cdr (cdr tail))))
+        (when (= 0 (logand flags 1))
+          (when (cond
+                 (put-p (not hit))
+                 (remove-p (nelisp--tp-has-some payload plist plistp))
+                 (t (not (nelisp--tp-has-all payload plist))))
+            (setq flags (logior flags 1))))
+        (when (or cat slow)
+          (setq ro (nelisp--tp-textget plist 'read-only)
+                mh (nelisp--tp-textget plist 'modification-hooks)))
+        (when ro (setq flags (logior flags 2)))
+        (when (and mh hooks-p) (setq flags (logior flags 4)))
+        (when (= flags full) (setq stop t))))
+    flags))
+
 (defun nelisp--tp-add-props (props node)
   "GNU add_properties on NODE: new properties are consed on the front, an
 existing property gets its value replaced in place.  Return non-nil on change."
@@ -14860,12 +14906,32 @@ nothing is left.  An interval shrinks, it is not cut in two."
              (if (and (= a 0) (= b tot))
                  nil
                (let* ((n (nelisp--tp-find root a nelisp--tp-fsbox)) (ns (aref nelisp--tp-fsbox 0)))
-                 (if (and (<= b (+ ns (aref n 2)))
-                          (< (- b a) (aref n 2)))
-                     (nelisp--tp-grow root a (- a b))
+                 (cond
+                  ((and (<= b (+ ns (aref n 2)))
+                        (< (- b a) (aref n 2)))
+                   (nelisp--tp-grow root a (- a b)))
+                  ;; The range is exactly one interval: unlink that node along
+                  ;; its path instead of cutting the tree twice.
+                  ((and (= a ns) (= b (+ ns (aref n 2))))
+                   (nelisp--tp-remove-node root a (- b a)))
+                  (t
                    (let* ((p (nelisp--tp-split root a))
                           (q (nelisp--tp-split (cdr p) (- b a))))
-                     (nelisp--tp-join (car p) (cdr q))))))))))
+                     (nelisp--tp-join (car p) (cdr q)))))))))))
+
+(defun nelisp--tp-remove-node (n k len)
+  "Remove the node of N that starts at offset K and has exactly LEN characters.
+Return the root of the resulting tree; the totals on the path shrink by LEN."
+  (let* ((l (aref n 0)) (lt (if l (aref l 4) 0)) (nl (aref n 2)) (r (aref n 1)))
+    (cond ((< k lt)
+           (aset n 0 (nelisp--tp-remove-node l k len))
+           (aset n 4 (- (aref n 4) len))
+           n)
+          ((>= k (+ lt nl))
+           (aset n 1 (nelisp--tp-remove-node r (- k lt nl) len))
+           (aset n 4 (- (aref n 4) len))
+           n)
+          (t (nelisp--tp-join l r)))))
 
 (defun nelisp--tp-tmem (sym set)
   "GNU TMEM: SYM is in the list SET, or SET is a non-nil non-list."
@@ -14981,8 +15047,42 @@ the new text inheriting by stickiness.  ROOT must be non-nil."
   (let ((tot (aref root 4)))
     (when (< tot pos)
       (setq root (nelisp--tp-join root (nelisp--tp-node (- pos tot) nil))))
-    (let ((p (nelisp--tp-split root pos)))
-      (nelisp--tp-join (nelisp--tp-join (car p) (nelisp--tp-node len nil)) (cdr p)))))
+    (let ((n (and (> pos 0) (< pos (aref root 4))
+                  (nelisp--tp-find root pos nelisp--tp-fsbox))))
+      (if (and n (< (aref nelisp--tp-fsbox 0) pos)
+               (< pos (+ (aref nelisp--tp-fsbox 0) (aref n 2))))
+          ;; Inside one interval: cut only that node, along its path.
+          (nelisp--tp-split-in root pos len)
+        (let ((p (nelisp--tp-split root pos)))
+          (nelisp--tp-join (nelisp--tp-join (car p) (nelisp--tp-node len nil))
+                           (cdr p)))))))
+
+(defun nelisp--tp-split-in (n k len)
+  "Insert LEN characters without properties at offset K of the tree N.
+K lies strictly inside one interval, which is cut in two around the new one,
+GNU split_interval_left/right with copy_properties.  Return the new root; the
+nodes made here get priorities below the node they were cut from, so the
+treap order holds without rebalancing."
+  (let* ((l (aref n 0)) (lt (if l (aref l 4) 0)) (nl (aref n 2)) (r (aref n 1)))
+    (cond ((< k lt)
+           (aset n 0 (nelisp--tp-split-in l k len))
+           (aset n 4 (+ (aref n 4) len))
+           n)
+          ((>= k (+ lt nl))
+           (aset n 1 (nelisp--tp-split-in r (- k lt nl) len))
+           (aset n 4 (+ (aref n 4) len))
+           n)
+          (t (let* ((c (- k lt)) (pn (aref n 5)) (q (if r (aref r 5) 0))
+                    (rn (nelisp--tp-node (- nl c) (copy-sequence (aref n 3))))
+                    (x (nelisp--tp-node len nil)))
+               (aset rn 5 (if (> pn q) (+ q (% (aref rn 5) (- pn q))) pn))
+               (aset x 5 (% (aref x 5) (1+ (aref rn 5))))
+               (aset n 1 nil)
+               (aset n 2 c)
+               (nelisp--tp-fix n)
+               (aset rn 1 r)
+               (nelisp--tp-fix rn)
+               (nelisp--tp-join (nelisp--tp-join n x) rn))))))
 
 (defun nelisp--tp-graft (root pos src len inherit)
   "GNU graft_intervals_into_buffer: the LEN characters at offset POS of ROOT get
