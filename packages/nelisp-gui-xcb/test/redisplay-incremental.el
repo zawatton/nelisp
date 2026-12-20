@@ -5089,7 +5089,7 @@ mutation under the same face name)."
                           (emacs-redisplay-glyph-face g))
                   nil)))
         ;; Mix char + sxhash of face into a 32-bit mask.
-        (setq h (logand #xFFFFFFFF
+        (setq h (logand #x3FFFFFFF
                         (+ (* h 31)
                            (logxor c (sxhash-equal f))))))
       (setq i (1+ i)))
