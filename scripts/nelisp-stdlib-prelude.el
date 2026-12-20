@@ -37674,6 +37674,43 @@ SYNTAX should be \" \", \"w\", \".\" or \"_\"."
 (unless (fboundp 'nelisp--native-signal)
   (defalias 'nelisp--native-signal (symbol-function 'signal)))
 
+;; GNU macros whose `declare' (or loaddefs) properties the bootstrap
+;; definitions above lost.  Fill in only an absent property, so a later real
+;; definition keeps what its own `declare' sets.
+(dolist (spec '(
+   (combine-change-calls lisp-indent-function 2)
+   (defclass doc-string-elt 4)
+   (define-auto-insert lisp-indent-function defun)
+   (define-ccl-program doc-string-elt 3)
+   (define-derived-mode doc-string-elt 4)
+   (define-generic-mode doc-string-elt 7)
+   (define-ibuffer-filter doc-string-elt 2)
+   (define-ibuffer-op doc-string-elt 3)
+   (define-ibuffer-sorter doc-string-elt 2)
+   (define-treesit-generic-mode doc-string-elt 2)
+   (dlet lisp-indent-function 1)
+   (ert-deftest doc-string-elt 3)
+   (ert-font-lock-deftest doc-string-elt 2)
+   (ert-font-lock-deftest-file doc-string-elt 2)
+   (ignore-error lisp-indent-function 1)
+   (ignore-errors lisp-indent-function 0)
+   (prog2 lisp-indent-function 2)
+   (save-window-excursion lisp-indent-function 0)
+   (transient-append-suffix lisp-indent-function defun)
+   (transient-inline-group lisp-indent-function defun)
+   (transient-insert-suffix lisp-indent-function defun)
+   (transient-remove-suffix lisp-indent-function defun)
+   (transient-replace-suffix lisp-indent-function defun)
+   (which-key-add-keymap-based-replacements lisp-indent-function defun)
+   (which-key-add-major-mode-key-based-replacements lisp-indent-function defun)
+   (with-local-quit lisp-indent-function 0)
+   (with-memoization lisp-indent-function 1)
+   (with-temp-file lisp-indent-function 1)
+   (with-temp-message lisp-indent-function 1)
+   (without-remote-files lisp-indent-function 0)))
+  (when (null (get (car spec) (nth 1 spec)))
+    (put (car spec) (nth 1 spec) (nth 2 spec))))
+
 ;; Last form of the prelude (the build calls it again after the later
 ;; providers; a function defined after that stays a plain closure).
 (when (fboundp 'nelisp--make-lisp-primitive)
