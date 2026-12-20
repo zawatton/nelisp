@@ -7932,9 +7932,9 @@ FRESH buffer (the old `(t seq)' arm returned the same object, so a following
    ;; includes the type tag, while `nelisp--record-ref' indexes payload
    ;; slots, so copy only the length minus that tag.
    ((and (fboundp 'recordp) (recordp seq)
-         ;; A marker, buffer or overlay is a record here, not a sequence.
-         (not (markerp seq)) (not (bufferp seq))
-         (not (and (fboundp 'overlayp) (overlayp seq))))
+         ;; These are records here, but not sequences.
+         (not (memq (type-of seq)
+                    '(marker buffer overlay window frame subr primitive-function))))
     (let ((i 0) (n (1- (nelisp--record-length seq))) (slots nil))
       (while (< i n)
         (setq slots (cons (nelisp--record-ref seq i) slots)
@@ -23572,17 +23572,16 @@ Keep the change result for `put' too; public callers mask its return value."
         (nelisp--synmemo-clip object start))))
   ;; A removal never adds a key, but it can uncover another one (a category
   ;; under a syntax-table), which the proof memo must not remember.
-  (when (and (or (eq operation 'remove) (eq operation 'remove-list))
-             (not (stringp object)))
+  (unless (stringp object)
+   (when (or (eq operation 'remove) (eq operation 'remove-list))
     (let ((keys payload) (plistp (eq operation 'remove)))
       (while (consp keys)
         (if (or (eq (car keys) 'syntax-table) (eq (car keys) 'category))
             (progn (nelisp--synmemo-clip object start) (setq keys nil))
           (setq keys (if plistp (cdr-safe (cdr keys)) (cdr keys)))))))
-  (when (and (eq operation 'put)
-             (or (eq payload 'syntax-table) (eq payload 'category))
-             (not (stringp object)))
-    (nelisp--synmemo-clip object start))
+   (when (and (eq operation 'put)
+              (or (eq payload 'syntax-table) (eq payload 'category)))
+     (nelisp--synmemo-clip object start)))
   ;; Only field/category keys or a whole-plist replacement can change
   ;; physical field presence. Other attributes preserve either cached state.
   ;; Ordinary single-property writes need only compare their key. Inspect the

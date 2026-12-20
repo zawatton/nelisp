@@ -697,8 +697,8 @@ That is the start of the current command, or the last `undo-boundary'."
     ;; Do not let one buffer's history become another buffer's default.
     (unless (local-variable-p 'buffer-undo-list)
       (make-local-variable 'buffer-undo-list))
-    (let ((boundary (null (car-safe buffer-undo-list)))
-          (context (files--undo-point-context)))
+    (let* ((boundary (null (car-safe buffer-undo-list)))
+           (context (and boundary (files--undo-point-context))))
       (when unmodified
         (setq buffer-undo-list
               (cons (cons t (if (fboundp 'visited-file-modtime)
@@ -735,8 +735,8 @@ adjustment records captured before it."
     (files--note-undoable-change)
     (unless (local-variable-p 'buffer-undo-list)
       (make-local-variable 'buffer-undo-list))
-    (let ((boundary (null (car-safe buffer-undo-list)))
-          (context (files--undo-point-context)))
+    (let* ((boundary (null (car-safe buffer-undo-list)))
+           (context (and boundary (files--undo-point-context))))
       (when unmodified
         (setq buffer-undo-list
               (cons (cons t (if (fboundp 'visited-file-modtime)
