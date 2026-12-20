@@ -4350,6 +4350,38 @@ every edit; with FRESH non-nil the last one builds a new matrix."
         (aset buffer-display-table ?\t (vector ?> ?\t))
         (should (equal (list (cells 1 2) (cells 6 7)) '(8 6)))))))
 
+;; GNU Emacs shows point after the overlay strings at its position.
+(ert-deftest emacs-redisplay-test-point-follows-overlay-strings ()
+  (with-temp-buffer
+    (insert "abcd\n")
+    (let ((emacs-redisplay--xcb-window-p nil)
+          (emacs-redisplay--pixel-cell-width nil))
+      (dolist (case '((2 before-string "XYZ" 1 4 4)
+                      (2 after-string "XYZ" 1 4 4)
+                      (5 after-string "XYZ" 4 7 7)
+                      (5 after-string #("XYZ" 0 1 (cursor t)) 4 4 7)
+                      (2 before-string #("XYZ" 1 2 (cursor t)) 1 4 4)
+                      (2 after-string "漢" 1 3 3)))
+        (let* ((overlay (make-overlay (car case) (car case)))
+               (cells nil) (row nil))
+          (overlay-put overlay (nth 1 case) (nth 2 case))
+          (dolist (token (emacs-redisplay--display-tokens
+                          (buffer-string) 1 (current-buffer) (list overlay)))
+            (when (emacs-redisplay-glyph-p token)
+              (push token cells)
+              (when (> (emacs-redisplay-glyph-width token) 1) (push nil cells))))
+          (setq cells (vconcat (nreverse cells))
+                row (emacs-redisplay--make-glyph-row
+                     :glyphs cells :used (length cells)))
+          (should (= (nth 4 case)
+                     (emacs-redisplay--skip-overlay-strings
+                      row (nth 3 case) (car case))))
+          (should (= (nth 5 case)
+                     (let ((emacs-redisplay--ignore-cursor-property t))
+                       (emacs-redisplay--skip-overlay-strings
+                        row (nth 3 case) (car case)))))
+          (delete-overlay overlay))))))
+
 ;; Hiding text with an overlay changes no buffer tick.
 (ert-deftest emacs-redisplay-test-terminal-snapshot-sees-overlays ()
   (with-temp-buffer

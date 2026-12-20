@@ -5859,7 +5859,11 @@ GLYPHS are the spaces up to the next tab stop, last one first."
   (let ((out nil) (previous nil) (i 0))
     (while (< i (length string))
       (let* ((ch (aref string i))
-             (own-face (emacs-redisplay--string-face-at string i face)))
+             (own-face (emacs-redisplay--string-face-at string i face))
+             (display (if (and (eq display 'overlay-string)
+                               (get-text-property i 'cursor string))
+                          'overlay-cursor
+                        display)))
         (cond
          ((= ch ?\n)
           (push (cons 'newline pos) out)
@@ -6117,7 +6121,7 @@ changes.  Source positions remain absolute even when display text shrinks."
             (let ((laid (emacs-redisplay--string-tokens
                          (cdr entry) pos
                          (emacs-redisplay--ovly-prop (car entry) 'face)
-                         nil buffer nil col)))
+                         'overlay-string buffer nil col)))
               (setq out (append (car laid) out) col (cdr laid)))))
         (while (and (< event-index (length event-positions))
                     (<= (aref event-positions event-index) pos))
@@ -11228,7 +11232,9 @@ POINT on MATRIX's current rows."
     (when row
       (while (and (null column) (< i used))
         (let* ((glyph (aref glyphs i))
-               (position (and glyph (emacs-redisplay--effective-buf-pos row glyph))))
+               (position (and glyph
+                              (not (emacs-redisplay--overlay-string-glyph-p glyph))
+                              (emacs-redisplay--effective-buf-pos row glyph))))
           (when (or (eql position point)
                     (and (eq (emacs-redisplay-glyph-row-direction row) 'right-to-left)
                          (let ((composition (and glyph
@@ -11255,6 +11261,9 @@ The cell after a wide glyph belongs to it."
     (aset cells used cell)
     cells))
 
+(defvar emacs-redisplay--ignore-cursor-property nil
+  "Non-nil when looking up a position, not the place to draw the cursor.")
+
 (defun emacs-redisplay-position-cell (position window)
   "Return (CELL ROW PIXELS) of POSITION in WINDOW's last paint, or nil.
 PIXELS is the distance from the left edge of the text.  Unlike a glyph lookup
@@ -11269,7 +11278,9 @@ this also answers at the end of a line."
                       (emacs-window--redisplay-matrix-current-p handle window)
                       (emacs-redisplay--get-matrix handle window)))
          (cursor (and matrix
-                      (emacs-redisplay--visual-cursor-for-point matrix position))))
+                      (let ((emacs-redisplay--ignore-cursor-property t))
+                        (emacs-redisplay--visual-cursor-for-point
+                         matrix position)))))
     (when (and cursor (integerp (cdr cursor)))
       (let* ((row (aref (emacs-redisplay-glyph-matrix-rows matrix) (car cursor)))
              (glyphs (emacs-redisplay-glyph-row-glyphs row))
@@ -15079,6 +15090,42 @@ That is so when a visible newline ends ROW just before POINT."
                 (eq (char-before point) ?\n)
                 (not (invisible-p (1- point))))))))
 
+(defun emacs-redisplay--overlay-string-glyph-p (glyph)
+  "Whether GLYPH comes from a before-string or an after-string."
+  (memq (emacs-redisplay--glyph-slot glyph display-spec)
+        '(overlay-string overlay-cursor)))
+
+(defun emacs-redisplay--skip-overlay-strings (row column point)
+  "Return the column in ROW that shows POINT when COLUMN starts a string.
+Point belongs after the overlay strings at its position.  Where no character
+follows them, a `cursor' property in a string takes the cursor instead."
+  (let* ((glyphs (emacs-redisplay-glyph-row-glyphs row))
+         (used (emacs-redisplay-glyph-row-used row))
+         (glyph (and (< column used) (aref glyphs column))))
+    (if (not (and glyph (emacs-redisplay--overlay-string-glyph-p glyph)
+                  (eql (emacs-redisplay--effective-buf-pos row glyph) point)))
+        column
+      (let ((index column) (marked nil))
+        (while (and glyph (emacs-redisplay--overlay-string-glyph-p glyph)
+                    (eql (emacs-redisplay--effective-buf-pos row glyph) point))
+          (when (and (null marked)
+                     (eq (emacs-redisplay--glyph-slot glyph display-spec)
+                         'overlay-cursor))
+            (setq marked index))
+          ;; The slot after a wide glyph is its second half.
+          (setq index (+ index (if (and (> (emacs-redisplay-glyph-width glyph) 1)
+                                        (< (1+ index) used)
+                                        (null (aref glyphs (1+ index))))
+                                   2 1))
+                glyph (and (< index used) (aref glyphs index))))
+        (if (and marked (not emacs-redisplay--ignore-cursor-property)
+                 (not (and glyph
+                           (eql (emacs-redisplay--effective-buf-pos row glyph)
+                                point)
+                           (/= (emacs-redisplay-glyph-char glyph) ?\n))))
+            marked
+          index)))))
+
 (defun emacs-redisplay--cursor-for-point (matrix point &optional hint)
   "Return (ROW . COL) in MATRIX corresponding to buffer POINT, or nil.
 HINT, when non-nil, is a row index near the answer.  Row positions never
@@ -15175,7 +15222,9 @@ decrease, so rows above one that starts before POINT cannot contain it."
                           (setq col i)
                           (throw 'col-done nil))
                         (setq col (1+ i))))))
-                  (setq found (cons r col))))))
+                  (setq found
+                        (cons r (emacs-redisplay--skip-overlay-strings
+                                 row col point)))))))
             (throw 'done nil)))))
     (and found
          (not (emacs-redisplay--point-below-row-p
