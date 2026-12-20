@@ -7796,11 +7796,17 @@ regexp syntax in them."
       answer)))
 
 (defun nlre--public-string-match-lisp (regexp string start)
-  "Match REGEXP on STRING, enabling live string boundary rules."
-  (let ((nlre--string-boundary-context t)
-        (nlre--boundary-properties (and (nlre--boundary-properties-p string)
-                                         (nlre--syntax-properties-needed-p regexp))))
-    (nlre-string-match-lisp regexp string start)))
+  "Match REGEXP on STRING, enabling live string boundary rules.
+The empty regexp, which the native matcher declines, matches at START."
+  (if (and nlre--nat-have (= (length regexp) 0) (not nlre--cap-track)
+           (not search-spaces-regexp))
+      (let ((at (or start 0)))
+        (setq nlre--last-caps (logior (ash at 31) at))
+        at)
+    (let ((nlre--string-boundary-context t)
+          (nlre--boundary-properties (and (nlre--boundary-properties-p string)
+                                           (nlre--syntax-properties-needed-p regexp))))
+      (nlre-string-match-lisp regexp string start))))
 
 (defun nlre--string-match-entry (re s &optional start inhibit-modify)
   (setq inhibit-modify (or inhibit-modify inhibit-changing-match-data))
@@ -7833,21 +7839,11 @@ regexp syntax in them."
                       t)))
         (when (eq result t)
           (setq result
-                (cond
-                 ((and nlre--nat-have (= (length re) 0) (not nlre--cap-track)
-                       (not search-spaces-regexp))
-                  ;; The empty regexp matches the empty string at START.
-                  (let ((at (or start 0)))
-                    (unless inhibit-modify
-                      (aset nlre--nat-caps 0 at)
-                      (aset nlre--nat-caps 1 at)
-                      (setq nlre--last-caps (logior (ash at 31) at)))
-                    at))
-                 (inhibit-modify
-                  (let ((nlre--last-caps nlre--last-caps)
-                        (nlre--last-buffer nlre--last-buffer))
-                    (nlre--public-string-match-lisp re s start)))
-                 (t (nlre--public-string-match-lisp re s start)))))
+                (if inhibit-modify
+                    (let ((nlre--last-caps nlre--last-caps)
+                          (nlre--last-buffer nlre--last-buffer))
+                      (nlre--public-string-match-lisp re s start))
+                  (nlre--public-string-match-lisp re s start))))
         (unless inhibit-modify
           (when nlre--last-buffer (setq nlre--last-buffer nil)))
         result))))
@@ -7878,13 +7874,9 @@ it does not bounce through `nlre--string-match-entry'."
                         (nlre--nat-sm re s start nil t fold t)
                       t)))
         (when (eq result t)
-          (setq result
-                (if (and nlre--nat-have (= (length re) 0) (not nlre--cap-track)
-                         (not search-spaces-regexp))
-                    (or start 0)
-                  (let ((nlre--last-caps nlre--last-caps)
-                        (nlre--last-buffer nlre--last-buffer))
-                    (nlre--public-string-match-lisp re s start)))))
+          (let ((nlre--last-caps nlre--last-caps)
+                (nlre--last-buffer nlre--last-buffer))
+            (setq result (nlre--public-string-match-lisp re s start))))
         result))))
 
 (defun nlre--match-string-entry (n &optional str)
