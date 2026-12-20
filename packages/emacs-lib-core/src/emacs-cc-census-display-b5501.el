@@ -84,6 +84,24 @@ NARROWED means window margins reduce the available text width."
       (with-current-buffer buffer
         (emacs-cc-census-display-b5501--text window x y nil narrowed)))))
 
+(defun emacs-cc-census-display-b5501--hscroll (window row)
+  "Return the columns hidden at the left of ROW in WINDOW."
+  (let ((columns (window-hscroll window))
+        (buffer (window-buffer window)))
+    ;; A window that is scrolled never wraps lines.
+    (if (and (> columns 0) (bufferp buffer)
+             ;; In this mode only the line of point is scrolled.
+             (or (not (eq (buffer-local-value 'auto-hscroll-mode buffer)
+                          'current-line))
+                 (with-current-buffer buffer
+                   (save-excursion
+                     (goto-char (window-point window))
+                     (= (line-beginning-position)
+                        (car (emacs-cc-census-display-b5501--buffer-hit
+                              window 0 row nil)))))))
+        columns
+      0)))
+
 (unless (fboundp 'posn-at-x-y)
   (defun posn-at-x-y (x y &optional frame-or-window whole)
     "Return position information for terminal coordinates X and Y.
@@ -149,12 +167,13 @@ Return a mouse position list, or a frame position outside all windows."
             (let* ((tx (if (memq area '(left-margin vertical-line))
                            0 (- wx left)))
                    (ty (- wy tab header))
+                   (hscroll (emacs-cc-census-display-b5501--hscroll window ty))
                    (hit (emacs-cc-census-display-b5501--buffer-hit
-                         window tx ty (or (> left 0) (> right 0))))
+                         window (+ tx hscroll) ty (or (> left 0) (> right 0))))
                    (position (car hit)))
               (list window (or area position)
                     (cons (if area wx tx) ty) 0 nil position
-                    (cons (nth 1 hit) (nth 2 hit)) nil
+                    (cons (- (nth 1 hit) hscroll) (nth 2 hit)) nil
                     (cons (if (eq area 'vertical-line) 0 (nth 3 hit))
                           (if (eq area 'vertical-line) wy (nth 4 hit)))
                     (cons (if (eq area 'vertical-line) 1 0) 0)))))))))
