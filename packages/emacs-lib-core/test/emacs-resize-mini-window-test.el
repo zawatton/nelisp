@@ -47,6 +47,9 @@
       (should (= 16 (emacs-window-total-lines root)))
       (should-not (emacs-window-resize-mini-window 2))
       (should (= 4 (emacs-window-total-lines mini)))
+      ;; A message is fitted exactly, also when it is shorter.
+      (should (emacs-window-resize-mini-window 2 t))
+      (should (= 2 (emacs-window-total-lines mini)))
       (emacs-window-resize-mini-window 1 t)
       (should (= 1 (emacs-window-total-lines mini)))
       (should (= 19 (emacs-window-total-lines root))))))

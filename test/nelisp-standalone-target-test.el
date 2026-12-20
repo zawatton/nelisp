@@ -1426,8 +1426,9 @@ report its size as a Unix timestamp.  Pin the reads at the Darwin offsets
          (arms (nelisp-standalone--process-dispatch-arms))
          (arm (lambda (name) (assoc (list :lit name) arms))))
     ;; Doc 215: converted arms are word arms (:word . WORD-FORM).
-    (should (equal (cdr (funcall arm "nelisp-process-call-process"))
-                   '(:word nl_bi_process_call_process_w args 0)))
+    ;; The synchronous arm forks, which Windows cannot; it must stay out.
+    (should-not (equal (cdr (funcall arm "nelisp-process-call-process"))
+                       '(:word nl_bi_process_call_process_w args 0)))
     (should (equal (cdr (funcall arm "nelisp-process-start"))
                    '(:word nl_bi_process_windows_start_w args 0)))
     (should (equal (cdr (funcall arm "nelisp-process-poll"))
@@ -3204,7 +3205,7 @@ without the async core and process adapter that define the standard names."
            ("nelisp--gb-substring" . 3) ("nelisp--gb-count-nl" . 3)
            ("nelisp--gb-overwrite" . 3) ("nelisp--gb-count-lines" . 3)
            ("nelisp--gb-find-char" . 5) ("nelisp--gb-insert-file" . 5)
-           ("nelisp--tp-find" . 3) ("nelisp--tp-attach" . 3) ("nelisp--tp-span" . 4))))
+           ("nelisp--tp-find" . 3) ("nelisp--tp-attach" . 3) ("nelisp--tp-span" . 4) ("nelisp--tp-seek" . 7))))
     (dolist (contract (nelisp-standalone--builtin-fixed-arities))
       (if (assoc (car contract) bridge-arities)
           (should (= (cdr contract)

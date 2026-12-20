@@ -1,0 +1,20 @@
+;;; par-regexp-boundary-limit.el --- word and symbol boundaries at the search limit -*- lexical-binding: t; -*-
+;; GNU fails \< and \_< when no character is left before the limit.
+(with-temp-buffer
+  (insert "ab cd-ef  gh 漢字 x_y\nzz")
+  (dolist (re '("\\<" "\\_<" "\\>" "\\_>" "\\b" "\\B" "\\(\\<\\|q\\)" " *\\<" " *\\_<" "\\W\\<" "\\W\\b" "-\\<" "-\\_<" "\\sw+\\>" "\\sw+\\_>" "[ ]+\\<" "\\(?:\\s-\\|-\\)*\\_<" "漢\\B" "\\<c" "\\=\\<"))
+    (dolist (from '(1 3 4 7 9 11 14 17))
+      (let ((lim from) (row nil))
+        (while (<= lim (point-max))
+          (goto-char from)
+          (push (and (re-search-forward re lim t) (list (match-beginning 0) (match-end 0))) row)
+          (setq lim (1+ lim)))
+        (princ (format "%S f%d %S\n" re from (nreverse row)))))
+    (let ((row nil))
+      (dolist (p '(2 4 7 9 11 14 17 22))
+        (goto-char p) (push (and (re-search-backward re 1 t) (list (match-beginning 0) (match-end 0))) row)
+        (save-restriction (narrow-to-region 2 p) (goto-char 2)
+          (push (and (re-search-forward re nil t) (list (match-beginning 0) (match-end 0))) row)
+          (goto-char p) (push (looking-at re) row) (push (looking-back re 2) row)))
+      (princ (format "%S b %S\n" re (nreverse row))))
+    (princ (format "%S s %S\n" re (mapcar (lambda (i) (string-match re "ab cd-ef " i)) '(0 2 3 5 6 8 9))))))

@@ -311,3 +311,16 @@ hcc	2	1044056	verify
 hct	2	1323527	verify
 huw	2	1890289	verify
 qfn	2	1761412	verify
+nrw	3	222134000	verify
+cfl	3	1277499000	verify
+pfl	3	181088000	verify
+sfl	3	51453000	verify
+tpn	100	1273085	verify
+stsw	50	323720	verify
+ssx	20	36764742	verify
+tpput	200	95886	window
+tpsame	200	53129	window
+tpedit	200	431599	window
+ifj	2	20518755	window
+sbk	20	11895780	verify
+fme	4	50254376	window

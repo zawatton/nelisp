@@ -1256,6 +1256,407 @@ It is the larger ascent plus the larger descent of the two fonts."
           (puthash key (+ nelisp-gui-pango-line-height (- total (nth 1 own)))
                    emacs-window-builtins--family-row-height-cache)))))
 
+;;; Automatic horizontal scrolling
+;;
+;; `emacs-redisplay--auto-hscroll' calls this.  It is here and not in
+;; emacs-redisplay.el because a GUI start loads that file again.
+
+(declare-function emacs-redisplay-glyph-pixel-size "emacs-redisplay")
+(declare-function emacs-redisplay--buffer-substring "emacs-redisplay")
+(declare-function emacs-redisplay--buffer-variable-row-height-p "emacs-redisplay")
+(declare-function emacs-redisplay--display-tokens "emacs-redisplay")
+(declare-function emacs-redisplay--explicit-buffer-paragraph-direction "emacs-redisplay")
+(declare-function emacs-redisplay--fontify-unfontified "emacs-redisplay")
+(declare-function emacs-redisplay--hscroll-line-end "emacs-redisplay")
+(declare-function emacs-redisplay--hscroll-point "emacs-redisplay")
+(declare-function emacs-redisplay--hscroll-state "emacs-redisplay")
+(declare-function emacs-redisplay--line-hscroll "emacs-redisplay")
+(declare-function emacs-redisplay--line-number-columns "emacs-redisplay")
+(declare-function emacs-redisplay--line-property-spans "emacs-redisplay")
+(declare-function emacs-redisplay--overlay-string-glyph-p "emacs-redisplay")
+(declare-function emacs-redisplay--overlays-in "emacs-redisplay")
+(declare-function emacs-redisplay--prefix-glyphs "emacs-redisplay")
+(declare-function emacs-redisplay--standard-buffer-p "emacs-redisplay")
+(declare-function emacs-redisplay--text-property-free-p "emacs-redisplay")
+(declare-function emacs-redisplay--token-newline-p "emacs-redisplay")
+(declare-function emacs-redisplay--truncate-partial-width-p "emacs-redisplay")
+(declare-function emacs-redisplay--window-hscroll "emacs-redisplay")
+(declare-function emacs-redisplay-glyph-buf-pos "emacs-redisplay")
+(declare-function emacs-redisplay-glyph-pixel-advance "emacs-redisplay")
+(declare-function emacs-redisplay-glyph-width "emacs-redisplay")
+(declare-function emacs-window--text-cols "emacs-window")
+(declare-function emacs-window-parameters "emacs-window")
+(declare-function emacs-window-set-window-parameter "emacs-window")
+(declare-function emacs-window-total-cols "emacs-window")
+(declare-function emacs-window-window-buffer "emacs-window")
+(declare-function emacs-window-window-parameter "emacs-window")
+
+(defun emacs-window-builtins--hscroll-text-fits-p (size start point limit)
+  "Whether the SIZE columns of START..POINT stay left of LIMIT as plain text.
+SIZE already counts each character, and any prefix, once."
+  (and (< size limit)
+       (or (= start point)
+           (let ((text (buffer-substring-no-properties start point)))
+             (or (not (string-match-p "[^ -~]" text))
+                 (progn
+                   (setq size (+ size (- point start)))
+                   (dotimes (i (- point start))
+                     (let ((char (aref text i)))
+                       (cond ((= char ?\t) (setq size (+ size tab-width)))
+                             ((or (< char ?\s) (<= #x7f char #x9f))
+                              (setq size (+ size 2))))))
+                   (< size limit)))))))
+
+(defun emacs-window-builtins--hscroll-point-fits-p (start point limit prefix)
+  "Whether POINT is surely shown left of column LIMIT in an unscrolled window.
+START is the start of its line and PREFIX the line prefix.  Only the text before
+point counts.  The answer nil means that the line must be measured."
+  (let ((size (- point start)))
+    (and (or (null prefix) (stringp prefix))
+         (emacs-window-builtins--hscroll-text-fits-p
+          (+ size (* 2 (length prefix))) start point limit)
+         (not (and (> start (point-min)) (invisible-p (1- start))))
+         ;; Other text may be shown in place of this text, or larger.
+         (or (= size 0)
+             (emacs-redisplay--text-property-free-p (current-buffer) start point)
+             (let ((plain t))
+               (dolist (span (emacs-redisplay--line-property-spans
+                              (current-buffer) start point))
+                 (when (or (plist-get (nth 2 span) 'display)
+                           (plist-get (nth 2 span) 'invisible))
+                   (setq plain nil)))
+               (and plain
+                    (not (emacs-redisplay--buffer-variable-row-height-p
+                          (current-buffer) start point nil)))))
+         ;; An overlay that ends at START can have a string there.
+         (let ((plain t))
+           (dolist (overlay (overlays-in (max (point-min) (1- start))
+                                         (min (point-max) (1+ point))))
+             (when (or (overlay-get overlay 'before-string)
+                       (overlay-get overlay 'after-string)
+                       (overlay-get overlay 'display)
+                       (overlay-get overlay 'invisible)
+                       (overlay-get overlay 'line-prefix)
+                       (and (> size 0) (overlay-get overlay 'face)
+                            (emacs-redisplay--buffer-variable-row-height-p
+                             (current-buffer) start start (list overlay))))
+               (setq plain nil)))
+           plain))))
+
+;; With values: a declaration without one joins the lexical environment of
+;; every closure made later, and each call that prepares one walks that list.
+;; The values are those of emacs-redisplay.el.
+(defvar emacs-redisplay--hscroll nil)
+(defvar emacs-redisplay--xcb-window-p nil)
+(defvar emacs-redisplay--pixel-cell-width nil)
+(defvar emacs-redisplay--pixel-variable-row-height-p nil)
+(defvar emacs-redisplay-truncate-lines t)
+(defvar emacs-redisplay-default-tab-width 8)
+(defun emacs-window-builtins--hscroll-measure-line (window buffer start end point unit)
+  "Measure the line START..END of BUFFER in WINDOW as if it were not cut.
+Return (X TOTAL AT-END): the distance of POINT and of the end of the line from
+its start, in pixels if UNIT is a cell width greater than 1, and whether POINT
+is at the end of the line."
+  (let* ((emacs-redisplay--hscroll nil)
+         (overlays (emacs-redisplay--overlays-in start end buffer))
+         (emacs-redisplay--pixel-variable-row-height-p
+          (emacs-redisplay--buffer-variable-row-height-p buffer start end overlays))
+         (tokens (emacs-redisplay--display-tokens
+                  (emacs-redisplay--buffer-substring buffer start end)
+                  start buffer overlays))
+         (pixels (and emacs-redisplay--xcb-window-p emacs-redisplay--pixel-cell-width))
+         (total 0) (x nil) (at-end nil) (done nil)
+         (hidden (and (< point (point-max)) (invisible-p point)))
+         (size (lambda (glyph)
+                 (if pixels
+                     (or (emacs-redisplay-glyph-pixel-advance glyph)
+                         (let ((cells (* unit (emacs-redisplay-glyph-width glyph)))
+                               (size (emacs-redisplay-glyph-pixel-size glyph)))
+                           ;; A fixed-width font of another size.
+                           (if size
+                               (round (* cells (/ size (float nelisp-gui-pango--realized-font-size))))
+                             cells)))
+                   (emacs-redisplay-glyph-width glyph)))))
+    (ignore window)
+    (dolist (glyph (emacs-redisplay--prefix-glyphs start buffer nil 100000))
+      (setq total (+ total (funcall size glyph))))
+    (dolist (token tokens)
+      (unless done
+        (if (emacs-redisplay--token-newline-p token)
+            (setq done t)
+          (let ((position (emacs-redisplay-glyph-buf-pos token)))
+            ;; Point is shown after the overlay strings at its position.  At
+            ;; a fold GNU Emacs measures up to the last dot of the ellipsis.
+            (when (and (or (null x) (and hidden (eql position point)))
+                       position (>= position point)
+                       (not (emacs-redisplay--overlay-string-glyph-p token)))
+              (setq x total)))
+          (setq total (+ total (funcall size token))))))
+    (unless x (setq x total at-end t))
+    (list x total at-end)))
+
+(defun emacs-window-builtins--auto-hscroll (window buffer late)
+  "Do the work of `emacs-redisplay--auto-hscroll' in the current BUFFER.
+LATE is as there."
+  (let* ((current (emacs-redisplay--window-hscroll window))
+         (point (if (eq window emacs-window--selected) (point)
+                  (emacs-redisplay--hscroll-point window)))
+         (state (or (cdr (assq 'emacs-redisplay-hscroll-state
+                               (emacs-window-parameters window)))
+                    (let ((new (vector 0 point nil nil)))
+                      (emacs-window-set-window-parameter
+                       window 'emacs-redisplay-hscroll-state new)
+                      new))))
+    (unless (= current (aref state 0))
+      (aset state 0 current)
+      (aset state 2 t))
+    (unless (eql point (aref state 1))
+      (aset state 1 point)
+      (aset state 2 nil))
+    (when (and (not (aref state 2))
+               (or (> current 0) truncate-lines
+                   (and truncate-partial-width-windows
+                        (let ((columns (emacs-window-total-cols window)))
+                          (and (or (not (integerp truncate-partial-width-windows))
+                                   (< columns truncate-partial-width-windows))
+                               (emacs-redisplay--truncate-partial-width-p
+                                window columns)))))
+               (bound-and-true-p auto-hscroll-mode))
+      (let ((width (emacs-window--text-cols window))
+            (numbers (if (bound-and-true-p display-line-numbers)
+                         (emacs-redisplay--line-number-columns buffer)
+                       0)))
+        ;; While nothing is scrolled, only a point near the right edge counts.
+        (unless (or (and (= current 0)
+                         (let ((line (if (eql point (point)) (pos-bol)
+                                       (save-excursion (goto-char point) (pos-bol))))
+                               ;; The last column can be a divider.
+                               (limit (- width 1
+                                         (max 1 (if (integerp hscroll-margin)
+                                                    hscroll-margin 0)))))
+                           (if (and late
+                                    (emacs-window-builtins--hscroll-text-fits-p
+                                     (- point line) line point (- limit numbers)))
+                               (set 'emacs-redisplay--hscroll-pending limit)
+                             ;; Outside a paint the height check needs the cell.
+                             (let ((emacs-redisplay--pixel-cell-width
+                                    (or emacs-redisplay--pixel-cell-width
+                                        (and (emacs-redisplay--window-xcb-p window)
+                                             (symbol-value 'nelisp-gui-pango-cell-width)))))
+                               (emacs-window-builtins--hscroll-point-fits-p
+                                line point (- limit numbers)
+                                (or (get-text-property line 'line-prefix)
+                                    (bound-and-true-p line-prefix)))))))
+                    (and (eq (bound-and-true-p bidi-paragraph-direction)
+                             'right-to-left)
+                         (eq (emacs-redisplay--explicit-buffer-paragraph-direction
+                              buffer)
+                             'right-to-left)))
+          (let* ((current-line
+                  (and (eq auto-hscroll-mode 'current-line)
+                       (emacs-window-builtins--visible-line-start point t)))
+                 ;; The line that point left is shown unscrolled again, and
+                 ;; the new one starts unscrolled.
+                 (from (if (and current-line (not (eql current-line (aref state 3))))
+                           (or (emacs-window-window-parameter
+                                window 'ccore-min-hscroll)
+                               0)
+                         current))
+                 (new (emacs-window-builtins--wanted-hscroll
+                       window buffer point from width numbers)))
+            (aset state 3 current-line)
+            (unless (= new current)
+              (set-window-hscroll window new)
+              (aset state 0 new)
+              t)))))))
+
+(defun emacs-window-builtins--wanted-hscroll (window buffer point current width numbers)
+  "Return the scroll that keeps POINT of BUFFER visible in WINDOW.
+CURRENT is the scroll now.  WIDTH is the text width in columns, of which
+NUMBERS show line numbers."
+  (let* ((emacs-redisplay--xcb-window-p (emacs-redisplay--window-xcb-p window))
+         (emacs-redisplay--pixel-cell-width
+          (and emacs-redisplay--xcb-window-p
+               (or emacs-redisplay--pixel-cell-width
+                   (bound-and-true-p nelisp-gui-pango-cell-width))))
+         (emacs-redisplay-truncate-lines t)
+         (emacs-redisplay-default-tab-width tab-width)
+         (unit (or emacs-redisplay--pixel-cell-width 1))
+         (start (emacs-window-builtins--visible-line-start point t))
+         (end (or (emacs-redisplay--hscroll-line-end buffer start) (point-max)))
+         ;; Font Lock can hide text, such as the target of a link.
+         (_ (emacs-redisplay--fontify-unfontified buffer start end))
+         (measure (emacs-window-builtins--hscroll-measure-line window buffer start end point unit))
+         (offset (* numbers unit))
+         (x (+ offset (nth 0 measure)))
+         (area (* width unit))
+         (margin (* unit (max 0 (if (integerp hscroll-margin) hscroll-margin 0))))
+         (cursor (- x (* current unit)))
+         (relative (and (floatp hscroll-step) hscroll-step))
+         (step (if (and (integerp hscroll-step) (> hscroll-step 0)) hscroll-step 0))
+         (minimum (or (emacs-window-window-parameter window 'ccore-min-hscroll) 0))
+         (terminal (not emacs-redisplay--xcb-window-p))
+         ;; The mark for cut text covers the last column of a terminal row.
+         (right (and (> (- (+ offset (nth 1 measure)) (* current unit)) area)
+                     (>= cursor (if terminal (min (- area margin) (1- area))
+                                  (- area margin)))))
+         ;; The mark at the left takes one column from the margin there.
+         (margin (if (and terminal (not right)) (1- margin) margin))
+         (left (and (> current 0) (<= cursor (+ margin offset)))))
+    ;; Beyond the right edge counts as right even when only the newline is
+    ;; there; a window with a fringe shows the cursor at the edge itself.
+    (if (not (or right left (if terminal (>= cursor area) (> cursor area))))
+        current
+      (max minimum
+           (floor
+            (max 0
+                 (- x
+                    (cond
+                     ((and (null relative) (= step 0))
+                      (if (nth 2 measure) (- area (* 4 unit)) (/ area 2)))
+                     (left (+ margin (if relative (* area relative) (* step unit))))
+                     (t (- area margin
+                           (if relative (* area relative) (* step unit)))))))
+            unit)))))
+
+(defun emacs-window-builtins--scrolled-out-p (position window)
+  "Whether the horizontal scroll of WINDOW hides POSITION at the left."
+  (let ((buffer (emacs-window-window-buffer window))
+        (columns (emacs-redisplay--window-hscroll window)))
+    (and (> columns 0) (emacs-redisplay--standard-buffer-p buffer)
+         (with-current-buffer buffer
+           (let* ((emacs-redisplay-truncate-lines
+                   (or truncate-lines
+                       (emacs-redisplay--truncate-partial-width-p
+                        window (emacs-window-total-cols window))))
+                  (emacs-redisplay--hscroll
+                   (emacs-redisplay--hscroll-state window buffer)))
+             (when emacs-redisplay--hscroll
+               (let* ((emacs-redisplay--xcb-window-p
+                       (emacs-redisplay--window-xcb-p window))
+                      (emacs-redisplay--pixel-cell-width
+                       (and emacs-redisplay--xcb-window-p (frame-char-width)))
+                      (unit (or emacs-redisplay--pixel-cell-width 1))
+                      (start (emacs-window-builtins--visible-line-start position t)))
+                 (< (car (emacs-window-builtins--hscroll-measure-line
+                          window buffer start
+                          (or (emacs-redisplay--hscroll-line-end buffer start)
+                              (point-max))
+                          position unit))
+                    (* unit (emacs-redisplay--line-hscroll start))))))))))
+
+(defun emacs-window-builtins--empty-row-point (window position)
+  "Return the position that a click on an empty row of WINDOW hits.
+POSITION is the start of the row.  A line that is scrolled out as a whole is
+hit at its end."
+  (let ((buffer (emacs-window-window-buffer window)))
+    (if (and (> (emacs-redisplay--window-hscroll window) 0)
+             (integerp position) (emacs-redisplay--standard-buffer-p buffer))
+        (with-current-buffer buffer
+          (save-excursion (goto-char position) (line-end-position)))
+      position)))
+
+;;; Hit map of the GUI
+;;
+;; After an edit that painted its own row only, the rows below it still have
+;; their old buffer positions in the hit map of nelisp-gui-pango.el.  This is
+;; here for the same reason as the scrolling above.
+
+(declare-function nelisp-gui-pango--take "nelisp-gui-pango")
+(declare-function emacs-redisplay-glyph-row-pos-delta "emacs-redisplay")
+(declare-function emacs-redisplay-glyph-row-start-pos "emacs-redisplay")
+(declare-function emacs-redisplay-glyph-matrix-rows "emacs-redisplay")
+(declare-function emacs-redisplay--get-matrix "emacs-redisplay")
+
+(defun emacs-window-builtins--shift-hit-rows (r)
+  "Move the hit map of rows whose text moved in the buffer, but was not painted."
+  (dolist (w (emacs-window-window-list))
+    (let* ((cache (cdr (assq (emacs-window-id w) (aref r 8))))
+           (handle (bound-and-true-p nelisp-gui-frontend--redisplay))
+           (matrix (and cache handle (emacs-redisplay--get-matrix handle w)))
+           (rows (and matrix (emacs-redisplay-glyph-matrix-rows matrix))))
+      (dotimes (i (min (length cache) (length rows)))
+        (let* ((entry (aref cache i)) (row (aref rows i))
+               (old (and entry (> (length entry) 5) (aref entry 4)))
+               (new (emacs-redisplay-glyph-row-start-pos row)))
+          (when (and (integerp old) (integerp new) (/= old new))
+            (let* ((shift (- new old))
+                   (delta (emacs-redisplay-glyph-row-pos-delta row))
+                   (offset (if (eql (aref entry 2) delta)
+                               (+ (or (aref entry 5) delta) shift)
+                             delta))
+                   (pending (aref entry 3)))
+              (aset entry 2 delta) (aset entry 4 new) (aset entry 5 offset)
+              (if pending
+                  (aset entry 3 (append (nelisp-gui-pango--take pending 5)
+                                         (list offset)))
+                (aset entry 1 (mapcar (lambda (cell)
+                                        (cons (car cell)
+                                              (cons (+ (nth 1 cell) shift)
+                                                    (nthcdr 2 cell))))
+                                      (aref entry 1)))
+                (set 'nelisp-gui-pango--rows
+                      (mapcar (lambda (known)
+                                (if (and (eq (nth 0 known) w) (eql (nth 4 known) i))
+                                    (cons w (cons new (nthcdr 2 known)))
+                                  known))
+                              (symbol-value 'nelisp-gui-pango--rows))))
+              (set 'nelisp-gui-pango--cells-dirty t))))))))
+
+;;; Height of the GUI mini-window, here for the same reason
+
+(declare-function emacs-frame-frame-parameter "emacs-frame")
+(declare-function emacs-redisplay--resize-mini-window-before-display "emacs-redisplay")
+(declare-function nelisp-gui-pango--current-frame "nelisp-gui-pango")
+(declare-function nelisp-gui-pango--pixel-row-capacity "nelisp-gui-pango")
+(declare-function nelisp-gui-pango--window-geometry "nelisp-gui-pango")
+
+(defun emacs-window-builtins--mini-resize-needed-p (active text current-height)
+  "Whether minibuffer preflight must run for ACTIVE TEXT and CURRENT-HEIGHT."
+  (or active
+      (and (stringp text) (> (length text) 0))
+      (/= current-height 1)))
+
+(defun emacs-window-builtins--mini-preflight-pixel-width
+    (pixel-width active will-wrap no-special-glyphs)
+  "Return mini preflight capacity matching active and echo-area painting."
+  (if active
+      (nelisp-gui-pango--pixel-row-capacity
+       pixel-width (not will-wrap) no-special-glyphs)
+    pixel-width))
+
+(defun emacs-window-builtins--preflight-mini-window
+    (mini active text current-height)
+  "Resize MINI before display when its text or allocation requires it.
+Skip frame geometry and pixel-width queries for an unchanged one-line mini
+window, whose resize predicate is false."
+  (when (and mini
+             (emacs-window-builtins--mini-resize-needed-p
+              active text current-height))
+    (let* ((frame (nelisp-gui-pango--current-frame))
+           (geometry (nelisp-gui-pango--window-geometry mini frame))
+           (text-pixels (and geometry
+                             (- (plist-get geometry :text-right)
+                                (plist-get geometry :text-left))))
+           (text-width (and text-pixels
+                            (max 1 (/ text-pixels (symbol-value 'nelisp-gui-pango-cell-width)))))
+           (no-special-glyphs
+            (and (fboundp 'emacs-frame-frame-parameter)
+                 (emacs-frame-frame-parameter frame 'no-special-glyphs)))
+           (will-wrap (and active
+                           (boundp 'resize-mini-windows) resize-mini-windows
+                           t))
+           (pixel-width
+            (and text-pixels
+                 (emacs-window-builtins--mini-preflight-pixel-width
+                  text-pixels active will-wrap no-special-glyphs))))
+      (when (emacs-redisplay--resize-mini-window-before-display
+             text-width pixel-width)
+        (set 'nelisp-gui-pango-force-paint t)
+        (when (boundp 'nelisp-gui-frontend--paint-needed)
+          (set 'nelisp-gui-frontend--paint-needed t))
+        t))))
+
 (provide 'emacs-window-builtins)
 
 ;;; emacs-window-builtins.el ends here

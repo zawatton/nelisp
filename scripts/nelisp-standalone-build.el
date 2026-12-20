@@ -15473,6 +15473,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--tp-find") :word . (nl_tp_prim_w args env))
     ((:lit "nelisp--tp-attach") :word . (nl_tp_attach_prim_w args env))
     ((:lit "nelisp--tp-span") :word . (nl_tp_span_prim_w args env))
+    ((:lit "nelisp--tp-seek") :word . (nl_tp_seek_prim_w args env))
     ;; bufedit: the gap buffer text (see `nl_gb_leaf_run' and `nl_gb_wprim').
     ((:lit "char-after") :word . (nl_buf_prim_w 50 args env))
     ((:lit "char-before") :word . (nl_buf_prim_w 51 args env))
@@ -23379,6 +23380,7 @@ eval applyfn.")
     ;; temporary nl_cons_car_ptr view is neither needed nor retained here.
     (defun wf_assoc_walk_w (key_ptr alist_ptr _pad)
       (let* ((cur alist_ptr) (res 3) (pair_ptr 0) (next 0) (carw 0)
+             (cp alist_ptr) (span 2) (left 2)
              (klen (if (= (m5_string_tag_p (nl_val_tag key_ptr)) 1) (m5_strlen key_ptr) -1))
              (again (if (= (heap-sexp-tag-word alist_ptr) 7) 1 0)))
         (seq
@@ -23398,34 +23400,95 @@ eval applyfn.")
               (seq
                (setq next (nl_cons_cdr_word cur))
                (if (= (logand next 1) 0)
-                   (if (= (heap-sexp-tag-word next) 7) (setq cur next) (setq again 0))
+                   (if (= (heap-sexp-tag-word next) 7)
+                       (seq
+                        (setq cur next)
+                        ;; Brent's cycle check, as `wf_memq_walk_w' does.
+                        (setq left (- left 1))
+                        (if (= left 0)
+                            (seq (setq span (* span 2))
+                                 (setq left span)
+                                 (setq cp next))
+                          (if (if (= (logand next 7) 2)
+                                  (= next cp)
+                                (= (bf_plist_cons_identity_w next cp) 1))
+                              (seq (setq res (nl_abi_fail (bf_signal_circular_list next) 0))
+                                   (setq again 0))
+                            0)))
+                     (setq again 0))
                  (setq again 0))))))
          res)))
     (defun wf_assoc_w (args _pad)
       (wf_assoc_walk_w (wf_arg_ptr args 0) (wf_arg_ptr args 1) 0))
     (defun wf_rassoc_walk_w (value_ptr alist_ptr _pad)
-      (if (= (heap-sexp-tag-word alist_ptr) 7)
-          (let* ((pair_ptr (nl_cons_car_word alist_ptr)))
+      (let* ((cur alist_ptr) (res 3) (pair_ptr 0) (next 0)
+             (cp alist_ptr) (span 2) (left 2)
+             (again (if (= (heap-sexp-tag-word alist_ptr) 7) 1 0)))
+        (seq
+         (while (= again 1)
+           (seq
+            (setq pair_ptr (nl_cons_car_word cur))
             (if (= (if (= (nl_word_tag64 pair_ptr) 7)
                        (wf_key_eqn value_ptr (nl_cons_cdr_ptr pair_ptr))
                      0)
                    1)
-                pair_ptr
-              (wf_rassoc_walk_w value_ptr (nl_cons_cdr_ptr alist_ptr) 0)))
-        3))
+                (seq (setq res pair_ptr) (setq again 0))
+              (seq
+               (setq next (nl_cons_cdr_word cur))
+               (if (= (logand next 1) 0)
+                   (if (= (heap-sexp-tag-word next) 7)
+                       (seq
+                        (setq cur next)
+                        (setq left (- left 1))
+                        (if (= left 0)
+                            (seq (setq span (* span 2))
+                                 (setq left span)
+                                 (setq cp next))
+                          (if (if (= (logand next 7) 2)
+                                  (= next cp)
+                                (= (bf_plist_cons_identity_w next cp) 1))
+                              (seq (setq res (nl_abi_fail (bf_signal_circular_list next) 0))
+                                   (setq again 0))
+                            0)))
+                     (setq again 0))
+                 (setq again 0))))))
+         res)))
     (defun wf_rassoc_w (args _pad)
       (wf_rassoc_walk_w (wf_arg_ptr args 0) (wf_arg_ptr args 1) 0))
     ;; core1: `rassq' (fns.c Frassq): the first cons element whose cdr is `eq' to VALUE.
     (defun wf_rassq_walk_w (value_ptr alist_ptr _pad)
-      (if (= (heap-sexp-tag-word alist_ptr) 7)
-          (let* ((pair_ptr (nl_cons_car_word alist_ptr)))
+      (let* ((cur alist_ptr) (res 3) (pair_ptr 0) (next 0)
+             (cp alist_ptr) (span 2) (left 2)
+             (again (if (= (heap-sexp-tag-word alist_ptr) 7) 1 0)))
+        (seq
+         (while (= again 1)
+           (seq
+            (setq pair_ptr (nl_cons_car_word cur))
             (if (= (if (= (nl_word_tag64 pair_ptr) 7)
                        (bf_eq2 value_ptr (nl_cons_cdr_ptr pair_ptr))
                      0)
                    1)
-                pair_ptr
-              (wf_rassq_walk_w value_ptr (nl_cons_cdr_ptr alist_ptr) 0)))
-        3))
+                (seq (setq res pair_ptr) (setq again 0))
+              (seq
+               (setq next (nl_cons_cdr_word cur))
+               (if (= (logand next 1) 0)
+                   (if (= (heap-sexp-tag-word next) 7)
+                       (seq
+                        (setq cur next)
+                        (setq left (- left 1))
+                        (if (= left 0)
+                            (seq (setq span (* span 2))
+                                 (setq left span)
+                                 (setq cp next))
+                          (if (if (= (logand next 7) 2)
+                                  (= next cp)
+                                (= (bf_plist_cons_identity_w next cp) 1))
+                              (seq (setq res (nl_abi_fail (bf_signal_circular_list next) 0))
+                                   (setq again 0))
+                            0)))
+                     (setq again 0))
+                 (setq again 0))))))
+         res)))
     (defun wf_rassq_w (args _pad)
       (wf_rassq_walk_w (wf_arg_ptr args 0) (wf_arg_ptr args 1) 0))
 )
@@ -23525,10 +23588,25 @@ eval applyfn.")
     ;; signals) is what `last' uses; `length' (strict: signals on an
     ;; improper tail) is what `butlast' uses -- the SAME asymmetry the
     ;; prelude's own two implementations already have, kept exactly.
+    ;; Like GNU Fsafe_length, a circular list stops at the cycle (Brent).
     (defun wf_safe_length (p acc)
-      (if (= (heap-sexp-tag-word p) 7)
-          (wf_safe_length (nl_cons_cdr_ptr p) (+ acc 1))
-        acc))
+      (let* ((cur p) (cp p) (span 2) (left 2) (n acc)
+             (again (if (= (heap-sexp-tag-word p) 7) 1 0)))
+        (seq
+         (while (= again 1)
+           (seq
+            (setq n (+ n 1))
+            (setq cur (nl_cons_cdr_word cur))
+            (if (= (logand cur 1) 0)
+                (if (= (heap-sexp-tag-word cur) 7)
+                    (seq
+                     (setq left (- left 1))
+                     (if (= left 0)
+                         (seq (setq span (* span 2)) (setq left span) (setq cp cur))
+                       (if (= (bf_plist_cons_identity_w cur cp) 1) (setq again 0) 0)))
+                  (setq again 0))
+              (setq again 0))))
+         n)))
     ;; GNU Fnconc uses FOR_EACH_TAIL to find the link to update, including
     ;; the last cons of a dotted list. Walk the tagged cdr slots once.
     (defun wf_nconc_tail_w (list)
@@ -39824,8 +39902,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (ptr-write-u64 cursor 0 revision)))))))
     (defun wf_obarray_cached_next (slot base end cursor)
       (let* ((revision (ptr-read-u64 cursor 0)))
-        (if (or (= revision 0)
-                (/= revision (+ (ptr-read-u64 268436296 0)
+        ;; A closed cursor holds 0, which no live revision is.
+        (if (or (/= revision (+ (ptr-read-u64 268436296 0)
                                 (ptr-read-u64 (+ base 68157440) 0)))
                 (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
             (seq
@@ -39847,34 +39925,28 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_obarray_next_literal_slot (slot base end literal)
       (let* ((needle (nl_bi_strptr literal)) (width (nl_bi_strlen literal)) (hit end))
         (seq
+         (setq slot (wf_obarray_next_symbol_slot slot base end))
          (while (< slot end)
-           (seq
-            (setq slot (wf_obarray_next_symbol_slot slot base end))
-            (if (< slot end)
-                (let* ((bytes (ptr-read-u64 slot 8))
-                       (len (- (ptr-read-u64 slot 0) 1)))
-                  ;; Rejected raw names need no reserved-marker check.
-                  ;; The permanent marker's name bytes are safe to inspect too.
-                  (if (and (>= len width)
-                           (>= (m5_string_search_bytes bytes needle width 0 (- len width)) 0)
-                           (= (nl_intern_slot_unbound_marker_p slot) 0))
-                      (seq (setq hit slot) (setq slot end))
-                    (setq slot (+ slot 16)))) 0)))
+           (let* ((bytes (ptr-read-u64 slot 8))
+                  (len (- (ptr-read-u64 slot 0) 1)))
+             ;; Rejected raw names need no reserved-marker check.
+             ;; The permanent marker's name bytes are safe to inspect too.
+             (if (and (>= len width)
+                      (>= (m5_string_search_bytes bytes needle width 0 (- len width)) 0)
+                      (= (nl_intern_slot_unbound_marker_p slot) 0))
+                 (seq (setq hit slot) (setq slot end))
+               (setq slot (wf_obarray_next_symbol_slot (+ slot 16) base end)))))
          hit)))
     ;; Every vacant group skips four slots. This leaf scan keeps the raw
     ;; cursor separate from the result builder and runs without a safepoint.
     (defun wf_obarray_next_match (slot end bytes n first)
-      (let* ((match end))
+      (let* ((match end) (base (ptr-read-u64 268436288 0)))
         (seq
          (while (< slot end)
            (seq
-            (while (if (<= (+ slot 64) end)
-                       (= (logior (ptr-read-u64 slot 0)
-                                   (logior (ptr-read-u64 slot 16)
-                                           (logior (ptr-read-u64 slot 32)
-                                                   (ptr-read-u64 slot 48)))) 0)
-                     0)
-              (setq slot (+ slot 64)))
+            ;; The occupancy map tells eight vacant slots with one read.
+            (if (= (ptr-read-u64 slot 0) 0)
+                (setq slot (wf_obarray_next_symbol_slot slot base end)) 0)
             (if (< slot end)
                 (let* ((len (ptr-read-u64 slot 0)))
                   (if (if (<= len n) 0
@@ -40039,7 +40111,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                      (slot base) (end (+ base 16777216))
                      (fast 1) (failed 0) (cursor (alloc-bytes 24 8))
                      (cache (+ base ,(plist-get nelisp-standalone--intern-walk-cache-layout :base)))
-                     (revision 0) (building 0) (count 0))
+                     (revision 0) (building 0) (count 0) (quiet 0))
                 (seq
                  (ptr-write-u64 roots 0 (nl_vector_slot_word request 0))
                  (ptr-write-u64 roots 8 request)
@@ -40073,7 +40145,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                               (wf_obarray_next_match slot end bytes n (ptr-read-u8 bytes 0))
                             (if (= building 1)
                                 (wf_obarray_next_symbol_slot slot base end)
-                              (wf_obarray_cached_next slot base end cursor))))
+                              ;; No callback since the last check: the
+                              ;; cursor is still valid.
+                              (if (if (= quiet 1) (/= (ptr-read-u64 cursor 0) 0) 0)
+                                  (let* ((p (ptr-read-u64 cursor 8)))
+                                    (if (>= p (ptr-read-u64 cursor 16)) end
+                                      (seq (ptr-write-u64 cursor 8 (+ p 4))
+                                           (+ base (ptr-read-u32 p 0)))))
+                                (seq (setq quiet 1)
+                                     (wf_obarray_cached_next slot base end cursor))))))
                     (if (>= slot end) 0
                       (seq
                        (if (= (nl_intern_slot_unbound_marker_p slot) 1) 0
@@ -40096,6 +40176,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        ;; iteration. A fallback can change input and settings.
                        (if (= (ptr-read-u64 roots 64) 7)
                            (seq (ptr-write-u64 roots 64 3)
+                                (setq quiet 0)
                                 (setq n (nl_bi_strlen (ptr-read-u64 roots 40)))
                                 (setq bytes (nl_bi_strptr (ptr-read-u64 roots 40)))
                                 (setq fast
@@ -42154,7 +42235,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (bf_copy_sequence_vector_w source env)
             ;; The compatibility copier's append walk expects a finite
             ;; list. Validate with GNU's cycle-aware tail walk first.
-            (if (and (= tag 7) (= (bf_length_list_w source 0 0) 0)) 0
+            ;; GNU Fcopy_sequence runs FOR_EACH_TAIL from the cdr, so the
+            ;; circular-list datum comes from a walk that starts there.
+            (if (and (= tag 7) (= (nl_val_tag (nl_cons_cdr_word source)) 7)
+                     (= (bf_length_list_w (nl_cons_cdr_word source) 0 0) 0)) 0
               (nl_argframe_list_only
                (wf_slow_named_w args env 3255381746650998126 8171063738081767267
                                 8389974544297649525 7497064 27)))))))
@@ -44292,8 +44376,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (sexp-write-symbol-lit view "nelisp--command-implementation-specs")
              (let* ((rc (nl_sym_find_value_s env view outw))
                     (specs (if (= rc 0) (ptr-read-u64 outw 0) (if (= rc 1) 0 2)))
-                    (keys (wf_cmpl_var_w env 3255381746650998126 8098719394645765987
-                                        495957928749 21))
+                    (keyrc (seq (sexp-write-symbol-lit view "nelisp--commandp-keys")
+                                (nl_sym_find_value_s env view outw)))
+                    (keys (if (= keyrc 0) (ptr-read-u64 outw 0) 3))
                     (detail (bf_commandp_detail_w original fun specs keys env)))
                detail))))))
     ;; type-of kernel: the type symbol from the object's kind, as GNU's Fcl_type_of
@@ -48146,8 +48231,11 @@ Wave-2 (C) appends bf_ash (shl/sar compose) + bf_str_lt (byte-lexicographic).")
   (if (not (memq (nelisp-standalone-arena-rewrite-target)
                  '(windows-x86_64 windows-aarch64)))
       nelisp-standalone--process-posix-dispatch-arms
+    ;; The first windows arm (`nelisp-process-call-process') is the POSIX
+    ;; fork arm; Windows has no fork, so calling it crashed.  Leave it out so
+    ;; it falls through to the catchable unsupported-primitive error below.
     (let ((real (if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
-                    nelisp-standalone--process-windows-real-arms
+                    (cdr nelisp-standalone--process-windows-real-arms)
                   (list (car nelisp-standalone--process-windows-real-arms)
                         (nth 3 nelisp-standalone--process-windows-real-arms))))
           (unsupported (list :word 'seq
@@ -50258,7 +50346,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((5 . 5)
       nelisp--syscall-mount nelisp-thread-spawn nelisp--gb-find-char nelisp--gb-insert-file)
     ((7 . 7)
-      nelisp--rx-exec ptr-call syscall-direct)
+      nelisp--rx-exec ptr-call syscall-direct nelisp--tp-seek)
     ((6 . 7) compare-strings)
     ((8 . 8)
       ptr-call-typed)
@@ -51901,14 +51989,42 @@ the shared implementations preserve all handlers within the metadata bound."
     ;; err<0) returns nil so callers' `(while (setq c (read-stdin-bytes N)))'
     ;; slurp loops terminate at EOF (matches nelisp--cli-slurp-stdin).
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
+    ;; A read that ends inside a UTF-8 character is completed with the bytes
+    ;; the character lacks, so up to three more than LIMIT come back: each
+    ;; result is a string of its own, and `concat' does not join the halves.
+    (defun nl_bi_utf8_missing (buf n)
+      (let* ((i (- n 1))
+             (low (if (> n 4) (- n 4) 0))
+             (b (heap-read-u8 buf i)))
+        (seq
+         (while (if (> i low) (if (> b 127) (< b 192) 0) 0)
+           (seq
+            (setq i (- i 1))
+            (setq b (heap-read-u8 buf i))))
+         (let* ((end (+ i (if (< b 194) 1
+                            (if (< b 224) 2
+                              (if (< b 240) 3
+                                (if (< b 245) 4 1)))))))
+           (if (> end n) (- end n) 0)))))
     (defun nl_bi_read_stdin_bytes_w (args _pad)
       (seq
       (let* ((limit (wf_argval args 0))
-             (buf (alloc-bytes limit 1))
-             (n (nl_os_read_stdin buf limit)))
-        (if (< n 1)
-            (seq 3)
-          (seq (nl_alloc_str_w buf n 0))))
+             (buf (alloc-bytes (+ limit 3) 1))
+             (n (nl_os_read_stdin buf limit))
+             (missing (if (< n 1) 0 (nl_bi_utf8_missing buf n)))
+             (got 0))
+        (seq
+         (while (> missing 0)
+           (seq
+            (setq got (nl_os_read_stdin (+ buf n) missing))
+            (if (< got 1)
+                (setq missing 0)
+              (seq
+               (setq n (+ n got))
+               (setq missing (- missing got))))))
+         (if (< n 1)
+             (seq 3)
+           (seq (nl_alloc_str_w buf n 0)))))
         ))
     ;; TTY raw/input support for standalone interactive -nw.
     ;; Fixed slots: saved_flag in the first low-memory page, the rest in the
@@ -52480,18 +52596,28 @@ those async names unsupported."
                         (setq i (+ i 1))))))))
               (ptr-write-u8 dst p 34)
               (+ p 1)))))
+       ;; An argument given as (STRING) is written verbatim: cmd.exe does not
+       ;; follow the CommandLineToArgvW rules.
+       (defun nl_win_arg_string (arg_sx)
+         (if (= (sexp-tag arg_sx) 7) (nl_cons_car_ptr arg_sx) arg_sx))
        (defun nl_win_cmdline_bound (arglst)
          (if (= (sexp-tag arglst) 7)
-             (+ (+ (* 2 (nl_bi_strlen (nl_cons_car_ptr arglst))) 3)
+             (+ (+ (* 2 (nl_bi_strlen (nl_win_arg_string
+                                       (nl_cons_car_ptr arglst)))) 3)
                 (nl_win_cmdline_bound (nl_cons_cdr_ptr arglst)))
            0))
        (defun nl_win_cmdline_write_args (dst pos lst)
          (if (= (sexp-tag lst) 7)
-             (let* ((car_sx (nl_cons_car_ptr lst)) (p (+ pos 1)))
+             (let* ((car_sx (nl_cons_car_ptr lst))
+                    (str_sx (nl_win_arg_string car_sx))
+                    (ptr (nl_bi_strptr str_sx))
+                    (len (nl_bi_strlen str_sx))
+                    (p (+ pos 1)))
                (seq
                 (ptr-write-u8 dst pos 32)
-                (setq p (nl_win_quote_arg
-                         dst p (nl_bi_strptr car_sx) (nl_bi_strlen car_sx)))
+                (setq p (if (= (sexp-tag car_sx) 7)
+                            (nl_win_write_raw dst p ptr len)
+                          (nl_win_quote_arg dst p ptr len)))
                 (nl_win_cmdline_write_args dst p (nl_cons_cdr_ptr lst))))
            pos))
        ;; argv[0] gets forward slashes converted to backslashes: cmd.exe (and
@@ -52915,9 +53041,15 @@ Other targets return nil, preserving their generated process source exactly."
            object)))
       (defun nl_bi_process_windows_poll (args out)
         (nl_abi_word_to_rc (nl_bi_process_windows_poll_w args 0) out))
+      ;; A fixnum before the program is a HANDLE the child inherits as stderr;
+      ;; the caller opened it as inheritable and still owns it.  Without one,
+      ;; stderr shares the stdout pipe.
       (defun nl_bi_process_windows_start_w (args _pad)
-        (let* ((program_sx (wf_arg_ptr args 0))
-               (arglst (nl_cons_cdr_ptr args))
+        (let* ((stderr_given (if (= (nl_val_tag (wf_arg_word args 0)) 2) 1 0))
+               (child_stderr (if (= stderr_given 1) (wf_argval args 0) 0))
+               (command (if (= stderr_given 1) (nl_cons_cdr_ptr args) args))
+               (program_sx (wf_arg_ptr command 0))
+               (arglst (nl_cons_cdr_ptr command))
                (sa (nl_win_inheritable_sa))
                (stdout_pipe (nl_win_valloc 16))
                (stdin_pipe (nl_win_valloc 16))
@@ -52958,7 +53090,8 @@ Other targets return nil, preserving their generated process source exactly."
                   (ptr-write-u32 si 60 256) ; STARTF_USESTDHANDLES
                   (ptr-write-u64 si 80 child_stdin)
                   (ptr-write-u64 si 88 child_stdout)
-                  (ptr-write-u64 si 96 child_stdout)
+                  (ptr-write-u64 si 96 (if (= stderr_given 1) child_stderr
+                                         child_stdout))
                   (setq created (extern-call CreateProcessW
                                               0 cmdline 0 0 1 0 0 0 si pi))))
                (extern-call VirtualFree cmdline 0 32768)
@@ -57548,7 +57681,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; bufnative: buffer read path
     "point" "point-min" "point-max" "goto-char" "buffer-size" "bobp" "eobp"
     "narrow-to-region" "widen"
-    "nelisp--tp-find" "nelisp--tp-attach" "nelisp--tp-span"
+    "nelisp--tp-find" "nelisp--tp-attach" "nelisp--tp-span" "nelisp--tp-seek"
     ;; bufedit: the gap buffer text
     "char-after" "char-before" "following-char" "preceding-char" "line-beginning-position"
     "line-end-position" "bolp" "eolp" "insert" "pos-bol" "pos-eol" "delete-region"
@@ -57715,6 +57848,10 @@ dispatch arm in `nelisp-standalone--applyfn-dispatch-table'.")
                     ;; case): backs `nelisp--syscall-path-int' access(2)
                     ;; F_OK checks, i.e. `file-exists-p' and friends.
                     "GetFileAttributesW"
+                    ;; `nl_os_win_chmod' (same windows case): `set-file-modes'.
+                    "SetFileAttributesW"
+                    ;; `nl_os_utimes_path' (same windows case): `set-file-times'.
+                    "SetFileTime"
                     ;; Doc 201 §4 item 2, same windows case:
                     ;; `nl_os_stat_path'/`nl_os_lstat_path' (file-attributes)
                     ;; and `nl_os_open_dir'/`nl_os_getdents64'/
@@ -61531,7 +61668,7 @@ Shared by the reader prelude and the artifact command bootstraps."
             "      (let ((out nil))\n"
             "        (dolist (p parts)\n"
             "          (let ((q (string-trim-left (string-trim-right p trim) trim)))\n"
-            "            (unless (and omit (equal q \"\"))\n"
+            "            (unless (and (or omit (null sep)) (equal q \"\"))\n"
             "              (setq out (cons q out)))))\n"
             "        (nreverse out)))))\n"
             ;; LIT/SUBEXP/START were accepted and dropped on the floor, so a
@@ -63807,12 +63944,25 @@ boundary (Doc 151 Phase B):
          (let* ((wpath (nl_win_utf8_wcs_dup cpath))
                 (ok (extern-call DeleteFileW wpath)))
            (if (= ok 0) (nl_os_win_errno) 0)))
+       ;; chmod(2): like w32.c sys_chmod (_wchmod), only the owner write bit
+       ;; (#o200) counts; it clears or sets FILE_ATTRIBUTE_READONLY (1).
+       ;; FILE_ATTRIBUTE_NORMAL (128) stands for "no attributes".
+       (defun nl_os_win_chmod (cpath mode)
+         (let* ((wpath (nl_win_utf8_wcs_dup cpath))
+                (attrs (extern-call GetFileAttributesW wpath))
+                (bad (if (= attrs 4294967295) 1 (if (= attrs -1) 1 0)))
+                (base (- attrs (logand attrs 1)))
+                (new (if (= (logand mode 128) 0) (+ base 1)
+                       (if (= base 0) 128 base)))
+                (ok (if (= bad 1) 0 (extern-call SetFileAttributesW wpath new))))
+           (if (= ok 0) (nl_os_win_errno) 0)))
        (defun nl_os_syscall_path (nr cpath)
          (if (= nr 84) (nl_os_win_rmdir cpath)
            (if (= nr 87) (nl_os_win_unlink cpath) (- 0 38))))
        (defun nl_os_syscall_path_int (nr cpath iarg)
          (if (= nr 21) (nl_os_win_access cpath)
-           (if (= nr 83) (nl_os_win_mkdir cpath) (- 0 38))))
+           (if (= nr 83) (nl_os_win_mkdir cpath)
+             (if (= nr 90) (nl_os_win_chmod cpath iarg) (- 0 38)))))
        (defun nl_os_syscall_path2 (nr c1 c2)
          (if (= nr 82)
              ;; Adapt GNU fileio.c Frename_file's same-volume fast path and
@@ -63980,7 +64130,24 @@ boundary (Doc 151 Phase B):
               pos))))
        (defun nl_os_close_dir (st)
          (if (< st 0) 0 (nl_seq2 (extern-call FindClose (heap-read-u64 st 0)) 0)))
-       (defun nl_os_utimes_path (_cpath _buf) (- 0 38))
+       (defun nl_win_put_filetime (ft pos sec nsec)
+         ;; The inverse of `nl_win_filetime_unix': 100ns ticks from 1601.
+         (ptr-write-u64 ft pos (+ (+ (* sec 10000000) (/ nsec 100))
+                                  116444736000000000)))
+       ;; BUF is the callers' {atime.sec, 0, mtime.sec, 0}.
+       ;; FILE_WRITE_ATTRIBUTES, share everything, OPEN_EXISTING;
+       ;; FILE_FLAG_BACKUP_SEMANTICS also opens directories.
+       (defun nl_os_utimes_path (cpath buf)
+         (let* ((wpath (nl_win_utf8_wcs_dup cpath))
+                (h (extern-call CreateFileW wpath 256 7 0 3 33554432 0)))
+           (if (= h -1) (nl_os_win_errno)
+             (let* ((ft (alloc-bytes 16 8)))
+               (seq
+                (nl_win_put_filetime ft 0 (heap-read-u64 buf 0) (heap-read-u64 buf 8))
+                (nl_win_put_filetime ft 8 (heap-read-u64 buf 16) (heap-read-u64 buf 24))
+                (let* ((ok (extern-call SetFileTime h 0 ft (+ ft 8)))
+                       (rc (if (= ok 0) (nl_os_win_errno) 0)))
+                  (nl_seq2 (extern-call CloseHandle h) rc)))))))
        (defun nl_os_statx_path (_cpath _flags _buf) (- 0 38))
        ;; Doc 213: kernel32 Sleep takes milliseconds.  A positive request
        ;; below 1 ms sleeps 1 ms rather than Sleep(0), which only yields
@@ -68227,10 +68394,13 @@ correctly."
                    (nl_cstr_eq_batch word)) 1) 1
             (nl_cli_leading_option_p sp0
               (+ idx (if (= (nl_cli_ldir_flag_p word) 1) 2 1)) limit option)))))
+    ;; The entry stack holds an envp only on ELF targets.  On Windows SP0 is an
+    ;; argv block built by `nl_os_argv_init', so reading past it faults; there
+    ;; only the --no-runtime-dump option counts.
     (defun nl_cli_no_runtime_dump_env_p (sp0 argc)
       (let ((ep (+ sp0 (* (+ argc 2) 8))) (i 0) (hit 0))
         (seq
-         (if (= sp0 0) 0
+         (if ,(if (eq (nelisp-standalone--target-os) 'windows) 1 '(= sp0 0)) 0
            (while (and (= hit 0) (/= (heap-read-u64 ep (* i 8)) 0))
              (let ((p (heap-read-u64 ep (* i 8))))
                (seq
@@ -76165,7 +76335,7 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     ;; bufnative: the buffer read path (WORD bodies in `nl_buf_leaf_run').
     ("point" 40) ("point-min" 41) ("point-max" 42) ("goto-char" 43)
     ("buffer-size" 45) ("bobp" 46) ("eobp" 47) ("narrow-to-region" 48) ("widen" 49)
-    ("nelisp--tp-find" 69) ("nelisp--tp-attach" 70) ("nelisp--tp-span" 71)
+    ("nelisp--tp-find" 69) ("nelisp--tp-attach" 70) ("nelisp--tp-span" 71) ("nelisp--tp-seek" 72)
     ;; bufedit: the gap buffer text (WORD bodies in `nl_gb_leaf_run').
     ("char-after" 50) ("char-before" 51) ("following-char" 52) ("preceding-char" 53)
     ("line-beginning-position" 54) ("line-end-position" 55) ("bolp" 56) ("eolp" 57)
@@ -83786,7 +83956,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                  (if (= st -2) (setq res -2)
                                                    (seq (setq pos (+ pos k)) (setq pc nxt))))))))
                                        (if (if (>= op 16) (<= op 21) 0)
-                                           (let* ((r (m5_rx_bnd tp n pos op sm huni sc)))
+                                           ;; GNU wordbeg/symbeg fail at the search limit, though text goes on.
+                                           (let* ((r (if (if (>= pos lim) (if (= op 16) 1 (= op 20)) 0)
+                                                         0
+                                                       (m5_rx_bnd tp n pos op sm huni sc))))
                                              (if (= r 1) (setq pc (+ pc 1))
                                                (if (= r 0) (setq failing 1) (setq res -2))))
                                          (if (= op 22)

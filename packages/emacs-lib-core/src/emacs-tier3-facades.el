@@ -137,12 +137,6 @@
 
 ;;;; nxml
 
-(unless (fboundp 'nxml-mode)
-  (defun nxml-mode ()
-    "Tier 3 facade: no-op nXML mode."
-    (interactive)
-    nil))
-
 (unless (fboundp 'nxml-validate)
   (defun nxml-validate (&rest _args)
     "Tier 3 facade: signal unsupported nXML validation."
@@ -165,7 +159,6 @@
      'nxml 'nxml-balanced-close-start-tag-block)))
 
 (provide 'nxml)
-(provide 'nxml-mode)
 
 ;;;; url
 

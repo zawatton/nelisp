@@ -20,6 +20,21 @@
       (aref (nelisp-ec-buffer-substring position (1+ position)) 0)
     (char-after position)))
 
+(defvar emacs-cc-census-display-b5501--next nil
+  "Position up to which the text at hand is known to be visible.")
+
+(defun emacs-cc-census-display-b5501--hidden (position maximum compatibility)
+  "Return (END . DOTS) if the text at POSITION is hidden up to END.
+DOTS is the width of the ellipsis that stands for it."
+  (unless (or compatibility (< position emacs-cc-census-display-b5501--next))
+    (let ((hidden (invisible-p position)) (end position))
+      (while (and (< end maximum) (invisible-p end))
+        (setq end (next-single-char-property-change end 'invisible nil maximum)))
+      (setq emacs-cc-census-display-b5501--next
+            (if hidden end
+              (next-single-char-property-change position 'invisible nil maximum)))
+      (and hidden (cons end (if (eq hidden t) 0 3))))))
+
 (defun emacs-cc-census-display-b5501--text (window x y compatibility narrowed)
   "Return position, column, row and offsets for a terminal text hit.
 COMPATIBILITY selects the library's buffer representation.  Scan from
@@ -30,15 +45,22 @@ NARROWED means window margins reduce the available text width."
          (position (max minimum (min maximum (window-start window))))
          (width (and narrowed (not compatibility)
                      (emacs-window-builtins--batch-scroll-width window)))
-         (row 0) (column 0) (last-width 0) (done nil)
+         (row 0) (column 0) (last-width 0) (done nil) (dots nil) (hidden nil)
+         (emacs-cc-census-display-b5501--next 0)
          (tab (if (and (boundp 'tab-width) (integerp tab-width)
                        (> tab-width 0)) tab-width 8)))
     (when (and width (> y 0))
       (let ((motion (emacs-window-builtins--batch-motion-scan position y width)))
         (setq position (car motion) row (cdr motion))))
     (while (and (< position maximum) (< row y))
-      (let ((character (emacs-cc-census-display-b5501--character
-                        position compatibility)))
+      (while (and (< position maximum)
+                  (setq hidden (emacs-cc-census-display-b5501--hidden
+                                position maximum compatibility)))
+        (setq position (car hidden) column (+ column (cdr hidden))))
+      (let ((character (if (< position maximum)
+                           (emacs-cc-census-display-b5501--character
+                            position compatibility)
+                         ?\s)))
         (setq column
               (cond ((= character ?\n) 0)
                     ((= character ?\t) (* tab (1+ (/ column tab))))
@@ -49,20 +71,27 @@ NARROWED means window margins reduce the available text width."
                          (= character 127)) 1)
                     (t (max 0 (char-width character)))))
         (when (= character ?\n) (setq row (1+ row)))
-        (setq position (1+ position))))
+        (setq position (min maximum (1+ position)))))
     (while (and (< position maximum) (not done) (= row y)
                 (or (not width) (< column width)))
-      (let* ((character (emacs-cc-census-display-b5501--character
-                         position compatibility))
-             (width (if (= character ?\t)
-                        (- (* tab (1+ (/ column tab))) column)
-                      (max 0 (char-width character)))))
-        (if (or (= character ?\n) (< x (+ column width)))
-            (setq done t)
-          (setq column (+ column width) position (1+ position)
-                last-width (if (or (and (< character 32) (/= character ?\t))
-                                   (= character 127)) 1 width)))))
-    (let* ((newline (and (< position maximum)
+      (if (setq hidden (emacs-cc-census-display-b5501--hidden
+                        position maximum compatibility))
+          ;; Each column of an ellipsis stands for the end of the hidden text.
+          (if (< x (+ column (cdr hidden)))
+              (setq done t dots t position (car hidden))
+            (setq column (+ column (cdr hidden)) position (car hidden)
+                  last-width (if (> (cdr hidden) 0) 1 last-width)))
+        (let* ((character (emacs-cc-census-display-b5501--character
+                           position compatibility))
+               (width (if (= character ?\t)
+                          (- (* tab (1+ (/ column tab))) column)
+                        (max 0 (char-width character)))))
+          (if (or (= character ?\n) (< x (+ column width)))
+              (setq done t)
+            (setq column (+ column width) position (1+ position)
+                  last-width (if (or (and (< character 32) (/= character ?\t))
+                                     (= character 127)) 1 width))))))
+    (let* ((newline (and (not dots) (< position maximum)
                          (= (emacs-cc-census-display-b5501--character
                              position compatibility) ?\n)))
            ;; The iterator expands tabs and wide characters into terminal
@@ -83,6 +112,24 @@ NARROWED means window margins reduce the available text width."
           (emacs-cc-census-display-b5501--text window x y t narrowed))
       (with-current-buffer buffer
         (emacs-cc-census-display-b5501--text window x y nil narrowed)))))
+
+(defun emacs-cc-census-display-b5501--hscroll (window row)
+  "Return the columns hidden at the left of ROW in WINDOW."
+  (let ((columns (window-hscroll window))
+        (buffer (window-buffer window)))
+    ;; A window that is scrolled never wraps lines.
+    (if (and (> columns 0) (bufferp buffer)
+             ;; In this mode only the line of point is scrolled.
+             (or (not (eq (buffer-local-value 'auto-hscroll-mode buffer)
+                          'current-line))
+                 (with-current-buffer buffer
+                   (save-excursion
+                     (goto-char (window-point window))
+                     (= (line-beginning-position)
+                        (car (emacs-cc-census-display-b5501--buffer-hit
+                              window 0 row nil)))))))
+        columns
+      0)))
 
 (unless (fboundp 'posn-at-x-y)
   (defun posn-at-x-y (x y &optional frame-or-window whole)
@@ -149,12 +196,13 @@ Return a mouse position list, or a frame position outside all windows."
             (let* ((tx (if (memq area '(left-margin vertical-line))
                            0 (- wx left)))
                    (ty (- wy tab header))
+                   (hscroll (emacs-cc-census-display-b5501--hscroll window ty))
                    (hit (emacs-cc-census-display-b5501--buffer-hit
-                         window tx ty (or (> left 0) (> right 0))))
+                         window (+ tx hscroll) ty (or (> left 0) (> right 0))))
                    (position (car hit)))
               (list window (or area position)
                     (cons (if area wx tx) ty) 0 nil position
-                    (cons (nth 1 hit) (nth 2 hit)) nil
+                    (cons (- (nth 1 hit) hscroll) (nth 2 hit)) nil
                     (cons (if (eq area 'vertical-line) 0 (nth 3 hit))
                           (if (eq area 'vertical-line) wy (nth 4 hit)))
                     (cons (if (eq area 'vertical-line) 1 0) 0)))))))))

@@ -4432,7 +4432,18 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
 
   (defun nelisp--load-resolved-source (source resolved)
     "Prepare and evaluate Lisp source read from RESOLVED."
-    (let* ((read-symbol-shorthands
+    (let* ((newline (string-search "\n" source))
+           ;; A bare first LF already means LF line ends, so ordinary
+           ;; sources are not scanned for CR.
+           (source (if (and (if newline
+                                (and (> newline 0)
+                                     (eq (aref source (1- newline)) ?\r))
+                              (string-search "\r" source))
+                            (fboundp 'files--read-eol))
+                       (files--eol-decode
+                        source (files--read-eol source nil resolved))
+                     source))
+           (read-symbol-shorthands
             ;; GNU looks for its Local Variables line within the final
             ;; 3000 characters. Allow up to six bytes per character here,
             ;; since SOURCE can still be in the loader's byte representation.

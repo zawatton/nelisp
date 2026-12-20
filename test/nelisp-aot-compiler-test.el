@@ -3741,8 +3741,8 @@ SysV would emit `push rdi' = 57 instead."
                                      #x48 #x89 #xec #x5d #xc3)))))
       (ignore-errors (delete-file path)))))
 
-(ert-deftest nelisp-aot-compiler/win64-defun-preserves-xmm6-xmm15 ()
-  "Win64 defuns preserve callee-saved XMM6-XMM15 in private slots."
+(ert-deftest nelisp-aot-compiler/win64-defun-leaves-xmm6-xmm15-alone ()
+  "Win64 defuns never touch callee-saved XMM6-XMM15, so they save none."
   (let ((path (make-temp-file "nelisp-win64-xmm-callee-save-" nil ".obj")))
     (unwind-protect
         (progn
@@ -3752,28 +3752,13 @@ SysV would emit `push rdi' = 57 instead."
           (let* ((bytes (nelisp-aot-compiler-test--read-bytes path))
                  (text (nelisp-aot-compiler-test--coff-section-bytes
                         bytes ".text")))
-            (should (nelisp-aot-compiler-test--bytes-contain-p
-                     text
-                     ;; sub rsp,160 for XMM6-XMM15 save area.
-                     (unibyte-string #x48 #x81 #xec #xa0 #x00 #x00 #x00)))
-            (should (nelisp-aot-compiler-test--bytes-contain-p
-                     text
-                     ;; movdqu [rbp-192],xmm6 (xmm block shifted 16 by the RBX slot)
-                     (unibyte-string #xf3 #x0f #x7f #xb5 #x40 #xff #xff #xff)))
-            (should (nelisp-aot-compiler-test--bytes-contain-p
-                     text
-                     ;; movdqu [rbp-336],xmm15
-                     (unibyte-string #xf3 #x44 #x0f #x7f #xbd
-                                     #xb0 #xfe #xff #xff)))
-            (should (nelisp-aot-compiler-test--bytes-contain-p
-                     text
-                     ;; movdqu xmm6,[rbp-192]
-                     (unibyte-string #xf3 #x0f #x6f #xb5 #x40 #xff #xff #xff)))
-            (should (nelisp-aot-compiler-test--bytes-contain-p
-                     text
-                     ;; movdqu xmm15,[rbp-336]
-                     (unibyte-string #xf3 #x44 #x0f #x6f #xbd
-                                     #xb0 #xfe #xff #xff)))))
+            ;; movdqu store and load, without and with REX.R.
+            (dolist (code (list (unibyte-string #xf3 #x0f #x7f)
+                                (unibyte-string #xf3 #x0f #x6f)
+                                (unibyte-string #xf3 #x44 #x0f #x7f)
+                                (unibyte-string #xf3 #x44 #x0f #x6f)))
+              (should-not (nelisp-aot-compiler-test--bytes-contain-p
+                           text code)))))
       (ignore-errors (delete-file path)))))
 
 (ert-deftest nelisp-aot-compiler/win64-defun-callee-saves-after-frame-slots ()

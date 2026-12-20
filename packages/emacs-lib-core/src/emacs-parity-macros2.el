@@ -96,7 +96,6 @@ evaluator, which consults the hashtable rather than the function cell."
                   (ecase . cl-ecase)
                   (typecase . cl-typecase)
                   (etypecase . cl-etypecase)
-                  (loop . cl-loop)
                   (destructuring-bind . cl-destructuring-bind)
                   (multiple-value-bind . cl-multiple-value-bind)
                   (block . cl-block)

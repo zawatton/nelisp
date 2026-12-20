@@ -31,6 +31,7 @@
 (require 'emacs-window)
 (require 'emacs-tui-backend)
 (require 'emacs-redisplay)
+(require 'emacs-window-builtins)
 (require 'emacs-frame-pixels)
 (require 'emacs-faces-builtins)
 
@@ -1260,6 +1261,81 @@ still checks the face mutator when run without that task-specific file."
             (should-not (nth 1 rtl))
             (should (nth 2 rtl))))))))
 
+(ert-deftest emacs-redisplay-test-hscroll-clips-glyphs-at-the-left ()
+  "A glyph cut by the left edge keeps the rest of the row in place."
+  (let ((narrow (emacs-redisplay--mint-glyph :char ?a :width 1))
+        (wide (emacs-redisplay--mint-glyph :char ?漢 :width 2))
+        (tall (emacs-redisplay--mint-glyph :char ?漢 :width 2 :pixel-advance 14)))
+    (should (equal (emacs-redisplay--clip-left narrow 3 nil) '(2)))
+    (should (equal (emacs-redisplay--clip-left wide 2 nil) '(0)))
+    ;; A terminal shows the wide character that is cut as a whole.
+    (should (eq (cadr (emacs-redisplay--clip-left wide 1 nil)) wide))
+    (should (equal (emacs-redisplay--clip-left tall 20 8) '(6)))
+    (let ((rest (emacs-redisplay--clip-left tall 8 8)))
+      (should (= (car rest) 0))
+      (should (= (length (cdr rest)) 1))
+      (should (= (emacs-redisplay-glyph-char (cadr rest)) ?\s))
+      (should (= (emacs-redisplay-glyph-pixel-advance (cadr rest)) 6)))))
+
+(ert-deftest emacs-redisplay-test-hscroll-marks-hidden-text ()
+  "A `$' marks text hidden at the left, two of them in place of a wide glyph."
+  (let ((chars (lambda (row)
+                 (mapcar (lambda (g) (and g (emacs-redisplay-glyph-char g))) row)))
+        (glyph (lambda (char width)
+                 (emacs-redisplay--mint-glyph :char char :width width))))
+    (should (equal (funcall chars (emacs-redisplay--mark-left-truncation (vector)))
+                   '(?$)))
+    (should (equal (funcall chars (emacs-redisplay--mark-left-truncation
+                                   (vector (funcall glyph ?a 1) (funcall glyph ?b 1))))
+                   '(?$ ?b)))
+    (should (equal (funcall chars (emacs-redisplay--mark-left-truncation
+                                   (vector (funcall glyph ?漢 2) nil
+                                           (funcall glyph ?b 1))))
+                   '(?$ ?$ ?b)))))
+
+(ert-deftest emacs-redisplay-test-hscroll-of-one-line ()
+  "In current-line mode only the line of point has the scroll of the window."
+  (let ((emacs-redisplay--hscroll nil))
+    (should (= (emacs-redisplay--line-hscroll 5) 0))
+    (setq emacs-redisplay--hscroll [7 nil nil 7])
+    (should (= (emacs-redisplay--line-hscroll 5) 7))
+    (setq emacs-redisplay--hscroll [7 10 20 2])
+    (should (equal (mapcar #'emacs-redisplay--line-hscroll '(9 10 19 20))
+                   '(2 7 7 2)))))
+
+(ert-deftest emacs-redisplay-test-hscroll-point-fits ()
+  "Only a point that cannot reach the right edge is not measured."
+  (with-temp-buffer
+    (let* ((limit 10)
+           (fits (lambda (&optional prefix)
+                   (and (emacs-window-builtins--hscroll-point-fits-p
+                         (line-beginning-position) (point) limit prefix)
+                        t)))
+           (after (lambda (text &optional prefix)
+                    (erase-buffer) (insert "above\n" text)
+                    (save-excursion (insert (make-string 50 ?z) "\n"))
+                    (funcall fits prefix)))
+           (string (make-string 40 ?x)))
+      ;; What follows point does not matter.
+      (should (funcall after "short"))
+      (should (funcall after ""))
+      (should (funcall after "123456789"))
+      (should-not (funcall after "1234567890"))
+      (should-not (funcall after "12345678" "> "))
+      (should-not (funcall after "a\tb"))
+      (should-not (funcall after "漢字漢字漢"))
+      (should-not (funcall after "\^A\^A\^A\^A"))
+      (should-not (funcall after "short" '(space :width 8)))
+      (should-not (funcall after (propertize "short" 'display string)))
+      (should-not (funcall after (propertize "short" 'invisible 'fold)))
+      ;; Overlay strings before the line, in it and at point.
+      (dolist (place '((1 7 after-string) (7 7 before-string) (8 9 display)
+                       (8 9 invisible) (12 13 before-string)))
+        (should (funcall after "short"))
+        (overlay-put (make-overlay (nth 0 place) (nth 1 place)) (nth 2 place) string)
+        (should-not (funcall fits))
+        (remove-overlays)))))
+
 (ert-deftest emacs-redisplay-test-xcb-hscroll-fixed-cell-ascii-row ()
   "Horizontal scroll slices plain LTR fixed-cell rows and keeps source metadata."
   (emacs-redisplay-test--with-fresh-world
@@ -1359,8 +1435,8 @@ still checks the face mutator when run without that task-specific file."
           (emacs-redisplay--pixel-cell-width 10)
           (calls 0)
           (window (emacs-window-selected-window)))
-      (cl-letf (((symbol-function 'window-hscroll) (lambda (&optional _) 2))
-                ((symbol-function 'emacs-redisplay--measure-pixel-font)
+      (emacs-window-set-window-parameter window 'ccore-hscroll 2)
+      (cl-letf (((symbol-function 'emacs-redisplay--measure-pixel-font)
                  (lambda (_char &optional _face)
                    (setq calls (1+ calls))
                    (cons 10 "test"))))

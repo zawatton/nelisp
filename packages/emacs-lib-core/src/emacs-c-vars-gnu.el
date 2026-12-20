@@ -1232,5 +1232,11 @@ windowing support, and, if it's non-nil (the default), it results in
 tooltips that look like those displayed by other GTK+/NS/Haiku programs,
 but will not be able to display text properties inside tooltip text.")
 
+;; Char-table entries that syms_of_* set after creating the table.
+(when (char-table-p char-width-table)
+  (set-char-table-range char-width-table '(#x80 . #x9F) 4)
+  ;; Raw bytes show as octal escapes.
+  (set-char-table-range char-width-table '(#x3fff80 . #x3fffff) 4))
+
 (provide 'emacs-c-vars-gnu)
 ;;; emacs-c-vars-gnu.el ends here

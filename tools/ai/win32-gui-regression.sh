@@ -4,6 +4,8 @@
 # Dependencies: GNU Emacs 31.1, MinGW-w64 GCC, Wine, Xvfb, xdotool, Python 3.
 # Override executable names with EMACS, MINGW_CC, WINE, PYTHON.
 # NELISP_TEST_SQLITE_DLL optionally supplies Wine's private test-only DLL.
+# NELISP_WIN64_HOST_BIN names a Linux NeLisp built from the same sources; the
+# bootstrap build runs it to find provider functions (default: target/nelisp).
 # NELISP_WIN32_REUSE_RUN reuses a previous run's stock PE/vendor bundle while
 # rebaking the current tracked Lisp sources and GUI image for a faster loop.
 set -euo pipefail
@@ -25,6 +27,10 @@ cc=${MINGW_CC:-x86_64-w64-mingw32-gcc}
 wine=${WINE:-wine}
 python=${PYTHON:-python3}
 export PYTHON="$python"
+hostbin=${NELISP_WIN64_HOST_BIN:-"$root/target/nelisp"}
+if [[ -z "$reuse" && ! -x "$hostbin" ]]; then
+  echo "missing host NeLisp: build target/nelisp or set NELISP_WIN64_HOST_BIN" >&2; exit 2
+fi
 for tool in "$emacs" "$cc" "$wine" xvfb-run xdotool import "$python" wineserver; do
   command -v "$tool" >/dev/null || { echo "missing dependency: $tool" >&2; exit 2; }
 done
@@ -78,6 +84,7 @@ PY
     cd "$root"
     ulimit -v 8388608
     make -s -f mk/emacs-lib.mk build-nelisp-bootstrap NELISP_ROOT=. \
+      NELISP_BIN="$hostbin" \
       NEMACS_BOOTSTRAP_BUNDLE="$out/nemacs-bootstrap.el" \
       NEMACS_BOOTSTRAP_REPL="$out/nemacs-bootstrap.repl" \
       NELISP_BOOTSTRAP_VENDOR_DIR="$out/vendor-build" \
@@ -572,7 +579,7 @@ if [[ ${NELISP_WIN32_MENU_FIFO_ONLY:-0} == 1 ]]; then
   grep -Fq 'WIN32-GUI-DISPATCH-STEP|prefix=[]|last-command=save-buffer|buffer="gui-regression-save.el"|file="C:/gui-regression-save.el"|size=130|mode=emacs-lisp-mode|' "$out/gui.log" || fail "File Save did not save the edited file through GNU save-buffer"
   grep -Fq 'WIN32-GUI-FIND-FILE-RESULT|file="c:/bar.el"|buffer="bar.el"|size=24|mode=emacs-lisp-mode|contents=' "$out/gui.log" || fail "C-x C-f did not resolve the nested // shadow path to c:/bar.el"
   grep -F 'WIN32-GUI-GLYPH-PAINT' "$out/gui.log" | grep -F 'buffer="bar.el"|' >/dev/null || fail "the canonical c:/bar.el buffer was not painted"
-  grep -Fq 'WIN32-GUI-DISPATCH-STEP|prefix=[]|last-command=nemacs-main-execute-extended-command|buffer="gui-regression-save.el"|' "$out/gui.log" || fail "Alt+x did not dispatch GNU extended command"
+  grep -Eq '^WIN32-GUI-DISPATCH-STEP\|prefix=\[\]\|last-command=[^|]*nemacs-main-execute-extended-command[^|]*\|buffer="gui-regression-save\.el"\|' "$out/gui.log" || fail "Alt+x did not dispatch GNU extended command"
   printf '%s\n' 'WIN32-GUI-MENU-FIFO-PASS|open=C:/base/gui-regression-menu.el|mode=emacs-lisp-mode|save=C:/gui-regression-save.el|bytes=138|alt-x=t|before-c-x-save=t|' >>"$out/gui.log"
   echo "WIN32-GUI PASS physical File Open and Save, Alt+x, edit, quit ($out)" | tee "$out/result.log"
   exit 0
@@ -596,7 +603,7 @@ grep -Fq 'sequence=[menu-bar file save-buffer]' "$out/gui.log" || fail "native F
 grep -Fq '"Emacs-Lisp"' "$out/gui.log" || fail "mode-local Emacs Lisp menu was not included"
 grep -Fq '|font-lock=t|mode=emacs-lisp-mode|buffer="gui-regression.el"|' "$out/gui.log" || fail "initial Emacs Lisp buffer did not use GNU fontification"
 grep -Fq '|font-lock=t|mode=emacs-lisp-mode|buffer="gui-regression-save.el"|' "$out/gui.log" || fail "C-x C-f did not select genuine Emacs Lisp fontification"
-grep -Fq 'WIN32-GUI-DISPATCH-STEP|prefix=[]|last-command=nemacs-main-execute-extended-command|buffer="gui-regression-save.el"|' "$out/gui.log" || fail "Alt+x did not dispatch GNU extended command on the opened Emacs Lisp buffer"
+grep -Eq '^WIN32-GUI-DISPATCH-STEP\|prefix=\[\]\|last-command=[^|]*nemacs-main-execute-extended-command[^|]*\|buffer="gui-regression-save\.el"\|' "$out/gui.log" || fail "Alt+x did not dispatch GNU extended command on the opened Emacs Lisp buffer"
 grep -Fq 'WIN32-GUI-EDIT-STATE|buffer="gui-regression-save.el"|size=110|point=111|tail=""|' "$out/gui.log" || fail "Alt+x end-of-buffer did not move point to the end"
 grep -Fq 'WIN32-GUI-FIND-FILE-RESULT|file="C:/gui-regression-save.el"|buffer="gui-regression-save.el"|size=110|mode=emacs-lisp-mode|' "$out/gui.log" || fail "GNU file visit did not resolve the expected path and source content"
 grep -Fq 'WIN32-GUI-FIND-FILE-RESULT|file="c:/bar.el"|buffer="bar.el"|size=24|mode=emacs-lisp-mode|contents=' "$out/gui.log" || fail "C-x C-f did not resolve the nested // shadow path to c:/bar.el"

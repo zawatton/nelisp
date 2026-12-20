@@ -1,0 +1,15 @@
+;;; par-posn-folds.el --- posn-at-x-y beside hidden text -*- lexical-binding: t -*-
+;; Batch.  par-posn-folds.gnu has the answers of GNU Emacs 31.1.
+(dolist (kind '(none text overlay ellipsis line-fold))
+  (dolist (trunc '(t nil))
+    (with-current-buffer (generate-new-buffer "fp")
+      (switch-to-buffer (current-buffer)) (setq truncate-lines trunc)
+      (insert "0123456789abcdefghij\nsecond line here\nthird\nfourth line\nfifth\n")
+      (pcase kind ('text (put-text-property 4 9 'invisible t))
+        ('overlay (overlay-put (make-overlay 4 9) 'invisible t))
+        ('ellipsis (add-to-invisibility-spec '(fp . t)) (put-text-property 4 9 'invisible 'fp))
+        ('line-fold (add-to-invisibility-spec '(fp . t)) (put-text-property 21 44 'invisible 'fp)))
+      (goto-char 1)
+      (dolist (xy '((0 . 0) (2 . 0) (3 . 0) (4 . 0) (5 . 0) (6 . 0) (7 . 0) (12 . 0) (19 . 0) (22 . 0) (40 . 0) (0 . 1) (3 . 1) (9 . 1) (0 . 2) (4 . 2) (2 . 3) (0 . 6)))
+        (let ((p (condition-case e (posn-at-x-y (car xy) (cdr xy)) (error e))))
+          (princ (format "%s %s %S: point %S col-row %S offset %S\n" kind trunc xy (ignore-errors (posn-point p)) (ignore-errors (posn-actual-col-row p)) (ignore-errors (posn-object-x-y p)))))))))

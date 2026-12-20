@@ -261,6 +261,15 @@
           (ptr-write-u8 dst i (heap-read-u8 src i)) (setq i (+ i 1))) 1))
     (defun nl_string_char_count (data n)
       (let* ((i 0) (chars 0))
+        ;; Eight bytes at a time: a byte 10xxxxxx continues a character.  The
+        ;; product adds the eight flags up in its top byte.
+        (while (<= (+ i 8) n)
+          (let* ((x (heap-read-u64 data i)))
+            (setq chars (+ chars (- 8 (sar (* (logand (logand (sar x 7) (logxor (sar x 6) -1))
+                                                      72340172838076673)
+                                              72340172838076673)
+                                           56)))))
+          (setq i (+ i 8)))
         (while (< i n)
           (if (/= (logand (heap-read-u8 data i) 192) 128)
               (setq chars (+ chars 1)) 0)

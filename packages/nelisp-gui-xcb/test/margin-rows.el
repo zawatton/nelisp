@@ -1,0 +1,123 @@
+;;; margin-rows.el --- Random keys with a scroll margin -*- lexical-binding: t -*-
+;; Run by run-margin-rows.py.  Writes the window start after each step to the
+;; file WL_OUT.  In NeLisp each screen row taken from the painted rows is also
+;; compared with a fresh layout; MARGIN_ROWS=layout always lays out instead.
+(defvar margin-rows-seed 7)
+(defvar margin-rows-used 0)
+(defvar margin-rows-asked 0)
+(defvar emacs-window-builtins--shared-rows)
+(defun margin-rows-say (format &rest arguments)
+  (let ((coding-system-for-write 'utf-8))
+    (write-region (concat (apply #'format format arguments) "\n") nil
+                  (getenv "WL_OUT") t 'silent)))
+(defun margin-rows-random (n)
+  (setq margin-rows-seed (% (+ (* margin-rows-seed 1103) 12345) 65536))
+  (% (/ margin-rows-seed 8) n))
+(defun margin-rows-check (function window matrix old new height)
+  (let* ((painted (funcall function window matrix old new height))
+         (emacs-window-builtins--shared-rows nil))
+    (setq margin-rows-asked (1+ margin-rows-asked))
+    (when painted
+      (setq margin-rows-used (1+ margin-rows-used))
+      (let ((row (emacs-window-builtins--gui-screen-row (aref new 6) (aref new 7)
+                                                        window 200))
+            (more (= height (cdr (emacs-window-builtins--gui-motion-scan
+                                  (aref new 6) height window)))))
+        (unless (equal painted (cons row more))
+          (margin-rows-say "ERROR painted %S, laid out %S at %d from %d" painted
+                           (cons row more) (aref new 7) (aref new 6)))))
+    (unless (equal (getenv "MARGIN_ROWS") "layout") painted)))
+(when (fboundp 'emacs-redisplay--painted-row)
+  (advice-add 'emacs-redisplay--painted-row :around #'margin-rows-check))
+
+(defun margin-rows-check-overlap ()
+  "Report a painted row that starts inside the row above it."
+  (let ((end nil))
+    (dolist (row (append (emacs-redisplay-glyph-matrix-rows
+                          (emacs-redisplay--get-matrix
+                           (or (emacs-redisplay-current-handle)
+                               (symbol-value 'nelisp-gui-frontend--redisplay))
+                           (selected-window)))
+                         nil))
+      (let ((start (emacs-redisplay-glyph-row-start-pos row)))
+        (when (and start end (< start end))
+          (margin-rows-say "ERROR row at %d after a row that ends at %d" start end))
+        (when start (setq end (emacs-redisplay-glyph-row-end-pos row)))))))
+
+(defun margin-rows-fill (kind)
+  (dotimes (i 90)
+    (insert (format "* Heading %d\n" i))
+    (dotimes (j 4)
+      (insert (if (= j 2) (apply #'concat (make-list 14 "some longer body text, "))
+                "a line of body text") "\n"))
+    (insert (format "** Below %d\ntext\n" i)))
+  (when (eq kind 'japanese)
+    (goto-char 1)
+    (while (search-forward "body" nil t) (replace-match "本文")))
+  (cond ((memq kind '(org lines)) (org-mode) (org-overview))
+        ((eq kind 'overlay)
+         (goto-char 1)
+         (while (re-search-forward "^\\* .*\n" nil t 2)
+           (overlay-put (make-overlay (point) (progn (forward-line 3) (point)))
+                        'invisible t))))
+  (when (eq kind 'lines)
+    (setq tab-line-format " tabs" header-line-format " header"))
+  (setq truncate-lines (eq kind 'truncated)))
+
+(defun margin-rows-step (kind)
+  "Do one random step and return its name."
+  (let ((choice (margin-rows-random 24)))
+    (cond
+     ((< choice 5) (forward-line -1) 'up)
+     ((< choice 9) (forward-line 1) 'down)
+     ((< choice 11) (forward-char (min (- (point-max) (point)) 37)) 'right)
+     ((< choice 12) (backward-char (min (1- (point)) 90)) 'left)
+     ((< choice 17) (insert "x") 'insert)
+     ((< choice 18) (insert " wide") 'insert-word)
+     ((< choice 19) (unless (eobp) (delete-char 1)) 'delete)
+     ((< choice 20) (insert "\n") 'newline)
+     ((< choice 21) (goto-char (point-max)) 'end)
+     ((< choice 22)
+      (let ((overlay (make-overlay (line-beginning-position)
+                                   (min (point-max) (+ 60 (line-beginning-position))))))
+        (overlay-put overlay 'face 'bold)
+        (when (eq kind 'overlay) (overlay-put overlay 'invisible t)))
+      'overlay)
+     ((< choice 23)
+      (when (memq kind '(org lines))
+        (org-next-visible-heading -1)
+        (when (org-at-heading-p) (org-cycle)))
+      'fold)
+     (t (end-of-line) 'line-end))))
+
+(defun margin-rows-run ()
+  (dolist (settings '((3 101) (3 0) (2 5)))
+    (dolist (kind '(org plain truncated overlay japanese lines))
+      (switch-to-buffer (generate-new-buffer "rows"))
+      (setq-default scroll-margin (car settings) scroll-conservatively (cadr settings))
+      (margin-rows-fill kind)
+      (goto-char (point-max)) (redisplay t)
+      (let ((last nil))
+        (dotimes (i 70)
+          (let ((step (margin-rows-step kind)))
+            (redisplay t)
+            (setq last (window-start))
+            (when (fboundp 'emacs-redisplay--painted-row)
+              (margin-rows-check-overlap))
+            ;; Japanese rows and the tab line are higher in GNU Emacs.
+            (unless (memq kind '(japanese lines))
+              (margin-rows-say "%S %S %d %S: point %d start %d" settings kind i step
+                               (point) last)))))))
+  (margin-rows-say "%s" (if (or (not (fboundp 'emacs-redisplay--painted-row))
+                                (> (* 2 margin-rows-used) margin-rows-asked))
+                            "painted rows used"
+                          (format "ERROR used %d of %d" margin-rows-used
+                                  margin-rows-asked))))
+(run-with-timer 110 nil (lambda () (margin-rows-say "WATCHDOG") (kill-emacs 1)))
+(run-with-timer 1 nil
+  (lambda ()
+    (blink-cursor-mode -1) (menu-bar-mode -1) (set-frame-size (selected-frame) 80 23)
+    (run-with-timer 1 nil
+      (lambda ()
+        (condition-case err (margin-rows-run) (error (margin-rows-say "ERROR %S" err)))
+        (margin-rows-say "DONE") (kill-emacs 0)))))

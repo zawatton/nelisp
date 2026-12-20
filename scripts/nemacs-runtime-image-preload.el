@@ -1686,7 +1686,7 @@ image startup."
                                  (cons 'backend 'stub)
                                  (cons 'name (concat "F" (number-to-string id)))
                                  (cons 'width 80)
-                                 (cons 'height 24)
+                                 (cons 'height (if noninteractive 25 24))
                                  (cons 'pixel-width 640)
                                  (cons 'pixel-height 384)
                                  (cons 'left 0)
@@ -1823,9 +1823,15 @@ image startup."
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'height))))
   (unless (fboundp 'frame-char-width)
-    (fset 'frame-char-width '(lambda (&optional frame) 8)))
+    (fset 'frame-char-width
+          #'(lambda (&optional frame)
+             (ignore frame)
+             (if window-system 8 1))))
   (unless (fboundp 'frame-char-height)
-    (fset 'frame-char-height '(lambda (&optional frame) 16)))
+    (fset 'frame-char-height
+          #'(lambda (&optional frame)
+             (ignore frame)
+             (if window-system 16 1))))
   (unless (fboundp 'frame-pixel-width)
     (fset 'frame-pixel-width
           #'(lambda (&optional frame)

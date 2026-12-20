@@ -102,9 +102,13 @@ to the string and treated as in `substring'."
   "Return (FAMILY . EOL) from the registered base of CODING, or nil."
   (when (and (boundp 'emacs-cc-coding--hash)
              (gethash coding emacs-cc-coding--hash))
-    (let ((family (cdr (assq (coding-system-base coding)
-                             emacs-cc-coding-3--japanese-bases)))
-          (eol (coding-system-eol-type coding)))
+    (let* ((base (coding-system-base coding))
+           (eol (coding-system-eol-type coding))
+           (family (or (cdr (assq base emacs-cc-coding-3--japanese-bases))
+                       ;; The base codec knows only the LF form of these.
+                       (and (memq eol '(1 2))
+                            (memq base '(utf-8 undecided prefer-utf-8))
+                            'utf-8))))
       (and family
            (cons family (cond ((eq eol 0) 'unix) ((eq eol 1) 'dos)
                               ((eq eol 2) 'mac) (t nil)))))))
@@ -242,6 +246,31 @@ EOL is `unix', `dos', `mac' or nil when the name has no EOL suffix."
       (funcall flush-euc) (funcall flush-ascii))
     (apply #'concat (nreverse chunks))))
 
+(defvar emacs-cc-coding-3--sjis-chars (make-hash-table :test 'eql)
+  "Two-byte Shift-JIS code -> character, or nil for an unassigned code.")
+
+(defun emacs-cc-coding-3--sjis-decode (bytes)
+  "Decode the list BYTES as CP932.  Keep invalid bytes as raw bytes."
+  (let (chars)
+    (while bytes
+      (let* ((byte (pop bytes)) (trail (car bytes)) (char nil))
+        (cond
+         ((< byte #x80) (setq char byte))
+         ((<= #xA1 byte #xDF) (setq char (+ byte (- #xFF61 #xA1))))
+         ((and trail (<= #x40 trail #xFC) (/= trail #x7F)
+               (or (<= #x81 byte #x9F) (<= #xE0 byte #xFC)))
+          (let ((code (logior (ash byte 8) trail)))
+            (setq char (gethash code emacs-cc-coding-3--sjis-chars 'new))
+            (when (eq char 'new)
+              (let ((r (nelisp-coding-shift-jis-decode (list byte trail)
+                                                       'replace)))
+                (setq char (and (null (plist-get r :invalid-positions))
+                                (aref (plist-get r :string) 0))))
+              (puthash code char emacs-cc-coding-3--sjis-chars))
+            (when char (pop bytes)))))
+        (push (or char (+ #x3FFF00 byte)) chars)))
+    (string-to-multibyte (apply #'string (nreverse chars)))))
+
 (defun emacs-cc-coding-3--euc-planes (family)
   (if (eq family 'euc-2004)
       '(japanese-jisx0213.2004-1 . japanese-jisx0213-2)
@@ -331,6 +360,15 @@ EOL is `unix', `dos', `mac' or nil when the name has no EOL suffix."
 
 (defun emacs-cc-coding-3--japanese-decode (string coding spec)
   "Decode STRING with the Japanese coding SPEC (FAMILY . EOL)."
+  (if (eq (car spec) 'utf-8)
+      (prog1 (emacs-cc-coding-3--eol-decode
+              (emacs-cc-coding-3--decode-next string 'utf-8-unix)
+              (if inhibit-eol-conversion 'unix (cdr spec)))
+        (setq last-coding-system-used coding))
+    (emacs-cc-coding-3--japanese-decode-1 string coding spec)))
+
+(defun emacs-cc-coding-3--japanese-decode-1 (string coding spec)
+  "Decode STRING with the table-driven codec of SPEC."
   (let* ((bytes (emacs-cc-coding-3--bytes string))
          (family (car spec))
          (eol (or (and inhibit-eol-conversion 'unix) (cdr spec))))
@@ -349,29 +387,50 @@ EOL is `unix', `dos', `mac' or nil when the name has no EOL suffix."
       (emacs-cc-coding-3--eol-decode
        (if (eq family 'jis7)
            (emacs-cc-coding-3--jis7-decode bytes)
-         (plist-get (nelisp-coding-shift-jis-decode bytes) :string))
+         (emacs-cc-coding-3--sjis-decode bytes))
        eol))))
 
 (defun emacs-cc-coding-3--japanese-encode (string coding spec)
   "Encode STRING with the Japanese coding SPEC (FAMILY . EOL)."
+  (if (eq (car spec) 'utf-8)
+      (prog1 (emacs-cc-coding-3--encode-next
+              (emacs-cc-coding-3--eol-encode
+               string (unless inhibit-eol-conversion (cdr spec)))
+              'utf-8-unix)
+        (setq last-coding-system-used coding))
+    (emacs-cc-coding-3--japanese-encode-1 string coding spec)))
+
+(defun emacs-cc-coding-3--japanese-encode-1 (string coding spec)
+  "Encode STRING with the table-driven codec of SPEC."
   (let* ((family (car spec))
          (text (emacs-cc-coding-3--eol-encode
                 string (unless inhibit-eol-conversion (cdr spec))))
-         (bytes nil))
+         ;; Each distinct character is converted once per call.
+         (seen (make-hash-table :test 'eql))
+         (result nil))
     (unless (memq family '(euc euc-2004)) (require 'nelisp-coding))
     (if (eq family 'jis7)
-        (setq bytes (emacs-cc-coding-3--jis7-encode text))
-      (dolist (char (string-to-list text))
-        (let ((b (cond ((< char 128) (list char))
-                       ((>= char #x3FFF80) (list (- char #x3FFF00)))
-                       ((memq family '(euc euc-2004))
-                        (emacs-cc-coding-3--euc-encode-char char family))
-                       (t (emacs-cc-coding-3--sjis-char char family)))))
-          (setq bytes (append (reverse (or b (list 32))) bytes))))
-      (setq bytes (nreverse bytes)))
+        (setq result (emacs-cc-coding-3--unibyte
+                      (emacs-cc-coding-3--jis7-encode text)))
+      (setq result
+            (mapconcat
+             (lambda (char)
+               (or (gethash char seen)
+                   (puthash
+                    char
+                    (emacs-cc-coding-3--unibyte
+                     (or (cond
+                          ((< char 128) (list char))
+                          ((>= char #x3FFF80) (list (- char #x3FFF00)))
+                          ((memq family '(euc euc-2004))
+                           (emacs-cc-coding-3--euc-encode-char char family))
+                          (t (emacs-cc-coding-3--sjis-char char family)))
+                         '(32)))
+                    seen)))
+             text "")))
     (when (memq family '(euc euc-2004))
       (setq last-coding-system-used coding))
-    (emacs-cc-coding-3--unibyte bytes)))
+    result))
 
 ;; gnu562: installed as named wrappers over the previous definitions, not as
 ;; :around advice; advice dispatch cost about 10 us per call on top of the

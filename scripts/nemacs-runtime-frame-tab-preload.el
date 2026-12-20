@@ -194,7 +194,7 @@
                              (cons 'backend 'stub)
                              (cons 'name (concat "F" (number-to-string id)))
                              (cons 'width 80)
-                             (cons 'height 24)
+                             (cons 'height (if noninteractive 25 24))
                              (cons 'pixel-width 640)
                              (cons 'pixel-height 384)
                              (cons 'left 0)
@@ -339,8 +339,17 @@
       #'(lambda (&optional frame)
          (emacs-frame--runtime-ref (emacs-frame--runtime-get frame) 'height)))
 
-(fset 'frame-char-width '(lambda (&optional frame) 8))
-(fset 'frame-char-height '(lambda (&optional frame) 16))
+;; A batch or terminal frame has one-character cells, as in GNU; only a
+;; graphical frame keeps the 8x16 pseudo-pixel cell.
+;; The variable costs a tenth of `display-graphic-p', and redisplay asks often.
+(fset 'frame-char-width
+      #'(lambda (&optional frame)
+         (ignore frame)
+         (if window-system 8 1)))
+(fset 'frame-char-height
+      #'(lambda (&optional frame)
+         (ignore frame)
+         (if window-system 16 1)))
 
 (fset 'frame-pixel-width
       #'(lambda (&optional frame)
