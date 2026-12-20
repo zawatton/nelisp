@@ -847,4 +847,12 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
      (list (nelisp-link-symbol "wf_vmproto_run" 0 :section 'text :bind 'global :type 'func)
            (nelisp-link-symbol "nl_vmproto_mode" 0 :section 'data :bind 'global :type 'object))
      (reverse vmp--relocs))))
+(defun nelisp-vmproto-data-only-unit ()
+  "Unit for targets without the x86-64 loop: `nl_vmproto_mode' only.
+Same size as in `nelisp-vmproto-unit', mode word 0, no text, no relocations."
+  (nelisp-link-unit-make
+   "vmproto.o"
+   (list (cons 'data (make-string (if vmp--count 3240000 8192) 0)))
+   (list (nelisp-link-symbol "nl_vmproto_mode" 0 :section 'data :bind 'global :type 'object))
+   nil))
 (provide 'nelisp-vmproto)

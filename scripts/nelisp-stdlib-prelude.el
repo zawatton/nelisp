@@ -25857,6 +25857,10 @@ token rather than a process id and must never be reported as one."
                     (nelisp--syscall-read-file "/proc/self/stat")))
          (pid (and (stringp stat) (> (length stat) 0)
                    (string-to-number stat))))
+    ;; No /proc (macOS): ask the kernel through the portable syscall table.
+    (when (and (not (and (integerp pid) (> pid 0)))
+               (fboundp 'nelisp-portable-syscall))
+      (setq pid (nelisp-portable-syscall 'getpid)))
     (and (integerp pid) (> pid 0) pid)))
 
 (unless (fboundp 'emacs-pid)

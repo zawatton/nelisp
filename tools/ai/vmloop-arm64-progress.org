@@ -1,0 +1,59 @@
+#+TITLE: ARM64 port of the vmproto byte-code executor
+
+* S1 Baseline and a working ARM64 build without the new loop
+
+** S1.1 Baseline failure of the unchanged base recorded
+#+NOTE: e70c0a266, Apple M1, 8 GiB, macOS 27.0.1, GNU Emacs 31.1; 647 s wall, peak RSS 1843 MiB; first error is :adr-out-of-range in an AOT unit, before any link of the x86-64 loop.
+evidence: target/vmloop-evidence/step0-baseline.log sha256=85667ca68dba16f23c0dad108b5d948a1f9cdf7f0d6667a64a456749c2bd83d6
+
+** S1.2 Mach-O acceptance passes on the base
+evidence: target/vmloop-evidence/step0-macho.log sha256=917609d02839aa36f2da46a83ada7a4b2bd474b7f683c374b87efabee6626d1d
+
+** S1.3 target/nelisp is a macos-aarch64 binary that evaluates byte-compiled code
+cmd: target/nelisp --version | grep -q aarch64-macos && test "$(target/nelisp --eval '(progn (princ (funcall (byte-compile (lambda (x) (+ x 2))) 40)) (kill-emacs 0))')" = 42
+
+** S1.4 standalone-reader-test passes
+#+NOTE: red: call-process answers 127 on macOS (no process creation there), so the elc artifact smoke fails; the later smokes have not run.
+cmd: grep -q 'GUARD rc=0' target/vmloop-evidence/step1-reader-test.guard
+
+** S1.5 All par files compared with the stored GNU output in mode 0
+pending
+
+* S2 One source of handlers, x86-64 text unchanged
+
+** S2.1 x86-64 text is byte-identical to the r164 base
+cmd: emacs -Q --batch -L lisp -L scripts --eval '(progn (load (expand-file-name "scripts/nelisp-vmproto.el") nil t) (unless (equal (secure-hash (quote sha256) (nelisp-vmproto-text)) "1fc346d60cbe2ce5e40fada818396ab5435ad6262060b8dceebc90a58a8c6bce") (kill-emacs 1)))'
+
+** S2.2 Every raw vmp--op and vmp--b use outside the helpers has a named helper
+pending
+
+* S3 ARM64 back end
+
+** S3.1 ARM64 helpers match clang byte for byte
+pending
+
+** S3.2 Entry, exit, dispatch and simple handlers agree with mode 0
+pending
+
+** S3.3 Arithmetic, comparison, type test, car, cdr and cons handlers agree with mode 0
+pending
+
+** S3.4 Variable, call, return, generic, switch and r165 handlers agree with mode 0
+pending
+
+* S4 End to end on the Mac
+
+** S4.1 Every par file gives the same output in mode 2 and mode 0
+pending
+
+** S4.2 Collector stress passes in modes 0 and 2
+pending
+
+** S4.3 No timed job is slower in mode 2 than in mode 0
+pending
+
+** S4.4 Mode 2 is the ARM64 default
+pending
+
+** S4.5 The Linux session has passed its full gate on the branch
+pending

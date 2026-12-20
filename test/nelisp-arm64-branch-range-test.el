@@ -76,7 +76,9 @@
  (expand-file-name "../scripts/nelisp-standalone-build.el" nelisp-arm64-range-test--dir)
  '(nelisp-standalone--compile-to-unit
    nelisp-standalone--hoist-large-str-lits
-   nelisp-standalone--str-lit-blob-min))
+   nelisp-standalone--str-lit-blob-min
+   nelisp-standalone--arm64-link-unit-text+relocs
+   nelisp-standalone--vmproto-p))
 
 ;;; Assembler failure mode
 
@@ -148,6 +150,90 @@ reach, which is how the macOS stage-d leg overflowed."
            (hoisted (car (nelisp-arm64-range-test--unit-text target n))))
       (should (> unhoisted (* 2 n)))
       (should (> unhoisted (* 100 hoisted))))))
+
+;;; Far addr-of (ADR+NOP, rewritten to ADRP+ADD beyond +-1 MiB)
+
+(defun nelisp-arm64-range-test--adr-buf (kind pad-words)
+  "Buffer: KIND (`far' or `plain') ADR x3 -> `target', PAD-WORDS NOPs, `target'."
+  (let ((buf (nelisp-asm-arm64-make-buffer)))
+    (if (eq kind 'far)
+        (nelisp-asm-arm64-adr-far buf 'x3 'target)
+      (nelisp-asm-arm64-adr buf 'x3 'target))
+    (nelisp-asm-arm64-benchmark-emit buf (* 4 pad-words))
+    (nelisp-asm-arm64-define-label buf 'target)))
+
+(defun nelisp-arm64-range-test--word (text slot)
+  (nelisp-asm-arm64--read-word-le (vconcat text) slot))
+
+(ert-deftest nelisp-arm64-range-adr-far-near-is-adr-plus-nop ()
+  (let* ((buf (nelisp-arm64-range-test--adr-buf 'far 10))
+         (linked (nelisp-standalone--arm64-link-unit-text+relocs buf '("target")))
+         (text (car linked)))
+    (should (= (length text) (+ 8 40)))
+    ;; Target at byte 48: imm = 48 -> immhi = 12 (bits 23:5), immlo = 0.
+    (should (= (nelisp-arm64-range-test--word text 0)
+               (logior #x10000000 (ash 12 5) 3)))
+    (should (= (nelisp-arm64-range-test--word text 4) #xD503201F))
+    (should-not (cdr linked))
+    ;; The plain resolver patches the same ADR and keeps the NOP.
+    (let ((plain (nelisp-asm-arm64-resolve-fixups
+                  (nelisp-arm64-range-test--adr-buf 'far 10))))
+      (should (equal (substring plain 0 8) (substring text 0 8))))))
+
+(ert-deftest nelisp-arm64-range-adr-far-beyond-1mib-is-adrp-add ()
+  (let* ((pad (/ (* 2 1024 1024) 4))
+         (buf (nelisp-arm64-range-test--adr-buf 'far pad))
+         (linked (nelisp-standalone--arm64-link-unit-text+relocs buf '("target")))
+         (text (car linked)) (relocs (cdr linked)))
+    (should (= (nelisp-arm64-range-test--word text 0) (logior #x90000000 3)))
+    (should (= (nelisp-arm64-range-test--word text 4)
+               (logior #x91000000 (ash 3 5) 3)))
+    (should (equal (mapcar (lambda (r) (list (plist-get r :type) (plist-get r :offset)
+                                             (plist-get r :symbol)))
+                           relocs)
+                   '((adr-prel-pg-hi21 0 "target") (add-abs-lo12-nc 4 "target"))))
+    ;; The target must be an exported symbol of the unit.
+    (should-error (nelisp-standalone--arm64-link-unit-text+relocs
+                   (nelisp-arm64-range-test--adr-buf 'far pad) nil)
+                 :type 'nelisp-asm-arm64-error)
+    ;; The plain resolver has no relocations to fall back on.
+    (should (eq (cadr (should-error
+                       (nelisp-asm-arm64-resolve-fixups
+                        (nelisp-arm64-range-test--adr-buf 'far pad))
+                       :type 'nelisp-asm-arm64-error))
+                :adr-out-of-range))))
+
+(ert-deftest nelisp-arm64-range-lone-adr-stays-strict ()
+  (let ((pad (/ (* 2 1024 1024) 4)))
+    (dolist (resolve
+             (list #'nelisp-asm-arm64-resolve-fixups
+                   #'nelisp-standalone--arm64-link-unit-text+relocs))
+      (should (eq (cadr (should-error
+                         (funcall resolve (nelisp-arm64-range-test--adr-buf 'plain pad))
+                         :type 'nelisp-asm-arm64-error))
+                  :adr-out-of-range)))))
+
+;;; The fast byte-code loop is x86-64 only
+
+(ert-deftest nelisp-arm64-range-vmproto-unit-per-target ()
+  (load (expand-file-name "../scripts/nelisp-vmproto.el" nelisp-arm64-range-test--dir)
+        nil t t)
+  (should (nelisp-standalone--vmproto-p 'linux-x86_64))
+  (should-not (nelisp-standalone--vmproto-p 'macos-aarch64))
+  (should-not (nelisp-standalone--vmproto-p 'linux-aarch64))
+  (let ((arm (nelisp-vmproto-data-only-unit))
+        (x86 (nelisp-vmproto-unit)))
+    (should-not (assq 'text (plist-get arm :sections)))
+    (should-not (plist-get arm :relocs))
+    (should (= (length (cdr (assq 'data (plist-get arm :sections))))
+               (length (cdr (assq 'data (plist-get x86 :sections))))))
+    (should (= 0 (aref (cdr (assq 'data (plist-get arm :sections))) 0)))
+    (should (equal (mapcar (lambda (r) (plist-get r :name)) (plist-get arm :symbols))
+                   '("nl_vmproto_mode")))
+    ;; x86-64 keeps its loop text, pc32 relocations and mode word 2.
+    (should (assq 'text (plist-get x86 :sections)))
+    (should (cl-some (lambda (r) (eq (plist-get r :type) 'pc32)) (plist-get x86 :relocs)))
+    (should (= 2 (aref (cdr (assq 'data (plist-get x86 :sections))) 0)))))
 
 (provide 'nelisp-arm64-branch-range-test)
 ;;; nelisp-arm64-branch-range-test.el ends here

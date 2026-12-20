@@ -260,7 +260,9 @@ shadow would mask codegen bugs."
 
 (defun nelisp-asm-arm64-emit-fixup (buf slot-offset label type)
   "Record a 4-byte arm64 branch fixup at SLOT-OFFSET against LABEL.
-TYPE is one of `b26' / `bl26' / `b19' / `adr21'.  `b26'/`bl26' share
+TYPE is one of `b26' / `bl26' / `b19' / `adr21' / `adr21-far'.
+`adr21-far' is `adr21' for the two-word ADR+NOP pair of
+`nelisp-asm-arm64-adr-far'.  `b26'/`bl26' share
 a 26-bit immediate field at the low end of the instruction word
 (= base 0x14000000 for B, 0x94000000 for BL).  `b19' is for
 `B.cond' instructions (= base 0x54000000) where the 19-bit signed
@@ -271,7 +273,7 @@ computes the appropriate imm field at finalize time and ORs it
 into the existing constant base already written; the caller is
 responsible for emitting the 4-byte placeholder (= base only,
 imm field = 0) before recording the fixup."
-  (unless (memq type '(b26 bl26 b19 adr21))
+  (unless (memq type '(b26 bl26 b19 adr21 adr21-far))
     (signal 'nelisp-asm-arm64-error
             (list :unknown-fixup-type type)))
   (let* ((plist (nelisp-asm-arm64--unwrap buf))
@@ -432,7 +434,10 @@ O(total-bytes))."
                       (field (ash (logand imm19 #x7FFFF) 5))
                       (new  (logior cur field)))
                  (nelisp-asm-arm64--write-word-le vec slot new))))
-            ('adr21
+            ((or 'adr21 'adr21-far)
+             ;; `adr21-far' patches only the ADR word here; this plain
+             ;; resolver has no relocations to fall back on, so an
+             ;; out-of-range target is still an error.
              ;; Doc 133 P0 `addr-of': ADR patches a 21-bit *signed byte*
              ;; offset (NOT /4) into immhi:immlo.  immlo = disp[1:0]
              ;; (bits [30:29]), immhi = disp[20:2] (bits [23:5]).  PC for
@@ -660,6 +665,21 @@ intra-text — the aarch64 counterpart of x86_64 `LEA reg, [rip+sym]'
         (slot (nelisp-asm-arm64-buffer-pos buf)))
     (nelisp-asm-arm64--emit-word buf (logior #x10000000 d))
     (nelisp-asm-arm64-emit-fixup buf slot label 'adr21)))
+
+;; NOP word, the second half of the ADR+NOP pair of `nelisp-asm-arm64-adr-far'.
+(defconst nelisp-asm-arm64--nop-word #xD503201F)
+
+(defun nelisp-asm-arm64-adr-far (buf reg label)
+  "Emit `ADR Xd, LABEL' followed by a NOP, as an `adr21-far' fixup.
+The size is always 8 bytes whatever the distance.  A resolver that can
+emit relocations (the standalone unit linker) rewrites the pair to
+ADRP+ADD when LABEL is beyond +-1 MiB; the plain resolver patches the
+ADR and keeps the NOP, and signals when the target is out of range."
+  (let ((d (logand (nelisp-asm-arm64--reg-num reg) #x1F))
+        (slot (nelisp-asm-arm64-buffer-pos buf)))
+    (nelisp-asm-arm64--emit-word buf (logior #x10000000 d))
+    (nelisp-asm-arm64--emit-word buf nelisp-asm-arm64--nop-word)
+    (nelisp-asm-arm64-emit-fixup buf slot label 'adr21-far)))
 
 (defun nelisp-asm-arm64-adrp (buf reg sym &optional addend)
   "Emit `ADRP Xd, SYM' with an external page-relative relocation.

@@ -264,7 +264,9 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
   "Absolute path of this build script (= source file of the glue units).")
 
 ;;; vmproto experiment helpers (NELISP_VMPROTO=1 only)
-(defun nelisp-standalone--vmproto-p () t)
+(defun nelisp-standalone--vmproto-p (&optional target)
+  "Non-nil when the raw x86-64 fast byte-code loop is linked for TARGET."
+  (string-suffix-p "-x86_64" (symbol-name (or target nelisp-standalone--target))))
 (defun nelisp-standalone--opcount-p () (member (getenv "NELISP_OPCOUNT") '("1" "2")))
 (defun nelisp-standalone--opcount2-p () (equal (getenv "NELISP_OPCOUNT") "2"))
 (defun nelisp-standalone--opcount-form ()
@@ -362,9 +364,11 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
            (nconc (nreverse acc) tree)))
         (t tree)))
 (defun nelisp-standalone--vmproto-units (units)
-  (if (not (nelisp-standalone--vmproto-p)) units
-    (load (expand-file-name "nelisp-vmproto.el" (file-name-directory nelisp-standalone--this-file)) nil t t)
-    (append units (list (funcall 'nelisp-vmproto-unit)))))
+  (load (expand-file-name "nelisp-vmproto.el" (file-name-directory nelisp-standalone--this-file)) nil t t)
+  ;; Other targets get only the data block (mode word 0, no loop text).
+  (append units (list (if (nelisp-standalone--vmproto-p)
+                          (funcall 'nelisp-vmproto-unit)
+                        (funcall 'nelisp-vmproto-data-only-unit)))))
 
 (defconst nelisp-standalone--repo-root
   (file-name-directory
@@ -2378,11 +2382,13 @@ walker reads whatever happens to be on the stack."
 ;; reloc :addend biased by +4 (the linker uses P = va+offset+4; the
 ;; assembler emits the standard RELA -4, so a plain call or lea becomes 0).
 ;; ===================================================================
-(defun nelisp-standalone--arm64-link-unit-text+relocs (buf)
+(defun nelisp-standalone--arm64-link-unit-text+relocs (buf &optional exported)
   "Return `(TEXT . RELOCS)' for an arm64 standalone link unit.
 Local control-flow fixups are patched in TEXT.  Unresolved branch
 fixups are kept as `b26-pc' relocations so separately compiled
-standalone units can call each other."
+standalone units can call each other.  An `adr21-far' pair beyond
++-1 MiB becomes ADRP+ADD with relocations against its label, which
+must then be in EXPORTED (a list of symbol-name strings)."
   (let* ((bytes (nelisp-asm-arm64-buffer-bytes buf))
          (labels (nelisp-asm-arm64-buffer-labels buf))
          (fixups (nelisp-asm-arm64-buffer-fixups buf))
@@ -2429,7 +2435,28 @@ standalone units can call each other."
                           (field (ash (logand imm19 #x7FFFF) 5))
                           (new (logior cur field)))
                      (nelisp-asm-arm64--write-word-le vec slot new))))
-                ('adr21
+                ((and 'adr21-far
+                      (guard (not (and (>= disp (- (ash 1 20)))
+                                       (< disp (ash 1 20))))))
+                 ;; Out of ADR range: ADRP Xd + ADD Xd,Xd,#lo12 plus the
+                 ;; relocation pair, against an exported symbol.
+                 (let* ((name (if (stringp label) label (symbol-name label)))
+                        (cur (nelisp-asm-arm64--read-word-le vec slot))
+                        (d (logand cur #x1F)))
+                   (unless (member name exported)
+                     (signal 'nelisp-asm-arm64-error
+                             (list :far-adr-target-not-exported name
+                                   :at-slot slot)))
+                   (nelisp-asm-arm64--write-word-le vec slot (logior #x90000000 d))
+                   (nelisp-asm-arm64--write-word-le
+                    vec (+ slot 4) (logior #x91000000 (ash d 5) d))
+                   (push (list :offset slot :type 'adr-prel-pg-hi21
+                               :symbol name :addend 0 :section 'text)
+                         generated-relocs)
+                   (push (list :offset (+ slot 4) :type 'add-abs-lo12-nc
+                               :symbol name :addend 0 :section 'text)
+                         generated-relocs)))
+                ((or 'adr21 'adr21-far)
                  (unless (and (>= disp (- (ash 1 20)))
                               (< disp (ash 1 20)))
                    (signal 'nelisp-asm-arm64-error
@@ -4041,8 +4068,13 @@ twice appears twice; readers keep the last occurrence of each unit."
            (nelisp-aot-compiler--x86-guarded-body-facts defuns))
           (nelisp-aot-compiler--stackmap-records smap-cell))
       (dolist (d defuns) (nelisp-aot-compiler--emit-defun d buf)))
-    (let* ((arm64-linked (when (eq arch 'aarch64)
-                           (nelisp-standalone--arm64-link-unit-text+relocs buf)))
+    (let* ((arm64-linked
+            (when (eq arch 'aarch64)
+              (nelisp-standalone--arm64-link-unit-text+relocs
+               buf (mapcar (lambda (d)
+                             (let ((nm (nelisp-aot-compiler--ir-get d :name)))
+                               (if (stringp nm) nm (symbol-name nm))))
+                           defuns))))
            (smap-fixups (and smap-cell (copy-sequence (nelisp-asm-x86_64-buffer-fixups buf))))
            (text (if (eq arch 'aarch64)
                      (car arm64-linked)
