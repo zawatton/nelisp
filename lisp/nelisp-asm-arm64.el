@@ -1287,3 +1287,172 @@ f64 param from `[x29 - 8*(slot+1)]'."
          (imm9-u (logand imm9 #x1FF)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xFC400000 (ash imm9-u 12) (ash n-reg 5) t-reg))))
+
+;; ---- pure word encoders (byte-code executor back end, scripts/nelisp-vmproto-arm64.el) ----
+;;
+;; Each function returns one 32-bit instruction word and signals
+;; `nelisp-asm-arm64-error' on an operand that does not fit.  Registers are
+;; numbers 0..31; 31 is SP or XZR/WZR as the instruction defines.  SF is 1 for
+;; the 64-bit form and 0 for the 32-bit form.
+
+(defun nelisp-asm-arm64--enc-chk (what val lo hi)
+  "Signal unless integer VAL is within LO..HI; WHAT names the field."
+  (unless (and (integerp val) (<= lo val hi))
+    (signal 'nelisp-asm-arm64-error (list what val)))
+  val)
+
+(defun nelisp-asm-arm64--enc-reg (r)
+  (nelisp-asm-arm64--enc-chk :register r 0 31))
+
+(defun nelisp-asm-arm64-enc-addsub-imm (sf sub s rd rn imm12 &optional lsl12)
+  "ADD/SUB/ADDS/SUBS (immediate); SUB and S are 0 or 1, LSL12 shifts IMM12 left by 12."
+  (logior (ash sf 31) (ash sub 30) (ash s 29) #x11000000 (if lsl12 (ash 1 22) 0)
+          (ash (nelisp-asm-arm64--enc-chk :imm12 imm12 0 4095) 10)
+          (ash (nelisp-asm-arm64--enc-reg rn) 5) (nelisp-asm-arm64--enc-reg rd)))
+
+(defun nelisp-asm-arm64-enc-addsub-reg (sf sub s rd rn rm &optional shift amount)
+  "ADD/SUB/ADDS/SUBS (shifted register); SHIFT is 0 lsl, 1 lsr, 2 asr.  Register 31 is XZR."
+  (logior (ash sf 31) (ash sub 30) (ash s 29) #x0B000000
+          (ash (nelisp-asm-arm64--enc-chk :shift (or shift 0) 0 2) 22)
+          (ash (nelisp-asm-arm64--enc-reg rm) 16)
+          (ash (nelisp-asm-arm64--enc-chk :amount (or amount 0) 0 (if (= sf 1) 63 31)) 10)
+          (ash (nelisp-asm-arm64--enc-reg rn) 5) (nelisp-asm-arm64--enc-reg rd)))
+
+(defun nelisp-asm-arm64-enc-addsub-ext (sf sub s rd rn rm option amount)
+  "ADD/SUB/ADDS/SUBS (extended register); OPTION 3 is UXTX (LSL), AMOUNT 0..4.  RD and RN may be SP."
+  (logior (ash sf 31) (ash sub 30) (ash s 29) #x0B200000
+          (ash (nelisp-asm-arm64--enc-reg rm) 16)
+          (ash (nelisp-asm-arm64--enc-chk :option option 0 7) 13)
+          (ash (nelisp-asm-arm64--enc-chk :amount amount 0 4) 10)
+          (ash (nelisp-asm-arm64--enc-reg rn) 5) (nelisp-asm-arm64--enc-reg rd)))
+
+(defun nelisp-asm-arm64-enc-logic-reg (sf opc rd rn rm &optional n shift amount)
+  "AND/ORR/EOR/ANDS (shifted register), OPC 0..3; N 1 inverts RM (BIC, ORN, EON, BICS)."
+  (logior (ash sf 31) (ash (nelisp-asm-arm64--enc-chk :opc opc 0 3) 29) #x0A000000
+          (ash (or n 0) 21) (ash (nelisp-asm-arm64--enc-chk :shift (or shift 0) 0 3) 22)
+          (ash (nelisp-asm-arm64--enc-reg rm) 16)
+          (ash (nelisp-asm-arm64--enc-chk :amount (or amount 0) 0 (if (= sf 1) 63 31)) 10)
+          (ash (nelisp-asm-arm64--enc-reg rn) 5) (nelisp-asm-arm64--enc-reg rd)))
+
+(defun nelisp-asm-arm64-bitmask-imm (sf value)
+  "Return (N IMMR IMMS) encoding VALUE as a logical immediate, or nil if it has none.
+VALUE is unsigned and fits the operand width (64 bits when SF is 1, else 32)."
+  (let* ((width (if (= sf 1) 64 32)) (mask (1- (ash 1 width))) (result nil))
+    (when (and (integerp value) (<= 0 value mask) (/= value 0) (/= value mask))
+      (let ((e 2))
+        (while (and (not result) (<= e width))
+          (let* ((emask (1- (ash 1 e))) (elem (logand value emask)) (rep 0) (k 0))
+            (while (< k width) (setq rep (logior rep (ash elem k)) k (+ k e)))
+            (when (= rep value)
+              (let* ((ones (logcount elem)) (run (1- (ash 1 ones))) (r 0))
+                (while (and (< r e) (not result))
+                  ;; ROR of RUN by R inside an E-bit element
+                  (when (= elem (logand emask (logior (ash run (- r)) (ash run (- e r)))))
+                    (setq result (list (if (= e 64) 1 0) r
+                                       (logior (logand (- (* 2 e)) 63) (1- ones)))))
+                  (setq r (1+ r))))))
+          (setq e (* e 2)))))
+    result))
+
+(defun nelisp-asm-arm64-enc-logic-imm (sf opc rd rn value)
+  "AND/ORR/EOR/ANDS (immediate), OPC 0..3; VALUE must be a bitmask immediate (see `bitmask-imm')."
+  (let ((bm (nelisp-asm-arm64-bitmask-imm sf value)))
+    (unless bm (signal 'nelisp-asm-arm64-error (list :not-a-bitmask-immediate value)))
+    (logior (ash sf 31) (ash (nelisp-asm-arm64--enc-chk :opc opc 0 3) 29) #x12000000
+            (ash (nth 0 bm) 22) (ash (nth 1 bm) 16) (ash (nth 2 bm) 10)
+            (ash (nelisp-asm-arm64--enc-reg rn) 5) (nelisp-asm-arm64--enc-reg rd))))
+
+(defun nelisp-asm-arm64-enc-movwide (sf opc rd imm16 hw)
+  "MOVN (OPC 0), MOVZ (OPC 2) or MOVK (OPC 3) of IMM16 shifted left by 16 * HW."
+  (unless (memq opc '(0 2 3)) (signal 'nelisp-asm-arm64-error (list :opc opc)))
+  (logior (ash sf 31) (ash opc 29) #x12800000
+          (ash (nelisp-asm-arm64--enc-chk :hw hw 0 (if (= sf 1) 3 1)) 21)
+          (ash (nelisp-asm-arm64--enc-chk :imm16 imm16 0 65535) 5) (nelisp-asm-arm64--enc-reg rd)))
+
+(defun nelisp-asm-arm64-enc-bfm (sf opc rd rn immr imms)
+  "SBFM (OPC 0) or UBFM (OPC 2)."
+  (unless (memq opc '(0 2)) (signal 'nelisp-asm-arm64-error (list :opc opc)))
+  (let ((hi (if (= sf 1) 63 31)))
+    (logior (ash sf 31) (ash opc 29) #x13000000 (ash sf 22)
+            (ash (nelisp-asm-arm64--enc-chk :immr immr 0 hi) 16)
+            (ash (nelisp-asm-arm64--enc-chk :imms imms 0 hi) 10)
+            (ash (nelisp-asm-arm64--enc-reg rn) 5) (nelisp-asm-arm64--enc-reg rd))))
+
+(defun nelisp-asm-arm64-enc-lsl-imm (sf rd rn amount)
+  "LSL Rd, Rn, #AMOUNT (UBFM alias)."
+  (let ((w (if (= sf 1) 64 32)))
+    (nelisp-asm-arm64--enc-chk :amount amount 0 (1- w))
+    (nelisp-asm-arm64-enc-bfm sf 2 rd rn (mod (- w amount) w) (- w 1 amount))))
+
+(defun nelisp-asm-arm64-enc-lsr-imm (sf rd rn amount)
+  "LSR Rd, Rn, #AMOUNT (UBFM alias)."
+  (nelisp-asm-arm64-enc-bfm sf 2 rd rn amount (if (= sf 1) 63 31)))
+
+(defun nelisp-asm-arm64-enc-asr-imm (sf rd rn amount)
+  "ASR Rd, Rn, #AMOUNT (SBFM alias)."
+  (nelisp-asm-arm64-enc-bfm sf 0 rd rn amount (if (= sf 1) 63 31)))
+
+(defun nelisp-asm-arm64-enc-csel (sf rd rn rm cond-sym)
+  "CSEL Rd, Rn, Rm, COND-SYM."
+  (logior (ash sf 31) #x1A800000 (ash (nelisp-asm-arm64--enc-reg rm) 16)
+          (ash (nelisp-asm-arm64--cond-num cond-sym) 12)
+          (ash (nelisp-asm-arm64--enc-reg rn) 5) (nelisp-asm-arm64--enc-reg rd)))
+
+(defun nelisp-asm-arm64-enc-ldst-uimm (size opc rt rn byte-offset)
+  "LDR/STR family, unsigned scaled offset.  SIZE 0..3 (log2 bytes); OPC 0 store, 1 load,
+2 or 3 sign-extending load.  BYTE-OFFSET must be a multiple of the access size, up to 4095 units."
+  (let ((unit (ash 1 size)))
+    (nelisp-asm-arm64--enc-chk :size size 0 3)
+    (unless (and (integerp byte-offset) (>= byte-offset 0) (= 0 (% byte-offset unit))
+                 (<= (/ byte-offset unit) 4095))
+      (signal 'nelisp-asm-arm64-error (list :scaled-offset byte-offset size)))
+    (logior (ash size 30) #x39000000 (ash (nelisp-asm-arm64--enc-chk :opc opc 0 3) 22)
+            (ash (/ byte-offset unit) 10) (ash (nelisp-asm-arm64--enc-reg rn) 5)
+            (nelisp-asm-arm64--enc-reg rt))))
+
+(defun nelisp-asm-arm64-enc-ldst-simm (size opc rt rn offset)
+  "LDUR/STUR family, unscaled signed 9-bit OFFSET (-256..255)."
+  (logior (ash (nelisp-asm-arm64--enc-chk :size size 0 3) 30) #x38000000
+          (ash (nelisp-asm-arm64--enc-chk :opc opc 0 3) 22)
+          (ash (logand (nelisp-asm-arm64--enc-chk :offset offset -256 255) #x1FF) 12)
+          (ash (nelisp-asm-arm64--enc-reg rn) 5) (nelisp-asm-arm64--enc-reg rt)))
+
+(defun nelisp-asm-arm64-enc-ldst-reg (size opc rt rn rm scaled)
+  "LDR/STR family, register offset Xm (LSL by SIZE when SCALED is non-nil, else no shift)."
+  (logior (ash (nelisp-asm-arm64--enc-chk :size size 0 3) 30) #x38200800
+          (ash (nelisp-asm-arm64--enc-chk :opc opc 0 3) 22)
+          (ash (nelisp-asm-arm64--enc-reg rm) 16) (ash 3 13) (if scaled (ash 1 12) 0)
+          (ash (nelisp-asm-arm64--enc-reg rn) 5) (nelisp-asm-arm64--enc-reg rt)))
+
+(defun nelisp-asm-arm64-enc-b (byte-offset &optional link)
+  "B (or BL when LINK) with a word-aligned BYTE-OFFSET within +-128 MiB."
+  (unless (and (integerp byte-offset) (= 0 (% byte-offset 4))
+               (<= (- (ash 1 27)) byte-offset (1- (ash 1 27))))
+    (signal 'nelisp-asm-arm64-error (list :branch-offset byte-offset)))
+  (logior (if link #x94000000 #x14000000) (logand (ash byte-offset -2) #x3FFFFFF)))
+
+(defun nelisp-asm-arm64-enc-bcond (cond-sym byte-offset)
+  "B.COND-SYM with a word-aligned BYTE-OFFSET within +-1 MiB."
+  (unless (and (integerp byte-offset) (= 0 (% byte-offset 4))
+               (<= (- (ash 1 20)) byte-offset (- (ash 1 20) 4)))
+    (signal 'nelisp-asm-arm64-error (list :cond-branch-offset byte-offset)))
+  (logior #x54000000 (ash (logand (ash byte-offset -2) #x7FFFF) 5)
+          (nelisp-asm-arm64--cond-num cond-sym)))
+
+(defun nelisp-asm-arm64-enc-adr (rd byte-offset)
+  "ADR Rd, pc + BYTE-OFFSET (within +-1 MiB)."
+  (nelisp-asm-arm64--enc-chk :adr-offset byte-offset (- (ash 1 20)) (1- (ash 1 20)))
+  (logior #x10000000 (ash (logand byte-offset 3) 29)
+          (ash (logand (ash byte-offset -2) #x7FFFF) 5) (nelisp-asm-arm64--enc-reg rd)))
+
+(defun nelisp-asm-arm64-enc-adrp (rd)
+  "ADRP Rd with a zero page offset (the linker patches it)."
+  (logior #x90000000 (nelisp-asm-arm64--enc-reg rd)))
+
+(defun nelisp-asm-arm64-enc-br (rn)
+  "BR Xn."
+  (logior #xD61F0000 (ash (nelisp-asm-arm64--enc-reg rn) 5)))
+
+(defun nelisp-asm-arm64-enc-ret (&optional rn)
+  "RET Xn (X30 by default)."
+  (logior #xD65F0000 (ash (nelisp-asm-arm64--enc-reg (or rn 30)) 5)))

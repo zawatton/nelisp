@@ -9,10 +9,27 @@
 (defvar vmp--labels nil)
 (defvar vmp--fix nil)   ; (pos . label) rel32 fixups, relative to pos+4
 (defvar vmp--relocs nil)
+;; Back end: `x86-64' (default) or `arm64' (scripts/nelisp-vmproto-arm64.el).  Every helper below is defined
+;; with `vmp--defop': on arm64 it calls the function of the same name with the prefix `vmp-arm64-'.
+(defvar vmp--backend 'x86-64)
+(defvar vmp--tracing nil "When non-nil (arm64 only), `vmp--trace-log' collects helper calls and labels.")
+(defvar vmp--trace-log nil)
+(defmacro vmp--defop (name args &rest body)
+  "Define helper NAME with ARGS and x86-64 BODY; on arm64 call `vmp-arm64-<rest of NAME>'."
+  (let* ((arm (intern (concat "vmp-arm64" (substring (symbol-name name) 3))))
+         (doc (and (stringp (car body)) (cdr body) (list (car body))))
+         (body (if doc (cdr body) body)))
+    `(defun ,name ,args ,@doc
+       (if (eq vmp--backend 'arm64)
+           (progn (when vmp--tracing (push (list ',name (list ,@args) vmp--pos) vmp--trace-log))
+                  (,arm ,@args))
+         ,@body))))
 
 (defun vmp--b (&rest bs) (dolist (b bs) (push (logand b 255) vmp--bytes) (setq vmp--pos (1+ vmp--pos))))
 (defun vmp--d32 (v) (vmp--b v (ash v -8) (ash v -16) (ash v -24)))
-(defun vmp--label (name) (push (cons name vmp--pos) vmp--labels))
+(defun vmp--label (name)
+  (when vmp--tracing (push (list 'label name vmp--pos) vmp--trace-log))
+  (push (cons name vmp--pos) vmp--labels))
 (defun vmp--rel32 (label) (push (cons vmp--pos label) vmp--fix) (vmp--d32 0))
 
 ;; operand forms: integer = register, (M base disp [index scale]) = memory
@@ -43,7 +60,7 @@
       (vmp--b imm8))))
 
 (defmacro vmp--def (name w opc &optional imm)
-  `(defun ,name (reg rm ,@(if imm '(imm))) (vmp--op ,w ,opc reg rm ,@(if imm '(imm)))))
+  `(vmp--defop ,name (reg rm ,@(if imm '(imm))) (vmp--op ,w ,opc reg rm ,@(if imm '(imm)))))
 (vmp--def vmp-mov-load t #x8b)       ; mov reg,[rm]
 (vmp--def vmp-mov-store t #x89)      ; mov [rm],reg  (reg=src)
 (vmp--def vmp-lea t #x8d)
@@ -60,73 +77,81 @@
 (vmp--def vmp-cmovle t '(#x0f #x4e))
 (vmp--def vmp-cmovge t '(#x0f #x4d))
 (defun vmp--l (op s) (intern (format "b%d%s" op s)))
-(defun vmp-addi-r (dst src) (vmp--op t #x01 src dst))
-(defun vmp-addi32 (rm imm) (vmp--op t #x81 0 rm) (vmp--d32 imm))
-(defun vmp-addi (rm imm) (vmp--op t #x83 0 rm imm))
-(defun vmp-subi (rm imm) (vmp--op t #x83 5 rm imm))
-(defun vmp-cmpi (rm imm) (vmp--op t #x83 7 rm imm))
-(defun vmp-sari (rm imm) (vmp--op t #xc1 7 rm imm))
-(defun vmp-shli (rm imm) (vmp--op t #xc1 4 rm imm))
-(defun vmp-shri (rm imm) (vmp--op t #xc1 5 rm imm))
-(defun vmp-neg (rm) (vmp--op t #xf7 3 rm))
-(defun vmp-dec (rm) (vmp--op t #xff 1 rm))
-(defun vmp-testi8 (rm imm) (vmp--op nil #xf6 0 rm imm))
-(defun vmp-movi32 (reg imm) (when (>= reg 8) (vmp--b #x41)) (vmp--b (+ #xb8 (logand reg 7))) (vmp--d32 imm))
-(defun vmp-jmp-mem (rm) (vmp--op nil #xff 4 rm))
+(vmp--defop vmp-addi-r (dst src) (vmp--op t #x01 src dst))
+(vmp--defop vmp-addi32 (rm imm) (vmp--op t #x81 0 rm) (vmp--d32 imm))
+(vmp--defop vmp-addi (rm imm) (vmp--op t #x83 0 rm imm))
+(vmp--defop vmp-subi (rm imm) (vmp--op t #x83 5 rm imm))
+(vmp--defop vmp-cmpi (rm imm) (vmp--op t #x83 7 rm imm))
+(vmp--defop vmp-sari (rm imm) (vmp--op t #xc1 7 rm imm))
+(vmp--defop vmp-shli (rm imm) (vmp--op t #xc1 4 rm imm))
+(vmp--defop vmp-shri (rm imm) (vmp--op t #xc1 5 rm imm))
+(vmp--defop vmp-neg (rm) (vmp--op t #xf7 3 rm))
+(vmp--defop vmp-dec (rm) (vmp--op t #xff 1 rm))
+(vmp--defop vmp-testi8 (rm imm) (vmp--op nil #xf6 0 rm imm))
+(vmp--defop vmp-movi32 (reg imm) (when (>= reg 8) (vmp--b #x41)) (vmp--b (+ #xb8 (logand reg 7))) (vmp--d32 imm))
+(vmp--defop vmp-jmp-mem (rm) (vmp--op nil #xff 4 rm))
 (defun vmp-push (r) (when (>= r 8) (vmp--b #x41)) (vmp--b (+ #x50 (logand r 7))))
 (defun vmp-pop (r) (when (>= r 8) (vmp--b #x41)) (vmp--b (+ #x58 (logand r 7))))
+;; Entry and exit frames.  x86-64: six pushes and a pad slot (rsp+0).  arm64: one 80-byte frame, see
+;; `vmp-arm64-enter'.  `vmp-pop-pad' reads the pad word (x86-64 pops it, arm64 only loads it).
+(vmp--defop vmp-enter ()
+  (dolist (r (list vmp-rbx vmp-rbp vmp-r12 vmp-r13 vmp-r14 vmp-r15)) (vmp-push r))
+  (vmp-subi vmp-rsp 8))
+(vmp--defop vmp-pop-pad (reg) (vmp-pop reg))
+(vmp--defop vmp-leave ()
+  (dolist (r (list vmp-r15 vmp-r14 vmp-r13 vmp-r12 vmp-rbp vmp-rbx)) (vmp-pop r)))
 (defvar vmp--stubs nil)
 (defun vmp-dj (cc id) (push id vmp--stubs) (vmp-jcc cc (intern (format "dx%d" id))))
-(defun vmp-jcc (cc label)
+(vmp--defop vmp-jcc (cc label)
   (vmp--b #x0f (pcase cc ('o #x80) ('b #x82) ('ae #x83) ('ne #x85) ('le #x8e) ('e #x84) ('l #x8c) ('ge #x8d) ('g #x8f) ('a #x87)))
   (vmp--rel32 label))
-(defun vmp-jmp (label) (vmp--b #xe9) (vmp--rel32 label))
-(defun vmp-lea-label (reg label) (vmp--b (if (>= reg 8) #x4c #x48) #x8d (logior (ash (logand reg 7) 3) 5)) (vmp--rel32 label))
-(defun vmp-call-sym (sym)
+(vmp--defop vmp-jmp (label) (vmp--b #xe9) (vmp--rel32 label))
+(vmp--defop vmp-lea-label (reg label) (vmp--b (if (>= reg 8) #x4c #x48) #x8d (logior (ash (logand reg 7) 3) 5)) (vmp--rel32 label))
+(vmp--defop vmp-call-sym (sym)
   (vmp--b #xe8)
   (push (list :offset vmp--pos :type 'pc32 :symbol sym :addend 0 :section 'text) vmp--relocs)
   (vmp--d32 0))
 
 
-(defun vmp-andi32 (rm imm) (vmp--op nil #x83 4 rm imm))
-(defun vmp-andi (rm imm) (vmp--op t #x83 4 rm imm))
-(defun vmp-and32i32 (rm imm) (vmp--op nil #x81 4 rm) (vmp--d32 imm))
-(defun vmp-cmpi32 (rm imm) (vmp--op t #x81 7 rm) (vmp--d32 imm))
-(defun vmp-stimm (rm imm) (vmp--op t #xc7 0 rm) (vmp--d32 imm))
-(defun vmp-cmpb (rm imm) (vmp--op nil #x80 7 rm imm))
-(defun vmp-lea-sym (reg sym)
+(vmp--defop vmp-andi32 (rm imm) (vmp--op nil #x83 4 rm imm))
+(vmp--defop vmp-andi (rm imm) (vmp--op t #x83 4 rm imm))
+(vmp--defop vmp-and32i32 (rm imm) (vmp--op nil #x81 4 rm) (vmp--d32 imm))
+(vmp--defop vmp-cmpi32 (rm imm) (vmp--op t #x81 7 rm) (vmp--d32 imm))
+(vmp--defop vmp-stimm (rm imm) (vmp--op t #xc7 0 rm) (vmp--d32 imm))
+(vmp--defop vmp-cmpb (rm imm) (vmp--op nil #x80 7 rm imm))
+(vmp--defop vmp-lea-sym (reg sym)
   (vmp--b (if (>= reg 8) #x4c #x48) #x8d (logior (ash (logand reg 7) 3) 5))
   (push (list :offset vmp--pos :type 'pc32 :symbol sym :addend 0 :section 'text) vmp--relocs)
   (vmp--d32 0))
-(defun vmp-mov (dst src) (vmp--op t #x89 src dst))
-(defun vmp-ld (reg base disp) (vmp-mov-load reg (list 'M base disp)))
-(defun vmp-st (base disp reg) (vmp-mov-store reg (list 'M base disp)))
-(defun vmp-sti (base disp imm) (vmp-stimm (list 'M base disp) imm))
-(defun vmp-addm1 (base disp imm) (vmp--op t #x83 0 (list 'M base disp) imm))
-(defun vmp-subm1 (base disp imm) (vmp--op t #x83 5 (list 'M base disp) imm))
+(vmp--defop vmp-mov (dst src) (vmp--op t #x89 src dst))
+(vmp--defop vmp-ld (reg base disp) (vmp-mov-load reg (list 'M base disp)))
+(vmp--defop vmp-st (base disp reg) (vmp-mov-store reg (list 'M base disp)))
+(vmp--defop vmp-sti (base disp imm) (vmp-stimm (list 'M base disp) imm))
+(vmp--defop vmp-addm1 (base disp imm) (vmp--op t #x83 0 (list 'M base disp) imm))
+(vmp--defop vmp-subm1 (base disp imm) (vmp--op t #x83 5 (list 'M base disp) imm))
 ;; Operation-named helpers (the seam for another back end).  Operands are registers (integers) or
 ;; (M base disp [index scale]) memory forms; immediates are plain integers.
-(defun vmp-test32 (a b)
+(vmp--defop vmp-test32 (a b)
   "Set the flags from the 32-bit AND of registers A and B; nothing is written.
 Callers branch on e/ne."
   (vmp--op nil #x85 b a))
-(defun vmp-test64 (a b)
+(vmp--defop vmp-test64 (a b)
   "Set the flags from the 64-bit AND of registers A and B; nothing is written.
 Callers branch on e/ne."
   (vmp--op t #x85 b a))
-(defun vmp-cmp32i (rm imm)
+(vmp--defop vmp-cmp32i (rm imm)
   "Compare the low 32 bits of RM with the signed byte IMM (-128..127).
 Sets the flags only."
   (vmp--op nil #x83 7 rm imm))
-(defun vmp-and32 (dst src)
+(vmp--defop vmp-and32 (dst src)
   "DST = DST & SRC on 32 bits (the upper half of DST is cleared); registers only.
 The flags are set but the callers do not use them."
   (vmp--op nil #x21 src dst))
-(defun vmp-movi64 (reg imm)
+(vmp--defop vmp-movi64 (reg imm)
   "REG = IMM, a 32-bit constant sign-extended to 64 bits (-1 gives all ones).
 The flags are untouched."
   (vmp--op t #xc7 0 reg) (vmp--d32 imm))
-(defun vmp-ret ()
+(vmp--defop vmp-ret ()
   "Return to the caller (pops the return address)."
   (vmp--b #xc3))
 (defconst vmp-rsp 4) (defconst vmp-r8 8) (defconst vmp-r9 9) (defconst vmp-r10 10) (defconst vmp-r11 11)
@@ -151,9 +176,9 @@ The flags are untouched."
     (vmp--label l) (funcall thunk) (push (cons op l) vmp-handlers)))
 
 
-(defun vmp-movq-to-xmm (x r) (vmp--b #x66) (vmp--op t '(#x0f #x6e) x r))
-(defun vmp-movq-from-xmm (r x) (vmp--b #x66) (vmp--op t '(#x0f #x7e) x r))
-(defun vmp-and64i32 (rm imm) (vmp--op t #x81 4 rm) (vmp--d32 imm))
+(vmp--defop vmp-movq-to-xmm (x r) (vmp--b #x66) (vmp--op t '(#x0f #x6e) x r))
+(vmp--defop vmp-movq-from-xmm (r x) (vmp--b #x66) (vmp--op t '(#x0f #x7e) x r))
+(vmp--defop vmp-and64i32 (rm imm) (vmp--op t #x81 4 rm) (vmp--d32 imm))
 (defun vmp--rbxp (_op k reg)
   "REG = rbx - 8 * argc (the caller's stack pointer once the arguments are consumed)."
   (if k (vmp-lea reg (list 'M vmp-rbx (- (* 8 k))))
@@ -479,13 +504,24 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
   (vmp-cmpi 0 -2) (vmp-jcc 'ne 'exiterr)
   (vmp-sub64 vmp-rsi vmp-r12) (vmp-jmp 'dx12))
 
-(defun nelisp-vmproto-text ()
-  (setq vmp--vf 0 vmp--stubs nil vmp--bytes nil vmp--pos 0 vmp--labels nil vmp--fix nil vmp--relocs nil vmp-handlers nil)
+(defconst vmp--src-dir (file-name-directory (or load-file-name buffer-file-name default-directory)))
+(defun nelisp-vmproto-text (&optional backend)
+  "Return the executor text for BACKEND (`x86-64' by default, or `arm64')."
+  (let ((vmp--backend (or backend vmp--backend)))
+    (pcase vmp--backend
+      ('x86-64)
+      ('arm64
+       (when vmp--count (error "vmproto: the counting build (NELISP_OPCOUNT) is not supported on arm64"))
+       (unless (fboundp 'vmp-arm64-finish) (load (expand-file-name "nelisp-vmproto-arm64.el" vmp--src-dir) nil t t)))
+      (_ (error "vmproto: unknown back end %S" vmp--backend)))
+    (vmp--text)))
+(defun vmp--text ()
+  (setq vmp--vf 0 vmp--stubs nil vmp--bytes nil vmp--pos 0 vmp--labels nil vmp--fix nil vmp--relocs nil vmp-handlers nil
+        vmp--trace-log nil)
   (let ((sym-off 0))
     ;; entry: rdi data, rsi length, rdx mem, rcx depth, r8 cdata, r9 nconst
     (vmp--label 'entry)
-    (dolist (r (list vmp-rbx vmp-rbp vmp-r12 vmp-r13 vmp-r14 vmp-r15)) (vmp-push r))
-    (vmp-subi 4 8)
+    (vmp-enter)
     (vmp-mov vmp-r13 vmp-rdi) (vmp-mov vmp-r14 vmp-rdx) (vmp-mov vmp-rbp 8)
     (vmp-lea-sym vmp-r15 "nl_vmproto_mode")
     (when vmp--count (vmp-sti vmp-r15 1067008 0))
@@ -537,11 +573,11 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
     (vmp-mov-load vmp-rdx (list 'M vmp-r15 56)) (vmp-neg vmp-rdx) (vmp-addi32 vmp-rdx 255)
     (vmp-shli vmp-rdx 2) (vmp-addi vmp-rdx 1) (vmp-mov-store vmp-rdx (list 'M vmp-rcx 0))
     (vmp-ld vmp-rdx vmp-r15 8) (vmp-shli vmp-rdx 6) (vmp-addi-r vmp-rsp vmp-rdx)
-    (vmp-pop vmp-rcx) (vmp-st vmp-r15 2168 vmp-rcx)
+    (vmp-pop-pad vmp-rcx) (vmp-st vmp-r15 2168 vmp-rcx)
     (vmp-cmpi (list 'M vmp-r15 2136) 0) (vmp-jcc 'e 'exitok)
     (vmp-sti vmp-r15 2136 0) (vmp-movi64 0 -1)
     (vmp--label 'exitok)
-    (dolist (r (list vmp-r15 vmp-r14 vmp-r13 vmp-r12 vmp-rbp vmp-rbx)) (vmp-pop r))
+    (vmp-leave)
     (vmp-ret)
     (vmp--label 'exiterr) (vmp-sti vmp-r15 2136 1) (vmp-jmp 'exit)
     ;; The branch count ran out (r12 = the target already).  wf_bytecode_back_poll does nothing but restart
@@ -852,16 +888,18 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
       (vmp--label (intern (format "t%d" k)))
       (vmp-jmp (or (cdr (assq k vmp-handlers)) 'exit1)))
     ;; resolve fixups
-    (let ((out (make-vector vmp--pos 0)) (i 0))
-      (dolist (b (nreverse vmp--bytes)) (aset out i b) (setq i (1+ i)))
-      (dolist (f vmp--fix)
-        (let* ((at (car f)) (to (cdr (assq (cdr f) vmp--labels))) (rel (- to (+ at 4))))
-          (unless to (error "vmproto: label %S" (cdr f)))
-          (dotimes (j 4) (aset out (+ at j) (logand (ash rel (* -8 j)) 255)))))
-      (apply #'unibyte-string (append out nil)))))
+    (if (eq vmp--backend 'arm64)
+        (vmp-arm64-finish)
+      (let ((out (make-vector vmp--pos 0)) (i 0))
+        (dolist (b (nreverse vmp--bytes)) (aset out i b) (setq i (1+ i)))
+        (dolist (f vmp--fix)
+          (let* ((at (car f)) (to (cdr (assq (cdr f) vmp--labels))) (rel (- to (+ at 4))))
+            (unless to (error "vmproto: label %S" (cdr f)))
+            (dotimes (j 4) (aset out (+ at j) (logand (ash rel (* -8 j)) 255)))))
+        (apply #'unibyte-string (append out nil))))))
 
-(defun nelisp-vmproto-unit ()
-  (let* ((text (nelisp-vmproto-text)))
+(defun nelisp-vmproto-unit (&optional backend)
+  (let* ((text (nelisp-vmproto-text backend)))
     (nelisp-link-unit-make
      "vmproto.o"
      (list (cons 'text text) (cons 'data ;; Word 0 is the switch: 2 = the fast loop runs any frame it can recover
