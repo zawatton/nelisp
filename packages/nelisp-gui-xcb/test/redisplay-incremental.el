@@ -4327,6 +4327,29 @@ every edit; with FRESH non-nil the last one builds a new matrix."
       ;; Ten rows: lines 0 to 9 share a slice, lower ones read past point.
       (should (equal (nreverse ends) '(13 13 13 13 23 63))))))
 
+;; Tab stops count the line prefix, and a tab may come from a display table.
+(ert-deftest emacs-redisplay-test-tab-stops-with-prefix-and-display-table ()
+  (with-temp-buffer
+    (insert "\tx\nab\tc\n")
+    (let ((emacs-redisplay--xcb-window-p nil)
+          (emacs-redisplay--pixel-cell-width nil)
+          (emacs-redisplay-default-tab-width 8))
+      (cl-flet ((cells (from to)
+                  (cl-count-if
+                   (lambda (token)
+                     (and (emacs-redisplay-glyph-p token)
+                          (<= from (emacs-redisplay-glyph-buf-pos token))
+                          (< (emacs-redisplay-glyph-buf-pos token) to)))
+                   (emacs-redisplay--display-tokens
+                    (buffer-string) 1 (current-buffer) nil))))
+        (should (equal (list (cells 1 2) (cells 6 7)) '(8 6)))
+        (put-text-property 1 (point-max) 'line-prefix "   ")
+        (should (equal (list (cells 1 2) (cells 6 7)) '(5 3)))
+        (remove-text-properties 1 (point-max) '(line-prefix nil))
+        (setq buffer-display-table (make-display-table))
+        (aset buffer-display-table ?\t (vector ?> ?\t))
+        (should (equal (list (cells 1 2) (cells 6 7)) '(8 6)))))))
+
 ;; Hiding text with an overlay changes no buffer tick.
 (ert-deftest emacs-redisplay-test-terminal-snapshot-sees-overlays ()
   (with-temp-buffer

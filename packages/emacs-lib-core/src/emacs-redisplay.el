@@ -5796,10 +5796,30 @@ FACE-HEIGHT is the live height when the resolved plist omits it."
                (or (equal family requested-family) cjk-metric)
                (cons advance family)))
       (error nil))))
+(defvar emacs-redisplay--tab-line-start nil
+  "Where the line being tokenized starts, or nil.
+GNU Emacs measures tab stops from the left edge of the line prefix.")
+
+(defun emacs-redisplay--tab-prefix-size (buffer)
+  "Return (CELLS . PIXELS) of the prefix of the tokenized line in BUFFER."
+  (let* ((start emacs-redisplay--tab-line-start)
+         (prefix (and start
+                      (let ((emacs-redisplay--tab-line-start nil)
+                            (emacs-redisplay--token-pixel-x nil))
+                        (emacs-redisplay--prefix-glyphs start buffer nil 1000)))))
+    (if prefix
+        (cons (apply #'+ (mapcar #'emacs-redisplay-glyph-width prefix))
+              (if emacs-redisplay--pixel-cell-width
+                  (emacs-redisplay--pixel-glyph-sequence-width
+                   prefix emacs-redisplay--pixel-cell-width)
+                0))
+      '(0 . 0))))
+
 (defun emacs-redisplay--tab-glyphs (pos face display buffer overlays col)
   "Return (GLYPHS . COLUMN) for a tab at POS that starts in column COL.
 GLYPHS are the spaces up to the next tab stop, last one first."
-  (let ((tab (max 1 emacs-redisplay-default-tab-width)) (out nil))
+  (let ((tab (max 1 emacs-redisplay-default-tab-width)) (out nil)
+        (prefix (emacs-redisplay--tab-prefix-size buffer)))
     (if (and emacs-redisplay--token-pixel-x
              (numberp emacs-redisplay--pixel-cell-width)
              (> emacs-redisplay--pixel-cell-width 0))
@@ -5808,7 +5828,8 @@ GLYPHS are the spaces up to the next tab stop, last one first."
                (space-pixels (or (emacs-redisplay-glyph-pixel-advance space-glyph)
                                  emacs-redisplay--pixel-cell-width))
                (stop (* tab space-pixels))
-               (advance (- stop (% emacs-redisplay--token-pixel-x stop))))
+               (advance (- stop (% (+ (cdr prefix) emacs-redisplay--token-pixel-x)
+                                   stop))))
           ;; GNU xdisp advances to the next pixel tab stop, then skips
           ;; that stop if less than one font space remains.
           (when (< advance space-pixels)
@@ -5826,7 +5847,7 @@ GLYPHS are the spaces up to the next tab stop, last one first."
             (setq col (+ col spaces)
                   emacs-redisplay--token-pixel-x
                   (+ emacs-redisplay--token-pixel-x advance))))
-      (let ((spaces (- tab (% col tab))))
+      (let ((spaces (- tab (% (+ (car prefix) col) tab))))
         (dotimes (_ spaces)
           (push (emacs-redisplay--make-text-glyph
                  ?\s pos face display buffer overlays) out))
@@ -6054,6 +6075,11 @@ Visible characters are processed in runs bounded by property and overlay
 changes.  Source positions remain absolute even when display text shrinks."
   (let* ((out nil) (i 0) (col 0) (previous nil)
          (hidden-before emacs-redisplay--hidden-before-text)
+         (emacs-redisplay--tab-line-start
+          (and (emacs-redisplay--standard-buffer-p buffer)
+               (with-current-buffer buffer
+                 (or (<= start (point-min)) (eq (char-before start) ?\n)))
+               start))
          (emacs-redisplay--token-pixel-x
           (and (numberp emacs-redisplay--pixel-cell-width)
                (> emacs-redisplay--pixel-cell-width 0) 0))
@@ -6209,6 +6235,8 @@ changes.  Source positions remain absolute even when display text shrinks."
                                     (emacs-redisplay--region-face
                                      buffer char-pos face)) out)
                         (setq col 0 hidden-before nil previous nil)
+                        (when emacs-redisplay--tab-line-start
+                          (setq emacs-redisplay--tab-line-start (1+ char-pos)))
                         (when emacs-redisplay--token-pixel-x
                           (setq emacs-redisplay--token-pixel-x 0)))
                        ((and previous (or (< char ?\s) (> char ?~))
@@ -6223,8 +6251,14 @@ changes.  Source positions remain absolute even when display text shrinks."
                                         (append table-entry nil)))
                               (last-glyph nil))
                           (dolist (mapped-char mapped)
+                            ;; `whitespace-mode' shows a tab as a mark and a tab.
+                            (when (eq mapped-char ?\t)
+                              (let ((tab (emacs-redisplay--tab-glyphs
+                                          char-pos face nil buffer active col)))
+                                (setq out (append (car tab) out) col (cdr tab)
+                                      previous nil hidden-before nil)))
                             (when (and (integerp mapped-char)
-                                       (/= mapped-char ?\n))
+                                       (not (memq mapped-char '(?\n ?\t))))
                               (let ((glyph
                                      (emacs-redisplay--make-text-glyph
                                       mapped-char char-pos face nil buffer active)))
