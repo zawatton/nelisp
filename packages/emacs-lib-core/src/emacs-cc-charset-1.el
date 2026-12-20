@@ -292,6 +292,10 @@
         (file (emacs-cc-charset--map-file mapfile))
         (acc nil) (n 0) toks (file-name-handler-alist nil))
     (with-temp-buffer
+      ;; GNU reads the map in C.  Keep the coding machinery out: while the
+      ;; bootstrap rebuilds the coding systems, the default value
+      ;; `utf-8-unix' names a system that does not exist yet.
+      (setq-local buffer-file-coding-system nil)
       (insert-file-contents file)
       (setq toks (emacs-cc-charset--read-numbers)))
     (while toks
