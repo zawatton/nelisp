@@ -13251,7 +13251,9 @@ Wide characters and explicit newlines contribute their display widths."
                              text (or text-width
                                       (emacs-window-window-width mini))
                              frame-lines pixel-width)))
-                  (emacs-window-resize-mini-window lines))
+                  ;; GNU Emacs fits a message exactly when its command ends;
+                  ;; `grow-only' is for a minibuffer that is in use.
+                  (emacs-window-resize-mini-window lines (not active)))
               (emacs-window-resize-mini-window 1 t))
           (emacs-window-resize-mini-window 1 t))))))
 

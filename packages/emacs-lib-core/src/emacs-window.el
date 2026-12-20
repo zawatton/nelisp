@@ -425,9 +425,9 @@ REALIZED-WIDTH and CHAR-WIDTH optionally record physical split widths."
             (emacs-window-total-lines emacs-minibuffer--window) mini-height
             (emacs-window-top-line emacs-minibuffer--window) (+ top (- lines mini-height))))))
 
-(defun emacs-window-resize-mini-window (requested-lines &optional force-one)
+(defun emacs-window-resize-mini-window (requested-lines &optional exact)
   "Resize the detached minibuffer to REQUESTED-LINES when policy allows.
-FORCE-ONE restores its normal one-line height.  The ordinary window tree
+EXACT sets that height whatever the policy is.  The ordinary window tree
 is relaid out only when the minibuffer height actually changes."
   (let ((mini (and (boundp 'emacs-minibuffer--window)
                    emacs-minibuffer--window)))
@@ -440,7 +440,7 @@ is relaid out only when the minibuffer height actually changes."
                        (emacs-window-total-lines mini)))
              (old (emacs-window-total-lines mini))
              (policy (and (boundp 'resize-mini-windows) resize-mini-windows))
-             (wanted (cond (force-one 1)
+             (wanted (cond (exact requested-lines)
                            ((not policy) old)
                            ((eq policy 'grow-only) (max old requested-lines))
                            (t requested-lines)))

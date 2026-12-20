@@ -4586,7 +4586,9 @@ PREVIOUS is the renderer's retained state."
         (and (or (null message) (equal message ""))
              (equal (cadr (nth 3 previous))
                     (cadr (nelisp-gui-pango--retained-echo-state)))
-             (bound-and-true-p emacs-minibuffer--window)))))
+             ;; A higher mini-window shrinks with the text.
+             (bound-and-true-p emacs-minibuffer--window)
+             (= 1 (emacs-window-total-lines emacs-minibuffer--window))))))
 
 (defun nelisp-gui-pango--retained-echo-clear (r previous frame)
   "Repaint FRAME's echo area on R when it changed since PREVIOUS."
