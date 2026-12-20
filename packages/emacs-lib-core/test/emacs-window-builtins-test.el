@@ -495,7 +495,8 @@ renamed to a private uninterned symbol.  Returns (RENAMED-SYMBOL . FORM)."
      (lambda (window)
        (let ((nelisp-gui-pango-line-height 18))
          (cl-letf (((symbol-function 'emacs-redisplay--gui-rows-p) (lambda (_) t))
-                   ((symbol-function 'nelisp-gui-pango--row-height-with-family) #'ignore)
+                   ((symbol-function 'emacs-window-builtins--row-height-with-family) #'ignore)
+                   ((symbol-function 'nelisp-gui-pango--layout-font-metrics) #'ignore)
                    ((symbol-function 'emacs-redisplay--fallback-row-height)
                     (lambda (_start _end) 23)))
            ;; Rows above point as GNU Emacs 31.1 shows them.

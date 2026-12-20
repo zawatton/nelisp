@@ -247,8 +247,8 @@ t (frame default) or nil (no cursor) — matching Emacs `cursor-type'."
 
 (defvar nelisp-gui-pango-font-size)
 (defvar nelisp-gui-pango-line-height)
-(declare-function nelisp-gui-pango--row-height-with-family "nelisp-gui-pango" (family))
-(declare-function nelisp-gui-pango--fallback-family "nelisp-gui-pango" (char))
+(declare-function emacs-window-builtins--row-height-with-family "emacs-window-builtins" (family))
+(declare-function emacs-window-builtins--fallback-family "emacs-window-builtins" (char))
 
 (defvar emacs-redisplay--pixel-cell-width nil
   "Nominal GUI cell width while building rows for a pixel renderer.
@@ -10317,10 +10317,10 @@ than the default font.  The current buffer holds the text."
          ((invisible-p (point))
           (goto-char (next-single-char-property-change (point) 'invisible nil end)))
          ((emacs-redisplay--cjk-character-p (char-after))
-          (setq family (or (nelisp-gui-pango--fallback-family (char-after)) t)))
+          (setq family (or (emacs-window-builtins--fallback-family (char-after)) t)))
          (t (forward-char 1))))
       (and (stringp family)
-           (let ((height (nelisp-gui-pango--row-height-with-family family)))
+           (let ((height (emacs-window-builtins--row-height-with-family family)))
              (and (> height nelisp-gui-pango-line-height) height))))))
 
 (defun emacs-redisplay--pixel-centered-start (window point start height)
@@ -10328,7 +10328,8 @@ than the default font.  The current buffer holds the text."
 The rows from START to POINT are measured; HEIGHT is WINDOW's height in rows.
 It is nil when no row there is taller than a default row, or when these rows
 do not fill the upper half."
-  (when (and (fboundp 'nelisp-gui-pango--row-height-with-family)
+  (when (and (fboundp 'emacs-window-builtins--row-height-with-family)
+             (fboundp 'nelisp-gui-pango--layout-font-metrics)
              (emacs-redisplay--gui-rows-p window)
              (emacs-redisplay--fallback-row-height start point))
     (let* ((end (car (emacs-window-builtins--gui-motion-scan point 0 window)))
