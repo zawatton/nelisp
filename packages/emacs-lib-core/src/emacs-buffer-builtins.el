@@ -3766,10 +3766,10 @@ The registers are written directly: a round trip through `match-data' and
                  (prog1 (funcall orig newtext fixedcase literal string subexp)
                    (setq size (- (buffer-size) size))
                    ;; A packed register holds the whole match, END in its low bits.
-                   (if (fixnump nlre--last-caps)
-                       (unless (= size 0)
-                         (setq nlre--last-caps (+ nlre--last-caps size)))
-                     (emacs-buffer-builtins--update-match-data lo hi size))))
+                   (let ((caps nlre--last-caps))
+                     (if (integerp caps)
+                         (unless (= size 0) (setq nlre--last-caps (+ caps size)))
+                       (emacs-buffer-builtins--update-match-data lo hi size)))))
           (emacs-buffer-builtins--run-change-hook
            'after-change-functions lo (+ hi size) (- hi lo)))))))
 

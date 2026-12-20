@@ -30106,6 +30106,13 @@ function with `&rest' args, or `unevalled' for a special form."
           (nelisp--commandp-no-slot function fun nil)))
      ((subrp fun) (nelisp--commandp-no-slot function fun nil)))))
 
+(defun nelisp--commandp-advice-part (function)
+  "Non-nil when nadvice.el `advice--interactive-form' is non-nil for FUNCTION."
+  (if (and (symbolp function)
+           (eq (car-safe (indirect-function function)) 'autoload))
+      (commandp function)
+    (interactive-form function)))
+
 (defun nelisp--commandp-no-slot (original function oclosure)
   (or (and (nelisp--command-implementation-spec function original) t)
       (progn
@@ -30113,7 +30120,14 @@ function with `&rest' args, or `unevalled' for a special form."
           (when (get original 'interactive-form)
             (error "Found an 'interactive-form' property!"))
           (setq original (symbol-function original)))
-        (and oclosure (interactive-form function) t))))
+        (and oclosure
+             ;; For advice, the answer of nadvice.el's `oclosure-interactive-form'
+             ;; method without the form it would build.
+             (if (and (eq (aref function 4) 'advice) (fboundp 'advice--car))
+                 (or (nelisp--commandp-advice-part (advice--car function))
+                     (nelisp--commandp-advice-part (advice--cdr function)))
+               (interactive-form function))
+             t))))
 
 (defconst nelisp--commandp-keys [interactive-form interactive lambda autoload])
 

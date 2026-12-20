@@ -7,7 +7,7 @@
                  emacs-parity-misc--has-user-watchers
                  nelisp--defvaralias-notifications emacs-parity-misc--watching
                  emacs-parity-misc--inhibit-watchers emacs-parity-misc--remove-equal
-                 emacs-parity-misc--nil-unwatched-p
+                 emacs-parity-misc--nil-unwatched-p emacs-parity-misc--watcher-flag-1
                  emacs-parity-misc--watcher-flag emacs-parity-misc--watcher-symbol
                  emacs-parity-misc--notify add-variable-watcher
                  remove-variable-watcher get-variable-watchers))

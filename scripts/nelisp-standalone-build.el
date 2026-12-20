@@ -36263,10 +36263,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                              (if (> n 4096) (setq res 1) 0))
                       0)))))
              (if (= res 1) 0 (if (/= res 0) res (if (= cur 3) 3 0))))))))
-    (defun nl_fl_copyseq (base)
+    (defun nl_fl_copyseq (base env)
       (let* ((src (ptr-read-u64 base 0)))
         (if (= src 3) 3
-          (if (/= (logand src 7) 2) 0
+          (if (/= (logand src 7) 2)
+              ;; A plain vector: the builtin's own copier.  Char-tables and the rest decline.
+              (if (if (= (logand src 7) 6)
+                      (if (> src 4096)
+                          (if (= (logand (ptr-read-u64 (- src 6) 0) 63) 8)
+                              (= (nl_char_table_p_word src) 3) 0) 0) 0)
+                  (bf_copy_sequence_vector_w src env) 0)
             (let* ((n 0) (cur src) (ok 1))
               (seq
                (while (if (= ok 1) (= (logand cur 7) 2) 0)
@@ -36285,9 +36291,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                (setq k (- k 1)))))
                       lst))
                  0)))))))
-    (defun nl_fl_value (id base argc)
+    (defun nl_fl_value (id base argc env)
       (if (= id 142) (nl_fl_assoc base argc)
-        (if (= id 143) (nl_fl_copyseq base) 0)))
+        (if (= id 143) (nl_fl_copyseq base env) 0)))
     (defun nl_directcall_leaf_value (id a b env)
       ;; The caller validates the Subr, arity and debug policy. These leaves
       ;; return a WORD or zero before any callout or mutation.
@@ -36373,7 +36379,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                              ;; High ids share one test, so the common leaves pay nothing for them.
                              ((>= id 120)
                               (if (= id 120) (bf_fmt_ascii_leaf_w a (+ slot 8) (+ slot (* argc 8)))
-                                (if (>= id 142) (nl_fl_value id slot argc)
+                                (if (>= id 142) (nl_fl_value id slot argc env)
                                   (nl_directcall_leaf_value id a b env))))
                              ((if (= id 100) (/= argc 2) 0) 0)
                              (t (nl_directcall_leaf_value id a b env)))))
@@ -42112,6 +42118,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((mark (nl_root_mark env))
              (root (nl_root_word env))
              (len (nl_vector_length source)))
+        ;; GNU has one empty vector: Fcopy_sequence answers it itself.
+        (if (= len 0) (seq (nl_root_release env mark) (nl_word_canon source))
         (seq
          (ptr-write-u64 root 0 (nl_word_canon source))
          (let* ((box (nl_alloc_vector_uninit len))
@@ -42122,7 +42130,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (seq (ptr-write-u64 box (+ 8 (* i 8)) (nl_vector_slot_word value i))
                    (setq i (+ i 1))))
             (nl_root_release env mark)
-            (+ box 6))))))
+            (+ box 6)))))))
     (defun bf_copy_sequence_w (args env)
       (let* ((source (wf_arg_word args 0))
              (tag (nl_val_tag source)))
@@ -76741,7 +76749,7 @@ remains the reference. No production hit/fallback counters are emitted."
               ;; Keep new high IDs inside the existing range branch: ordinary
               ;; primitives must not pay another comparison for commandp.
               (if (>= id 136)
-                  (let* ((word (if (>= id 142) (nl_fl_value id base argc)
+                  (let* ((word (if (>= id 142) (nl_fl_value id base argc env)
                                  (nl_directcall_leaf_value id (ptr-read-u64 base 0) 3 env))))
                     (if (= word 0) -3 (m5_fx_take word result)))
               (if (= id 135)
@@ -77116,7 +77124,11 @@ remains the reference. No production hit/fallback counters are emitted."
                     (if (if (= lo 0) 1 (if (> lo 128)
                                            ;; Ids 123-131 and 136-141 only.
                                            (if (<= lo 148) (< lo 140)
-                                             (or (< lo 153) (> lo 160)))
+                                             (if (or (< lo 153) (> lo 160)) 1
+                                               ;; copy-sequence of a string always declines: skip the leaf.
+                                               (if (if (= lo 160) (> argc 0) 0)
+                                                   (= (logand (ptr-read-u64 (+ mem (* (+ fi 1) 8)) 0) 7) 4)
+                                                 0)))
                                            0))
                         ;; A live apply Subr is not a leaf call. Its immutable
                         ;; interpreter descriptor also covers held Subr objects.
