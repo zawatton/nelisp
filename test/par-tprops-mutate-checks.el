@@ -214,6 +214,22 @@
     (push (put-text-property 4 7 'face 'bold) r)
     (push (put-text-property 4 9 'face 'bold) r)
     (push (tpm-runs) r) (nreverse r))))
+;; a duplicated key in a plist: the first occurrence wins
+(tpm-case dupkeys (tpm-with t
+  (let (r)
+    (set-text-properties 3 8 (list 'face 'bold 'face 'italic))
+    (push (put-text-property 3 8 'face 'bold) r)
+    (push (put-text-property 3 8 'face 'italic) r)
+    (push (tpm-runs) r)
+    (set-text-properties 10 14 (list 'read-only nil 'read-only t))
+    (push (condition-case e (put-text-property 10 14 'face 'x) (error (car e))) r)
+    (set-text-properties 15 18 (list 'read-only t 'read-only nil))
+    (push (condition-case e (put-text-property 15 18 'face 'x) (error (car e))) r)
+    (set-text-properties 1 3 (list 'modification-hooks nil 'modification-hooks (list #'tpm-hook)))
+    (push (put-text-property 1 3 'face 'y) r)
+    (set-text-properties 18 20 (list 'modification-hooks (list #'tpm-hook) 'modification-hooks nil))
+    (push (put-text-property 18 20 'face 'y) r)
+    (list (nreverse r) (tpm-runs)))))
 ;; seeded random sequences
 (let ((seed 12345))
   (cl-flet ((rnd (n) (setq seed (% (+ (* seed 1103515245) 12345) 2147483648)) (% (/ seed 65536) n)))
