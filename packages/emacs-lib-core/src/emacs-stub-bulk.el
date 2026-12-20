@@ -5,6 +5,11 @@
 
 ;; auto-mode-alist moved to emacs-mode-builtins (Track H).
 
+;; data.c: `wholenump' is an alias of `natnump'.  It was in the nil no-op list
+;; below and answered nil for every number (org-clock lost its time columns).
+(unless (fboundp 'wholenump)
+  (defalias 'wholenump 'natnump))
+
 ;; Pure value-passing functions must NEVER fall into the nil no-op
 ;; bulk below — a nil-returning `identity' silently breaks every
 ;; `(mapconcat 'identity ...)' pipeline (s.el's s-join returned
@@ -268,7 +273,7 @@ Forwarder to `forward-char' with negated count."
     temp-buffer-resize-mode temporary-file-directory terminal-parameter terpri text-properties-at time-convert time-less-p truncate
     tty-top-frame type-of undo-amalgamate-change-group undo-auto-amalgamate undo-more unhandled-file-name-directory unintern upcase
     update-directory-autoloads use-global-map use-local-map user-login-name user-original-login-name variable-at-point
-    vconcat vector vectorp view-mode walk-windows warn wholenump
+    vconcat vector vectorp view-mode walk-windows warn
     widen window-buffer window-end window-font-height
     window-font-width window-frame window-height window-live-p windowp window-parameter window-point
     window-start window-width with-no-warnings write-region xterm-mouse-mode yank yes-or-no-p
