@@ -466,6 +466,10 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
     (push (list :offset vmp--pos :type 'pc32 :symbol "nl_vmproto_mode" :addend 0 :section 'text) vmp--relocs)
     (vmp--d32 0)
     (when vmp--count (vmp-sti vmp-r15 1067008 0))
+    ;; rbp holds the constants here, so the collector's rbp walk cannot pass this frame.  Block word +2168
+    ;; is the rsp of the newest entry and the pad slot at that rsp keeps the word it replaced:
+    ;; `nl_stackmap_maponly' follows that list (pad, r15, r14, r13, r12, rbp, rbx, return address).
+    (vmp-ld 0 vmp-r15 2168) (vmp-st vmp-rsp 0 0) (vmp-st vmp-r15 2168 vmp-rsp)
     (vmp-mov-load 0 (list 'M vmp-r15 8)) (vmp-lea vmp-r12 (list 'M vmp-r13 0 0 1)) (vmp-sti vmp-r15 8 0)
     (vmp-mov-load 0 (list 'M vmp-r15 16)) (vmp-lea vmp-rbx (list 'M vmp-r14 0 0 8))
     (vmp-mov-load vmp-rcx (list 'M vmp-r15 32)) (vmp-mov-load 0 (list 'M vmp-rcx 0))
@@ -509,7 +513,8 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
     (vmp-mov-store vmp-rdx (list 'M vmp-rcx 8))
     (vmp-mov-load vmp-rdx (list 'M vmp-r15 56)) (vmp-neg vmp-rdx) (vmp-addi32 vmp-rdx 255)
     (vmp-shli vmp-rdx 2) (vmp-addi vmp-rdx 1) (vmp-mov-store vmp-rdx (list 'M vmp-rcx 0))
-    (vmp-ld vmp-rdx vmp-r15 8) (vmp-shli vmp-rdx 6) (vmp--op t #x01 vmp-rdx 4) (vmp-addi 4 8)
+    (vmp-ld vmp-rdx vmp-r15 8) (vmp-shli vmp-rdx 6) (vmp--op t #x01 vmp-rdx 4)
+    (vmp-pop vmp-rcx) (vmp-st vmp-r15 2168 vmp-rcx)
     (vmp-cmpi (list 'M vmp-r15 2136) 0) (vmp-jcc 'e 'exitok)
     (vmp-sti vmp-r15 2136 0) (vmp--op t #xc7 0 0) (vmp--d32 #xffffffff)
     (vmp--label 'exitok)

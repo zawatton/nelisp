@@ -336,11 +336,11 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
                (if (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 2) (= (wf_vl_frame_fn foot 1) 0) 1))
              ;; vmloop12: while one of these states holds the new loop leaves at every call, return, generic
              ;; arm and backward jump, so the older loop takes the frame instead of one entry per opcode.
-             (/= (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
-                         (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
-                           (if (/= (ptr-read-u64 env 168) 0) 1
-                             (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env) 1
-                               (if (/= (logand (ptr-read-u64 env 112) 2097156) 0) 1 0))))) 0))
+             (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
+             (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)
+             (/= (ptr-read-u64 env 168) 0)
+             (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+             (/= (logand (ptr-read-u64 env 112) 2097156) 0))
          (wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
        (seq
         (ptr-write-u64 (data-addr nl_vmproto_mode) 8 pc)
@@ -13103,7 +13103,8 @@ REPL-facing module it feeds."
       ;; state word 41 bit 1 is set), is scanned whole; so are the spill block and the unwalked tail.
       (let* ((st (data-addr nl_stackmap_state)) (tab (nl_stackmap_base))
              (ret (heap-read-u64 p0 72)) (lo (+ p0 80)) (hi (heap-read-u64 p0 56))
-             (flags (heap-read-u64 st 328)) (go 1) (cur 0) (f 0) (m 0))
+             (flags (heap-read-u64 st 328)) (go 1) (cur 0) (f 0) (m 0)
+             (entry (ptr-read-u64 (data-addr nl_vmproto_mode) 2168)))
         (if (< top (+ p0 80))
             (nl_gc_conserv_scan_range p0 top)
           (seq
@@ -13111,9 +13112,19 @@ REPL-facing module it feeds."
            (nl_stackmap_inc st 352)
            (ptr-write-u64 st 344 0)
            (while (= go 1)
-             (if (< hi lo) (setq go 0)
-               (if (>= hi top) (setq go 0)
-                 (if (/= (logand hi 7) 0) (setq go 0)
+             (if (if (< hi lo) 1 (if (>= hi top) 1 (/= (logand hi 7) 0)))
+                 ;; `wf_vmproto_run' keeps the constants in rbp, so the chain breaks in the frame above its
+                 ;; callee.  ENTRY is the rsp of its newest entry still on the stack; from there up lie the
+                 ;; pad (the entry before it), r15, r14, r13, r12, rbp, rbx and the return address.  Scan
+                 ;; the whole frame, calls it keeps on its own stack included, and go on with its caller.
+                 (if (if (< entry lo) 1 (>= (+ entry 64) top)) (setq go 0)
+                   (seq
+                    (nl_stackmap_inc st 368)
+                    (nl_gc_conserv_scan_range lo (+ entry 64))
+                    (setq ret (heap-read-u64 entry 56))
+                    (setq hi (heap-read-u64 entry 40))
+                    (setq lo (+ entry 64))
+                    (setq entry (heap-read-u64 entry 0))))
                    (seq
                     (setq f (nl_stackmap_find tab ret))
                     (setq m (if (= f 0) 0 (nl_stackmap_map tab f ret)))
@@ -13127,7 +13138,7 @@ REPL-facing module it feeds."
                     (setq cur hi)
                     (setq ret (heap-read-u64 cur 8))
                     (setq lo (+ cur 16))
-                    (setq hi (heap-read-u64 cur 0)))))))
+                    (setq hi (heap-read-u64 cur 0)))))
            (if (< lo top) (nl_gc_conserv_scan_range lo top) 0)
            0))))
     (defun nl_gc_conserv_scan (p0 top)
