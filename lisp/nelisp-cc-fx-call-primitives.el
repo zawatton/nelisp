@@ -995,9 +995,21 @@
                                             (ptr-write-u64 r 96 (+ tick 4))
                                             (ptr-write-u64 resw 0 3)
                                             0)))))))))))))))))))))
+    ;; Whether the three bytes at I (first byte X) are a character that is certainly two
+    ;; columns wide: U+3000..U+301F, U+3041..U+3096, U+30A0..U+30FF, U+4E00..U+9FBF.
+    (defun nl_gb_wide3 (d i gb gapb x e)
+      (if (> (+ i 3) e) 0
+        (let* ((j (+ i 1)) (k (+ i 2))
+               (y (ptr-read-u8 d (if (< j gb) j (+ j gapb))))
+               (z (ptr-read-u8 d (if (< k gb) k (+ k gapb))))
+               (c (+ (shl (logand x 15) 12) (+ (shl (logand y 63) 6) (logand z 63)))))
+          (if (or (< x 227) (> x 233)) 0
+            (if (or (<= 19968 c 40895) (<= 12353 c 12438) (<= 12448 c 12543) (<= 12288 c 12319)) 1 0)))))
     ;; The column of the point of record R (its store state already validated): characters from the
-    ;; line start, a tab advancing to the next multiple of WIDTH. UTF-8 CJK
-    ;; lead bytes count as two display columns. The fixnum word, or 0 when point is not a fixnum.
+    ;; line start, a tab advancing to the next multiple of WIDTH. Only text whose width is
+    ;; certain is counted here: printable ASCII, kana and CJK ideographs. Any other character
+    ;; (control, Latin-1, symbols, halfwidth kana, combining marks, emoji) declines, and the
+    ;; Lisp reference asks `char-width'. The fixnum word, or 0 when declined or point is not a fixnum.
     (defun nl_gb_column (r d len width)
       (let* ((pend (ptr-read-u64 r 104)) (ns (ptr-read-u64 r 64))
              (blen (sar (ptr-read-u64 r 112) 2))
@@ -1010,18 +1022,18 @@
                      (gb (sar (ptr-read-u64 r 144) 2))
                      (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807)
                               (sar (ptr-read-u64 r 152) 2)))
-                     (col 0))
+                     (col 0) (ok 1))
                 (seq
                  (while (< i e)
                    (let* ((x (ptr-read-u8 d (if (< i gb) i (+ i gapb)))))
-                     (seq (if (= x 9)
-                              (setq col (* width (+ 1 (/ col width))))
-                            (if (= (logand x 192) 128) 0
-                              (setq col (+ col (if (or (<= 226 x 234)
-                                                       (= x 237) (= x 239)
-                                                       (<= 240 x 243)) 2 1)))))
-                          (setq i (+ i 1)))))
-                 (+ (shl col 2) 1))))))))
+                     (if (< x 127)
+                         (seq (if (>= x 32) (setq col (+ col 1))
+                                (if (= x 9) (setq col (* width (+ 1 (/ col width)))) (setq ok 0)))
+                              (setq i (if (= ok 1) (+ i 1) e)))
+                       (if (= (nl_gb_wide3 d i gb gapb x e) 1)
+                           (seq (setq col (+ col 2)) (setq i (+ i 3)))
+                         (seq (setq ok 0) (setq i e))))))
+                 (if (= ok 1) (+ (shl col 2) 1) 0))))))))
     ;; The record word V when it is a record of the 20 slots of `nelisp-buffer', else 0.
     (defun nl_gb_record (v)
       (if (= (logand v 7) 6)
