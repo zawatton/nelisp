@@ -36263,16 +36263,31 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                              (if (> n 4096) (setq res 1) 0))
                       0)))))
              (if (= res 1) 0 (if (/= res 0) res (if (= cur 3) 3 0))))))))
+    (defun nl_fl_copystr (base)
+      ;; A string without intervals, not empty (GNU answers an empty one itself).
+      ;; The source is read again after the allocation, from its rooted slot.
+      (let* ((h (- (ptr-read-u64 base 0) 4)) (n (ptr-read-u64 h 0)) (sb (ptr-read-u64 h 8)))
+        (if (if (= n 0) 1 (/= (ptr-read-u64 h 16) 0)) 0
+          (let* ((count (if (< sb 0) n sb))
+                 (word (nl_string_new 0 count (if (< sb 0) 1 0))))
+            (if (= word 0) 0
+              (seq
+               (if (< sb 0) 0
+                 (seq (ptr-write-u64 (- word 4) 0 n) (ptr-write-u64 (- word 4) 8 sb)))
+               (nl_string_copy_bytes (ptr-read-u64 (- (ptr-read-u64 base 0) 4) 24)
+                                     (ptr-read-u64 (- word 4) 24) count)
+               word))))))
     (defun nl_fl_copyseq (base env)
       (let* ((src (ptr-read-u64 base 0)))
         (if (= src 3) 3
           (if (/= (logand src 7) 2)
               ;; A plain vector: the builtin's own copier.  Char-tables and the rest decline.
-              (if (if (= (logand src 7) 6)
-                      (if (> src 4096)
-                          (if (= (logand (ptr-read-u64 (- src 6) 0) 63) 8)
-                              (= (nl_char_table_p_word src) 3) 0) 0) 0)
-                  (bf_copy_sequence_vector_w src env) 0)
+              (if (= (logand src 7) 4) (nl_fl_copystr base)
+                (if (if (= (logand src 7) 6)
+                        (if (> src 4096)
+                            (if (= (logand (ptr-read-u64 (- src 6) 0) 63) 8)
+                                (= (nl_char_table_p_word src) 3) 0) 0) 0)
+                    (bf_copy_sequence_vector_w src env) 0))
             (let* ((n 0) (cur src) (ok 1))
               (seq
                (while (if (= ok 1) (= (logand cur 7) 2) 0)
@@ -77124,11 +77139,7 @@ remains the reference. No production hit/fallback counters are emitted."
                     (if (if (= lo 0) 1 (if (> lo 128)
                                            ;; Ids 123-131 and 136-141 only.
                                            (if (<= lo 148) (< lo 140)
-                                             (if (or (< lo 153) (> lo 160)) 1
-                                               ;; copy-sequence of a string always declines: skip the leaf.
-                                               (if (if (= lo 160) (> argc 0) 0)
-                                                   (= (logand (ptr-read-u64 (+ mem (* (+ fi 1) 8)) 0) 7) 4)
-                                                 0)))
+                                             (or (< lo 153) (> lo 160)))
                                            0))
                         ;; A live apply Subr is not a leaf call. Its immutable
                         ;; interpreter descriptor also covers held Subr objects.

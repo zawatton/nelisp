@@ -30107,9 +30107,12 @@ function with `&rest' args, or `unevalled' for a special form."
      ((subrp fun) (nelisp--commandp-no-slot function fun nil)))))
 
 (defun nelisp--commandp-advice-part (function)
-  "Non-nil when nadvice.el `advice--interactive-form' is non-nil for FUNCTION."
-  (if (and (symbolp function)
-           (eq (car-safe (indirect-function function)) 'autoload))
+  "Non-nil when nadvice.el `advice--interactive-form' is non-nil for FUNCTION.
+For a function object the native `commandp' gives that answer directly; a
+string or vector is a command only as a keyboard macro, so it does not count."
+  (if (if (symbolp function)
+          (eq (car-safe (indirect-function function)) 'autoload)
+        (functionp function))
       (commandp function)
     (interactive-form function)))
 
