@@ -36,6 +36,9 @@
       (fset (car stub) (lambda (&rest _) value))))
   (fset 'nelisp-gui-pango-row
         (lambda (_r row &rest _) (push row selfgate-gfl-painted)))
+  ;; Normal startup ends with this.  While it is set, all text counts as
+  ;; left-to-right and the cost of finding the paragraph direction is hidden.
+  (setq redisplay--inhibit-bidi nil)
   ;; What opening the renderer sets; see ir-tkr-row.el.
   (setq nelisp-gui-pango--default-monospace-p t
         nelisp-gui-pango-cell-width 8 nelisp-gui-pango-line-height 16
