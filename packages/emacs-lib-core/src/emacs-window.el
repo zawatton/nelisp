@@ -1363,14 +1363,19 @@ backward (scroll-down).  N nil means almost a full window."
              (posn (condition-case nil
                        (emacs-frame-pixels-posn-at-point point window)
                      (error nil))))
-        (cons 'pixel-visible
-              (if posn
-                  (if partially
-                      (let ((xy (nth 2 posn))) (and (consp xy) (list (car xy) (cdr xy))))
-                    t)
-                nil))))))
+        ;; Text scrolled out sideways has no position on the screen, but its
+        ;; line may be visible: the caller then counts the rows.
+        (unless (and (null posn) (fboundp 'emacs-redisplay--scrolled-out-p)
+                     (emacs-redisplay--scrolled-out-p point window))
+          (cons 'pixel-visible
+                (if posn
+                    (if partially
+                        (let ((xy (nth 2 posn))) (and (consp xy) (list (car xy) (cdr xy))))
+                      t)
+                  nil)))))))
 
 (declare-function emacs-redisplay--cursor-for-point "emacs-redisplay")
+(declare-function emacs-redisplay--scrolled-out-p "emacs-redisplay")
 (declare-function emacs-redisplay-glyph-matrix-line-cache "emacs-redisplay")
 (declare-function emacs-redisplay-glyph-matrix-pixel-row-offsets "emacs-redisplay")
 (declare-function emacs-redisplay-glyph-matrix-rows "emacs-redisplay")
@@ -1489,6 +1494,7 @@ and exclude enabled decorations. PARTIALLY returns realized coordinates."
                           (and (fboundp 'nelisp--display-table-empty-p)
                                (nelisp--display-table-empty-p table))))
                (row 0) (column 0) (index 0)
+               (cut (or truncate-lines (> (window-hscroll w) 0)))
                (tabs (max 1 tab-width)))
           (when (and (>= p start) (<= p high))
             (while (and (< index size) (< row height)
@@ -1499,17 +1505,21 @@ and exclude enabled decorations. PARTIALLY returns realized coordinates."
                       (progn
                         (setq next (or (string-match-p "[^ -~]" text index) size))
                         ;; The walk for t ends where the last row begins.
-                        (when (and (eq pos t) (not truncate-lines))
+                        (when (and (eq pos t) (not cut))
                           (setq next (min next (+ index (- (* width (- height 1 row))
                                                            column)))))
                         (setq column (+ column (- next index))))
                     (setq column (+ column (if (= char ?\t) (- tabs (% column tabs))
                                              (max 0 (char-width char))))))
-                  (when (and (not truncate-lines) (>= column width))
+                  (when (and (not cut) (>= column width))
                     (setq row (+ row (/ column width)) column (% column width))))
                 (setq index next)))
             (when (< row height)
-              (if partially (list (* column (emacs-window--cell-size w t))
+              (if partially (list (* (if cut
+                                         ;; Text scrolled out is at a negative x.
+                                         (- column (window-hscroll w))
+                                       column)
+                                     (emacs-window--cell-size w t))
                                   (* row (emacs-window--cell-size w nil)))
                 t)))))))))
 

@@ -5100,7 +5100,11 @@ Fall back when the change affects window layout or any row outside the edit."
 
 (defun nelisp-gui-pango-paint (r handle)
   "Reconcile the retained Cairo surface with HANDLE."
-  (let ((nelisp-gui-pango--edit-rebuild nil))
+  ;; Scroll before the fast painters compare the window with its last paint.
+  (let* ((nelisp-gui-pango--edit-rebuild nil)
+         (window (emacs-window-selected-window))
+         (_ (emacs-redisplay--auto-hscroll window))
+         (emacs-redisplay--hscroll-checked window))
     (if (and (not nelisp-gui-pango-force-paint)
              (not (bound-and-true-p nelisp-gui-frontend--redisplay-trace-enabled))
              (not (bound-and-true-p nemacs-main--startup-trace-on))
