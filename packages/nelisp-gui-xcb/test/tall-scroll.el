@@ -12,6 +12,8 @@
   '((scroll-up-command) (scroll-down-command) (scroll-up-command 5) (scroll-down-command 4)
     (recenter) (recenter 3) (recenter -2) (recenter 0) (recenter -1)
     (next-line) (next-line 14) (previous-line) (previous-line 14)
+    (move-to-window-line) (move-to-window-line 0) (move-to-window-line 10) (move-to-window-line -1)
+    (move-to-window-line -3) (move-to-window-line 100) (move-to-window-line -100)
     (beginning-of-buffer) (end-of-buffer)))
 (defun tall-scroll-case (first rows command)
   "Show the buffer from line FIRST with point ROWS lines below and run COMMAND."
@@ -50,6 +52,8 @@
           (tall-scroll-buffer "headings" '(("%d heading" :height 1.5) "%d text" "%d text" "%d text" "%d text"))
           (tall-scroll-buffer "levels" '(("%d one" :height 2.0) ("%d two" :height 1.3) "%d text" "" "%d text" "%d text" ("%d three" :height 1.1)))
           (tall-scroll-buffer "large" '(("%d all large" :height 1.6)))
+          (tall-scroll-buffer "margin" (quote (("%d heading" :height 1.5) "%d text" "%d text" "%d text" "%d text")) 3)
+          (tall-scroll-buffer "large-margin" (quote (("%d all large" :height 1.6))) 2)
           (tall-scroll-say "DONE"))
       (error (tall-scroll-say "ERROR %S" err)))
     (tall-scroll-finish)))

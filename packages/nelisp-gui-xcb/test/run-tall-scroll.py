@@ -4,7 +4,8 @@
 run-tall-scroll.py EDITOR            compare with the stored results
 run-tall-scroll.py EDITOR --record   store the results of GNU Emacs
 
-tall-scroll.el runs each command on its own.  Needs xvfb-run.
+tall-scroll.el runs each command on its own, tall-session.el runs them one
+after another.  Needs xvfb-run.
 """
 import runpy
 import subprocess
@@ -35,7 +36,7 @@ def results(editor, name):
 
 def main():
     failed = False
-    for name in ("tall-scroll",):
+    for name in ("tall-scroll", "tall-session"):
         lines = results(sys.argv[1], name)
         golden = HERE / f"{name}.gnu"
         if sys.argv[2:] == ["--record"]:

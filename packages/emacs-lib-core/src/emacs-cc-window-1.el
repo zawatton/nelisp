@@ -4,6 +4,7 @@
 
 (declare-function emacs-window-builtins--batch-motion-scan "scroll/emacs-window-batch-scroll")
 (declare-function emacs-window-builtins--batch-scroll-width "scroll/emacs-window-batch-scroll")
+(declare-function emacs-redisplay--full-row-count "emacs-redisplay")
 (declare-function emacs-window-builtins--gui-motion-scan "emacs-window-builtins")
 
 (unless (fboundp 'combine-windows)
@@ -70,10 +71,21 @@
     "Position point relative to the selected window's first screen line."
     (let ((window (and (not noninteractive) (selected-window))))
       (if (and window (display-graphic-p (window-frame window)))
-          (let* ((height (window-body-height window))
+          (let* ((start (max (point-min) (min (point-max) (window-start window))))
+                 (height (if (fboundp 'emacs-redisplay--full-row-count)
+                             (emacs-redisplay--full-row-count
+                              window start (window-body-height window))
+                           (window-body-height window)))
+                 ;; With the end of the text in view GNU counts the rows
+                 ;; above it and the empty ones below it.
+                 (height (if (< (cdr (emacs-window-builtins--gui-motion-scan
+                                      start height window))
+                                (1- height))
+                             (1- height)
+                           height))
                  (line (if arg (prefix-numeric-value arg) (/ height 2)))
-                 (row (max 0 (if (< line 0) (+ height line) line)))
-                 (start (max (point-min) (min (point-max) (window-start window))))
+                 ;; A row above the window moves point back from its start.
+                 (row (if (< line 0) (+ height line) line))
                  (motion (emacs-window-builtins--gui-motion-scan start row window)))
             (goto-char (car motion))
             (if (and (>= (car motion) (point-max)) (> row (cdr motion)))
