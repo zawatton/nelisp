@@ -26369,10 +26369,79 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (if (= w -1)
                           2
                         (seq (ptr-write-u64 dst 0 w) 0))))))))))))
+;; flprim1: short path for the opcodes match-beginning (148) and match-end (149).
+    ;; Answers 0 with the value in the operand slot, or -1 with nothing touched, so
+    ;; the Lisp provider (`nlre-match-beginning') stays the reference for errors and
+    ;; rare shapes.  `nlre--last-caps' is read through `bf_symbol_value_fast_w', the
+    ;; reader `symbol-value' uses, so a dynamic binding is honoured.  The symbol is
+    ;; interned by name (no allocation of a new object: the variable exists), and no
+    ;; collection can start before the next poll.
+    (defun wf_mb_kernel (env mem sp opcode)
+      (let* ((slot (+ mem (* (- sp 1) 8))) (n (ptr-read-u64 slot 0)))
+        (if (/= (logand n 3) 1) -1
+          (if (< n 0) -1
+            (let* ((name (alloc-bytes 16 1)) (sym (alloc-bytes 32 8)))
+              (seq
+               (ptr-write-u64 name 0 7020035592162536558)
+               (ptr-write-u64 name 8 32493185899787379)
+               (nl_alloc_symbol name 15 sym)
+               (let* ((caps (bf_symbol_value_fast_w (nl_word_canon sym) env)))
+                 (if (= caps 0) -1
+                   (if (= caps 3) (seq (ptr-write-u64 slot 0 3) 0)
+                     (if (= (logand caps 3) 1)
+                         (if (= n 1)
+                             (let* ((c (sar caps 2)))
+                               (seq (ptr-write-u64 slot 0
+                                      (if (= opcode 148)
+                                          (+ (shl (sar c 31) 2) 1)
+                                        (+ (shl (logand c 2147483647) 2) 1)))
+                                    0))
+                           (seq (ptr-write-u64 slot 0 3) 0))
+                       (if (= (heap-sexp-tag-word caps) 8)
+                           (if (>= n (+ (shl (vector-len caps) 2) 1)) (seq (ptr-write-u64 slot 0 3) 0)
+                             (let* ((ent (ptr-read-u64 (+ (nl_word_payload caps) 8) (* (sar n 2) 8))))
+                               (if (= ent 3) (seq (ptr-write-u64 slot 0 3) 0)
+                                 (if (= (logand ent 7) 2)
+                                     (seq (ptr-write-u64 slot 0 (ptr-read-u64 (- ent 2) (if (= opcode 148) 0 8))) 0)
+                                   -1))))
+                         -1)))))))))))
+;; flprim1: set-marker (opcode 147) on a fixnum position in the marker's own buffer.
+    ;; The buffer must be the marker's current buffer (the explicit argument, or the
+    ;; current buffer when it is nil): no chain or unchain is needed then, so only the
+    ;; clamped position is stored, as `set-marker' in the prelude does.  Anything else
+    ;; answers -1 with nothing touched and the Lisp provider runs.
+    (defun wf_sm_kernel (env mem sp)
+      (if (< sp 3) -1
+        (let* ((dst (+ mem (* (- sp 3) 8)))
+               (m (ptr-read-u64 dst 0))
+               (p (ptr-read-u64 (+ mem (* (- sp 2) 8)) 0))
+               (b (ptr-read-u64 (+ mem (* (- sp 1) 8)) 0)))
+          (if (/= (logand p 3) 1) -1
+            (if (/= (logand m 7) 6) -1
+              (if (< m 4096) -1
+                (if (/= (bf_markerp_value_w m) 7) -1
+                  (let* ((old (nl_record_slot_word m 0)))
+                    (if (/= (logand old 7) 6) -1
+                      (if (< old 4096) -1
+                        (if (/= (logand (ptr-read-u64 (- old 6) 0) 63) 12) -1
+                          (let* ((buf (if (= b 3) (nl_buf_current env) b)))
+                            (if (/= buf old) -1
+                              (if (< (nl_record_length old) 14) -1
+                                (let* ((sz (nl_record_slot_word old 13)))
+                                  (if (/= (logand sz 3) 1) -1
+                                    (let* ((limit (+ (sar sz 2) 1)) (v (sar p 2)))
+                                      (seq
+                                       (ptr-write-u64 (+ (nl_word_payload m) 16) 8
+                                                      (+ (shl (if (< v 1) 1 (if (> v limit) limit v)) 2) 1))
+                                       (ptr-write-u64 dst 0 m)
+                                       0))))))))))))))))))
     (defun wf_bytecode_call_primitive (env mem sp opcode)
+      (if (if (or (= opcode 148) (= opcode 149)) (= (wf_mb_kernel env mem sp opcode) 0)
+            (if (= opcode 147) (= (wf_sm_kernel env mem sp) 0) 0))
+          0
       (if (= (wf_bytecode_small_arithmetic mem sp opcode) 0)
           0
-        (wf_bytecode_call_primitive_slow env mem sp opcode)))
+        (wf_bytecode_call_primitive_slow env mem sp opcode))))
     ;; The arithmetic and comparison opcodes (83-95, 165, 166) compute on numbers
     ;; here.  An operand that is not a number -- a marker, an object a library
     ;; owns, a wrong-type value -- goes through the opcode's symbol instead, i.e.
@@ -27736,6 +27805,29 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              0)
            (nl_root_release env mark)
            rc))))
+    (defun wf_bytecode_unwind_records (env aux n remaining)
+      ;; Undo the N newest events, in-place records when the caller looked, whatever their kinds, as
+      ;; `wf_bytecode_unwind_step' does.  Nothing is folded into the list, so no call record's cut
+      ;; has to be rebased.  REMAINING and the answer as there.  A cleanup runs Lisp, and a reader
+      ;; of bindings in it may fold the records that are left: the rest is then undone in the list.
+      (let* ((rc 0) (left remaining) (target 0) (k 0))
+        (seq
+         (while (if (= rc 0) (if (> n 0) (> (sar (ptr-read-u64 aux 96) 2) 0) 0) 0)
+           (let* ((slot (+ aux (+ 88 (* (sar (ptr-read-u64 aux 96) 2) 16)))))
+             (seq
+              (if (= (wf_bytecode_cleanup_kind_p (ptr-read-u64 slot 0)) 1)
+                  (if (= (wf_bytecode_unwind_inline_cleanup env aux slot) 0) 0 (setq rc 1))
+                (setq left (- left (m5_fx_pop_event env aux left))))
+              (setq n (- n 1)))))
+         (ptr-write-u64 (+ aux 24) 0 (+ (shl left 2) 1))
+         (if (if (= rc 0) (> n 0) 0)
+             (seq
+              (setq target (ptr-read-u64 aux 8))
+              (while (if (< k n) (= (wf_bytecode_w_consp target) 1) 0)
+                (seq (setq target (nl_cons_cdr_word target)) (setq k (+ k 1))))
+              (setq rc (wf_bytecode_unwind_to env aux target left)))
+           0)
+         rc)))
     (defun wf_bytecode_unwind_step (env aux target remaining)
       ;; Undo the events of AUX's unwinds stack down to the list tail TARGET,
       ;; innermost first, one at a time (GNU unbind_to, eval.c:3624-3651): pop
@@ -30586,6 +30678,30 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   ;; words: 3 = run it through the generic arm (wf_vl_gen base 41), which saves them.
                   3
                 (if (= (wf_bytecode_w_fast_unbind env ctx b) 0) 0 1)))))))
+    ;; Op 142 (unwind-protect): record CLEANUP on the running frame.  0 done, 1 declined before any effect.
+    (defun wf_vl_uwpush (env foot cleanup)
+      (let* ((ref (ptr-read-u64 foot 40)) (aux (if (= ref 3) 0 (sar ref 2))))
+        (seq
+         (if (if (= aux 0) (/= (heap-read-u64 env 176) 0) 0)
+             (setq aux (wf_bytecode_frame_aux env foot (heap-read-u64 env 176)))
+           0)
+         (if (= aux 0) 1 (wf_bytecode_unwind_push env aux 1 cleanup)))))
+    ;; Ops 49 (pushconditioncase) and 50 (pushcatch) on the running frame, as the dispatcher runs them.
+    ;; SP is the stack depth without the tag; OPERAND is the landing pc.  0 done, 1 declined before any effect.
+    (defun wf_vl_hpush (env foot tag operand sp op)
+      (if (if (< sp 0) 1 (>= operand (wf_vl_codelen (heap-read-u64 foot 24)))) 1
+        (let* ((ref (ptr-read-u64 foot 40)) (aux (if (= ref 3) 0 (sar ref 2))))
+          (seq
+           (if (if (= aux 0) (/= (heap-read-u64 env 176) 0) 0)
+               (setq aux (wf_bytecode_frame_aux env foot (heap-read-u64 env 176)))
+             0)
+           (if (= aux 0) 1
+             (wf_bytecode_handlers_push env aux tag
+                                        (if (= op 50) operand (- 0 (+ operand 1))) sp))))))
+    ;; Op 48 (pophandler): 0 done, 1 declined (no handler here).
+    (defun wf_vl_hpop (env foot)
+      (let* ((ref (ptr-read-u64 foot 40)))
+        (if (= ref 3) 1 (wf_bytecode_handlers_pop env (sar ref 2)))))
     ;; Ops 97/114/138/140 (save-current-buffer, save-excursion, save-restriction) as the dispatcher runs
     ;; them: 0 done, 1 declined before any effect, 2 signalled.  Called by wf_vl_gen only (may run Lisp).
     (defun wf_vl_save (env foot base)
@@ -31061,7 +31177,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (wf_bytecode_w_local_read env name)))))
     (defun wf_vl_keep (fn)
       (if (= (+ fn 1) fn)
-          (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_ret_aux 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (+ (wf_vl_call23 0 0 0 0 0 0) (+ (wf_vl_call20 0 0 0 0 0 0) (+ (wf_vl_gen 0 0 0 0 0 0) (wf_vl_lref 0 0))))))))))
+          (+ (+ (wf_vl_hpush 0 0 0 0 0 0) (+ (wf_vl_hpop 0 0) (wf_vl_uwpush 0 0 0))) (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_ret_aux 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (+ (wf_vl_call23 0 0 0 0 0 0) (+ (wf_vl_call20 0 0 0 0 0 0) (+ (wf_vl_gen 0 0 0 0 0 0) (wf_vl_lref 0 0)))))))))))
         0))
     (defun wf_vl_prepare_w (fn)
       (+ (shl (wf_vl_ready fn) 2) (+ 1 (shl (wf_vl_keep fn) 2))))
@@ -34115,6 +34231,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                               (setq done 4))
                           (if (if (> operand 0) (= (wf_bytecode_w_fast_unbind env aux operand) 0) 0)
                               0
+                              (if (if (> operand 0) (>= count operand) 0)
+                                  (seq (setq done (if (= (wf_bytecode_unwind_records env aux operand bindings) 0) done 4))
+                                       (setq bindings (sar (heap-read-u64 (+ aux 24) 0) 2)))
                       (let* ((target (wf_bytecode_w_aux_unwinds env aux))
                              (k 0))
                         (seq
@@ -34128,7 +34247,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                             (if (= (wf_bytecode_unwind_to env aux target bindings) 0)
                                 (setq bindings (sar (heap-read-u64 (+ aux 24) 0) 2))
                               (seq (setq bindings (sar (heap-read-u64 (+ aux 24) 0) 2))
-                                   (setq done 4)))))))))))
+                                   (setq done 4))))))))))))
                      ((= base 165)
                       (if (< sp 2)
                           (seq (setq bad-op raw) (setq done 2))
@@ -36113,6 +36232,83 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (= (logand value 7) 2)
           (ptr-read-u64 (- value 2) (if (= id 1) 0 8))
         (if (= value 3) 3 0)))
+;; flprim1: leaf kernels for `assoc' (id 142, no test function) and `copy-sequence'
+    ;; (id 143, short proper lists).  A word, or 0 to decline with nothing touched; the
+    ;; builtin's own body stays the reference for every other shape and every error.
+    (defun nl_fl_assoc (base argc)
+      (let* ((key (ptr-read-u64 base 0)) (l (ptr-read-u64 base 8))
+             (mode (if (= (wf_bytecode_w_canon_p key) 1) 1
+                     (if (= (logand key 7) 0) 0
+                       (if (= (m5_string_tag_p (nl_val_tag key)) 1) 2 0)))))
+        (if (if (= mode 0) 1 (if (= argc 3) (/= (ptr-read-u64 base 16) 3) 0)) 0
+          (let* ((cur l) (res 0) (n 0))
+            (seq
+             (while (if (= res 0) (= (logand cur 7) 2) 0)
+               (let* ((e (ptr-read-u64 (- cur 2) 0)))
+                 (if (= (logand e 7) 0) (setq res 1)
+                   (seq
+                    (if (= (logand e 7) 2)
+                        (let* ((k (ptr-read-u64 (- e 2) 0)))
+                          (if (= mode 1)
+                              (if (= k key) (setq res e)
+                                (if (= (wf_bytecode_w_canon_p k) 0) (setq res 1) 0))
+                            (if (= (logand k 7) 0) (setq res 1)
+                              (if (= (m5_string_tag_p (nl_val_tag k)) 1)
+                                  (if (= (m5_streq key k) 1) (setq res e) 0)
+                                0))))
+                      0)
+                    (if (= res 0)
+                        (seq (setq cur (ptr-read-u64 (- cur 2) 8))
+                             (setq n (+ n 1))
+                             (if (> n 4096) (setq res 1) 0))
+                      0)))))
+             (if (= res 1) 0 (if (/= res 0) res (if (= cur 3) 3 0))))))))
+    (defun nl_fl_copystr (base)
+      ;; A string without intervals, not empty (GNU answers an empty one itself).
+      ;; The source is read again after the allocation, from its rooted slot.
+      (let* ((h (- (ptr-read-u64 base 0) 4)) (n (ptr-read-u64 h 0)) (sb (ptr-read-u64 h 8)))
+        (if (if (= n 0) 1 (/= (ptr-read-u64 h 16) 0)) 0
+          (let* ((count (if (< sb 0) n sb))
+                 (word (nl_string_new 0 count (if (< sb 0) 1 0))))
+            (if (= word 0) 0
+              (seq
+               (if (< sb 0) 0
+                 (seq (ptr-write-u64 (- word 4) 0 n) (ptr-write-u64 (- word 4) 8 sb)))
+               (nl_string_copy_bytes (ptr-read-u64 (- (ptr-read-u64 base 0) 4) 24)
+                                     (ptr-read-u64 (- word 4) 24) count)
+               word))))))
+    (defun nl_fl_copyseq (base env)
+      (let* ((src (ptr-read-u64 base 0)))
+        (if (= src 3) 3
+          (if (/= (logand src 7) 2)
+              ;; A plain vector: the builtin's own copier.  Char-tables and the rest decline.
+              (if (= (logand src 7) 4) (nl_fl_copystr base)
+                (if (if (= (logand src 7) 6)
+                        (if (> src 4096)
+                            (if (= (logand (ptr-read-u64 (- src 6) 0) 63) 8)
+                                (= (nl_char_table_p_word src) 3) 0) 0) 0)
+                    (bf_copy_sequence_vector_w src env) 0))
+            (let* ((n 0) (cur src) (ok 1))
+              (seq
+               (while (if (= ok 1) (= (logand cur 7) 2) 0)
+                 (seq (if (= (logand (ptr-read-u64 (- cur 2) 0) 7) 0) (setq ok 0) 0)
+                      (setq n (+ n 1))
+                      (if (> n 16) (setq ok 0) 0)
+                      (setq cur (ptr-read-u64 (- cur 2) 8))))
+               (if (if (= ok 1) (= cur 3) 0)
+                   (let* ((lst 3) (k (- n 1)))
+                     (seq
+                      (while (>= k 0)
+                        (let* ((p src) (j 0))
+                          (seq (while (< j k)
+                                 (seq (setq p (ptr-read-u64 (- p 2) 8)) (setq j (+ j 1))))
+                               (setq lst (nelisp_cons_construct_w (ptr-read-u64 (- p 2) 0) lst 0))
+                               (setq k (- k 1)))))
+                      lst))
+                 0)))))))
+    (defun nl_fl_value (id base argc env)
+      (if (= id 142) (nl_fl_assoc base argc)
+        (if (= id 143) (nl_fl_copyseq base env) 0)))
     (defun nl_directcall_leaf_value (id a b env)
       ;; The caller validates the Subr, arity and debug policy. These leaves
       ;; return a WORD or zero before any callout or mutation.
@@ -36173,7 +36369,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (id (- (logand (sar header 8) 255) 17)))
         (if (if (/= header 0)
                 (if (= (logand (sar header 16) 65535) (+ argc (shl argc 8))) 1
-                  (if (or (= id 89) (= id 100) (= id 101) (= id 116) (= id 120))
+                  (if (or (= id 89) (= (logior id 1) 101) (= id 116) (= id 120) (= id 142))
                       (if (>= argc (logand (sar header 16) 255))
                           (let* ((max (logand (sar header 24) 255)))
                             (if (= max 127) 1 (<= argc max))) 0)
@@ -36195,7 +36391,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                              ((= id 101)
                               (nl_directcall_hash_get_leaf_w a b
                                 (if (= argc 3) (heap-read-u64 slot 16) 3)))
-                             ((= id 120) (bf_fmt_ascii_leaf_w a (+ slot 8) (+ slot (* argc 8))))
+                             ;; High ids share one test, so the common leaves pay nothing for them.
+                             ((>= id 120)
+                              (if (= id 120) (bf_fmt_ascii_leaf_w a (+ slot 8) (+ slot (* argc 8)))
+                                (if (>= id 142) (nl_fl_value id slot argc env)
+                                  (nl_directcall_leaf_value id a b env))))
                              ((if (= id 100) (/= argc 2) 0) 0)
                              (t (nl_directcall_leaf_value id a b env)))))
                       (if (= word 0) -3 (seq (ptr-write-u64 slot 0 word) 0))))))
@@ -41933,6 +42133,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((mark (nl_root_mark env))
              (root (nl_root_word env))
              (len (nl_vector_length source)))
+        ;; GNU has one empty vector: Fcopy_sequence answers it itself.
+        (if (= len 0) (seq (nl_root_release env mark) (nl_word_canon source))
         (seq
          (ptr-write-u64 root 0 (nl_word_canon source))
          (let* ((box (nl_alloc_vector_uninit len))
@@ -41943,7 +42145,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (seq (ptr-write-u64 box (+ 8 (* i 8)) (nl_vector_slot_word value i))
                    (setq i (+ i 1))))
             (nl_root_release env mark)
-            (+ box 6))))))
+            (+ box 6)))))))
     (defun bf_copy_sequence_w (args env)
       (let* ((source (wf_arg_word args 0))
              (tag (nl_val_tag source)))
@@ -44385,8 +44587,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (let* ((w (nl_ent_w obj 6))
                  (bits (if (= (logand w 3) 1) (sar w 2) 0)))
             (seq (nl_ent_set obj 6
-                                  (nl_imm_int (if (= on 1) (logior bits 128)
+                                  (nl_imm_int (if (>= on 1) (logior bits 128)
                                                 (logand bits -129))))
+                 ;; Header bit 18: every watcher ignores a nil written with `set'
+                 ;; (ON 2, from `emacs-parity-misc--watcher-flag').
+                 (if (= (nl_so_p obj) 1)
+                     (nl_so_flags_set (- obj 6) 262144 (if (= on 2) 262144 0)) 0)
                  1)))))
     ;; Count a declaration in `nelisp--fx-special-gen' (prelude), a vector
     ;; whose slot 0 compiled VM code compares at entry; see the prelude.
@@ -45445,6 +45651,19 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; must decide (watched variables -- GNU's TRAPPED_WRITE -- while the
     ;; global watcher mode is on, workers, constants, no object yet,
     ;; LOCALIZED), or 2 after a stashed signal.
+    (defun nl_sym_set_nil_quiet_w (env sym val)
+      ;; `quit-flag' is set to nil on every unwind and `with-local-quit', and its
+      ;; only watcher ignores nil.  Store nil in line when header bit 18 says so
+      ;; (see `nl_sym_set_trapped').  PLAINVAL and TRAPPED_WRITE only.  Answers 0
+      ;; after the store, 1 for the notifying path.  VAL is never ENV+64 here: that
+      ;; is the unbound marker of `makunbound'.
+      (if (if (= (logand sym 7) 6) (if (= val (+ env 64)) 0 (= (nl_val_tag val) 0)) 0)
+          (let* ((bits (logand (ptr-read-u64 (- sym 6) 0) 298815)))
+            (if (if (or (= bits 264196) (= bits 264208))
+                    (= (nl_sym_direct_env_p env) 1) 0)
+                (seq (ptr-write-u64 sym 10 3) 0)
+              1))
+        1))
     (defun nl_sym_set_w (env sym val)
       ;; A trapped symbol (trapped_write set by add-variable-watcher, or a
       ;; legacy entry) takes the notifying general path while watcher mode
@@ -45454,7 +45673,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                    (if (= (logand sym 7) 6)
                        (/= (logand (sar (ptr-read-u64 (- sym 6) 0) 10) 3) 0)
                      1)))
-          1
+          (nl_sym_set_nil_quiet_w env sym val)
         ,(if (member (getenv "NELISP_SYMCELL_DISABLE") '("write" "all"))
              '(nl_sym_set_general_w env sym val)
            '(if (if (= (logand sym 7) 6)
@@ -75937,6 +76156,8 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     ("char-table-p" 136) ("nelisp--native-sub-char-table-p" 137)
     ("byte-code-function-p" 138) ("nelisp--lisp-primitive-p" 139)
     ("nelisp--closure-p" 140) ("type-of" 141)
+    ;; flprim1: short routes for assoc and copy-sequence (bodies in `nl_fl_value').
+    ("assoc" 142) ("copy-sequence" 143)
     ("nelisp--local-file-test" 132) ("nelisp--expand-clean-file-name" 133)
     ("nelisp--rx-exec" 134)
     ;; Existing native command classifier, shared by every callback caller.
@@ -76461,7 +76682,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ,(if nelisp-standalone--callpath-disabled
              '(if (or (= id 1) (= id 87) (= id 88)
                       (and (>= id 90) (<= id 102))
-                      (and (>= id 123) (<= id 141))) 1 0)
+                      (and (>= id 123) (<= id 143))) 1 0)
            (let ((small (apply #'logior
                                (mapcar (lambda (entry) (ash 1 (+ entry 16)))
                                        '(-16 1 3 4 7 10 11))))
@@ -76472,7 +76693,7 @@ remains the reference. No production hit/fallback counters are emitted."
                   (if (< id -16) 0 (logand (shr ,small (+ id 16)) 1))
                 (if (< id 112)
                     (if (< id 87) 0 (logand (shr ,middle (- id 87)) 1))
-                  (if (< id 123) 0 (<= id 141)))))))
+                  (if (< id 123) 0 (<= id 143)))))))
       (defun nl_directcall_length_w (value)
         ;; Count only direct proper lists on the fast path. The checked
         ;; sequence implementation handles cycles, other kinds and errors.
@@ -76543,7 +76764,8 @@ remains the reference. No production hit/fallback counters are emitted."
               ;; Keep new high IDs inside the existing range branch: ordinary
               ;; primitives must not pay another comparison for commandp.
               (if (>= id 136)
-                  (let* ((word (nl_directcall_leaf_value id (ptr-read-u64 base 0) 3 env)))
+                  (let* ((word (if (>= id 142) (nl_fl_value id base argc env)
+                                 (nl_directcall_leaf_value id (ptr-read-u64 base 0) 3 env))))
                     (if (= word 0) -3 (m5_fx_take word result)))
               (if (= id 135)
                   (let* ((word (bf_commandp_values_w
@@ -76917,7 +77139,7 @@ remains the reference. No production hit/fallback counters are emitted."
                     (if (if (= lo 0) 1 (if (> lo 128)
                                            ;; Ids 123-131 and 136-141 only.
                                            (if (<= lo 148) (< lo 140)
-                                             (or (< lo 153) (> lo 158)))
+                                             (or (< lo 153) (> lo 160)))
                                            0))
                         ;; A live apply Subr is not a leaf call. Its immutable
                         ;; interpreter descriptor also covers held Subr objects.
@@ -77120,7 +77342,7 @@ remains the reference. No production hit/fallback counters are emitted."
             2
            (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                         (or (<= id 114) (= id 116) (and (>= id 122) (<= id 134))
-                            (and (>= id 136) (<= id 141))))
+                            (and (>= id 136) (<= id 143))))
                    (let* ((state (ptr-read-u64 env 176)))
                      (if (= state 0) 0 (< (ptr-read-u64 state 0) 32768)))
                  0)

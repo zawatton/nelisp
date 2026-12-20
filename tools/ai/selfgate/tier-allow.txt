@@ -1,3 +1,5 @@
 # Exact name<TAB>reason. No patterns or implicit exceptions.
 nelisp--packed-buffer-match-data	Replaced by FX-compiled nelisp--packed-match-data (caps integers buffer), which handles both string and buffer spans; nelisp--match-data now calls that provider directly. The old helper used (caps buffer integers) and has no remaining callers; retaining it would duplicate the same marker construction.
 nlre--looking-back	GNU subr.el looking-back, byte-compiled from the vendor source, replaces it; it copied the whole buffer with its text properties on every call and has no remaining callers.
+advice--interactive-form	Not a lost tier: the FX record is made when the function is used, and commandp no longer calls it while the image is built (native commandp answers for function objects). Checked 2026-12-20: after interactive-form on an advised command both are fx again.
+advice--interactive-form-1	Same as advice--interactive-form: fx again after use, checked 2026-12-20.

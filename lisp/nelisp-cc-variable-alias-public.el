@@ -358,7 +358,10 @@
         ;; GNU add-variable-watcher / remove: trapped_write of NAME's own cell.
         (if (= (sexp-name-eq op "variable-set-trapped") 1)
             (seq (extern-call nl_sym_set_trapped env name
-                              (if (= (nl_val_tag (nl_apply_list_nth args 2)) 0) 0 1)) 3)
+                              ;; 0 off, 1 on, 2 (the fixnum) on with nil writes unnotified.
+                              (let* ((on (nl_apply_list_nth args 2)))
+                                (if (= (nl_val_tag on) 0) 0
+                                  (if (= (nl_val_tag on) 2) 2 1)))) 3)
         (if (or (= (sexp-name-eq op "variable-default-value") 1)
                 (= (sexp-name-eq op "variable-default-boundp") 1)
                 (= (sexp-name-eq op "variable-set-default") 1))
