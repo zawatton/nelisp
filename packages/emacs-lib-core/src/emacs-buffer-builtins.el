@@ -3430,27 +3430,52 @@ falling back to `write-region' under host Emacs."
 ;; secure-hash are stubbed (return nil) here, so use a deterministic djb2
 ;; digest over the buffer text -- content-sensitive and dependency-free.
 
+(defun emacs-buffer-builtins--internal-bytes (s)
+  "Return the internal byte representation of the multibyte string S.
+UTF-8, except that a raw byte B is the two bytes 0xC0|(B>>6&1), 0x80|(B&0x3F)."
+  (if (not (string-match-p "[^[:ascii:][:nonascii:]]" s))
+      (encode-coding-string s 'utf-8)
+    (let ((pos 0) (n (length s)) (start 0) (parts nil))
+      (while (< pos n)
+        (let ((c (aref s pos)))
+          (when (>= c #x3fff80)
+            (when (< start pos)
+              (setq parts (cons (encode-coding-string (substring s start pos) 'utf-8)
+                                parts)))
+            (let ((b (- c #x3fff00)))
+              (setq parts (cons (unibyte-string (logior #xc0 (logand (ash b -6) 1))
+                                                (logior #x80 (logand b #x3f)))
+                                parts)))
+            (setq start (1+ pos))))
+        (setq pos (1+ pos)))
+      (when (< start n)
+        (setq parts (cons (encode-coding-string (substring s start n) 'utf-8) parts)))
+      (apply #'concat (nreverse parts)))))
+
 (unless (fboundp 'buffer-hash)
   (defun buffer-hash (&optional buffer-or-name)
-    "Return a hash string of the entire contents of BUFFER-OR-NAME.
-Ignores narrowing (hashes the whole buffer)."
-    (let ((buf (if (stringp buffer-or-name)
-                   (get-buffer buffer-or-name)
-                 (or buffer-or-name (current-buffer))))
+    "Return the SHA-1 of the whole text of BUFFER-OR-NAME.
+Narrowing is ignored.  A multibyte buffer is hashed as its internal
+representation (UTF-8, raw bytes as two bytes), a unibyte one as its bytes."
+    (let ((buf (cond ((null buffer-or-name) (current-buffer))
+                     ((stringp buffer-or-name)
+                      (or (get-buffer buffer-or-name)
+                          (error "No such buffer: %s" buffer-or-name)))
+                     ((bufferp buffer-or-name) buffer-or-name)
+                     (t (signal 'wrong-type-argument
+                                (list 'bufferp buffer-or-name)))))
           (s nil))
-      ;; Capture the text via `setq' rather than relying on the return value
-      ;; of `with-current-buffer'/`save-restriction', which this runtime does
-      ;; not propagate (they return the buffer, not the body value).
+      ;; Capture the text via `setq': `with-current-buffer' and
+      ;; `save-restriction' do not propagate the body value here.
       (save-current-buffer
         (set-buffer buf)
         (save-restriction
           (widen)
-          (setq s (buffer-substring-no-properties (point-min) (point-max)))))
-      (let ((h 5381) (i 0) (n (length s)))
-        (while (< i n)
-          (setq h (logand (+ (* h 33) (aref s i)) 1099511627775)) ; mod 2^40
-          (setq i (1+ i)))
-        (number-to-string h)))))
+          (setq s (buffer-substring-no-properties (point-min) (point-max))))
+        (secure-hash 'sha1
+                     (if enable-multibyte-characters
+                         (emacs-buffer-builtins--internal-bytes s)
+                       s))))))
 
 ;; Consumer `nelisp-ec' buffers and markers are also valid print/read
 ;; streams.  The standalone reader's native stream helpers only know its

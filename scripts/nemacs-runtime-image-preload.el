@@ -1823,9 +1823,13 @@ image startup."
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'height))))
   (unless (fboundp 'frame-char-width)
-    (fset 'frame-char-width '(lambda (&optional frame) 8)))
+    (fset 'frame-char-width
+          '(lambda (&optional frame)
+             (if (and (fboundp 'display-graphic-p) (display-graphic-p frame)) 8 1))))
   (unless (fboundp 'frame-char-height)
-    (fset 'frame-char-height '(lambda (&optional frame) 16)))
+    (fset 'frame-char-height
+          '(lambda (&optional frame)
+             (if (and (fboundp 'display-graphic-p) (display-graphic-p frame)) 16 1))))
   (unless (fboundp 'frame-pixel-width)
     (fset 'frame-pixel-width
           #'(lambda (&optional frame)

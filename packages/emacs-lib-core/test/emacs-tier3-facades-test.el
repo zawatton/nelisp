@@ -16,15 +16,14 @@
   (file-name-directory emacs-tier3-facades-test--source))
 
 (defconst emacs-tier3-facades-test--features
-  '(emacs-tier3-facades calc gnus treesit nxml nxml-mode)
+  '(emacs-tier3-facades calc gnus treesit nxml)
   "Features provided by the Tier 3 facade file.")
 
 (defconst emacs-tier3-facades-test--loaders
   '((calc . "calc")
     (gnus . "gnus")
     (treesit . "treesit")
-    (nxml . "nxml")
-    (nxml-mode . "nxml-mode"))
+    (nxml . "nxml"))
   "Tier 3 facade feature loaders.")
 
 (defconst emacs-tier3-facades-test--entrypoints
@@ -37,7 +36,7 @@
     treesit-parser-list treesit-parser-create treesit-node-at
     treesit-buffer-root-node treesit-query-compile treesit-query-capture
     treesit-node-type treesit-node-start treesit-node-end
-    nxml-mode nxml-validate nxml-complete nxml-scan-prolog
+    nxml-validate nxml-complete nxml-scan-prolog
     nxml-balanced-close-start-tag-block
     url-retrieve url-retrieve-synchronously url-copy-file
     url-insert-file-contents url-generic-parse-url url-host url-port
@@ -97,7 +96,7 @@
         (should (fboundp 'calc))
         (should (fboundp 'gnus))
         (should (fboundp 'treesit-available-p))
-        (should (fboundp 'nxml-mode))
+        (should-not (featurep 'nxml-mode))
         (should-not (fboundp 'url-retrieve))
         (should-not (fboundp 'url-retrieve-synchronously))))))
 
@@ -134,7 +133,6 @@
     (should-not (treesit-node-type nil))
     (should-not (treesit-node-start nil))
     (should-not (treesit-node-end nil))
-    (should-not (nxml-mode))
     (should-not (url-generic-parse-url "https://example.invalid"))
     (should-not (url-host nil))
     (should-not (url-port nil))

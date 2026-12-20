@@ -7729,7 +7729,10 @@ FRESH buffer (the old `(t seq)' arm returned the same object, so a following
    ;; Records are sequences in host Emacs.  The standalone record length
    ;; includes the type tag, while `nelisp--record-ref' indexes payload
    ;; slots, so copy only the length minus that tag.
-   ((and (fboundp 'recordp) (recordp seq))
+   ((and (fboundp 'recordp) (recordp seq)
+         ;; A marker, buffer or overlay is a record here, not a sequence.
+         (not (markerp seq)) (not (bufferp seq))
+         (not (and (fboundp 'overlayp) (overlayp seq))))
     (let ((i 0) (n (1- (nelisp--record-length seq))) (slots nil))
       (while (< i n)
         (setq slots (cons (nelisp--record-ref seq i) slots)
@@ -32826,7 +32829,8 @@ Text after the value is not examined; the caller decides whether it is an error.
   "Search backward for REGEXP, validating regexp syntax even on empty text."
   (setq count (or count 1)
         bound (nelisp--cc03-search-args regexp bound count))
-  (if (= count 0) (point)
+  ;; COUNT 0 moves nothing but still sets the empty match at point.
+  (if (= count 0) (nlre--re-search-forward-lisp regexp bound noerror 0)
     (let ((origin (point)))
       (when (and bound (if (> count 0) (> bound origin) (< bound origin)))
         (error "Invalid search bound (wrong side of point)"))
@@ -32839,7 +32843,7 @@ Text after the value is not examined; the caller decides whether it is an error.
   "Search forward for REGEXP; negative COUNT searches backward."
   (setq count (or count 1)
         bound (nelisp--cc03-search-args regexp bound count))
-  (if (= count 0) (point)
+  (if (= count 0) (nlre--re-search-forward-lisp regexp bound noerror 0)
     (when (and bound (if (> count 0) (< bound (point)) (> bound (point))))
       (error "Invalid search bound (wrong side of point)"))
     (nelisp--cc03-validate-regexp regexp)
@@ -37776,6 +37780,43 @@ SYNTAX should be \" \", \"w\", \".\" or \"_\"."
 ;; Keep the private handle for the reader's signal primitive.
 (unless (fboundp 'nelisp--native-signal)
   (defalias 'nelisp--native-signal (symbol-function 'signal)))
+
+;; GNU macros whose `declare' (or loaddefs) properties the bootstrap
+;; definitions above lost.  Fill in only an absent property, so a later real
+;; definition keeps what its own `declare' sets.
+(dolist (spec '(
+   (combine-change-calls lisp-indent-function 2)
+   (defclass doc-string-elt 4)
+   (define-auto-insert lisp-indent-function defun)
+   (define-ccl-program doc-string-elt 3)
+   (define-derived-mode doc-string-elt 4)
+   (define-generic-mode doc-string-elt 7)
+   (define-ibuffer-filter doc-string-elt 2)
+   (define-ibuffer-op doc-string-elt 3)
+   (define-ibuffer-sorter doc-string-elt 2)
+   (define-treesit-generic-mode doc-string-elt 2)
+   (dlet lisp-indent-function 1)
+   (ert-deftest doc-string-elt 3)
+   (ert-font-lock-deftest doc-string-elt 2)
+   (ert-font-lock-deftest-file doc-string-elt 2)
+   (ignore-error lisp-indent-function 1)
+   (ignore-errors lisp-indent-function 0)
+   (prog2 lisp-indent-function 2)
+   (save-window-excursion lisp-indent-function 0)
+   (transient-append-suffix lisp-indent-function defun)
+   (transient-inline-group lisp-indent-function defun)
+   (transient-insert-suffix lisp-indent-function defun)
+   (transient-remove-suffix lisp-indent-function defun)
+   (transient-replace-suffix lisp-indent-function defun)
+   (which-key-add-keymap-based-replacements lisp-indent-function defun)
+   (which-key-add-major-mode-key-based-replacements lisp-indent-function defun)
+   (with-local-quit lisp-indent-function 0)
+   (with-memoization lisp-indent-function 1)
+   (with-temp-file lisp-indent-function 1)
+   (with-temp-message lisp-indent-function 1)
+   (without-remote-files lisp-indent-function 0)))
+  (when (null (get (car spec) (nth 1 spec)))
+    (put (car spec) (nth 1 spec) (nth 2 spec))))
 
 ;; Last form of the prelude (the build calls it again after the later
 ;; providers; a function defined after that stays a plain closure).

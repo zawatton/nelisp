@@ -7676,7 +7676,7 @@ positions of the match.  Returns nil, leaving the caps unspecified, if none."
     (setq count (or count 1))
     (unless (integerp count)
       (signal 'wrong-type-argument (list 'integerp count)))
-    (if (= count 0) (funcall nlre--point-function)
+    (if (= count 0) (nlre--re-search-forward-lisp regexp bound noerror 0)
       (when (and bound (markerp bound))
 	(setq bound (marker-position bound)))
       (when (and bound (not (integerp bound)))
@@ -8189,30 +8189,21 @@ implies OMIT-NULLS and leading/trailing trim (matching GNU Emacs)."
    (t (nlre-split-string--regexp-path string separators omit-nulls))))
 
 (defun nlre-split-string--regexp-path (string separators omit-nulls)
-  (let* ((default (null separators))
-         (sep (or separators "[ \f\t\n\r\v]+"))
-         (omit (if default t omit-nulls))
-         (len (length string))
-         (start 0) (parts nil) (cont t))
-    (while (and cont (<= start len) (nlre-string-match sep string start))
-      (let ((mb (nlre-match-beginning 0)) (me (nlre-match-end 0)))
-        (cond
-         ((= me mb)
-          ;; empty separator match: emit one char, advance, to avoid looping
-          (if (>= mb len) (setq cont nil)
-            (setq parts (cons (substring string start (1+ mb)) parts))
-            (setq start (1+ mb))))
-         (t
-          (let ((piece (substring string start mb)))
-            (unless (and omit (= (length piece) 0)) (setq parts (cons piece parts))))
-          (setq start me)))))
-    (let ((tail (substring string (min start len) len)))
-      (unless (and omit (= (length tail) 0)) (setq parts (cons tail parts))))
-    (let ((res (nreverse parts)))
-      ;; whitespace default also trims a leading empty produced by a leading sep
-      (when default
-        (while (and res (= (length (car res)) 0)) (setq res (cdr res))))
-      res)))
+  "Split STRING at the matches of the regexp SEPARATORS, as GNU `split-string'.
+An empty match splits between characters and leaves the empty first and last
+pieces that GNU keeps; the next search starts one character after the last."
+  (let ((len (length string)) (next 0) (start 0) (parts nil) (more t))
+    (while (and more (nlre-string-match separators string next))
+      (let ((sep (nlre-match-beginning 0)) (sep-end (nlre-match-end 0)))
+        (when (or (not omit-nulls) (< start sep))
+          (setq parts (cons (substring string start sep) parts)))
+        (setq next (max (1+ next) sep-end))
+        (setq start sep-end)
+        (setq more (< start len))))
+    (let ((item (if (= start 0) string (substring string start))))
+      (when (or (not omit-nulls) (not (equal item "")))
+        (setq parts (cons item parts))))
+    (nreverse parts)))
 
 ;; Expand \N, \&, and \\ in string replacements.
 

@@ -61532,7 +61532,7 @@ Shared by the reader prelude and the artifact command bootstraps."
             "      (let ((out nil))\n"
             "        (dolist (p parts)\n"
             "          (let ((q (string-trim-left (string-trim-right p trim) trim)))\n"
-            "            (unless (and omit (equal q \"\"))\n"
+            "            (unless (and (or omit (null sep)) (equal q \"\"))\n"
             "              (setq out (cons q out)))))\n"
             "        (nreverse out)))))\n"
             ;; LIT/SUBEXP/START were accepted and dropped on the floor, so a
