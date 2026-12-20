@@ -142,7 +142,7 @@
     (tp-bufstr nil (with-current-buffer libcomp-big (buffer-string)) nelisp--tp-copy-buffer-range-to-string nelisp--tp-copy-clipped nelisp--tp-build)
     (tp-bufsub nil (with-current-buffer libcomp-big (buffer-substring 1000 2000)) nelisp--tp-copy-buffer-range-to-string)
     (tp-concat10 nil (concat libcomp-p1 libcomp-p3 libcomp-p1 libcomp-p3 libcomp-p1 libcomp-p3) nelisp--tp-cat-props)
-    (tp-substr2 nil (substring libcomp-ps 100 600) nelisp--tp-sub-props)
+    (tp-substr2 nil (substring libcomp-ps 100 600))
     (tp-eqprops nil (equal-including-properties libcomp-p1 libcomp-p3) nelisp--tp-strings-equal)
     (tp-build nil (with-temp-buffer (insert (make-string 1010 ?a)) (dotimes (k 100) (put-text-property (+ 1 (* k 10)) (+ 5 (* k 10)) 'face 'bold))) put-text-property)
     (tp-getcp nil (with-current-buffer libcomp-big (get-char-property 120 'face)) get-char-property)
