@@ -1445,12 +1445,38 @@ caller then measures the text itself."
             (let ((hidden (max 0 (- (+ y height) bottom))))
               (list (- height hidden) index y hidden))))))))
 
+;; The editor loads emacs-window-builtins.el after this file.
+(declare-function emacs-window-builtins--gui-rows-p "emacs-window-builtins")
+(declare-function emacs-window-builtins--gui-screen-row "emacs-window-builtins")
+
+(defun emacs-window--gui-row-visible (position window)
+  "Return a tagged visibility result for POSITION from WINDOW's screen rows.
+Hidden lines take no row, which a count of the buffer's lines would miss after
+a fold that is not painted yet.  Return nil where there are no such rows."
+  (when (and (not (eq position t))
+             (fboundp 'emacs-window-builtins--gui-rows-p)
+             (emacs-window-builtins--gui-rows-p window))
+    (with-current-buffer (emacs-window-window-buffer window)
+      (let* ((start (max (point-min) (min (point-max) (emacs-window-start window))))
+             (position (or position
+                           (if (eq window (emacs-window-selected-window)) (point)
+                             (emacs-window-point window))))
+             (height (max 1 (- (emacs-window-total-lines window)
+                               (emacs-window--decoration-lines window t)))))
+        (cons 'row-visible
+              (and (<= start position (point-max))
+                   (< (emacs-window-builtins--gui-screen-row
+                       start position window height)
+                      height)))))))
+
 (defun emacs-window-pos-visible-in-window-p (&optional pos window partially)
   "Return whether POS is visible in live WINDOW's canonical cell viewport.
 Support both buffer families. Native buffer rows include wrapping and tabs,
 and exclude enabled decorations. PARTIALLY returns realized coordinates."
   (let* ((w (emacs-window-get-window window))
-         (pixel-result (emacs-window--pixel-position-visible pos w partially)))
+         (pixel-result (or (emacs-window--pixel-position-visible pos w partially)
+                           (and (not partially)
+                                (emacs-window--gui-row-visible pos w)))))
     (emacs-window--check-leaf w)
     (if pixel-result
         (cdr pixel-result)
