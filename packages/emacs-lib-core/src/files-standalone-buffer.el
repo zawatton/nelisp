@@ -2737,7 +2737,8 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
                         col (+ col run)
                         p (+ p run)))
               (setq prev col
-                    col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (+ col (char-width ch)))
+                    col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (+ col (if (and (>= ch 128) (not enable-multibyte-characters))
+                                          4 (char-width ch))))
                     p (1+ p))))
           (files--native-goto-char-fn p)
           ;; indent.c Fmove_to_column: with FORCE, a tab that overshoots

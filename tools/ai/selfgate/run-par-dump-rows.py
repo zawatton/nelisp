@@ -106,19 +106,14 @@ for test in files:
     out_lines = stdout_path.read_bytes().splitlines()
     source_unchanged = hashlib.sha256(test.read_bytes()).hexdigest() == source_sha256
     gold_lines = golden_bytes.splitlines()
-    if any(l.startswith(b'(') for l in gold_lines):
-        actual = [line for line in out_lines if line.startswith(b'(')]
-        expected = [line for line in gold_lines if line.startswith(b'(')]
-    else:
-        # Same rule as gate-status.sh (2026-11-30): a golden with no "(" lines
-        # compares the whole output, so such a row cannot pass on any output.
-        body = out_lines[:out_lines.index(b'NEMLSPAR-END')] if b'NEMLSPAR-END' in out_lines else out_lines
-        while body and body[-1] == b'':
-            body = body[:-1]
-        actual = body
-        expected = list(gold_lines)
-        while expected and expected[-1] == b'':
-            expected = expected[:-1]
+    # Every line counts (2026-12-21).  Before, a golden with any "(" line hid
+    # differences in its other lines (par-replacement-literal-properties).
+    body = out_lines[:out_lines.index(b'NEMLSPAR-END')] if b'NEMLSPAR-END' in out_lines else out_lines
+    actual = list(body)
+    expected = list(gold_lines)
+    for lines in (actual, expected):
+        while lines and lines[-1] == b'':
+            lines.pop()
     completed = b'NEMLSPAR-END' in stdout_path.read_bytes().splitlines()
     results[name] = {'exit': proc.returncode, 'completed': completed,
                      'matches_gnu': actual == expected and source_unchanged,

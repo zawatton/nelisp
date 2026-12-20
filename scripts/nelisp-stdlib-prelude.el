@@ -13553,7 +13553,9 @@ in between, plus one when the region does not end at a line start (`count-lines'
     (while (< i (1- pos))
       (setq col (if (eq (nelisp--gb-char b i) 9)
                     (* width (1+ (/ col width)))
-                  (+ col (char-width (nelisp--gb-char b i)))))
+                  (let ((c (nelisp--gb-char b i)))
+                    ;; A byte from 128 on of a unibyte buffer is an octal escape.
+                    (+ col (if (and (>= c 128) (nelisp-buffer-unibyte b)) 4 (char-width c))))))
       (setq i (1+ i)))
     col))
 (unless (fboundp 'nelisp--gb-column)
@@ -28546,7 +28548,10 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
                                             nlre--last-buffer saved-buffer))))))
                            ;; A function's result is still NEWTEXT: expand it
                            ;; unless LITERAL requests verbatim insertion.
-                           (nelisp--rris-expand replacement string literal)))))
+                           ;; The function may reuse and change its string
+                           ;; later: keep the value it has now.
+                           (let ((new (nelisp--rris-expand replacement string literal)))
+                             (if (eq new replacement) (copy-sequence new) new))))))
             (when (= whole-e whole-b)
               (setq whole-e (min l (1+ whole-b))))
             (let ((next-from whole-e))

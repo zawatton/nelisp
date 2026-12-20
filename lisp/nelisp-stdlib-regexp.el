@@ -2771,14 +2771,16 @@ Does NOT continue to any rest (used for one repetition)."
           (nlre--boundary-match tag (nth 1 node) s pos n)
         (let ((before (and (> pos 0) (nlre--word-p (aref s (1- pos))) t))
               (after (and (< pos n) (nlre--word-p (aref s pos)) t)))
-          (and (if (nth 1 node) (and before (not after)) (and after (not before)))
+          (and (if (nth 1 node) (and before (not after))
+                 (and after (not before) (nlre--can-consume-p pos n)))
                pos))))
      ((eq tag :symedge)
       (if nlre--string-boundary-context
           (nlre--boundary-match tag (nth 1 node) s pos n)
         (let ((before (and (> pos 0) (nlre--symbol-p (aref s (1- pos))) t))
               (after (and (< pos n) (nlre--symbol-p (aref s pos)) t)))
-          (and (if (nth 1 node) (and before (not after)) (and after (not before)))
+          (and (if (nth 1 node) (and before (not after))
+                 (and after (not before) (nlre--can-consume-p pos n)))
                pos))))
      ((eq tag :wordb)
       (if nlre--string-boundary-context
