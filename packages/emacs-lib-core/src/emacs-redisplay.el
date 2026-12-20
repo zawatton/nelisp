@@ -10534,13 +10534,13 @@ so that rows can be counted.  The current buffer must be WINDOW's."
            (emacs-redisplay--pixel-cell-width
             (or emacs-redisplay--pixel-cell-width
                 (bound-and-true-p nelisp-gui-pango-cell-width)))
-           (line (emacs-window-builtins--visible-line-start position t))
+           ;; Not `emacs-window-builtins--visible-line-start': across
+           ;; hidden bodies it would go back to the first heading.
+           (line (save-excursion (goto-char position) (line-beginning-position)))
            (from (if (> before 0)
-                     (emacs-window-builtins--visible-line-start
-                      (or (emacs-redisplay--move-by-visible-lines
-                           buffer line (- before))
-                          (point-min))
-                      t)
+                     (or (emacs-redisplay--move-by-visible-lines
+                          buffer line (- before))
+                         (point-min))
                    line))
            (to (or (emacs-redisplay--move-by-visible-lines buffer line after)
                    (point-max))))
@@ -10649,18 +10649,20 @@ height, but the start must be GNU's."
                     (emacs-redisplay--pixel-start-above
                      tall (/ (* height (emacs-frame-frame-char-height)) 2))
                   (car (emacs-window-builtins--gui-motion-scan point (- rows) window))))
-         (line (and (= 1 (% height 2))
+         (line (and (not tall) (= 1 (% height 2))
                     (emacs-redisplay--move-by-visible-lines
                      (current-buffer)
                      (emacs-window-builtins--visible-line-start point t)
                      (- rows)))))
-    (emacs-window-builtins--visible-line-start
+    ;; A row start found by pixels is kept as it is: moving it to a visible
+    ;; line start would cross hidden bodies back to the first heading.
+    (if tall start
+     (emacs-window-builtins--visible-line-start
      (cond
-      (tall start)
       ((emacs-redisplay--pixel-centered-start window point start height))
       ((and line (< line start))
        (car (emacs-window-builtins--gui-motion-scan point (- (1+ rows)) window)))
-      (t start)))))
+      (t start))))))
 
 
 (defun emacs-redisplay--painted-row (window matrix old new height)
@@ -10766,9 +10768,12 @@ The current buffer must be WINDOW's buffer."
          (conservative (if (boundp 'scroll-conservatively) scroll-conservatively 0))
          (step (if (boundp 'scroll-step) scroll-step 0))
          (limit (if (> conservative 100) 0 (max conservative step)))
-         (row (or (car painted)
-                  (emacs-window-builtins--gui-screen-row
-                   start point window (max height (+ last-row limit 1)))))
+         ;; Point above the window start, as after a fold above it, is
+         ;; above the first row.
+         (row (cond ((< point start) -1)
+                    ((car painted))
+                    (t (emacs-window-builtins--gui-screen-row
+                        start point window (max height (+ last-row limit 1))))))
          (target
           (cond
            ((and (< row margin) (> start (point-min))) margin)

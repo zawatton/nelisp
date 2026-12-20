@@ -1840,4 +1840,12 @@
 100+12 (move-to-window-line -3): (1291 1459) -> 1291 1543 xy (0 . 522)
 100+12 (move-to-window-line 100): (1291 1459) -> 1417 1571 xy (0 . 319)
 100+12 (move-to-window-line -100): (1291 1459) -> 121 264 xy (0 . 319)
+== hidden
+start inside heading 2, point on heading 0: 1 1 xy (0 . 0)
+start inside heading 2, point on heading 1: 1 261 xy (0 . 18)
+start inside heading 2, point on heading 3: 615 781 xy (0 . 0)
+== hidden-tall
+start inside heading 2, point on heading 0: 1 1 xy (0 . 0)
+start inside heading 2, point on heading 1: 1 261 xy (0 . 29)
+start inside heading 2, point on heading 3: 615 781 xy (0 . 0)
 DONE
