@@ -122,7 +122,7 @@ EOF
     python3 - "$fixture" <<"PY"
 from pathlib import Path
 import sys
-Path(sys.argv[1]).write_text("copy line one\n日本語🙂\ncopy line three", encoding="utf-8", newline="")
+Path(sys.argv[1]).write_text("copy line one\r\n日本語🙂\r\ncopy line three", encoding="utf-8", newline="")
 PY
     wine "C:\\clipboard\\win32-gui-clipboard-peer.exe" --set-peer >>"$log"
     wine cmd /c "C:\\clipboard\\run.cmd" >"$stock_run/clipboard-gui.log" 2>&1 &
@@ -170,7 +170,8 @@ PY
     python3 - "$fixture" <<"PY"
 from pathlib import Path
 import sys
-expected = "peer line one\n日本語🙂\npeer line threecopy line one\n日本語🙂\ncopy line three".encode()
+# Saving keeps the CRLF line ends and adds a final one, as GNU Emacs does.
+expected = "peer line one\r\n日本語🙂\r\npeer line threecopy line one\r\n日本語🙂\r\ncopy line three\r\n".encode()
 actual = Path(sys.argv[1]).read_bytes()
 if actual != expected:
     raise SystemExit(f"GUI copy/yank saved bytes differ: {actual!r}")

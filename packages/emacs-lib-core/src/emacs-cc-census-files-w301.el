@@ -2,6 +2,7 @@
 
 ;;; Code:
 
+(defvar emacs-cc-census-files--windows-modes)
 (defvar emacs-cc-census-files-w301--visited-time 0
   "Recorded modification time, made local when a buffer records a value.")
 
@@ -68,12 +69,14 @@ allocated by this runtime."
     "Set the process creation mask from the low nine permission bits of MODE."
     (unless (integerp mode)
       (signal 'wrong-type-argument (list 'fixnump mode)))
-    (let* ((os (nelisp--target-os-code))
-           (arch (nelisp--target-arch-code))
-           (number (cond ((= os 1) #x200003c)
-                         ((= os 0) (if (= arch 1) 166 95))
-                         (t (error "The process creation mask is unavailable")))))
-      (syscall-direct number (logand (lognot mode) #o777) 0 0 0 0 0))
+    (if (eq system-type 'windows-nt)
+        (setq emacs-cc-census-files--windows-modes (logand mode #o777))
+      (let* ((os (nelisp--target-os-code))
+             (arch (nelisp--target-arch-code))
+             (number (cond ((= os 1) #x200003c)
+                           ((= os 0) (if (= arch 1) 166 95))
+                           (t (error "The process creation mask is unavailable")))))
+        (syscall-direct number (logand (lognot mode) #o777) 0 0 0 0 0)))
     nil))
 
 (defun emacs-cc-census-files-w301--fraction (numerator denominator scale)

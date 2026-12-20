@@ -119,5 +119,24 @@
   "The generated native foreign call receives the Win64 alignment path."
   (should (memq 'MoveFileExW nelisp-aot-compiler--win64-dynamic-align-names)))
 
+(ert-deftest nelisp-windows-chmod-maps-owner-write-to-readonly ()
+  "chmod changes only FILE_ATTRIBUTE_READONLY, from the owner write bit."
+  (pcase-dolist (`(,attrs ,mode ,expected)
+                 '((32 #o644 32) (33 #o644 32) (32 #o444 33) (33 #o400 33)
+                   (1 #o600 128) (16 #o755 16) (4294967295 #o644 nil)))
+    (let (calls)
+      (cl-letf (((symbol-function 'nl_win_utf8_wcs_dup) (lambda (_) 1001))
+                ((symbol-function 'nl_os_win_errno) (lambda () -2))
+                ((symbol-function 'nelisp-windows-rename-test--extern)
+                 (lambda (name &rest arguments)
+                   (pcase name
+                     ('GetFileAttributesW attrs)
+                     ('SetFileAttributesW (push arguments calls) 1)
+                     (_ (ert-fail (format "Unexpected call %S" name)))))))
+        (should (equal (funcall (nelisp-windows-rename-test--function 'nl_os_win_chmod)
+                                101 mode)
+                       (if expected 0 -2)))
+        (should (equal calls (and expected (list (list 1001 expected)))))))))
+
 (provide 'nelisp-windows-rename-test)
 ;;; nelisp-windows-rename-test.el ends here

@@ -792,17 +792,284 @@ With RAW, return the on-disk bytes as a unibyte string."
       (funcall files--native-buffer-string)))
    (t nil)))
 
-(defun files--coding-converter (coding)
-  "Return the string converter for file coding CODING."
-  (if (memq coding '(emacs-internal utf-8-emacs utf-8-emacs-unix))
-      ;; Both use Emacs's internal UTF-8 byte representation, including
-      ;; the raw-byte characters. Keep CODING itself for the file metadata.
-      'utf-8-unix
-    coding))
+(defun files--unix-coding (coding)
+  "Return CODING with LF line ends.
+The file functions convert the line ends themselves."
+  (if (eql (coding-system-eol-type coding) 0)
+      coding
+    (files--coding-with-eol (coding-system-base coding) 'unix)))
+
+(defun files--excerpt (text)
+  "Return the first 1K and the last 3K of TEXT, where cookies may be."
+  (if (<= (length text) 4096) text
+    (concat (substring text 0 1024) (substring text -3072))))
+
+(defun files--auto-coding (filename text)
+  "Return the coding system that a cookie or the name asks for, or nil."
+  (when (bound-and-true-p set-auto-coding-function)
+    (let* ((excerpt (files--excerpt text))
+           (coding
+            (if (and (fboundp 'auto-coding-alist-lookup)
+                     (not (let ((case-fold-search t))
+                            (string-match-p
+                             "coding\\|charset\\|unibyte\\|\\`BABYL" excerpt))))
+                ;; Nothing in the text names a coding system.  Opening an
+                ;; ordinary file need not pay for a temporary buffer.
+                (auto-coding-alist-lookup filename)
+              (with-temp-buffer
+                (insert excerpt)
+                (goto-char (point-min))
+                (funcall set-auto-coding-function
+                         filename (buffer-size))))))
+      (and coding (coding-system-p coding) coding))))
+
+(defun files--file-read-coding (filename text)
+  "Return the coding system FILENAME with contents TEXT asks for, or nil.
+A coding cookie comes before `file-coding-system-alist', as in fileio.c."
+  (or (files--auto-coding filename text)
+      (let ((coding (and (fboundp 'find-operation-coding-system)
+                         (car (find-operation-coding-system
+                               'insert-file-contents filename)))))
+        (and coding (coding-system-p coding) coding))))
+
+(defconst files--utf-8-bom (unibyte-string #xef #xbb #xbf))
+
+(defvar files--utf-8-memo nil
+  "Cons of the last bytes and their text while a file is being read.")
+
+(defun files--decode-utf-8-strictly (bytes)
+  "Decode all of BYTES as UTF-8 and compare the result with BYTES."
+  (let ((text (decode-coding-string bytes 'utf-8-unix)))
+    ;; Bytes that look like Emacs's internal form of a raw byte or of a
+    ;; character beyond Unicode would not come back as they were.
+    (if (string-equal (string-as-unibyte text) bytes) text
+      (string-to-multibyte bytes))))
+
+(defun files--decode-sparse-utf-8 (bytes)
+  "Decode BYTES if it is valid UTF-8 with few non-ASCII runs, or return nil.
+This handles mostly ASCII text without decoding all of it."
+  (let ((position 0) (runs 0) (valid t) (pieces nil) start)
+    (while (and valid
+                (setq start (string-match-p "[^[:ascii:]]" bytes position)))
+      (let* ((end (or (string-match-p "[[:ascii:]]" bytes start)
+                      (length bytes)))
+             (run (substring bytes start end))
+             (text (files--decode-utf-8-strictly run)))
+        (setq runs (1+ runs))
+        ;; A raw byte takes two bytes in the multibyte representation.
+        (if (or (> runs 200) (/= (string-bytes text) (length run)))
+            (setq valid nil)
+          (push (substring bytes position start) pieces)
+          (push text pieces)
+          (setq position end))))
+    (when (and valid pieces)
+      (push (substring bytes position) pieces)
+      (apply #'concat (nreverse pieces)))))
+
+(defun files--decode-utf-8 (bytes)
+  "Decode BYTES as UTF-8, keeping every invalid byte as a raw byte."
+  (if (and files--utf-8-memo (eq (car files--utf-8-memo) bytes))
+      (cdr files--utf-8-memo)
+    (let ((text (or (files--decode-sparse-utf-8 bytes)
+                    (files--decode-utf-8-strictly bytes))))
+      (setq files--utf-8-memo (cons bytes text))
+      text)))
+
+(defun files--utf-8-p (bytes)
+  "Return non-nil if BYTES is valid UTF-8."
+  ;; A raw byte takes two bytes in the multibyte representation.
+  (= (string-bytes (files--decode-utf-8 bytes)) (length bytes)))
+
+(defun files--japanese-p ()
+  "Return non-nil if legacy text is likely to be Japanese here."
+  (or (equal (bound-and-true-p current-language-environment) "Japanese")
+      (if (eq system-type 'windows-nt)
+          (and (fboundp 'emacs-process-windows--call)
+               (eql 932 (ignore-errors
+                          (emacs-process-windows--call "GetACP"))))
+        (let ((locale nil))
+          (dolist (name '("LC_ALL" "LC_CTYPE" "LANG"))
+            (let ((value (getenv name)))
+              (unless (or locale (null value) (equal value ""))
+                (setq locale value))))
+          (and locale (string-prefix-p "ja" locale))))))
+
+(defun files--euc-jp-kind (bytes)
+  "Classify BYTES as EUC-JP: nil if invalid, `kana' with full-width kana."
+  (let ((i 0) (n (length bytes)) (kind t))
+    (while (and kind (< i n))
+      (let* ((b (aref bytes i))
+             (width (cond ((< b #x80) 1) ((= b #x8f) 3)
+                          ((or (= b #x8e) (<= #xa1 b #xfe)) 2)))
+             (k 1))
+        (if (or (null width) (> (+ i width) n))
+            (setq kind nil)
+          (while (and kind (< k width))
+            (unless (<= #xa1 (aref bytes (+ i k)) #xfe) (setq kind nil))
+            (setq k (1+ k)))
+          (when (and kind (memq b '(#xa4 #xa5))) (setq kind 'kana))
+          (setq i (+ i width)))))
+    kind))
+
+(defun files--sjis-p (bytes)
+  "Return non-nil if BYTES is well-formed Shift-JIS."
+  (let ((i 0) (n (length bytes)) (ok t))
+    (while (and ok (< i n))
+      (let ((b (aref bytes i)))
+        (cond
+         ((or (< b #x80) (<= #xa1 b #xdf)) (setq i (1+ i)))
+         ((and (or (<= #x81 b #x9f) (<= #xe0 b #xfc)) (< (1+ i) n)
+               (let ((trail (aref bytes (1+ i))))
+                 (and (<= #x40 trail #xfc) (/= trail #x7f))))
+          (setq i (+ i 2)))
+         (t (setq ok nil)))))
+    ok))
+
+(defun files--char-in-range-p (text low high)
+  "Return non-nil if TEXT has a character from LOW to HIGH."
+  (catch 'found
+    (mapc (lambda (char) (when (<= low char high) (throw 'found t))) text)
+    nil))
+
+(defun files--round-trip-p (bytes coding)
+  "Return non-nil if decoding BYTES with CODING loses nothing."
+  (let ((unix (files--unix-coding coding)))
+    (string-equal bytes (encode-coding-string
+                         (decode-coding-string bytes unix) unix))))
+
+(defun files--detect-coding (bytes filename)
+  "Return the coding system of the non-ASCII BYTES read from FILENAME.
+Whatever the answer, encoding the decoded text gives BYTES again."
+  (let* ((asked (files--file-read-coding filename bytes))
+         (base (and asked (coding-system-base asked)))
+         (utf-16 (cond
+                  ((and base (string-prefix-p "utf-16" (symbol-name base)))
+                   asked)
+                  ((string-prefix-p (unibyte-string #xff #xfe) bytes)
+                   'utf-16le-with-signature)
+                  ((string-prefix-p (unibyte-string #xfe #xff) bytes)
+                   'utf-16be-with-signature)))
+         (euc nil))
+    (cond
+     ;; A byte order mark alone does not prove that the rest is UTF-16.
+     ((and utf-16 (files--round-trip-p bytes utf-16)) utf-16)
+     ((and asked (not utf-16) (not (memq base '(undecided prefer-utf-8))))
+      asked)
+     ((string-prefix-p files--utf-8-bom bytes) 'utf-8-with-signature)
+     ((and (not (bound-and-true-p inhibit-null-byte-detection))
+           (string-search "\0" bytes))
+      'no-conversion)
+     ((and (string-search "\e$" bytes)
+           (files--round-trip-p bytes 'iso-2022-jp))
+      'iso-2022-jp)
+     ((files--utf-8-p bytes) 'utf-8)
+     ((and (files--japanese-p)
+           (or (and (setq euc (files--euc-jp-kind bytes))
+                    (or (eq euc 'kana) (not (files--sjis-p bytes)))
+                    'japanese-iso-8bit)
+               (and (files--sjis-p bytes) 'japanese-cp932))))
+     ;; Mostly UTF-8 with damaged bytes.
+     ((files--char-in-range-p (files--decode-utf-8 bytes) #x80 #x10ffff)
+      'utf-8)
+     ((files--char-in-range-p bytes #xa0 #xff) 'iso-latin-1)
+     (t 'raw-text))))
 
 (defun files--decode-file-bytes (bytes coding)
-  "Decode BYTES according to the file's CODING."
-  (decode-coding-string bytes (files--coding-converter coding)))
+  "Decode the unibyte BYTES of a file according to CODING, except line ends."
+  (pcase (coding-system-base coding)
+    ((or 'utf-8 'undecided 'prefer-utf-8 'us-ascii) (files--decode-utf-8 bytes))
+    ((or 'utf-8-with-signature 'utf-8-auto)
+     (files--decode-utf-8 (if (string-prefix-p files--utf-8-bom bytes)
+                              (substring bytes 3) bytes)))
+    ('no-conversion bytes)
+    ('raw-text (string-to-multibyte bytes))
+    ;; Emacs's internal UTF-8 representation.
+    ((or 'utf-8-emacs 'emacs-internal) (decode-coding-string bytes 'utf-8-unix))
+    (_ (decode-coding-string bytes (files--unix-coding coding)))))
+
+(defvar files--encodable-cache nil
+  "Alist of a base coding system and a hash table of encodable characters.")
+
+(defun files--check-encodable (text coding)
+  "Signal an error if CODING cannot represent all characters of TEXT."
+  (let* ((base (coding-system-base coding))
+         (cache (or (cdr (assq base files--encodable-cache))
+                    (let ((table (make-hash-table :test 'eql)))
+                      (push (cons base table) files--encodable-cache)
+                      table)))
+         (unix (files--unix-coding coding)))
+    (mapc (lambda (char)
+            (unless (or (< char 128) (gethash char cache))
+              ;; Raw bytes are written back as they are.
+              (when (and (< char #x3fff80)
+                         (emacs-cc-coding-3--unencodable-p char unix))
+                (error "Not saved: %s cannot encode %c (U+%04X, character %d); choose another coding system with C-x RET f"
+                       base char char
+                       (1+ (string-search (string char) text))))
+              (puthash char t cache)))
+          text)))
+
+(defun files--encode-file-text (text coding &optional force)
+  "Encode TEXT for a file with CODING, except line ends.
+Signal an error for a character CODING lacks, unless FORCE is non-nil.
+Raw-byte characters (the eight-bit chars an invalid UTF-8 byte decodes to)
+must be written back as the single byte they stand for; `string-as-unibyte'
+does that, and the test first avoids the copy for text without any."
+  (let ((base (coding-system-base coding)))
+    (cond
+     ;; Emacs's internal form is what the writer stores for a multibyte string.
+     ((memq base '(utf-8-emacs emacs-internal)) text)
+     ((eq base 'utf-8-with-signature)
+      (if (multibyte-string-p text)
+          ;; U+FEFF encodes as the three BOM bytes.
+          (let ((signed (concat (string #xfeff) text)))
+            (if (files--needs-unibyte-p signed) (string-as-unibyte signed) signed))
+        (concat files--utf-8-bom text)))
+     ((memq base '(raw-text no-conversion))
+      (if (multibyte-string-p text) (string-as-unibyte text) text))
+     ((memq base '(utf-8 undecided prefer-utf-8 utf-8-auto us-ascii))
+      (if (files--needs-unibyte-p text) (string-as-unibyte text) text))
+     ;; Bytes in a unibyte string are written as they are.
+     ((and (not force) (not (multibyte-string-p text))
+           (string-match-p "[^[:ascii:]]" text))
+      text)
+     (t
+      (unless (or force (string-prefix-p "utf-16" (symbol-name base)))
+        (files--check-encodable text coding))
+      (setq coding (files--unix-coding coding))
+      (if (not (memq (coding-system-type coding) '(charset shift-jis)))
+          (encode-coding-string text coding)
+        ;; Stateless codings: convert each distinct character once.
+        (let ((seen (make-hash-table :test 'eql)))
+          (mapconcat (lambda (char)
+                       (or (gethash char seen)
+                           (puthash char
+                                    (encode-coding-string (string char) coding)
+                                    seen)))
+                     text "")))))))
+
+(defun files--read-eol (text coding filename)
+  "Return the end-of-line type for decoding TEXT read from FILENAME.
+The value is `unix', `dos', `mac', or nil when TEXT has no line end.
+CODING is the coding system that decides, or nil.  GNU coding.c: a coding
+system with a line-end suffix fixes the type; a binary file (NUL byte) and
+`inhibit-eol-conversion' keep the line ends; otherwise they are detected."
+  (if (bound-and-true-p inhibit-eol-conversion)
+      'unix
+    (let* ((cr (string-search "\r" text))
+           ;; Without a CR the file's own preference changes nothing.
+           (asked (or coding (and cr (files--file-read-coding filename text))))
+           (fixed (and asked (symbolp asked) (files--coding-eol asked))))
+      (cond
+       (fixed)
+       ;; A NUL byte marks a binary file.
+       ((and cr
+             (or (not asked)
+                 (memq (coding-system-base asked) '(undecided prefer-utf-8)))
+             (not (bound-and-true-p inhibit-null-byte-detection))
+             (string-search "\0" text))
+        'unix)
+       (t (files--detect-eol text))))))
 
 (defun files--visit-file-direct (filename)
   "Make the current buffer visit FILENAME as fileio.c's VISIT argument does.
@@ -872,12 +1139,6 @@ A CODING that already has a suffix, or a nil EOL, is returned unchanged."
         (aref type (pcase eol ('dos 1) ('mac 2) (_ 0)))
       coding)))
 
-(defconst files--eol-handled-bases
-  '(utf-8 utf-8-emacs emacs-internal undecided prefer-utf-8 raw-text
-    no-conversion us-ascii utf-8-with-signature)
-  "Base coding systems whose line ends the file layer converts itself.
-Every other coding system keeps the conversion of its own decoder.")
-
 
 ;;; REPLACE support (GNU fileio.c keeps the unchanged head and tail).
 
@@ -929,9 +1190,6 @@ whole search reads the text about twice."
   (and (multibyte-string-p text)
        (/= (string-bytes text) (length text))))
 
-(defconst files--utf-8-bom "\357\273\277"
-  "The UTF-8 byte order mark as unibyte bytes.")
-
 (defun files--insert-file-contents-1 (filename visit beg end replace)
   "Insert FILENAME for `insert-file-contents' when no handler applies."
   (dolist (offset (list beg end))
@@ -952,18 +1210,17 @@ whole search reads the text about twice."
          ;; `undecided' and `prefer-utf-8' detect the coding like no coding
          ;; system at all; their line-end suffix is still honoured.
          (undecided (or (null coding) (memq base '(undecided prefer-utf-8))))
-         ;; Coding systems whose line ends this function converts itself.
-         (own (or undecided (memq base files--eol-handled-bases)))
          ;; fileio.c `empty_undo_list_p': visiting into an empty buffer with
          ;; no undo history leaves no undo record for the inserted contents.
          (empty-undo (and visit
                           (null (and (boundp 'buffer-undo-list) buffer-undo-list))
                           (= (point-min) (point-max))
                           (= (buffer-size) 0)))
-         (raw (or (and coding (not undecided)) beg end
-                  (not enable-multibyte-characters)))
-         (text (files--read-file-text filename raw))
+         ;; The bytes of the file; every decoding below starts from them.
+         (text (files--read-file-text filename t))
          (pos (point))
+         ;; Memo of the last UTF-8 decode, for this file only.
+         (files--utf-8-memo nil)
          (eol nil)
          (bom nil)
          (detected nil)
@@ -977,58 +1234,57 @@ whole search reads the text about twice."
              (from (min (truncate (or beg 0)) size))
              (to (max from (min (truncate (or end size)) size))))
         (setq text (substring text from to))))
-    (when (and raw enable-multibyte-characters (not (eq base 'no-conversion))
-               (not (eq base 'raw-text)))
-      ;; Charset decoding only; the line ends of the systems this function
-      ;; owns are converted below.
-      (setq text (files--decode-file-bytes
-                  text (cond ((not coding) 'utf-8-unix)
-                             ((not own) coding)
-                             ((memq base '(undecided prefer-utf-8 utf-8
-                                                     us-ascii
-                                                     utf-8-with-signature))
-                              'utf-8-unix)
-                             (t coding)))))
+    ;; Charset decoding only; the line ends are converted below.  Unibyte
+    ;; buffers, `raw-text' and `no-conversion' keep the bytes.
+    (cond
+     ((not enable-multibyte-characters))
+     ((and coding (not undecided))
+      (unless (memq base '(no-conversion raw-text))
+        (setq text (files--decode-file-bytes text coding))))
+     ;; A part of a file: no detection, as a character may be cut.
+     ((or beg end)
+      (setq text (files--decode-file-bytes text 'utf-8-unix)))
+     ;; A whole file without a coding system.  Pure ASCII needs nothing more.
+     ;; Anything else is detected: UTF-8 (with or without a byte order mark),
+     ;; cp932, EUC-JP, UTF-16, ISO-2022-JP, a NUL byte (binary), or what a
+     ;; coding cookie or `file-coding-system-alist' asks for.
+     ((or (string-match-p "[^[:ascii:]]" text)
+          (string-search "\e$" text))
+      (setq detected (files--detect-coding text filename)
+            text (files--decode-file-bytes text detected))))
     ;; GNU coding.c: `undecided' on text with a NUL byte is binary
     ;; (`no-conversion', nothing converted); otherwise the line-end type is
     ;; detected unless the coding system or `inhibit-eol-conversion' fixes it.
     (cond
      ((and (not enable-multibyte-characters) coding)
       (setq used coding))
-     ;; A unibyte buffer reads `raw-text': bytes stay bytes, the line ends
-     ;; are still detected and converted.
-     ((not enable-multibyte-characters)
-      (unless (and (boundp 'inhibit-eol-conversion) inhibit-eol-conversion)
-        (setq detected (files--detect-eol text)
-              eol (and (memq detected '(dos mac)) detected)))
-      (when eol (setq text (files--eol-decode text eol)))
-      (setq used (files--coding-with-eol 'raw-text detected)))
-     ((and undecided (string-search "\0" text))
-      (setq used 'no-conversion))
-     ((not own)
-      (setq used coding))
      (t
-      ;; A byte order mark leads the text when reading from the start:
-      ;; `utf-8-with-signature' always drops it, and detection (no coding
-      ;; system bound) selects that coding system when it finds one.
-      (when (and (> (length text) 0) (eq (aref text 0) #xfeff)
-                 (or (null beg) (<= (truncate beg) 0))
-                 (or (null coding) (eq base 'utf-8-with-signature)))
+      (when (and undecided (null detected) enable-multibyte-characters
+                 (not (bound-and-true-p inhibit-null-byte-detection))
+                 (string-search "\0" text))
+        (setq detected 'no-conversion))
+      ;; A byte order mark leads the part read when reading from the start:
+      ;; detection finds it in a whole file; this is for a part of one.
+      (when (and (or beg end) (not coding) enable-multibyte-characters
+                 (> (length text) 0) (eq (aref text 0) #xfeff)
+                 (or (null beg) (<= (truncate beg) 0)))
         (setq text (substring text 1)
               bom t))
-      (setq eol (files--coding-eol coding))
-      (unless (or eol (eq base 'no-conversion)
-                  (and (boundp 'inhibit-eol-conversion) inhibit-eol-conversion))
-        (setq detected (files--detect-eol text)
-              eol (and (memq detected '(dos mac)) detected)))
-      (when eol (setq text (files--eol-decode text eol)))
-      (setq used
-            (files--coding-with-eol
-             (cond ((and coding (not undecided)) coding)
-                   (bom 'utf-8-with-signature)
-                   ((string-match-p "[^[:ascii:]]" text) 'utf-8)
-                   (t 'undecided))
-             (or (files--coding-eol coding) detected)))))
+      (setq eol (if (or (eq detected 'no-conversion) (eq base 'no-conversion))
+                    'unix
+                  (files--read-eol
+                   text
+                   (if (memq detected '(nil utf-8)) coding detected)
+                   filename))
+            text (files--eol-decode text eol)
+            used (files--coding-with-eol
+                  (cond ((not enable-multibyte-characters) (or coding 'raw-text))
+                        (detected)
+                        (bom 'utf-8-with-signature)
+                        ((and coding (not undecided)) coding)
+                        ((and (or beg end) (string-match-p "[^[:ascii:]]" text)) 'utf-8)
+                        (t 'undecided))
+                  eol))))
     (setq last-coding-system-used used)
     (let ((start (point)) (new-pos pos))
       (when replace
@@ -1144,10 +1400,15 @@ path is resolved component by component the way open(2) does."
                       (_ (format "Unknown error %d" errno)))))))
     ;; No errno: walk the directories of the (symlink-resolved) target.
     (let* ((target (if (file-symlink-p full) (file-truename full) full))
+           ;; A Windows drive path starts at its drive root, not at "/".
+           (drive (and (eq system-type 'windows-nt)
+                       (string-match-p "\\`[A-Za-z]:" target)
+                       (substring target 0 2)))
            (parts (split-string (directory-file-name
                                  (or (file-name-directory target) "/"))
                                 "/" t))
-           (dir "/"))
+           (parts (if drive (cdr parts) parts))
+           (dir (if drive (concat drive "/") "/")))
       (dolist (part parts)
         (unless (file-executable-p dir)
           (funcall fail 'permission-denied "Permission denied"))
@@ -1169,13 +1430,29 @@ path is resolved component by component the way open(2) does."
         (funcall fail 'permission-denied "Permission denied"))
        (t (funcall fail 'file-error "Input/output error"))))))
 
+(defun files--buffer-cookie-coding (filename)
+  "Return the coding system a cookie in this buffer names, or nil."
+  (save-restriction
+    (widen)
+    (let* ((end (point-max))
+           (head (buffer-substring-no-properties
+                  (point-min) (min end (+ (point-min) 1024))))
+           (tail (buffer-substring-no-properties
+                  (max (point-min) (- end 3072)) end)))
+      (when (or (string-search "coding" head) (string-search "coding" tail))
+        (let ((coding (files--auto-coding filename (concat head "\n" tail))))
+          (and coding
+               (not (memq (coding-system-base coding)
+                          '(undecided prefer-utf-8 raw-text no-conversion)))
+               coding))))))
+
 (defun files--write-file-text (filename text append visit lockname mustbenew)
   "Write TEXT to FILENAME through the best available backend."
   ;; GNU fileio.c `barf_or_query_if_file_exists': MUSTBENEW `excl' refuses an
   ;; existing file, any other non-nil value asks first.
   (when (and mustbenew (file-exists-p filename)
              (or (eq mustbenew 'excl)
-                 (not (yes-or-no-p
+                 (not (y-or-n-p
                        (format "File %s already exists; overwrite anyway? "
                                filename)))))
     (signal 'file-already-exists (list "File already exists" filename)))
@@ -1208,65 +1485,78 @@ path is resolved component by component the way open(2) does."
 
 (defun files--resolve-write-coding (text start end filename append visit lockname)
   "Return the coding system `write-region' encodes TEXT with.
-The value mirrors fileio.c `choose_write_coding_system': a bound
-`coding-system-for-write', else the buffer-local `buffer-file-coding-system',
-else `file-coding-system-alist', else the default value.  Unless the user
-bound `coding-system-for-write', an `undecided' or `prefer-utf-8' system
-becomes UTF-8 for non-ASCII TEXT (what `select-safe-coding-system' picks),
-and so does a system that cannot encode TEXT.  A system without a line-end
-suffix means LF, so the result always carries one."
-  (let* ((explicit coding-system-for-write)
-         (coding explicit))
-    (unless coding
-      (when (and (local-variable-p 'buffer-file-coding-system)
-                 buffer-file-coding-system)
-        (setq coding buffer-file-coding-system)))
-    (unless (or coding
-                (not (boundp 'file-coding-system-alist))
-                (null file-coding-system-alist)
-                (not (fboundp 'find-operation-coding-system)))
-      (let ((found (find-operation-coding-system
-                    'write-region start end filename append visit lockname)))
-        (when (and (consp found) (cdr found))
-          (setq coding (cdr found)))))
-    (unless coding
-      (setq coding (or (default-value 'buffer-file-coding-system)
-                       'utf-8-unix)))
-    (when (and (not explicit) (string-match-p "[^[:ascii:]]" text))
-      (let ((base (coding-system-base coding)))
-        (when (or (memq base '(undecided prefer-utf-8))
-                  (and (not (memq base '(utf-8 utf-8-emacs emacs-internal
-                                               raw-text no-conversion
-                                               utf-8-with-signature)))
-                       (fboundp 'unencodable-char-position)
-                       (unencodable-char-position 0 (length text) coding
-                                                  nil text)))
-          (setq coding (files--coding-with-eol
-                        'utf-8 (or (files--coding-eol coding) 'unix))))))
-    (files--coding-with-eol coding 'unix)))
+This follows fileio.c `choose_write_coding_system': a bound
+`coding-system-for-write'; else, for a visiting save, the coding system a
+cookie in the buffer names (the next visit will obey it too); else the
+buffer-local `buffer-file-coding-system'; else `file-coding-system-alist';
+else the default value.  Unless the user bound `coding-system-for-write', an
+`undecided' or `prefer-utf-8' system becomes UTF-8 for non-ASCII TEXT (what
+`select-safe-coding-system' picks).  A system without a line-end suffix takes
+the type of the buffer's (or the default) coding system, and LF where there
+is none, but CRLF on Windows.  The result always carries a suffix."
+  (let* ((windows (eq system-type 'windows-nt))
+         (explicit (bound-and-true-p coding-system-for-write))
+         (default (default-value 'buffer-file-coding-system))
+         (visiting (and (not explicit)
+                        (or (eq visit t) (stringp visit))
+                        enable-multibyte-characters
+                        (not (memq (coding-system-base buffer-file-coding-system)
+                                   '(raw-text no-conversion)))))
+         (coding
+          (or explicit
+              (and visiting (files--buffer-cookie-coding filename))
+              (and (local-variable-p 'buffer-file-coding-system)
+                   buffer-file-coding-system)
+              (and (boundp 'file-coding-system-alist)
+                   file-coding-system-alist
+                   (fboundp 'find-operation-coding-system)
+                   (let ((found (find-operation-coding-system
+                                 'write-region start end filename append visit
+                                 lockname)))
+                     (and (consp found) (cdr found))))
+              default
+              'utf-8-unix)))
+    (when (and (not explicit)
+               (memq (coding-system-base coding) '(undecided prefer-utf-8))
+               (string-match-p "[^[:ascii:]]" text))
+      (setq coding (files--coding-with-eol 'utf-8 (files--coding-eol coding))))
+    (if (memq coding '(utf-8-unix undecided-unix no-conversion))
+        coding
+      (let ((eol (and (not explicit)
+                      (files--coding-eol
+                       (if (and visiting buffer-file-coding-system)
+                           buffer-file-coding-system
+                         default)))))
+        (files--coding-with-eol coding (or eol (if windows 'dos 'unix)))))))
 
 (defun files--encode-write-text (text coding)
-  "Encode TEXT for CODING: convert the line ends, then the characters.
-A UTF-8 system and a system that keeps bytes leave the characters to the
-writer, which stores a multibyte string as UTF-8 bytes."
-  (let* ((base (coding-system-base coding))
-         (text (files--eol-encode text (files--coding-eol coding))))
+  "Encode TEXT for CODING: convert the line ends, then the characters."
+  (files--encode-file-text
+   (files--eol-encode text (and (not (bound-and-true-p inhibit-eol-conversion))
+                                (files--coding-eol coding)))
+   coding (bound-and-true-p coding-system-for-write)))
+
+(defun files--create-exclusively (filename)
+  "Create FILENAME as an empty file, or signal an error if it exists.
+One system call does both, so two processes cannot create the same file."
+  (let ((exists (list "File exists" filename))
+        (rc (and (eq system-type 'gnu/linux)
+                 (string-prefix-p "x86_64" system-configuration)
+                 (fboundp 'nelisp--syscall-path-int)
+                 ;; mknod(2) of a regular file acts like O_CREAT|O_EXCL.
+                 (nelisp--syscall-path-int 133 filename #o100666))))
     (cond
-     ((eq base 'utf-8-with-signature)
-      (if (multibyte-string-p text)
-          ;; U+FEFF encodes as the three BOM bytes.
-          (let ((signed (concat (string #xfeff) text)))
-            (if (files--needs-unibyte-p signed) (string-as-unibyte signed) signed))
-        (concat files--utf-8-bom text)))
-     ((memq base '(raw-text no-conversion))
-      (if (multibyte-string-p text) (string-as-unibyte text) text))
-     ((memq base '(utf-8 utf-8-emacs emacs-internal undecided prefer-utf-8
-                         us-ascii))
-      ;; Raw-byte characters must reach the file as the single byte they
-      ;; stand for, not as Emacs's two-byte internal form; the reader noted
-      ;; whether there are any.
-      (if (files--needs-unibyte-p text) (string-as-unibyte text) text))
-     (t (encode-coding-string text base)))))
+     ((eql rc 0))
+     ((eql rc -17) (signal 'file-already-exists exists))
+     ((and (eq system-type 'windows-nt)
+           (fboundp 'emacs-process-windows-create-new-file))
+      (unless (emacs-process-windows-create-new-file filename)
+        (if (file-exists-p filename)
+            (signal 'file-already-exists exists)
+          (files--signal-output-open-error filename))))
+     ;; No exclusive creation here, or not on this file system.
+     ((or (file-exists-p filename) (file-symlink-p filename))
+      (signal 'file-already-exists exists)))))
 
 (defun files--write-region-1
     (start end filename append visit lockname mustbenew)
@@ -1280,12 +1570,20 @@ writer, which stores a multibyte string as UTF-8 bytes."
       (signal 'wrong-type-argument (list 'stringp filename)))
     (when (and lockname (not (stringp lockname)))
       (signal 'wrong-type-argument (list 'stringp lockname)))
+    ;; fileio.c: `excl' is checked when the file is opened, any other value
+    ;; asks first.
+    (when (and mustbenew (not (eq mustbenew 'excl)) (file-exists-p filename)
+               (not (y-or-n-p (format "File %s already exists; overwrite anyway? "
+                                      filename))))
+      (signal 'file-already-exists (list "File already exists" filename)))
     (let ((coding (files--resolve-write-coding text start end filename append
                                                visit lockname)))
       (setq text (files--encode-write-text text coding))
       (setq last-coding-system-used coding))
-    (progn
-      (files--write-file-text filename text append visit lockname mustbenew)
+    (when (eq mustbenew 'excl)
+      (setq filename (files--expand-file-name filename))
+      (files--create-exclusively filename))
+    (prog1 (files--write-file-text filename text append visit lockname nil)
       ;; GNU fileio.c `write_region': a VISIT of t or a file name makes
       ;; the buffer visit that file and marks it unmodified, recording
       ;; the file's modification time.
@@ -1571,13 +1869,27 @@ writer, which stores a multibyte string as UTF-8 bytes."
    ((and (= mode files--ok-exec) files--native-file-executable-p)
     (funcall files--native-file-executable-p filename))))
 
+(defun files--windows-write-permitted-p (filename mode)
+  "Return nil when Windows FILENAME is a read-only file and MODE is W_OK.
+The native access(2) emulation ignores the read-only attribute, which GNU
+reports as no write access (file modes lack the owner write bit)."
+  (or (not (eq system-type 'windows-nt))
+      (/= mode files--ok-write)
+      (let* ((path (files--expand-file-name filename))
+             (modes (ignore-errors (file-modes path))))
+        (or (null modes)
+            (file-directory-p path)
+            (/= 0 (logand modes #o200))))))
+
 (defun files--access-ok-p (filename mode)
   "Return non-nil when access(2) on FILENAME with MODE succeeds (rc 0).
 Falls back to a read-based existence check when the reader exposes no
 `nelisp--syscall-path-int'."
   (if (fboundp 'nelisp--syscall-path-int)
-      (= 0 (nelisp--syscall-path-int files--syscall-access
-                                     (files--expand-file-name filename) mode))
+      (and (= 0 (nelisp--syscall-path-int files--syscall-access
+                                          (files--expand-file-name filename)
+                                          mode))
+           (files--windows-write-permitted-p filename mode))
     (or (files--native-access-ok-p filename mode)
         (files--rdf-nonempty-p filename))))
 

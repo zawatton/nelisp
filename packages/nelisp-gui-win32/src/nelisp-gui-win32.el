@@ -1863,6 +1863,9 @@ Use the detached minibuffer's top edge as the lower bound."
     (let ((buffer (current-buffer)))
       (emacs-fileio-run-save-buffer-command
        :current-buffer (lambda () buffer)
+       ;; The direct writer knows only UTF-8 and LF line ends.  GNU's
+       ;; `save-buffer' keeps the coding system of the file.
+       :direct-save-p (lambda () (not (fboundp 'basic-save-buffer)))
        :message-function #'message)
       (when (equal (getenv "NELISP_WIN32_GLYPH_LOG") "1")
         (princ (format "WIN32-GUI-SAVE|file=%S|buffer=%S|size=%d|modified=%S|\n"

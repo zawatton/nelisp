@@ -452,6 +452,9 @@ paths, so a bare executable cannot silently search the current directory."
 This includes the random seed (a string argument reseeds this runtime) and
 the evaluator's variable-watcher fast-path flag, which is not restored with
 the Lisp watcher registry."
+  ;; Addresses resolved in the process that saved the image are stale here.
+  (when (boundp 'emacs-process-windows--fn-cache)
+    (setq emacs-process-windows--fn-cache nil))
   (random (concat (number-to-string (emacs-pid)) "-"
                   (number-to-string (float-time))))
   (when (fboundp 'emacs-parity-misc--watcher-flag)
@@ -491,6 +494,9 @@ the Lisp watcher registry."
       (put 'system-name 'nemacs-cached-value name)))
   (when (fboundp 'emacs-subr-extras-initialize-user-identity)
     (emacs-subr-extras-initialize-user-identity))
+  ;; The Windows image holds the bake environment's shell; use this process's.
+  (when (fboundp 'emacs-process-windows-init-shell)
+    (emacs-process-windows-init-shell))
   t)
 
 (defconst nemacs-runtime-dump--required-fx-names
