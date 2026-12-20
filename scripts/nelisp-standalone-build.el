@@ -30511,11 +30511,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; keyed by address bits 4..11) so the checker is not run again on every entry.  A stale or
     ;; colliding slot can only make the fast loop skip an object (time), never run an unchecked one.
     (defun wf_vl_ready2 (fn)
-      (let* ((slot (+ (data-addr nl_vmproto_mode) (+ 6144 (* 8 (logand (shr fn 4) 255))))))
-        (if (and (= (logand fn 7) 6) (>= fn 4096)
-                 (= (logand (ptr-read-u64 fn -6) 63) 17)
-                 (/= (logand (ptr-read-u64 fn -6) 128) 0))
-            1
+      ;; 145 = kind 17 plus the checked bit (128): one read of the header word decides the usual case.
+      (if (and (= (logand fn 7) 6) (>= fn 4096)
+               (= (logand (ptr-read-u64 fn -6) 191) 145))
+          1
+        (let* ((slot (+ (data-addr nl_vmproto_mode) (+ 6144 (* 8 (logand (shr fn 4) 255))))))
           (if (= (ptr-read-u64 slot 0) fn) 0
             (if (= (wf_vl_ready fn) 1) 1
               (seq (ptr-write-u64 slot 0 fn) 0))))))
