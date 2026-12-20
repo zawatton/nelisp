@@ -2632,7 +2632,6 @@ which broke `fill-region-as-paragraph' under narrowing."
                                  (if (and (or (<= #x3fff80 c #x3fffff)
                                             (and (not enable-multibyte-characters)
                                                  (<= 128 c 255)))
-                                        (display-graphic-p)
                                         (not (vectorp (nelisp--display-table-glyphs
                                                        (nelisp--active-display-table) c))))
                                    4
@@ -2659,7 +2658,11 @@ which broke `fill-region-as-paragraph' under narrowing."
   (let* ((end (point))
          (start (pos-bol))
          (text (buffer-substring-no-properties start end))
-         (tab (string-search "\t" text)))
+         (tab nil))
+    ;; A byte from 128 on of a unibyte buffer shows as an octal escape, which
+    ;; `string-width' counts only for the raw bytes of a multibyte string.
+    (unless enable-multibyte-characters (setq text (string-to-multibyte text)))
+    (setq tab (string-search "\t" text))
     (if (null tab)
         (string-width text)
       (let ((col 0) (from 0) (width (files--tab-width)))
