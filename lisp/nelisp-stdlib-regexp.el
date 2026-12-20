@@ -5839,6 +5839,8 @@ a memoized copy of the region and positions are shifted by its start."
   (let ((b nelisp--current-buffer))
     (if (or (null b) (not (stringp regexp))
             (not (or (eq nlre--nat-layout t) (nlre--nat-layout-ok b)))
+            ;; Narrowed buffers go through `nlre--nat-bsearch-late'.
+            (aref b 7) (aref b 8)
             search-spaces-regexp
             ;; GNU checks the bound before compiling even a bad regexp.
             (and bound (or (not (integerp bound))
@@ -5864,13 +5866,9 @@ a memoized copy of the region and positions are shifted by its start."
         (cond
          ((null entry) t)
          ((eq entry 'category-run)
-          ;; The category scan is not region aware: leave narrowing to Lisp.
-          (if (or (aref b 7) (aref b 8)) t
           (let ((pmax (1+ (aref b 14))))
             (nlre--category-buffer-plus-cached regexp (or (aref b 12) (1+ (aref b 13)))
-                                               (if bound (min bound pmax) pmax) noerror))))
-         ((or (aref b 7) (aref b 8))
-          (nlre--nat-bsearch-narrow entry b regexp bound noerror))
+                                               (if bound (min bound pmax) pmax) noerror)))
          (t
           (let* ((blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
@@ -6141,6 +6139,8 @@ read, which bound the property proof; each defaults to the buffer's edge."
   (let ((b nelisp--current-buffer))
     (if (or (null b) (not (stringp regexp))
             (not (or (eq nlre--nat-layout t) (nlre--nat-layout-ok b)))
+            ;; Narrowed buffers go through `nlre--nat-bsearch-late'.
+            (aref b 7) (aref b 8)
             search-spaces-regexp
             (and bound (or (not (integerp bound))
                            (< bound (or (aref b 12) (1+ (aref b 13)))))))
@@ -6149,8 +6149,6 @@ read, which bound the property proof; each defaults to the buffer's edge."
                         (nlre--nat-program-cls regexp (and case-fold-search t)))))
         (cond
          ((null entry) t)
-         ((or (aref b 7) (aref b 8))
-          (nlre--nat-bsearch-narrow entry b regexp bound noerror))
          (t
           (let* ((ready (nlre--nat-entry-ready
                          entry bound (1- (or (aref b 12) (1+ (aref b 13))))))
@@ -6179,6 +6177,39 @@ read, which bound the property proof; each defaults to the buffer's edge."
                       (setq nlre--last-buffer b))
                     (aset b 12 (if (= np (1+ blen)) nil np))
                     np))))))))))))
+
+;; The searches above decline a narrowed buffer, so an ordinary search pays
+;; nothing for the routes below.
+
+(defun nlre--nat-bsearch-narrowed (regexp bound noerror literal)
+  "Native forward search in a narrowed buffer.  Return t when declined.
+LITERAL means that REGEXP is plain text."
+  (let ((b nelisp--current-buffer))
+    (if (or (null b) (not (stringp regexp)) (= (length regexp) 0)
+            (not (nlre--nat-layout-ok b)) search-spaces-regexp
+            (not (or (aref b 7) (aref b 8)))
+            (and bound (or (not (integerp bound))
+                           (< bound (or (aref b 12) (1+ (aref b 13)))))))
+        t
+      (let* ((fold (and case-fold-search t))
+             (entry (cond
+                     (literal (nlre--nat-program regexp fold t))
+                     ;; The category scan is not region aware.
+                     ((and (= (length regexp) 4) (eq (aref regexp 0) ?\\)
+                           (memq (aref regexp 1) '(?c ?C)) (eq (aref regexp 3) ?+))
+                      nil)
+                     (t (nlre--nat-program-syn regexp fold))))
+             (r (if entry (nlre--nat-bsearch-narrow entry b regexp bound noerror) t)))
+        (if (or literal (not (eq r t)) (not nlre--nat-cls-enable)) r
+          (let ((class-entry (nlre--nat-program-cls regexp fold)))
+            (if class-entry
+                (nlre--nat-bsearch-narrow class-entry b regexp bound noerror)
+              t)))))))
+
+(defun nlre--nat-bsearch-late (regexp bound noerror)
+  "Try the routes for a narrowed buffer and for \\=; t when both decline."
+  (let ((r (nlre--nat-bsearch-narrowed regexp bound noerror nil)))
+    (if (eq r t) (nlre--nat-bsearch-point regexp bound noerror) r)))
 
 (defun nlre--nat-bsearch-back (regexp limit noerror count)
   "Native backward search from point down to LIMIT, COUNT repetitions.
@@ -7108,7 +7139,12 @@ The scan of REGEXP is memoized: it depends only on the pattern's text."
 	      (nlre--nat-bsearch regexp bound noerror nil)
 	    t)))
       (if (eq r t)
-	  (nlre--re-search-forward-lisp regexp bound noerror count)
+	  (let ((late (if (and nlre--nat-have (or (null count) (eql count 1)))
+	                  (nlre--nat-bsearch-late regexp bound noerror)
+	                t)))
+	    (if (eq late t)
+	        (nlre--re-search-forward-lisp regexp bound noerror count)
+	      late))
 	r))))
 
 (defun nlre--re-search-forward-cls
@@ -7129,11 +7165,13 @@ The scan of REGEXP is memoized: it depends only on the pattern's text."
 	  (and (eq r t) nlre--nat-have nlre--nat-cls-enable
 	       (or (null count) (eq count 1)))
 	(setq r (nlre--nat-bsearch-cls regexp bound noerror)))
-      (when
-	  (and (eq r t) nlre--nat-have (or (null count) (eq count 1)))
-	(setq r (nlre--nat-bsearch-point regexp bound noerror)))
       (if (eq r t)
-	  (nlre--re-search-forward-lisp regexp bound noerror count)
+	  (let ((late (if (and nlre--nat-have (or (null count) (eql count 1)))
+	                  (nlre--nat-bsearch-late regexp bound noerror)
+	                t)))
+	    (if (eq late t)
+	        (nlre--re-search-forward-lisp regexp bound noerror count)
+	      late))
 	r))))
 
 (defvar nlre--category-bmp-memo nil
@@ -7784,25 +7822,26 @@ regexp syntax in them."
         (when (or (< start (- 0 (length s))) (> start (length s)))
           (signal 'args-out-of-range (list s start)))
         (when (< start 0) (setq start (+ (length s) start))))
-      (let ((result (cond
-                     ((and nlre--nat-have (= (length re) 0) (not nlre--cap-track))
-                      ;; The empty regexp matches the empty string at START.
-                      (let ((at (or start 0)))
-                        (unless inhibit-modify
-                          (aset nlre--nat-caps 0 at)
-                          (aset nlre--nat-caps 1 at)
-                          (setq nlre--last-caps (logior (ash at 31) at)))
-                        at))
-                     (nlre--nat-have
-                      (nlre--nat-sm re s start nil inhibit-modify fold t))
-                     (t t))))
+      (let ((result (if nlre--nat-have
+                        (nlre--nat-sm re s start nil inhibit-modify fold t)
+                      t)))
         (when (eq result t)
           (setq result
-                (if inhibit-modify
-                    (let ((nlre--last-caps nlre--last-caps)
-                          (nlre--last-buffer nlre--last-buffer))
-                      (nlre--public-string-match-lisp re s start))
-                  (nlre--public-string-match-lisp re s start))))
+                (cond
+                 ((and nlre--nat-have (= (length re) 0) (not nlre--cap-track)
+                       (not search-spaces-regexp))
+                  ;; The empty regexp matches the empty string at START.
+                  (let ((at (or start 0)))
+                    (unless inhibit-modify
+                      (aset nlre--nat-caps 0 at)
+                      (aset nlre--nat-caps 1 at)
+                      (setq nlre--last-caps (logior (ash at 31) at)))
+                    at))
+                 (inhibit-modify
+                  (let ((nlre--last-caps nlre--last-caps)
+                        (nlre--last-buffer nlre--last-buffer))
+                    (nlre--public-string-match-lisp re s start)))
+                 (t (nlre--public-string-match-lisp re s start)))))
         (unless inhibit-modify
           (when nlre--last-buffer (setq nlre--last-buffer nil)))
         result))))
@@ -7829,15 +7868,17 @@ it does not bounce through `nlre--string-match-entry'."
         (when (or (< start (- 0 (length s))) (> start (length s)))
           (signal 'args-out-of-range (list s start)))
         (when (< start 0) (setq start (+ (length s) start))))
-      (let ((result (cond
-                     ((and nlre--nat-have (= (length re) 0) (not nlre--cap-track))
-                      (or start 0))
-                     (nlre--nat-have (nlre--nat-sm re s start nil t fold t))
-                     (t t))))
+      (let ((result (if nlre--nat-have
+                        (nlre--nat-sm re s start nil t fold t)
+                      t)))
         (when (eq result t)
-          (let ((nlre--last-caps nlre--last-caps)
-                (nlre--last-buffer nlre--last-buffer))
-            (setq result (nlre--public-string-match-lisp re s start))))
+          (setq result
+                (if (and nlre--nat-have (= (length re) 0) (not nlre--cap-track)
+                         (not search-spaces-regexp))
+                    (or start 0)
+                  (let ((nlre--last-caps nlre--last-caps)
+                        (nlre--last-buffer nlre--last-buffer))
+                    (nlre--public-string-match-lisp re s start)))))
         result))))
 
 (defun nlre--match-string-entry (n &optional str)
@@ -7900,7 +7941,12 @@ it does not bounce through `nlre--string-match-entry'."
 	      (nlre--nat-bsearch string bound noerror t)
 	    t)))
       (if (eq r t)
-	  (nlre--search-forward-entry-lisp string bound noerror count)
+	  (let ((late (if (and nlre--nat-have (or (null count) (eql count 1)))
+	                  (nlre--nat-bsearch-narrowed string bound noerror t)
+	                t)))
+	    (if (eq late t)
+	        (nlre--search-forward-entry-lisp string bound noerror count)
+	      late))
 	r))))
 
 (defun nlre--search-forward-entry-lisp (string &optional bound noerror count)

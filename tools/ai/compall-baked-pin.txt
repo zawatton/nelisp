@@ -432,3 +432,8 @@ nlre--nat-bsearch-point
 nlre--nat-point-ok-p
 nlre--nat-point-entry
 nlre--nat-point-programs
+nlre--synmemo-visit
+nlre--synmemo-ask
+nelisp--synmemo-clip
+nlre--nat-bsearch-narrowed
+nlre--nat-bsearch-late
