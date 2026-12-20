@@ -1,8 +1,8 @@
-;;; ir-syw-row.el --- Word search that switches between two syntax tables -*- lexical-binding: t; -*-
+;;; ir-stsw-row.el --- Word search that switches between two syntax tables -*- lexical-binding: t; -*-
 
 (defvar selfgate-sink)
 
-(defun selfgate-syw (iterations)
+(defun selfgate-stsw (iterations)
   "Measure ITERATIONS searches, each under the other of two syntax tables."
   (with-temp-buffer
     (insert "alpha_beta gamma\n")
