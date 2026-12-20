@@ -23478,6 +23478,33 @@ POSITION, OBJECT and LIMIT.  The intervals are walked, never the positions."
      (backward (nelisp--tp-scan-back root p0 base limit start-abs single prop))
      (t (nelisp--tp-scan-fwd root p0 base limit end-abs single prop)))))
 
+(defun nelisp--tp-seek-reference (root lo hi prop value different category)
+  "The intervals of the tree ROOT that overlap [LO, HI), in order: the tree offset (clipped to
+LO) of the first whose PROP is `eq' to VALUE, or (DIFFERENT) is not, else nil.  CATEGORY is the
+symbol `category'.  Reads `category', `char-property-alias-alist' and `default-text-properties'
+as GNU textget does.  The native `nelisp--tp-seek' (nl_tp_seek_run) does the same for a plist
+without them and declines to this."
+  (let ((r nil)
+        (default-or-alias
+         (or (and (boundp 'default-text-properties) default-text-properties)
+             (and (boundp 'char-property-alias-alist)
+                  (assq prop char-property-alias-alist)))))
+    (when (< lo hi)
+      (nelisp--tp-do-span (nd st root lo hi stop)
+        (let* ((pl (aref nd 3)) (tail pl) (seen nil) (actual nil))
+          (while (and (consp tail) (not (eq (car tail) prop)))
+            (when (eq (car tail) category) (setq seen t))
+            (setq tail (cddr tail)))
+          (setq actual (if (consp tail)
+                           (cadr tail)
+                         (and (or seen default-or-alias)
+                              (nelisp--tp-textget pl prop))))
+          (when (if different (not (eq actual value)) (eq actual value))
+            (setq r (max st lo) stop t)))))
+    r))
+(unless (fboundp 'nelisp--tp-seek)
+  (fset 'nelisp--tp-seek (symbol-function 'nelisp--tp-seek-reference)))
+
 (defun nelisp--w202-property-find (start end prop value object different)
   "GNU Ftext_property_any / Ftext_property_not_all: the first character in START
 to END whose PROP is `eq' to VALUE, or (DIFFERENT) is not.  Walks the intervals."
@@ -23495,24 +23522,17 @@ to END whose PROP is `eq' to VALUE, or (DIFFERENT) is not.  Walks the intervals.
             (if different
                 (if (null value) nil s)
               (if value nil s))))
-      (let ((base (if (stringp object) 0 1)) (r nil)
-            (default-or-alias
-             (or (and (boundp 'default-text-properties) default-text-properties)
-                 (and (boundp 'char-property-alias-alist)
-                      (assq prop char-property-alias-alist)))))
+      (let ((base (if (stringp object) 0 1))
+            (r nil))
         (when (< s e)
-          (nelisp--tp-do-span (nd st root s e stop)
-            (let* ((pl (aref nd 3)) (tail pl) (category nil) (actual nil))
-              (while (and (consp tail) (not (eq (car tail) prop)))
-                (when (eq (car tail) 'category) (setq category t))
-                (setq tail (cddr tail)))
-              (setq actual (if (consp tail)
-                               (cadr tail)
-                             (and (or category default-or-alias)
-                                  (nelisp--tp-textget pl prop))))
-              (when (if different (not (eq actual value)) (eq actual value))
-                (setq r (+ base (max st s)) stop t)))))
-        r))))
+          ;; The native walk reads every plist as it is; it is not used when the default
+          ;; properties or an alias for PROP can matter.
+          (setq r (if (or (and (boundp 'default-text-properties) default-text-properties)
+                          (and (boundp 'char-property-alias-alist)
+                               (assq prop char-property-alias-alist)))
+                      (nelisp--tp-seek-reference root s e prop value different 'category)
+                    (nelisp--tp-seek root s e prop value different 'category))))
+        (and r (+ base r))))))
 (defun nelisp--w202-regexp-error (message)
   "Signal an invalid regexp with MESSAGE as its error data."
   (signal 'invalid-regexp (list message)))

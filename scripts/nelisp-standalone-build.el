@@ -15473,6 +15473,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--tp-find") :word . (nl_tp_prim_w args env))
     ((:lit "nelisp--tp-attach") :word . (nl_tp_attach_prim_w args env))
     ((:lit "nelisp--tp-span") :word . (nl_tp_span_prim_w args env))
+    ((:lit "nelisp--tp-seek") :word . (nl_tp_seek_prim_w args env))
     ;; bufedit: the gap buffer text (see `nl_gb_leaf_run' and `nl_gb_wprim').
     ((:lit "char-after") :word . (nl_buf_prim_w 50 args env))
     ((:lit "char-before") :word . (nl_buf_prim_w 51 args env))
@@ -50258,7 +50259,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((5 . 5)
       nelisp--syscall-mount nelisp-thread-spawn nelisp--gb-find-char nelisp--gb-insert-file)
     ((7 . 7)
-      nelisp--rx-exec ptr-call syscall-direct)
+      nelisp--rx-exec ptr-call syscall-direct nelisp--tp-seek)
     ((6 . 7) compare-strings)
     ((8 . 8)
       ptr-call-typed)
@@ -57548,7 +57549,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; bufnative: buffer read path
     "point" "point-min" "point-max" "goto-char" "buffer-size" "bobp" "eobp"
     "narrow-to-region" "widen"
-    "nelisp--tp-find" "nelisp--tp-attach" "nelisp--tp-span"
+    "nelisp--tp-find" "nelisp--tp-attach" "nelisp--tp-span" "nelisp--tp-seek"
     ;; bufedit: the gap buffer text
     "char-after" "char-before" "following-char" "preceding-char" "line-beginning-position"
     "line-end-position" "bolp" "eolp" "insert" "pos-bol" "pos-eol" "delete-region"
@@ -76165,7 +76166,7 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     ;; bufnative: the buffer read path (WORD bodies in `nl_buf_leaf_run').
     ("point" 40) ("point-min" 41) ("point-max" 42) ("goto-char" 43)
     ("buffer-size" 45) ("bobp" 46) ("eobp" 47) ("narrow-to-region" 48) ("widen" 49)
-    ("nelisp--tp-find" 69) ("nelisp--tp-attach" 70) ("nelisp--tp-span" 71)
+    ("nelisp--tp-find" 69) ("nelisp--tp-attach" 70) ("nelisp--tp-span" 71) ("nelisp--tp-seek" 72)
     ;; bufedit: the gap buffer text (WORD bodies in `nl_gb_leaf_run').
     ("char-after" 50) ("char-before" 51) ("following-char" 52) ("preceding-char" 53)
     ("line-beginning-position" 54) ("line-end-position" 55) ("bolp" 56) ("eolp" 57)
