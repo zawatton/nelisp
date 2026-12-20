@@ -1677,12 +1677,17 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
 ;; (not in source).  List forms (the dominant use); rebuild semantics.
 (defun delq (elt list)
   (unless (listp list) (signal 'wrong-type-argument (list 'listp list)))
-  (unless (proper-list-p list) (signal 'wrong-type-argument (list 'listp list)))
-  (let ((acc nil))
-    (while list
-      (if (not (eq (car list) elt))
-          (setq acc (cons (car list) acc)))
-      (setq list (cdr list)))
+  ;; GNU FOR_EACH_TAIL: a cycle signals (circular-list TAIL) at detection.
+  (let ((acc nil) (tail list) (slow list) (power 2) (left 2))
+    (while (consp tail)
+      (if (not (eq (car tail) elt))
+          (setq acc (cons (car tail) acc)))
+      (setq tail (cdr tail))
+      (setq left (1- left))
+      (if (= left 0)
+          (setq power (* power 2) left power slow tail)
+        (if (eq tail slow) (signal 'circular-list (list tail)))))
+    (when tail (signal 'wrong-type-argument (list 'listp list)))
     (nreverse acc)))
 
 ;; `delete' is destructive in Emacs: it rewrites the list in place and the
@@ -1698,18 +1703,18 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
     ;; end-of-list check comes AFTER the leading drop and names what is left:
     ;; (delete 1 '(1 . 2)) is `listp 2' while (delete nil '(1 . 2)) is
     ;; `listp (1 . 2)', because the first call has already walked past the 1.
-    (let ((head seq))
-      (while (and (consp head) (equal (car head) elt))
-        (setq head (cdr head)))
-      (unless (proper-list-p head)
-        (signal 'wrong-type-argument (list 'listp head)))
-      (let ((cur head))
-        (while (consp cur)
-          (let ((nxt (cdr cur)))
-            (if (and (consp nxt) (equal (car nxt) elt))
-                (setcdr cur (cdr nxt))
-              (setq cur nxt)))))
-      head))
+    (let ((prev nil) (tail seq) (slow seq) (power 2) (left 2))
+      (while (consp tail)
+        (if (equal (car tail) elt)
+            (if prev (setcdr prev (cdr tail)) (setq seq (cdr tail)))
+          (setq prev tail))
+        (setq tail (cdr tail))
+        (setq left (1- left))
+        (if (= left 0)
+            (setq power (* power 2) left power slow tail)
+          (if (eq tail slow) (signal 'circular-list (list tail)))))
+      (when tail (signal 'wrong-type-argument (list 'listp seq)))
+      seq))
    ((or (vectorp seq) (stringp seq))
     (let ((keep nil) (i 0) (n (length seq)))
       (while (< i n)
@@ -2537,17 +2542,27 @@ ACTION is `upper', `lower', `capitalize', or `initials'."
 ;; and stops; `proper-list-p' answers the length only when the list really
 ;; ends in nil, and nil otherwise.
 (defun safe-length (list)
-  (let ((n 0) (cur list))
+  ;; GNU FOR_EACH_TAIL_SAFE: stop counting where Brent's walk meets a cycle.
+  (let ((n 0) (cur list) (slow list) (power 2) (left 2))
     (while (consp cur)
       (setq n (1+ n))
-      (setq cur (cdr cur)))
+      (setq cur (cdr cur))
+      (setq left (1- left))
+      (if (= left 0)
+          (setq power (* power 2) left power slow cur)
+        (if (eq cur slow) (setq cur nil))))
     n))
 
 (defun proper-list-p (object)
-  (let ((n 0) (cur object) (ok t))
+  ;; A circular list is not proper: Brent's walk stops it instead of looping.
+  (let ((n 0) (cur object) (slow object) (power 2) (left 2) (ok t))
     (while (if ok (consp cur) nil)
       (setq n (1+ n))
-      (setq cur (cdr cur)))
+      (setq cur (cdr cur))
+      (setq left (1- left))
+      (if (= left 0)
+          (setq power (* power 2) left power slow cur)
+        (if (eq cur slow) (setq ok nil))))
     (if (null cur) n nil)))
 
 (defun nelisp--path-split (s)
@@ -7693,10 +7708,14 @@ quotes in OBJECTS are preserved.
   (cond
    ((null seq) nil)
    ((consp seq)
-    (let ((acc nil) (tail seq))
+    (let ((acc nil) (tail seq) (slow seq) (power 2) (left 2))
       (while tail
         (setq acc (cons (car tail) acc))
-        (setq tail (cdr tail)))
+        (setq tail (cdr tail))
+        (setq left (1- left))
+        (if (= left 0)
+            (setq power (* power 2) left power slow tail)
+          (if (eq tail slow) (signal 'circular-list (list tail)))))
       acc))
    ((stringp seq)
     (or (and (fboundp 'nelisp--copy-reversed-string)
@@ -7731,6 +7750,8 @@ quotes in OBJECTS are preserved.
     (let ((prev nil) (cur seq) next)
       (while (consp cur)
         (setq next (cdr cur))
+        ;; GNU Fnreverse: coming back to SEQ means the list is circular.
+        (when (eq next seq) (signal 'circular-list (list seq)))
         (setcdr cur prev)
         (setq prev cur cur next))
       (when cur (signal 'wrong-type-argument (list 'listp seq)))
