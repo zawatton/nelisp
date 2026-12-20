@@ -43,6 +43,22 @@
              (remhash body nelisp--fx-table)
              (nelisp--fx-register-fn
               (unless (or macro (not (nelisp--fx-env-ok-p (nth 1 fn)))) name) fn t))))))))
+;; The catalogue must not depend on how often a function happened to run during
+;; the source replay.  Like the dump's own warm-up (`nelisp--fx-warm-for-dump'),
+;; compile the profile names that are still pending (countdown or no state yet).
+(when (boundp 'nelisp--fx-warm-names)
+  (dolist (n (if (fboundp 'nelisp--fx-profile-names)
+                 (nelisp--fx-profile-names)
+               nelisp--fx-warm-names))
+    (let* ((fn (and (symbolp n) (fboundp n)
+                    (nelisp--closure-cons (symbol-function n))))
+           (state (and (eq (car-safe fn) 'closure)
+                       (gethash (nthcdr 3 fn) nelisp--fx-table))))
+      (when (and (eq (car-safe fn) 'closure)
+                 (or (null state) (integerp state)))
+        (remhash (nthcdr 3 fn) nelisp--fx-table)
+        (remhash (nthcdr 3 fn) nelisp--fx-pending)
+        (condition-case nil (nelisp--fx-register n) (error nil))))))
 (setq nelisp-fx-enabled nil)
 (let ((providers nil) (owners nil) (sources (make-hash-table :test 'eq))
       (print-circle t) (print-gensym t)
