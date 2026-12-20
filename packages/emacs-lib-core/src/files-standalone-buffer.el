@@ -822,19 +822,18 @@ renaming, local-variable resets and hooks), which callers such as
 (defun files--detect-eol (text)
   "Return the line-end type of TEXT as GNU's `detect_eol' sees it.
 The value is `dos', `mac', `unix' (LF seen, or LF mixed with other kinds)
-or nil when TEXT has no line end at all.  TEXT without a CR, the normal
-case, costs one native scan.  A CR in TEXT costs at most three more
-regexp scans; nothing loops per line.  Like GNU the answer depends only on
+or nil when TEXT has no line end at all.  When the first LF is a bare one,
+the normal case, only the first line is read.  Otherwise a CR in TEXT costs
+at most three more scans; nothing loops per line.  Like GNU the answer depends only on
 which kinds of line end occur: a bare LF together with CR or CRLF gives
 `unix', CR together with CRLF gives `dos' (stray CRs are tolerated)."
-  (if (not (string-search "\r" text))
-      (and (string-search "\n" text) 'unix)
-    (let ((bare-lf (string-match-p "\\(?:\\`\\|[^\r]\\)\n" text))
-          (crlf (string-search "\r\n" text)))
-      (cond
-       (bare-lf 'unix)
-       (crlf 'dos)
-       (t 'mac)))))
+  (let ((lf (string-search "\n" text)))
+    (cond
+     ((and lf (or (= lf 0) (/= (aref text (1- lf)) ?\r))) 'unix)
+     ((and (null lf) (not (string-search "\r" text))) nil)
+     ((string-match-p "[^\r]\n" text) 'unix)
+     (lf 'dos)
+     (t 'mac))))
 
 (defun files--replace-literal (from to text)
   "Replace every FROM in TEXT with TO.
