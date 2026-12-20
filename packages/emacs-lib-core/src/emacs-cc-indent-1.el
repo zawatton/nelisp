@@ -218,6 +218,17 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
          end)
     (cond
      (display-motion-p nil)
+     ;; Without a current matrix, still count screen rows: a wrapped line
+     ;; takes several, and hidden lines take none.
+     ((and (/= n 0) (not noninteractive)
+           (bound-and-true-p line-move-visual)
+           (emacs-window-p window)
+           (eq (window-buffer window) (current-buffer))
+           (fboundp 'emacs-window-builtins--gui-rows-p)
+           (emacs-window-builtins--gui-rows-p window))
+      (setq moved (emacs-cc-indent-1--gui-vertical-motion lines window)
+            display-motion-p t
+            start (point)))
      ((and noninteractive (emacs-window-p window)
            (emacs-window--margins window))
       (let ((motion (emacs-window-builtins--batch-motion-scan
