@@ -1932,6 +1932,16 @@ Font Lock on are fontified at once."
           (when run-start
             (font-lock-ensure run-start end)))))))
 
+(defsubst emacs-redisplay--properties-at (position buffer)
+  "Return the text properties at POSITION of BUFFER, only to be read.
+`text-properties-at' hands out the buffer's own list.  After that the regexp
+code no longer trusts what it remembers about syntax properties and walks the
+whole buffer again for each search."
+  (if (and (fboundp 'emacs-buffer-builtins--native-text-properties-at)
+           (fboundp 'emacs-buffer-builtins--text-properties-at-private))
+      (emacs-buffer-builtins--text-properties-at-private position buffer)
+    (text-properties-at position buffer)))
+
 (defun emacs-redisplay--overlay-invisibility-boundaries (overlays)
   "Return sorted unique bounds of invisible OVERLAYS."
   (let (positions)
@@ -2023,7 +2033,13 @@ Invisible runs are crossed by property or overlay boundaries."
                       (setq cached-boundary
                             (emacs-redisplay--invisibility-boundary
                              position buffer backward
-                             (if backward minimum maximum))))))
+                             ;; The search walks every property run up to its
+                             ;; limit.  Visible text needs it only as far as
+                             ;; the next newline; hidden text is crossed whole.
+                             (cond
+                              (hidden (if backward minimum maximum))
+                              (backward (max minimum (- position 2000)))
+                              (t (min maximum (+ position 2000)))))))))
               (cond
                (hidden
                 (setq position
@@ -8930,8 +8946,8 @@ and those after it copied, since other rows may hold the same records."
                (not (emacs-redisplay--display-table-remaps-ascii-p
                      (emacs-redisplay--effective-display-table buffer)))
                (emacs-redisplay--pixel-ascii-run-p buffer)
-               (equal (text-properties-at point buffer)
-                      (text-properties-at (1- point) buffer))
+               (equal (emacs-redisplay--properties-at point buffer)
+                      (emacs-redisplay--properties-at (1- point) buffer))
                ;; Well inside the row, so no wrap or truncation can start.
                (< (+ n 2) (emacs-redisplay--wrap-capacity width))
                ;; Glyphs without a measured advance wrap by columns alone.
@@ -11650,10 +11666,27 @@ when every source line is guaranteed to fit even with double-width glyphs."
        (emacs-redisplay--window-xcb-p window)
        (emacs-redisplay--standard-buffer-p (emacs-window-window-buffer window))))
 
+(defun emacs-redisplay--painted-fingerprint (window buffer width)
+  "Return the fingerprint of WINDOW's last paint, or nil if it does not fit.
+It fits when that paint showed BUFFER at WIDTH with the current truncation."
+  (let* ((handle (or (and (fboundp 'emacs-redisplay-current-handle)
+                          (emacs-redisplay-current-handle))
+                     (and (boundp 'nelisp-gui-frontend--redisplay)
+                          nelisp-gui-frontend--redisplay)))
+         (matrix (and (emacs-redisplay-handlep handle)
+                      (emacs-redisplay--get-matrix handle window)))
+         (old (and matrix (emacs-redisplay-glyph-matrix-fingerprint matrix))))
+    (and (vectorp old) (> (length old) 32)
+         (eq (aref old 0) buffer) (eql (aref old 8) width)
+         (eq (aref old 10) emacs-redisplay-truncate-lines)
+         old)))
+
 (defun emacs-redisplay--screen-row-starts (window start end)
   "Return the start positions of WINDOW's screen rows for START..END.
 START must begin a visible line.  The rows come from the layout that paints
 the window, so wrapping, hidden text and prefixes count as on the screen.
+Outside a paint it uses the pixel widths of the last one; then the lines that
+paint laid out are found in the cache instead of being laid out again.
 The window's cached layout state is left as it was."
   (let* ((buffer (emacs-window-window-buffer window))
          (emacs-redisplay--xcb-window-p (emacs-redisplay--window-xcb-p window))
@@ -11670,7 +11703,32 @@ The window's cached layout state is left as it was."
                           (if (and (integerp reserved) (> reserved 0)) reserved 0)
                           (emacs-redisplay--line-number-columns buffer))))
          (source (emacs-window-window-parameter window 'emacs-redisplay-source-cache))
-         (spans (emacs-window-window-parameter window 'emacs-redisplay-fold-line-spans)))
+         (spans (emacs-window-window-parameter window 'emacs-redisplay-fold-line-spans))
+         ;; A build keeps the lines it laid out and drops all others, so a
+         ;; range of a few rows would cost the next redisplay every line.
+         (tokens (emacs-window-window-parameter window 'emacs-redisplay-token-cache))
+         (painted (and emacs-redisplay--xcb-window-p
+                       (null emacs-redisplay--pixel-cell-width)
+                       (emacs-redisplay--painted-fingerprint
+                        window buffer (emacs-window-window-width window))))
+         (emacs-redisplay--pixel-cell-width
+          (if painted
+              (and (boundp 'nelisp-gui-pango-cell-width) nelisp-gui-pango-cell-width)
+            emacs-redisplay--pixel-cell-width))
+         (emacs-redisplay--pixel-row-capacity
+          (if painted (aref painted 28) emacs-redisplay--pixel-row-capacity))
+         (emacs-redisplay--pixel-truncation-glyph
+          (if painted (aref painted 29) emacs-redisplay--pixel-truncation-glyph))
+         (emacs-redisplay--pixel-truncation-width
+          (if painted (aref painted 30) emacs-redisplay--pixel-truncation-width))
+         (emacs-redisplay--pixel-left-fringe-hidden
+          (if painted (aref painted 31) emacs-redisplay--pixel-left-fringe-hidden))
+         (emacs-redisplay--pixel-right-fringe-hidden
+          (if painted (aref painted 32) emacs-redisplay--pixel-right-fringe-hidden))
+         ;; Overlays that only colour text do not change the rows.
+         (emacs-redisplay--xcb-paint-overlay-layer
+          (or emacs-redisplay--xcb-paint-overlay-layer
+              emacs-redisplay--xcb-window-p)))
     (unwind-protect
         (let ((rows nil))
           (dolist (entry (emacs-redisplay--source-entries-build
@@ -11682,7 +11740,8 @@ The window's cached layout state is left as it was."
               (push (nth 1 entry) rows)))
           (nreverse rows))
       (emacs-window-set-window-parameter window 'emacs-redisplay-source-cache source)
-      (emacs-window-set-window-parameter window 'emacs-redisplay-fold-line-spans spans))))
+      (emacs-window-set-window-parameter window 'emacs-redisplay-fold-line-spans spans)
+      (emacs-window-set-window-parameter window 'emacs-redisplay-token-cache tokens))))
 
 (defun emacs-redisplay--right-divider-p (window)
   "Whether WINDOW has another leaf to its right in the same frame tree."
@@ -11737,7 +11796,7 @@ lines, so keep the answers until the buffer's text or properties change."
                    ;; One plist read per span.  A property missing from the
                    ;; plist may still come from `category', an alias or the
                    ;; defaults, so only then ask `get-text-property'.
-                   (here (text-properties-at pos buffer))
+                   (here (emacs-redisplay--properties-at pos buffer))
                    (inherit default-text-properties)
                    (rest here) (count 0))
               ;; Most spans have one rendering property or none; one walk
@@ -12742,7 +12801,7 @@ fallback."
        (with-current-buffer buffer
          (and (null default-text-properties)
               (<= (point-min) start)
-              (null (text-properties-at start))
+              (null (emacs-redisplay--properties-at start (current-buffer)))
               (>= (or (next-property-change start nil end) end) end)))))
 
 (defun emacs-redisplay--source-entries-build (window text start end width buffer overlays)

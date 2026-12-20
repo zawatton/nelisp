@@ -299,12 +299,19 @@ The current buffer must be WINDOW's.  An empty last line is a row too."
       (setq rows (nconc rows (list end))))
     (cons rows end)))
 
+(defvar emacs-window-builtins--shared-rows nil
+  "The first (ROW-STARTS . END) of the current scroll command, or nil.
+Laying out rows costs as much as painting them, so one command does it once.")
+
 (defun emacs-window-builtins--gui-row-motion (position count window)
   "Move POSITION by COUNT screen rows of WINDOW's current buffer.
 Return (ROW-START . ROWS-MOVED)."
   (let* ((line (emacs-window-builtins--visible-line-start position t))
          (lines (if (< count 0) 1 (1+ (min count 64))))
-         (chunk (emacs-window-builtins--gui-rows window line lines))
+         (shared (memql line (car emacs-window-builtins--shared-rows)))
+         (chunk (if shared
+                    (cons shared (cdr emacs-window-builtins--shared-rows))
+                  (emacs-window-builtins--gui-rows window line lines)))
          (rows (car chunk)) (end (cdr chunk))
          (before nil) (here line) (moved 0))
     ;; BEFORE holds the rows above HERE, nearest first.
@@ -352,7 +359,10 @@ Return (ROW-START . ROWS-MOVED)."
       (save-excursion
         (if (emacs-window-builtins--gui-rows-p window)
             (let* ((line (emacs-window-builtins--visible-line-start from t))
-                   (rows (car (emacs-window-builtins--gui-rows window line (1+ limit)))))
+                   (chunk (emacs-window-builtins--gui-rows window line (1+ limit)))
+                   (rows (car chunk)))
+              (when (consp emacs-window-builtins--shared-rows)
+                (setq emacs-window-builtins--shared-rows chunk))
               (while (and rows (<= (car rows) from)) (setq rows (cdr rows)))
               (while (and rows (< count limit) (<= (car rows) target))
                 (setq rows (cdr rows) count (1+ count))))
@@ -394,7 +404,8 @@ Hidden lines take no row and a long line takes several."
 
 (defun emacs-window-builtins--scroll-with-margin (window amount height margin preserve)
   "Scroll WINDOW by AMOUNT rows, keeping point inside MARGIN."
-  (let* ((old-start (max (point-min) (min (point-max) (emacs-window-start window))))
+  (let* ((emacs-window-builtins--shared-rows (list nil))
+         (old-start (max (point-min) (min (point-max) (emacs-window-start window))))
          (previous (point))
          (row (emacs-window-builtins--gui-screen-row old-start previous window height))
          (start (if (and (<= old-start previous) (< row height))

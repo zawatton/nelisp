@@ -447,6 +447,83 @@ renamed to a private uninterned symbol.  Returns (RENAMED-SYMBOL . FORM)."
        (should (= 20 (emacs-window-builtins--gui-screen-row 1 1801 window 30)))
        (should (= 901 (emacs-redisplay--centered-start window 1801 20)))))))
 
+(ert-deftest emacs-window-builtins-test-scroll-lays-out-rows-once ()
+  "A scroll command lays out its rows once and lands on the expected rows."
+  (with-temp-buffer
+    (dotimes (i 60)
+      (insert (format "%03d " i) (make-string (if (= 0 (% i 3)) 100 20) ?a) "\n"))
+    (emacs-window-builtins-test--call-with-gui-rows
+     80
+     (lambda (window)
+       (let* ((rows (car (emacs-window-builtins--gui-rows window 1 60)))
+              (layout (symbol-function 'emacs-redisplay--screen-row-starts))
+              (calls 0))
+         (cl-letf (((symbol-function 'emacs-redisplay--screen-row-starts)
+                    (lambda (&rest args) (setq calls (1+ calls)) (apply layout args))))
+           (dolist (case '((0 0 3 0 3 3) (0 10 3 0 3 10) (4 6 5 2 9 11) (0 19 1 0 1 19)))
+             (pcase-let ((`(,top ,at ,amount ,margin ,new-top ,new-at) case))
+               (setf (emacs-window-start window) (nth top rows))
+               (goto-char (nth at rows))
+               (setq calls 0)
+               (emacs-window-builtins--scroll-with-margin window amount 20 margin nil)
+               (should (= (nth new-top rows) (emacs-window-start window)))
+               (should (= (nth new-at rows) (point)))
+               (should (= 1 calls))))
+           (should-not emacs-window-builtins--shared-rows)))))))
+
+(defvar nelisp-gui-frontend--redisplay)
+(defvar nelisp-gui-pango-cell-width)
+(defvar emacs-redisplay--current-handle)
+
+(ert-deftest emacs-window-builtins-test-rows-use-the-painted-pixel-widths ()
+  "Rows outside a paint use the widths of the last paint that fits the window."
+  (with-temp-buffer
+    (insert "one\ntwo\n")
+    ;; Colour is drawn after layout; a bold face can change the rows.
+    (overlay-put (make-overlay 1 4) 'face '(:background "red"))
+    (emacs-window-builtins-test--call-with-gui-rows
+     80
+     (lambda (window)
+       (let* ((handle (emacs-redisplay-init))
+              (matrix (emacs-redisplay--ensure-matrix handle window))
+              (old (make-vector 60 nil))
+              (emacs-redisplay--current-handle handle)
+              (nelisp-gui-frontend--redisplay handle)
+              (nelisp-gui-pango-cell-width 9)
+              (seen nil))
+         (aset old 0 (current-buffer)) (aset old 8 80)
+         (aset old 28 700) (aset old 29 'glyph) (aset old 30 11)
+         (aset old 31 'left) (aset old 32 'right)
+         ;; This file loads the matrix accessors late, so expand the setter late.
+         (eval `(setf (emacs-redisplay-glyph-matrix-fingerprint ',matrix) ',old) t)
+         (cl-letf (((symbol-function 'emacs-redisplay--source-entries-build)
+                    (lambda (&rest args)
+                      (setq seen (list emacs-redisplay--pixel-cell-width
+                                       emacs-redisplay--pixel-row-capacity
+                                       emacs-redisplay--pixel-truncation-glyph
+                                       emacs-redisplay--pixel-truncation-width
+                                       emacs-redisplay--pixel-left-fringe-hidden
+                                       emacs-redisplay--pixel-right-fringe-hidden
+                                       (nth 6 args)))
+                      nil)))
+           (emacs-redisplay--screen-row-starts window 1 9)
+           (should (equal '(9 700 glyph 11 left right nil) seen))
+           (dolist (other '((0 . another-buffer) (8 . 79) (10 . t)))
+             (let ((kept (aref old (car other))))
+               (aset old (car other) (cdr other))
+               (emacs-redisplay--screen-row-starts window 1 9)
+               (should (equal '(nil nil nil nil nil nil nil) seen))
+               (aset old (car other) kept)))
+           (let ((bold (make-overlay 5 8)))
+             (overlay-put bold 'face 'bold)
+             (emacs-redisplay--screen-row-starts window 1 9)
+             (should (memq bold (nth 6 seen)))
+             (delete-overlay bold))
+           (let ((emacs-redisplay--pixel-cell-width 5)
+                 (emacs-redisplay--pixel-row-capacity 300))
+             (emacs-redisplay--screen-row-starts window 1 9)
+             (should (equal '(5 300) (seq-take seen 2))))))))))
+
 (provide 'emacs-window-builtins-test)
 
 ;;; emacs-window-builtins-test.el ends here
