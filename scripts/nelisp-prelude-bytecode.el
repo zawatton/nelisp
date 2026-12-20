@@ -446,10 +446,20 @@ them."
                                :key #'car :test #'equal)))
         declarations))))
 
+(defun nelisp-prelude-bytecode--prelude-macros ()
+  "Return the prelude's `defmacro' forms whose names start with `nelisp--'."
+  (let ((path (expand-file-name "scripts/nelisp-stdlib-prelude.el"
+                                (nelisp-prelude-bytecode--repo-root))))
+    (when (file-readable-p path)
+      (cl-remove-if-not
+       (lambda (form) (string-prefix-p "nelisp--" (symbol-name (nth 1 form))))
+       (nth 1 (nelisp-prelude-bytecode--file-declarations path))))))
+
 (defun nelisp-prelude-bytecode--compile-context (source)
   "Return (SPECIALS MACRO-NAMES . MACRO-ENVIRONMENT) for compiling SOURCE.
 SPECIALS and MACRO-NAMES are SOURCE's own top-level declarations plus those
-of every module it transitively `require's from this tree.
+of every module it transitively `require's from this tree; the prelude's
+`nelisp--' macros belong to every SOURCE, since no file requires the prelude.
 MACRO-ENVIRONMENT holds a compile-time definition for each such macro the
 host does not already define, as `byte-compile-file' would have after
 evaluating the `defmacro' (or loading the required file).  Names the host
@@ -473,6 +483,7 @@ libraries the vendored copies were taken from."
                 (setq specials (append (nth 0 declarations) specials)
                       macro-forms (append (nth 1 declarations) macro-forms)
                       queue (append queue (nth 2 declarations)))))))))
+    (setq macro-forms (append macro-forms (nelisp-prelude-bytecode--prelude-macros)))
     (dolist (form macro-forms)
       (let ((name (nth 1 form)))
         ;; Evaluating a `function' form only builds the closure; the

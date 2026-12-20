@@ -4665,7 +4665,7 @@ syntax classes are allowed only when every consuming mask is unchanged."
                                        default-text-properties))
                              (not (and (boundp 'char-property-alias-alist)
                                        (assq 'syntax-table char-property-alias-alist))))
-                        (let ((keys (nelisp--syntax-keys-ranges)))
+                        (let ((keys (nelisp--syntax-keys-ranges t)))
                           (cond
                            ((eq keys 'absent) t)
                            ((consp keys)
@@ -4686,14 +4686,50 @@ syntax classes are allowed only when every consuming mask is unchanged."
                             (setq p next)))
                         safe))))))))))
 
+(defun nlre--nat-syntax-ranges-absent-p (root ranges low high)
+  "Whether no interval of ROOT inside RANGES, clipped to LOW..HIGH, carries a syntax key.
+RANGES are (START . END) zero-based offsets from `nelisp--syntax-keys-ranges',
+which contain every interval with a `syntax-table' or `category' key.  An
+interval counts when it has a `syntax-table' key (whatever its value) or a
+`category' naming a symbol with a `syntax-table' property, read live."
+  (let ((absent t))
+    (while (and ranges absent)
+      (let ((from (max low (caar ranges))) (to (min high (cdar ranges))))
+        (when (< from to)
+          (nelisp--tp-do-span (node position root from to stop)
+            (let ((tail (aref node 3)))
+              (while (consp tail)
+                (when (or (eq (car tail) 'syntax-table)
+                          (and (eq (car tail) 'category) (cadr tail)
+                               (or (not (symbolp (cadr tail)))
+                                   (get (cadr tail) 'syntax-table))))
+                  (setq absent nil stop t tail nil))
+                (setq tail (cdr-safe (cdr tail))))))))
+      (setq ranges (cdr ranges)))
+    absent))
+
 (defun nlre--nat-syntax-keys-absent-p ()
   "Whether the current buffer's accessible text has no `syntax-table' property.
-Use the per-owner memo of `nelisp--syntax-keys-ranges' for the whole buffer,
-else scan the accessible text.  Writing `face' changes neither memo key, and a
-buffer that ever handed out a live interval plist is never remembered, because
-a caller can add a key to such a plist without any writer running."
-  (or (eq (nelisp--syntax-keys-ranges t) 'absent)
-      (not (text-property-not-all (point-min) (point-max) 'syntax-table nil))))
+Use the per-owner memo of `nelisp--syntax-keys-ranges'.  When it lists the
+ranges that hold a `syntax-table' or `category' key, visit only those, clipped
+to the accessible text; otherwise scan the accessible text.  Writing `face'
+changes neither memo key, and a buffer that ever handed out a live interval
+plist is never remembered, because a caller can add a key to such a plist
+without any writer running.  An alias or default for `syntax-table' or
+`category' is not described by the ranges, so it takes the scan."
+  (let ((keys (nelisp--syntax-keys-ranges t)))
+    (cond
+     ((eq keys 'absent) t)
+     ((and (consp keys) nelisp--current-buffer
+           (not (and (boundp 'char-property-alias-alist)
+                     (or (assq 'syntax-table char-property-alias-alist)
+                         (assq 'category char-property-alias-alist))))
+           (not (and (boundp 'default-text-properties)
+                     (or (plist-member default-text-properties 'syntax-table)
+                         (plist-member default-text-properties 'category)))))
+      (nlre--nat-syntax-ranges-absent-p
+       (aref nelisp--current-buffer 9) keys (1- (point-min)) (1- (point-max))))
+     (t (not (text-property-not-all (point-min) (point-max) 'syntax-table nil))))))
 
 (defun nlre--nat-class-properties-safe-p (program)
   "Whether the native class program can use buffer-global syntax."
