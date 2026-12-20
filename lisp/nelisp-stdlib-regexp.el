@@ -4419,30 +4419,48 @@ it; 16 (the exec declines) when that predicate has no answer."
             ((integerp (car e)) (logand (car e) 255))
             (t 16)))))
 
-(defun nlre--nat-maps-fill (key)
-  "Fill the assertion map (slots 204..331) and the class map (332..459).
-KEY is the current syntax table object.  One read of each ASCII entry feeds
-both maps: class code 2 (word) gives 1 and 3 (symbol) gives 2 in the assertion
-map, any other code gives 0, and code 16 (no answer) asks the predicates.
-The ASCII values come from one bulk read when the table has one."
+(defvar nlre--nat-fill-epoch nil
+  "`nlre--ct-seen' when the active syntax maps were filled or restored.")
+
+(defvar nlre--nat-maps-cache (make-hash-table :test 'eq :weakness 'key)
+  "Syntax table -> [CAPS GENERATION EPOCH SEQUENCE]: an inactive capture vector
+whose maps (slots 204..459) were filled from that table.  The value never
+holds the key, so a dropped table frees its entry.")
+
+(defvar nlre--nat-maps-seq 0
+  "Counter ordering `nlre--nat-maps-cache' entries; the smallest is evicted.")
+
+(defconst nlre--nat-maps-cache-size 4
+  "Number of inactive syntax-map vectors kept besides the active one.")
+
+(defun nlre--nat-maps-fill-1 (key reuse)
+  "Fill the maps of `nlre--nat-caps' for KEY.
+A non-nil REUSE keeps the maps already in the vector; it is `key' when the
+syntax slot holds KEY itself and t when it holds t."
   (setq nlre--syntax-table nil)
-  (let* ((table (nlre--setup-syntax-table))
-         (vals (and (not (symbolp table))
+  (let* ((table (if reuse
+                    (progn (aset nlre--nat-caps nelisp-rx-context-syntax-slot
+                                 (if (eq reuse 'key) key t))
+                           nil)
+                  (nlre--setup-syntax-table)))
+         (vals (and (not reuse) (not (symbolp table))
                     (fboundp 'emacs-char-table-ascii-values)
                     (emacs-char-table-ascii-values table)))
          (cls (>= (length nlre--nat-caps) 460))
-         (c 0))
+         (c (if reuse 128 0)))
     (when (< (length nlre--nat-caps) nelisp-rx-context-length)
       (setq nlre--nat-caps (vconcat nlre--nat-caps (make-vector (- nelisp-rx-context-length (length nlre--nat-caps)) -1))))
     ;; Live roots for the native character helpers, following category context.
-    (aset nlre--nat-caps nelisp-rx-context-syntax-slot table)
-    (aset nlre--nat-caps nelisp-rx-context-scripts-slot
-          (if (boundp 'emacs-word-boundary-data-starts)
-              (or nlre--nat-script-data
-                  (setq nlre--nat-script-data (vector emacs-word-boundary-data-starts
-                                                     emacs-word-boundary-data-codes)))
-            (and (boundp 'char-script-table) char-script-table)))
-    (nlre--nat-context-fill)
+    ;; A restored vector carries slots 466..469 over from the vector it replaced.
+    (unless reuse
+      (aset nlre--nat-caps nelisp-rx-context-syntax-slot table)
+      (aset nlre--nat-caps nelisp-rx-context-scripts-slot
+            (if (boundp 'emacs-word-boundary-data-starts)
+                (or nlre--nat-script-data
+                    (setq nlre--nat-script-data (vector emacs-word-boundary-data-starts
+                                                       emacs-word-boundary-data-codes)))
+              (and (boundp 'char-script-table) char-script-table)))
+      (nlre--nat-context-fill))
     (while (< c 128)
       (let ((code (if vals
                       (let ((e (aref vals c)))
@@ -4460,10 +4478,67 @@ The ASCII values come from one bulk read when the table has one."
       (setq c (1+ c))))
   (setq nlre--syntax-table nil
         nlre--nat-syn-key key
-        nlre--nat-syn-gen nlre--syntax-cache-generation)
+        nlre--nat-syn-gen nlre--syntax-cache-generation
+        nlre--nat-fill-epoch nlre--ct-seen)
   (if (>= (length nlre--nat-caps) 460)
       (setq nlre--nat-cls-key key
             nlre--nat-cls-gen nlre--syntax-cache-generation)))
+
+(defun nlre--nat-maps-evict ()
+  "Drop the oldest inactive vector while the cache is over its size."
+  (while (> (hash-table-count nlre--nat-maps-cache) nlre--nat-maps-cache-size)
+    (let ((oldest nil) (low nil))
+      (maphash (lambda (k e)
+                 (when (or (null low) (< (aref e 3) low))
+                   (setq oldest k low (aref e 3))))
+               nlre--nat-maps-cache)
+      (remhash oldest nlre--nat-maps-cache))))
+
+(defun nlre--nat-maps-fill (key)
+  "Fill the assertion map (slots 204..331) and the class map (332..459).
+KEY is the current syntax table object.  One read of each ASCII entry feeds
+both maps: class code 2 (word) gives 1 and 3 (symbol) gives 2 in the assertion
+map, any other code gives 0, and code 16 (no answer) asks the predicates.
+The ASCII values come from one bulk read when the table has one.
+A table whose maps were filled before and are still valid (same table,
+`nlre--syntax-cache-generation' and char-table write epoch) is switched to by
+exchanging the whole capture vector: the active vector is kept under its
+table and the other one becomes `nlre--nat-caps'.  Slots 470 (case owner)
+and 471 (syntax state) belong to the process, not to a table, and move along."
+  (let ((old nlre--nat-caps) (okey nlre--nat-syn-key)
+        (gen nlre--syntax-cache-generation))
+    (if (or (null key) (null okey) (eq okey key)
+            (< (length old) nelisp-rx-context-length))
+        (nlre--nat-maps-fill-1 key nil)
+      (let* ((e (gethash key nlre--nat-maps-cache))
+             (hit (and e (= (aref e 1) gen) (eql (aref e 2) nlre--ct-seen)
+                       (if (aref e 4) 'key t)))
+             (v (if e (aref e 0) (make-vector (length old) -1))))
+        (when e (remhash key nlre--nat-maps-cache))
+        (when (and (eql nlre--nat-syn-gen gen) (eql nlre--nat-cls-gen gen)
+                   (eq nlre--nat-cls-key okey)
+                   (eql nlre--nat-fill-epoch nlre--ct-seen))
+          (setq nlre--nat-maps-seq (1+ nlre--nat-maps-seq))
+          (let ((answer (aref old nelisp-rx-context-syntax-slot)))
+            (when (or (eq answer okey) (eq answer t))
+              (puthash okey (vector old gen nlre--ct-seen nlre--nat-maps-seq
+                                    (eq answer okey))
+                       nlre--nat-maps-cache))))
+        (aset v nelisp-rx-context-case-owner-slot
+              (aref old nelisp-rx-context-case-owner-slot))
+        (aset v nelisp-rx-context-syntax-state-slot
+              (aref old nelisp-rx-context-syntax-state-slot))
+        (when hit
+          (let ((slot nelisp-rx-context-scripts-slot))
+            (while (< slot nelisp-rx-context-case-owner-slot)
+              (aset v slot (aref old slot))
+              (setq slot (1+ slot)))))
+        ;; The inactive vector must not root the table it was filled from.
+        (aset old nelisp-rx-context-syntax-slot -1)
+        (aset old nelisp-rx-context-syntax-state-slot -1)
+        (setq nlre--nat-caps v)
+        (nlre--nat-maps-evict)
+        (nlre--nat-maps-fill-1 key hit)))))
 
 (defun nlre--nat-cls-fill ()
   "Fill the class map of `nlre--nat-caps' for the current syntax table.

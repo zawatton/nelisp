@@ -319,3 +319,4 @@ cfl	3	1277499000	verify
 # Measured on r164ctl (dump as is, base d68b18572 not built), CPU 6, pmcrun2, (Ir(N=3) - Ir(0)) / 3. Expect lower after this lane; the formal build re-measures.
 pfl	3	181088000	verify
 sfl	3	51453000	verify
+syw	50	305777	verify

@@ -437,3 +437,5 @@ nlre--synmemo-ask
 nelisp--synmemo-clip
 nlre--nat-bsearch-narrowed
 nlre--nat-bsearch-late
+nlre--nat-maps-fill-1
+nlre--nat-maps-evict
