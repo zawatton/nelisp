@@ -10557,16 +10557,108 @@ height, but the start must be GNU's."
        (car (emacs-window-builtins--gui-motion-scan point (- (1+ rows)) window)))
       (t start)))))
 
-(defun emacs-redisplay--scroll-margin-start (window start point height margin)
-  "Return a new WINDOW start when POINT enters its scroll margin.
+(defvar emacs-window-builtins--shared-rows)
+
+(defun emacs-redisplay--painted-row (window matrix old new height)
+  "Return the screen row of point in WINDOW from its painted MATRIX.
+OLD is the fingerprint of that paint and NEW the current one.  The value is
+\(ROW . MORE); MORE tells whether a screen row HEIGHT, counted from 0, exists.
+Return nil unless the painted rows are known to hold still, which takes equal
+inputs, or one character inserted at point; then that line is laid out again.
 The current buffer must be WINDOW's buffer."
-  (let* ((start (max (point-min) (min (point-max) start)))
+  (let* ((point (aref new 7))
+         (inserted (and (> (length old) 39)
+                        (eql (aref new 1) (1+ (aref old 1)))
+                        (eql (aref new 2) (1+ (aref old 2)))
+                        (eql (aref new 2) point)
+                        (eq window (emacs-window-selected-window))
+                        (not (memq (char-before point) '(?\n ?\r)))))
+         (rows (emacs-redisplay-glyph-matrix-rows matrix))
+         (count (min (length rows) (emacs-redisplay-glyph-matrix-height matrix)))
+         (first 0) (index 0) (starts nil) (last nil) (plain t) (done nil) (ended nil))
+    ;; The tab line and the header line are rows above the text.
+    (while (and (< first count)
+                (null (emacs-redisplay-glyph-row-start-pos (aref rows first))))
+      (setq first (1+ first)))
+    (setq index first)
+    (when (and (>= (- count first) height)
+               (if inserted
+                   (and (integerp (aref old 5)) (integerp (aref new 5))
+                        (integerp (aref old 39)) (integerp (aref new 39))
+                        (or (emacs-redisplay--visible-insert-ticks-ok-p
+                             (current-buffer) (- (aref new 5) (aref old 5))
+                             (- (aref new 39) (aref old 39)))
+                            (emacs-redisplay--visible-insert-silent-region
+                             (current-buffer) old new))
+                        (emacs-redisplay--insert-fingerprints-equal-p old new))
+                 (emacs-redisplay--cursor-only-inputs-equal-p old new)))
+      (while (and plain (not done) (< index count))
+        (let* ((row (aref rows index))
+               (start (emacs-redisplay-glyph-row-start-pos row)))
+          (cond ((emacs-redisplay-glyph-row-pixel-height row) (setq plain nil))
+                ((null start) (setq done t))
+                ;; Overlapping rows were not laid out together.
+                ((and last (< start (or (emacs-redisplay-glyph-row-end-pos last) start)))
+                 (setq plain nil))
+                (t (push start starts) (setq last row index (1+ index))))))
+      (setq starts (nreverse starts)
+            last (and last (emacs-redisplay-glyph-row-end-pos last)))
+      (when (integerp last)
+        ;; A row that could not be shown is empty in the matrix, as are rows
+        ;; after the text, so the last row has to reach the end.
+        (let ((end (- (point-max) (max 0 (- (aref old 4) last)))))
+          (setq ended (or (and (= end (point-max))
+                               ;; An empty last line is a row of its own.
+                               (or (eql (car (last starts)) (aref old 4))
+                                   (not (eq (char-before end) ?\n))
+                                   (invisible-p (1- end))))
+                          (and (invisible-p end)
+                               (= (next-single-char-property-change end 'invisible)
+                                  (point-max)))))))
+      (when (and plain (integerp last) (eql (car starts) (aref new 6))
+                 (or ended (>= (- index first) height)))
+        (when inserted
+          (let* ((line (emacs-window-builtins--visible-line-start point t))
+                 (end (or (emacs-redisplay--move-by-visible-lines
+                           (current-buffer) line 1)
+                          (point-max)))
+                 (before nil))
+            (if (or (< line (car starts)) (not (memql line starts)))
+                (setq starts nil)
+              (while (and starts (< (car starts) line))
+                (push (pop starts) before))
+              (while (and starts (or (= (car starts) line)
+                                     (< (car starts) (1- end))))
+                (pop starts))
+              (setq starts (nconc (nreverse before)
+                                  (emacs-redisplay--screen-row-starts window line end)
+                                  (mapcar #'1+ starts))))))
+        ;; A paint gives the end of a full last line a row for the cursor; a
+        ;; layout does not count it.
+        (when (and (eql (car (last starts)) (point-max)) (cdr starts)
+                   (not (eq (char-before (point-max)) ?\n)))
+          (setq starts nil))
+        (when (and starts (<= (car starts) point))
+          (let ((row -1) (total (length starts)))
+            (while (and starts (<= (car starts) point))
+              (setq row (1+ row) starts (cdr starts)))
+            (and (or starts ended)
+                 (cons row (or (not ended) (> total height))))))))))
+
+(defun emacs-redisplay--scroll-margin-start
+    (window start point height margin &optional painted)
+  "Return a new WINDOW start when POINT enters its scroll margin.
+PAINTED is the value of `emacs-redisplay--painted-row', or nil.
+The current buffer must be WINDOW's buffer."
+  (let* ((emacs-window-builtins--shared-rows (list nil))
+         (start (max (point-min) (min (point-max) start)))
          (last-row (- height margin 1))
          (conservative (if (boundp 'scroll-conservatively) scroll-conservatively 0))
          (step (if (boundp 'scroll-step) scroll-step 0))
          (limit (if (> conservative 100) 0 (max conservative step)))
-         (row (emacs-window-builtins--gui-screen-row
-               start point window (max height (+ last-row limit 1))))
+         (row (or (car painted)
+                  (emacs-window-builtins--gui-screen-row
+                   start point window (max height (+ last-row limit 1)))))
          (target
           (cond
            ((and (< row margin) (> start (point-min))) margin)
@@ -10574,8 +10666,9 @@ The current buffer must be WINDOW's buffer."
                  ;; Allow point into the bottom margin when the window
                  ;; already shows the end of the buffer.
                  (or (>= row height)
-                     (= height (cdr (emacs-window-builtins--gui-motion-scan
-                                     start height window)))))
+                     (if painted (cdr painted)
+                       (= height (cdr (emacs-window-builtins--gui-motion-scan
+                                       start height window))))))
             last-row))))
     (when target
       (let* ((distance (- row target))
@@ -10870,7 +10963,11 @@ face registry) must invoke
                         (not (eql new-point old-point)))
                 (let ((start (with-current-buffer buffer
                                (emacs-redisplay--scroll-margin-start
-                                window new-start new-point body-height margin))))
+                                window new-start new-point body-height margin
+                                (and (> margin 0) old-fp
+                                     (emacs-redisplay--painted-row
+                                      window old-matrix old-fp new-fp
+                                      body-height))))))
                   (when (and start (/= start new-start))
                     (emacs-window-set-window-start window start)
                     (aset new-fp 6 start)))))

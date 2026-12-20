@@ -13,6 +13,9 @@
 ;; only there.  Row lst scrolls the same amount of plain text without faces.
 ;; Rows gft (typed key) and gfs (scroll) use the large Org buffer folded to its
 ;; top headings: thousands of hiding overlays lie outside the window.
+;; Row fme moves point up and down at the end of a folded Org buffer of 1,100
+;; lines with a scroll margin: the rows are painted already, so no key may lay
+;; the window out again.
 
 (defvar selfgate-gfl-painted nil)
 (defvar nelisp-gui-pango--default-monospace-p)
@@ -79,7 +82,7 @@ FOLDED text stays unfontified while hidden, so only its glyphs are checked."
   (let ((noninteractive nil)) (funcall command)))
 
 (defun selfgate-gfl-run (kind operation n &optional entries folded)
-  "Run OPERATION, `type', `cursor' or `scroll', N times in a KIND buffer.
+  "Run OPERATION, `type', `cursor', `margin' or `scroll', N times in a KIND buffer.
 ENTRIES makes it a large buffer; see `selfgate-gfl--fill'.  With FOLDED, show
 only the top headings of an Org buffer."
   (selfgate-gfl--load)
@@ -94,6 +97,7 @@ only the top headings of an Org buffer."
          (paint (lambda ()
                   (emacs-window-set-window-point window (point))
                   (nelisp-gui-pango-paint renderer handle)))
+         (direction 1)
          (step
           (pcase operation
             ('type (lambda () (self-insert-command 1 ?x) (funcall paint)))
@@ -103,6 +107,9 @@ only the top headings of an Org buffer."
                         (lambda () (call-interactively #'next-line)))
                        (setq last-command 'next-line)
                        (funcall paint)))
+            ('margin (lambda ()
+                       (forward-line (setq direction (- direction)))
+                       (selfgate-gfl--as-gui paint)))
             ('scroll (lambda ()
                        (selfgate-gfl--as-gui (lambda () (scroll-up 3)))
                        (funcall paint))))))
@@ -121,7 +128,11 @@ only the top headings of an Org buffer."
       (goto-char (point-min))
       (when (eq operation 'type)
         (org-next-visible-heading 3)
-        (end-of-visual-line)))
+        (end-of-visual-line))
+      (when (eq operation 'margin)
+        (setq-default scroll-margin 3 scroll-conservatively 101)
+        (goto-char (point-max))
+        (forward-line -1)))
     (funcall paint)
     (dotimes (_ (if (eq operation 'cursor) 2 8)) (funcall step))
     (unless (eq kind 'text) (selfgate-gfl--check-faces window folded))
@@ -133,6 +144,8 @@ only the top headings of an Org buffer."
       (unless (pcase operation
                 ('type (= (buffer-size) (+ size n)))
                 ('cursor (= (line-number-at-pos) (+ line n)))
+                ('margin (and (= (line-number-at-pos) line)
+                              (= (line-number-at-pos (window-start window)) top)))
                 ;; An entry has 11 lines, and only its first is shown.
                 ('scroll (= (line-number-at-pos (window-start window))
                             (+ top (* (if folded 33 3) n)))))
