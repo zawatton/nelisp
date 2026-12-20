@@ -14517,10 +14517,40 @@ point skips to the end of that invisible stretch instead."
       (setq lines (1- lines))))
   (min (point) limit))
 
+(defun emacs-redisplay--slice-fills-window-p (entries point end height)
+  "Whether ENTRIES fill HEIGHT rows and show POINT clear of the scroll margin.
+ENTRIES start at the window start, and END is where their text ends."
+  (let ((margin (if (integerp scroll-margin) (max 0 scroll-margin) 0))
+        (rows 0) (point-row nil))
+    (while (and entries (<= rows height))
+      (let ((start (nth 1 (pop entries))))
+        (when (and (integerp start) (< start end))
+          (when (<= start point) (setq point-row rows))
+          (setq rows (1+ rows)))))
+    (and point-row (> rows height) (< (+ point-row margin) height))))
+
 (defun emacs-redisplay--bounded-rebuild-slice
     (window buffer start point maximum width height)
-  "Lay out a windowful past POINT, increasing the slice when rows are hidden."
-  (let ((lines (+ height 2)) slice)
+  "Lay out a windowful from START, or past POINT when that does not show it.
+Text below the window must stay unread: reading fontifies it, and a slice that
+moved with POINT would fontify one more line for each line point moves."
+  (let* ((lines (+ height 2)) slice
+         (first-end (with-current-buffer buffer
+                      (save-excursion
+                        (goto-char start)
+                        (emacs-redisplay--forward-visible-lines lines maximum)))))
+    (when (and (<= start point) (< point first-end))
+      (let ((trial (emacs-redisplay--rebuild-source-slice
+                    window buffer (emacs-redisplay--buffer-substring buffer start first-end)
+                    start first-end width height point
+                    (and (< first-end maximum) maximum))))
+        (when (or (= first-end maximum)
+                  ;; Rows of different heights can push point out of a window
+                  ;; that has enough rows; scrolling then needs text past point.
+                  (and (not (nth 3 trial))
+                       (emacs-redisplay--slice-fills-window-p
+                        (nth 5 trial) point first-end height)))
+          (setq slice trial))))
     (dotimes (_ 4)
       (unless slice
         (let* ((end (with-current-buffer buffer

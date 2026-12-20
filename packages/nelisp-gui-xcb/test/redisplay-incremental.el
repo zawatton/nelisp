@@ -4300,6 +4300,33 @@ every edit; with FRESH non-nil the last one builds a new matrix."
           (dolist (glyph glyphs)
             (should-not (emacs-redisplay-glyph-buf-pos glyph))))))))
 
+;; The text read for a window must not depend on where point is in it.
+(ert-deftest emacs-redisplay-test-slice-does-not-follow-point ()
+  (with-temp-buffer
+    (dotimes (i 100) (insert (format "line %d\n" i)))
+    (let ((ends nil) (buffer (current-buffer)))
+      (cl-letf (((symbol-function 'emacs-redisplay--rebuild-source-slice)
+                 (lambda (_window _buffer _text start end _width _height
+                                  _point &optional _limit)
+                   (list start end nil nil nil
+                         (save-excursion
+                           (goto-char start)
+                           (let ((rows nil))
+                             (while (< (point) end)
+                               (push (list [] (point) (line-beginning-position 2))
+                                     rows)
+                               (forward-line 1))
+                             (nreverse rows)))))))
+        (dolist (line '(0 1 5 9 10 50))
+          (goto-char (point-min))
+          (forward-line line)
+          (push (line-number-at-pos
+                 (nth 1 (emacs-redisplay--bounded-rebuild-slice
+                         nil buffer 1 (point) (point-max) 80 10)))
+                ends)))
+      ;; Ten rows: lines 0 to 9 share a slice, lower ones read past point.
+      (should (equal (nreverse ends) '(13 13 13 13 23 63))))))
+
 ;; Hiding text with an overlay changes no buffer tick.
 (ert-deftest emacs-redisplay-test-terminal-snapshot-sees-overlays ()
   (with-temp-buffer
