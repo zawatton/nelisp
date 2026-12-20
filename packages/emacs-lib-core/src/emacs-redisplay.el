@@ -5794,6 +5794,11 @@ The caller measures at the height of the face."
           (and (numberp advance) (> advance 0)
                (stringp family)
                (or (equal family requested-family) cjk-metric)
+               ;; No answer for what the renderer draws without one: a named
+               ;; family would make it switch fonts for every plain run.
+               (not (and (null cjk-metric) (not face-advance) (not styled)
+                         (equal family renderer-family) (= size renderer-size)
+                         (eql advance nelisp-gui-pango-cell-width)))
                (cons advance family)))
       (error nil))))
 (defvar emacs-redisplay--tab-line-start nil
