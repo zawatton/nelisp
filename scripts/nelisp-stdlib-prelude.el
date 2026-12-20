@@ -14777,7 +14777,8 @@ BASE is the offset of N.  Stop at the first non-nil answer of FN and return it."
 
 (defun nelisp--tp-textget (plist prop)
   "GNU textget: PROP's value in PLIST, through `category' and the alias tables."
-  (if (null plist)
+  (if (and (null plist) (null default-text-properties)
+           (null char-property-alias-alist))
       nil
     (let ((tail plist) (fallback nil) (res nil) (found nil))
       (while (and (consp tail) (not found))
@@ -16939,7 +16940,9 @@ Both overlay properties and text properties are checked."
       (cond
        (found found)
        (native-fast-p
-        (if (nelisp-ov--native-properties-empty-p buffer)
+        (if (and (nelisp-ov--native-properties-empty-p buffer)
+                 (null default-text-properties)
+                 (null char-property-alias-alist))
             nil
           (get-text-property position prop object)))
        (t (get-text-property position prop object))))))
@@ -23493,7 +23496,11 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
              (< position (nelisp--tp-bmax buffer)))
         (let ((root (nelisp--tp-broot buffer)))
           (cond
-           ((null root) nil)
+           ((null root)
+            ;; Text without properties still reads the defaults and aliases.
+            (if (or default-text-properties char-property-alias-alist)
+                (nelisp--tp-textget nil prop)
+              nil))
            ((= (aref root 4) (nelisp--tp-blen buffer))
             (let ((plist (aref (nelisp--tp-find root (1- position) nil) 3)))
               (if (and (consp plist) (eq prop (car plist)))
@@ -23865,10 +23872,12 @@ to END whose PROP is `eq' to VALUE, or (DIFFERENT) is not.  Walks the intervals.
     (if (null root)
         (if (= (nelisp--w202-position start) (nelisp--w202-position end))
             nil
-          (let ((s (min (nelisp--w202-position start) (nelisp--w202-position end))))
+          (let ((s (min (nelisp--w202-position start) (nelisp--w202-position end)))
+                (actual (and (or default-text-properties char-property-alias-alist)
+                             (nelisp--tp-textget nil prop))))
             (if different
-                (if (null value) nil s)
-              (if value nil s))))
+                (if (eq actual value) nil s)
+              (if (eq actual value) s nil))))
       (let ((base (if (stringp object) 0 1))
             (r nil))
         (when (< s e)
