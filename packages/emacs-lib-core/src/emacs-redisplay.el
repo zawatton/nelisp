@@ -11720,6 +11720,9 @@ It fits when that paint showed BUFFER at WIDTH with the current truncation."
          (eq (aref old 10) emacs-redisplay-truncate-lines)
          old)))
 
+;; Defined below; without this the binding here would be lexical.
+(defvar emacs-redisplay--visible-rtl-strong-p)
+
 (defun emacs-redisplay--screen-row-starts (window start end)
   "Return the start positions of WINDOW's screen rows for START..END.
 START must begin a visible line.  The rows come from the layout that paints
@@ -11769,9 +11772,13 @@ The window's cached layout state is left as it was."
           (or emacs-redisplay--xcb-paint-overlay-layer
               emacs-redisplay--xcb-window-p)))
     (unwind-protect
-        (let ((rows nil))
+        (let* ((rows nil)
+               (text (emacs-redisplay--buffer-substring buffer start end))
+               ;; As in a paint: without right-to-left text in the range, do
+               ;; not look for the start of the paragraph at each line.
+               (emacs-redisplay--visible-rtl-strong-p (cons :lazy text)))
           (dolist (entry (emacs-redisplay--source-entries-build
-                          window (emacs-redisplay--buffer-substring buffer start end)
+                          window text
                           start end width buffer
                           (emacs-redisplay--overlays-in start end buffer)))
             ;; A range that ends in a newline has an empty row at END.

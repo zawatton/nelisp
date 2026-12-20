@@ -4282,6 +4282,29 @@ buffer char at the overlay's start position."
     (aset new 5 'different-layout-input)
     (should-not (emacs-redisplay--cursor-only-inputs-equal-p old new))))
 
+(ert-deftest emacs-redisplay-test-screen-row-starts-know-the-writing-direction ()
+  "Row starts are found without a paragraph search unless there is RTL text."
+  (emacs-redisplay-test--with-fresh-world
+    (let ((buffer (generate-new-buffer " *redisplay-row-starts-rtl*"))
+          (window (emacs-window-selected-window))
+          (build (symbol-function 'emacs-redisplay--source-entries-build))
+          (seen nil))
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer (insert "one\ntwo\n\u05d0\u05d1\n"))
+            (emacs-window-set-window-buffer window buffer)
+            (cl-letf (((symbol-function 'emacs-redisplay--source-entries-build)
+                       (lambda (&rest args)
+                         (push (and (emacs-redisplay--visible-rtl-strong-value) t)
+                               seen)
+                         (apply build args))))
+              (should (equal (emacs-redisplay--screen-row-starts window 1 9)
+                             '(1 5)))
+              (should (equal (emacs-redisplay--screen-row-starts window 1 12)
+                             '(1 5 9))))
+            (should (equal seen '(t nil))))
+        (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
 (ert-deftest emacs-redisplay-test-folded-edits-do-not-grow-the-token-cache ()
   "Typing beside a fold keeps one token cache entry for each line at most."
   (emacs-redisplay-test--with-fresh-world
