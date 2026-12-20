@@ -6298,7 +6298,7 @@ changes.  Source positions remain absolute even when display text shrinks."
 
 (defun emacs-redisplay--prefix-glyphs (position buffer continuation width)
   "Render a bounded prefix for POSITION, or nil when none applies."
-  (if (not (and emacs-redisplay--xcb-window-p buffer (not (stringp buffer))))
+  (if (not (and buffer (not (stringp buffer))))
       nil
     (let* ((value (emacs-redisplay--line-prefix-value position buffer continuation))
          (string (and (stringp value) value))
@@ -6316,7 +6316,7 @@ changes.  Source positions remain absolute even when display text shrinks."
                 (list (emacs-redisplay--mint-glyph
                        :char ?\s :width (max 1 cells) :buf-pos position
                        :display-spec value :pixel-advance pixels))))))))
-    (when (and emacs-redisplay--xcb-window-p glyphs)
+    (when glyphs
       (let* ((limit (max 0 (- (emacs-redisplay--wrap-capacity width) 2)))
              (pixel-limit
               (and emacs-redisplay--pixel-cell-width

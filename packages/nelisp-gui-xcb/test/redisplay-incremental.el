@@ -4284,6 +4284,22 @@ every edit; with FRESH non-nil the last one builds a new matrix."
         (should (= (nth 9 row) 4))
         (should (= (nth 10 row) 2))))))
 
+;; Line prefixes, which `org-indent-mode' uses, are drawn in a terminal too.
+(ert-deftest emacs-redisplay-test-terminal-line-prefix ()
+  (with-temp-buffer
+    (insert "one\n")
+    (put-text-property 1 5 'line-prefix "  ")
+    (put-text-property 1 5 'wrap-prefix ">")
+    (let ((emacs-redisplay--xcb-window-p nil)
+          (emacs-redisplay--pixel-cell-width nil))
+      (dolist (case '((nil (?\s ?\s)) (t (?>))))
+        (let ((glyphs (emacs-redisplay--prefix-glyphs
+                       1 (current-buffer) (car case) 20)))
+          (should (equal (mapcar #'emacs-redisplay-glyph-char glyphs)
+                         (cadr case)))
+          (dolist (glyph glyphs)
+            (should-not (emacs-redisplay-glyph-buf-pos glyph))))))))
+
 ;; Hiding text with an overlay changes no buffer tick.
 (ert-deftest emacs-redisplay-test-terminal-snapshot-sees-overlays ()
   (with-temp-buffer
