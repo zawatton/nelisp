@@ -14485,7 +14485,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                (point (if (and (eq window (emacs-window-selected-window))
                                (eq buffer (emacs-window-window-buffer window)))
                           (aref new-fp 2) (aref new-fp 7)))
-               (bidi-enabled nil))
+               (bidi-enabled nil) (variable nil))
           (unless (and (integerp window-end)
                        (<= start raw-start)
                        (<= raw-end end)
@@ -14496,9 +14496,9 @@ one lazy position shift. The viewport end remains a simple source shift."
                        (not (emacs-redisplay--right-divider-p window))
                        (let ((offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets
                                        matrix)))
-                         ;; Only a taller tab line may offset the rows; the
-                         ;; rebuilt rows keep the default height (reason 11).
-                         (or (null offsets)
+                         ;; Rows of their own height keep it, see reason 11.
+                         ;; Below a tab line only the tab line may be taller.
+                         (or (null offsets) (= tab-rows 0)
                              (and (> tab-rows 0) (/= tab-delta 0)
                                   (= (length offsets) height)
                                   (eql (aref offsets 0) 0)
@@ -14565,8 +14565,9 @@ one lazy position shift. The viewport end remains a simple source shift."
                 end (+ old-end delta)
                 overlays (and buffer
                               (emacs-redisplay--overlays-in start end buffer)))
-          (when (emacs-redisplay--buffer-variable-row-height-p
-                 buffer start end overlays)
+          (setq variable (emacs-redisplay--buffer-variable-row-height-p
+                          buffer start end overlays))
+          (when (and variable (> tab-rows 0))
             (aset reason-box 0 11)
             (throw 'reject nil))
           ;; The source slice is bounded by whole old rows.  Keep large or
@@ -14609,7 +14610,8 @@ one lazy position shift. The viewport end remains a simple source shift."
                                 old-row-indices))))
                  (build-start (and emacs-redisplay--trace-enabled (float-time))))
             (setq new-entries
-                  (let ((emacs-redisplay--visible-rtl-strong-p :unknown))
+                  (let ((emacs-redisplay--visible-rtl-strong-p :unknown)
+                        (emacs-redisplay--pixel-variable-row-height-p variable))
                     (emacs-redisplay--source-entries-build
                      window partial-text start end body-width buffer overlays)))
             (when build-start
@@ -14671,6 +14673,16 @@ one lazy position shift. The viewport end remains a simple source shift."
           (unless (= (length old-row-indices) (length new-entries))
             (aset reason-box 0 10)
             (throw 'reject nil))
+          ;; With the height of each row unchanged, so are the rows below.
+          (let ((indices old-row-indices)
+                (default-height (emacs-frame-frame-char-height)))
+            (dolist (entry new-entries)
+              (unless (eql (emacs-redisplay--glyph-vector-pixel-height
+                            (car entry) default-height)
+                           (emacs-redisplay-glyph-row-pixel-height
+                            (aref rows (pop indices))))
+                (aset reason-box 0 11)
+                (throw 'reject nil))))
           (unless (or (emacs-redisplay--point-hidden-p buffer point)
                       (and (integerp point) (> point window-start)
                            (< point (+ window-end delta))))
@@ -14743,7 +14755,6 @@ one lazy position shift. The viewport end remains a simple source shift."
                       (emacs-redisplay-glyph-row-continuation-p row)
                       (nth 3 entry)
                       (emacs-redisplay-glyph-row-direction row) direction
-                      (emacs-redisplay-glyph-row-pixel-height row) nil
                       (emacs-redisplay-glyph-row-resolved-levels row)
                       resolved-levels
                       (emacs-redisplay-glyph-row-left-truncated-p row)
