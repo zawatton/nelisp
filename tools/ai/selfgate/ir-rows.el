@@ -315,6 +315,24 @@ load evaluates them.")
         (unless (= (funcall step) expected)
           (error "Unexpected forward-sexp endpoint"))))))
 
+;; Handlers in byte-code loops: both loops must push and pop them without leaving.
+(defun selfgate-hcc (n)
+  "Run a condition-case whose body returns N times 1000."
+  (let (r) (dotimes (i (* 1000 n)) (setq r (condition-case nil (1+ i) (error 0)))) (setq selfgate-sink r))
+  (princ "IR-ROW-COMPLETE\n"))
+(defun selfgate-hct (n)
+  "Throw to a catch in the same function N times 1000."
+  (let (r) (dotimes (i (* 1000 n)) (setq r (catch 'selfgate (throw 'selfgate i)))) (setq selfgate-sink r))
+  (princ "IR-ROW-COMPLETE\n"))
+(defun selfgate-huw (n)
+  "Run an unwind-protect N times 1000."
+  (let ((r 0)) (dotimes (i (* 1000 n)) (unwind-protect (setq selfgate-sink i) (setq r (1+ r)))) (setq selfgate-sink r))
+  (princ "IR-ROW-COMPLETE\n"))
+(defun selfgate-qfn (n)
+  "Write nil to quit-flag N times 1000."
+  (dotimes (_ (* 1000 n)) (setq quit-flag nil))
+  (princ "IR-ROW-COMPLETE\n"))
+
 ;; The primitives Org's font-lock calls most, through a byte-code call each.
 (defvar selfgate-fp-list '(("a" . 1) ("b" . 2) ("c" . 3)))
 (defvar selfgate-fp-marker nil)
