@@ -4174,7 +4174,8 @@ The ordinary ASCII path needs no buffer/list identity checks or setter wrapper."
   "Release the last-buffer memo when its buffer is killed."
   (when (and nlre--nat-seen
              (eq (car nlre--nat-seen) (current-buffer)))
-    (setq nlre--nat-seen nil)))
+    (setq nlre--nat-seen nil))
+  (nlre--nat-narrow-release))
 
 (add-hook 'kill-buffer-hook #'nlre--nat-seen-killed-buffer)
 
@@ -5545,6 +5546,15 @@ and dependencies out of the shared current-memo entry."
 
 (defvar nlre--nat-narrow-seen nil
   "Vector [BUFFER TICK START END] of the last large narrowed region searched.")
+
+(defun nlre--nat-narrow-release ()
+  "Drop the region copy when its buffer is killed; run by `kill-buffer-hook'.
+`kill-buffer-hook' calls it with the current buffer about to be killed."
+  (let ((dead nelisp--current-buffer))
+    (when (and nlre--nat-narrow-memo (eq (aref nlre--nat-narrow-memo 0) dead))
+      (setq nlre--nat-narrow-memo nil))
+    (when (and nlre--nat-narrow-seen (eq (aref nlre--nat-narrow-seen 0) dead))
+      (setq nlre--nat-narrow-seen nil))))
 
 (defun nlre--nat-narrow-text (b distance)
   "Return the text of narrowed buffer B's accessible region, or nil.
