@@ -24863,9 +24863,16 @@ eval applyfn.")
               (if (= (nl_val_tag fold) 0)
                   (let* ((fast (if (and (= from1 0) (= from2 0))
                                    (bf_compare_strings_ascii_w first to1 second to2) 0)))
+                    (seq
+                    (if (if (= fast 0)
+                            (if (and (= from1 0) (= from2 0) (= to1 len1) (= to2 len2))
+                                (if (or (= (nl_val_tag first) 5) (= (nl_val_tag first) 6))
+                                    (or (= (nl_val_tag second) 5) (= (nl_val_tag second) 6)) 0) 0) 0)
+                        (setq fast (bf_compare_strings_mb_w first (nl_bi_strlen first)
+                                                            second (nl_bi_strlen second))) 0)
                     (if (/= fast 0) fast
                       (let* ((r (m5_string_compare_range first from1 to1 second from2 to2 1)))
-                        (if (= r 0) 7 (wf_write_int_w 0 r)))))
+                        (if (= r 0) 7 (wf_write_int_w 0 r))))))
                 (nl_argframe_list_only
                  (let* ((context (wf_slow_named_w 3 env 3255381746650998126
                                                  3271146467178147683 7957688113213694307
@@ -24878,6 +24885,29 @@ eval applyfn.")
                        ;; Keep the reference for bootstrap and old sparse tables.
                        (wf_slow_named_w args env 3255381746650998126 3271146467178147683
                                         3275075077941654643 49 25)))))))))))
+    ;; Whole multibyte strings of N and M bytes: skip the equal bytes eight at a time, then decide at the
+    ;; first character that differs.  UTF-8 bytes sort as their characters do, except the raw-byte
+    ;; characters (lead byte C0 or C1), which are the greatest.
+    (defun bf_compare_strings_mb_w (first n second m)
+      (let* ((p (nl_bi_strptr first)) (q (nl_bi_strptr second))
+             (limit (if (< n m) n m)) (i 0) (go 1) (a 0) (b 0))
+        (seq
+         (while (if (= go 1) (<= (+ i 8) limit) 0)
+           (if (= (ptr-read-u64 p i) (ptr-read-u64 q i)) (setq i (+ i 8)) (setq go 0)))
+         (setq go 1)
+         (while (if (= go 1) (< i limit) 0)
+           (if (= (heap-read-u8 p i) (heap-read-u8 q i)) (setq i (+ i 1)) (setq go 0)))
+         (if (= i limit)
+             (if (= n m) 7
+               (if (< n m) (wf_write_int_w 0 (- 0 (+ (wf_cmpl_nchars p i) 1)))
+                 (wf_write_int_w 0 (+ (wf_cmpl_nchars p i) 1))))
+           (seq
+            (setq a (heap-read-u8 p i)) (setq b (heap-read-u8 q i))
+            (if (= (logand a 254) 192) (setq a (+ a 256)) 0)
+            (if (= (logand b 254) 192) (setq b (+ b 256)) 0)
+            (setq i (wf_cmpl_back p i))
+            (if (< a b) (wf_write_int_w 0 (- 0 (+ (wf_cmpl_nchars p i) 1)))
+              (wf_write_int_w 0 (+ (wf_cmpl_nchars p i) 1))))))))
     (defun bf_compare_strings_ascii_w (first n second m)
       ;; For ranges starting at zero, bytes and character positions agree
       ;; until either string presents a non-ASCII byte.
@@ -30526,6 +30556,11 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                             (+
                                                                              fd
                                                                              6))
+                                                                           ;; +56 is the cut `nl_n4_cut_capture' records.  The record is reused, so a push that skips it leaves
+                                                                           ;; the cut of the previous occupant: a list cell that may since have been swept, and `nl_n4_mark_env'
+                                                                           ;; marks it.  3 (no cut) is safe for the collector, as in the push of wf_vmproto_run; only the frame
+                                                                           ;; reflection of `backtrace-eval' reads the word, and it answers the same with the full cut.
+                                                                           (ptr-write-u64 frame 56 3)
                                                                            (ptr-write-u64 state 0 (+ n4d 1))
                                                                            (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                                                                                (nl_prof_enter env frame 2) 0)))
@@ -38167,6 +38202,19 @@ bytes are written into a fresh 8-byte buffer instead."
         (let* ((byte (m5_byte_at sx i)))
           (if (>= byte 128) char-index
             (bf_first_nonascii_char sx (+ i 1) n (+ char-index 1))))))
+    ;; 1 when the multibyte text DATA of N bytes holds a raw-byte character (lead byte C0 or C1,
+    ;; which valid UTF-8 never uses).  Eight bytes a step: the zero-byte test on (byte & FE) ^ C0.
+    (defun bf_raw_byte_lead_p (data n)
+      (let* ((i 0) (hit 0) (x 0))
+        (seq
+         (while (if (= hit 0) (<= (+ i 8) n) 0)
+           (setq x (logxor (logand (ptr-read-u64 data i) -72340172838076674) -4557430888798830400))
+           (if (= (logand (logand (- x 72340172838076673) (logxor x -1)) -9187201950435737472) 0)
+               (setq i (+ i 8))
+             (setq hit 1)))
+         (while (if (= hit 0) (< i n) 0)
+           (if (= (logand (ptr-read-u8 data i) 254) 192) (setq hit 1) (setq i (+ i 1))))
+         hit)))
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun bf_string_as_unibyte_w (sx _pad)
       (let* ((out (alloc-bytes 32 8)))
@@ -38177,6 +38225,9 @@ bytes are written into a fresh 8-byte buffer instead."
           (if (= (bf_string_unibyte_p sx) 1)
               (seq (wf_copy32 out sx) 0)
             (bf_copy_string_tag sx 14 out))
+        ;; Without raw-byte characters the bytes are the text's own bytes: copy them.
+        (if (= (bf_raw_byte_lead_p (bf_str_ptr sx) (bf_str_len sx)) 0)
+            (bf_copy_string_tag sx 14 out)
         (let ((ms (alloc-bytes 32 8)) (i 0) (n (bf_str_len sx)))
           (seq (m5_make_builder ms n 1)
                (while (< i n)
@@ -38187,7 +38238,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                  (logand (m5_byte_at sx (+ i 1)) 63)))
                             (setq i (+ i 2)))
                      (seq (mut-str-push-byte ms b) (setq i (+ i 1))))))
-               (mut-str-finalize ms out) 0)))
+               (mut-str-finalize ms out) 0))))
         ) 0)
             out
           (nl_abi_fail 1 0))))
@@ -43021,7 +43072,8 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; variable `nelisp--type-of-symbols' (prelude): 0 string, 1 integer, 2 symbol,
     ;; 3 cons, 4 float, 5 hash-table, 6 byte-code-function, 7 subr,
     ;; 8 interpreted-function, 9 nelisp--syntax-table, 10-25 record (tag result)
-    ;; pairs, 26 builtin, 27 font-spec, 28 emacs-cc-font-2--font-spec, 29 nemacs-frame.
+    ;; pairs, 26 builtin, 27 font-spec, 28 emacs-cc-font-2--font-spec, 29 nemacs-frame,
+    ;; 30 vector, 31-40 first elements of vectors that stand for another type.
     ;; The table is read through a cached symbol OBJECT as `nl_buf_current' reads
     ;; the current buffer: `nl_type_of_cache' +0 object, +8 compaction epoch
     ;; (`nl_mxcache_epoch').  The two words sit in the unused bytes +32/+40 of the
@@ -43054,7 +43106,7 @@ bytes are written into a fresh 8-byte buffer instead."
                     (if (= (logand g 7) 6)
                         (if (> g 4096)
                             (if (= (logand (ptr-read-u64 (- g 6) 0) 63) 8)
-                                (if (>= (sar (ptr-read-u64 (- g 6) 0) 8) 30) g 0)
+                                (if (>= (sar (ptr-read-u64 (- g 6) 0) 8) 41) g 0)
                               0)
                           0)
                       0)))))))))
@@ -43062,6 +43114,16 @@ bytes are written into a fresh 8-byte buffer instead."
     ;; (builtin ...) answers subr as the reference does; a font-spec car answers
     ;; font-spec; a car whose own car is nemacs-frame answers frame.  Slots: 3 cons,
     ;; 7 subr, 17 frame, 26 builtin, 27 font-spec, 28 emacs-cc-font-2--font-spec, 29 nemacs-frame.
+    ;; A baked function cell holds its head as a symbol view: match it by name.  Kept apart so that the
+    ;; common heads stay in the kernel's own code.
+    (defun bf_type_of_cons_view (ca tbl)
+      (if (< ca 4096) 0
+        (if (/= (nl_val_tag ca) 4) 0
+          (if (= (sexp-name-eq ca "builtin") 1) (ptr-read-u64 (- tbl 6) 64)
+            (if (or (= (sexp-name-eq ca "font-spec") 1)
+                    (= (sexp-name-eq ca "emacs-cc-font-2--font-spec") 1))
+                0
+              (ptr-read-u64 (- tbl 6) 32))))))
     (defun bf_type_of_cons (w tbl)
       (let* ((ca (ptr-read-u64 (- w 2) 0)))
         (if (or (= (logand ca 3) 1) (= ca 3) (= (logand ca 7) 4)) (ptr-read-u64 (- tbl 6) 32)
@@ -43075,7 +43137,22 @@ bytes are written into a fresh 8-byte buffer instead."
                           (if (= ca (ptr-read-u64 (- tbl 6) 224)) (ptr-read-u64 (- tbl 6) 224)
                             (if (= ca (ptr-read-u64 (- tbl 6) 232)) (ptr-read-u64 (- tbl 6) 224) (ptr-read-u64 (- tbl 6) 32))))
                       (if (= (m5_string_tag_p ck) 1) (ptr-read-u64 (- tbl 6) 32) 0))))
-              0)))))
+              (bf_type_of_cons_view ca tbl))))))
+    ;; The answer for a vector object W.  Char-tables, fonts, terminals and processes of the Lisp
+    ;; layers are vectors marked by their first element (slots 31-40, and the fixnum "proc"):
+    ;; those are the reference's.
+    (defun bf_type_of_vec (w tbl)
+      (if (= (sar (ptr-read-u64 (- w 6) 0) 8) 0) (ptr-read-u64 (- tbl 6) 248)
+        (let* ((e (ptr-read-u64 (- w 6) 8)) (lo (logand e 7)))
+          (if (= lo 6)
+              (let* ((i 256) (hit 0))
+                (seq (while (< i 336)
+                       (if (= (ptr-read-u64 (+ (- tbl 6) i) 0) e)
+                           (seq (setq hit 1) (setq i 336))
+                         (setq i (+ i 8))))
+                     (if (= hit 1) 0 (ptr-read-u64 (- tbl 6) 248))))
+            (if (= lo 0) 0
+              (if (= e 7546191245) 0 (ptr-read-u64 (- tbl 6) 248)))))))
     ;; The answer for a record from its type slot TW (canonical word).
     (defun bf_type_of_rec (tw tbl)
       (if (/= (logand tw 7) 6) 0
@@ -43094,6 +43171,7 @@ bytes are written into a fresh 8-byte buffer instead."
          ((or (= tag 4) (= tag 16)) (ptr-read-u64 (- tbl 6) 24))
          ((or (= tag 0) (= tag 1)) (ptr-read-u64 (- tbl 6) 24))
          ((= tag 22) (ptr-read-u64 (- tbl 6) 48))
+         ((= tag 8) (if (= (logand w 7) 6) (bf_type_of_vec w tbl) 0))
          ;; `symbol-function' of a primitive answers a cons view (builtin NAME):
          ;; its head is matched by name, as in `bf_functionp_value_w'.
          ((= tag 7)
@@ -43124,6 +43202,7 @@ bytes are written into a fresh 8-byte buffer instead."
                              ((= k 22) (ptr-read-u64 (- tbl 6) 48))
                              ((= k 17) (ptr-read-u64 (- tbl 6) 56))
                              ((= k 20) (ptr-read-u64 (- tbl 6) 64))
+                             ((= k 8) (bf_type_of_vec w tbl))
                              ((= k 23)
                               (if (/= (nl_k23_name w) 0) (ptr-read-u64 (- tbl 6) 64)
                                 (if (= (nl_cl_unwrap w) w) 0 (ptr-read-u64 (- tbl 6) 72))))
