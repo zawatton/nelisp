@@ -5603,62 +5603,27 @@ family that the nested `font-at' call actually observes."
            (<= #x20000 char #x323af))))
 
 (defun emacs-redisplay--cjk-face-default-font-attributes-p
-    (face-plist face-height frame renderer-family)
-  "Whether FACE-PLIST changes only appearance from the default font.
+    (face-plist renderer-family)
+  "Whether FACE-PLIST keeps the family of the default font.
 RENDERER-FAMILY is captured before temporarily binding the Pango font.
-FACE-HEIGHT is the live height when the resolved plist omits it."
-  (let ((attributes '(:family :height :weight :slant :width :foundry
-                      :font :fontset))
-        (default-plist nil) (default-ready nil))
+Weight and slant do not count: they leave the width of CJK glyphs as it is.
+The caller measures at the height of the face."
+  (let ((default-plist nil) (default-ready nil) (unset '(unspecified unspecified-fg unspecified-bg)))
     (catch 'different
       ;; Resolve default only when this face has a resolved font attribute.
-      ;; A colour/decor-only face has no such entries and uses no default
-      ;; attribute queries here.
-      (dolist (attribute attributes)
+      (dolist (attribute '(:family :width :foundry :font :fontset))
         (let ((value (plist-get face-plist attribute)))
-          (unless (or (null value)
-                      (memq value '(unspecified unspecified-fg unspecified-bg)))
+          (unless (or (null value) (memq value unset))
             (unless default-ready
               (setq default-plist
                     (emacs-redisplay--face-resolve-spec 'default 0 nil)
                     default-ready t))
             (let ((default-value (plist-get default-plist attribute)))
-              (when (memq default-value
-                          '(unspecified unspecified-fg unspecified-bg))
-                (setq default-value nil))
+              (when (memq default-value unset) (setq default-value nil))
               (when (and (null default-value) (eq attribute :family))
                 (setq default-value renderer-family))
-              (when (and (null default-value) (eq attribute :height)
-                         (fboundp 'face-attribute))
-                (setq default-value
-                      (let ((value (condition-case nil
-                                       (face-attribute 'default :height frame nil)
-                                     (error 'unspecified))))
-                        (unless (memq value '(unspecified unspecified-fg
-                                              unspecified-bg))
-                          value))))
               (unless (equal value default-value)
                 (throw 'different nil))))))
-      ;; The resolver can omit an unspecified live height while the native
-      ;; face API has a realized value. Compare it only when one exists.
-      (when (and face-height (not (plist-member face-plist :height)))
-        (unless default-ready
-          (setq default-plist
-                (emacs-redisplay--face-resolve-spec 'default 0 nil)
-                default-ready t))
-        (let ((default-height (plist-get default-plist :height)))
-          (when (memq default-height '(unspecified unspecified-fg unspecified-bg))
-            (setq default-height nil))
-          (when (null default-height)
-            (setq default-height
-                  (let ((value (condition-case nil
-                                   (face-attribute 'default :height frame nil)
-                                 (error 'unspecified))))
-                    (unless (memq value '(unspecified unspecified-fg
-                                          unspecified-bg))
-                      value))))
-          (unless (equal face-height default-height)
-            (throw 'different nil))))
       t)))
 
 (defun emacs-redisplay--measure-cjk-pixel-font (char)
@@ -5715,40 +5680,52 @@ FACE-HEIGHT is the live height when the resolved plist omits it."
                (face-plist (and face
                                 (emacs-redisplay--face-resolve-spec face 0 nil)))
                (face-family
-                (or (and (symbolp face) (fboundp 'face-attribute)
+                (or (and face (symbolp face) (fboundp 'face-attribute)
                          (let ((value (face-attribute face :family frame nil)))
                            (and (stringp value) value)))
                     (plist-get face-plist :family)))
                (face-height
-                (or (and (symbolp face) (fboundp 'face-attribute)
+                (or (and face (symbolp face) (fboundp 'face-attribute)
                          (let ((value (face-attribute face :height frame nil)))
                            (and (numberp value) value)))
                     (plist-get face-plist :height)))
                (weight
-                (or (and (symbolp face) (fboundp 'face-attribute)
+                (or (and face (symbolp face) (fboundp 'face-attribute)
                          (face-attribute face :weight frame nil))
                     (plist-get face-plist :weight)))
                (slant
-                (or (and (symbolp face) (fboundp 'face-attribute)
+                (or (and face (symbolp face) (fboundp 'face-attribute)
                          (face-attribute face :slant frame nil))
                     (plist-get face-plist :slant)))
                (styled (or (memq weight '(bold semi-bold extra-bold ultra-bold heavy black))
                            (memq slant '(italic oblique))))
+               ;; A face with a height is measured at it in every layout: the
+               ;; answer is cached, and only a paint binds this variable.
+               (emacs-redisplay--pixel-variable-row-height-p
+                (or emacs-redisplay--pixel-variable-row-height-p
+                    (and (numberp face-height)
+                         (not (eql face-height
+                                   (face-attribute 'default :height frame nil))))))
                (font-metrics (and emacs-redisplay--pixel-variable-row-height-p
                                   (emacs-redisplay--pixel-face-metrics face buffer)))
                (requested-family (or face-family
                                      (and font-metrics (car font-metrics))
                                      nelisp-gui-pango-font))
-               (size (or (and font-metrics (nth 1 font-metrics))
-                         (if (and (numberp face-height) (> face-height 0)
-                                  (boundp 'nelisp-gui-pango-dpi)
-                                  (numberp nelisp-gui-pango-dpi))
-                             (max 1 (round (/ (* face-height nelisp-gui-pango-dpi) 720.0)))
-                           nelisp-gui-pango-font-size)))
                (renderer-size (if (and (boundp 'nelisp-gui-pango--realized-font-size)
                                        (numberp nelisp-gui-pango--realized-font-size))
                                   nelisp-gui-pango--realized-font-size
                                 nelisp-gui-pango-font-size))
+               (size (or (and font-metrics (nth 1 font-metrics))
+                         (if (and (numberp face-height) (> face-height 0)
+                                  (boundp 'nelisp-gui-pango-dpi)
+                                  (numberp nelisp-gui-pango-dpi))
+                             (let ((pixels (/ (* face-height nelisp-gui-pango-dpi) 720.0)))
+                               ;; The renderer keeps a fractional size, so a
+                               ;; face of its height must not be rounded.
+                               (if (< (abs (- pixels renderer-size)) 0.05)
+                                   renderer-size
+                                 (max 1 (round pixels))))
+                           nelisp-gui-pango-font-size)))
                (face-advance
                 (and font-metrics (/= size renderer-size)
                      (condition-case nil
@@ -5791,23 +5768,24 @@ FACE-HEIGHT is the live height when the resolved plist omits it."
                              char rules)))))
                (cjk-metric
                 (and cjk-character-p
-                     (= size renderer-size)
-                     (not face-advance) (not styled)
+                     ;; Full-width glyphs are one em wide in every weight.
                      (or fontset-family
                          (and (null font)
                               (or (null face) (eq face 'default)
                                   (and (equal requested-family renderer-family)
                                        (emacs-redisplay--cjk-face-default-font-attributes-p
-                                        face-plist face-height frame
-                                        renderer-family)))))
+                                        face-plist renderer-family)))))
                      (emacs-redisplay--measure-cjk-pixel-font char)))
-               (advance (or face-advance
+               ;; FACE-ADVANCE is the width of the face's own, Latin font.
+               (advance (or (and face-advance (car-safe cjk-metric))
+                            face-advance
                             (and fontset-family (car-safe cjk-metric))
                             (and font (if ascii-character-p
                                           (car-safe font)
                                         (font-get font :advance)))
                             (car-safe cjk-metric)))
-               (family (or (and face-advance requested-family)
+               (family (or (and face-advance (cdr-safe cjk-metric))
+                           (and face-advance requested-family)
                            (and fontset-family (cdr-safe cjk-metric))
                            (and font (if ascii-character-p
                                          (cdr-safe font)

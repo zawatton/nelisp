@@ -880,7 +880,7 @@ The ordered FcFontList projection is cached independently of frame rules."
   (when (and (listp candidate) (plist-get candidate :file)
              (fboundp 'emacs-font-ffi-acquire)
              (fboundp 'emacs-font-ffi-char-metrics))
-    (let* ((size (max 1 (round nelisp-gui-pango-font-size)))
+    (let* ((size (max 1 (floor nelisp-gui-pango-font-size))) ; as `--font-width'
            (file (plist-get candidate :file))
            (index (or (plist-get candidate :index) 0))
            (metric-key (list file index size character))
