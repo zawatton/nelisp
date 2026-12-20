@@ -3718,6 +3718,21 @@ Ignores narrowing (hashes the whole buffer)."
 ;; search.c Freplace_match -> insdel.c replace_range: the buffer and the
 ;; read-only text of the match are checked before anything changes, so a
 ;; rejected replacement leaves point where it was.
+;; search.c update_search_regs: the match data follow the replacement, so
+;; `match-end' after it is the end of the new text (org-list.el relies on it).
+(defun emacs-buffer-builtins--update-match-data (data old-start old-end change)
+  "Set the match data to DATA moved by CHANGE for a replaced OLD-START..OLD-END."
+  (let ((cell data) (startp t) pos)
+    (while cell
+      (setq pos (car cell))
+      (when (integerp pos)
+        (cond
+         ((and startp (<= pos old-start)))
+         ((>= pos old-end) (setcar cell (+ pos change)))
+         ((> pos old-start) (setcar cell old-start))))
+      (setq cell (cdr cell) startp (not startp)))
+    (set-match-data data)))
+
 (defun emacs-buffer-builtins--replace-match-around
     (orig newtext &optional fixedcase literal string subexp)
   "Run ORIG (`replace-match') after GNU's read-only check of the match."
@@ -3732,8 +3747,10 @@ Ignores narrowing (hashes the whole buffer)."
         ;; replace_range notifies once: before-change for the match, then
         ;; after-change for the replacement with the match's old length.
         (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi)
-        (prog1 (let ((inhibit-modification-hooks t))
-                 (funcall orig newtext fixedcase literal string subexp))
+        (prog1 (let ((data (match-data t)) (inhibit-modification-hooks t))
+                 (prog1 (funcall orig newtext fixedcase literal string subexp)
+                   (emacs-buffer-builtins--update-match-data
+                    data lo hi (- (buffer-size) size))))
           (emacs-buffer-builtins--run-change-hook
            'after-change-functions lo (+ hi (- (buffer-size) size)) (- hi lo)))))))
 
