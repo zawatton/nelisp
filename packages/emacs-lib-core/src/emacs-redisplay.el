@@ -5259,14 +5259,29 @@ Once a run has measured its font, printable ASCII needs no further lookup."
                     (let ((face (plist-get (nth 2 span) 'face)))
                       (when (and face (funcall deviates face)) (setq found t))))
                   (setq position to))))))
-        (while (and (< position end) (not found))
-          (let ((face (condition-case nil
-                          (get-text-property position 'face buffer)
-                        (error nil))))
-            (when (funcall deviates face)
-              (setq found t)))
-          (setq position (or (next-single-property-change
-                              position 'face buffer end) end))))
+        ;; Skip hidden text: a folded body can hold thousands of face runs.
+        (let ((hidden (and (< position end)
+                           (emacs-redisplay--hidden-overlay-ranges
+                            buffer position end))))
+          (while (and (< position end) (not found))
+            (while (and hidden (<= (cdar hidden) position))
+              (setq hidden (cdr hidden)))
+            (setq position
+                  (cond
+                   ((and hidden (<= (caar hidden) position))
+                    (min end (cdar hidden)))
+                   ((and (get-text-property position 'invisible buffer)
+                         (emacs-redisplay--invisible-at-p position buffer nil))
+                    (or (next-single-property-change
+                         position 'invisible buffer end) end))
+                   (t
+                    (when (funcall deviates
+                                   (condition-case nil
+                                       (get-text-property position 'face buffer)
+                                     (error nil)))
+                      (setq found t))
+                    (or (next-single-property-change
+                         position 'face buffer end) end)))))))
       (when (and (not found) overlays)
         (dolist (overlay overlays)
           (when (emacs-redisplay--face-height-deviates-p

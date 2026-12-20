@@ -4382,6 +4382,26 @@ every edit; with FRESH non-nil the last one builds a new matrix."
                         row (nth 3 case) (car case)))))
           (delete-overlay overlay))))))
 
+;; Only visible text decides whether rows differ in height.
+(ert-deftest emacs-redisplay-test-row-height-ignores-hidden-text ()
+  (with-temp-buffer
+    (insert "title\n" (make-string 20000 ?x) "\nend\n")
+    (put-text-property 100 200 'face '(:height 2.0))
+    (let ((emacs-redisplay--pixel-cell-width 9))
+      (cl-flet ((tall () (and (emacs-redisplay--buffer-variable-row-height-p
+                               (current-buffer) 1 (point-max) nil)
+                              t)))
+        (should (tall))
+        (let ((overlay (make-overlay 7 20007)))
+          (overlay-put overlay 'invisible t)
+          (should-not (tall))
+          (delete-overlay overlay))
+        (put-text-property 7 20007 'invisible t)
+        (should-not (tall))
+        ;; Tall text after the hidden part still counts.
+        (put-text-property 20009 20010 'face '(:height 2.0))
+        (should (tall))))))
+
 ;; Hiding text with an overlay changes no buffer tick.
 (ert-deftest emacs-redisplay-test-terminal-snapshot-sees-overlays ()
   (with-temp-buffer
