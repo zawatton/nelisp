@@ -30705,14 +30705,6 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (target (wf_bytecode_switch mem sp (wf_vl_codelen (heap-read-u64 foot 24)) (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)))))
              (if (< target -1) -2
                (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 2160 target) (- sp 2)))))
-          ((= base 41)
-           (let* ((foot (ptr-read-u64 (data-addr nl_vmproto_mode) 2152))
-                  (ctx (sar (ptr-read-u64 foot 40) 2)))
-             (if (= (wf_bytecode_unwind_inline_cleanup
-                     env ctx (+ ctx (+ 88 (* (sar (ptr-read-u64 ctx 96) 2) 16)))) 0) sp -1)))
-          ((or (= base 138) (or (= base 114) (or (= base 140) (= base 97))))
-           (let* ((rc (wf_vl_save env (ptr-read-u64 (data-addr nl_vmproto_mode) 2152) base)))
-             (if (= rc 0) sp (if (= rc 1) -2 -1))))
           ;; current-buffer first: a decline falls through to the buffer group below, which asks again.
           ((and (= base 112) (= (nl_buf_opcode_select_or_current env (+ mem (* sp 8)) 0) 0)) (+ sp 1))
           ;; v14: the older loop's early-band answers (fixnum quo/rem/negate/max/min; nreverse, nconc walks)
@@ -30790,6 +30782,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  (seq (bf_wrong_type_listp (wf_bytecode_w_view w (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)))) -1)))))
           ((or (= base 59) (= base 167) (= base 168) (= base 60) (= base 57))
            (seq (ptr-write-u64 top 0 (if (= (wf_bytecode_predicate base (heap-read-u64 top 0)) 1) 7 3)) sp))
+          ;; Cleanups and buffer scopes (rare) after the buffer group, whose ops are frequent.
+          ((= base 41)
+           (let* ((foot (ptr-read-u64 (data-addr nl_vmproto_mode) 2152))
+                  (ctx (sar (ptr-read-u64 foot 40) 2)))
+             (if (= (wf_bytecode_unwind_inline_cleanup
+                     env ctx (+ ctx (+ 88 (* (sar (ptr-read-u64 ctx 96) 2) 16)))) 0) sp -1)))
+          ((or (= base 138) (or (= base 114) (or (= base 140) (= base 97))))
+           (let* ((rc (wf_vl_save env (ptr-read-u64 (data-addr nl_vmproto_mode) 2152) base)))
+             (if (= rc 0) sp (if (= rc 1) -2 -1))))
           ((or (= base 160) (= base 161))
            (let* ((value (heap-read-u64 top 0))
                   (cl (heap-read-u64 next 0)))
