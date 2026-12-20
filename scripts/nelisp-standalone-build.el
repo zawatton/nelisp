@@ -263,6 +263,109 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
   (or load-file-name buffer-file-name)
   "Absolute path of this build script (= source file of the glue units).")
 
+;;; vmproto experiment helpers (NELISP_VMPROTO=1 only)
+(defun nelisp-standalone--vmproto-p () t)
+(defun nelisp-standalone--opcount-p () (member (getenv "NELISP_OPCOUNT") '("1" "2")))
+(defun nelisp-standalone--opcount2-p () (equal (getenv "NELISP_OPCOUNT") "2"))
+(defun nelisp-standalone--opcount-form ()
+  "R2 counting build only: bump the executed-opcode counter of RAW (block +4096); NELISP_OPCOUNT=2 also charges the op to the last exit key (+542720)."
+  (if (not (nelisp-standalone--opcount-p)) 0
+    `(seq
+      (ptr-write-u64 (+ (data-addr nl_vmproto_mode) (+ 4096 (* raw 8))) 0
+                     (+ (ptr-read-u64 (+ (data-addr nl_vmproto_mode) (+ 4096 (* raw 8))) 0) 1))
+      ,(if (not (nelisp-standalone--opcount2-p)) 0
+         '(seq
+           (ptr-write-u64 (+ (data-addr nl_vmproto_mode) (+ 542720 (* 8 (ptr-read-u64 (data-addr nl_vmproto_mode) 1067008)))) 0
+                          (+ (ptr-read-u64 (+ (data-addr nl_vmproto_mode) (+ 542720 (* 8 (ptr-read-u64 (data-addr nl_vmproto_mode) 1067008)))) 0) 1))
+           (wf_vl_opc (ptr-read-u64 (data-addr nl_vmproto_mode) 1067008) sig
+                      (if (/= (heap-read-u64 foot 0) 3) 1 0)))))))
+(defun nelisp-standalone--sig-binding ()
+  "Counting build 2: the entry signature of an activation (which parameters of execute_frame are set)."
+  (if (not (nelisp-standalone--opcount2-p)) nil
+    '((sig (wf_vl_sigcount
+            (+ (if (/= initial-args 0) 1 0)
+               (+ (if (/= initial-frame 0) 2 0)
+                  (+ (if (/= initial-words 0) 4 0)
+                     (+ (if (/= outw 0) 8 0)
+                        (+ (if (= pre 0) 0 16)
+                           (if (= (logand pre 7) 6) 32 0)))))))))))
+(defun nelisp-standalone--ce-hook (form)
+  "Counting build 2: note a frame pushed by the present call arm (and its callee when unprepared) before FORM."
+  (if (not (nelisp-standalone--opcount2-p)) form
+    `(seq (wf_vl_note fw func)
+          (wf_vl_cnt (+ 2120576 (* 8 (ptr-read-u64 (data-addr nl_vmproto_mode) 1067008))))
+          ,form)))
+(defun nelisp-standalone--ns-form (first-op)
+  (if (not (nelisp-standalone--opcount2-p)) 0
+    `(wf_vl_ns ,first-op)))
+(defun nelisp-standalone--vmproto-fast-run-form ()
+  (if (nelisp-standalone--opcount2-p)
+      ;; Counting build 2: the fast loop runs; whatever it leaves runs op by op in the full arm.
+      ;; Mode 1: first frame of an activation only.  Mode 2: any frame whose function is recoverable
+      ;; (`wf_vl_frame_fn').
+      '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
+               (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 0)
+               (if (= (ptr-read-u64 foot 0) 3)
+                   (= (wf_vl_ready2 (if (= (logand pre 7) 6) pre 0)) 0)
+                 (if (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 2) (= (wf_vl_frame_fn foot 1) 0) 1)))
+           (seq (wf_vl_gnote foot pre)
+                (+ (shl pc 17) sp))
+         (seq
+          (wf_vl_gacc foot pc first-op)
+          (ptr-write-u64 (data-addr nl_vmproto_mode) 8 pc)
+          (ptr-write-u64 (data-addr nl_vmproto_mode) 16 sp)
+          (ptr-write-u64 (data-addr nl_vmproto_mode) 32 curfp)
+          (ptr-write-u64 (data-addr nl_vmproto_mode) 2128 foot)
+          (ptr-write-u64 (data-addr nl_vmproto_mode) 24 env)
+          (ptr-write-u64 (data-addr nl_vmproto_mode) 40
+                         (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
+                           (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
+                             (if (/= (ptr-read-u64 env 168) 0) 1
+                               (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env) 1
+                                 (if (/= (logand (heap-read-u64 env 112) 2097156) 0) 1 0))))))
+          (wf_vmproto_run code-data code-len mem depth cdata nconst)))
+  (if (nelisp-standalone--opcount-p)
+      ;; Counting build: no batch loop; every opcode runs through the full arm below.
+      '(+ (shl pc 17) sp)
+  (if (not (nelisp-standalone--vmproto-p))
+      '(wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
+    '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
+             (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 0)
+             (if (= (ptr-read-u64 foot 0) 3)
+                 (= (wf_vl_ready2 (if (= (logand pre 7) 6) pre (wf_vl_cbfn foot))) 0)
+               (if (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 2) (= (wf_vl_frame_fn foot 1) 0) 1))
+             ;; vmloop12: while one of these states holds the new loop leaves at every call, return, generic
+             ;; arm and backward jump, so the older loop takes the frame instead of one entry per opcode.
+             (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
+             (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)
+             (/= (ptr-read-u64 env 168) 0)
+             (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+             (/= (logand (ptr-read-u64 env 112) 2097156) 0))
+         (wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
+       (seq
+        (ptr-write-u64 (data-addr nl_vmproto_mode) 8 pc)
+        (ptr-write-u64 (data-addr nl_vmproto_mode) 16 sp)
+        (ptr-write-u64 (data-addr nl_vmproto_mode) 32 curfp)
+        (ptr-write-u64 (data-addr nl_vmproto_mode) 2128 foot)
+        (ptr-write-u64 (data-addr nl_vmproto_mode) 24 env)
+        (ptr-write-u64 (data-addr nl_vmproto_mode) 40 0)
+        (wf_vmproto_run code-data code-len mem depth cdata nconst)))))))
+;; vmloop14 (D): the quoted helper list below cannot unquote, so its callback entry marks the place of the
+;; gate with the form (wf_vl_gate_inline); this replaces the mark by the gate form of the present build.
+(defun nelisp-standalone--subst-gate (tree)
+  (cond ((equal tree '(wf_vl_gate_inline)) (nelisp-standalone--vmproto-fast-run-form))
+        ((consp tree)
+         (let (acc)
+           (while (consp tree)
+             (push (nelisp-standalone--subst-gate (car tree)) acc)
+             (setq tree (cdr tree)))
+           (nconc (nreverse acc) tree)))
+        (t tree)))
+(defun nelisp-standalone--vmproto-units (units)
+  (if (not (nelisp-standalone--vmproto-p)) units
+    (load (expand-file-name "nelisp-vmproto.el" (file-name-directory nelisp-standalone--this-file)) nil t t)
+    (append units (list (funcall 'nelisp-vmproto-unit)))))
+
 (defconst nelisp-standalone--repo-root
   (file-name-directory
    (directory-file-name (file-name-directory nelisp-standalone--this-file)))
@@ -13000,7 +13103,8 @@ REPL-facing module it feeds."
       ;; state word 41 bit 1 is set), is scanned whole; so are the spill block and the unwalked tail.
       (let* ((st (data-addr nl_stackmap_state)) (tab (nl_stackmap_base))
              (ret (heap-read-u64 p0 72)) (lo (+ p0 80)) (hi (heap-read-u64 p0 56))
-             (flags (heap-read-u64 st 328)) (go 1) (cur 0) (f 0) (m 0))
+             (flags (heap-read-u64 st 328)) (go 1) (cur 0) (f 0) (m 0)
+             (entry (ptr-read-u64 (data-addr nl_vmproto_mode) 2168)))
         (if (< top (+ p0 80))
             (nl_gc_conserv_scan_range p0 top)
           (seq
@@ -13008,9 +13112,19 @@ REPL-facing module it feeds."
            (nl_stackmap_inc st 352)
            (ptr-write-u64 st 344 0)
            (while (= go 1)
-             (if (< hi lo) (setq go 0)
-               (if (>= hi top) (setq go 0)
-                 (if (/= (logand hi 7) 0) (setq go 0)
+             (if (if (< hi lo) 1 (if (>= hi top) 1 (/= (logand hi 7) 0)))
+                 ;; `wf_vmproto_run' keeps the constants in rbp, so the chain breaks in the frame above its
+                 ;; callee.  ENTRY is the rsp of its newest entry still on the stack; from there up lie the
+                 ;; pad (the entry before it), r15, r14, r13, r12, rbp, rbx and the return address.  Scan
+                 ;; the whole frame, calls it keeps on its own stack included, and go on with its caller.
+                 (if (if (< entry lo) 1 (>= (+ entry 64) top)) (setq go 0)
+                   (seq
+                    (nl_stackmap_inc st 368)
+                    (nl_gc_conserv_scan_range lo (+ entry 64))
+                    (setq ret (heap-read-u64 entry 56))
+                    (setq hi (heap-read-u64 entry 40))
+                    (setq lo (+ entry 64))
+                    (setq entry (heap-read-u64 entry 0))))
                    (seq
                     (setq f (nl_stackmap_find tab ret))
                     (setq m (if (= f 0) 0 (nl_stackmap_map tab f ret)))
@@ -13024,7 +13138,7 @@ REPL-facing module it feeds."
                     (setq cur hi)
                     (setq ret (heap-read-u64 cur 8))
                     (setq lo (+ cur 16))
-                    (setq hi (heap-read-u64 cur 0)))))))
+                    (setq hi (heap-read-u64 cur 0)))))
            (if (< lo top) (nl_gc_conserv_scan_range lo top) 0)
            0))))
     (defun nl_gc_conserv_scan (p0 top)
@@ -21724,6 +21838,7 @@ the same way `nelisp_eval_call' already reaches into `reader-gc.o'."
                                        (heap-read-u64 sx 8) ptr))
                (ptr-write-u64 st 88 len) (ptr-write-u64 st 96 tag)
                (ptr-write-u64 st 0 2)
+               (if (= (wf_vl_code_string_p sx) 1) (wf_vl_trip) 0)
                (while (< i len)
                  (ptr-write-u8 ptr i 0) (setq i (+ i 1)))
                (nl_aref_cache_invalidate ptr len)
@@ -21739,6 +21854,7 @@ the same way `nelisp_eval_call' already reaches into `reader-gc.o'."
                (ptr-write-u64 (data-addr nl_gc_loop_ctx) 24 0)
                3))))))
           (let* ((data (heap-read-u64 header 24)) (n (nl_string_nbytes header)) (i 0))
+            (if (= (heap-read-u64 header 8) -2) (wf_vl_trip) 0)
             (while (< i n) (ptr-write-u8 data i 0) (setq i (+ i 1)))
             (nl_aref_cache_invalidate data n)
             (ptr-write-u64 header 0 n) (ptr-write-u64 header 8 -1)
@@ -24290,7 +24406,7 @@ eval applyfn.")
                             (seq
                              (ptr-write-u64 pre 0 3) (ptr-write-u64 pre 8 3)
                              (ptr-write-u64 pre 16 3) (ptr-write-u64 pre 24 3)
-                             (ptr-write-u64 foot 0 3) (ptr-write-u64 foot 8 3)
+                             (ptr-write-u64 foot 0 3) (ptr-write-u64 foot 8 target)
                              (ptr-write-u64 foot 16 3) (ptr-write-u64 foot 24 code)
                              (ptr-write-u64 foot 32 constants) (ptr-write-u64 foot 40 3)
                              (ptr-write-u64 mem 0 (ptr-read-u64 roots 32))
@@ -24307,9 +24423,10 @@ eval applyfn.")
                                                       (if (< first-op 192)
                                                           (if (/= (logand 55169526056108926 (shl 1 (- first-op 128))) 0) 1 0)
                                                         1))) 1)
-                                               (wf_bytecode_w_fast_run code-data code-len mem depth
-                                                                       (+ (nl_word_payload constants) 8)
-                                                                       (vector-len constants) 0 slots env pre)
+                                               (let* ((curfp pre) (pre target) (pc 0) (sp slots)
+                                                      (cdata (+ (nl_word_payload constants) 8))
+                                                      (nconst (vector-len constants)))
+                                                 (wf_vl_gate_inline))
                                              slots))
                                     (pc (if (< state 0) code-len (sar state 17)))
                                     (sp (logand state 131071)))
@@ -25522,6 +25639,8 @@ eval applyfn.")
   "Segment G1 native fast paths for `nth'/`nthcdr'/`last'/`butlast'/
 `append'/`assoc'/`plist-get'/`mapcar'.  See the file-level comment just
 above this defconst for the shadow-vs-delegate rationale.")
+(setq nelisp-standalone--applyfn-fast-list-helpers
+      (nelisp-standalone--subst-gate nelisp-standalone--applyfn-fast-list-helpers))
 
 ;; Doc 190 Phase A: Bignum (Sexp tag 13) construction from a decimal
 ;; token.  Reader-only (uses `str-byte-at'/`str-len'/`alloc-bytes', the
@@ -25842,8 +25961,73 @@ bytes are written into a fresh 8-byte buffer instead."
   (equal (getenv "NELISP_CALLPATH_DISABLE") "1")
   "Build the reference call paths for the call-path benchmark.")
 
+;; bcverify1: opcode classes for `wf_bytecode_verify' (the one-pass byte-code checker).
+;; Each list is the GNU 31.1 opcodes whose stack effect is "need N, net M" with no operand.
+;; Sources: bytecode.c (the CASE bodies: what is popped and pushed) and bytecomp.el
+;; `byte-defop' (the net effect, `byte-stack+-info').
+(defconst nelisp-standalone--bcv-kind-ops
+  '((0 96 100 101 103 104 105 108 109 110 111 112 116 126 129) ; need 0, net +1
+    (1 57 58 59 60 63 64 65 67 71 74 75 83 84 91 98 99 102 106 113 117 118 121 122 127
+       139 144 148 149 150 151 159 162 163 167 168)           ; need 1, net 0
+    (2 56 61 62 66 68 72 76 77 78 80 85 86 87 88 89 90 92 93 94 95 119 120 123 124 125
+       141 145 152 153 154 155 156 157 158 160 161 164 165 166) ; need 2, net -1
+    (3 69 73 79 81 143 147)                                    ; need 3, net -2
+    (4 70 82)                                                  ; need 4, net -3
+    (5 97 114 138 140)                                         ; need 0, net 0
+    (6 136 142))                                               ; need 1, net -1
+  "KIND . OPCODES for `wf_bcv_kind'.")
+(defun nelisp-standalone--bcv-info-table ()
+  "256 entries of 8 bytes for `wf_bytecode_verify': LEN NEED NET+16 SPECIAL FLOW CONSTCHECK ARGMODE 0.
+SPECIAL: 1 stack-ref (need arg+1, net +1), 2 call (arg+1, -arg), 3 listN (arg, 1-arg), 4 stack-set
+(arg+1, -1), 5 discardN.  FLOW: 1 goto, 2 jump-if (pops), 3 else-pop jump, 4 return, 5 handler push,
+6 switch.  CONSTCHECK: 1 operand indexes the constants, 2 op-192 does.  ARGMODE: 1 op&7, 2 u8, 3 u16.
+Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte-defop'."
+  (let ((bytes nil))
+    (dotimes (op 256)
+      (let* ((kind (catch 'k (dolist (e nelisp-standalone--bcv-kind-ops) (when (memq op (cdr e)) (throw 'k (car e)))) nil))
+             (len (cond ((< op 1) 0)
+                        ((< op 48) (let ((m (logand op 7))) (cond ((< m 6) 1) ((= m 6) 2) (t 3))))
+                        ((< op 49) 1) ((< op 51) 3) ((< op 56) 0)
+                        ((< op 128) (if (memq op '(107 115)) 0 1))
+                        ((= op 128) 0) ((< op 135) 3) ((< op 146) 1)
+                        ((= op 146) 0) ((< op 169) 1) ((< op 175) 0) ((< op 178) 2)
+                        ((= op 178) 2) ((= op 179) 3) ((< op 182) 0) ((= op 182) 2) ((= op 183) 1)
+                        ((< op 192) 0) (t 1)))
+             (need 0) (net 0) (special 0) (flow 0) (cc 0)
+             (am (cond ((= len 0) 0) ((and (= len 1) (< op 48)) 1) ((= len 1) 0) ((= len 2) 2) (t 3))))
+        (when kind
+          (setq need (nth kind '(0 1 2 3 4 0 1)) net (nth kind '(1 0 -1 -2 -3 0 -1))))
+        (cond ((and (>= op 1) (< op 8)) (setq special 1 net 1))
+              ((and (>= op 8) (< op 16)) (setq net 1 cc 1))
+              ((and (>= op 16) (< op 32)) (setq need 1 net -1 cc 1))
+              ((and (>= op 32) (< op 40)) (setq special 2))
+              ((= op 49) (setq need 1 net -1 flow 5))
+              ((= op 50) (setq need 1 net -1 flow 5))
+              ((= op 129) (setq cc 1))
+              ((= op 130) (setq flow 1))
+              ((memq op '(131 132)) (setq need 1 net -1 flow 2))
+              ((memq op '(133 134)) (setq need 1 net -1 flow 3))
+              ((= op 135) (setq need 1 net -1 flow 4))
+              ((= op 137) (setq need 1 net 1))
+              ((memq op '(175 176 177)) (setq special 3))
+              ((memq op '(178 179)) (setq special 4))
+              ((= op 182) (setq special 5))
+              ((= op 183) (setq need 2 net -2 flow 6))
+              ((>= op 192) (setq net 1 cc 2)))
+        (when (= len 0) (setq need 0 net 0 special 0 flow 0 cc 0))
+        (setq bytes (append bytes (list len need (+ net 16) special flow cc am 0)))))
+    (apply #'unibyte-string bytes)))
+
+;; bcverify1: `nelisp--byte-code-verify' (the byte-code checker, `wf_bytecode_verify') is
+;; registered only when NELISP_BCVERIFY=1 at build time, like the census builtin: ordinary builds
+;; carry the checker as unused code and no Lisp name.
+(defun nelisp-standalone--bcverify-p ()
+  "Non-nil when `nelisp--byte-code-verify' is compiled in."
+  t)
+
 (defconst nelisp-standalone--applyfn-bytecode-helpers
   `((data-blob wf_bytecode_name_equal_bytes "equal" rodata)
+    (data-blob wf_bcv_info ,(nelisp-standalone--bcv-info-table) rodata)
     (defun wf_bytecode_name_equal_addr () (data-addr wf_bytecode_name_equal_bytes))
     (defun wf_bytecode_set_positioned_value (env symbol value scratch)
       (let* ((original (wf_bytecode_w_view symbol scratch))
@@ -28170,7 +28354,7 @@ bytes are written into a fresh 8-byte buffer instead."
                             (nl_record_slot_word func 1)
                             (nl_record_slot_word func 2)
                             (wf_bytecode_w_int (nl_record_slot_word func 3))
-                            env out 0 0 0 0 0 0 0 0 0))))
+                            env out 0 0 0 0 0 0 0 0 func))))
                 (seq (if (< bound 0) 0 (wf_bytecode_unbind (+ env 32) bound)) rc)))))))
     (defun wf_bytecode_jit_dispatch_active_p (env)
       (let* ((name-buf (alloc-bytes 40 8))
@@ -28292,7 +28476,7 @@ bytes are written into a fresh 8-byte buffer instead."
                          (nl_record_slot_word func 1)
                          (nl_record_slot_word func 2)
                          (wf_bytecode_w_int (nl_record_slot_word func 3))
-                         env out 0 argc maxargs rest frame 0 0 0 0)))))))))))
+                         env out 0 argc maxargs rest frame 0 0 0 func)))))))))))
     (defun wf_bytecode_function (func args env out)
       (nl_abi_word_to_rc (wf_bytecode_function_w func args env 0) out))
     (defun wf_bytecode_literal_value_s (func outw)
@@ -28353,7 +28537,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                    (nl_record_slot_word func 1)
                                    (nl_record_slot_word func 2)
                                    (wf_bytecode_w_int (nl_record_slot_word func 3))
-                                   env 0 args argc maxargs rest 0 0 result 0 0)))
+                                   env 0 args argc maxargs rest 0 0 result 0 func)))
                           (if (= rc 0) (heap-read-u64 result 0) 0)))))))
           (if (if (= (wf_bytecode_w_nilp dw) 1) 1 (wf_bytecode_w_consp dw))
               (let* ((shape (wf_bytecode_arglist_shape dw 0 0 0)))
@@ -28369,7 +28553,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                   (nl_record_slot_word func 1)
                                   (nl_record_slot_word func 2)
                                   (wf_bytecode_w_int (nl_record_slot_word func 3))
-                                  env 0 0 0 0 0 0 0 result 0 0)))
+                                  env 0 0 0 0 0 0 0 result 0 func)))
                         (seq (wf_bytecode_unbind (+ env 32) bound)
                              (if (= rc 0) (heap-read-u64 result 0) 0)))))))
             (nl_abi_fail (bf_wrong_type_fixnump (wf_bytecode_w_view dw (alloc-bytes 32 8))) 0)))))
@@ -28795,7 +28979,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                (ptr-read-u64 rp 16)
                                (wf_bytecode_w_int (ptr-read-u64 rp 24))
                                env out 0 argc maxargs rest 0
-                               (+ mem (* first 8)) outw 0 pre)
+                               (+ mem (* first 8)) outw 0 (if (= pre 0) func pre))
                             (if (= aw 0) 1
                               (seq (ptr-write-u64 outw 0 aw) 0)))))))))))))))
     (defun wf_bytecode_w_dynamic_function (func formals mem first argc env outw out)
@@ -28813,7 +28997,7 @@ bytes are written into a fresh 8-byte buffer instead."
                (nl_record_slot_word func 1)
                (nl_record_slot_word func 2)
                (wf_bytecode_w_int (nl_record_slot_word func 3))
-               env out 0 argc 0 0 0 (+ mem (* first 8)) outw formals 0))))))
+               env out 0 argc 0 0 0 (+ mem (* first 8)) outw formals func))))))
     (defun wf_bytecode_scratch (cell)
       ;; The activation's 128-byte scratch, four 32-byte views for the helpers
       ;; that take a Sexp view of a word.  Allocated on first use; the
@@ -29818,7 +30002,7 @@ bytes are written into a fresh 8-byte buffer instead."
                                                             (heap-read-u64 dst 0)))
                                 (setq k (- k 1)))))
                      0)
-                   (ptr-write-u64 cell 8 (+ (shl fp2 2) 1))
+                   ,(nelisp-standalone--ce-hook '(ptr-write-u64 cell 8 (+ (shl fp2 2) 1)))
                    (if (> argc maxargs) (+ maxargs (+ rest 65536)) (+ maxargs rest))))))))))))))))))))))
     (defun wf_bytecode_frame_aux (env foot state)
       ;; The frame's aux block: the state the handler, unwind and binding
@@ -30077,6 +30261,820 @@ bytes are written into a fresh 8-byte buffer instead."
                                    (ptr-write-u64 (- cell 6) 16 val)
                                    0))))))))))))))
         1))
+    ;; bcverify1: check one byte-code object once (design D1).  Returns 0 when the object passes,
+    ;; else REASON + 256 * PC of the offending instruction.  Reasons: 1 not a byte-code object,
+    ;; 2 template not a fixnum, 3 template invalid, 4 stack size invalid, 5 code not a string,
+    ;; 6 empty code, 7 constants not a vector, 8 invalid opcode, 9 operand outside the string,
+    ;; 10 constant index out of range, 11 jump target outside the string, 12 jump target not an
+    ;; instruction start, 13 initial depth above the maximum, 14 stack underflow, 15 stack
+    ;; overflow, 16 depth differs between paths, 17 path runs off the end, 18 switch without a
+    ;; constant table right before it, 19 switch table unreadable, 21 switch entered by a jump,
+    ;; 22 switch scan budget, 23 scratch memory unavailable, 24 scratch too small.
+    ;; Work is linear: pass A decodes once (starts, operands, constant indexes, jump targets), a
+    ;; scan of the pending jump targets follows, pass B visits each reachable instruction once for
+    ;; the depth.  Opcode facts come from one read-only table (`wf_bcv_info', 8 bytes per opcode).
+    ;; No recursion.  The scratch block (flags, depth per pc, worklist, switch constant per pc) is
+    ;; supplied by the caller and need not be zero: 32 + pad8(len) + 12 * len bytes.
+    ;; Scan the values of a switch table of a reachable switch and add the edges.
+    (defun wf_bcv_switch (base flags dmap wl len data table e maxd)
+      (let* ((pairs (nl_ht_marker_word (nl_ht_meta_slot table) 11))
+             (cap (/ (nl_vector_length pairs) 2)) (i 1) (rc 0))
+        (seq
+         (while (and (= rc 0) (<= i cap))
+           (let* ((v (nl_ht_entry_value table i))
+                  (budget (ptr-read-u64 base 8)))
+             (seq
+              (if (<= budget 0) (setq rc 22)
+                (seq
+                 (ptr-write-u64 base 8 (- budget 1))
+                 (if (= (logand v 3) 1)
+                     (let* ((off (sar v 2)))
+                       (if (or (< off 0) (>= off len)) (setq rc 11)
+                         (if (= (logand (ptr-read-u8 flags off) 1) 0) (setq rc 12)
+                           (if (= (ptr-read-u8 data off) 183) (setq rc 21)
+                             (setq rc (wf_bcv_edge dmap wl base off e maxd))))))
+                   0)))
+              (setq i (+ i 1)))))
+         rc)))
+    ;; Record an edge into the instruction at TARGET (a checked start) with depth E.
+    (defun wf_bcv_edge (dmap wl base target e maxd)
+      (let* ((cur (ptr-read-u32 dmap (* target 4))))
+        (if (= cur 0)
+            (let* ((n (ptr-read-u64 base 0)))
+              (seq (ptr-write-u32 dmap (* target 4) (+ e 1))
+                   (ptr-write-u32 wl (* n 4) target)
+                   (ptr-write-u64 base 0 (+ n 1))
+                   0))
+          (if (= (- cur 1) e) 0 16))))
+    (defun wf_bytecode_verify_run (fn base cap)
+      (if (or (/= (logand fn 7) 6) (/= (logand (ptr-read-u64 fn -6) 63) 17)
+              (< (sar (ptr-read-u64 fn -6) 8) 4))
+          1
+        (let* ((tpl (ptr-read-u64 fn 10)) (code (ptr-read-u64 fn 18))
+               (consts (ptr-read-u64 fn 26)) (dw (ptr-read-u64 fn 34)))
+          (if (/= (logand tpl 3) 1) 2
+            (let* ((tv (sar tpl 2)))
+              (if (or (< tv 0) (> (sar tv 8) 127)) 3
+                (let* ((maxd (sar dw 2))
+                       (init (+ (sar tv 8) (if (/= (logand tv 128) 0) 1 0))))
+                  (if (or (/= (logand dw 3) 1) (< maxd 0) (> maxd 131063)) 4
+                    (if (> init maxd) 13
+                      (let* ((legacy (if (= (logand code 7) 0)
+                                         (if (>= code 4096)
+                                             (if (= (ptr-read-u8 code 0) 5) 1 (if (= (ptr-read-u8 code 0) 14) 1 0))
+                                           0)
+                                       0)))
+                        (if (and (/= (logand code 7) 4) (= legacy 0)) 5
+                          (if (/= (nl_word_tag64 consts) 8) 7
+                            (let* ((len (if (= (logand code 7) 4)
+                                            (let ((cb-n (ptr-read-u64 (- code 4) 8)))
+                                              (if (< cb-n 0)
+                                                  (logand (ptr-read-u64 (- code 4) 0) 9223372036854775807)
+                                                cb-n))
+                                          (ptr-read-u64 code 24)))
+                                   (data (if (= (logand code 7) 4) (ptr-read-u64 (- code 4) 24)
+                                           (ptr-read-u64 code 16)))
+                                   (nconst (nl_vector_length consts))
+                                   (cbase (+ (nl_word_payload consts) 8))
+                                   (pad (* (/ (+ len 7) 8) 8)))
+                              (if (<= len 0) 6
+                                (if (< cap (+ 32 pad (* len 12))) 24
+                                  (let* ((flags (+ base 16))
+                                         (dmap (+ flags pad))
+                                         (wl (+ dmap (* len 4)))
+                                         (aux (+ wl (* len 4)))
+                                         (tab (data-addr wf_bcv_info))
+                                         (pc 0) (fail 0) (failpc 0) (prev -1) (np 0) (cur -1)
+                                         (op 0) (e 0) (ol 0) (arg 0) (cc 0) (fl 0) (am 0) (z 0)
+                                         (d 0) (nd 0) (need 0) (net 0) (sp 0) (rc 0))
+                                    (seq
+                                     (let* ((zn (/ (+ pad (* len 4) 7) 8)))
+                                       (while (< z zn)
+                                         (seq (ptr-write-u64 flags (* z 8) 0) (setq z (+ z 1)))))
+                                     (ptr-write-u64 base 8 (+ (* len 16) 256))
+                                     ;; Pass A: decode.
+                                     (while (and (= fail 0) (< pc len))
+                                       (seq
+                                        (setq op (ptr-read-u8 data pc))
+                                        (setq e (+ tab (* op 8)))
+                                        (setq ol (ptr-read-u8 e 0))
+                                        (if (= ol 0) (seq (setq fail 8) (setq failpc pc))
+                                          (if (> (+ pc ol) len) (seq (setq fail 9) (setq failpc pc))
+                                            (seq
+                                             (ptr-write-u8 flags pc (logior (ptr-read-u8 flags pc) 1))
+                                             (setq cc (ptr-read-u8 e 5))
+                                             (setq fl (ptr-read-u8 e 4))
+                                             (if (and (= cc 0) (= fl 0)) 0
+                                               (seq
+                                                (setq am (ptr-read-u8 e 6))
+                                                (setq arg (if (= am 0) 0
+                                                            (if (= am 1) (logand op 7)
+                                                              (if (= am 2) (ptr-read-u8 data (+ pc 1))
+                                                                (+ (ptr-read-u8 data (+ pc 1)) (shl (ptr-read-u8 data (+ pc 2)) 8))))))
+                                                (if (= cc 1) (if (>= arg nconst) (seq (setq fail 10) (setq failpc pc)) 0)
+                                                  (if (= cc 2) (if (>= (- op 192) nconst) (seq (setq fail 10) (setq failpc pc)) 0) 0))
+                                                (if (= fail 0)
+                                                    (if (= fl 6)
+                                                        ;; Bswitch pops the table (TOS), then the key; the table is known
+                                                        ;; only when the instruction right before is a constant push.
+                                                        (let* ((pop (if (< prev 0) 0 (ptr-read-u8 data prev)))
+                                                               (k (if (>= pop 192) (- pop 192)
+                                                                    (if (= pop 129)
+                                                                        (+ (ptr-read-u8 data (+ prev 1)) (shl (ptr-read-u8 data (+ prev 2)) 8))
+                                                                      -1))))
+                                                          (if (< k 0) (seq (setq fail 18) (setq failpc pc))
+                                                            (let* ((table (ptr-read-u64 cbase (* k 8))))
+                                                              (if (= (bf_hash_table_p_raw table) 0)
+                                                                  (seq (setq fail 19) (setq failpc pc))
+                                                                (if (/= (nl_word_tag64 (nl_ht_marker_word (nl_ht_meta_slot table) 11)) 8)
+                                                                    (seq (setq fail 19) (setq failpc pc))
+                                                                  (ptr-write-u32 aux (* pc 4) (+ k 1)))))))
+                                                      (if (= fl 0) 0
+                                                        (if (= fl 4) 0
+                                                          (if (>= arg len) (seq (setq fail 11) (setq failpc pc))
+                                                            (seq (ptr-write-u8 flags arg (logior (ptr-read-u8 flags arg) 2))
+                                                                 (ptr-write-u32 wl (* np 4) arg)
+                                                                 (setq np (+ np 1)))))))
+                                                  0)))
+                                             (setq prev pc)
+                                             (setq pc (+ pc ol)))))))
+                                     ;; Jump and handler targets must be instruction starts.
+                                     (setq z 0)
+                                     (while (and (= fail 0) (< z np))
+                                       (seq
+                                        (setq arg (ptr-read-u32 wl (* z 4)))
+                                        (if (= (logand (ptr-read-u8 flags arg) 1) 0)
+                                            (seq (setq fail 12) (setq failpc arg)) 0)
+                                        (setq z (+ z 1))))
+                                     ;; Pass B: stack depth along every path from pc 0.
+                                     (ptr-write-u64 base 0 0)
+                                     (if (= fail 0)
+                                         (seq
+                                          (setq rc (wf_bcv_edge dmap wl base 0 init maxd))
+                                          (if (/= rc 0) (seq (setq fail rc) (setq failpc 0)) 0))
+                                       0)
+                                     (while (and (= fail 0) (or (>= cur 0) (> (ptr-read-u64 base 0) 0)))
+                                       (seq
+                                        (if (>= cur 0) (setq pc cur)
+                                          (seq
+                                           (setq z (- (ptr-read-u64 base 0) 1))
+                                           (ptr-write-u64 base 0 z)
+                                           (setq pc (ptr-read-u32 wl (* z 4)))))
+                                        (setq cur -1)
+                                        (setq d (- (ptr-read-u32 dmap (* pc 4)) 1))
+                                        (setq op (ptr-read-u8 data pc))
+                                        (setq e (+ tab (* op 8)))
+                                        (setq ol (ptr-read-u8 e 0))
+                                        (setq need (ptr-read-u8 e 1))
+                                        (setq net (- (ptr-read-u8 e 2) 16))
+                                        (setq sp (ptr-read-u8 e 3))
+                                        (setq fl (ptr-read-u8 e 4))
+                                        (if (= (+ sp fl) 0) 0
+                                          (seq
+                                           (setq am (ptr-read-u8 e 6))
+                                           (setq arg (if (= am 0) 0
+                                                       (if (= am 1) (logand op 7)
+                                                         (if (= am 2) (ptr-read-u8 data (+ pc 1))
+                                                           (+ (ptr-read-u8 data (+ pc 1)) (shl (ptr-read-u8 data (+ pc 2)) 8))))))
+                                           (if (= sp 0) 0
+                                             (if (= sp 1) (seq (setq need (+ arg 1)) (setq net 1))
+                                               (if (= sp 2) (seq (setq need (+ arg 1)) (setq net (- 0 arg)))
+                                                 (if (= sp 3) (seq (setq need arg) (setq net (- 1 arg)))
+                                                   (if (= sp 4) (seq (setq need (+ arg 1)) (setq net -1))
+                                                     (seq (setq need (if (/= (logand arg 128) 0) (+ (logand arg 127) 1) arg))
+                                                          (setq net (- 0 (logand arg 127)))))))))))
+                                        (setq nd (+ d net))
+                                        (setq rc 0)
+                                        (if (or (< d need) (< nd 0)) (setq rc 14)
+                                          (if (> nd maxd) (setq rc 15)
+                                            (if (if (= fl 6) (/= (logand (ptr-read-u8 flags pc) 2) 0) 0) (setq rc 21)
+                                              (seq
+                                               (if (or (= fl 1) (= fl 4)) 0
+                                                 (if (>= (+ pc ol) len) (setq rc 17)
+                                                   (let* ((nx (+ pc ol)) (dn (ptr-read-u32 dmap (* nx 4))))
+                                                     (if (= dn 0)
+                                                         (seq (ptr-write-u32 dmap (* nx 4) (+ nd 1)) (setq cur nx))
+                                                       (if (= (- dn 1) nd) 0 (setq rc 16))))))
+                                               (if (= rc 0)
+                                                   (if (= fl 0) 0
+                                                     (if (or (= fl 1) (= fl 2))
+                                                         (setq rc (wf_bcv_edge dmap wl base arg nd maxd))
+                                                       (if (or (= fl 3) (= fl 5))
+                                                           (setq rc (wf_bcv_edge dmap wl base arg d maxd))
+                                                         (if (= fl 6)
+                                                             (setq rc (wf_bcv_switch base flags dmap wl len data
+                                                                                     (ptr-read-u64 cbase (* (- (ptr-read-u32 aux (* pc 4)) 1) 8))
+                                                                                     nd maxd))
+                                                           0))))
+                                                 0)))))
+                                        (if (/= rc 0) (seq (setq fail rc) (setq failpc pc)) 0)))
+                                     (if (= fail 0) 0 (+ fail (* 256 failpc))))))))))))))))))))
+    (defun wf_bytecode_verify (fn)
+      (let* ((cap 1048576) (base (nl_os_alloc_chunk cap)))
+        (if (= base 0) 23
+          (let* ((r (wf_bytecode_verify_run fn base cap)))
+            (seq
+             (nl_os_free_chunk base cap)
+             (if (/= r 24) r
+               (let* ((cap2 536870912) (b2 (nl_os_alloc_chunk cap2)))
+                 (if (= b2 0) 23
+                   (let* ((r2 (wf_bytecode_verify_run fn b2 cap2)))
+                     (seq (nl_os_free_chunk b2 cap2) r2))))))))))
+    ;; COUNT verifications of FN on one scratch block (the Ir benchmark of the checker proper).
+    (defun wf_bytecode_verify_n (fn count)
+      (let* ((cap 1048576) (base (nl_os_alloc_chunk cap)) (r 0) (i 0))
+        (if (= base 0) 23
+          (seq
+           (while (< i count) (seq (setq r (wf_bytecode_verify_run fn base cap)) (setq i (+ i 1))))
+           (nl_os_free_chunk base cap)
+           r))))
+    ;; vmloop1 R1: header bit 7 (128) of a byte-code object (kind 17) = prepared, i.e. it
+    ;; passed `wf_bytecode_verify_run'.  Bit 6 is the AOT flag.  Fresh headers start clear.
+    ;; 1 when FN is prepared (verifying and marking it first if needed), else 0.
+    (defun wf_vl_ready (fn)
+      (if (/= (logand fn 7) 6) 0
+        (if (< fn 4096) 0
+          (let* ((h (ptr-read-u64 fn -6)))
+            (if (/= (logand h 63) 17) 0
+              (if (/= (logand h 128) 0) 1
+                (if (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 0) 0
+                  (if (/= (wf_bytecode_verify fn) 0) 0
+                    ;; vmsafe: the code string must be a unibyte header string; its header +8 goes from -1 to -2
+                    ;; (the "used as checked code" mark tested by the string write funnel).  Done before the bit.
+                    (let* ((cw (ptr-read-u64 fn 18)))
+                      (if (/= (logand cw 7) 4) 0
+                        (if (>= (heap-read-u64 (- cw 4) 8) 0) 0
+                          (seq (ptr-write-u64 (- cw 4) 8 -2)
+                               (ptr-write-u8 fn -6 (logior (ptr-read-u8 fn -6) 128))
+                               1))))))))))))
+    ;; Like `wf_vl_ready', but a refused object is remembered in a 256-slot table (block +6144,
+    ;; keyed by address bits 4..11) so the checker is not run again on every entry.  A stale or
+    ;; colliding slot can only make the fast loop skip an object (time), never run an unchecked one.
+    (defun wf_vl_ready2 (fn)
+      ;; 145 = kind 17 plus the checked bit (128): one read of the header word decides the usual case.
+      (if (and (= (logand fn 7) 6) (>= fn 4096)
+               (= (logand (ptr-read-u64 fn -6) 191) 145))
+          1
+        (let* ((slot (+ (data-addr nl_vmproto_mode) (+ 6144 (* 8 (logand (shr fn 4) 255))))))
+          (if (= (ptr-read-u64 slot 0) fn) 0
+            (if (= (wf_vl_ready fn) 1) 1
+              (seq (ptr-write-u64 slot 0 fn) 0))))))
+    ;; vmsafe: the string write funnel (`bf_aset_string_write_status', clear-string) asks whether the
+    ;; string it is about to write is checked code (header +8 = -2).  SP is a string word or a view box;
+    ;; heap-read-u64 on a string word presents the legacy view layout (+8 = header | bit 61/62).
+    (defun wf_vl_code_string_p (sp)
+      (let* ((tg (heap-read-u8 sp 0)))
+        (if (if (= tg 5) 1 (= tg 14))
+            (let* ((cap (heap-read-u64 sp 8)))
+              (if (/= (logand cap 2305843009213693952) 0)
+                  (if (= (heap-read-u64 (logand cap 2305843009213693951) 8) -2) 1 0)
+                (let* ((h (nl_string_view_header sp)))
+                  (if (= h 0) 0 (if (= (heap-read-u64 h 8) -2) 1 0)))))
+          0)))
+    ;; Checked code was written: switch the fast loop off for the rest of the process (G = block +2144;
+    ;; the gate refuses new entries) and raise the rare word (+40) so running fast frames leave at their
+    ;; next call, return or backward jump.
+    (defun wf_vl_trip ()
+      (let* ((b (data-addr nl_vmproto_mode)))
+        (seq (ptr-write-u64 b 2144 1) (ptr-write-u64 b 40 1) 0)))
+    ;; R3 helpers called from the fast loop (scripts/nelisp-vmproto.el).  Each declines (1)
+    ;; before any effect, exactly as the present loop's arms do, or completes (0).
+    ;; varset of a plain special (no keyword, constant, watcher, alias, localized or forwarded cell).
+    (defun wf_vl_varset (env word target)
+      (if (/= (logand word 7) 6) 1
+        (if (= (logand target 7) 0) 1
+          (let* ((hdr (ptr-read-u64 (- word 6) 0)))
+            (if (if (= (logand hdr 36671) 4) 0 (/= (logand hdr 36671) 516)) 1
+              (if (/= (ptr-read-u64 env 168) 0) 1
+                (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
+                  (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
+                    (if (= (let* ((nm (ptr-read-u64 (- word 6) 8)))
+                             (if (= (logand nm 7) 4)
+                                 (let* ((sb (- nm 4)) (n0 (ptr-read-u64 sb 8))
+                                        (n (if (< n0 0) (logand (ptr-read-u64 sb 0) 9223372036854775807) n0)))
+                                   (if (< n 1) 0 (if (= (ptr-read-u8 (ptr-read-u64 sb 24) 0) 58) 1 0)))
+                               (bf_keyword_raw word))) 1)
+                        1
+                      ;; localized symbol (hdr bits 8-9 = 2): store into the selected buffer's cell as the lean arm does
+                      (if (= (logand hdr 3903) 516)
+                          (wf_bytecode_w_local_set env word target)
+                        (seq (if (= (logand target 1) 0) (wf_dirty_escape) 0)
+                             (ptr-write-u64 (- word 6) 16 target)
+                             0)))))))))))
+    ;; varbind on the running frame's own specpdl block (the present loop's lean binder).
+    (defun wf_vl_varbind (env foot name value)
+      (let* ((ref (ptr-read-u64 foot 40)))
+        (seq
+         (if (if (= ref 3) (/= (heap-read-u64 env 176) 0) 0)
+             (let* ((a (wf_bytecode_frame_aux env foot (heap-read-u64 env 176))))
+               (if (/= a 0) (setq ref (+ (shl a 2) 1)) 0))
+           0)
+         (if (= ref 3) 1
+           (if (= (wf_bytecode_w_lean_bind env name value (sar ref 2)) 0) 0 1)))))
+    ;; unbind of N events of the frame's own block; an inline cleanup stays with the present loop.
+    (defun wf_vl_unbind (env foot b)
+      (let* ((ref (ptr-read-u64 foot 40)))
+        (if (= ref 3) 1
+          (if (<= b 0) 1
+            (let* ((ctx (sar ref 2))
+                   (count (sar (ptr-read-u64 ctx 96) 2))
+                   (slot (+ ctx (+ 88 (* count 16)))))
+              (if (if (= b 1)
+                      (if (> count 0) (wf_bytecode_cleanup_kind_p (ptr-read-u64 slot 0)) 0)
+                    0)
+                  ;; A cleanup may run Lisp, and a nested entry of the fast loop overwrites the block
+                  ;; words: 3 = run it through the generic arm (wf_vl_gen base 41), which saves them.
+                  3
+                (if (= (wf_bytecode_w_fast_unbind env ctx b) 0) 0 1)))))))
+    ;; Ops 97/114/138/140 (save-current-buffer, save-excursion, save-restriction) as the dispatcher runs
+    ;; them: 0 done, 1 declined before any effect, 2 signalled.  Called by wf_vl_gen only (may run Lisp).
+    (defun wf_vl_save (env foot base)
+      (let* ((ref (ptr-read-u64 foot 40)) (aux (if (= ref 3) 0 (sar ref 2))))
+        (seq
+         (if (if (= aux 0) (/= (heap-read-u64 env 176) 0) 0)
+             (setq aux (wf_bytecode_frame_aux env foot (heap-read-u64 env 176)))
+           0)
+         (if (= aux 0) 1
+           (if (= (wf_bytecode_save_state env aux base) 0) 0 2)))))
+    ;; Return from a frame that has an aux block: when the block is idle, leave the binding chain as the
+    ;; older loop's return does and answer 0; 1 = not idle, nothing done.
+    (defun wf_vl_ret_aux (env foot)
+      (let* ((aux (sar (ptr-read-u64 foot 40) 2)))
+        (if (= (wf_bytecode_w_aux_idle_p aux) 0) 1
+          (seq (ptr-write-u64 (ptr-read-u64 env 176) 16 (ptr-read-u64 (ptr-read-u64 aux 16) 8)) 0))))
+    ;; &rest list of a call from the fast loop: cons ARGC-1 down to MAXARGS onto the nil in DST.
+    (defun wf_vl_rest (src dst argc maxargs)
+      (let* ((k (- argc 1)))
+        (seq
+         (while (>= k maxargs)
+           (seq (ptr-write-u64 dst 0 (wf_bytecode_w_cons2 (heap-read-u64 src (* k 8)) (ptr-read-u64 dst 0)))
+                (setq k (- k 1))))
+         0)))
+    ;; Call of a non-byte-code callee from the fast loop (ops 32..37): 0 done, 2 declined before any effect, 1 signalled.
+    ;; Same routes, order and conditions as the call arm of `wf_bytecode_w_fast_run' (ops 32..37) for a
+    ;; callee that is not byte code: non-object / debug flag / unresolved -> wf_bytecode_call_subr (leaf
+    ;; probe, then the generic call); kind 23 -> wf_bytecode_w_call_words; kind 20 with argc <= 3 ->
+    ;; wf_bytecode_call_boxed_subr (status 2 -> wf_bytecode_call_subr); anything else -> call_subr.
+    ;; Byte code (kind 17, e.g. a two-hop alias) keeps the generic route.
+    (defun wf_vl_callb (env mem sp argc cell)
+      (let* ((fi (- sp (+ argc 1)))
+             (fw (if (< fi 0) 0 (ptr-read-u64 mem (* fi 8))))
+             (func fw)
+             (kind -1))
+        (seq
+         (if (< fi 0) 0
+           (if (if (< fw 4096) 1
+                 (if (/= (logand (ptr-read-u64 env 112) 4) 0) 1
+                   (/= (logand fw 7) 6)))
+               0
+             (seq
+              (setq kind (logand (ptr-read-u8 fw -6) 63))
+              (if (= kind 4)
+                  (seq
+                   (setq func (ptr-read-u64 fw 18))
+                   (setq kind (if (if (>= func 4096) (= (logand func 7) 6) 0)
+                                  (logand (ptr-read-u8 func -6) 63) 0))
+                   (if (= kind 4)
+                       (seq
+                        (setq func (ptr-read-u64 func 18))
+                        (setq kind (if (if (>= func 4096) (= (logand func 7) 6) 0)
+                                       (logand (ptr-read-u8 func -6) 63) 0)))
+                     0))
+                0))))
+         (if (< fi 0) 2
+           (if (= kind 17)
+               (let* ((rc (wf_bytecode_call env mem sp argc cell 0)))
+                 (if (= rc 0) 0 (if (= rc 2) 2 1)))
+             (let* ((st (if (< kind 0) 2
+                          (if ,(if nelisp-standalone--callpath-disabled 0 1)
+                              (if (= kind 23)
+                                  (wf_bytecode_w_call_words env fw mem fi argc func kind)
+                                (if (if (= kind 20) (<= argc 3) 0)
+                                    (wf_bytecode_call_boxed_subr env mem fi argc cell fw func)
+                                  2))
+                            2)))
+                    (rc (if (= st 2) (wf_bytecode_call_subr env mem fi argc cell fw) st)))
+               (if (= rc 0) 0 (if (= rc 2) 2 1))))))))
+    ;; vmloop14 (A): a kind 23 callee (primitive words) straight from the assembler's kind test; the same
+    ;; steps as `wf_vl_callb' for kind 23 (debug flag -> call_subr, else call_words, status 2 -> call_subr).
+    ;; The function slot is read from MEM at FI; FUNC is the resolved callee (after alias links).
+    (defun wf_vl_call20 (env mem fi argc func cell)
+      ;; The same for a boxed primitive (kind 20, ARGC <= 3).
+      (let* ((fw (ptr-read-u64 mem (* fi 8)))
+             (st (if (/= (logand (ptr-read-u64 env 112) 4) 0) 2
+                   (if ,(if nelisp-standalone--callpath-disabled 0 1)
+                       (wf_bytecode_call_boxed_subr env mem fi argc cell fw func)
+                     2)))
+             (rc (if (= st 2) (wf_bytecode_call_subr env mem fi argc cell fw) st)))
+        (if (= rc 0) 0 (if (= rc 2) 2 1))))
+    (defun wf_vl_call23 (env mem fi argc func cell)
+      (let* ((fw (ptr-read-u64 mem (* fi 8)))
+             (st (if (/= (logand (ptr-read-u64 env 112) 4) 0) 2
+                   (if ,(if nelisp-standalone--callpath-disabled 0 1)
+                       (wf_bytecode_w_call_words env fw mem fi argc func 23)
+                     2)))
+             (rc (if (= st 2) (wf_bytecode_call_subr env mem fi argc cell fw) st)))
+        (if (= rc 0) 0 (if (= rc 2) 2 1))))
+    ;; vmloop1 item 2/3: the generic arm of the fast loop.  One call runs the present loop's own body
+    ;; for BASE (same helpers, same arguments): returns the new sp (>= 0), -2 declined before any
+    ;; effect (the present loop repeats the op and signals or handles it), -1 signalled.  OPERAND is
+    ;; the constant word for varref (8), the count for listN/concatN/insertN, else 0.  Switch (183)
+    ;; leaves its target pc (-1: no jump) in block +2160 (+2144 is the code-change flag); the code length comes from the footer in +2152.
+    (defun wf_vl_codelen (code)
+      (if (= (logand code 7) 4)
+          (let ((cb-n (ptr-read-u64 (- code 4) 8)))
+            (if (< cb-n 0) (logand (ptr-read-u64 (- code 4) 0) 9223372036854775807) cb-n))
+        (if (if (= (logand code 7) 0)
+                (if (>= code 4096)
+                    (if (= (ptr-read-u8 code 0) 5) 1 (= (ptr-read-u8 code 0) 14))
+                  0)
+              0)
+            (ptr-read-u64 code 24)
+          (m5_strlen code))))
+    (defun wf_vl_bufleaf (raw)
+      (cond ((= raw 96) 40) ((= raw 98) 43) ((= raw 100) 42) ((= raw 101) 41) ((= raw 109) 47) ((= raw 111) 46)
+            ((= raw 125) 48) ((= raw 126) 49) ((= raw 102) 50) ((= raw 103) 52) ((= raw 104) 53) ((= raw 108) 57)
+            ((= raw 110) 56) ((= raw 117) 67) ((= raw 119) 68) ((= raw 121) 64) (t 0)))
+    ;; v14: the older loop's early-band nreverse (raw 159) and nconc (raw 164) walks for the generic arm: read-only
+    ;; bounded walk first (4097 cdr steps), then the in-place writes; -1 declines with nothing written.
+    (defun wf_vl_nreverse (mem sp)
+      (let* ((head (heap-read-u64 mem (* (- sp 1) 8))) (p head) (prev 3) (nx 0) (n 0) (st 0))
+        (if (= head 3) sp
+          (if (/= (logand head 7) 2) -1
+            (seq
+             (while (= st 0)
+               (seq (setq nx (ptr-read-u64 (- p 2) 8))
+                    (if (= (logand nx 7) 2)
+                        (seq (setq p nx) (setq n (+ n 1)) (if (> n 4096) (setq st 2) 0))
+                      (setq st (if (= nx 3) 1 2)))))
+             (if (= st 1)
+                 (seq (wf_dirty)
+                      (setq p head)
+                      (while (/= p 3)
+                        (seq (setq nx (ptr-read-u64 (- p 2) 8))
+                             (ptr-write-u64 (- p 2) 8 prev)
+                             (setq prev p)
+                             (setq p nx)))
+                      (ptr-write-u64 mem (* (- sp 1) 8) prev)
+                      sp)
+               -1))))))
+    (defun wf_vl_nconc (mem sp)
+      (let* ((nfirst (heap-read-u64 mem (* (- sp 2) 8)))
+             (nsecond (heap-read-u64 mem (* (- sp 1) 8)))
+             (tail nfirst) (nx 0) (n 0) (st 0))
+        (if (= nfirst 3)
+            (seq (ptr-write-u64 mem (* (- sp 2) 8) nsecond) (- sp 1))
+          (if (if (= (logand nfirst 7) 2) (/= (logand nsecond 7) 0) 0)
+              (seq
+               (while (= st 0)
+                 (seq (setq nx (ptr-read-u64 (- tail 2) 8))
+                      (if (= (logand nx 7) 2)
+                          (seq (setq tail nx) (setq n (+ n 1)) (if (> n 4096) (setq st 2) 0))
+                        (setq st (if (= (logand nx 7) 0) 2 1)))))
+               (if (= st 1)
+                   (seq (wf_dirty_fx_cdr tail)
+                        (ptr-write-u64 (- tail 2) 8 nsecond)
+                        (- sp 1))
+                 -1))
+            -1))))
+    (defun wf_vl_gen (env mem sp base operand cell)
+      (let* ((top (+ mem (* (- sp 1) 8)))
+             (next (+ mem (* (- sp 2) 8)))
+             (fv 0) (fw2 0))
+        (cond((= base 183)
+           (let* ((foot (ptr-read-u64 (data-addr nl_vmproto_mode) 2152))
+                  (target (wf_bytecode_switch mem sp (wf_vl_codelen (heap-read-u64 foot 24)) (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)))))
+             (if (< target -1) -2
+               (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 2160 target) (- sp 2)))))
+          ;; current-buffer first: a decline falls through to the buffer group below, which asks again.
+          ((and (= base 112) (= (nl_buf_opcode_select_or_current env (+ mem (* sp 8)) 0) 0)) (+ sp 1))
+          ;; v14: the older loop's early-band answers (fixnum quo/rem/negate/max/min; nreverse, nconc walks)
+          ((and (or (= base 91) (= base 93) (= base 94) (= base 165) (= base 166))
+                (>= (setq fv (wf_bytecode_fast_arith mem sp base)) 0))
+           fv)
+          ((and (= base 159) (>= sp 1) (>= (setq fv (wf_vl_nreverse mem sp)) 0)) fv)
+          ((and (= base 164) (>= sp 2) (>= (setq fv (wf_vl_nconc mem sp)) 0)) fv)
+          ((and (>= base 71) (<= base 73) (>= (setq fv (wf_bytecode_fast_slot mem sp base env)) 0)) fv)
+          ((or (= base 96) (and (>= base 98) (<= base 106)) (and (>= base 108) (<= base 113)) (and (>= base 116) (<= base 127)))
+           ;; Same routes as the lean arm: the leaf table, then the by-name provider for what the leaf declines.
+           (let* ((la (wf_vl_bufleaf base))
+                  (argc (if (>= base 119) (if (= base 126) 0 (if (or (= base 121) (= base 122) (= base 127)) 1 2))
+                          (if (or (= base 98) (= base 99) (= base 102) (= base 106) (= base 113) (= base 117) (= base 118)) 1 0))))
+             (if (< sp argc) -2
+               (seq
+                (if (= base 106) (ptr-write-u64 (+ mem (* sp 8)) 0 3) 0)
+                (if (or (and (/= la 0) (= (nl_buf_leaf_run la mem sp argc (+ mem (* (- sp argc) 8)) env) 0))
+                        (and (= base 112) (= (nl_buf_opcode_select_or_current env (+ mem (* sp 8)) 0) 0))
+                        (and (= base 113) (= (nl_buf_opcode_select_or_current env (+ mem (* (- sp 1) 8)) 1) 0))
+                        (and (/= base 112) (/= base 113)
+                             (if (< base 119)
+                                 (= (wf_bytecode_buffer_u4a env mem (+ sp (if (= base 106) 1 0)) base) 0)
+                               (= (wf_bytecode_buffer_u4c env mem sp base) 0))))
+                    (+ sp (- 1 argc))
+                  (if (or (= base 112) (= base 113))
+                      (if (< base 119) (if (= (wf_bytecode_buffer_u4a env mem sp base) 0) (+ sp (- 1 argc)) -1) -1)
+                    -1))))))
+          ((= base 67)
+           (seq (ptr-write-u64 top 0 (wf_bytecode_w_cons2 (heap-read-u64 top 0) 3)) sp))
+          ((= base 71)
+           (if (= (bf_length_checked (wf_bytecode_w_view (heap-read-u64 top 0) (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb))) (+ (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)) 96)) 0)
+               (seq (wf_bytecode_w_store mem (- sp 1) (+ (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)) 96)) sp)
+             -1))
+          ((or (= base 72) (= base 73))
+           (let ((rc (wf_bytecode_vector_primitive mem sp base env)))
+             (if (= rc 2) (setq rc (wf_bytecode_call_primitive env mem sp base)) 0)
+             (if (= rc 0) (- sp (if (= base 73) 2 1)) -1)))
+          ((and (or (= base 152) (= base 153)) (>= sp 2)
+                (/= (setq fv (wf_bytecode_w_string_compare (heap-read-u64 (+ mem (* (- sp 2) 8)) 0)
+                                                           (heap-read-u64 (+ mem (* (- sp 2) 8)) 8) base)) 0))
+           (seq (ptr-write-u64 (+ mem (* (- sp 2) 8)) 0 fv) (- sp 1)))
+          ((and (= base 158) (>= sp 2)
+                (/= (setq fv (wf_bytecode_w_assq_fast (heap-read-u64 (+ mem (* (- sp 2) 8)) 0)
+                                                      (heap-read-u64 (+ mem (* (- sp 2) 8)) 8))) 0))
+           (seq (ptr-write-u64 (+ mem (* (- sp 2) 8)) 0 fv) (- sp 1)))
+          ((and (or (= base 155) (= base 157)) (>= sp 2)
+                (/= (setq fv (if (= base 155)
+                                 (wf_bytecode_w_nthcdr_fast (heap-read-u64 (+ mem (* (- sp 2) 8)) 0) (heap-read-u64 (+ mem (* (- sp 2) 8)) 8))
+                               (wf_bytecode_w_memq_fast (heap-read-u64 (+ mem (* (- sp 2) 8)) 0) (heap-read-u64 (+ mem (* (- sp 2) 8)) 8)))) 0))
+           (seq (ptr-write-u64 (+ mem (* (- sp 2) 8)) 0 fv) (- sp 1)))
+          ((and (= base 75) (>= sp 1) (= (logand (setq fv (heap-read-u64 top 0)) 7) 6)
+                (= (wf_bytecode_w_symobj_p fv) 1)
+                (/= (setq fw2 (nelisp_env_lookup_function_w (+ env 0) (+ env 64) fv 0)) 0))
+           (seq (ptr-write-u64 top 0 (if (= fw2 2) 3 (if (= (nl_word_tag64 fw2) 0) 3 fw2))) sp))
+          ((and (= base 78) (>= sp 2)
+                (/= (setq fv (wf_bytecode_w_get_fast (heap-read-u64 (+ mem (* (- sp 2) 8)) 0)
+                                                     (heap-read-u64 (+ mem (* (- sp 2) 8)) 8))) 0))
+           (seq (ptr-write-u64 (+ mem (* (- sp 2) 8)) 0 fv) (- sp 1)))
+          ((= base 8)
+           (if (= (wf_bytecode_w_varref env operand (+ mem (* sp 8)) (+ (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)) 96)) 0) (+ sp 1) -1))
+          ((or (= base 64) (= base 162))
+           (let* ((w (heap-read-u64 top 0)))
+             (if (= (wf_bytecode_w_consp w) 1)
+                 (seq (ptr-write-u64 top 0 (nl_cons_car_word w)) sp)
+               (if (if (= base 162) 1 (wf_bytecode_w_nilp w))
+                   (seq (ptr-write-u64 top 0 3) sp)
+                 (seq (bf_wrong_type_listp (wf_bytecode_w_view w (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)))) -1)))))
+          ((or (= base 65) (= base 163))
+           (let* ((w (heap-read-u64 top 0)))
+             (if (= (wf_bytecode_w_consp w) 1)
+                 (seq (ptr-write-u64 top 0 (nl_cons_cdr_word w)) sp)
+               (if (if (= base 163) 1 (wf_bytecode_w_nilp w))
+                   (seq (ptr-write-u64 top 0 3) sp)
+                 (seq (bf_wrong_type_listp (wf_bytecode_w_view w (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)))) -1)))))
+          ((or (= base 59) (= base 167) (= base 168) (= base 60) (= base 57))
+           (seq (ptr-write-u64 top 0 (if (= (wf_bytecode_predicate base (heap-read-u64 top 0)) 1) 7 3)) sp))
+          ;; Cleanups and buffer scopes (rare) after the buffer group, whose ops are frequent.
+          ((= base 41)
+           (let* ((foot (ptr-read-u64 (data-addr nl_vmproto_mode) 2152))
+                  (ctx (sar (ptr-read-u64 foot 40) 2)))
+             (if (= (wf_bytecode_unwind_inline_cleanup
+                     env ctx (+ ctx (+ 88 (* (sar (ptr-read-u64 ctx 96) 2) 16)))) 0) sp -1)))
+          ((or (= base 138) (or (= base 114) (or (= base 140) (= base 97))))
+           (let* ((rc (wf_vl_save env (ptr-read-u64 (data-addr nl_vmproto_mode) 2152) base)))
+             (if (= rc 0) sp (if (= rc 1) -2 -1))))
+          ((or (= base 160) (= base 161))
+           (let* ((value (heap-read-u64 top 0))
+                  (cl (heap-read-u64 next 0)))
+             (if (= (wf_bytecode_w_consp cl) 1)
+                 (seq (if (= (logand cl 7) 2)
+                          (if (= base 160) (wf_dirty_fx_object cl) (wf_dirty_fx_cdr cl))
+                        (wf_dirty))
+                      (ptr-write-u64 (nl_word_payload cl) (if (= base 160) 0 8) value)
+                      (ptr-write-u64 next 0 value)
+                      (- sp 1))
+               (seq (bf_wrong_type_consp (wf_bytecode_w_view cl (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)))) -1))))
+          ((or (= base 68) (= base 69) (= base 70) (= base 175))
+           (let* ((count (if (= base 175) operand (- base 66))))
+             (if (> count sp) -2
+               (seq (wf_bytecode_w_list mem (- sp count) count)
+                    (- sp (- count 1))))))
+          ((= base 74)
+           (let* ((w (heap-read-u64 top 0))
+                  (tag (wf_bytecode_w_tag w)))
+             (if (or (= tag 4) (= tag 16))
+                 (if (= (bf_keyword_raw w) 1) sp
+                   (if (= (wf_bytecode_w_varref env w top 0) 0) sp -1))
+               (if (or (= tag 0) (= tag 1)) sp
+                 (if (and (= tag 19) (= (nl_positioned_flag 0) 1))
+                     (let* ((value (bf_symbol_value_positioned_w (wf_bytecode_w_view w (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb))) env)))
+                       (if (= value 0) -1
+                         (seq (ptr-write-u64 top 0 value) sp)))
+                   (seq (bf_wrong_type_symbolp (wf_bytecode_w_view w (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)))) -1))))))
+          ((= base 76)
+           (let* ((symbol (heap-read-u64 next 0))
+                  (value (heap-read-u64 top 0))
+                  (tag (wf_bytecode_w_tag symbol)))
+             (if (or (= tag 4) (= tag 16))
+                 (if (= (bf_keyword_raw symbol) 1)
+                     (if (= (wf_bytecode_w_eq symbol value (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb))) 1)
+                         (seq (ptr-write-u64 next 0 value) (- sp 1))
+                       (seq (bf_setting_constant symbol) -1))
+                   (if (= (bf_set_dynamic_value env symbol (wf_bytecode_w_view value (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)))) 0)
+                       (seq (ptr-write-u64 next 0 value) (- sp 1))
+                     -1))
+               (if (and (= tag 19) (= (nl_positioned_flag 0) 1))
+                   (if (= (wf_bytecode_set_positioned_value env symbol value (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb))) 0)
+                       (seq (ptr-write-u64 next 0 value) (- sp 1))
+                     -1)
+                 (seq (if (or (= tag 0) (= tag 1))
+                          (bf_setting_constant (wf_bytecode_w_view symbol (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb))))
+                        (bf_wrong_type_symbolp (wf_bytecode_w_view symbol (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)))))
+                      -1)))))
+          ((= base 164)
+           (if (= (wf_bytecode_nconc2 env mem sp (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb))) 0) (- sp 1) -1))
+          ((= base 79)
+           (if (>= sp 3)
+               (if (= (wf_bytecode_w_text_op mem sp 3 116) 0) (- sp 2)
+                 (if (= (wf_bytecode_call_primitive env mem sp base) 0) (- sp 2) -1))
+             -2))
+          ((or (= base 147) (= base 148) (= base 149) (= base 150) (= base 151) (= base 156)
+               (= base 158) (= base 152) (= base 153) (= base 75) (= base 77))
+           (let* ((argc (if (= base 147) 3 (if (or (= base 148) (= base 149) (= base 150) (= base 151)) 1
+                                             (if (= base 75) 1 2)))))
+             (if (< sp argc) -2
+               (if (= (wf_bytecode_call_primitive env mem sp base) 0) (- sp (- argc 1)) -1))))
+          ((= base 165)
+           (if (< sp 2) -2
+             (let* ((name (alloc-bytes 8 8)))
+               (seq (ptr-write-u8 name 0 47)
+                    (if (= (wf_bytecode_call_arith_named env mem sp 2 name 1) 0) (- sp 1) -1)))))
+          ((= base 91)
+           (if (< sp 1) -2
+             (let* ((name (alloc-bytes 8 8)))
+               (seq (ptr-write-u8 name 0 45)
+                    (if (= (wf_bytecode_call_arith_named env mem sp 1 name 1) 0) sp -1)))))
+          ((= base 78)
+           (if (< sp 2) -2
+             (let* ((sym (heap-read-u64 (+ mem (* (- sp 2) 8)) 0))
+                    (v (if (if (= (logand sym 1) 1) (or (= sym 3) (= sym 7))
+                             (or (= (nl_val_tag sym) 4) (= (nl_val_tag sym) 16)))
+                           (wf_bytecode_get_word env sym (heap-read-u64 (+ mem (* (- sp 1) 8)) 0) 1)
+                         (if (and (= (nl_val_tag sym) 19) (= (nl_positioned_flag 0) 1))
+                             (wf_bytecode_get_word env (heap-read-u64 (wf_word_view sym) 8)
+                                                   (heap-read-u64 (+ mem (* (- sp 1) 8)) 0) 1)
+                           (seq (bf_wrong_type_symbolp (wf_word_view sym)) 0)))))
+               (if (= v 0) -1
+                 (seq (ptr-write-u64 (+ mem (* (- sp 2) 8)) 0 v) (- sp 1))))))
+          ((or (= base 155) (= base 157) (= base 93) (= base 94) (= base 166) (= base 56))
+           (if (< sp 2) -2
+             (if (= (wf_bytecode_w_boxed env mem sp 2 base (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb))) 0) (- sp 1) -1)))
+          ((= base 159)
+           (if (< sp 1) -2
+             (if (= (wf_bytecode_w_boxed env mem sp 1 base (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb))) 0) sp -1)))
+          ((= base 95)
+           (if (< sp 2) -2
+             (if (= (wf_bytecode_small_arithmetic mem sp base) 0) (- sp 1)
+               (if (= (wf_bytecode_call_primitive env mem sp base) 0) (- sp 1) -1))))
+          ((or (= base 80) (= base 81) (= base 82) (= base 176))
+           (let* ((count (if (= base 176) operand (- base 78))))
+             (if (> count sp) -2
+               (if (= (wf_bytecode_w_text_op mem sp count 115) 0) (- sp (- count 1))
+                 (if (= (wf_bytecode_w_concat_slow env mem sp count) 0) (- sp (- count 1)) -1)))))
+          ((= base 154)
+           (if (= (wf_bytecode_call_named env mem sp 2 (wf_bytecode_name_equal_addr) 5) 0) (- sp 1) -1))
+          ((= base 177)
+           (if (> operand sp) -2
+             (let* ((name (alloc-bytes 24 8)))
+               (seq
+                (ptr-write-u64 name 0 3255381746650998126)
+                (ptr-write-u64 name 8 7306086968196364642)
+                (ptr-write-u64 name 16 32776877352315181)
+                (if (= (wf_bytecode_call_named_value env mem sp operand name 23 1) 0)
+                    (- sp (- operand 1))
+                  -1)))))
+          (t -2))))
+    ;; vmloop1 item 3: the function of a frame that is not the activation's first, recovered from the
+    ;; caller's function slot (footer +0 caller frame, +8 fi): the caller's words stay while the callee
+    ;; runs.  A symbol is resolved through its function cell and accepted only when its code string and
+    ;; constants vector are exactly the frame's (footer +24, +32).  Returns the function word when it is
+    ;; prepared (VERIFY 1 prepares it first), else 0.
+    (defun wf_vl_frame_fn (foot verify)
+      (let* ((f0 (ptr-read-u64 foot 0)) (f8 (ptr-read-u64 foot 8)))
+        (if (if (/= (logand f0 3) 1) 1 (/= (logand f8 3) 1)) 0
+          (let* ((cm (sar f0 2)) (fi (sar (sar f8 2) 1)))
+            (if (if (< cm 4096) 1 (< fi 0)) 0
+              (let* ((fw (heap-read-u64 (+ cm (* fi 8)) 0)) (fn 0))
+                (if (/= (logand fw 7) 6) 0
+                  (if (< fw 4096) 0
+                    (let* ((k (logand (ptr-read-u64 fw -6) 63)))
+                      (seq
+                       (setq fn (if (= k 17) fw (if (= k 4) (ptr-read-u64 fw 18) 0)))
+                       (if (/= (logand fn 7) 6) 0
+                         (if (< fn 4096) 0
+                           (if (/= (logand (ptr-read-u64 fn -6) 63) 17) 0
+                             (if (if (/= (logand (ptr-read-u64 fn -6) 128) 0) 0
+                                   (if (= verify 1) (= (wf_vl_ready2 fn) 0) 1)) 0
+                               (if (/= (ptr-read-u64 fn 18) (ptr-read-u64 foot 24)) 0
+                                 (if (/= (ptr-read-u64 fn 26) (ptr-read-u64 foot 32)) 0
+                                   fn))))))))))))))))
+    ;; vmloop14 (D): the function of a callback frame made by `wf_cb_lean_call' (foot+0 = 3, foot+8 = the
+    ;; function word), or 0.  Same checks as `wf_vl_frame_fn' against the frame's code and constants.
+    (defun wf_vl_cbfn (foot)
+      (let* ((fn (ptr-read-u64 foot 8)))
+        (if (/= (logand fn 7) 6) 0
+          (if (< fn 4096) 0
+            (if (/= (logand (ptr-read-u64 fn -6) 63) 17) 0
+              (if (/= (ptr-read-u64 fn 18) (ptr-read-u64 foot 24)) 0
+                (if (/= (ptr-read-u64 fn 26) (ptr-read-u64 foot 32)) 0
+                  fn)))))))
+    ;; Counting build helpers (NELISP_OPCOUNT=2); block offsets: key 1067008, current unprepared entry
+    ;; 1067016, gate counters 1067072+8i, non-starter by op 1067520, re-entry by op 1069568, present ops by
+    ;; key*2+nonfirst 1072000, frames pushed by the present call arm by key 2120576, exits at depth >= 1 by
+    ;; key 2644864, activations by signature 3169152, present ops by signature*2+nonfirst 3169664,
+    ;; unprepared table 3171328 (1024 entries of 64 bytes).
+    (defun wf_vl_cnt (off)
+      (let* ((a (+ (data-addr nl_vmproto_mode) off)))
+        (ptr-write-u64 a 0 (+ (ptr-read-u64 a 0) 1))))
+    (defun wf_vl_sigcount (s) (seq (wf_vl_cnt (+ 3169152 (* 8 s))) s))
+    (defun wf_vl_opc (key sig flag)
+      (let* ((b (data-addr nl_vmproto_mode)) (up (ptr-read-u64 b 1067016)))
+        (seq (wf_vl_cnt (+ 1072000 (* 8 (+ (* 2 key) flag))))
+             (wf_vl_cnt (+ 3169664 (* 8 (+ (* 2 sig) flag))))
+             (if (/= up 0) (ptr-write-u64 up 16 (+ (ptr-read-u64 up 16) 1)) 0))))
+    (defun wf_vl_ns (op)
+      (if (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0) 0
+        (seq (wf_vl_cnt (+ 1067520 (* 8 op)))
+             (ptr-write-u64 (data-addr nl_vmproto_mode) 1067008 65533))))
+    (defun wf_vl_gacc (foot pc first-op)
+      (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 1067016 0)
+           (if (= (heap-read-u64 foot 0) 3)
+               (wf_vl_cnt (if (= pc 0) 1067104 1067112))
+             (wf_vl_cnt 1067136))
+           (if (= pc 0) 0 (wf_vl_cnt (+ 1069568 (* 8 first-op))))))
+    (defun wf_vl_gnote (foot pre)
+      (let* ((b (data-addr nl_vmproto_mode)))
+        (if (= (ptr-read-u64 b 0) 0) 0
+          (if (= (heap-read-u64 foot 0) 3)
+              (if (= (logand pre 7) 6)
+                  (seq (wf_vl_cnt 1067096) (ptr-write-u64 b 1067008 65534) (wf_vl_note pre pre))
+                (seq (wf_vl_cnt 1067128) (ptr-write-u64 b 1067008 65530)))
+            (if (= (wf_vl_frame_fn foot 0) 0)
+                (seq (wf_vl_cnt 1067088) (ptr-write-u64 b 1067008 65531))
+              (seq (wf_vl_cnt 1067080) (ptr-write-u64 b 1067008 65532)))))))
+    ;; Entry of the unprepared-function table: +0 word, +8 calls, +16 ops, +24 checker code + kind<<32
+    ;; (1 symbol, 2 other), +32 up to 28 bytes (7 per word) of the symbol name or the code string.
+    (defun wf_vl_fill (e fw func)
+      (let* ((i 0) (j 0) (k 0) (n 0) (src 0) (kind 2))
+        (seq
+         (if (= (logand (ptr-read-u64 fw -6) 63) 4)
+             (let* ((nm (heap-read-u64 (- fw 6) 8)))
+               (seq (setq kind 1)
+                    (if (= (logand nm 7) 4)
+                        (let* ((sb (- nm 4)) (n0 (heap-read-u64 sb 8)))
+                          (seq (setq n (if (< n0 0) (logand (heap-read-u64 sb 0) 9223372036854775807) n0))
+                               (setq src (heap-read-u64 sb 24))))
+                      0)))
+           (let* ((cw (ptr-read-u64 func 18)))
+             (if (= (logand cw 7) 4)
+                 (let* ((sb (- cw 4)) (n0 (heap-read-u64 sb 8)))
+                   (seq (setq n (if (< n0 0) (logand (heap-read-u64 sb 0) 9223372036854775807) n0))
+                        (setq src (heap-read-u64 sb 24))))
+               0)))
+         (while (< i 28)
+           (seq (ptr-write-u8 e (+ 32 (+ j k)) (if (< i n) (heap-read-u8 src i) 0))
+                (setq k (+ k 1))
+                (if (= k 7) (seq (setq k 0) (setq j (+ j 8))) 0)
+                (setq i (+ i 1))))
+         (ptr-write-u64 e 24 (+ (wf_bytecode_verify func) (shl kind 32)))
+         (ptr-write-u64 e 0 fw))))
+    (defun wf_vl_note (fw func)
+      (let* ((b (data-addr nl_vmproto_mode)) (tbase (+ b 3171328))
+             (idx (logand (shr fw 4) 1023)) (n 0) (e 0) (found 0))
+        (if (if (/= (logand func 7) 6) 1 (if (< func 4096) 1 (/= (logand (ptr-read-u64 func -6) 63) 17))) 0
+          (if (/= (logand (ptr-read-u64 func -6) 128) 0) (ptr-write-u64 b 1067016 0)
+            (seq
+             (while (and (< n 16) (= found 0))
+               (seq (setq e (+ tbase (* 64 (logand (+ idx n) 1023))))
+                    (if (= (ptr-read-u64 e 0) fw) (setq found 1)
+                      (if (= (ptr-read-u64 e 0) 0) (seq (wf_vl_fill e fw func) (setq found 1))
+                        (setq n (+ n 1))))))
+             (if (= found 1)
+                 (seq (ptr-write-u64 e 8 (+ (ptr-read-u64 e 8) 1)) (ptr-write-u64 b 1067016 e))
+               (ptr-write-u64 b 1067016 0)))))))
+    ;; Keeps the loop's helpers reachable (they are called from emitted machine code only).
+    ;; vmloop11: varref of a localized symbol (header &831 = 516) for the fast loop; the lean arm's
+    ;; conditions (no direct-env flag, no workers, no root-pin capture).  The value word, or 0 to decline.
+    (defun wf_vl_lref (env name)
+      (if (/= (ptr-read-u64 env 168) 0) 0
+        (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0
+          (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 0
+            (wf_bytecode_w_local_read env name)))))
+    (defun wf_vl_keep (fn)
+      (if (= (+ fn 1) fn)
+          (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_ret_aux 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (+ (wf_vl_call23 0 0 0 0 0 0) (+ (wf_vl_call20 0 0 0 0 0 0) (+ (wf_vl_gen 0 0 0 0 0 0) (wf_vl_lref 0 0))))))))))
+        0))
+    (defun wf_vl_prepare_w (fn)
+      (+ (shl (wf_vl_ready fn) 2) (+ 1 (shl (wf_vl_keep fn) 2))))
+    (defun wf_vl_prepared_p_w (fn)
+      (+ (shl (if (= (logand fn 7) 6)
+                  (if (< fn 4096) 0
+                    (if (= (logand (ptr-read-u64 fn -6) 63) 17)
+                        (if (/= (logand (ptr-read-u64 fn -6) 128) 0) 1 0) 0))
+                0) 2) 1))
+    (defun wf_bytecode_verify_w (fn)
+      (+ (shl (wf_bytecode_verify fn) 2) 1))
+    (defun wf_bytecode_verify_n_w (fn countw)
+      (+ (shl (wf_bytecode_verify_n fn (sar countw 2)) 2) 1))
     (defun wf_bytecode_fast_arith (mem sp raw)
       (let* ((n (if (= raw 91) 1 2)))
         (if (< sp n) -1
@@ -32348,7 +33346,7 @@ bytes are written into a fresh 8-byte buffer instead."
              (cdata (+ (nl_word_payload constants) 8))
              (nconst (vector-len constants))
              (mark (if (< initial-frame 0) initial-args (nl_root_mark env)))
-             (prez (if (= pre 0) 0 (if (= (ptr-read-u64 (+ pre 40) 0) (+ depth 7)) pre 0)))
+             (prez (if (= pre 0) 0 (if (= (logand pre 7) 6) 0 (if (= (ptr-read-u64 (+ pre 40) 0) (+ depth 7)) pre 0))))
              (cellf (if (or (< depth 0) (> depth 131063)) 0
                       (if (= prez 0) (nl_root_frame env 4) prez)))
              (fp (if (= cellf 0) 0
@@ -32364,7 +33362,7 @@ bytes are written into a fresh 8-byte buffer instead."
              (arg-cursor initial-args) (arg-index 0)
              (pc 0) (sp initial-slots) (done (if (= fp 0) 5 0)) (bindings 0)
              (unwind-rc 0)
-             (bad-op 255) (bad-offset 0) (i 0))
+             (bad-op 255) (bad-offset 0) (i 0) ,@(nelisp-standalone--sig-binding))
         (if (= fp 0)
             (seq (nl_root_release env mark) (wf_bytecode_root_exhausted))
           (seq
@@ -32601,7 +33599,7 @@ bytes are written into a fresh 8-byte buffer instead."
 			     (if (< first-op 192)
 				 (if (/= (logand 55169526056108926 (shl 1 (- first-op 128))) 0) 1 0)
 			       1))) 1)
-                      (let* ((state (wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)))
+                      (let* ((state ,(nelisp-standalone--vmproto-fast-run-form)))
                         (seq
                          ;; The fast loop pushes and pops frames; the frame it
                          ;; stopped in is current from the next turn.
@@ -32617,7 +33615,7 @@ bytes are written into a fresh 8-byte buffer instead."
                            (seq (setq pc (sar state 17)) (setq sp (logand state 131071))
                                 (if (>= (sar (heap-read-u64 curfp 0) 2) 255)
                                     (wf_bytecode_back_poll curfp)
-                                  0))))) 0)) 0)
+                                  0))))) ,(nelisp-standalone--ns-form 'first-op))) 0)
            ;; The opcodes that push a handler, bind, unwind or save state need
            ;; the frame's aux block; the instruction below is the one at PC
            ;; now, after the fast loop.
@@ -32640,6 +33638,7 @@ bytes are written into a fresh 8-byte buffer instead."
                   (top (+ mem (* (- sp 1) 8)))
                   (next (+ mem (* (- sp 2) 8))))
              (seq
+              ,(nelisp-standalone--opcount-form)
               (setq bad-op base) (setq bad-offset offset)
               (if (< raw 48)
                   (seq (setq base (logand raw 248))
@@ -32959,7 +33958,10 @@ bytes are written into a fresh 8-byte buffer instead."
                       (let* ((value (heap-read-u64 top 0))
                              (cell (heap-read-u64 next 0)))
                         (if (= (wf_bytecode_w_consp cell) 1)
-                            (seq (wf_dirty)
+                            (seq ;; As both fast loops: only a cons a prepared record depends on bumps the epoch.
+                             (if (= (logand cell 7) 2)
+                                 (if (= base 160) (wf_dirty_fx_object cell) (wf_dirty_fx_cdr cell))
+                               (wf_dirty))
                                  (ptr-write-u64 (nl_word_payload cell)
                                                 (if (= base 160) 0 8) value)
                                  (ptr-write-u64 next 0 value)
@@ -32995,6 +33997,10 @@ bytes are written into a fresh 8-byte buffer instead."
                             (seq (setq bad-op raw) (setq done 2))
                           (if (or (and (= base 119)
                                        (= (nl_buf_leaf_run 68 mem sp 2 (+ mem (* (- sp 2) 8)) env) 0))
+                                  ;; mode /= 0: the lean arm's leaf table (frames the fast loop does not run)
+                                  (and (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
+                                       (/= base 119) (/= (wf_vl_bufleaf base) 0)
+                                       (= (nl_buf_leaf_run (wf_vl_bufleaf base) mem sp argc (+ mem (* (- sp argc) 8)) env) 0))
                                   (= (wf_bytecode_buffer_u4c env mem sp base) 0))
                               (setq sp (+ sp (- 1 argc)))
                             (setq done 4)))))
@@ -33016,6 +34022,16 @@ bytes are written into a fresh 8-byte buffer instead."
                                             (if (= base 102) 50 (if (= base 103) 52 67))
                                             mem sp argc (+ mem (* (- sp argc) 8)) env)
                                            0))
+                                   (and (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
+                                        (/= (wf_vl_bufleaf base) 0)
+                                        (/= base 102) (/= base 103) (/= base 117)
+                                        (= (nl_buf_leaf_run (wf_vl_bufleaf base) mem sp argc (+ mem (* (- sp argc) 8)) env) 0))
+                                   (and (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
+                                        (= base 112) (< sp depth)
+                                        (= (nl_buf_opcode_select_or_current env (+ mem (* sp 8)) 0) 0))
+                                   (and (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
+                                        (= base 113)
+                                        (= (nl_buf_opcode_select_or_current env (+ mem (* (- sp 1) 8)) 1) 0))
                                    (= (wf_bytecode_buffer_u4a env mem
                                        (+ sp (if (= base 106) 1 0)) base) 0))
                                (setq sp (+ sp (- 1 argc)))
@@ -40325,12 +41341,23 @@ bytes are written into a fresh 8-byte buffer instead."
              (vec (if (= size 0) (nl_alloc_vector 0) (nl_alloc_vector_uninit size)))
              (slots (record-slot-count prototype))
              (src-fn (nl_word_payload prototype))
-             (i 0))
+             (i 0) (c 0)
+             ;; The prepared bit (128) of the prototype holds for the copy: the checker reads a constant's
+             ;; value only as the table of a switch, so no replaced constant may be anything but a symbol,
+             ;; nil or a fixnum.  The prototype itself is checked once, when the fast loop is on.
+             (bit (if (if (= (logand prototype 7) 6) (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0) 0)
+                      (if (= (wf_vl_ready2 prototype) 1) 128 0) 0)))
         (seq
          (while (< i count)
            (let* ((w (if (= base 0) (nl_cons_car_word captures)
                        (ptr-read-u64 base (* i 8)))))
              (seq
+              (if (= bit 0) 0
+                (seq (setq c (if (< i size) (ptr-read-u64 src (* i 8)) 0))
+                     (if (or (= c 3) (= (logand c 3) 1)) 0
+                       (if (= (logand c 7) 6)
+                           (if (= (logand (ptr-read-u64 c -6) 63) 4) 0 (setq bit 0))
+                         (setq bit 0)))))
               (extern-call nl_val_clone_into w (+ vec (+ 8 (* i 8))))
               (if (= base 0) (setq captures (nl_cons_cdr_word captures)) 0)
               (setq i (+ i 1)))))
@@ -40344,7 +41371,7 @@ bytes are written into a fresh 8-byte buffer instead."
                 (seq (ptr-write-u64 dst offset
                                     (if (= j 2) (+ vec 6) (ptr-read-u64 src-fn offset)))
                      (setq j (+ j 1)))))
-            (ptr-write-u64 dst 0 (+ 17 (* slots 256)))
+            (ptr-write-u64 dst 0 (+ (+ 17 bit) (* slots 256)))
             (+ dst 6))))))
     (defun bf_make_closure_w (args _pad)
       (let* ((prototype (wf_arg_word args 0)))
@@ -41710,6 +42737,7 @@ bytes are written into a fresh 8-byte buffer instead."
       (seq
        ;; Prepared FX lookup uses identity keys and has no string guards.
        (wf_dirty_escape)
+       (if (= (wf_vl_code_string_p arr) 1) (wf_vl_trip) 0)
        (ptr-write-u8 (bf_str_ptr arr) byte-idx (nl_word_payload val))
        0))
     (defun bf_aset_string_write_w (arr byte-idx val _pad)
@@ -47697,6 +48725,15 @@ arms are target-dependent (they emit xmm0), so they are spliced by
 `nelisp-standalone--applyfn-reader-table', beside the other target-aware
 families.")
 
+;; bcverify1: dispatch arm of `nelisp--byte-code-verify' (NELISP_BCVERIFY=1 builds only).
+(when (nelisp-standalone--bcverify-p)
+  (setq nelisp-standalone--applyfn-bf-arms
+        (append '(((:lit "nelisp--byte-code-verify") :word . (wf_bytecode_verify_w (wf_arg_word args 0)))
+                  ((:lit "nelisp--byte-code-prepare") :word . (wf_vl_prepare_w (wf_arg_word args 0)))
+                  ((:lit "nelisp--byte-code-prepared-p") :word . (wf_vl_prepared_p_w (wf_arg_word args 0)))
+                  ((:lit "nelisp--byte-code-verify-n") :word . (wf_bytecode_verify_n_w (wf_arg_word args 0) (wf_arg_word args 1))))
+                nelisp-standalone--applyfn-bf-arms)))
+
 ;; Doc 238 A0: the census builtin's dispatch arm (census builds only).
 (when (nelisp-standalone--census-p)
   (setq nelisp-standalone--applyfn-bf-arms
@@ -49011,6 +50048,15 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
 Public contracts follow GNU Emacs 31.1 `func-arity'; private contracts describe
 the existing reader implementations.  `many' has no finite upper bound.
 This is build-time metadata, not another native entry point.")
+
+;; bcverify1: arity row for `nelisp--byte-code-verify' (NELISP_BCVERIFY=1 builds only).
+(when (nelisp-standalone--bcverify-p)
+  (let ((row (assoc '(1 . 1) nelisp-standalone--builtin-arity-ranges)))
+    (setcdr row (cons 'nelisp--byte-code-verify (cdr row)))
+    (setcdr row (cons 'nelisp--byte-code-prepare (cdr row)))
+    (setcdr row (cons 'nelisp--byte-code-prepared-p (cdr row))))
+  (let ((row (assoc '(2 . 2) nelisp-standalone--builtin-arity-ranges)))
+    (setcdr row (cons 'nelisp--byte-code-verify-n (cdr row)))))
 
 ;; Doc 238 A0: arity row for `nelisp--repr-census' (census builds only).
 (when (nelisp-standalone--census-p)
@@ -56405,6 +57451,9 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--unicode-property-ref")
     (when (nelisp-standalone--runtime-reload-enabled-p)
       '("nelisp--native-runtime-symbol-addr"))
+    (when (nelisp-standalone--bcverify-p)
+      '("nelisp--byte-code-verify" "nelisp--byte-code-verify-n"
+        "nelisp--byte-code-prepare" "nelisp--byte-code-prepared-p"))
     (when (nelisp-standalone--census-p)
       '("nelisp--repr-census")))
   "Builtin names installed into the reader binary's mirror.
@@ -77744,7 +78793,7 @@ is unchanged by this argument."
              (nelisp-standalone--rooted-protocol-startup-src
            (append (list start applyfn) applyfn-frames helpers
                    (list eval-inner combiner-cons combiner)
-                   extras (list float-stub float-time-stub cons-write-stub gc-regs-stub) real-sf
+                   extras (nelisp-standalone--vmproto-units (list float-stub float-time-stub cons-write-stub gc-regs-stub)) real-sf
                    (list sf-cc capture errstub fileio catch-throw boundary)
                    (delq nil (list eval-source neln-demo))
                    (list gc arena)
@@ -77761,7 +78810,7 @@ is unchanged by this argument."
             (and eval-os (list eval-os))
             (list applyfn) applyfn-frames helpers
             (list eval-inner combiner-cons combiner)
-            extras (list float-stub float-time-stub cons-write-stub gc-regs-stub) real-sf
+            extras (nelisp-standalone--vmproto-units (list float-stub float-time-stub cons-write-stub gc-regs-stub)) real-sf
             (list sf-cc capture errstub fileio catch-throw boundary)
             (delq nil (list eval-source neln-demo))
             (list gc arena)
@@ -83861,6 +84910,41 @@ The native dialect takes one ELSE expression; use seq for several effects."
            (or (string-prefix-p "m5_rx_" (symbol-name name))
                (string-prefix-p "nk_" (symbol-name name))))))
   nelisp-standalone--applyfn-m5-helpers))
+
+
+;;; The fast bytecode loop (scripts/nelisp-vmproto.el) and its switch.
+;;; (nelisp--vmproto-mode 0) returns to the older loop, 1 runs only the first frame
+;;; of an activation in the fast loop, 2 (the default) every frame it can recover.
+(when (nelisp-standalone--vmproto-p)
+  (setq nelisp-standalone--applyfn-bf-arms
+        (cons '((:lit "nelisp--vmproto-mode") :word . (wf_vmproto_mode_w args 0))
+              nelisp-standalone--applyfn-bf-arms))
+  (setq nelisp-standalone--applyfn-bf-helpers
+        (append nelisp-standalone--applyfn-bf-helpers
+                '((defun wf_vmproto_mode_w (args _pad)
+                    (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 0
+                                        (sar (wf_arg_word args 0) 2))
+                         (if (>= (wf_arg_word args 0) 400000)
+                             (+ (shl (ptr-read-u64 (data-addr nl_vmproto_mode)
+                                                   (+ 16384 (* 8 (- (sar (wf_arg_word args 0) 2) 100000)))) 2) 1)
+                         (if (>= (wf_arg_word args 0) 4000)
+                             (+ (shl (ptr-read-u64 (data-addr nl_vmproto_mode)
+                                                   (+ 4096 (* 8 (- (sar (wf_arg_word args 0) 2) 1000)))) 2) 1)
+                         (if (>= (wf_arg_word args 0) 401)
+                             (+ (shl (ptr-read-u64 (data-addr nl_vmproto_mode)
+                                                   (+ 2176 (* 8 (- (sar (wf_arg_word args 0) 2) 100)))) 2) 1)
+                         (if (= (wf_arg_word args 0) 25)
+                             (+ (shl (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 2) 1)
+                         (if (= (wf_arg_word args 0) 21)
+                             (seq (ptr-write-u64 (data-addr nl_vmproto_mode) 2112 0)
+                                  (ptr-write-u64 (data-addr nl_vmproto_mode) 2120 0)
+                                  21)
+                           (+ (shl (+ (ptr-read-u64 (data-addr nl_vmproto_mode) 2112)
+                                      (shl (ptr-read-u64 (data-addr nl_vmproto_mode) 2120) 8)) 2) 1)))))))))))
+  (setq nelisp-standalone--builtin-arity-ranges
+        (cons '((1 . 1) nelisp--vmproto-mode) nelisp-standalone--builtin-arity-ranges))
+  (setq nelisp-standalone--reader-builtins
+        (append nelisp-standalone--reader-builtins '("nelisp--vmproto-mode"))))
 
 (provide 'nelisp-standalone-build)
 

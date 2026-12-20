@@ -1,96 +1,41 @@
-;;; par-bytecode-buffer-scope.el --- Bytecode buffer restoration -*- lexical-binding: t; -*-
-(require 'bytecomp)
-
-(defun par-buffer-scope--exit (mode)
-  (if (eq mode 'throw)
-      (throw 'par-buffer-scope 'thrown)
-    (signal 'arith-error nil)))
-
-(let* ((original (generate-new-buffer " *par-buffer-scope-original*" t))
-       (other (generate-new-buffer " *par-buffer-scope-other*" t))
-       (runners
-        (mapcar
-         (lambda (form)
-           (byte-compile
-            `(lambda (other mode kill)
-               (let ((saved (current-buffer)))
-                 (,form
-                   (narrow-to-region 3 6)
-                   (goto-char 5)
-                   (save-current-buffer
-                     (set-buffer other)
-                     (unless (eq (current-buffer) other)
-                       (error "Buffer selection was lost")))
-                   (unless (eq (current-buffer) saved)
-                     (error "Nested buffer selection was not restored"))
-                   (set-buffer other)
-                   (when kill (kill-buffer saved))
-                   (par-buffer-scope--exit mode))))))
-         '(save-current-buffer save-excursion save-restriction))))
-  (unwind-protect
-      (dolist (mode '(throw signal))
-        (dolist (runner runners)
-          (dolist (kill '(nil t))
-            (unless (buffer-live-p original)
-              (setq original (generate-new-buffer " *par-buffer-scope-original*" t)))
-            (set-buffer original)
-            (widen)
-            (erase-buffer)
-            (insert "0123456789")
-            (narrow-to-region 2 9)
-            (goto-char 4)
-            (let* ((value (catch 'par-buffer-scope
-                            (condition-case error
-                                (funcall runner other mode kill)
-                              (arith-error (car error)))))
-                   (selected (eq (current-buffer) other)))
-              (prin1 (list value selected (buffer-live-p original)
-                           (and (buffer-live-p original)
-                                (with-current-buffer original
-                                  (list (point) (point-min) (point-max))))))
-              (terpri)))))
-    (kill-buffer other)
-    (when (buffer-live-p original) (kill-buffer original))))
-
-(let ((runner
-       (byte-compile
-        '(lambda ()
-           (with-restriction 2 9 :label 'outer
-             (list (save-restriction
-                     (with-restriction 3 8 :label 'inner
-                       (without-restriction :label 'inner
-                         (list (point-min) (point-max)))))
-                   (point-min) (point-max)))))))
-  (with-temp-buffer
-    (insert "0123456789")
-    (prin1 (list (funcall runner) (point-min) (point-max)))
-    (terpri)))
-
-(let* ((modern (byte-compile '(lambda (buffer) (save-current-buffer (set-buffer buffer)))))
-       (bytes (copy-sequence (aref modern 1)))
-       (other (generate-new-buffer " *par-buffer-scope-legacy*" t)))
-  (unwind-protect
-      (with-temp-buffer
-        (let ((original (current-buffer)))
-          (unless (= (aref bytes 0) 114)
-            (error "Buffer fixture did not emit save-current-buffer"))
-          ;; GNU still accepts the save-current-buffer opcode used up to v19.
-          (aset bytes 0 97)
-          (let ((legacy (make-byte-code (aref modern 0) bytes (aref modern 2) (aref modern 3))))
-            (prin1 (list (eq (funcall legacy other) other)
-                         (eq (current-buffer) original)))
-            (terpri))))
-    (kill-buffer other)))
-
-(let* ((body '(progn (set-buffer other) (throw 'par-buffer-scope 'spilled)))
-       (other (generate-new-buffer " *par-buffer-scope-spill*" t)))
-  (dotimes (_ 30)
-    (setq body (list 'save-current-buffer body)))
-  (let ((runner (byte-compile (list 'lambda '(other) body))))
-    (unwind-protect
-        (with-temp-buffer
-          (let ((original (current-buffer)))
-            (prin1 (list (catch 'par-buffer-scope (funcall runner other))
-                         (eq (current-buffer) original)))
-            (terpri)))
-      (kill-buffer other))))
+;;; par-bytecode-buffer-scope.el --- cleanups and buffer scopes inside byte-code loops -*- lexical-binding: t; -*-
+;; Cleanups that run byte code (loops, calls, dynamic bindings) while the caller's loop is running, and
+;; returns from called frames that used dynamic bindings, save-excursion or save-restriction.
+(defvar pbs-v 1)
+(defvar pbs-log nil)
+(defun pbs-loop (n) (let ((i 0) (a 0)) (while (< i n) (setq a (+ a i) i (1+ i))) a))
+(defun pbs-dyn (x) (let ((pbs-v x)) (pbs-read)))
+(defun pbs-read () (+ pbs-v 1))
+(defun pbs-clean () (setq pbs-log (cons (+ (pbs-loop 5) (pbs-dyn 3)) pbs-log)))
+(defun pbs-unwind (n)
+  (let ((i 0) (s 0))
+    (while (< i n)
+      (setq s (+ s (unwind-protect (pbs-dyn i) (pbs-clean))))
+      (setq i (1+ i)))
+    (list s (length pbs-log) (car pbs-log) pbs-v)))
+(defun pbs-peek (p) (save-excursion (goto-char p) (pbs-loop 3) (char-after)))
+(defun pbs-walk () (let ((i 1) (r nil)) (while (< i 5) (setq r (cons (list (pbs-peek i) (point)) r) i (1+ i))) r))
+(defun pbs-narrow (a b) (save-restriction (narrow-to-region a b) (pbs-loop 2) (list (point-min) (point-max))))
+(defun pbs-nest () (let ((r nil)) (dotimes (i 3) (setq r (cons (pbs-narrow 2 (+ 3 i)) r))) (list r (point-min) (point-max))))
+(defun pbs-other () (save-current-buffer (with-temp-buffer (insert "zz") (pbs-dyn 8) (point))))
+(defun pbs-sig (p) (save-excursion (goto-char p) (car 7)))
+(defun pbs-thr (p) (save-excursion (goto-char p) (throw 'pbs (point))))
+(defun pbs-sigs () (let ((r nil)) (dotimes (i 3) (setq r (cons (list (condition-case e (pbs-sig (1+ i)) (error (car e))) (point)) r))) r))
+(defun pbs-thrs () (let ((r nil)) (dotimes (i 3) (setq r (cons (list (catch 'pbs (pbs-thr (1+ i))) (point)) r))) r))
+(defun pbs-badclean () (let ((r nil)) (dotimes (i 3) (setq r (cons (condition-case e (let ((pbs-v (+ 10 i))) (unwind-protect (pbs-read) (car 'x))) (error (list (car e) pbs-v))) r))) (list r pbs-v)))
+(defun pbs-outer-throw () (let ((r nil)) (dotimes (i 3) (setq r (cons (catch 'out (let ((pbs-v i)) (unwind-protect (pbs-loop 4) (throw 'out (list pbs-v (pbs-loop 3)))))) r))) (list r pbs-v)))
+(defun pbs-gc () (let ((r 0)) (dotimes (i 4) (setq r (+ r (unwind-protect (pbs-dyn i) (garbage-collect) (pbs-clean))))) r))
+(defun pbs-cb () (list (mapcar (lambda (x) (pbs-dyn x)) '(1 2 3)) (condition-case e (mapc (lambda (x) (pbs-dyn x) (car x)) '((1) 5)) (error (car e))) (catch 'k (mapcar (lambda (x) (if (> x 1) (throw 'k (pbs-read)) x)) '(1 2 3))) (sort (list 3 1 2) (lambda (a b) (< (pbs-dyn a) (pbs-dyn b))))))
+(dolist (f '(pbs-loop pbs-dyn pbs-read pbs-clean pbs-unwind pbs-peek pbs-walk pbs-narrow pbs-nest pbs-other pbs-sig pbs-thr pbs-sigs pbs-thrs pbs-badclean pbs-outer-throw pbs-gc pbs-cb)) (byte-compile f))
+(princ (format "(unwind %S)\n" (pbs-unwind 40)))
+(with-temp-buffer
+  (insert "abcdef") (goto-char 4)
+  (princ (format "(walk %S)\n" (pbs-walk)))
+  (princ (format "(nest %S)\n" (pbs-nest)))
+  (princ (format "(other %S %S)\n" (pbs-other) (point)))
+  (princ (format "(sigs %S)\n" (pbs-sigs)))
+  (princ (format "(thrs %S)\n" (pbs-thrs))))
+(princ (format "(badclean %S)\n" (pbs-badclean)))
+(princ (format "(outer %S)\n" (pbs-outer-throw)))
+(princ (format "(gc %S)\n" (pbs-gc)))
+(princ (format "(cb %S)\n" (pbs-cb)))
