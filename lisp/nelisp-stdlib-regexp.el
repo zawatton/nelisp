@@ -5715,7 +5715,8 @@ The copy is keyed by buffer, content tick and both narrowing bounds, so any
 edit or narrowing change drops it.  A region over 4096 characters is copied
 at once only when the search covers more than `nlre--window-first' characters
 (where the Lisp windows would cost far more than the copy) and the region is
-at most 64 times that distance; otherwise only for a repeated search at the
+at most 64 times that distance, or when it covers more than 2048 characters,
+which could exhaust the Lisp matcher's recursion; otherwise only for a repeated search at the
 same tick and bounds, so an edit-search loop never copies a large region
 once per search.  DISTANCE is how far the search may travel."
   (let* ((start (or (aref b 7) 1))
@@ -5727,7 +5728,8 @@ once per search.  DISTANCE is how far the search may travel."
         (aref memo 4)
       (let ((seen nlre--nat-narrow-seen))
         (if (or (<= (- end start) 4096)
-                (and (> distance 256) (<= (- end start) (* 64 distance)))
+                (and (> distance 256)
+                     (or (> distance 2048) (<= (- end start) (* 64 distance))))
                 (and seen (eq (aref seen 0) b) (= (aref seen 1) tick)
                      (= (aref seen 2) start) (= (aref seen 3) end)))
             (let ((text (nelisp--gb-substring b (1- start) (1- end))))
@@ -6065,11 +6067,15 @@ then the program with \\= failing scans on; point itself is never cached."
               (let* ((base (or (aref buffer 7) 1))
                      (limit (or (aref buffer 8) (1+ (aref buffer 14))))
                      (text (if narrowed
-                               (when (<= (- limit base) 4096)
-                                 (let ((slice (buffer-substring-no-properties base limit)))
-                                   (when (or (not fold)
-                                             (not (nlre--search-translate-table regexp slice)))
-                                     slice)))
+                               ;; The Lisp matcher recurses once per character
+                               ;; here, so a long region must stay native too.
+                               (let ((slice (if (<= (- limit base) 4096)
+                                                (buffer-substring-no-properties base limit)
+                                              (nlre--nat-narrow-text buffer (- limit point)))))
+                                 (when (and slice
+                                            (or (not fold)
+                                                (not (nlre--search-translate-table regexp slice))))
+                                   slice))
                              (nlre--nat-searchable-text buffer regexp :probe))))
                 (cond
                  ((null text)
