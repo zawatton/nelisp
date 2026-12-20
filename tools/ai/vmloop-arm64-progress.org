@@ -56,6 +56,9 @@ pending
 evidence: target/vmloop-evidence/step4-par-compare.txt sha256=191e3d1f71d6026d870a097a78df1b958906915523fa3f169a277cb74ae34d83
 
 ** S4.2 Collector stress passes in modes 0 and 2
+#+NOTE: at e14e75dff the vmfast2, regalloc and complete1 stress files give the GNU answer in modes 0 and 2.
+#+NOTE: test/vm-gc-poll-stress.el dies (rc 139) in BOTH modes: it turns the conservative scan off (debug switch 28), and ARM64 has no stack maps to replace it. With that one line removed, 196/196 cases pass in both modes with 5072 forced collections.
+#+NOTE: pending until the stress script of the Linux side has run as well.
 pending
 
 ** S4.3 No timed job is slower in mode 2 than in mode 0
