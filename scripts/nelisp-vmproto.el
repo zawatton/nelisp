@@ -428,6 +428,26 @@ wf_vl_unbind): K is the embedded index or `byte' for a one-byte operand.  A refu
   (vmp--emit-var 22 'set 'byte) (vmp--emit-var 30 'bind 'byte) (vmp--emit-var 23 'set 'word) (vmp--emit-var 31 'bind 'word) (vmp--emit-var 47 'unbind 'word)
   (dotimes (k 5) (vmp--emit-var (+ 41 k) 'unbind (1+ k)))
   (vmp--emit-var 46 'unbind 'byte))
+(defun vmp--emit-handlers ()
+  "pophandler (48), pushconditioncase (49), pushcatch (50) and unwind-protect (142) through wf_vl_hpop,
+wf_vl_hpush and wf_vl_uwpush, which run no Lisp.  A refusal leaves before any effect."
+  (vmp--handler 48 (lambda ()
+    (vmp-ld vmp-rdi vmp-r15 24) (vmp--foot-to-rsi)
+    (vmp-subi vmp-rsp 16) (vmp-call-sym "wf_vl_hpop") (vmp-addi vmp-rsp 16)
+    (vmp--op nil #x85 0 0) (vmp-jcc 'ne 'exit1) (vmp--dispatch)))
+  (vmp--handler 142 (lambda ()
+    (vmp-ld vmp-rdi vmp-r15 24) (vmp--foot-to-rsi) (vmp-ld vmp-rdx vmp-rbx -8)
+    (vmp-subi vmp-rsp 16) (vmp-call-sym "wf_vl_uwpush") (vmp-addi vmp-rsp 16)
+    (vmp--op nil #x85 0 0) (vmp-jcc 'ne 'exit1) (vmp-subi vmp-rbx 8) (vmp--dispatch)))
+  (dolist (op '(49 50))
+    (vmp--handler op (lambda ()
+      (vmp-ld vmp-rdi vmp-r15 24) (vmp--foot-to-rsi)
+      (vmp-movzx16 vmp-rcx (list 'M vmp-r12 0)) (vmp-addi vmp-r12 2)
+      (vmp-ld vmp-rdx vmp-rbx -8)
+      (vmp-mov vmp-r8 vmp-rbx) (vmp-sub64 vmp-r14 vmp-r8) (vmp-shri vmp-r8 3) (vmp-subi vmp-r8 1)
+      (vmp-movi32 vmp-r9 op)
+      (vmp-subi vmp-rsp 16) (vmp-call-sym "wf_vl_hpush") (vmp-addi vmp-rsp 16)
+      (vmp--op nil #x85 0 0) (vmp-jcc 'ne 'exit3) (vmp-subi vmp-rbx 8) (vmp--dispatch)))))
 (defun vmp--gsl (op) (intern (format "gs%d" op)))
 
 
@@ -864,6 +884,7 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
       (dolist (op '(97 114 138 140)) (vmp--handler op (lambda () (vmp--gs op nil))))
       (dolist (op '(175 176 177)) (vmp--handler op (lambda () (vmp--gs op 'byte))))
       (vmp--emit-gen)
+      (vmp--emit-handlers)
       ;; return from an activation this loop pushed (op 135); depth 0 returns through the dispatcher
       (vmp--handler 135 (lambda ()
         (vmp-cmpi (list 'M vmp-r15 8) 0) (vmp-dj 'e 201)

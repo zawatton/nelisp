@@ -402,23 +402,67 @@ Return a reordered plist."
     (dolist (x list) (unless (equal x item) (push x out)))
     (nreverse out)))
 
-(defun emacs-parity-misc--watcher-flag ()
+(defun emacs-parity-misc--nil-unwatched-p (symbol)
+  "Non-nil when no consumer of SYMBOL acts on `set' with a nil value.
+Every watcher must be a symbol with the property `nelisp--ignores-nil',
+and SYMBOL must have no copied alias to mirror."
+  (let ((watchers (gethash symbol emacs-parity-misc--variable-watchers))
+        (quiet t))
+    (and watchers
+         (not (and (boundp 'nelisp--defvaralias-notifications)
+                   (symbolp (gethash symbol nelisp--defvaralias-notifications 0))))
+         (progn
+           (while (and quiet watchers)
+             (setq quiet (and (symbolp (car watchers))
+                              (get (car watchers) 'nelisp--ignores-nil))
+                   watchers (cdr watchers)))
+           quiet))))
+
+(defun emacs-parity-misc--watcher-flag-1 (symbol)
+  "Bring the trapped-write state of SYMBOL alone up to date.
+The registries of every other symbol are unchanged, so adding many
+watchers does not rescan all of them each time."
+  (let* ((home 'emacs-parity-misc--variable-watchers)
+         (had (get home 'nelisp--trapped))
+         (had-quiet (get home 'nelisp--quiet))
+         (was (memq symbol had))
+         (was-quiet (memq symbol had-quiet))
+         (want (or (gethash symbol emacs-parity-misc--variable-watchers)
+                   (and (boundp 'nelisp--defvaralias-notifications)
+                        (symbolp (gethash symbol nelisp--defvaralias-notifications 0)))))
+         (quiet (and want (emacs-parity-misc--nil-unwatched-p symbol))))
+    (unless (and (eq (null was) (null want)) (eq (null was-quiet) (null quiet)))
+      (nelisp--env-globals-op 'variable-set-trapped symbol
+                              (and want (if quiet 2 t))))
+    (cond ((and want (not was)) (put home 'nelisp--trapped (cons symbol had)))
+          ((and was (not want)) (put home 'nelisp--trapped (delq symbol had))))
+    (cond ((and quiet (not was-quiet)) (put home 'nelisp--quiet (cons symbol had-quiet)))
+          ((and was-quiet (not quiet)) (put home 'nelisp--quiet (delq symbol had-quiet))))))
+
+(defun emacs-parity-misc--watcher-flag (&optional symbol)
   "Enable write notifications for user watchers or copied variable aliases.
 Also mark exactly the watched and alias-notified symbols as trapped:
 GNU `add-variable-watcher' sets the symbol's trapped_write, and only
 writes to such a symbol leave the in-line store (data.c set_internal,
 bytecode.c Bvarset).  The evaluator's in-line setters and binders read
-that per-symbol field, so it must equal the registries."
+that per-symbol field, so it must equal the registries.
+With SYMBOL, only that symbol's watchers changed."
   (setq emacs-parity-misc--has-user-watchers
         (> (hash-table-count emacs-parity-misc--variable-watchers) 0)
         emacs-parity-misc--has-copied-aliases
         (> (hash-table-count nelisp--defvaralias-notifications) 0))
-  (when (fboundp 'nelisp--env-globals-op)
+  (when (and symbol (fboundp 'nelisp--env-globals-op))
+    (emacs-parity-misc--watcher-flag-1 symbol))
+  (when (and (null symbol) (fboundp 'nelisp--env-globals-op))
     ;; The trapped set lives on a property: this runs from `defvaralias'
     ;; during bootstrap, before any new global of this file is defined.
-    (let ((want nil)
-          (had (get 'emacs-parity-misc--variable-watchers 'nelisp--trapped)))
-      (maphash (lambda (k _v) (push k want)) emacs-parity-misc--variable-watchers)
+    (let ((want nil) (quiet nil)
+          (had (get 'emacs-parity-misc--variable-watchers 'nelisp--trapped))
+          (had-quiet (get 'emacs-parity-misc--variable-watchers 'nelisp--quiet)))
+      (maphash (lambda (k _v)
+                 (push k want)
+                 (when (emacs-parity-misc--nil-unwatched-p k) (push k quiet)))
+               emacs-parity-misc--variable-watchers)
       (when (boundp 'nelisp--defvaralias-notifications)
         (maphash (lambda (k v) (when (symbolp v) (push k want)))
                  nelisp--defvaralias-notifications))
@@ -427,8 +471,17 @@ that per-symbol field, so it must equal the registries."
           (nelisp--env-globals-op 'variable-set-trapped sym nil)))
       (dolist (sym want)
         (unless (memq sym had)
+          (nelisp--env-globals-op 'variable-set-trapped sym
+                                  (if (memq sym quiet) 2 t))))
+      ;; Whether its watchers ignore nil can change while a symbol stays trapped.
+      (dolist (sym quiet)
+        (when (and (memq sym had) (not (memq sym had-quiet)))
+          (nelisp--env-globals-op 'variable-set-trapped sym 2)))
+      (dolist (sym had-quiet)
+        (when (and (memq sym want) (not (memq sym quiet)))
           (nelisp--env-globals-op 'variable-set-trapped sym t)))
-      (put 'emacs-parity-misc--variable-watchers 'nelisp--trapped want)))
+      (put 'emacs-parity-misc--variable-watchers 'nelisp--trapped want)
+      (put 'emacs-parity-misc--variable-watchers 'nelisp--quiet quiet)))
   (when (fboundp 'nelisp--env-globals-op)
     (nelisp--env-globals-op 'variable-watchers nil
                            (or emacs-parity-misc--has-user-watchers
@@ -522,7 +575,7 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
       (unless (member watch-function existing)
         (puthash symbol (cons watch-function existing)
                  emacs-parity-misc--variable-watchers)))
-    (emacs-parity-misc--watcher-flag)
+    (emacs-parity-misc--watcher-flag symbol)
     nil))
 
 (unless (fboundp 'remove-variable-watcher)
@@ -533,7 +586,7 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
                  watch-function (gethash symbol emacs-parity-misc--variable-watchers))))
       (if left (puthash symbol left emacs-parity-misc--variable-watchers)
         (remhash symbol emacs-parity-misc--variable-watchers)))
-    (emacs-parity-misc--watcher-flag)
+    (emacs-parity-misc--watcher-flag symbol)
     nil))
 
 (unless (fboundp 'get-variable-watchers)

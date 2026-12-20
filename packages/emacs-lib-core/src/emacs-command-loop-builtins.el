@@ -498,6 +498,8 @@ secondary source after `emacs-command-loop--unread-events' is empty."))
       (signal 'quit nil))))
 
 (when (and (fboundp 'nelisp--repr) (fboundp 'add-variable-watcher))
+  ;; A nil value returns at once above, so plain nil writes skip the call.
+  (put 'emacs-command-loop-builtins--quit-flag-watcher 'nelisp--ignores-nil t)
   (add-variable-watcher 'quit-flag
                         #'emacs-command-loop-builtins--quit-flag-watcher))
 

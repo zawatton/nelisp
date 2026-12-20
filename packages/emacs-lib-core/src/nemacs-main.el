@@ -256,6 +256,10 @@ process that owns the live terminal.  Pure keymaps can be retained."
   ;; already did this before dumping, without installing terminal handles.
   (nemacs-main--prepare-image-heap))
 
+(defun nemacs-main--terminal-char-size (&optional _frame)
+  "Return 1, the width and height of a character in a terminal."
+  1)
+
 (defun nemacs-main--prepare-tui-state ()
   "Ensure the pure-Elisp TUI state objects exist and return redisplay.
 This creates the current process's backend, frame, redisplay and event
@@ -283,6 +287,10 @@ restored process then creates its own live terminal handles."
           (setq nemacs-main--frame
                 (emacs-tui-backend-frame-create nemacs-main--backend "main"))
           (nemacs-main--mark-tui-frame-clean))
+        ;; A terminal's pixel is one character.
+        (unless (bound-and-true-p nelisp-gui-frontend--redisplay)
+          (defalias 'frame-char-width #'nemacs-main--terminal-char-size)
+          (defalias 'frame-char-height #'nemacs-main--terminal-char-size))
         (unless (nemacs-main--redisplay-live-p nemacs-main--redisplay)
           (setq nemacs-main--redisplay
                 (emacs-redisplay-init (list :backend nemacs-main--backend))))

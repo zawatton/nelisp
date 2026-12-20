@@ -1184,6 +1184,32 @@ still checks the face mutator when run without that task-specific file."
         (should-not (nth 8 exact))
         (should (nth 8 over)))))))
 
+;; A hash above 30 bits makes the products in the hash bignums, whose number
+;; depends on the hash values and so changes from build to build.
+(ert-deftest emacs-redisplay-test-row-hash-stays-small ()
+  "Row hashes keep to 30 bits, and a spliced row hashes like a filled one."
+  (cl-letf (((symbol-function 'sxhash-equal)
+             (lambda (object) (- most-positive-fixnum (length (format "%S" object))))))
+    (let ((emacs-redisplay--nil-padding-cache nil)
+          (cells (lambda (text)
+                   (vconcat (mapcar (lambda (char)
+                                      (emacs-redisplay--mint-glyph
+                                       :char char :width 1
+                                       :face (if (= (% char 2) 0) 'bold 'italic)))
+                                    text)))))
+      (dolist (flags '(0 #x40000000 #x80000000 #xC0000000))
+        (let ((row (emacs-redisplay--make-glyph-row :glyphs (make-vector 40 nil)))
+              (whole (emacs-redisplay--make-glyph-row :glyphs (make-vector 40 nil))))
+          (emacs-redisplay--fill-row row (funcall cells "some text here") 40 1 15)
+          (setf (emacs-redisplay-glyph-row-hash row)
+                (logxor flags (emacs-redisplay-glyph-row-hash row)))
+          (emacs-redisplay--fill-spliced-row
+           row (funcall cells "some xtext here") 5 40 1 16)
+          (emacs-redisplay--fill-row whole (funcall cells "some xtext here") 40 1 16)
+          (should (<= 0 (emacs-redisplay-glyph-row-hash whole) #x3FFFFFFF))
+          (should (= (emacs-redisplay-glyph-row-hash row)
+                     (emacs-redisplay-glyph-row-hash whole))))))))
+
 (ert-deftest emacs-redisplay-test-xcb-plain-source-retains-truncation-flags ()
   "Plain-source rows retain exact and clipped logical edge flags in the matrix."
   (emacs-redisplay-test--with-fresh-world

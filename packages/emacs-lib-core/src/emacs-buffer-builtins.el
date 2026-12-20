@@ -3723,6 +3723,31 @@ Ignores narrowing (hashes the whole buffer)."
 ;; search.c Freplace_match -> insdel.c replace_range: the buffer and the
 ;; read-only text of the match are checked before anything changes, so a
 ;; rejected replacement leaves point where it was.
+;; search.c update_search_regs: the match data follow the replacement, so
+;; `match-end' after it is the end of the new text (org-list.el relies on it).
+(defvar nlre--last-caps)
+
+(defun emacs-buffer-builtins--update-match-data (old-start old-end change)
+  "Move the match registers by CHANGE for a replaced OLD-START..OLD-END.
+The registers are written directly: a round trip through `match-data' and
+`set-match-data' costs more than a short replacement itself."
+  (let ((caps nlre--last-caps))
+    (cond
+     ((vectorp caps)
+      (let* ((n (length caps)) (new (make-vector n nil)) (i 0) span start end)
+        (while (< i n)
+          (when (setq span (aref caps i))
+            (setq start (car span) end (cdr span))
+            (aset new i
+                  (cons (cond ((<= start old-start) start)
+                              ((>= start old-end) (+ start change))
+                              (t old-start))
+                        (cond ((>= end old-end) (+ end change))
+                              ((> end old-start) old-start)
+                              (t end)))))
+          (setq i (1+ i)))
+        (setq nlre--last-caps new))))))
+
 (defun emacs-buffer-builtins--replace-match-around
     (orig newtext &optional fixedcase literal string subexp)
   "Run ORIG (`replace-match') after GNU's read-only check of the match."
@@ -3738,9 +3763,15 @@ Ignores narrowing (hashes the whole buffer)."
         ;; after-change for the replacement with the match's old length.
         (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi)
         (prog1 (let ((inhibit-modification-hooks t))
-                 (funcall orig newtext fixedcase literal string subexp))
+                 (prog1 (funcall orig newtext fixedcase literal string subexp)
+                   (setq size (- (buffer-size) size))
+                   ;; A packed register holds the whole match, END in its low bits.
+                   (let ((caps nlre--last-caps))
+                     (if (integerp caps)
+                         (unless (= size 0) (setq nlre--last-caps (+ caps size)))
+                       (emacs-buffer-builtins--update-match-data lo hi size)))))
           (emacs-buffer-builtins--run-change-hook
-           'after-change-functions lo (+ hi (- (buffer-size) size)) (- hi lo)))))))
+           'after-change-functions lo (+ hi size) (- hi lo)))))))
 
 (when (and (emacs-buffer-builtins--standalone-p) (fboundp 'replace-match))
   (advice-add 'replace-match :around #'emacs-buffer-builtins--replace-match-around))

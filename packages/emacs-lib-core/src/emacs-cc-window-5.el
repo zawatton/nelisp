@@ -15,7 +15,8 @@
     (let ((win (or window (selected-window))))
       (unless (window-valid-p win)
         (signal 'wrong-type-argument (list 'window-valid-p win)))
-      (car (emacs-window-window-edges win)))))
+      (* (car (emacs-window-window-edges win))
+         (frame-char-width (window-frame win))))))
 (unless (fboundp 'window-pixel-top)
   (defun window-pixel-top (&optional window)
     "Return top pixel edge of window WINDOW."

@@ -1193,6 +1193,69 @@ when OBJECT is a window. Host Emacs already implements this variant."
     (emacs-window-builtins--install-pos-property-window)
   (eval-after-load 'emacs-cc-editfns-1 #'emacs-window-builtins--install-pos-property-window))
 
+;; Font metrics for rows that mix the default font with a CJK fallback font.
+;; They are here because this file comes from the runtime dump: every GUI start
+;; loads nelisp-gui-pango.el and emacs-frame-pixels.el, and few need these.
+
+(defvar nelisp-gui-pango-font)
+(defvar nelisp-gui-pango-font-size)
+(defvar nelisp-gui-pango-dpi)
+(defvar nelisp-gui-pango-line-height)
+(defvar nelisp-gui-pango--realized-font-size)
+(declare-function nelisp-gui-pango--cached-frame-fontset-rules "nelisp-gui-pango"
+                  (frame))
+(declare-function nelisp-gui-pango--font-object-for-family-char "nelisp-gui-pango"
+                  (family character))
+(declare-function nelisp-gui-pango--layout-font-metrics "nelisp-gui-pango"
+                  (family pixel-size weight style))
+(declare-function emacs-redisplay--measure-cjk-pixel-font "emacs-redisplay" (char))
+
+(defvar emacs-window-builtins--fallback-family-cache (make-hash-table :test #'equal)
+  "The fallback family of a character, by character and default font.")
+
+(defun emacs-window-builtins--fallback-family (char)
+  "Return the family that shows the CJK CHAR, or nil if the default font does.
+Unlike `emacs-redisplay--measure-pixel-font' this also works outside a paint."
+  (let* ((rules (condition-case nil
+                    (nelisp-gui-pango--cached-frame-fontset-rules (selected-frame))
+                  (error nil)))
+         (key (list char nelisp-gui-pango-font nelisp-gui-pango-font-size rules))
+         (cached (gethash key emacs-window-builtins--fallback-family-cache 'missing)))
+    (if (not (eq cached 'missing))
+        cached
+      (let* ((font (nelisp-gui-pango--font-object-for-family-char
+                    nelisp-gui-pango-font char))
+             (family
+              (or (and rules
+                       (fboundp 'emacs-cc-fontset-1--family-for-char-in-rules)
+                       (emacs-cc-fontset-1--family-for-char-in-rules char rules))
+                  (and (not (and font (equal (font-get font :family)
+                                             nelisp-gui-pango-font)))
+                       (cdr-safe (emacs-redisplay--measure-cjk-pixel-font char))))))
+        (when (>= (hash-table-count emacs-window-builtins--fallback-family-cache) 1024)
+          (clrhash emacs-window-builtins--fallback-family-cache))
+        (puthash key family emacs-window-builtins--fallback-family-cache)))))
+
+(defvar emacs-window-builtins--family-row-height-cache (make-hash-table :test #'equal))
+
+(defun emacs-window-builtins--row-height-with-family (family)
+  "Return GNU's height of a row that mixes the default font with FAMILY.
+It is the larger ascent plus the larger descent of the two fonts."
+  (let* ((size (or nelisp-gui-pango--realized-font-size nelisp-gui-pango-font-size))
+         (key (list family nelisp-gui-pango-font size nelisp-gui-pango-dpi
+                    nelisp-gui-pango-line-height)))
+    (or (gethash key emacs-window-builtins--family-row-height-cache)
+        (let* ((own (nelisp-gui-pango--layout-font-metrics
+                     nelisp-gui-pango-font size 400 0))
+               (other (nelisp-gui-pango--layout-font-metrics family size 400 0))
+               (ascent (round (nth 2 own)))
+               (other-ascent (round (nth 2 other)))
+               (total (+ (max ascent other-ascent)
+                         (max (- (nth 1 own) ascent)
+                              (- (nth 1 other) other-ascent)))))
+          (puthash key (+ nelisp-gui-pango-line-height (- total (nth 1 own)))
+                   emacs-window-builtins--family-row-height-cache)))))
+
 (provide 'emacs-window-builtins)
 
 ;;; emacs-window-builtins.el ends here
