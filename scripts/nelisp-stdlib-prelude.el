@@ -5969,6 +5969,32 @@ this count and the buffer's text tick are unchanged.  Face writes leave it alone
   "Owner buffer -> [TICK EPOCH RESULT] for `nelisp--syntax-keys-ranges'.
 RESULT is `absent', a list of ranges, or `dense'.")
 
+(defvar nelisp--synmemo-table (make-hash-table :test 'eq :weakness 'key)
+  "Owner buffer -> memo of the native syntax-property proof.
+The vector is [TICK KEY GEN CT SEEN COUNT ENTRIES OFF], kept by
+`nlre--synmemo-ask'; an entry is [CLASSES FRONTIER SPANS].")
+
+(defun nelisp--synmemo-clip (buffer start)
+  "Forget what the syntax-property proof knows of BUFFER's text from offset START on.
+A writer that adds, replaces or removes a `syntax-table' or `category' key at or
+after START calls this.  Each entry keeps the text below START and drops the
+unsafe spans that reach past it, so the next question examines only the changed
+tail.  Other buffers keep their memos."
+  (when (> (hash-table-count nelisp--synmemo-table) 0)
+    (let ((m (gethash (nelisp--syntax-keys-owner (or buffer nelisp--current-buffer))
+                      nelisp--synmemo-table)))
+      (when m
+        (let ((l (aref m 6)))
+          (while l
+            (let* ((e (car l)) (f (aref e 1)) (sp (aref e 2)))
+              (when (> f start) (setq f start))
+              (while (and sp (> (cdar sp) start))
+                (when (< (caar sp) f) (setq f (caar sp)))
+                (setq sp (cdr sp)))
+              (aset e 1 f)
+              (aset e 2 sp))
+            (setq l (cdr l))))))))
+
 (defun nelisp--syntax-keys-owner (buffer)
   "Return the buffer that owns BUFFER's text: its base buffer, or BUFFER itself."
   (if (or (bound-and-true-p emacs-buffer-builtins--indirect-made)
@@ -23175,12 +23201,29 @@ Keep the change result for `put' too; public callers mask its return value."
   ;; a single put is tested with the field/category key test below.
   (unless (or (stringp object) (eq operation 'put)
               (eq operation 'remove) (eq operation 'remove-list))
-    (let ((keys payload))
+    (let ((keys payload) (clipped nil))
       (while (consp keys)
         (if (or (eq (car keys) 'syntax-table) (eq (car keys) 'category))
             (progn (nelisp--syntax-keys-note (or object nelisp--current-buffer) start end)
-                   (setq keys nil))
-          (setq keys (cdr-safe (cdr keys)))))))
+                   (nelisp--synmemo-clip object start)
+                   (setq clipped t keys nil))
+          (setq keys (cdr-safe (cdr keys)))))
+      ;; Replacing the whole plist can remove a key the payload does not name.
+      (when (and (eq operation 'set) (not clipped))
+        (nelisp--synmemo-clip object start))))
+  ;; A removal never adds a key, but it can uncover another one (a category
+  ;; under a syntax-table), which the proof memo must not remember.
+  (when (and (or (eq operation 'remove) (eq operation 'remove-list))
+             (not (stringp object)))
+    (let ((keys payload) (plistp (eq operation 'remove)))
+      (while (consp keys)
+        (if (or (eq (car keys) 'syntax-table) (eq (car keys) 'category))
+            (progn (nelisp--synmemo-clip object start) (setq keys nil))
+          (setq keys (if plistp (cdr-safe (cdr keys)) (cdr keys)))))))
+  (when (and (eq operation 'put)
+             (or (eq payload 'syntax-table) (eq payload 'category))
+             (not (stringp object)))
+    (nelisp--synmemo-clip object start))
   ;; Only field/category keys or a whole-plist replacement can change
   ;; physical field presence. Other attributes preserve either cached state.
   ;; Ordinary single-property writes need only compare their key. Inspect the
