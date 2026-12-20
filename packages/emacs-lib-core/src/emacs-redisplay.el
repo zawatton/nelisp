@@ -9496,6 +9496,14 @@ and those after it copied, since other rows may hold the same records."
                           buffer))
                (text (with-current-buffer buffer
                        (buffer-substring-no-properties row-start new-row-end)))
+               ;; Glyphs of a row of its own height carry its font size.
+               (emacs-redisplay--pixel-variable-row-height-p
+                (or emacs-redisplay--pixel-variable-row-height-p
+                    (and (emacs-redisplay-glyph-row-pixel-height row) t)))
+               (emacs-redisplay--rebuild-pixel-face-cache
+                (or emacs-redisplay--rebuild-pixel-face-cache
+                    (and emacs-redisplay--pixel-variable-row-height-p
+                         (make-hash-table :test #'equal))))
                (spliced
                 (and (null numbers) (null silent) (null overlays)
                      (eq buffer (current-buffer))
