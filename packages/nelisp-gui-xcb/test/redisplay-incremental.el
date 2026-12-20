@@ -3088,7 +3088,8 @@
   (with-temp-buffer
     (insert "abc\ndef")
     (goto-char 4)
-    (let* ((window (emacs-window-selected-window))
+    (let* ((current t)
+           (window (emacs-window-selected-window))
            (handle (emacs-redisplay--make-handle :id "r22-motion" :alive-p t))
            (row0 (emacs-redisplay--make-glyph-row
                   :glyphs (vector (emacs-redisplay--make-glyph :char ?a :buf-pos 1)
@@ -3104,9 +3105,16 @@
                     :rows (vector row0 row1) :width 3 :height 2 :window window)))
       (let ((nelisp-gui-frontend--redisplay handle))
         (cl-letf (((symbol-function 'emacs-redisplay--get-matrix)
-                   (lambda (&rest _args) matrix)))
+                   (lambda (&rest _args) matrix))
+                  ((symbol-function 'emacs-window--redisplay-matrix-current-p)
+                   (lambda (&rest _args) current)))
           (should (= 1 (emacs-redisplay-move-point-vertically 1 1)))
-          (should (= 6 (point))))))))
+          (should (= 6 (point)))
+          ;; Rows of an older buffer state must not move point.
+          (setq current nil)
+          (goto-char 4)
+          (should-not (emacs-redisplay-move-point-vertically 1 1))
+          (should (= 4 (point))))))))
 
 (ert-deftest gui-incremental/previous-line-uses-display-matrix-motion-for-standard-gui-buffer ()
   (with-temp-buffer
