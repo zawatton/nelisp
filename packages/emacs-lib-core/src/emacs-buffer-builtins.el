@@ -2209,7 +2209,9 @@ Same effects as `--commit-native-property-change' with undo disabled."
                                  (null emacs-buffer-builtins--after-change-buffer)
                                  (null (nelisp-buffer-overlays buffer))
                                  (not (if flags
-                                          (/= 0 (logand flags 4))
+                                          ;; Not `/=': its late compiler macro would make
+                                          ;; the native row differ from the live code.
+                                          (not (= 0 (logand flags 4)))
                                         (emacs-buffer-builtins--property-hooks-p
                                          root start end))))))
                  ;; No read-only text in the range and a writable buffer: nothing to check.
