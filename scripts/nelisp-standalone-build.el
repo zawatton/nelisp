@@ -36359,9 +36359,6 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                    ((or (= id -14) (= id -15))
                     (m5_fx_primitive_run id slot argc argc slot env 0))
                    ((= id 116) (nl_directcall_text_run id slot argc slot))
-                   ((= (logior id 1) 143)
-                    (let* ((word (nl_fl_value id slot argc)))
-                      (if (= word 0) -3 (seq (ptr-write-u64 slot 0 word) 0))))
                    (t
                     (let* ((b (if (> argc 1) (heap-read-u64 slot 8) 3))
                            (word
@@ -36373,7 +36370,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                              ((= id 101)
                               (nl_directcall_hash_get_leaf_w a b
                                 (if (= argc 3) (heap-read-u64 slot 16) 3)))
-                             ((= id 120) (bf_fmt_ascii_leaf_w a (+ slot 8) (+ slot (* argc 8))))
+                             ;; High ids share one test, so the common leaves pay nothing for them.
+                             ((>= id 120)
+                              (if (= id 120) (bf_fmt_ascii_leaf_w a (+ slot 8) (+ slot (* argc 8)))
+                                (if (>= id 142) (nl_fl_value id slot argc)
+                                  (nl_directcall_leaf_value id a b env))))
                              ((if (= id 100) (/= argc 2) 0) 0)
                              (t (nl_directcall_leaf_value id a b env)))))
                       (if (= word 0) -3 (seq (ptr-write-u64 slot 0 word) 0))))))
@@ -76689,9 +76690,6 @@ remains the reference. No production hit/fallback counters are emitted."
          (t 0)))
       (defun nl_directcall_run (id base argc result env)
         (cond
-         ((= (logior id 1) 143)
-          (let* ((word (nl_fl_value id base argc)))
-            (if (= word 0) -3 (m5_fx_take word result))))
          ;; Reuse the file helpers' word bodies. A zero result declines to
          ;; the ordinary entry, which owns allocation failure and its signal.
          ((or (= id 132) (= id 133))
@@ -76743,7 +76741,8 @@ remains the reference. No production hit/fallback counters are emitted."
               ;; Keep new high IDs inside the existing range branch: ordinary
               ;; primitives must not pay another comparison for commandp.
               (if (>= id 136)
-                  (let* ((word (nl_directcall_leaf_value id (ptr-read-u64 base 0) 3 env)))
+                  (let* ((word (if (>= id 142) (nl_fl_value id base argc)
+                                 (nl_directcall_leaf_value id (ptr-read-u64 base 0) 3 env))))
                     (if (= word 0) -3 (m5_fx_take word result)))
               (if (= id 135)
                   (let* ((word (bf_commandp_values_w

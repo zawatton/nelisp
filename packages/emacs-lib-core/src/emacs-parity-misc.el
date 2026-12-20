@@ -432,22 +432,32 @@ that per-symbol field, so it must equal the registries."
   (when (fboundp 'nelisp--env-globals-op)
     ;; The trapped set lives on a property: this runs from `defvaralias'
     ;; during bootstrap, before any new global of this file is defined.
-    (let ((want nil)
-          (had (get 'emacs-parity-misc--variable-watchers 'nelisp--trapped)))
-      (maphash (lambda (k _v) (push k want)) emacs-parity-misc--variable-watchers)
+    (let ((want nil) (quiet nil)
+          (had (get 'emacs-parity-misc--variable-watchers 'nelisp--trapped))
+          (had-quiet (get 'emacs-parity-misc--variable-watchers 'nelisp--quiet)))
+      (maphash (lambda (k _v)
+                 (push k want)
+                 (when (emacs-parity-misc--nil-unwatched-p k) (push k quiet)))
+               emacs-parity-misc--variable-watchers)
       (when (boundp 'nelisp--defvaralias-notifications)
         (maphash (lambda (k v) (when (symbolp v) (push k want)))
                  nelisp--defvaralias-notifications))
       (dolist (sym had)
         (unless (memq sym want)
           (nelisp--env-globals-op 'variable-set-trapped sym nil)))
-      ;; Every wanted symbol is set again: whether its watchers ignore nil can
-      ;; change while it stays trapped.
       (dolist (sym want)
-        (nelisp--env-globals-op
-         'variable-set-trapped sym
-         (if (emacs-parity-misc--nil-unwatched-p sym) 2 t)))
-      (put 'emacs-parity-misc--variable-watchers 'nelisp--trapped want)))
+        (unless (memq sym had)
+          (nelisp--env-globals-op 'variable-set-trapped sym
+                                  (if (memq sym quiet) 2 t))))
+      ;; Whether its watchers ignore nil can change while a symbol stays trapped.
+      (dolist (sym quiet)
+        (when (and (memq sym had) (not (memq sym had-quiet)))
+          (nelisp--env-globals-op 'variable-set-trapped sym 2)))
+      (dolist (sym had-quiet)
+        (when (and (memq sym want) (not (memq sym quiet)))
+          (nelisp--env-globals-op 'variable-set-trapped sym t)))
+      (put 'emacs-parity-misc--variable-watchers 'nelisp--trapped want)
+      (put 'emacs-parity-misc--variable-watchers 'nelisp--quiet quiet)))
   (when (fboundp 'nelisp--env-globals-op)
     (nelisp--env-globals-op 'variable-watchers nil
                            (or emacs-parity-misc--has-user-watchers

@@ -3733,9 +3733,6 @@ The registers are written directly: a round trip through `match-data' and
 `set-match-data' costs more than a short replacement itself."
   (let ((caps nlre--last-caps))
     (cond
-     ;; Packed: the whole match is the only register, so it was replaced.
-     ((fixnump caps)
-      (setq nlre--last-caps (vector (cons old-start (+ old-end change)))))
      ((vectorp caps)
       (let* ((n (length caps)) (new (make-vector n nil)) (i 0) span start end)
         (while (< i n)
@@ -3767,10 +3764,14 @@ The registers are written directly: a round trip through `match-data' and
         (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi)
         (prog1 (let ((inhibit-modification-hooks t))
                  (prog1 (funcall orig newtext fixedcase literal string subexp)
-                   (emacs-buffer-builtins--update-match-data
-                    lo hi (- (buffer-size) size))))
+                   (setq size (- (buffer-size) size))
+                   ;; A packed register holds the whole match, END in its low bits.
+                   (if (fixnump nlre--last-caps)
+                       (unless (= size 0)
+                         (setq nlre--last-caps (+ nlre--last-caps size)))
+                     (emacs-buffer-builtins--update-match-data lo hi size))))
           (emacs-buffer-builtins--run-change-hook
-           'after-change-functions lo (+ hi (- (buffer-size) size)) (- hi lo)))))))
+           'after-change-functions lo (+ hi size) (- hi lo)))))))
 
 (when (and (emacs-buffer-builtins--standalone-p) (fboundp 'replace-match))
   (advice-add 'replace-match :around #'emacs-buffer-builtins--replace-match-around))
