@@ -27736,6 +27736,22 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              0)
            (nl_root_release env mark)
            rc))))
+    (defun wf_bytecode_unwind_records (env aux n remaining)
+      ;; Undo the N newest events when all of them are in-place records, whatever their kinds, as
+      ;; `wf_bytecode_unwind_step' does for the records.  Nothing is folded into the list, so no
+      ;; call record's cut has to be rebased.  REMAINING and the answer as there.  The caller
+      ;; checked that AUX holds N records.
+      (let* ((rc 0) (left remaining))
+        (seq
+         (while (if (= rc 0) (> n 0) 0)
+           (let* ((slot (+ aux (+ 88 (* (sar (ptr-read-u64 aux 96) 2) 16)))))
+             (seq
+              (if (= (wf_bytecode_cleanup_kind_p (ptr-read-u64 slot 0)) 1)
+                  (if (= (wf_bytecode_unwind_inline_cleanup env aux slot) 0) 0 (setq rc 1))
+                (setq left (- left (m5_fx_pop_event env aux left))))
+              (setq n (- n 1)))))
+         (ptr-write-u64 (+ aux 24) 0 (+ (shl left 2) 1))
+         rc)))
     (defun wf_bytecode_unwind_step (env aux target remaining)
       ;; Undo the events of AUX's unwinds stack down to the list tail TARGET,
       ;; innermost first, one at a time (GNU unbind_to, eval.c:3624-3651): pop
@@ -34115,6 +34131,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                               (setq done 4))
                           (if (if (> operand 0) (= (wf_bytecode_w_fast_unbind env aux operand) 0) 0)
                               0
+                              (if (if (> operand 0) (>= count operand) 0)
+                                  (seq (setq done (if (= (wf_bytecode_unwind_records env aux operand bindings) 0) done 4))
+                                       (setq bindings (sar (heap-read-u64 (+ aux 24) 0) 2)))
                       (let* ((target (wf_bytecode_w_aux_unwinds env aux))
                              (k 0))
                         (seq
@@ -34128,7 +34147,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                             (if (= (wf_bytecode_unwind_to env aux target bindings) 0)
                                 (setq bindings (sar (heap-read-u64 (+ aux 24) 0) 2))
                               (seq (setq bindings (sar (heap-read-u64 (+ aux 24) 0) 2))
-                                   (setq done 4)))))))))))
+                                   (setq done 4))))))))))))
                      ((= base 165)
                       (if (< sp 2)
                           (seq (setq bad-op raw) (setq done 2))
