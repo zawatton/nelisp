@@ -145,9 +145,17 @@ with open(OUT, 'w') as o:
             if m.group(1) in lispname and lispname[m.group(1)] in seen:
                 ch = {' ': '?\\s', '\\n': '?\\n', '\\t': '?\\t'}.get(m.group(2), '?' + m.group(2))
                 sets.append((lispname[m.group(1)], ch, 't' if m.group(3) == 'Qt' else 'nil'))
-    if sets:
+    # character.c: char_table_set_range (Vchar_width_table, 0x80, 0x9F, 4).
+    ranges = []
+    for f in files:
+        for m in re.finditer(r"char_table_set_range\s*\(\s*(V\w+)\s*,\s*(0x[0-9A-Fa-f]+)\s*,\s*(0x[0-9A-Fa-f]+)\s*,\s*make_fixnum\s*\(\s*(\d+)\s*\)\s*\)", text[f]):
+            if m.group(1) in lispname and lispname[m.group(1)] in seen:
+                ranges.append((lispname[m.group(1)], int(m.group(2), 16), int(m.group(3), 16), m.group(4)))
+    if sets or ranges:
         o.write("\n;; Char-table entries that syms_of_* set after creating the table.\n")
         for n, ch, v in sets:
             o.write(f"(when (char-table-p {n}) (aset {n} {ch} {v}))\n")
+        for n, lo, hi, v in ranges:
+            o.write(f"(when (char-table-p {n}) (set-char-table-range {n} '(#x{lo:X} . #x{hi:X}) {v}))\n")
     o.write("\n(provide 'emacs-c-vars-gnu)\n;;; emacs-c-vars-gnu.el ends here\n")
 print(f"vars={len(res)} skipped={len(set(n for n,_ in skipped) - seen)} buffer-local={sum(1 for r in res if r[2])}")
