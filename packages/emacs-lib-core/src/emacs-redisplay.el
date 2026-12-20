@@ -10144,19 +10144,16 @@ needs no row count: the painted rows still show point's line."
 (defun emacs-redisplay--centered-start (window point height)
   "Return the start that puts POINT in the middle of HEIGHT rows of WINDOW.
 The current buffer must be WINDOW's.  When a line above point wraps, GNU
-31.1 leaves one row more above point if HEIGHT is odd, or if point ends the
-buffer and the middle row begins a line."
-  ;; This rule is fitted to GNU's output, not taken from xdisp.c.  It was
-  ;; fitted to windows of 20, 21, 22 and 25 rows over 200 short lines, each
-  ;; third one followed by a line of 190 characters (and the same without the
-  ;; long lines, or folded), with point sent to the end, the middle, and just
-  ;; above and below the window; and to the end of a 22-row window over 120
-  ;; pairs of a short and a 104 to 384 character line.
+31.1 leaves one row more above point if HEIGHT is odd."
+  ;; This rule is fitted to GNU's output, not taken from xdisp.c.  It gives
+  ;; GNU's start in 719 of 720 cases: windows of 20 to 25 rows over 40 texts
+  ;; of short lines mixed with lines of 60 to 389 characters, with point sent
+  ;; to the end, the middle and near the end.  A probe must wait until the
+  ;; frame has its new height: GNU resizes late, and an earlier fit to wrongly
+  ;; labelled heights had a special case for the end of the buffer.
   (let* ((rows (/ height 2))
          (start (car (emacs-window-builtins--gui-motion-scan point (- rows) window)))
-         (line (and (or (= 1 (% height 2))
-                        (and (= point (point-max))
-                             (or (= start (point-min)) (eq (char-before start) ?\n))))
+         (line (and (= 1 (% height 2))
                     (emacs-redisplay--move-by-visible-lines
                      (current-buffer)
                      (emacs-window-builtins--visible-line-start point t)

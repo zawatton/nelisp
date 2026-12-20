@@ -471,6 +471,19 @@ renamed to a private uninterned symbol.  Returns (RENAMED-SYMBOL . FORM)."
                (should (= 1 calls))))
            (should-not emacs-window-builtins--shared-rows)))))))
 
+(ert-deftest emacs-window-builtins-test-centered-start-at-buffer-end ()
+  "Point at the end of wrapped text is centred as GNU Emacs 31.1 does it."
+  (with-temp-buffer
+    (dotimes (i 200)
+      (insert (format "%03d line\n" i))
+      (when (= 0 (% i 3)) (insert (make-string 190 ?w) "\n")))
+    (emacs-window-builtins-test--call-with-gui-rows
+     80
+     (lambda (window)
+       (dolist (case '((20 . 14180) (21 . 14171) (22 . 14171) (25 . 14153)))
+         (should (= (cdr case) (emacs-redisplay--centered-start
+                                window (point-max) (car case)))))))))
+
 (ert-deftest emacs-window-builtins-test-visible-lines-count-empty-lines ()
   "Without hidden text, visible lines are the lines `forward-line' counts.
 A fold takes no line, whichever way it is crossed."
