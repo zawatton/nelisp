@@ -311,3 +311,7 @@ hcc	2	1044017	verify
 hct	2	1326672	verify
 huw	2	1884809	verify
 qfn	2	44796776	verify
+# narrow1: nrw = object regexp over a narrowed 200-line Org region (about 15k characters from point to the link); cfl = c-mode font-lock of a 60-line C buffer with preprocessor lines.
+# Measured on r164ctl (base e349ac2db), CPU 4, pmcrun2, (Ir(N=3) - Ir(0)) / 3, two runs within 2k Ir.
+nrw	3	222134000	verify
+cfl	3	1277499000	verify
