@@ -3898,6 +3898,99 @@ every ASCII start, because its canon may map C to an ASCII character."
           (setq remaining (cdr remaining)))))
     (apply #'concat prefix instructions)))
 
+(defvar nlre--nat-point-mode nil
+  "While compiling a program for `\\=': `empty' or `fail' replaces each \\=.")
+
+(defun nlre--point-subst (x mode)
+  "Copy tree X, replacing each (:point) node as MODE says.
+`empty' is a zero-width match; `fail' can never match (end of text, then a
+character)."
+  (cond
+   ((not (consp x)) x)
+   ((eq (car x) :point)
+    (if (eq mode 'empty) (list :seq nil) (list :seq (list (list :eos) (list :lit ?a)))))
+   (t (nlre--point-subst-list x mode))))
+
+(defun nlre--point-subst-list (x mode)
+  (cons (nlre--point-subst (car x) mode)
+        (let ((tail (cdr x)))
+          (if (consp tail) (nlre--point-subst-list tail mode) tail))))
+
+(defun nlre--point-has-p (x)
+  (and (consp x)
+       (or (eq (car x) :point)
+           (let ((found nil))
+             (while (and (consp x) (not found))
+               (setq found (nlre--point-has-p (car x)) x (cdr x)))
+             found))))
+
+(defun nlre--point-check (node zero)
+  "Check that every \\= in NODE is reached with nothing consumed.
+ZERO is true while nothing has been consumed since the match start.  Return
+(OK . ZERO-AFTER)."
+  (let ((tag (car node)))
+    (cond
+     ((eq tag :point) (if zero (cons t t) (list nil)))
+     ((memq tag '(:bos :eos :bol :eol :wordb :wordedge :symedge)) (cons t zero))
+     ((eq tag :seq) (nlre--point-check-list (nth 1 node) zero))
+     ((eq tag :alt)
+      (let ((branches (nth 1 node)) (ok t) (after t))
+        (while (and branches ok)
+          (let ((r (nlre--point-check-list (pop branches) zero)))
+            (setq ok (car r) after (and after (cdr r)))))
+        (if ok (cons t after) (list nil))))
+     ((eq tag :group) (nlre--point-check (nth 2 node) zero))
+     ((nlre--point-has-p node) (list nil))
+     (t (cons t nil)))))
+
+(defun nlre--point-check-list (nodes zero)
+  (let ((ok t))
+    (while (and nodes ok)
+      (let ((r (nlre--point-check (pop nodes) zero)))
+        (setq ok (car r) zero (cdr r))))
+    (if ok (cons t zero) (list nil))))
+
+(defvar nlre--nat-point-ok (make-hash-table :test 'equal)
+  "Regexp -> t when every \\= sits at the match start, else :no.")
+
+(defvar nlre--nat-point-tables (make-vector 12 nil)
+  "Program caches for \\= regexps, by mode, capability and case folding.")
+
+(defun nlre--nat-point-ok-p (regexp)
+  "True when REGEXP can run natively as a pair of \\=-free programs.
+GNU's \\= holds at the live point, which no cached program may keep.  When
+every \\= is reached before any text is consumed, it can only hold where the
+match starts at point.  The program with \\= empty then answers the match
+that starts at point and the program with \\= failing answers the others."
+  (let ((cached (gethash regexp nlre--nat-point-ok)))
+    (unless cached
+      (let ((parsed (nlre--parse-tree regexp nil)))
+        (setq cached (if (car (nlre--point-check (aref parsed 4) t)) t :no))
+        (when (>= (hash-table-count nlre--nat-point-ok) 500)
+          (clrhash nlre--nat-point-ok))
+        (puthash (copy-sequence regexp) cached nlre--nat-point-ok)))
+    (eq cached t)))
+
+(defun nlre--nat-point-entry (regexp fold mode kind)
+  "Cached (PROGRAM . GROUPS) of REGEXP with \\= as MODE.
+KIND 0 allows class programs, 1 syntax assertions only, 2 every anchored opcode."
+  (let* ((index (+ (if (eq mode 'fail) 6 0) (* 2 kind) (if fold 1 0)))
+         (table (or (aref nlre--nat-point-tables index)
+                    (aset nlre--nat-point-tables index (make-hash-table :test 'equal))))
+         (nlre--nat-point-mode mode))
+    (cond ((= kind 0) (nlre--nat-cache-entry regexp table fold nil t t))
+          ((= kind 1) (nlre--nat-cache-entry regexp table fold nil t nil))
+          (t (nlre--nat-cache-entry regexp table fold nil t 'any)))))
+
+(defun nlre--nat-point-programs (regexp fold)
+  "Return (AT-POINT . ELSEWHERE) entries for a \\= REGEXP, or nil."
+  (and (nlre--nat-point-ok-p regexp)
+       (let ((a (or (nlre--nat-point-entry regexp fold 'empty 0)
+                    (nlre--nat-point-entry regexp fold 'empty 1)))
+             (b (or (nlre--nat-point-entry regexp fold 'fail 0)
+                    (nlre--nat-point-entry regexp fold 'fail 1))))
+         (and a b (= (cdr a) (cdr b)) (cons a b)))))
+
 (defun nlre--nat-compile (pat fold)
   "Return the native program string for regexp PAT under FOLD, or nil."
   (let ((n (length pat)))
@@ -3912,7 +4005,9 @@ every ASCII start, because its canon may map C to an ASCII character."
        (catch 'nlre--nat-decline
 	(let* ((nlre--fold fold) (nlre--translate-table nil)
                (parsed (nlre--parse-tree pat search-spaces-regexp))
-               (ast (aref parsed 4))
+               (ast (if nlre--nat-point-mode
+                        (nlre--point-subst (aref parsed 4) nlre--nat-point-mode)
+                      (aref parsed 4)))
                (nlre--nat-ng (aref parsed 5))
                (nlre--nat-code
                 (prog1 (or nlre--nat-spare-code
@@ -5493,7 +5588,7 @@ once per search.  DISTANCE is how far the search may travel."
                  (if (aref buffer 3) (aref table 6)
                    (= (aref buffer 14) (aref buffer 18))))))))
 
-(defun nlre--nat-run-region (entry buffer text start limit n)
+(defun nlre--nat-run-region (entry buffer text start limit n &optional anchored)
   "Run ENTRY on the region TEXT of BUFFER, whose length is N.
 START and LIMIT are region indexes; a negative LIMIT encodes a backward bound."
   (if (> (length nlre--nat-caps) 460)
@@ -5501,12 +5596,13 @@ START and LIMIT are region indexes; a negative LIMIT encodes a backward bound."
                          (setq nlre--nat-scratch (make-string 3200000 0)))))
         (aset nlre--nat-caps 460 buffer)
         (let ((answer (if (>= (aref (car entry) 9) 64)
-                          (nlre--nat-run entry text start limit nil n t)
+                          (nlre--nat-run entry text start limit anchored n t)
                         (nelisp--rx-exec (car entry) text start limit
-                                         (- -1 (* 2 n)) nlre--nat-caps scratch))))
+                                         (- -1 (+ (* 2 n) (if anchored 1 0)))
+                                         nlre--nat-caps scratch))))
           (aset nlre--nat-caps 460 -1)
           answer))
-    (nlre--nat-run entry text start limit nil n)))
+    (nlre--nat-run entry text start limit anchored n)))
 
 (defun nlre--nat-bsearch-narrow (entry b regexp bound noerror)
   "Native forward search of ENTRY in narrowed buffer B; t when declined.
@@ -5648,6 +5744,64 @@ a memoized copy of the region and positions are shifted by its start."
                     (aset b 12 (if (= np (1+ blen)) nil np))
                     np))))))))))))
 
+(defun nlre--nat-bsearch-point (regexp bound noerror)
+  "Native forward search for REGEXP holding \\= only at the match start.
+Return t when declined.  The program with \\= empty runs anchored at point,
+then the program with \\= failing scans on; point itself is never cached."
+  (let ((b nelisp--current-buffer))
+    (if (or (null b) (not (stringp regexp)) (not nlre--nat-have)
+            (not (string-search "\\=" regexp))
+            (not (nlre--nat-layout-ok b)) search-spaces-regexp nlre--cap-track
+            (and bound (or (not (integerp bound))
+                           (< bound (or (aref b 12) (1+ (aref b 13)))))))
+        t
+      (let* ((programs (nlre--nat-point-programs regexp (and case-fold-search t)))
+             (blen (aref b 13))
+             (pt (or (aref b 12) (1+ blen)))
+             (narrowed (or (aref b 7) (aref b 8)))
+             (base (if narrowed (or (aref b 7) 1) 1))
+             (end (if narrowed (or (aref b 8) (1+ (aref b 14))) (1+ (aref b 14))))
+             (lim (if bound (min bound end) end)))
+        (if (or (null programs) (> pt lim)
+                (and narrowed (not (nlre--nat-narrow-fold-ok b regexp))))
+            t
+          (let* ((ea (car programs)) (eb (cdr programs))
+                 (text (and (or (= 0 (logand (aref (car ea) 8) 48))
+                                (nlre--nat-entry-ready ea lim))
+                            (or (= 0 (logand (aref (car eb) 8) 48))
+                                (nlre--nat-entry-ready eb lim))
+                            (if narrowed
+                                (nlre--nat-narrow-text b (- lim pt))
+                              (nlre--nat-searchable-text b regexp ea))))
+                 (n (- end base))
+                 (start (- pt base))
+                 (limit (- lim base))
+                 (entry ea)
+                 (result nil))
+            (if (null text) t
+              (setq result (if narrowed
+                               (nlre--nat-run-region ea b text start limit n t)
+                             (nlre--nat-run-buffer ea b text start limit t)))
+              (when (null result)
+                (setq entry eb
+                      result (if narrowed
+                                 (nlre--nat-run-region eb b text start limit n)
+                               (nlre--nat-run-buffer eb b text start limit nil))))
+              (cond
+               ((eq result t) t)
+               (result
+                (let ((next (+ base (aref nlre--nat-caps 1))))
+                  (unless inhibit-changing-match-data
+                    (if (and (= (cdr entry) 1) (< next #x40000000))
+                        (setq nlre--last-caps (+ result (* base #x80000001)))
+                      (nlre--nat-publish (cdr entry) base))
+                    (setq nlre--last-buffer b))
+                  (aset b 12 (unless (= next (1+ blen)) next))
+                  next))
+               ((null noerror) (signal 'search-failed (list regexp)))
+               ((eq noerror t) nil)
+               (t (aset b 12 (unless (= lim (1+ blen)) lim)) nil)))))))))
+
 (defun nlre--nat-looking-at (regexp)
   "Match a single literal directly at point, otherwise try the native program."
   (if (and (stringp regexp) (= (length regexp) 1)
@@ -5717,7 +5871,11 @@ a memoized copy of the region and positions are shifted by its start."
             search-spaces-regexp)
         t
       (let* ((fold (and case-fold-search t))
-             (entry (nlre--nat-anchored-program regexp fold))
+             (entry (or (nlre--nat-anchored-program regexp fold)
+                        ;; \= holds at point, where a looking-at match starts.
+                        (and (string-search "\\=" regexp)
+                             (nlre--nat-point-ok-p regexp)
+                             (nlre--nat-point-entry regexp fold 'empty 2))))
              (program (car entry))
              (op (and program (aref program (* 4 nlre--nat-header)))))
         (cond
@@ -6807,6 +6965,9 @@ The scan of REGEXP is memoized: it depends only on the pattern's text."
 	  (and (eq r t) nlre--nat-have nlre--nat-cls-enable
 	       (or (null count) (eq count 1)))
 	(setq r (nlre--nat-bsearch-cls regexp bound noerror)))
+      (when
+	  (and (eq r t) nlre--nat-have (or (null count) (eq count 1)))
+	(setq r (nlre--nat-bsearch-point regexp bound noerror)))
       (if (eq r t)
 	  (nlre--re-search-forward-lisp regexp bound noerror count)
 	r))))
@@ -7459,9 +7620,18 @@ regexp syntax in them."
         (when (or (< start (- 0 (length s))) (> start (length s)))
           (signal 'args-out-of-range (list s start)))
         (when (< start 0) (setq start (+ (length s) start))))
-      (let ((result (if nlre--nat-have
-                        (nlre--nat-sm re s start nil inhibit-modify fold t)
-                      t)))
+      (let ((result (cond
+                     ((and nlre--nat-have (= (length re) 0) (not nlre--cap-track))
+                      ;; The empty regexp matches the empty string at START.
+                      (let ((at (or start 0)))
+                        (unless inhibit-modify
+                          (aset nlre--nat-caps 0 at)
+                          (aset nlre--nat-caps 1 at)
+                          (setq nlre--last-caps (logior (ash at 31) at)))
+                        at))
+                     (nlre--nat-have
+                      (nlre--nat-sm re s start nil inhibit-modify fold t))
+                     (t t))))
         (when (eq result t)
           (setq result
                 (if inhibit-modify
@@ -7495,9 +7665,11 @@ it does not bounce through `nlre--string-match-entry'."
         (when (or (< start (- 0 (length s))) (> start (length s)))
           (signal 'args-out-of-range (list s start)))
         (when (< start 0) (setq start (+ (length s) start))))
-      (let ((result (if nlre--nat-have
-                        (nlre--nat-sm re s start nil t fold t)
-                      t)))
+      (let ((result (cond
+                     ((and nlre--nat-have (= (length re) 0) (not nlre--cap-track))
+                      (or start 0))
+                     (nlre--nat-have (nlre--nat-sm re s start nil t fold t))
+                     (t t))))
         (when (eq result t)
           (let ((nlre--last-caps nlre--last-caps)
                 (nlre--last-buffer nlre--last-buffer))
