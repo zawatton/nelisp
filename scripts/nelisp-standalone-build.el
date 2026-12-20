@@ -36324,7 +36324,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (id (- (logand (sar header 8) 255) 17)))
         (if (if (/= header 0)
                 (if (= (logand (sar header 16) 65535) (+ argc (shl argc 8))) 1
-                  (if (or (= id 89) (= id 100) (= id 101) (= id 116) (= id 120) (= id 142))
+                  (if (or (= id 89) (= (logior id 1) 101) (= id 116) (= id 120) (= id 142))
                       (if (>= argc (logand (sar header 16) 255))
                           (let* ((max (logand (sar header 24) 255)))
                             (if (= max 127) 1 (<= argc max))) 0)
@@ -36335,7 +36335,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                    ((or (= id -14) (= id -15))
                     (m5_fx_primitive_run id slot argc argc slot env 0))
                    ((= id 116) (nl_directcall_text_run id slot argc slot))
-                   ((or (= id 142) (= id 143))
+                   ((= (logior id 1) 143)
                     (let* ((word (nl_fl_value id slot argc)))
                       (if (= word 0) -3 (seq (ptr-write-u64 slot 0 word) 0))))
                    (t
@@ -44539,8 +44539,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (let* ((w (nl_ent_w obj 6))
                  (bits (if (= (logand w 3) 1) (sar w 2) 0)))
             (seq (nl_ent_set obj 6
-                                  (nl_imm_int (if (= on 1) (logior bits 128)
+                                  (nl_imm_int (if (>= on 1) (logior bits 128)
                                                 (logand bits -129))))
+                 ;; Header bit 18: every watcher ignores a nil written with `set'
+                 ;; (ON 2, from `emacs-parity-misc--watcher-flag').
+                 (if (= (nl_so_p obj) 1)
+                     (nl_so_flags_set (- obj 6) 262144 (if (= on 2) 262144 0)) 0)
                  1)))))
     ;; Count a declaration in `nelisp--fx-special-gen' (prelude), a vector
     ;; whose slot 0 compiled VM code compares at entry; see the prelude.
@@ -45599,6 +45603,19 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; must decide (watched variables -- GNU's TRAPPED_WRITE -- while the
     ;; global watcher mode is on, workers, constants, no object yet,
     ;; LOCALIZED), or 2 after a stashed signal.
+    (defun nl_sym_set_nil_quiet_w (env sym val)
+      ;; `quit-flag' is set to nil on every unwind and `with-local-quit', and its
+      ;; only watcher ignores nil.  Store nil in line when header bit 18 says so
+      ;; (see `nl_sym_set_trapped').  PLAINVAL and TRAPPED_WRITE only.  Answers 0
+      ;; after the store, 1 for the notifying path.  VAL is never ENV+64 here: that
+      ;; is the unbound marker of `makunbound'.
+      (if (if (= (logand sym 7) 6) (if (= val (+ env 64)) 0 (= (nl_val_tag val) 0)) 0)
+          (let* ((bits (logand (ptr-read-u64 (- sym 6) 0) 298815)))
+            (if (if (or (= bits 264196) (= bits 264208))
+                    (= (nl_sym_direct_env_p env) 1) 0)
+                (seq (ptr-write-u64 sym 10 3) 0)
+              1))
+        1))
     (defun nl_sym_set_w (env sym val)
       ;; A trapped symbol (trapped_write set by add-variable-watcher, or a
       ;; legacy entry) takes the notifying general path while watcher mode
@@ -45608,7 +45625,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                    (if (= (logand sym 7) 6)
                        (/= (logand (sar (ptr-read-u64 (- sym 6) 0) 10) 3) 0)
                      1)))
-          1
+          (nl_sym_set_nil_quiet_w env sym val)
         ,(if (member (getenv "NELISP_SYMCELL_DISABLE") '("write" "all"))
              '(nl_sym_set_general_w env sym val)
            '(if (if (= (logand sym 7) 6)
@@ -76648,7 +76665,7 @@ remains the reference. No production hit/fallback counters are emitted."
          (t 0)))
       (defun nl_directcall_run (id base argc result env)
         (cond
-         ((if (= id 142) 1 (= id 143))
+         ((= (logior id 1) 143)
           (let* ((word (nl_fl_value id base argc)))
             (if (= word 0) -3 (m5_fx_take word result))))
          ;; Reuse the file helpers' word bodies. A zero result declines to

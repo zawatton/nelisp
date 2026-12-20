@@ -402,6 +402,22 @@ Return a reordered plist."
     (dolist (x list) (unless (equal x item) (push x out)))
     (nreverse out)))
 
+(defun emacs-parity-misc--nil-unwatched-p (symbol)
+  "Non-nil when no consumer of SYMBOL acts on `set' with a nil value.
+Every watcher must be a symbol with the property `nelisp--ignores-nil',
+and SYMBOL must have no copied alias to mirror."
+  (let ((watchers (gethash symbol emacs-parity-misc--variable-watchers))
+        (quiet t))
+    (and watchers
+         (not (and (boundp 'nelisp--defvaralias-notifications)
+                   (symbolp (gethash symbol nelisp--defvaralias-notifications 0))))
+         (progn
+           (while (and quiet watchers)
+             (setq quiet (and (symbolp (car watchers))
+                              (get (car watchers) 'nelisp--ignores-nil))
+                   watchers (cdr watchers)))
+           quiet))))
+
 (defun emacs-parity-misc--watcher-flag ()
   "Enable write notifications for user watchers or copied variable aliases.
 Also mark exactly the watched and alias-notified symbols as trapped:
@@ -425,9 +441,12 @@ that per-symbol field, so it must equal the registries."
       (dolist (sym had)
         (unless (memq sym want)
           (nelisp--env-globals-op 'variable-set-trapped sym nil)))
+      ;; Every wanted symbol is set again: whether its watchers ignore nil can
+      ;; change while it stays trapped.
       (dolist (sym want)
-        (unless (memq sym had)
-          (nelisp--env-globals-op 'variable-set-trapped sym t)))
+        (nelisp--env-globals-op
+         'variable-set-trapped sym
+         (if (emacs-parity-misc--nil-unwatched-p sym) 2 t)))
       (put 'emacs-parity-misc--variable-watchers 'nelisp--trapped want)))
   (when (fboundp 'nelisp--env-globals-op)
     (nelisp--env-globals-op 'variable-watchers nil
