@@ -395,3 +395,39 @@ A word or symbol start at the search limit, and a backward COUNT of zero."
                 (push (list pt op 'b (nrw-both pt op re (if (eq op 'rsb) lo hi) t 1)) results)))
             (princ (format "long %S %S %S %s\n" pair re fold
                            (nrw-md5 (nreverse results))))))))))
+
+;; 11. A large narrowed region searched repeatedly: edits, narrowing changes and
+;; an indirect buffer must never be answered from stale region text.
+(let* ((line "alpha beta gamma delta epsilon zeta eta theta\n")
+       (text (apply #'concat (make-list 140 line)))
+       (log nil))
+  (with-temp-buffer
+    (insert text)
+    (narrow-to-region 50 (- (point-max) 40))
+    (dotimes (i 4)
+      (push (list 'same i (nrw-both 50 'rsf "gamma" nil nil (1+ i))
+                  (nrw-both (point-max) 'rsb "theta" nil nil (1+ i)))
+            log))
+    (goto-char 100) (insert "NEWWORD ")
+    (push (list 'ins (nrw-both 50 'rsf "NEWWORD" nil nil 1) (nrw-both 50 'rsf "\\_<delta\\_>" nil nil 4)) log)
+    (goto-char 300) (delete-char 40)
+    (push (list 'del (nrw-both 50 'rsf "^alpha" nil nil 5) (nrw-both (point-max) 'rsb "^alpha" nil nil 3)) log)
+    (narrow-to-region 400 5000)
+    (push (list 'renarrow (point-min) (point-max) (nrw-both 400 'rsf "\\`alpha" nil 'move 1)
+                (nrw-both 400 'rsf "^alpha" nil 'move 2) (nrw-both 5000 'rsb "theta\n\\'" nil 'move 1))
+          log)
+    (narrow-to-region 400 4999)
+    (push (list 'renarrow2 (nrw-both 400 'rsf "^alpha" nil 'move 2) (nrw-both 4999 'rsb "theta\\'" nil 'move 1)) log)
+    (let ((ind (make-indirect-buffer (current-buffer) " nrw-big")))
+      (unwind-protect
+          (progn
+            (with-current-buffer ind
+              (narrow-to-region 400 4999)
+              (push (list 'ind1 (nrw-both 400 'rsf "zeta" nil nil 2)) log))
+            (goto-char 450) (insert "ZETA ")
+            (with-current-buffer ind
+              (push (list 'ind2 (point-min) (point-max) (nrw-both 400 'rsf "ZETA" nil nil 1)
+                          (nrw-both 400 'rsf "zeta" nil nil 2))
+                    log)))
+        (kill-buffer ind))))
+  (dolist (x (nreverse log)) (prin1 x) (terpri)))

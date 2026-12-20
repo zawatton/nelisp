@@ -5445,12 +5445,141 @@ and dependencies out of the shared current-memo entry."
         (nlre--nat-bsearch-lines entry buffer point limit regexp noerror))
        (t t)))))
 
+(defvar nlre--nat-narrow-memo nil
+  "Vector [BUFFER TICK START END TEXT]: the last narrowed region copied.")
+
+(defvar nlre--nat-narrow-seen nil
+  "Vector [BUFFER TICK START END] of the last large narrowed region searched.")
+
+(defun nlre--nat-narrow-text (b distance)
+  "Return the text of narrowed buffer B's accessible region, or nil.
+The copy is keyed by buffer, content tick and both narrowing bounds, so any
+edit or narrowing change drops it.  A region over 4096 characters is copied
+at once only when the search covers more than `nlre--window-first' characters
+(where the Lisp windows would cost far more than the copy) and the region is
+at most 64 times that distance; otherwise only for a repeated search at the
+same tick and bounds, so an edit-search loop never copies a large region
+once per search.  DISTANCE is how far the search may travel."
+  (let* ((start (or (aref b 7) 1))
+         (end (or (aref b 8) (1+ (aref b 14))))
+         (tick (aref b 11))
+         (memo nlre--nat-narrow-memo))
+    (if (and memo (eq (aref memo 0) b) (= (aref memo 1) tick)
+             (= (aref memo 2) start) (= (aref memo 3) end))
+        (aref memo 4)
+      (let ((seen nlre--nat-narrow-seen))
+        (if (or (<= (- end start) 4096)
+                (and (> distance 256) (<= (- end start) (* 64 distance)))
+                (and seen (eq (aref seen 0) b) (= (aref seen 1) tick)
+                     (= (aref seen 2) start) (= (aref seen 3) end)))
+            (let ((text (nelisp--gb-substring b (1- start) (1- end))))
+              (setq nlre--nat-narrow-memo (vector b tick start end text))
+              text)
+          (setq nlre--nat-narrow-seen (vector b tick start end))
+          nil)))))
+
+(defun nlre--nat-narrow-fold-ok (buffer regexp)
+  "True when the native matcher may fold case for REGEXP in BUFFER."
+  (or (not case-fold-search)
+      (and (null nlre--translate-memo)
+           (eq buffer nlre--translate-memo-buffer)
+           (eq nelisp-casetab--epoch nlre--translate-memo-epoch)
+           nlre--have-function-epoch
+           (eq (nelisp--function-epoch) nlre--translate-memo-function-epoch))
+      (let ((table (nlre--current-translate-table)))
+        (or (null table)
+            (and (aref table 3) (null search-spaces-regexp)
+                 (= (length regexp) (string-bytes regexp))
+                 (if (aref buffer 3) (aref table 6)
+                   (= (aref buffer 14) (aref buffer 18))))))))
+
+(defun nlre--nat-run-region (entry buffer text start limit n)
+  "Run ENTRY on the region TEXT of BUFFER, whose length is N.
+START and LIMIT are region indexes; a negative LIMIT encodes a backward bound."
+  (if (> (length nlre--nat-caps) 460)
+      (let ((scratch (or nlre--nat-scratch
+                         (setq nlre--nat-scratch (make-string 3200000 0)))))
+        (aset nlre--nat-caps 460 buffer)
+        (let ((answer (if (>= (aref (car entry) 9) 64)
+                          (nlre--nat-run entry text start limit nil n t)
+                        (nelisp--rx-exec (car entry) text start limit
+                                         (- -1 (* 2 n)) nlre--nat-caps scratch))))
+          (aset nlre--nat-caps 460 -1)
+          answer))
+    (nlre--nat-run entry text start limit nil n)))
+
+(defun nlre--nat-bsearch-narrow (entry b regexp bound noerror)
+  "Native forward search of ENTRY in narrowed buffer B; t when declined.
+GNU treats the region's edges as the ends of the text, so the matcher runs on
+a memoized copy of the region and positions are shifted by its start."
+  (let* ((blen (aref b 13))
+         (pt (or (aref b 12) (1+ blen)))
+         (end (or (aref b 8) (1+ (aref b 14))))
+         (lim (if bound (min bound end) end))
+         (base (or (aref b 7) 1)))
+    (if (or (> pt lim) (not (nlre--nat-narrow-fold-ok b regexp))
+            (and (/= 0 (logand (aref (car entry) 8) 48))
+                 (not (nlre--nat-entry-ready entry lim))))
+        t
+      (let ((text (nlre--nat-narrow-text b (- lim pt))))
+        (if (null text) t
+          (let ((result (nlre--nat-run-region entry b text (- pt base) (- lim base)
+                                              (- end base))))
+            (cond
+             ((eq result t) t)
+             (result
+              (let ((next (+ base (aref nlre--nat-caps 1))))
+                (unless inhibit-changing-match-data
+                  (if (and (= (cdr entry) 1) (< next #x40000000))
+                      (setq nlre--last-caps (+ result (* base #x80000001)))
+                    (nlre--nat-publish (cdr entry) base))
+                  (setq nlre--last-buffer b))
+                (aset b 12 (unless (= next (1+ blen)) next))
+                next))
+             ((null noerror) (signal 'search-failed (list regexp)))
+             ((eq noerror t) nil)
+             (t (aset b 12 (unless (= lim (1+ blen)) lim)) nil))))))))
+
+(defun nlre--nat-bsearch-back-narrow (entry b regexp limit noerror count)
+  "Native backward search of ENTRY in narrowed buffer B; t when declined."
+  (let* ((blen (aref b 13))
+         (pt (or (aref b 12) (1+ blen)))
+         (base (or (aref b 7) 1))
+         (end (or (aref b 8) (1+ (aref b 14)))))
+    (if (or (< pt limit) (not (nlre--nat-narrow-fold-ok b regexp))
+            (and (/= 0 (logand (aref (car entry) 8) 48))
+                 (not (nlre--nat-entry-ready entry))))
+        t
+      (let ((text (nlre--nat-narrow-text b (- pt limit))))
+        (if (null text) t
+          (let* ((n (- end base))
+                 (cursor (- pt base))
+                 (lower (- base limit 1))
+                 (remaining count)
+                 (r (nlre--nat-run-region entry b text cursor lower n)))
+            (while (and r (not (eq r t)))
+              (setq cursor (aref nlre--nat-caps 0)
+                    remaining (1- remaining)
+                    r (and (> remaining 0)
+                           (nlre--nat-run-region entry b text cursor lower n))))
+            (if (eq r t) t
+              (when (< remaining count)
+                (nlre--nat-publish (cdr entry) base)
+                (setq nlre--last-buffer b))
+              (cond
+               ((= remaining 0)
+                (let ((np (+ base cursor)))
+                  (aset b 12 (if (= np (1+ blen)) nil np))
+                  np))
+               ((null noerror) (signal 'search-failed (list regexp)))
+               ((eq noerror t) nil)
+               (t (aset b 12 (if (= limit (1+ blen)) nil limit)) nil)))))))))
+
 (defun nlre--nat-bsearch (regexp bound noerror literal)
   "Native forward search from point.  Return t when declined."
   (let ((b nelisp--current-buffer))
     (if (or (null b) (not (stringp regexp))
             (not (or (eq nlre--nat-layout t) (nlre--nat-layout-ok b)))
-            (aref b 7) (aref b 8)
             search-spaces-regexp
             ;; GNU checks the bound before compiling even a bad regexp.
             (and bound (or (not (integerp bound))
@@ -5476,9 +5605,13 @@ and dependencies out of the shared current-memo entry."
         (cond
          ((null entry) t)
          ((eq entry 'category-run)
+          ;; The category scan is not region aware: leave narrowing to Lisp.
+          (if (or (aref b 7) (aref b 8)) t
           (let ((pmax (1+ (aref b 14))))
             (nlre--category-buffer-plus-cached regexp (or (aref b 12) (1+ (aref b 13)))
-                                               (if bound (min bound pmax) pmax) noerror)))
+                                               (if bound (min bound pmax) pmax) noerror))))
+         ((or (aref b 7) (aref b 8))
+          (nlre--nat-bsearch-narrow entry b regexp bound noerror))
          (t
           (let* ((blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
@@ -5687,14 +5820,17 @@ and dependencies out of the shared current-memo entry."
   (let ((b nelisp--current-buffer))
     (if (or (null b) (not (stringp regexp))
             (not (or (eq nlre--nat-layout t) (nlre--nat-layout-ok b)))
-            (aref b 7) (aref b 8)
             search-spaces-regexp
             (and bound (or (not (integerp bound))
                            (< bound (or (aref b 12) (1+ (aref b 13)))))))
         t
       (let ((entry (and nlre--nat-cls-enable (> (length regexp) 0)
                         (nlre--nat-program-cls regexp (and case-fold-search t)))))
-        (if (null entry) t
+        (cond
+         ((null entry) t)
+         ((or (aref b 7) (aref b 8))
+          (nlre--nat-bsearch-narrow entry b regexp bound noerror))
+         (t
           (let* ((ready (nlre--nat-entry-ready entry bound))
                  (blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
@@ -5720,7 +5856,7 @@ and dependencies out of the shared current-memo entry."
                         (nlre--nat-publish (cdr entry) 1))
                       (setq nlre--last-buffer b))
                     (aset b 12 (if (= np (1+ blen)) nil np))
-                    np)))))))))))
+                    np))))))))))))
 
 (defun nlre--nat-bsearch-back (regexp limit noerror count)
   "Native backward search from point down to LIMIT, COUNT repetitions.
@@ -5729,7 +5865,7 @@ descending order and a match may not end past the original point.  LIMIT
 is an integer already clamped to the buffer.  Return t when declined."
   (let ((b nelisp--current-buffer))
     (if (or (null b) (not (stringp regexp)) (not (integerp limit))
-            (not (nlre--nat-layout-ok b)) (aref b 7) (aref b 8)
+            (not (nlre--nat-layout-ok b))
             search-spaces-regexp)
         t
       (let* ((fold (and case-fold-search t))
@@ -5737,7 +5873,11 @@ is an integer already clamped to the buffer.  Return t when declined."
                          (or (nlre--nat-program-syn regexp fold)
                              (and nlre--nat-cls-enable
                                   (nlre--nat-program-cls regexp fold))))))
-        (if (null entry) t
+        (cond
+         ((null entry) t)
+         ((or (aref b 7) (aref b 8))
+          (nlre--nat-bsearch-back-narrow entry b regexp limit noerror count))
+         (t
           (let* ((ready (nlre--nat-entry-ready entry))
                  (blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
@@ -5769,7 +5909,7 @@ is an integer already clamped to the buffer.  Return t when declined."
                       np))
                    ((null noerror) (signal 'search-failed (list regexp)))
                    ((eq noerror t) nil)
-                   (t (aset b 12 (if (= limit (1+ blen)) nil limit)) nil)))))))))))
+                   (t (aset b 12 (if (= limit (1+ blen)) nil limit)) nil))))))))))))
 
 (defvar nlre--nat-layout 'unknown
   "t when `nelisp-buffer' slots are laid out as `nlre--nat-bsearch' expects.")

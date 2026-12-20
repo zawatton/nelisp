@@ -3766,3 +3766,13 @@ long (2500 . 4455) "Tail\\s-+日本語\\s-+end
 \\'" nil 77b7fc6e64e487c711c01023ad52fb0b
 long (2500 . 4455) "Tail\\s-+日本語\\s-+end
 \\'" t 77b7fc6e64e487c711c01023ad52fb0b
+(same 0 (ok 63 63 (58 63 #<killed buffer>)) (ok 6389 6389 (6389 6394 #<killed buffer>)))
+(same 1 (ok 109 109 (104 109 #<killed buffer>)) (ok 6343 6343 (6343 6348 #<killed buffer>)))
+(same 2 (ok 155 155 (150 155 #<killed buffer>)) (ok 6297 6297 (6297 6302 #<killed buffer>)))
+(same 3 (ok 201 201 (196 201 #<killed buffer>)) (ok 6251 6251 (6251 6256 #<killed buffer>)))
+(ins (ok 107 107 (100 107 #<killed buffer>)) (ok 215 215 (210 215 #<killed buffer>)))
+(del (ok 290 290 (285 290 #<killed buffer>)) (ok 6271 6271 (6271 6276 #<killed buffer>)))
+(renarrow 400 5000 (ok nil 5000 (1 1)) (ok 480 480 (475 480 #<killed buffer>)) (ok nil 400 (1 1)))
+(renarrow2 (ok 480 480 (475 480 #<killed buffer>)) (ok nil 400 (1 1)))
+(ind1 (ok 464 464 (460 464 #<killed buffer>)))
+(ind2 400 5004 (ok 418 418 (414 418 #<killed buffer>)) (ok 454 454 (450 454 #<killed buffer>)))
