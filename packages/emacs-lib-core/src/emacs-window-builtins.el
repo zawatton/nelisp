@@ -57,6 +57,9 @@
 
 (defvar emacs-redisplay-paint-mode-line-p)
 (declare-function emacs-redisplay--window-xcb-p "emacs-redisplay" (window))
+(declare-function emacs-redisplay--gui-rows-p "emacs-redisplay" (window))
+(declare-function emacs-redisplay--screen-row-starts "emacs-redisplay" (window start end))
+(declare-function emacs-redisplay--move-by-visible-lines "emacs-redisplay" (buffer position count))
 (declare-function emacs-redisplay--mode-line-format "emacs-redisplay" (buffer))
 (declare-function emacs-redisplay--header-line-enabled-p "emacs-redisplay" (buffer))
 
@@ -277,40 +280,132 @@ know the shared frame records this bridge resolves frames to."
   (and (not noninteractive) (bound-and-true-p word-wrap)
        (not (display-graphic-p (window-frame window)))))
 
+(defun emacs-window-builtins--gui-rows-p (window)
+  "Whether the GUI layout can list the screen rows of WINDOW."
+  (and (fboundp 'emacs-redisplay--gui-rows-p)
+       (emacs-redisplay--gui-rows-p window)))
+
+(defun emacs-window-builtins--gui-rows (window start lines)
+  "Return (ROW-STARTS . END) for LINES visible lines from START in WINDOW.
+The current buffer must be WINDOW's.  An empty last line is a row too."
+  (let* ((end (or (emacs-redisplay--move-by-visible-lines
+                   (current-buffer) start lines)
+                  (point-max)))
+         (rows (and (< start end)
+                    (emacs-redisplay--screen-row-starts window start end))))
+    (when (and (= end (point-max))
+               (or (= start end)
+                   (and (eq (char-before end) ?\n) (not (invisible-p (1- end))))))
+      (setq rows (nconc rows (list end))))
+    (cons rows end)))
+
+(defvar emacs-window-builtins--shared-rows nil
+  "The first (ROW-STARTS . END) of the current scroll command, or nil.
+Laying out rows costs as much as painting them, so one command does it once.")
+
+(defun emacs-window-builtins--gui-row-motion (position count window)
+  "Move POSITION by COUNT screen rows of WINDOW's current buffer.
+Return (ROW-START . ROWS-MOVED)."
+  (let* ((line (emacs-window-builtins--visible-line-start position t))
+         (lines (if (< count 0) 1 (1+ (min count 64))))
+         (shared (memql line (car emacs-window-builtins--shared-rows)))
+         (chunk (if shared
+                    (cons shared (cdr emacs-window-builtins--shared-rows))
+                  (emacs-window-builtins--gui-rows window line lines)))
+         (rows (car chunk)) (end (cdr chunk))
+         (before nil) (here line) (moved 0))
+    ;; BEFORE holds the rows above HERE, nearest first.
+    (while (and rows (<= (car rows) position))
+      (unless (= (car rows) here) (push here before))
+      (setq here (pop rows)))
+    (if (< count 0)
+        (while (and (> moved count) (or before (> line (point-min))))
+          (unless before
+            (let ((start (or (emacs-redisplay--move-by-visible-lines
+                              (current-buffer) line (- (1+ (min 64 (- moved count)))))
+                             (point-min))))
+              (setq start (emacs-window-builtins--visible-line-start start t))
+              (when (>= start line) (setq start (point-min)))
+              (dolist (row (and (< start line)
+                                (emacs-redisplay--screen-row-starts window start line)))
+                (push row before))
+              (setq line start)))
+          (when before (setq here (pop before) moved (1- moved))))
+      (while (and (< moved count) (or rows (< end (point-max))))
+        (unless rows
+          (setq chunk (emacs-window-builtins--gui-rows window end (min 64 (- count moved)))
+                rows (car chunk) end (cdr chunk)))
+        (when rows (setq here (pop rows) moved (1+ moved))))
+      (when (< moved count) (setq here (point-max))))
+    (cons here moved)))
+
 (defun emacs-window-builtins--gui-motion-scan (position rows window)
   "Move POSITION by display ROWS in WINDOW and return (POSITION . ROWS-MOVED)."
   (with-current-buffer (window-buffer window)
     (save-excursion
-      (goto-char position)
-      (let ((moved (vertical-motion rows window)))
-        (cons (point) moved)))))
+      (if (emacs-window-builtins--gui-rows-p window)
+          (emacs-window-builtins--gui-row-motion position rows window)
+        (goto-char position)
+        (let ((moved (vertical-motion rows window)))
+          (cons (point) moved))))))
 
 (defun emacs-window-builtins--gui-screen-row (start position window limit)
   "Return POSITION's display row from START in WINDOW, bounded by LIMIT."
   (let ((sign (if (< position start) -1 1))
-        (target (if (< position start) start position))
+        (from (min position start))
+        (target (max position start))
         (count 0))
     (with-current-buffer (window-buffer window)
       (save-excursion
-        (goto-char (if (< position start) position start))
-        (while (and (< count limit) (< (point) target))
-          (let ((old (point)))
-            (vertical-motion 1 window)
-            (if (= old (point)) (setq count limit) (setq count (1+ count)))))
+        (if (emacs-window-builtins--gui-rows-p window)
+            (let* ((line (emacs-window-builtins--visible-line-start from t))
+                   (chunk (emacs-window-builtins--gui-rows window line (1+ limit)))
+                   (rows (car chunk)))
+              (when (consp emacs-window-builtins--shared-rows)
+                (setq emacs-window-builtins--shared-rows chunk))
+              (while (and rows (<= (car rows) from)) (setq rows (cdr rows)))
+              (while (and rows (< count limit) (<= (car rows) target))
+                (setq rows (cdr rows) count (1+ count))))
+          (goto-char from)
+          (while (and (< count limit) (< (point) target))
+            (let ((old (point)))
+              (vertical-motion 1 window)
+              (if (= old (point)) (setq count limit) (setq count (1+ count))))))
         (* sign count)))))
 
-(defun emacs-window-builtins--visible-line-start (position)
-  "Return POSITION moved to a visible line start when it is hidden."
-  (save-excursion
-    (goto-char position)
-    (while (and (> (point) (point-min)) (invisible-p (point)))
-      (let ((previous (previous-single-property-change (point) 'invisible nil (point-min))))
-        (goto-char (if (and previous (< previous (point))) previous (1- (point))))))
-    (line-beginning-position)))
+(defun emacs-window-builtins--visible-line-start (position &optional always)
+  "Return POSITION, moved to a visible line start when it is hidden.
+A visible position may start a continuation row and stays as it is, unless
+ALWAYS is non-nil.  A newline that is hidden does not end a visible line."
+  (if (not (or always (invisible-p position)))
+      position
+    (save-excursion
+      (let ((minimum (point-min)) (start nil))
+        (while (not start)
+          (if (and (< position (point-max)) (invisible-p position))
+              (let ((run (previous-single-char-property-change
+                          (1+ position) 'invisible nil minimum)))
+                (if (<= run minimum)
+                    (setq start minimum)
+                  (setq position (1- run))))
+            (goto-char position)
+            (setq position (line-beginning-position))
+            (if (and (> position minimum) (invisible-p (1- position)))
+                (setq position (1- position))
+              (setq start position))))
+        start))))
+
+(defun emacs-window-builtins--screen-rows-p (window margin)
+  "Whether WINDOW scrolls by GUI screen rows; MARGIN is its scroll margin.
+Hidden lines take no row and a long line takes several."
+  (and (not noninteractive)
+       (display-graphic-p (window-frame window))
+       (or (> margin 0) (not (emacs-window--margins window)))))
 
 (defun emacs-window-builtins--scroll-with-margin (window amount height margin preserve)
   "Scroll WINDOW by AMOUNT rows, keeping point inside MARGIN."
-  (let* ((old-start (max (point-min) (min (point-max) (emacs-window-start window))))
+  (let* ((emacs-window-builtins--shared-rows (list nil))
+         (old-start (max (point-min) (min (point-max) (emacs-window-start window))))
          (previous (point))
          (row (emacs-window-builtins--gui-screen-row old-start previous window height))
          (start (if (and (<= old-start previous) (< row height))
@@ -365,7 +460,7 @@ know the shared frame records this bridge resolves frames to."
     (cond
      (line-scroll
       (emacs-window-builtins--batch-scroll window amount height whole))
-     ((and (> margin 0) (/= amount 0))
+     ((and (/= amount 0) (emacs-window-builtins--screen-rows-p window margin))
       (emacs-window-builtins--scroll-with-margin
        window amount height margin
        (and scroll-preserve-screen-position
@@ -967,8 +1062,10 @@ simplification.)"
                                   (if (< line 0) (+ height line) line)))))
             (setf (emacs-window-point w) (point)
                   (emacs-window-start w)
-                  (if (or line-scroll (> margin 0) (emacs-window--margins w))
-                      (if (and (> margin 0) (not line-scroll))
+                  (if (or line-scroll (emacs-window--margins w)
+                          (emacs-window-builtins--screen-rows-p w margin))
+                      (if (and (not line-scroll)
+                               (emacs-window-builtins--screen-rows-p w margin))
                           (emacs-window-builtins--visible-line-start
                            (car (emacs-window-builtins--gui-motion-scan
                                  (point) (- row) w)))

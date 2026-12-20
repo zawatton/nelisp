@@ -40,15 +40,6 @@ The optional FORCE argument is accepted for historical reasons and ignored."
         (emacs-redisplay-trigger-redisplay))
       t)))
 
-(unless (fboundp 'redraw-display)
-  (defun redraw-display (&rest arguments)
-    "Clear and redisplay all visible frames, returning nil."
-    (interactive)
-    (emacs-cc-census-display-w401--arity 'redraw-display arguments 0)
-    (unless noninteractive
-      (emacs-redisplay-redraw-display))
-    nil))
-
 ;; The remaining assigned primitives keep their existing bindings:
 ;;
 ;; backtrace--frames-from-thread is provided by the runtime activation ABI.

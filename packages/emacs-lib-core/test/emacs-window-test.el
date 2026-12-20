@@ -947,6 +947,50 @@ character."
         (emacs-window-set-window-start w 1)
         (should (emacs-window-pos-visible-in-window-p pmax w))))))
 
+(defun emacs-window-test--walked-position (p start width height)
+  "Return (X Y) of P in a window at START, counting every character, or nil.
+P can be t for the start of the last row, or the end of the buffer before it."
+  (let ((row 0) (column 0) (at start) (last (eq p t)))
+    (when last (setq p (point-max)))
+    (when (<= start p (point-max))
+      (while (and (< at p) (< row height) (not (and last (= row (1- height)))))
+        (let ((char (char-after at)))
+          (if (= char ?\n) (setq row (1+ row) column 0)
+            (setq column (+ column (if (= char ?\t) (- tab-width (% column tab-width))
+                                     (max 0 (char-width char)))))
+            (when (and (not truncate-lines) (>= column width))
+              (setq row (+ row (/ column width)) column (% column width)))))
+        (setq at (1+ at)))
+      (and (< row height) (list column row)))))
+
+(ert-deftest emacs-window-pos-visible-in-window-p-matches-a-character-walk ()
+  "Runs of plain text and the shortened copy give what each character gives."
+  (emacs-window-test--with-fresh-world
+    (with-temp-buffer
+      (dotimes (i 80)
+        (insert (make-string (% (* i 37) 45) ?a)
+                (nth (% i 5) '("" "\t" "\u6f22\u5b57" "\e" "\tx\u3042 "))
+                (make-string (% (* i 53) 31) ?b) "\n"))
+      (let ((w (emacs-window-selected-window)) (buffer (current-buffer)) (seen 0))
+        (cl-letf (((symbol-function 'emacs-window-window-buffer) (lambda (&rest _) buffer))
+                  ((symbol-function 'emacs-window--pixel-position-visible) #'ignore)
+                  ((symbol-function 'emacs-window--text-cols) (lambda (&rest _) 20))
+                  ((symbol-function 'emacs-window--decoration-lines) (lambda (&rest _) 0))
+                  ((symbol-function 'emacs-window--cell-size) (lambda (&rest _) 1)))
+          (setf (emacs-window-total-lines w) 12)
+          (dolist (truncate-lines '(nil t))
+            (dolist (start (append (number-sequence 1 900 13)
+                                   (list (- (point-max) 100) (point-max))))
+              (setf (emacs-window-start w) start)
+              (dolist (p (append (number-sequence (max 1 (- start 3))
+                                                  (min (point-max) (+ start 600)) 7)
+                                 (list (point-max) t)))
+                (let ((expected (emacs-window-test--walked-position p start 20 12)))
+                  (when expected (setq seen (1+ seen)))
+                  (should (equal expected (emacs-window-pos-visible-in-window-p
+                                           p w t)))))))
+          (should (> seen 500)))))))
+
 ;;;; G. host-guard regression (T100 out-of-scope-from-T96 fix)
 ;;
 ;; `split-window-below', `split-window-right', `other-window',

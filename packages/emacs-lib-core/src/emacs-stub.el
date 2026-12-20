@@ -1481,18 +1481,6 @@ returns a float, while pixels and face columns return an integer."
 
 ;;;; --- display.c ----------------------------------------------------------
 
-(unless (fboundp 'redraw-display)
-  (defun redraw-display (&rest args)
-    (when args
-      (signal 'wrong-number-of-arguments
-              (list 'redraw-display (length args))))
-    (let ((handle (and (fboundp 'emacs-redisplay-current-handle)
-                       (emacs-redisplay-current-handle))))
-      (when (and handle (fboundp 'emacs-redisplay-redraw-display))
-        (emacs-redisplay-redraw-display handle)))
-    nil)
-  (put 'redraw-display 'emacs-stub-bulk t))
-
 (unless (fboundp 'redisplay)
   (defun redisplay (&rest args)
     (when (cdr args)

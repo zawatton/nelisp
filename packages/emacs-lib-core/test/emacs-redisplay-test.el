@@ -4282,6 +4282,96 @@ buffer char at the overlay's start position."
     (aset new 5 'different-layout-input)
     (should-not (emacs-redisplay--cursor-only-inputs-equal-p old new))))
 
+(ert-deftest emacs-redisplay-test-screen-row-starts-know-the-writing-direction ()
+  "Row starts are found without a paragraph search unless there is RTL text."
+  (emacs-redisplay-test--with-fresh-world
+    (let ((buffer (generate-new-buffer " *redisplay-row-starts-rtl*"))
+          (window (emacs-window-selected-window))
+          (build (symbol-function 'emacs-redisplay--source-entries-build))
+          (seen nil))
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer (insert "one\ntwo\n\u05d0\u05d1\n"))
+            (emacs-window-set-window-buffer window buffer)
+            (cl-letf (((symbol-function 'emacs-redisplay--source-entries-build)
+                       (lambda (&rest args)
+                         (push (and (emacs-redisplay--visible-rtl-strong-value) t)
+                               seen)
+                         (apply build args))))
+              (should (equal (emacs-redisplay--screen-row-starts window 1 9)
+                             '(1 5)))
+              (should (equal (emacs-redisplay--screen-row-starts window 1 12)
+                             '(1 5 9))))
+            (should (equal seen '(t nil))))
+        (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest emacs-redisplay-test-folded-edits-do-not-grow-the-token-cache ()
+  "Typing beside a fold keeps one token cache entry for each line at most."
+  (emacs-redisplay-test--with-fresh-world
+    (let ((buffer (generate-new-buffer " *redisplay-folded-token-cache*"))
+          (handle (emacs-redisplay-init))
+          (window (emacs-window-selected-window))
+          (rebuilds 0)
+          (outside (symbol-function 'emacs-redisplay--token-cache-outside-edit)))
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer
+              (dotimes (index 12) (insert (format "line %02d of the text\n" index))))
+            (setf (emacs-window-total-cols window) 80
+                  (emacs-window-total-lines window) 16)
+            (emacs-window-set-window-buffer window buffer)
+            (emacs-window-set-window-start window 1)
+            (emacs-window-set-window-point window 1)
+            ;; An unfolded paint fills the cache; the fold comes later.
+            (emacs-redisplay-redisplay-window handle window)
+            (with-current-buffer buffer
+              (goto-char (point-min))
+              (forward-line 4)
+              (end-of-line)
+              (overlay-put (make-overlay (point) (+ (point) 20) nil t)
+                           'invisible t))
+            (emacs-redisplay-redisplay-window handle window)
+            (emacs-window-set-window-parameter
+             window 'emacs-redisplay-token-cache
+             (list (list (list 1 "line 00 of the text\n" nil nil nil))))
+            (cl-letf (((symbol-function 'emacs-redisplay--token-cache-outside-edit)
+                       (lambda (&rest args)
+                         (setq rebuilds (1+ rebuilds))
+                         (apply outside args))))
+              (dotimes (_ 8)
+                ;; One character would take the path that redraws one row.
+                (with-current-buffer buffer (insert "xy"))
+                (emacs-window-set-window-point
+                 window (with-current-buffer buffer (point)))
+                (emacs-redisplay-redisplay-window handle window)))
+            (should (> rebuilds 4))
+            (should (<= (length (emacs-window-window-parameter
+                                 window 'emacs-redisplay-token-cache))
+                        13)))
+        (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest emacs-redisplay-test-invisibility-boundary-stops-at-the-overlay-edge ()
+  "The property search goes no further than the nearest overlay edge."
+  (with-temp-buffer
+    (insert (make-string 100 ?a))
+    (overlay-put (make-overlay 20 30) 'invisible t)
+    (let ((limits nil)
+          (next (symbol-function 'next-single-property-change))
+          (previous (symbol-function 'previous-single-property-change)))
+      (cl-letf (((symbol-function 'next-single-property-change)
+                 (lambda (position property &optional object limit)
+                   (push limit limits)
+                   (funcall next position property object limit)))
+                ((symbol-function 'previous-single-property-change)
+                 (lambda (position property &optional object limit)
+                   (push limit limits)
+                   (funcall previous position property object limit))))
+        (should (= 20 (emacs-redisplay--invisibility-boundary
+                       5 (current-buffer) nil (point-max))))
+        (should (= 30 (emacs-redisplay--invisibility-boundary
+                       60 (current-buffer) t (point-min)))))
+      (should (equal limits '(30 20))))))
+
 (ert-deftest emacs-redisplay-test-invisibility-boundary-binary-searches-overlay-edges ()
   "Precomputed invisible-overlay edges work in both directions."
   (with-temp-buffer
@@ -4337,28 +4427,120 @@ buffer char at the overlay's start position."
               (should-not (text-property-any 4 8 'fontified t)))))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
-(ert-deftest emacs-redisplay-test-fontify-visible-runs-defer-jit-buffers ()
-  "JIT-locked buffers are not synchronously fontified during redisplay."
-  (let ((buffer (generate-new-buffer " *redisplay-jit-fontify-test*")))
+(ert-deftest emacs-redisplay-test-fontify-visible-runs-run-fontification-functions ()
+  "A buffer with `fontification-functions' is fontified where it is visible."
+  (let ((buffer (generate-new-buffer " *redisplay-jit-fontify-test*")) calls)
     (unwind-protect
         (with-current-buffer buffer
-          (insert "visible folded")
+          (insert "visible " (make-string 5000 ?f) " after")
           (setq-local buffer-invisibility-spec '((folded . t)))
           (setq-local font-lock-mode t)
           (setq-local jit-lock-mode t)
-          (put-text-property 9 15 'invisible 'folded)
+          (put-text-property 9 5009 'invisible 'folded)
+          (set-buffer-modified-p nil)
+          (setq-local fontification-functions
+                      (list (lambda (start)
+                              (push start calls)
+                              (with-silent-modifications
+                                (put-text-property
+                                 start (next-single-property-change
+                                        start 'invisible nil (point-max))
+                                 'fontified t)))))
           (cl-letf (((symbol-function 'font-lock-ensure)
                      (lambda (&rest _args)
-                       (ert-fail "font-lock-ensure forced on a JIT buffer")))
-                    ((symbol-function 'jit-lock-fontify-now)
-                     (lambda (&rest _args)
-                       (ert-fail "JIT fontification forced during redisplay")))
-                    ((symbol-function 'next-single-property-change)
-                     (lambda (&rest _args) nil)))
+                       (ert-fail "font-lock-ensure forced on a JIT buffer"))))
             (emacs-redisplay--fontify-visible-runs buffer (point-min) (point-max))
-            (should-not (text-property-any 1 8 'fontified t))
-            (should-not (text-property-any 9 15 'fontified t))))
+            (should (equal '(1 5009) (reverse calls)))
+            (should-not (text-property-any 1 9 'fontified nil))
+            (should-not (text-property-any 9 5009 'fontified t))
+            (should-not (text-property-any 5009 (point-max) 'fontified nil))
+            (should-not (buffer-modified-p))
+            ;; Nothing is left to do, so nothing is called.
+            (emacs-redisplay--fontify-visible-runs buffer (point-min) (point-max))
+            (should (= 2 (length calls)))))
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest emacs-redisplay-test-fontification-keeps-undo-and-modified-state ()
+  "Fontifying for display leaves the undo list and the modified flag alone."
+  (let ((buffer (generate-new-buffer "redisplay-jit-undo-test"))
+        (noninteractive nil))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert "(defun a (x)\n  \"Doc.\"\n  x) ; end\n")
+          (emacs-lisp-mode)
+          (font-lock-mode 1)
+          (buffer-enable-undo)
+          (setq buffer-undo-list nil)
+          (goto-char (point-max))
+          (insert ";; typed")
+          (set-buffer-modified-p nil)
+          (let ((undo (copy-tree buffer-undo-list)))
+            (should undo)
+            (emacs-redisplay--fontify-visible-runs buffer (point-min) (point-max))
+            (should (get-text-property 2 'face))
+            (should-not (text-property-any (point-min) (point-max) 'fontified nil))
+            (should (equal undo buffer-undo-list))
+            (should-not (buffer-modified-p))))
+      (with-current-buffer buffer (set-buffer-modified-p nil))
+      (kill-buffer buffer))))
+
+(ert-deftest emacs-redisplay-test-line-property-spans-are-never-stale ()
+  "Kept line properties equal a new read after any change."
+  (with-temp-buffer
+    (dotimes (i 12) (insert (format "line %d of the text\n" i)))
+    (setq-local char-property-alias-alist '((face font-lock-face)))
+    (put 'emacs-redisplay-test-category 'face 'bold)
+    (random "line-property-spans")
+    (let ((steps 0) (same 0))
+      (dotimes (_ 400)
+        (let* ((a (1+ (random (1- (point-max)))))
+               (b (min (point-max) (+ a 1 (random 30))))
+               (value (nth (random 4) '(bold italic nil (:weight bold)))))
+          (pcase (random 8)
+            (0 (put-text-property a b 'face value))
+            (1 (put-text-property a b 'font-lock-face value))
+            (2 (put-text-property a b 'invisible value))
+            (3 (remove-text-properties a b '(face nil invisible nil)))
+            (4 (with-silent-modifications (put-text-property a b 'face value)))
+            (5 (goto-char a) (insert "x\n"))
+            (6 (delete-region a (min (point-max) (+ a 2))))
+            (7 (put-text-property a b 'category 'emacs-redisplay-test-category)
+               (put 'emacs-redisplay-test-category 'face value))))
+        (goto-char (point-min))
+        (while (not (eobp))
+          (let ((from (point)))
+            (forward-line 1)
+            (setq steps (1+ steps))
+            (let ((new (emacs-redisplay--source-property-spans
+                        (current-buffer) from (point))))
+              (dotimes (_ 2)
+                (when (equal new (emacs-redisplay--line-property-spans
+                                  (current-buffer) from (point)))
+                  (setq same (1+ same))))))
+          ;; The kept answer about layout properties follows every change too.
+          (let ((kept (emacs-redisplay--layout-properties-in-p
+                       (current-buffer) (point-min) (point-max))))
+            (setq emacs-redisplay--layout-properties-answer nil)
+            (should (eq kept (emacs-redisplay--layout-properties-in-p
+                              (current-buffer) (point-min) (point-max)))))))
+      (should (= same (* 2 steps))))))
+
+(ert-deftest emacs-redisplay-test-fontification-function-cannot-stop-redisplay ()
+  "A function that fails, or marks nothing, is called once and left."
+  (let ((buffer (generate-new-buffer " *redisplay-jit-error-test*")) (calls 0))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert "some text")
+          (goto-char 4)
+          (setq-local fontification-functions
+                      (list (lambda (_start) (setq calls (1+ calls))
+                              (goto-char (point-max)) (error "Broken"))
+                            (lambda (_start) (setq calls (1+ calls)))))
+          (emacs-redisplay--fontify-visible-runs buffer (point-min) (point-max))
+          (should (= 2 calls))
+          (should (= (point) 4))
+          (should (= 2 (length fontification-functions))))
+      (kill-buffer buffer))))
 
 (ert-deftest emacs-redisplay-test-point-hidden-p-detects-folded-overlay-bounds ()
   "Cursor-only redisplay may suppress a cursor inside an invisible overlay."

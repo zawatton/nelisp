@@ -51,17 +51,6 @@ output to update."
     (emacs-cc-census-display-w301--arity 'redisplay arguments 1)
     (not (and (boundp 'executing-kbd-macro) executing-kbd-macro))))
 
-(unless (fboundp 'redraw-display)
-  (defun redraw-display (&rest arguments)
-    "Clear and redraw each visible frame; return nil."
-    (interactive)
-    (emacs-cc-census-display-w301--arity 'redraw-display arguments 0)
-    (unless noninteractive
-      (dolist (frame (frame-list))
-        (when (eq (frame-visible-p frame) t)
-          (redraw-frame frame))))
-    nil))
-
 ;; The remaining assigned primitives need interfaces outside this unit:
 ;; evaluator backtrace frames, window glyph matrices, native-buffer window
 ;; support, and real horizontal-scroll and dedication accessors.  Keep their
