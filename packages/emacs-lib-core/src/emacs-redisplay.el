@@ -2144,15 +2144,15 @@ Invisible runs are crossed by property or overlay boundaries."
   (let* ((seed (sxhash-equal nil))
          (entry (assoc (cons count seed) emacs-redisplay--nil-padding-cache)))
     (or (cdr entry)
-        (let ((power 31) (addend (logand seed #xFFFFFFFF))
+        (let ((power 31) (addend (logand seed #x3FFFFFFF))
               (multiplier 1) (offset 0) (remaining count))
           ;; Compose h -> 31*h + seed using binary exponentiation.
           (while (> remaining 0)
             (when (= (logand remaining 1) 1)
-              (setq multiplier (logand (* multiplier power) #xFFFFFFFF)
-                    offset (logand (+ (* offset power) addend) #xFFFFFFFF)))
-            (setq addend (logand (* addend (1+ power)) #xFFFFFFFF)
-                  power (logand (* power power) #xFFFFFFFF)
+              (setq multiplier (logand (* multiplier power) #x3FFFFFFF)
+                    offset (logand (+ (* offset power) addend) #x3FFFFFFF)))
+            (setq addend (logand (* addend (1+ power)) #x3FFFFFFF)
+                  power (logand (* power power) #x3FFFFFFF)
                   remaining (ash remaining -1)))
           (let ((transform (cons multiplier offset)))
             (push (cons (cons count seed) transform) emacs-redisplay--nil-padding-cache)
@@ -2181,12 +2181,14 @@ other callers continue to hash every cell. Position changes stay excluded."
                      (eq family last-family))
           (setq style-valid t last-face face last-advance advance
                 last-family family
-                style-hash (sxhash-equal (if advance (list face advance family) face))))
-        (setq h (logand #xFFFFFFFF (+ (* h 31) (logxor c style-hash)))))
+                style-hash (logand #x3FFFFFFF
+                                   (sxhash-equal (if advance (list face advance family)
+                                                   face)))))
+        (setq h (logand #x3FFFFFFF (+ (* h 31) (logxor c style-hash)))))
       (setq i (1+ i)))
     (if (= limit len) h
       (let ((transform (emacs-redisplay--nil-padding (- len limit))))
-        (logand #xFFFFFFFF (+ (* h (car transform)) (cdr transform)))))))
+        (logand #x3FFFFFFF (+ (* h (car transform)) (cdr transform)))))))
 
 (defun emacs-redisplay--row-hash-range (row-vec start end)
   "Hash ROW-VEC cells in [START, END), using `emacs-redisplay--row-hash' rules."
@@ -2207,8 +2209,10 @@ other callers continue to hash every cell. Position changes stay excluded."
                      (eq family last-family))
           (setq style-valid t last-face face last-advance advance
                 last-family family
-                style-hash (sxhash-equal (if advance (list face advance family) face))))
-        (setq h (logand #xFFFFFFFF (+ (* h 31) (logxor c style-hash)))))
+                style-hash (logand #x3FFFFFFF
+                                   (sxhash-equal (if advance (list face advance family)
+                                                   face)))))
+        (setq h (logand #x3FFFFFFF (+ (* h 31) (logxor c style-hash)))))
       (setq i (1+ i)))
     h))
 
@@ -2219,7 +2223,7 @@ other callers continue to hash every cell. Position changes stay excluded."
   "Return the contribution of ROW-VEC's cells from START to the row hash.
 Cells from USED on are empty."
   (let ((padding (emacs-redisplay--nil-padding (- (length row-vec) used))))
-    (logand #xFFFFFFFF
+    (logand #x3FFFFFFF
             (+ (* (emacs-redisplay--row-hash-range row-vec start used)
                   (car padding))
                (cdr padding)))))
@@ -2227,7 +2231,7 @@ Cells from USED on are empty."
 (defun emacs-redisplay--row-hash-power-31 (count)
   "Return 31 raised to COUNT modulo 2^32."
   (or (gethash count emacs-redisplay--row-hash-power-cache)
-      (let ((power (logand #xFFFFFFFF (expt 31 count))))
+      (let ((power (logand #x3FFFFFFF (expt 31 count))))
         (puthash count power emacs-redisplay--row-hash-power-cache)
         power)))
 
@@ -2243,12 +2247,12 @@ PREFIX-HASH, when supplied, is the already computed hash of the gutter."
          (prefix (if (integerp prefix-hash) prefix-hash
                    (emacs-redisplay--row-hash-range glyphs 0 columns)))
          (body (if state (aref state 1) 0))
-         (hash (logand #xFFFFFFFF
+         (hash (logand #x3FFFFFFF
                        (+ (* prefix (emacs-redisplay--row-hash-power-31 body-length))
                           body))))
     (if (= used length) hash
       (let ((padding (emacs-redisplay--nil-padding (- length used))))
-        (logand #xFFFFFFFF
+        (logand #x3FFFFFFF
                 (+ (* hash (car padding)) (cdr padding)))))))
 
 (defun emacs-redisplay--record-line-number-row-state
@@ -9100,7 +9104,7 @@ cells, so the cells before AT contribute the same before and after."
               (emacs-redisplay-glyph-row-pos-delta row) 0
               (emacs-redisplay-glyph-row-resolved-levels row) nil
               (emacs-redisplay-glyph-row-hash row)
-              (logand #xFFFFFFFF
+              (logand #x3FFFFFFF
                       (+ hash (emacs-redisplay--row-hash-suffix old at n))))
         (emacs-redisplay--set-mode-line-row-damage row nil)))))
 
@@ -9470,7 +9474,7 @@ and those after it copied, since other rows may hold the same records."
                 (let ((old-hash (emacs-redisplay--row-hash-range glyphs cell (1+ cell))))
                   (aset glyphs cell (emacs-redisplay--copy-glyph-with-char glyph char))
                   (setq hash
-                        (logand #xFFFFFFFF
+                        (logand #x3FFFFFFF
                                 (+ hash (* (- (emacs-redisplay--row-hash-range glyphs cell (1+ cell))
                                               old-hash)
                                            (emacs-redisplay--row-hash-power-31
@@ -9661,7 +9665,8 @@ cursor-only refresh does not count from point-min once per visible row."
           emacs-redisplay--face-generation))
   (or (gethash face emacs-redisplay--cursor-number-face-cache)
       (let* ((realized (emacs-redisplay-realize-face face))
-             (value (vector realized (sxhash-equal (or realized face)))))
+             (value (vector realized (logand #x3FFFFFFF
+                                             (sxhash-equal (or realized face))))))
         (puthash face value emacs-redisplay--cursor-number-face-cache)
         value)))
 
@@ -9701,7 +9706,7 @@ Return non-nil when the glyph prefix changed."
                        :char char :width 1 :face face
                        :realized-face realized :synthetic t))))
             (setq prefix-hash
-                  (logand #xFFFFFFFF
+                  (logand #x3FFFFFFF
                           (+ (* prefix-hash 31)
                              (logxor char face-hash))))))
         (when changed
@@ -9817,7 +9822,7 @@ Return non-nil when the glyph prefix changed."
                            :char char :width 1 :face face
                            :realized-face realized :synthetic t)))
                   (setq prefix-hash
-                        (logand #xFFFFFFFF
+                        (logand #x3FFFFFFF
                                 (+ (* prefix-hash 31)
                                    (logxor char face-hash)))))
               (let ((hash (emacs-redisplay--line-number-row-hash
