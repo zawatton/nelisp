@@ -1686,7 +1686,7 @@ image startup."
                                  (cons 'backend 'stub)
                                  (cons 'name (concat "F" (number-to-string id)))
                                  (cons 'width 80)
-                                 (cons 'height 24)
+                                 (cons 'height (if noninteractive 25 24))
                                  (cons 'pixel-width 640)
                                  (cons 'pixel-height 384)
                                  (cons 'left 0)
