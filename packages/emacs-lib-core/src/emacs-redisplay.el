@@ -5117,14 +5117,29 @@ text-property `mouse-face' by the same priority rule."
 
 (defvar emacs-redisplay--pixel-variable-row-height-p)
 
+(defvar emacs-redisplay--fallback-height-cache
+  (cons nil (make-hash-table :test #'equal))
+  "The face generation and the fallback font heights measured in it.")
+
 (defun emacs-redisplay--fallback-font-height (family metrics)
   "Return the height of fallback FAMILY in a face with font METRICS.
-Return nil when FAMILY is the face's own or the size is the default one."
+Return nil when FAMILY is the face's own.  Each family and size is measured
+once per face generation: a row of Japanese text asks for every character."
   (and family (not (equal family (car metrics)))
-       (condition-case nil
-           (emacs-frame-pixels-query
-            :font-height family (nth 1 metrics) 400 0)
-         (error nil))))
+       (let ((cache emacs-redisplay--fallback-height-cache)
+             (key (cons family (nth 1 metrics))))
+         (unless (eql (car cache) emacs-redisplay--face-generation)
+           (setcar cache emacs-redisplay--face-generation)
+           (clrhash (cdr cache)))
+         (let ((height (gethash key (cdr cache) 'emacs-redisplay--cache-miss)))
+           (if (eq height 'emacs-redisplay--cache-miss)
+               (puthash key
+                        (condition-case nil
+                            (emacs-frame-pixels-query
+                             :font-height family (nth 1 metrics) 400 0)
+                          (error nil))
+                        (cdr cache))
+             height)))))
 
 (defun emacs-redisplay--make-text-glyph-1
     (char pos face display buffer overlays)
@@ -15134,9 +15149,13 @@ moved with POINT would fontify one more line for each line point moves."
         (when (or (= first-end maximum)
                   ;; Rows of different heights can push point out of a window
                   ;; that has enough rows; scrolling then needs text past point.
-                  (and (not (nth 3 trial))
-                       (emacs-redisplay--slice-fills-window-p
-                        (nth 5 trial) point first-end height)))
+                  ;; So count the rows that are shown whole.
+                  (emacs-redisplay--slice-fills-window-p
+                   (nth 5 trial) point first-end
+                   (if (nth 3 trial)
+                       (emacs-redisplay--entries-full-count
+                        (nth 5 trial) height (emacs-frame-frame-char-height))
+                     height)))
           (setq slice trial))))
     (dotimes (_ 4)
       (unless slice
