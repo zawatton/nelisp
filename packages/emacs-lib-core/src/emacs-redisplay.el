@@ -13869,26 +13869,36 @@ strong RTL characters.  RTL paragraphs are cached by start and modification
        (cl-every (lambda (direction) (eq direction 'left-to-right)) directions)
        'left-to-right))
 
+(defsubst emacs-redisplay--bidi-reordering-enabled-here-p ()
+  "Return whether redisplay should reorder bidi text of the current buffer."
+  (and (not (and (boundp 'bidi-display-reordering)
+                 (not bidi-display-reordering)))
+       (not (and (boundp 'enable-multibyte-characters)
+                 (not enable-multibyte-characters)))
+       (not (bound-and-true-p redisplay--inhibit-bidi))))
+
 (defun emacs-redisplay--buffer-bidi-reordering-enabled-p (buffer)
   "Return whether BUFFER's redisplay should apply Unicode bidi reordering."
-  (or (not (emacs-redisplay--standard-buffer-p buffer))
-      (with-current-buffer buffer
-        (and (not (and (boundp 'bidi-display-reordering)
-                       (not bidi-display-reordering)))
-             (not (and (boundp 'enable-multibyte-characters)
-                       (not enable-multibyte-characters)))
-             (not (bound-and-true-p redisplay--inhibit-bidi))))))
+  ;; Every paint asks; the current buffer needs no check and no switch.
+  (if (eq buffer (current-buffer))
+      (emacs-redisplay--bidi-reordering-enabled-here-p)
+    (or (not (emacs-redisplay--standard-buffer-p buffer))
+        (with-current-buffer buffer
+          (emacs-redisplay--bidi-reordering-enabled-here-p)))))
 
 (defun emacs-redisplay--explicit-buffer-paragraph-direction (buffer)
   "Return BUFFER's explicit bidi direction without scanning its text.
 When bidi reordering is disabled, return LTR as GNU redisplay does."
-  (when (emacs-redisplay--standard-buffer-p buffer)
+  (cond
+   ((eq buffer (current-buffer))
+    (if (emacs-redisplay--bidi-reordering-enabled-here-p)
+        (and (boundp 'bidi-paragraph-direction)
+             (memq bidi-paragraph-direction '(left-to-right right-to-left))
+             bidi-paragraph-direction)
+      'left-to-right))
+   ((emacs-redisplay--standard-buffer-p buffer)
     (with-current-buffer buffer
-      (if (emacs-redisplay--buffer-bidi-reordering-enabled-p buffer)
-          (and (boundp 'bidi-paragraph-direction)
-               (memq bidi-paragraph-direction '(left-to-right right-to-left))
-               bidi-paragraph-direction)
-        'left-to-right))))
+      (emacs-redisplay--explicit-buffer-paragraph-direction buffer)))))
 
 (defun emacs-redisplay--glyph-row-state (row &optional numbers)
   "Snapshot ROW's content fields for reuse after viewport row-index shifts."
