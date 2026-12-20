@@ -264,9 +264,14 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
   "Absolute path of this build script (= source file of the glue units).")
 
 ;;; vmproto experiment helpers (NELISP_VMPROTO=1 only)
+(defun nelisp-standalone--vmproto-backend (&optional target)
+  "Back end of the fast byte-code loop linked for TARGET: `x86-64', `arm64' or nil."
+  (let ((name (symbol-name (or target nelisp-standalone--target))))
+    (cond ((string-suffix-p "-x86_64" name) 'x86-64)
+          ((string-suffix-p "-aarch64" name) 'arm64))))
 (defun nelisp-standalone--vmproto-p (&optional target)
-  "Non-nil when the raw x86-64 fast byte-code loop is linked for TARGET."
-  (string-suffix-p "-x86_64" (symbol-name (or target nelisp-standalone--target))))
+  "Non-nil when a fast byte-code loop (x86-64 or ARM64 text) is linked for TARGET."
+  (and (nelisp-standalone--vmproto-backend target) t))
 (defun nelisp-standalone--opcount-p () (member (getenv "NELISP_OPCOUNT") '("1" "2")))
 (defun nelisp-standalone--opcount2-p () (equal (getenv "NELISP_OPCOUNT") "2"))
 (defun nelisp-standalone--opcount-form ()
@@ -365,10 +370,8 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
         (t tree)))
 (defun nelisp-standalone--vmproto-units (units)
   (load (expand-file-name "nelisp-vmproto.el" (file-name-directory nelisp-standalone--this-file)) nil t t)
-  ;; Other targets get only the data block (mode word 0, no loop text).
-  (append units (list (if (nelisp-standalone--vmproto-p)
-                          (funcall 'nelisp-vmproto-unit)
-                        (funcall 'nelisp-vmproto-data-only-unit)))))
+  ;; Every supported target links the loop text; the ARM64 mode word starts at 0 (older loop).
+  (append units (list (funcall 'nelisp-vmproto-unit (nelisp-standalone--vmproto-backend)))))
 
 (defconst nelisp-standalone--repo-root
   (file-name-directory
@@ -55662,8 +55665,8 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
 ;; the callee-saved registers and calls `nl_gc_conserv_scan (rsp, TOP)', so the
 ;; scan starts at the spilled values; rcx and r11 are saved too, as in
 ;; `nl_os_float_time' (the extern-call model keeps them intact).  On arm64 the
-;; stub only tail-calls the scan from the caller's sp, the old behaviour, until
-;; a spill is written and run on that hardware.
+;; arm64 stub spills x19-x30 into a 96-byte frame (`nelisp-standalone--gc-regs-arm64-frame')
+;; and scans from it, as the x86-64 stub does.
 ;; `nl_gc_regs_selftest (MODE)' (x86_64 Linux) loads the sentinels BASE+1..BASE+5
 ;; into rbx r12 r13 r14 r15 and, for MODE 0, calls `nl_gc_scan_regs' with a TOP that
 ;; ends the scan at the spilled block (nine words: the alignment pad, r11, rcx,
@@ -55673,6 +55676,12 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
 ;; its window instead of scanning it, which is how nl_gc_regs_probe counts the
 ;; sentinels the window shows.
 ;; ===================================================================
+;; (REG1 REG2 WORD-INDEX) of each STP/LDP of the arm64 spill frame.
+(defconst nelisp-standalone--gc-regs-arm64-frame
+  '((19 20 0) (21 22 2) (23 24 4) (25 29 6) (26 30 8) (27 28 10)))
+(defun nelisp-standalone--arm64-ldst-pair (base r1 r2 words)
+  "STP/LDP (signed offset) word for BASE, registers R1 R2 at [sp, 8*WORDS]."
+  (logior base (ash words 15) (ash r2 10) (ash 31 5) r1))
 (defun nelisp-standalone--gc-regs-unit ()
   "Return the raw link unit exporting `nl_gc_scan_regs' and `nl_gc_regs_selftest'."
   (let* ((target (nelisp-standalone-arena-rewrite-target))
@@ -55770,11 +55779,23 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
       ((or 'macos-aarch64 'linux-aarch64 'windows-aarch64)
        (require 'nelisp-asm-arm64)
        (let* ((buf (nelisp-asm-arm64-make-buffer)) (reloc-off nil))
+         ;; Spill x19-x30 into a 96-byte frame and scan from it (P0 = sp).  Words: x19..x25 at 0..48
+         ;; except +56 = x29 and +72 = x30 (the x86-64 rbp / return-address slots), x26 at +64,
+         ;; x27 and x28 at +80 and +88.
+         (nelisp-asm-arm64-sub-imm buf 'sp 'sp 96)
+         (dolist (spec nelisp-standalone--gc-regs-arm64-frame)
+           (nelisp-asm-arm64--emit-word
+            buf (nelisp-standalone--arm64-ldst-pair #xA9000000 (nth 0 spec) (nth 1 spec) (nth 2 spec))))
          (nelisp-asm-arm64-mov-reg-reg buf 'x1 'x0)  ; TOP
-         (nelisp-asm-arm64-add-imm buf 'x0 'sp 0)    ; P0 = the caller's sp
+         (nelisp-asm-arm64-add-imm buf 'x0 'sp 0)    ; P0 = the spill frame
          (setq reloc-off (nelisp-asm-arm64-buffer-pos buf))
          (nelisp-asm-arm64-emit-reloc buf 'b26-pc "nl_gc_conserv_scan")
-         (nelisp-asm-arm64--emit-word buf #x14000000) ; b nl_gc_conserv_scan
+         (nelisp-asm-arm64--emit-word buf #x94000000) ; bl nl_gc_conserv_scan
+         (dolist (spec nelisp-standalone--gc-regs-arm64-frame)
+           (nelisp-asm-arm64--emit-word
+            buf (nelisp-standalone--arm64-ldst-pair #xA9400000 (nth 0 spec) (nth 1 spec) (nth 2 spec))))
+         (nelisp-asm-arm64-add-imm buf 'sp 'sp 96)
+         (nelisp-asm-arm64--emit-word buf #xd65f03c0) ; ret
          (setq selftest-offset (nelisp-asm-arm64-buffer-pos buf))
          (nelisp-asm-arm64-mov-imm64 buf 'x0 0)       ; no self-test on this target
          (nelisp-asm-arm64--emit-word buf #xd65f03c0) ; ret
@@ -60252,6 +60273,11 @@ never run past the buffer."
          (nl_eval_source_all ,src ,cursor ,result ,pool ,out ,ctx ,builtin-sym 0
                               ,name-buf ,(length (encode-coding-string "<prelude>" 'utf-8 t)))
          (ptr-write-u64 268436216 0 1)
+         ;; The prelude installs only its nil-returning `nelisp-bytecode-jit--runtime-dispatch'
+         ;; fallback, which sets the sticky EvalCtx flag bit 2 (`wf_bytecode_note_jit_install').
+         ;; Clear it so a source boot ends in the state of an image boot (zero flag word);
+         ;; installing a real JIT later sets it again.  No JIT module is loaded during this boot.
+         (ptr-write-u64 ,ctx 112 (logand (ptr-read-u64 ,ctx 112) -5))
          ;; Doc 235: source boot is complete once the prelude has run; there is
          ;; no separate reinit step, so both records are taken here (write-once,
          ;; no-ops after a cold-image restore already marked them).
@@ -84946,7 +84972,8 @@ The native dialect takes one ELSE expression; use seq for several effects."
 
 ;;; The fast bytecode loop (scripts/nelisp-vmproto.el) and its switch.
 ;;; (nelisp--vmproto-mode 0) returns to the older loop, 1 runs only the first frame
-;;; of an activation in the fast loop, 2 (the default) every frame it can recover.
+;;; of an activation in the fast loop, 2 (the default on x86-64; ARM64 starts at 0) every frame it
+;;; can recover.
 (when (nelisp-standalone--vmproto-p)
   (setq nelisp-standalone--applyfn-bf-arms
         (cons '((:lit "nelisp--vmproto-mode") :word . (wf_vmproto_mode_w args 0))

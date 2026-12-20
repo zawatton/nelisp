@@ -78,7 +78,12 @@
    nelisp-standalone--hoist-large-str-lits
    nelisp-standalone--str-lit-blob-min
    nelisp-standalone--arm64-link-unit-text+relocs
-   nelisp-standalone--vmproto-p))
+   nelisp-standalone--vmproto-p
+   nelisp-standalone--vmproto-backend
+   nelisp-standalone--gc-regs-unit
+   nelisp-standalone--gc-regs-arm64-frame
+   nelisp-standalone--arm64-ldst-pair
+   nelisp-standalone--reader-repl-prelude-forms))
 
 ;;; Assembler failure mode
 
@@ -213,27 +218,108 @@ reach, which is how the macOS stage-d leg overflowed."
                          :type 'nelisp-asm-arm64-error))
                   :adr-out-of-range)))))
 
-;;; The fast byte-code loop is x86-64 only
+;;; The fast byte-code loop is linked on x86-64 and aarch64
 
 (ert-deftest nelisp-arm64-range-vmproto-unit-per-target ()
   (load (expand-file-name "../scripts/nelisp-vmproto.el" nelisp-arm64-range-test--dir)
         nil t t)
   (should (nelisp-standalone--vmproto-p 'linux-x86_64))
-  (should-not (nelisp-standalone--vmproto-p 'macos-aarch64))
-  (should-not (nelisp-standalone--vmproto-p 'linux-aarch64))
-  (let ((arm (nelisp-vmproto-data-only-unit))
-        (x86 (nelisp-vmproto-unit)))
-    (should-not (assq 'text (plist-get arm :sections)))
-    (should-not (plist-get arm :relocs))
-    (should (= (length (cdr (assq 'data (plist-get arm :sections))))
+  (should (nelisp-standalone--vmproto-p 'macos-aarch64))
+  (should (nelisp-standalone--vmproto-p 'linux-aarch64))
+  (should (eq (nelisp-standalone--vmproto-backend 'macos-aarch64) 'arm64))
+  (should (eq (nelisp-standalone--vmproto-backend 'windows-x86_64) 'x86-64))
+  (should-not (nelisp-standalone--vmproto-backend 'plan9-mips))
+  (let* ((arm (nelisp-vmproto-unit 'arm64))
+         (x86 (nelisp-vmproto-unit))
+         (arm-text (cdr (assq 'text (plist-get arm :sections))))
+         (arm-data (cdr (assq 'data (plist-get arm :sections)))))
+    ;; ARM64: real loop text (4-byte words), mode word 0, BL/ADRP-style relocations, no pc32.
+    (should (and arm-text (> (length arm-text) 10000) (= 0 (% (length arm-text) 4))))
+    (should (= (length arm-data)
                (length (cdr (assq 'data (plist-get x86 :sections))))))
-    (should (= 0 (aref (cdr (assq 'data (plist-get arm :sections))) 0)))
-    (should (equal (mapcar (lambda (r) (plist-get r :name)) (plist-get arm :symbols))
-                   '("nl_vmproto_mode")))
+    (should (= 0 (aref arm-data 0)))
+    (should (plist-get arm :relocs))
+    (should-not (cl-some (lambda (r) (eq (plist-get r :type) 'pc32)) (plist-get arm :relocs)))
+    (should (cl-every (lambda (r) (memq (plist-get r :type) '(b26-pc adr-prel-pg-hi21 add-abs-lo12-nc)))
+                      (plist-get arm :relocs)))
+    (should (equal (sort (mapcar (lambda (r) (plist-get r :name)) (plist-get arm :symbols)) #'string<)
+                   '("nl_vmproto_mode" "wf_vmproto_run")))
     ;; x86-64 keeps its loop text, pc32 relocations and mode word 2.
     (should (assq 'text (plist-get x86 :sections)))
     (should (cl-some (lambda (r) (eq (plist-get r :type) 'pc32)) (plist-get x86 :relocs)))
     (should (= 2 (aref (cdr (assq 'data (plist-get x86 :sections))) 0)))))
+
+;;; arm64 nl_gc_scan_regs spills x19-x30 (the new loop keeps live values in x19-x24)
+
+(defun nelisp-arm64-range-test--decode-pairs (text)
+  "Return (:stp REGS :ldp REGS :p0-sp BOOL) from the 4-byte words of TEXT.
+Only STP/LDP (signed offset, 64-bit) on sp are decoded."
+  (let (stp ldp p0)
+    (dotimes (i (/ (length text) 4))
+      (let* ((w (logior (aref text (* 4 i)) (ash (aref text (+ 1 (* 4 i))) 8)
+                        (ash (aref text (+ 2 (* 4 i))) 16) (ash (aref text (+ 3 (* 4 i))) 24)))
+             (pair (list (logand w 31) (logand (ash w -10) 31) (logand (ash w -15) 127))))
+        (when (= (logand w #xFFC003E0) (logior #xA9000000 (ash 31 5)))
+          (push (list (nth 0 pair) (nth 1 pair) (nth 2 pair)) stp))
+        (when (= (logand w #xFFC003E0) (logior #xA9400000 (ash 31 5)))
+          (push (list (nth 0 pair) (nth 1 pair) (nth 2 pair)) ldp))
+        ;; add x0, sp, #0
+        (when (= w #x910003E0) (setq p0 t))))
+    (list :stp (nreverse stp) :ldp (nreverse ldp) :p0-sp p0)))
+
+(defun nelisp-arm64-range-test--frame-ok (decoded)
+  "Non-nil when DECODED stores and reloads x19-x30 at distinct words and P0 = sp."
+  (let ((need (number-sequence 19 30)))
+    (cl-flet ((slots (pairs)
+                (let (acc)
+                  (dolist (p pairs)
+                    (push (cons (nth 0 p) (nth 2 p)) acc)
+                    (push (cons (nth 1 p) (1+ (nth 2 p))) acc))
+                  (sort acc (lambda (a b) (< (car a) (car b)))))))
+      (let ((s (slots (plist-get decoded :stp))) (l (slots (plist-get decoded :ldp))))
+        (and (plist-get decoded :p0-sp)
+             (equal (mapcar #'car s) need)
+             (equal s l)
+             (= 12 (length (delete-dups (mapcar #'cdr s)))))))))
+
+(ert-deftest nelisp-arm64-gc-regs-spills-callee-saved ()
+  (let* ((nelisp-standalone--target 'macos-aarch64)
+         (unit (nelisp-standalone--gc-regs-unit))
+         (text (cdr (assq 'text (plist-get unit :sections))))
+         (decoded (nelisp-arm64-range-test--decode-pairs text)))
+    (should (nelisp-arm64-range-test--frame-ok decoded))
+    ;; x86-64 rbp / return-address slots of the walk: P0+56 = x29, P0+72 = x30.
+    (let ((words (let (a) (dolist (p (plist-get decoded :stp))
+                            (push (cons (nth 0 p) (nth 2 p)) a)
+                            (push (cons (nth 1 p) (1+ (nth 2 p))) a)) a)))
+      (should (= 7 (cdr (assq 29 words))))
+      (should (= 9 (cdr (assq 30 words)))))
+    ;; Negative controls: the old stub (no spill) and a stub missing the x27/x28 pair fail.
+    (should-not (nelisp-arm64-range-test--frame-ok
+                 (list :stp nil :ldp nil :p0-sp t)))
+    (should-not (nelisp-arm64-range-test--frame-ok
+                 (list :stp (butlast (plist-get decoded :stp))
+                       :ldp (plist-get decoded :ldp) :p0-sp t)))))
+
+;;; Source boot clears the sticky JIT flag so the new loop's gate can open
+
+(defun nelisp-arm64-range-test--clears-jit-flag-p (forms)
+  "Non-nil when FORMS clear bit 2 of CTX+112 after the prelude evaluation."
+  (let ((text (format "%S" forms)))
+    (and (string-match "nl_eval_source_all" text)
+         (string-match "(ptr-write-u64 ctx 112 (logand (ptr-read-u64 ctx 112) -5))" text
+                       (match-end 0)))))
+
+(ert-deftest nelisp-arm64-source-boot-clears-jit-flag ()
+  (let ((forms (nelisp-standalone--reader-repl-prelude-forms
+                'fbuf 'src 'cursor 'result 'pool 'out 'ctx 'builtin)))
+    (should (nelisp-arm64-range-test--clears-jit-flag-p forms))
+    ;; Negative control: the same forms without the clearing form.
+    (should-not (nelisp-arm64-range-test--clears-jit-flag-p
+                 (cl-remove-if (lambda (x) (and (consp x) (eq (car x) 'ptr-write-u64) (equal (nth 2 x) 112)))
+                               (cl-labels ((strip (x) (if (consp x) (mapcar #'strip (cl-remove-if (lambda (y) (and (consp y) (eq (car y) 'ptr-write-u64) (equal (nth 2 y) 112) (eq (nth 1 y) 'ctx))) x)) x)))
+                                 (strip forms))
+                               )))))
 
 (provide 'nelisp-arm64-branch-range-test)
 ;;; nelisp-arm64-branch-range-test.el ends here
