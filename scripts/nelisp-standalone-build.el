@@ -30556,19 +30556,11 @@ bytes are written into a fresh 8-byte buffer instead."
                                                                             (+
                                                                              fd
                                                                              6))
-                                                                           ;; +56 is the cut `nl_n4_cut_capture' records.  The record is reused, so a
-                                                                           ;; push that skips it leaves the cut of the previous occupant: a list cell
-                                                                           ;; that may since have been swept, and `nl_n4_mark_env' marks it.  Inlined
-                                                                           ;; as in `nl_n4_push_words' (no native call).
-                                                                           (ptr-write-u64 frame 56
-                                                                             ;; With P = link's +16 = AUX + 8 and C = the fixnum count word of AUX (+96):
-                                                                             ;; ((AUX + 104 + 16 count) << 2) + 1 = 4 P + 16 C + 369, and (AUX << 2) + 1 = 4 P - 31.
-                                                                             (let* ((link (ptr-read-u64 state 16)))
-                                                                               (if (= link 0) 3
-                                                                                 (let* ((p (ptr-read-u64 link 16)) (c (ptr-read-u64 p 88)))
-                                                                                   (if (> c 1) (+ (+ (shl p 2) (shl c 4)) 369)
-                                                                                     (let* ((tail (ptr-read-u64 p 0)))
-                                                                                       (if (= tail 3) (- (shl p 2) 31) tail)))))))
+                                                                           ;; +56 is the cut `nl_n4_cut_capture' records.  The record is reused, so a push that skips it leaves
+                                                                           ;; the cut of the previous occupant: a list cell that may since have been swept, and `nl_n4_mark_env'
+                                                                           ;; marks it.  3 (no cut) is safe for the collector, as in the push of wf_vmproto_run; only the frame
+                                                                           ;; reflection of `backtrace-eval' reads the word, and it answers the same with the full cut.
+                                                                           (ptr-write-u64 frame 56 3)
                                                                            (ptr-write-u64 state 0 (+ n4d 1))
                                                                            (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                                                                                (nl_prof_enter env frame 2) 0)))

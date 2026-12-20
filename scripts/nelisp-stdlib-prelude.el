@@ -35578,6 +35578,9 @@ boot starts with the prelude already on the VM."
 ;; as the build's own cold image does.
 (defconst nelisp--fx-warm-names
   '(
+    ;; Process wrappers (lisp/nelisp-process-buffer.el): the first subprocess calls them at once.
+    processp process-get process-put process-status process-exit-status
+    process-buffer set-process-buffer process-mark
     char-width cl--loop-handle-accum cl--wrap-in-nil-block
     coding-system-eol-type coding-system-list coding-system-p current-message
     emacs-buffer-buffer-local-value emacs-buffer-buffer-local-variables
