@@ -11,6 +11,8 @@
 ;; entries, about 600 KB, whose first 100,000 characters are fontified, as after
 ;; some use.  Work that grows with the buffer or with its property runs shows
 ;; only there.  Row lst scrolls the same amount of plain text without faces.
+;; Rows gft (typed key) and gfs (scroll) use the large Org buffer folded to its
+;; top headings: thousands of hiding overlays lie outside the window.
 
 (defvar selfgate-gfl-painted nil)
 (defvar nelisp-gui-pango--default-monospace-p)
@@ -53,12 +55,14 @@ KIND is `el', `org', or `text' for the Org text in Fundamental mode."
     (when entries
       (let ((noninteractive nil)) (jit-lock-fontify-now 1 100001)))))
 
-(defun selfgate-gfl--check-faces (window)
-  "Fail unless the text WINDOW shows is fontified and painted with faces."
+(defun selfgate-gfl--check-faces (window &optional folded)
+  "Fail unless the text WINDOW shows is fontified and painted with faces.
+FOLDED text stays unfontified while hidden, so only its glyphs are checked."
   (let ((start (window-start window)))
-    (when (text-property-any start (save-excursion (goto-char start)
+    (when (and (not folded)
+               (text-property-any start (save-excursion (goto-char start)
                                                    (forward-line 15) (point))
-                             'fontified nil)
+                             'fontified nil))
       (error "Visible text is not fontified"))
     (unless (cl-some (lambda (row)
                        (cl-some (lambda (glyph)
@@ -71,9 +75,10 @@ KIND is `el', `org', or `text' for the Org text in Fundamental mode."
   "Call COMMAND as in a GUI frame: batch mode moves and scrolls by other rules."
   (let ((noninteractive nil)) (funcall command)))
 
-(defun selfgate-gfl-run (kind operation n &optional entries)
+(defun selfgate-gfl-run (kind operation n &optional entries folded)
   "Run OPERATION, `type', `cursor' or `scroll', N times in a KIND buffer.
-ENTRIES makes it a large buffer; see `selfgate-gfl--fill'."
+ENTRIES makes it a large buffer; see `selfgate-gfl--fill'.  With FOLDED, show
+only the top headings of an Org buffer."
   (selfgate-gfl--load)
   ;; Once, outside the steps: each redefinition costs the next calls.
   (fset 'display-graphic-p (lambda (&rest _) t))
@@ -108,9 +113,15 @@ ENTRIES makes it a large buffer; see `selfgate-gfl--fill'."
     (when (eq operation 'type)
       (search-forward (if (eq kind 'el) "Function 2 does a thing."
                         "Plain body text of entry 2 here.")))
+    (when folded
+      (org-overview)
+      (goto-char (point-min))
+      (when (eq operation 'type)
+        (org-next-visible-heading 3)
+        (end-of-visual-line)))
     (funcall paint)
     (dotimes (_ (if (eq operation 'cursor) 2 8)) (funcall step))
-    (unless (eq kind 'text) (selfgate-gfl--check-faces window))
+    (unless (eq kind 'text) (selfgate-gfl--check-faces window folded))
     (let ((size (buffer-size)) (line (line-number-at-pos))
           (top (line-number-at-pos (window-start window))))
       (pcf-ir-request 0)
@@ -119,12 +130,13 @@ ENTRIES makes it a large buffer; see `selfgate-gfl--fill'."
       (unless (pcase operation
                 ('type (= (buffer-size) (+ size n)))
                 ('cursor (= (line-number-at-pos) (+ line n)))
+                ;; An entry has 11 lines, and only its first is shown.
                 ('scroll (= (line-number-at-pos (window-start window))
-                            (+ top (* 3 n)))))
+                            (+ top (* (if folded 33 3) n)))))
         (error "The %s steps did not move as expected" operation))
       (setq selfgate-gfl-painted nil)
       (nelisp-gui-pango-paint (vector 0 0 0 0 nil 80 25 (vector 0)
                                       nil nil nil (make-vector 4 nil))
                               handle)
-      (unless (eq kind 'text) (selfgate-gfl--check-faces window))))
+      (unless (eq kind 'text) (selfgate-gfl--check-faces window folded))))
   (princ "IR-ROW-COMPLETE\n"))

@@ -4282,6 +4282,73 @@ buffer char at the overlay's start position."
     (aset new 5 'different-layout-input)
     (should-not (emacs-redisplay--cursor-only-inputs-equal-p old new))))
 
+(ert-deftest emacs-redisplay-test-folded-edits-do-not-grow-the-token-cache ()
+  "Typing beside a fold keeps one token cache entry for each line at most."
+  (emacs-redisplay-test--with-fresh-world
+    (let ((buffer (generate-new-buffer " *redisplay-folded-token-cache*"))
+          (handle (emacs-redisplay-init))
+          (window (emacs-window-selected-window))
+          (rebuilds 0)
+          (outside (symbol-function 'emacs-redisplay--token-cache-outside-edit)))
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer
+              (dotimes (index 12) (insert (format "line %02d of the text\n" index))))
+            (setf (emacs-window-total-cols window) 80
+                  (emacs-window-total-lines window) 16)
+            (emacs-window-set-window-buffer window buffer)
+            (emacs-window-set-window-start window 1)
+            (emacs-window-set-window-point window 1)
+            ;; An unfolded paint fills the cache; the fold comes later.
+            (emacs-redisplay-redisplay-window handle window)
+            (with-current-buffer buffer
+              (goto-char (point-min))
+              (forward-line 4)
+              (end-of-line)
+              (overlay-put (make-overlay (point) (+ (point) 20) nil t)
+                           'invisible t))
+            (emacs-redisplay-redisplay-window handle window)
+            (emacs-window-set-window-parameter
+             window 'emacs-redisplay-token-cache
+             (list (list (list 1 "line 00 of the text\n" nil nil nil))))
+            (cl-letf (((symbol-function 'emacs-redisplay--token-cache-outside-edit)
+                       (lambda (&rest args)
+                         (setq rebuilds (1+ rebuilds))
+                         (apply outside args))))
+              (dotimes (_ 8)
+                ;; One character would take the path that redraws one row.
+                (with-current-buffer buffer (insert "xy"))
+                (emacs-window-set-window-point
+                 window (with-current-buffer buffer (point)))
+                (emacs-redisplay-redisplay-window handle window)))
+            (should (> rebuilds 4))
+            (should (<= (length (emacs-window-window-parameter
+                                 window 'emacs-redisplay-token-cache))
+                        13)))
+        (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest emacs-redisplay-test-invisibility-boundary-stops-at-the-overlay-edge ()
+  "The property search goes no further than the nearest overlay edge."
+  (with-temp-buffer
+    (insert (make-string 100 ?a))
+    (overlay-put (make-overlay 20 30) 'invisible t)
+    (let ((limits nil)
+          (next (symbol-function 'next-single-property-change))
+          (previous (symbol-function 'previous-single-property-change)))
+      (cl-letf (((symbol-function 'next-single-property-change)
+                 (lambda (position property &optional object limit)
+                   (push limit limits)
+                   (funcall next position property object limit)))
+                ((symbol-function 'previous-single-property-change)
+                 (lambda (position property &optional object limit)
+                   (push limit limits)
+                   (funcall previous position property object limit))))
+        (should (= 20 (emacs-redisplay--invisibility-boundary
+                       5 (current-buffer) nil (point-max))))
+        (should (= 30 (emacs-redisplay--invisibility-boundary
+                       60 (current-buffer) t (point-min)))))
+      (should (equal limits '(30 20))))))
+
 (ert-deftest emacs-redisplay-test-invisibility-boundary-binary-searches-overlay-edges ()
   "Precomputed invisible-overlay edges work in both directions."
   (with-temp-buffer

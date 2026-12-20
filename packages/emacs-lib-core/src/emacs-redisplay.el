@@ -1973,24 +1973,7 @@ BACKWARD means search toward LIMIT; otherwise search forward.  OVERLAY-BOUNDARIE
 when supplied, contains only the bounds of invisible overlays."
   (when (emacs-redisplay--standard-buffer-p buffer)
     (with-current-buffer buffer
-      (let* ((property-change
-              ;; Search only the relevant text property.  The char-property
-              ;; fallback walks every face and wrap-prefix boundary while
-              ;; crossing a folded Org body, which can be thousands of steps.
-              (cond
-               ((and backward (fboundp 'previous-single-property-change))
-                (previous-single-property-change position 'invisible buffer limit))
-               ((and (not backward) (fboundp 'next-single-property-change))
-                (next-single-property-change position 'invisible buffer limit))
-               ((and backward (fboundp 'previous-single-char-property-change))
-                (previous-single-char-property-change position 'invisible buffer limit))
-               ((and (not backward) (fboundp 'next-single-char-property-change))
-                (next-single-char-property-change position 'invisible buffer limit))
-               ((and backward (fboundp 'previous-char-property-change))
-                (previous-char-property-change position limit))
-               ((and (not backward) (fboundp 'next-char-property-change))
-                (next-char-property-change position limit))))
-             (overlay-change
+      (let* ((overlay-change
               (if overlay-boundaries
                   (let ((low 0) (high (length overlay-boundaries)))
                     ;; Find the first boundary after POSITION (or the first
@@ -2010,10 +1993,32 @@ when supplied, contains only the bounds of invisible overlays."
                  ((and backward (fboundp 'previous-overlay-change))
                   (previous-overlay-change position))
                  ((and (not backward) (fboundp 'next-overlay-change))
-                  (next-overlay-change position))))))
+                  (next-overlay-change position)))))
+             ;; Folds are mostly overlays.  Their edge is found at once, while
+             ;; the property search walks every run up to its limit: let it
+             ;; stop at that edge, not at the end of the buffer.
+             (near (if backward (max limit (or overlay-change limit))
+                     (min limit (or overlay-change limit))))
+             (property-change
+              ;; Search only the relevant text property.  The char-property
+              ;; fallback walks every face and wrap-prefix boundary while
+              ;; crossing a folded Org body, which can be thousands of steps.
+              (cond
+               ((and backward (fboundp 'previous-single-property-change))
+                (previous-single-property-change position 'invisible buffer near))
+               ((and (not backward) (fboundp 'next-single-property-change))
+                (next-single-property-change position 'invisible buffer near))
+               ((and backward (fboundp 'previous-single-char-property-change))
+                (previous-single-char-property-change position 'invisible buffer near))
+               ((and (not backward) (fboundp 'next-single-char-property-change))
+                (next-single-char-property-change position 'invisible buffer near))
+               ((and backward (fboundp 'previous-char-property-change))
+                (previous-char-property-change position near))
+               ((and (not backward) (fboundp 'next-char-property-change))
+                (next-char-property-change position near)))))
         (if backward
-            (max limit (or property-change limit) (or overlay-change limit))
-          (min limit (or property-change limit) (or overlay-change limit)))))))
+            (max near (or property-change near))
+          (min near (or property-change near)))))))
 
 (defun emacs-redisplay--move-by-visible-lines (buffer position count)
   "Move POSITION by COUNT visible newline boundaries in standard BUFFER.
@@ -9101,8 +9106,13 @@ and those after it copied, since other rows may hold the same records."
                 (max 1 (- width
                           margin
                           (if (and (integerp reserved) (> reserved 0)) reserved 0))))
+               ;; Only this row is drawn again.  One character more on each
+               ;; side finds the strings that end or start at its edges.  A
+               ;; folded buffer has thousands of overlays further down.
                (overlays (emacs-redisplay--overlays-in
-                          (aref old-fp 6) (aref new-fp 4) buffer))
+                          (max (aref new-fp 3) (1- row-start))
+                          (min (aref new-fp 4) (1+ new-row-end))
+                          buffer))
                (text (with-current-buffer buffer
                        (buffer-substring-no-properties row-start new-row-end)))
                (spliced
@@ -13995,7 +14005,10 @@ one lazy position shift. The viewport end remains a simple source shift."
                 (prior-cache
                  (emacs-redisplay--token-cache-outside-edit
                   prior-token-cache start end delta)))
-            (when prior-cache
+            ;; Folded text is tokenized without this cache, which is then still
+            ;; the old list.  Appending it would double the cache at each key.
+            (when (eq partial-cache prior-token-cache) (setq partial-cache nil))
+            (when (or prior-cache (null partial-cache))
               (emacs-window-set-window-parameter
                window 'emacs-redisplay-token-cache
                (append partial-cache prior-cache))))
