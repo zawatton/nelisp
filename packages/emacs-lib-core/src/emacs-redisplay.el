@@ -10523,6 +10523,112 @@ do not fill the upper half."
                 best row end row)))
       (and (>= pixels half) best))))
 
+(defun emacs-redisplay--pixel-rows (window position before after)
+  "Return (ABOVE . BELOW), the rows of WINDOW around POSITION, or nil.
+A row is (START . PIXEL-HEIGHT).  BELOW starts with the row of POSITION, and
+ABOVE holds the rows above it, nearest first; they cover BEFORE and AFTER
+visible lines.  The value is nil when all these rows have the default height,
+so that rows can be counted.  The current buffer must be WINDOW's."
+  (when (emacs-redisplay--gui-rows-p window)
+    (let* ((buffer (current-buffer))
+           (emacs-redisplay--pixel-cell-width
+            (or emacs-redisplay--pixel-cell-width
+                (bound-and-true-p nelisp-gui-pango-cell-width)))
+           (line (emacs-window-builtins--visible-line-start position t))
+           (from (if (> before 0)
+                     (emacs-window-builtins--visible-line-start
+                      (or (emacs-redisplay--move-by-visible-lines
+                           buffer line (- before))
+                          (point-min))
+                      t)
+                   line))
+           (to (or (emacs-redisplay--move-by-visible-lines buffer line after)
+                   (point-max))))
+      (when (and (< from to)
+                 (emacs-redisplay--buffer-variable-row-height-p
+                  buffer from to
+                  (emacs-redisplay--overlays-in from to buffer)))
+        (let ((rows (emacs-redisplay--screen-row-starts window from to t))
+              (above nil))
+          ;; The empty line after a final newline is a row too.
+          (when (and (= to (point-max)) (eq (char-before to) ?\n)
+                     (not (invisible-p (1- to))))
+            (setq rows (nconc rows (list (cons to (emacs-frame-frame-char-height))))))
+          (while (and (cdr rows) (<= (car (cadr rows)) position))
+            (push (pop rows) above))
+          (cons above rows))))))
+
+(defun emacs-redisplay--pixel-start-above (rows pixels &optional excess)
+  "Return the start of the row PIXELS above the first row below in ROWS.
+ROWS is a value of `emacs-redisplay--pixel-rows'.  The distance is at least
+PIXELS, but a row that passes it by more than EXCESS pixels is left out."
+  (let ((start (car (cadr rows))) (above (car rows)) (sum 0))
+    (while (and above (< sum pixels)
+                (or (null excess)
+                    (<= (+ sum (cdar above)) (+ pixels excess))))
+      (setq sum (+ sum (cdar above)) start (car (pop above))))
+    start))
+
+(defun emacs-redisplay--pixel-start-below (rows pixels)
+  "Return the start of the row that is PIXELS below the top of ROWS' BELOW."
+  (let ((below (cdr rows)) (sum 0))
+    (while (and below (<= (+ sum (cdar below)) pixels))
+      (setq sum (+ sum (cdr (pop below)))))
+    (if below (caar below) (point-max))))
+
+(defun emacs-redisplay--entries-full-count (entries default-count default-height)
+  "Count visual ENTRIES that fit in DEFAULT-COUNT default rows of pixels."
+  (let ((pixels (* default-count default-height)) (count 0) (height 0))
+    (while (and entries
+                (<= (setq height (emacs-redisplay--entry-pixel-height
+                                  (car entries) default-height))
+                    pixels))
+      (setq pixels (- pixels height) count (1+ count) entries (cdr entries)))
+    (max 1 (if entries count default-count))))
+
+(defun emacs-redisplay--full-row-count (window start height)
+  "Return how many rows from START fit in WINDOW, HEIGHT default rows tall.
+A row that is cut off at the bottom does not count, nor does GNU Emacs leave
+point there."
+  (let ((rows (cdr (emacs-redisplay--pixel-rows window start 0 (1+ height)))))
+    (if (null rows) height
+      (let* ((default (emacs-frame-frame-char-height))
+             (pixels (* height default)) (count 0))
+        (while (and rows (<= (cdar rows) pixels))
+          (setq pixels (- pixels (cdr (pop rows))) count (1+ count)))
+        (max 1 (if rows count (+ count (/ pixels default))))))))
+
+(defun emacs-redisplay--pixel-bottom-start (window point height lines)
+  "Return the start that puts POINT on line LINES from the bottom, or nil.
+WINDOW is HEIGHT default rows tall.  It is nil if no row is taller."
+  (let ((rows (emacs-redisplay--pixel-rows window point (1+ height) lines)))
+    (when rows
+      (let* ((default (emacs-frame-frame-char-height))
+             (pixels (* height default)) (below (cdr rows)))
+        ;; The row of point and those wanted below it, shown or not.
+        (dotimes (_ lines)
+          (setq pixels (- pixels (if below (cdr (pop below)) default))))
+        (emacs-redisplay--pixel-start-above rows pixels 0)))))
+
+(defun emacs-redisplay--point-in-cut-row-p (matrix point)
+  "Whether POINT is on or after a row that MATRIX shows cut off at the bottom."
+  (let ((offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix)))
+    (when offsets
+      (let* ((rows (emacs-redisplay-glyph-matrix-rows matrix))
+             (inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
+             (default (emacs-frame-frame-char-height))
+             (pixels 0) (sum 0) (cut nil))
+        (dotimes (i (length rows))
+          (unless (eq (car-safe (and inputs (aref inputs i))) :mode)
+            (setq pixels (+ pixels default))))
+        (dotimes (i (length rows))
+          (let ((row (aref rows i)))
+            (setq sum (+ sum (or (emacs-redisplay-glyph-row-pixel-height row) default)))
+            (when (and (not cut) (> sum pixels)
+                       (emacs-redisplay-glyph-row-start-pos row))
+              (setq cut (emacs-redisplay-glyph-row-start-pos row)))))
+        (and cut (>= point cut))))))
+
 (defun emacs-redisplay--centered-start (window point height)
   "Return the start that puts POINT in the middle of HEIGHT rows of WINDOW.
 The current buffer must be WINDOW's.  When a line above point wraps, GNU
@@ -10538,7 +10644,11 @@ height, but the start must be GNU's."
   ;; frame has its new height: GNU resizes late, and an earlier fit to wrongly
   ;; labelled heights had a special case for the end of the buffer.
   (let* ((rows (/ height 2))
-         (start (car (emacs-window-builtins--gui-motion-scan point (- rows) window)))
+         (tall (emacs-redisplay--pixel-rows window point (1+ rows) 1))
+         (start (if tall
+                    (emacs-redisplay--pixel-start-above
+                     tall (/ (* height (emacs-frame-frame-char-height)) 2))
+                  (car (emacs-window-builtins--gui-motion-scan point (- rows) window))))
          (line (and (= 1 (% height 2))
                     (emacs-redisplay--move-by-visible-lines
                      (current-buffer)
@@ -10546,6 +10656,7 @@ height, but the start must be GNU's."
                      (- rows)))))
     (emacs-window-builtins--visible-line-start
      (cond
+      (tall start)
       ((emacs-redisplay--pixel-centered-start window point start height))
       ((and line (< line start))
        (car (emacs-window-builtins--gui-motion-scan point (- (1+ rows)) window)))
@@ -10648,7 +10759,10 @@ PAINTED is the value of `emacs-redisplay--painted-row', or nil.
 The current buffer must be WINDOW's buffer."
   (let* ((emacs-window-builtins--shared-rows (list nil))
          (start (max (point-min) (min (point-max) start)))
-         (last-row (- height margin 1))
+         ;; GNU measures the bottom margin in default rows of pixels.
+         (last-row (if painted (- height margin 1)
+                     (1- (emacs-redisplay--full-row-count
+                          window start (- height margin)))))
          (conservative (if (boundp 'scroll-conservatively) scroll-conservatively 0))
          (step (if (boundp 'scroll-step) scroll-step 0))
          (limit (if (> conservative 100) 0 (max conservative step)))
@@ -10666,7 +10780,11 @@ The current buffer must be WINDOW's buffer."
              (new-start
               (car (cond
                     ((or (> conservative 100) (<= (abs distance) conservative))
-                     (emacs-window-builtins--gui-motion-scan point (- target) window))
+                     (let ((bottom (and (> distance 0)
+                                        (emacs-redisplay--pixel-bottom-start
+                                         window point (- height margin) 1))))
+                       (if bottom (list bottom)
+                         (emacs-window-builtins--gui-motion-scan point (- target) window))))
                     ((<= (abs distance) step)
                      (emacs-window-builtins--gui-motion-scan
                       start (if (< distance 0) (- step) step) window))
@@ -10872,6 +10990,12 @@ face registry) must invoke
          (standard (emacs-redisplay--standard-buffer-p buffer))
          (emacs-redisplay--xcb-window-p
           (emacs-redisplay--window-xcb-p window))
+         ;; Motion commands ask for the matrix too; without the width it
+         ;; would lose its row heights and be built again for display.
+         (emacs-redisplay--pixel-cell-width
+          (or emacs-redisplay--pixel-cell-width
+              (and emacs-redisplay--xcb-window-p
+                   (bound-and-true-p nelisp-gui-pango-cell-width))))
          (width  (emacs-window-window-width  window))
          (height (emacs-window-window-height window))
          (minibuffer-p (emacs-window-window-parameter window 'minibuffer))
@@ -10948,7 +11072,8 @@ face registry) must invoke
              ((and margin
                    (or (> margin 0)
                        (emacs-redisplay--point-outside-possible-p
-                        window buffer old-fp new-fp)))
+                        window buffer old-fp new-fp)
+                       (emacs-redisplay--point-in-cut-row-p old-matrix new-point)))
               (when (or (null old-fp) (not (eq (aref old-fp 0) buffer))
                         (= margin 0)
                         (not (eql new-point old-point)))
@@ -12315,8 +12440,9 @@ each line is clearly shorter than WIDTH columns.  Then no layout is needed."
 ;; Defined below; without this the binding here would be lexical.
 (defvar emacs-redisplay--visible-rtl-strong-p)
 
-(defun emacs-redisplay--screen-row-starts (window start end)
+(defun emacs-redisplay--screen-row-starts (window start end &optional heights)
   "Return the start positions of WINDOW's screen rows for START..END.
+With HEIGHTS, return (START . PIXEL-HEIGHT) for each row instead.
 START must begin a visible line.  The rows come from the layout that paints
 the window, so wrapping, hidden text and prefixes count as on the screen.
 Outside a paint it uses the pixel widths of the last one; then the lines that
@@ -12364,20 +12490,32 @@ The window's cached layout state is left as it was."
           (or emacs-redisplay--xcb-paint-overlay-layer
               emacs-redisplay--xcb-window-p)))
     (or
-     (emacs-redisplay--plain-row-starts window start end width)
+     (and (not heights)
+          (emacs-redisplay--plain-row-starts window start end width))
      (unwind-protect
          (let* ((rows nil)
+                (overlays (emacs-redisplay--overlays-in start end buffer))
+                (default-height (emacs-frame-frame-char-height))
+                (emacs-redisplay--pixel-variable-row-height-p
+                 (if heights
+                     (emacs-redisplay--buffer-variable-row-height-p
+                      buffer start end overlays)
+                   emacs-redisplay--pixel-variable-row-height-p))
                 (text (emacs-redisplay--buffer-substring buffer start end))
                 ;; As in a paint: without right-to-left text in the range, do
                 ;; not look for the start of the paragraph at each line.
                 (emacs-redisplay--visible-rtl-strong-p (cons :lazy text)))
            (dolist (entry (emacs-redisplay--source-entries-build
                            window text
-                           start end width buffer
-                           (emacs-redisplay--overlays-in start end buffer)))
+                           start end width buffer overlays))
              ;; A range that ends in a newline has an empty row at END.
              (when (and (nth 1 entry) (< (nth 1 entry) end))
-               (push (nth 1 entry) rows)))
+               (push (if heights
+                         (cons (nth 1 entry)
+                               (emacs-redisplay--entry-pixel-height
+                                entry default-height))
+                       (nth 1 entry))
+                     rows)))
            (nreverse rows))
        (emacs-window-set-window-parameter window 'emacs-redisplay-source-cache source)
        (emacs-window-set-window-parameter window 'emacs-redisplay-fold-line-spans spans)
@@ -15148,7 +15286,19 @@ replacement ranges render once, and overlay strings contribute to row width."
                        buffer overlays))
         (emacs-window-set-window-start window start)
         (aset new-fp 6 start)))
-    (let* ((point-visible
+    (let* ((full-rows
+            ;; GNU leaves point on no row that is cut off at the bottom.
+            (if (and emacs-redisplay--pixel-variable-row-height-p
+                     emacs-redisplay--xcb-window-p)
+                (emacs-redisplay--entries-full-count
+                 entries text-height (emacs-frame-frame-char-height))
+              text-height))
+           (cut (and (< full-rows text-height)
+                     (emacs-redisplay--source-entries-contain-point-p
+                      entries point text-height)
+                     (not (emacs-redisplay--source-entries-contain-point-p
+                           entries point full-rows))))
+           (point-visible
             (or cursor-at-visible-end
                 (and (not emacs-redisplay--xcb-window-p)
                      (condition-case nil
@@ -15159,13 +15309,14 @@ replacement ranges render once, and overlay strings contribute to row width."
                 ;; after edits and prevent needless recentering of a point
                 ;; that remains inside the visible viewport.
                 (emacs-redisplay--source-entries-contain-point-p
-                 entries point text-height)))
+                 entries point full-rows)))
            (center-key (list buffer point width text-height))
            (center-eligible
             (and (emacs-redisplay--standard-buffer-p buffer)
                  (not point-visible)
-                 (> (- point (with-current-buffer buffer (point-min)))
-                    (* (max 1 body-width) text-height))
+                 (or cut
+                     (> (- point (with-current-buffer buffer (point-min)))
+                        (* (max 1 body-width) text-height)))
                  (not (equal center-key
                              (emacs-window-window-parameter
                               window 'emacs-redisplay-auto-recenter-key)))

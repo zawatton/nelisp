@@ -1447,6 +1447,7 @@ caller then measures the text itself."
 
 ;; The editor loads emacs-window-builtins.el after this file.
 (declare-function emacs-window-builtins--gui-rows-p "emacs-window-builtins")
+(declare-function emacs-redisplay--full-row-count "emacs-redisplay")
 (declare-function emacs-window-builtins--gui-screen-row "emacs-window-builtins")
 
 (defun emacs-window--gui-row-visible (position window)
@@ -1461,8 +1462,10 @@ a fold that is not painted yet.  Return nil where there are no such rows."
              (position (or position
                            (if (eq window (emacs-window-selected-window)) (point)
                              (emacs-window-point window))))
-             (height (max 1 (- (emacs-window-total-lines window)
-                               (emacs-window--decoration-lines window t)))))
+             (height (emacs-redisplay--full-row-count
+                      window start
+                      (max 1 (- (emacs-window-total-lines window)
+                                (emacs-window--decoration-lines window t))))))
         (cons 'row-visible
               (and (<= start position (point-max))
                    (< (emacs-window-builtins--gui-screen-row
