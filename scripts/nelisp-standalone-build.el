@@ -27806,13 +27806,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (nl_root_release env mark)
            rc))))
     (defun wf_bytecode_unwind_records (env aux n remaining)
-      ;; Undo the N newest events when all of them are in-place records, whatever their kinds, as
-      ;; `wf_bytecode_unwind_step' does for the records.  Nothing is folded into the list, so no
-      ;; call record's cut has to be rebased.  REMAINING and the answer as there.  The caller
-      ;; checked that AUX holds N records.
-      (let* ((rc 0) (left remaining))
+      ;; Undo the N newest events, in-place records when the caller looked, whatever their kinds, as
+      ;; `wf_bytecode_unwind_step' does.  Nothing is folded into the list, so no call record's cut
+      ;; has to be rebased.  REMAINING and the answer as there.  A cleanup runs Lisp, and a reader
+      ;; of bindings in it may fold the records that are left: the rest is then undone in the list.
+      (let* ((rc 0) (left remaining) (target 0) (k 0))
         (seq
-         (while (if (= rc 0) (> n 0) 0)
+         (while (if (= rc 0) (if (> n 0) (> (sar (ptr-read-u64 aux 96) 2) 0) 0) 0)
            (let* ((slot (+ aux (+ 88 (* (sar (ptr-read-u64 aux 96) 2) 16)))))
              (seq
               (if (= (wf_bytecode_cleanup_kind_p (ptr-read-u64 slot 0)) 1)
@@ -27820,6 +27820,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (setq left (- left (m5_fx_pop_event env aux left))))
               (setq n (- n 1)))))
          (ptr-write-u64 (+ aux 24) 0 (+ (shl left 2) 1))
+         (if (if (= rc 0) (> n 0) 0)
+             (seq
+              (setq target (ptr-read-u64 aux 8))
+              (while (if (< k n) (= (wf_bytecode_w_consp target) 1) 0)
+                (seq (setq target (nl_cons_cdr_word target)) (setq k (+ k 1))))
+              (setq rc (wf_bytecode_unwind_to env aux target left)))
+           0)
          rc)))
     (defun wf_bytecode_unwind_step (env aux target remaining)
       ;; Undo the events of AUX's unwinds stack down to the list tail TARGET,
