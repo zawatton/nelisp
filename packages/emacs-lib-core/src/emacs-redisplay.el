@@ -1211,6 +1211,10 @@ attribute survives normalization."
                 (when v (push (cons :reverse t) out)))
                (:reverse
                 (when v (push (cons :reverse t) out)))
+               ;; GUI painters draw it; character backends ignore it.
+               (:box
+                (when (and v (not (eq v 'unspecified)))
+                  (push (cons :box v) out)))
                (_ nil)))
     ;; Apply defaults if no fg / bg survived.
     (when (and emacs-redisplay-face-realize-default-foreground
