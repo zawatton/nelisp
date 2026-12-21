@@ -8035,17 +8035,80 @@ Opaque values read by :eval forms are refreshed by `force-mode-line-update'."
                                       (emacs-frame-frame-parameter frame 'client))))))))))
     (vector :dynamic format buffer width face buffer-state window-state)))
 
+(defvar emacs-redisplay--ml-prefix-cache nil
+  "Last result of `emacs-redisplay--standard-mode-line-prefix'.
+A list (FORMAT DEFAULT TAIL . PREFIX).")
+
+(defun emacs-redisplay--standard-mode-line-prefix (format)
+  "Return t when FORMAT is the GNU default, or the elements in front of it.
+Input methods and similar modes put a state variable in front of the
+default mode line.  Each such element must be a string without `%' or
+text properties, or a symbol; the symbol values are checked when the key
+is made.  Return nil for any other FORMAT."
+  (if (emacs-redisplay--standard-mode-line-format-p format)
+      t
+    (let ((default emacs-redisplay--standard-mode-line-format-cache)
+          (cache emacs-redisplay--ml-prefix-cache))
+      (when (and (consp default) (consp format))
+        (if (and (eq (car cache) format) (eq (cadr cache) default)
+                 ;; The format list may have been changed in place.
+                 (let ((rest format) (prefix (cdddr cache)))
+                   (while (and prefix (eq (car-safe rest) (car prefix)))
+                     (setq rest (cdr rest) prefix (cdr prefix)))
+                   (and (null prefix) (eq rest (nth 2 cache)))))
+            (cdddr cache)
+          (let ((rest format) (prefix nil) (ok t))
+            (while (and ok (consp rest) (not (equal rest default)))
+              (let ((element (car rest)))
+                (setq ok (or (and (stringp element)
+                                  (not (string-match-p "%" element))
+                                  (or (equal element "")
+                                      (and (null (text-properties-at 0 element))
+                                           (null (next-property-change 0 element)))))
+                             (and element (symbolp element) (not (eq element t))
+                                  (not (keywordp element))))))
+              (push (car rest) prefix)
+              (setq rest (cdr rest)))
+            (let ((result (and ok prefix (consp rest) (nreverse prefix))))
+              (setq emacs-redisplay--ml-prefix-cache
+                    (cons format (cons default (cons rest result))))
+              result)))))))
+
+(defun emacs-redisplay--ml-key-with-prefix (key prefix buffer)
+  "Return standard KEY extended by the PREFIX elements and their values.
+Return nil when a PREFIX symbol's value is neither nil nor a string, as
+only such a value is shown without further evaluation."
+  (let ((entries (list (cons :prefix prefix))) (ok t) (rest prefix))
+    (while (and ok rest)
+      (when (symbolp (car rest))
+        (let ((value (emacs-redisplay--ml-local (car rest) buffer nil)))
+          (if (or (null value) (stringp value))
+              (push (cons (car rest) (emacs-redisplay--ml-cache-value-key value))
+                    entries)
+            (setq ok nil))))
+      (setq rest (cdr rest)))
+    (when ok
+      (let ((extended (copy-sequence key)))
+        ;; After the standard entries, so the insert path's check of the
+        ;; standard variables never takes such a key as unchanged.
+        (aset extended 16 (append (aref key 16) (nreverse entries)))
+        extended))))
+
 (defun emacs-redisplay--mode-line-cache-key (format buffer width face)
   "Return a compact key for standard or custom line formats."
-  (cond
-   ((null format) (vector :empty width face))
-   ((and (emacs-redisplay--standard-buffer-p buffer)
-         (emacs-redisplay--standard-mode-line-format-p format))
-    (or (emacs-redisplay--ml-cache-default-key buffer width face)
-        (emacs-redisplay--mode-line-dynamic-cache-key
-         format buffer width face)))
-   (t (emacs-redisplay--mode-line-dynamic-cache-key
-       format buffer width face))))
+  (let ((prefix (and format (emacs-redisplay--standard-buffer-p buffer)
+                     (emacs-redisplay--standard-mode-line-prefix format))))
+    (cond
+     ((null format) (vector :empty width face))
+     (prefix
+      (or (let ((key (emacs-redisplay--ml-cache-default-key buffer width face)))
+            (if (or (eq prefix t) (null key))
+                key
+              (emacs-redisplay--ml-key-with-prefix key prefix buffer)))
+          (emacs-redisplay--mode-line-dynamic-cache-key
+           format buffer width face)))
+     (t (emacs-redisplay--mode-line-dynamic-cache-key
+         format buffer width face)))))
 
 (defvar emacs-redisplay--frame-line-span-cache nil
   "Mode/header spans already evaluated for the current GUI paint frame.")
