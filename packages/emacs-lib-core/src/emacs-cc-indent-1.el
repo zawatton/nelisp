@@ -187,6 +187,45 @@ LINES is a count, which leaves point at the row's start, or (COLS . COUNT)."
         (when (< (point) start) (goto-char start))))
     (cdr motion)))
 
+(defun emacs-cc-indent-1--rows-may-differ-p (n window)
+  "Whether the N lines from point may take other than N screen rows in WINDOW.
+A line can wrap, or text can be hidden or replaced; otherwise each line is
+one row and counting lines is enough.  Longer motions always count rows:
+looking at each line would cost more than counting its rows."
+  (or (> (abs n) 2)
+      (save-excursion
+        (let* ((start (progn (forward-line (min n 0)) (point)))
+               (end (progn (goto-char start) (forward-line (1+ (abs n))) (point)))
+               (width (window-body-width window)))
+          (or (bound-and-true-p line-prefix) (bound-and-true-p wrap-prefix)
+              (overlays-in start end)
+              (text-property-not-all start end 'invisible nil)
+              (text-property-not-all start end 'display nil)
+              (text-property-not-all start end 'line-prefix nil)
+              (text-property-not-all start end 'wrap-prefix nil)
+              (and (not truncate-lines)
+                   (let ((found nil))
+                     (goto-char start)
+                     (while (and (not found) (< (point) end))
+                       (let ((bol (point))
+                             (eol (line-end-position)))
+                         ;; A character takes at most two columns; only a
+                         ;; tab takes more.
+                         (when (or (>= (* 2 (- eol bol)) width)
+                                   (search-forward "\t" eol t))
+                           (goto-char eol)
+                           (let ((column (current-column)))
+                             (setq found
+                                   (or (>= column width)
+                                       ;; Taller faces are wider too.
+                                       (and (>= column (/ width 2))
+                                            (fboundp 'emacs-redisplay--buffer-variable-row-height-p)
+                                            (emacs-redisplay--buffer-variable-row-height-p
+                                             (current-buffer) bol eol nil))))))
+                         (goto-char eol)
+                         (forward-line 1)))
+                     found)))))))
+
 (defun emacs-cc-indent-1--vertical-motion (lines &optional cur-col window)
   "Move point by LINES displayed lines and return the number traversed.
 Use the GUI row matrix when available, and skip hidden runs when requested."
@@ -225,7 +264,8 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
            (emacs-window-p window)
            (eq (window-buffer window) (current-buffer))
            (fboundp 'emacs-window-builtins--gui-rows-p)
-           (emacs-window-builtins--gui-rows-p window))
+           (emacs-window-builtins--gui-rows-p window)
+           (emacs-cc-indent-1--rows-may-differ-p n window))
       (setq moved (emacs-cc-indent-1--gui-vertical-motion lines window)
             display-motion-p t
             start (point)))
