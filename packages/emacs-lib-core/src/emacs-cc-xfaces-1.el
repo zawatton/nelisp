@@ -148,6 +148,36 @@
       (aset attributes 0 'face)
       attributes))
 
+  (defun emacs-cc-xfaces-1--frame-twin (frame)
+    "Return the other object for FRAME's GUI frame: its shared record or
+the public frame of the selected shared record, or nil."
+    (cond
+     ((and (fboundp 'emacs-frame-p) (emacs-frame-p frame))
+      (let ((public (selected-frame)))
+        (and (not (eq public frame))
+             (fboundp 'emacs-frame-builtins--public-shared-frame)
+             (eq frame (emacs-frame-builtins--public-shared-frame public))
+             public)))
+     ((fboundp 'emacs-frame-builtins--public-shared-frame)
+      (let ((record (emacs-frame-builtins--public-shared-frame frame)))
+        (and record (not (eq record frame)) record)))))
+
+  (defun emacs-cc-xfaces-1--share-twin-store (frame)
+    "Give FRAME the face store of its twin, when the twin has one.
+The XCB frame is one frame reached through a public object and a shared
+record.  One store keeps theme and spec recalculation visible to the
+painter.  The store was filled while the frame was provisional, so its
+faces are realized again from the final parameters, as GNU realizes them
+on the real frame.  Return the store, or nil."
+    (let* ((twin (emacs-cc-xfaces-1--frame-twin frame))
+           (store (and twin (gethash twin emacs-cc-xfaces-1--frame-stores))))
+      (when store
+        (puthash frame store emacs-cc-xfaces-1--frame-stores)
+        (when (fboundp 'face-set-after-frame-default)
+          (face-set-after-frame-default
+           (if (and (fboundp 'emacs-frame-p) (emacs-frame-p frame)) twin frame)))
+        store)))
+
   (defun emacs-cc-xfaces-1--frame-store (frame)
     "Return FRAME's face table, initializing it from new-frame defaults."
     ;; Like decode_live_frame in xfaces.c, nil selects a live frame.
@@ -162,6 +192,7 @@
       (setq frame (or (selected-frame)
                       (nelisp--check-live-frame nil))))
     (or (gethash frame emacs-cc-xfaces-1--frame-stores)
+        (emacs-cc-xfaces-1--share-twin-store frame)
         (let ((store (make-hash-table :test 'eq)))
           (maphash (lambda (name entry)
                      (puthash name (copy-sequence (cdr entry)) store))

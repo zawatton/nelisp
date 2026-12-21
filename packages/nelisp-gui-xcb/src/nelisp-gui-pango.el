@@ -1539,11 +1539,6 @@ The size is taken in whole pixels, as GNU Emacs opens a font."
 
 (defun nelisp-gui-pango--fringe-background (frame)
   "Return FRAME's active fringe background, following face inheritance."
-  ;; Face specs are recalculated on the public frame (themes, background
-  ;; mode); the shared record of the selected frame keeps its own store.
-  (when (and frame (fboundp 'emacs-frame-selected-frame)
-             (eq frame (emacs-frame-selected-frame)))
-    (setq frame (selected-frame)))
   (or (nelisp-gui-pango--face-color 'fringe :background frame)
       (nelisp-gui-pango--face-color 'default :background frame)
       (nelisp-gui-pango--configured-color
