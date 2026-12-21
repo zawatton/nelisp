@@ -1,0 +1,6 @@
+(nil t nil)
+(5 nil)(8 nil 8)
+(9 t)
+xx(t t)
+(t t nil t)
+((case-fold-search nil let) (case-fold-search t set))

@@ -1572,3 +1572,11 @@ Setup is the same at every N and cancels in the N minus 0 difference."
       (setq selfgate-sink
             (looking-at "\\(\\\\\\[\\|\\(#\\+begin_\\|\\\\begin{\\)\\S-+\\)"))))
   (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-dlcf (n)
+  "let of an automatically buffer-local variable (case-fold-search)."
+  (let (r) (dotimes (_ n) (setq r (let ((case-fold-search t)) (current-buffer)))) (setq selfgate-sink r)))
+
+(defun selfgate-bpcf (n)
+  "boundp of an automatically buffer-local variable."
+  (let (r) (dotimes (_ n) (setq r (boundp 'case-fold-search))) (setq selfgate-sink r)))

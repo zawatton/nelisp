@@ -44854,8 +44854,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (= (bf_keyword_raw sym) 1)
                   7
                 (let* ((slot (frame-alloc-or-heap 8 :word))
-                       (rc (if (= (nl_sym_direct_env_p env) 1)
-                               (nl_ent_plain_value_s sym slot) 2)))
+                       (rc0 (if (= (nl_sym_direct_env_p env) 1)
+                                (nl_ent_plain_value_s sym slot) 2))
+                       ;; Untrapped LOCALIZED symbol, main thread: read the
+                       ;; selected buffer's cell as the VM's varref does.
+                       (rc (if (= rc0 0) 0
+                             (if (/= (logand sym 7) 6) rc0
+                               (if (/= (logand (ptr-read-u64 (- sym 6) 0) 831) 516) rc0
+                                 (if (/= (ptr-read-u64 env 168) 0) rc0
+                                   (if (= (nl_sym_direct_env_p env) 0) rc0
+                                     (if (= (wf_bytecode_w_local_read_s env sym slot) 0) 0 rc0))))))))
                   (if (= rc 0)
                       (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 slot 0)) 1) 3 7)
                     (let* ((w (nl_sym_find_value_w env sym 0)))
@@ -70904,7 +70912,9 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
        (setq sym (nl_word_canon sym))
        (if (if (= (logand sym 7) 6) (>= sym 4096) 0)
           (let* ((bits (logand (ptr-read-u64 sym -6) 36671)))
-            (if (or (= bits 4) (= bits 16))
+            ;; 516/528: an untrapped LOCALIZED public symbol (e.g.
+            ;; case-fold-search). GNU notifies trapped variables only.
+            (if (or (= bits 4) (= bits 16) (= bits 516) (= bits 528))
                 (let* ((plist (ptr-read-u64 sym 26)) (public 0) (n 0))
                   (seq
                    (while (and (= public 0) (< n 64) (= (logand plist 7) 2))
