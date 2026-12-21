@@ -1066,11 +1066,27 @@ it is set back to nil.")
 (advice-add 'emacs-frame-make-frame :after
             #'nelisp-gui-frontend--mark-title-dirty)
 
+(defvar emacs-frame-builtins--implicit-name)
+
+(defvar nelisp-gui-frontend--implicit-name nil
+  "Non-nil while the title code sets a frame's name from its title.")
+
+(defun nelisp-gui-frontend--note-explicit-name (frame name)
+  "Record FRAME's explicit NAME, or forget it when NAME is not a string.
+Called from `emacs-frame-builtins-explicit-name-functions'."
+  (let ((f (or frame (selected-frame))))
+    (setq nelisp-gui-frontend--explicit-names
+          (assq-delete-all f nelisp-gui-frontend--explicit-names))
+    (when (stringp name)
+      (push (cons f name) nelisp-gui-frontend--explicit-names)))
+  (nelisp-gui-frontend--mark-title-dirty))
+
 (defun nelisp-gui-frontend--note-frame-parameters (frame alist)
   "Record an explicit `name' in ALIST for FRAME (xfns.c x_explicitly_set_name)."
-  (when (or (assq 'name alist) (assq 'title alist))
+  (when (and (not nelisp-gui-frontend--implicit-name)
+             (or (assq 'name alist) (assq 'title alist)))
     (nelisp-gui-frontend--mark-title-dirty))
-  (let ((cell (assq 'name alist)))
+  (let ((cell (and (not nelisp-gui-frontend--implicit-name) (assq 'name alist))))
     (when cell
       (let ((f (or frame (selected-frame))))
         (setq nelisp-gui-frontend--explicit-names
@@ -1094,7 +1110,10 @@ it is set back to nil.")
 gui_consider_frame_title, xfns.c x_set_name and x_set_title): the frame's
 `title' parameter, else an explicit name, else `frame-title-format'."
   (let* ((frame (selected-frame))
-         (explicit (cdr (assq frame nelisp-gui-frontend--explicit-names)))
+         ;; The setters see the shared record, older callers the native frame.
+         (explicit (or (cdr (assq frame nelisp-gui-frontend--explicit-names))
+                       (cdr (assq (nelisp-gui-frontend--shared-frame frame)
+                                  nelisp-gui-frontend--explicit-names))))
          (param-title (condition-case nil (frame-parameter frame 'title) (error nil)))
          (title (cond ((stringp param-title) param-title)
                       ((stringp explicit) explicit)
@@ -1105,6 +1124,15 @@ gui_consider_frame_title, xfns.c x_set_name and x_set_title): the frame's
                            (error nil))))))
     (when (and (stringp title) (not (equal title nelisp-gui-frontend--title)))
       (setq nelisp-gui-frontend--title title)
+      ;; xfns.c x_implicitly_set_name: without an explicit name the frame's
+      ;; `name' follows the title computed from `frame-title-format'.
+      (unless (or (stringp param-title) (stringp explicit))
+        (let ((nelisp-gui-frontend--implicit-name t)
+              (emacs-frame-builtins--implicit-name t))
+          (condition-case nil
+              (modify-frame-parameters
+               frame (list (cons 'name (substring-no-properties title))))
+            (error nil))))
       (condition-case nil
           (nelisp-gui-xcb-set-title nelisp-gui-frontend--xcb (substring-no-properties title))
         (error nil)))))
@@ -1919,6 +1947,10 @@ Return non-nil when the frame is open."
                         #'nelisp-gui-frontend--child-buffer-changed)
             (advice-add 'modify-frame-parameters :after
                         #'nelisp-gui-frontend--frame-parameters-changed)
+            ;; GNU's setters reach `emacs-frame-builtins--modify-frame-parameters',
+            ;; which reports explicit names.
+            (add-hook 'emacs-frame-builtins-explicit-name-functions
+                      #'nelisp-gui-frontend--note-explicit-name)
             (advice-add 'scroll-bar-mode :after
                         #'nelisp-gui-frontend--scroll-bar-command-changed)
             (advice-add 'toggle-scroll-bar :after

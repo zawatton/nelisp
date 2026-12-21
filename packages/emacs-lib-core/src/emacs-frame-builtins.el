@@ -748,6 +748,14 @@ colors (as `disable-theme' does) also resets its default face."
                                     (if (color-dark-p rgb) 'dark 'light))))
               (frame-set-background-mode target))))))))
 
+(defvar emacs-frame-builtins--implicit-name nil
+  "Non-nil while a frontend sets a frame's name from its title.
+Such a name is not an explicit one (xfns.c x_implicitly_set_name).")
+
+(defvar emacs-frame-builtins-explicit-name-functions nil
+  "Functions called with FRAME and NAME when Lisp sets FRAME's name.
+NAME nil means the frame's name follows its title again.")
+
 (defun emacs-frame-builtins--modify-frame-parameters (frame alist)
   "Apply ALIST to live FRAME, checking list structure before modification."
   (let ((frame (emacs-frame-builtins--get-live-frame frame))
@@ -758,6 +766,11 @@ colors (as `disable-theme' does) also resets its default face."
       (setq tail (cdr tail)))
     (unless (null tail)
       (signal 'wrong-type-argument (list 'listp tail)))
+    (unless emacs-frame-builtins--implicit-name
+      (let ((name (assq 'name alist)))
+        (when name
+          (run-hook-with-args 'emacs-frame-builtins-explicit-name-functions
+                              frame (cdr name)))))
     (dolist (entry (reverse alist))
       (when (and (eq (car entry) 'name) (cdr entry)
                  (not (stringp (cdr entry))))
