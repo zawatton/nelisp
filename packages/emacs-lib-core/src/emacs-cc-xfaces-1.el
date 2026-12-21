@@ -173,10 +173,28 @@ on the real frame.  Return the store, or nil."
            (store (and twin (gethash twin emacs-cc-xfaces-1--frame-stores))))
       (when store
         (puthash frame store emacs-cc-xfaces-1--frame-stores)
-        (when (fboundp 'face-set-after-frame-default)
-          (face-set-after-frame-default
-           (if (and (fboundp 'emacs-frame-p) (emacs-frame-p frame)) twin frame)))
+        (let ((public (if (and (fboundp 'emacs-frame-p) (emacs-frame-p frame))
+                          twin frame)))
+          ;; Only specs that test the display can have changed.
+          (dolist (face (face-list))
+            (when (emacs-cc-xfaces-1--display-conditioned-p face)
+              (condition-case nil
+                  (progn
+                    (face-spec-recalc face public)
+                    (internal-merge-in-global-face face public))
+                (error nil)))))
         store)))
+
+  (defun emacs-cc-xfaces-1--display-conditioned-p (face)
+    "Return non-nil when FACE's defface or theme specs test the display."
+    (let ((conditioned nil))
+      (dolist (spec (cons (get face 'face-defface-spec)
+                          (mapcar #'cdr (get face 'theme-face))))
+        (when (listp spec)
+          (dolist (clause spec)
+            (when (and (consp clause) (consp (car clause)))
+              (setq conditioned t)))))
+      conditioned))
 
   (defun emacs-cc-xfaces-1--frame-store (frame)
     "Return FRAME's face table, initializing it from new-frame defaults."
