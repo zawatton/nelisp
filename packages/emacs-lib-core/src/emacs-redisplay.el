@@ -2972,7 +2972,7 @@ exceeds) WIDTH it is returned unchanged."
       "*" "-"))
 
 
-(defun emacs-redisplay--window-line-format (window variable)
+(defsubst emacs-redisplay--window-line-format (window variable)
   "Return WINDOW's parameter VARIABLE, a line format that overrides its buffer's.
 VARIABLE is `mode-line-format' or `header-line-format'.  nil means the
 buffer's format applies; `none' means the window shows no such line."

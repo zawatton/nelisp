@@ -23,7 +23,6 @@
 
 (defvar emacs-redisplay--ignore-cursor-property)
 (defvar nelisp-gui-pango-line-height)
-(declare-function emacs-window-builtins--window "emacs-window-builtins")
 (declare-function emacs-frame-pixels-query "emacs-frame-pixels")
 (declare-function nelisp-gui-pango--current-frame "nelisp-gui-pango")
 (declare-function nelisp-gui-pango--window-geometry "nelisp-gui-pango")
@@ -165,13 +164,17 @@ window keeps at least one text line: a header line also needs room for
 the mode line."
   ;; The window record is read directly: this runs for every window edge
   ;; asked for, several times a key.
-  (let* ((record (emacs-window-builtins--window window t))
-         (parameters (emacs-window-parameters record))
+  ;; WINDOW was checked by the caller.
+  (let* ((parameters (emacs-window-parameters window))
          (format (cdr (assq variable parameters))))
     (and (not (eq format 'none))
          (not (eq t (cdr (assq 'minibuffer parameters))))
-         (or format (buffer-local-value variable (window-buffer window)))
-         (> (emacs-window-total-lines record)
+         (or format
+             (let ((buffer (emacs-window-buffer window)))
+               (if (eq buffer (current-buffer))
+                   (symbol-value variable)
+                 (buffer-local-value variable buffer))))
+         (> (emacs-window-total-lines window)
             (if (eq variable 'header-line-format)
                 (if (emacs-cc-window-3--line-p window 'mode-line-format) 2 1)
               1)))))
@@ -182,7 +185,10 @@ The line takes one frame line: the character height on a graphic frame,
 one line on a terminal."
   (let ((win (emacs-cc-window-3--check-window (or window (selected-window)) t)))
     (if (emacs-cc-window-3--line-p win variable)
-        (let ((frame (window-frame win)))
+        ;; The selected window is on the selected frame; `window-frame'
+        ;; walks every frame's window tree to find a window's frame.
+        (let ((frame (if (eq win (selected-window)) (selected-frame)
+                       (window-frame win))))
           (if (display-graphic-p frame) (frame-char-height frame) 1))
       0)))
 
