@@ -638,6 +638,21 @@ fallbacks."
 (defvar emacs-frame-builtins--syncing-default-color nil
   "Non-nil while a frame color parameter is copied to the default face.")
 
+(defun emacs-frame-builtins-settle-background-mode (frame)
+  "Recompute FRAME's background mode when its background color disagrees.
+The GUI start calls this before the first visible face pass."
+  (let ((background (frame-parameter frame 'background-color)))
+    (when (and (stringp background)
+               (fboundp 'frame-set-background-mode)
+               (fboundp 'color-dark-p) (fboundp 'color-name-to-rgb)
+               (not (and (boundp 'inhibit-frame-set-background-mode)
+                         inhibit-frame-set-background-mode)))
+      (let ((rgb (color-name-to-rgb background frame)))
+        (when (and rgb
+                   (not (eq (frame-parameter frame 'background-mode)
+                            (if (color-dark-p rgb) 'dark 'light))))
+          (frame-set-background-mode frame))))))
+
 (defun emacs-frame-builtins--sync-default-color (frame parameter value)
   "Give the DEFAULT face on GUI FRAME the color VALUE of PARAMETER.
 GNU's update_face_from_frame_parameter does this, so resetting a frame's

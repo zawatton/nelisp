@@ -339,10 +339,15 @@ then recomputes the frame's background mode."
                               (emacs-frame--runtime-frame-list)
                             (frame-list)))
             (emacs-cc-xfaces-1--set-attribute face attr value target)
-            (emacs-cc-xfaces-1--store-default-color face attr value target))
+            ;; Only the default face's colors go to the frame; other
+            ;; faces pay these two compares.
+            (when (and (eq face 'default) (memq attr '(:background :foreground)))
+              (emacs-cc-xfaces-1--store-default-color face attr value target)))
           face)
-      (prog1 (emacs-cc-xfaces-1--set-attribute face attr value frame)
-        (emacs-cc-xfaces-1--store-default-color face attr value frame))))
+      (if (and (eq face 'default) (memq attr '(:background :foreground)))
+          (prog1 (emacs-cc-xfaces-1--set-attribute face attr value frame)
+            (emacs-cc-xfaces-1--store-default-color face attr value frame))
+        (emacs-cc-xfaces-1--set-attribute face attr value frame))))
 
   (defun internal-copy-lisp-face (from to frame new-frame)
     "Copy FROM on FRAME into TO on NEW-FRAME, preserving independent stores."
