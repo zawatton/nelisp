@@ -62,12 +62,31 @@ On a graphic frame GNU Emacs draws the menu bar and the tool bar outside
 the frame's native area, so its windows start at row 0; this frame keeps
 them on its top rows.  Window coordinates subtract these rows.  On a
 terminal the menu bar is a frame row in GNU Emacs too, so this is 0."
-  (let ((frame (if (and frame (emacs-frame-p frame)) frame
-                 ;; A public frame object stands for the shared selected frame.
-                 (emacs-frame-selected-frame))))
-    (if (and (fboundp 'display-graphic-p) (display-graphic-p))
-        (emacs-frame-pixels-top-chrome-lines frame)
-      0)))
+  (if (and (fboundp 'display-graphic-p) (display-graphic-p))
+      (let* ((frame (if (and frame (emacs-frame-p frame)) frame
+                      ;; A public frame object stands for the shared selected
+                      ;; frame.
+                      (emacs-frame-selected-frame)))
+             (menu (max 0 (emacs-frame-menu-bar-lines frame)))
+             (tool (emacs-frame-tool-bar-lines frame)))
+        ;; As `emacs-frame-pixels-top-chrome-lines', reading the frame's own
+        ;; fields: this runs for every window edge asked for, several times
+        ;; a key.
+        (if (and (= menu 0) (<= tool 0))
+            0
+          (let* ((parameters (emacs-frame-parameters frame))
+                 (height (or (cdr (assq 'char-height parameters))
+                             emacs-frame--char-height))
+                 (menu-pixels (cdr (assq 'menu-bar-pixel-height parameters)))
+                 (pixels (+ (cond ((= menu 0) 0)
+                                  ((and (integerp menu-pixels) (> menu-pixels 0))
+                                   menu-pixels)
+                                  (t (* menu height)))
+                            (if (> tool 0)
+                                (max 0 (emacs-frame-tool-bar-pixel-height frame))
+                              0))))
+            (/ (+ pixels (1- height)) height))))
+    0))
 
 (defun emacs-frame-pixels-body-y (row &optional frame)
   "Translate logical body ROW to exact frame pixels for FRAME."
