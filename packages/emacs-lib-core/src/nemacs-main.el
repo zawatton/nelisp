@@ -2460,20 +2460,6 @@ FACES limits the snapshot to an explicitly supplied list when non-nil."
 ;; Startup binds `inhibit-frame-set-background-mode' while the GUI frontend
 ;; is not attached, so a theme enabled during init leaves the frame's mode
 ;; stale.  GNU settles it in `frame-notice-user-settings'.
-(defun nemacs-main--settle-background-mode (frame)
-  "Recompute FRAME's background mode when its background color disagrees."
-  (let ((background (frame-parameter frame 'background-color)))
-    (when (and (stringp background)
-               (fboundp 'frame-set-background-mode)
-               (fboundp 'color-dark-p) (fboundp 'color-name-to-rgb)
-               (not (and (boundp 'inhibit-frame-set-background-mode)
-                         inhibit-frame-set-background-mode)))
-      (let ((rgb (color-name-to-rgb background frame)))
-        (when (and rgb
-                   (not (eq (frame-parameter frame 'background-mode)
-                            (if (color-dark-p rgb) 'dark 'light))))
-          (frame-set-background-mode frame))))))
-
 (defun nemacs-main--recalc-xcb-frame-face-specs (frame shared-frame &optional faces)
   "Recalculate face specs that change from provisional mono to XCB color.
 FACES limits the pass when the first visible viewport is being prepared."
@@ -2700,7 +2686,8 @@ FACES limits the pass when the first visible viewport is being prepared."
                (fboundp 'selected-frame)
                (fboundp 'emacs-frame-selected-frame))
       (nemacs-main--startup-trace 'VS)
-      (nemacs-main--settle-background-mode (selected-frame))
+      (when (fboundp 'emacs-frame-builtins-settle-background-mode)
+        (emacs-frame-builtins-settle-background-mode (selected-frame)))
       (nemacs-main--recalc-xcb-frame-face-specs
        (selected-frame) (emacs-frame-selected-frame)
        (nemacs-main--initial-xcb-visible-faces))
