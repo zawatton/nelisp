@@ -4,6 +4,13 @@
 # Evidence stays in .lane-tmp/tier.*. Each runtime is bounded to <1 minute.
 # This checks installed providers. It does not count bytecode-to-subr tree
 # fallbacks: the profiler's last-engine times cannot supply those counts.
+# Per-function rule: a base function may not get a slower tier (DEMOTION).
+# New-function rule (NEWSLOW): the live map carries no call graph, so the
+# simple rule is used: a function absent from the base map whose tier is fx,
+# bytecode or tree (alias/macro wrappers and autoload stubs excluded) is a
+# finding unless tier-allow.txt lists it with a reason. A new native/subr
+# function is fine. tier-precheck.py is the caller-aware static companion
+# (new callee under a native/subr/bytecode caller, before any build).
 set -euo pipefail
 ulimit -v 8388608
 export LC_ALL=C
@@ -117,10 +124,20 @@ for name, (old, old_label, provider) in base.items():
     elif RANK[new] > RANK[old]:
         promotions += 1
         print(f'PROMOTION\t{name}\t{old_label} -> {new_label}')
+SLOW_NEW = {'fx', 'bytecode', 'tree'}
 for name in sorted(candidate.keys() - base.keys()):
-    if candidate[name][0] in FAST:
+    tier, label, provider = candidate[name]
+    if tier in FAST:
         promotions += 1
-        print(f'PROMOTION\t{name}\tmissing -> {candidate[name][1]}')
+        print(f'PROMOTION\t{name}\tmissing -> {label}')
+    if tier in SLOW_NEW and 'macro' not in label.split(':'):
+        message = f'{name}\tmissing -> {label}\t{provider}'
+        if name in allowed:
+            exceptions += 1
+            print(f'ALLOW\t{message}\t{allowed[name]}')
+        else:
+            findings += 1
+            print(f'NEWSLOW\t{message}')
 print(f'GATE-COUNT checked={len(base)} findings={findings} promotions={promotions} allowed={exceptions}')
 print('tier: ' + ('FAIL' if findings else 'PASS'))
 sys.exit(bool(findings))

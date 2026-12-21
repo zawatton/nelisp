@@ -10,12 +10,18 @@
 # or provide the first checked measurement for a newly supported workload.
 #
 # Checks, each recorded in the receipt:
+#   tier-static  (runs first, seconds, no build) tools/ai/selfgate/tier-precheck.py:
+#            a defun added or changed since BASE_REF that is called from a
+#            native-pinned or subr/bytecode function and has no bytecode cell or
+#            pin is listed as a suspect (callee, caller, tier, file:line)
 #   vendor   no file under vendor/ is modified, deleted or renamed
 #   rust     zero *.rs files in the tree
 #   pins     no name removed from tools/ai/*pin*.txt; no name removed from
 #            the vendor-owned lists in lisp/nelisp-stdlib-list.el
 #   tier     collect live maps from SELFGATE_BASE_PIN and this tree; reject
-#            provider demotions (no fallback to a stale committed map)
+#            provider demotions (no fallback to a stale committed map) and
+#            new functions that run in the fx/bytecode/tree tier (NEWSLOW,
+#            unless listed with a reason in tools/ai/selfgate/tier-allow.txt)
 #   goldens  every added or changed test/*.gnu (and the .gnu of every changed
 #            test/*.el) reproduces on GNU Emacs 31.1 ($SELFGATE_EMACS),
 #            run from an unrelated cwd with a fresh HOME and TMPDIR
@@ -98,6 +104,15 @@ status=PASS
 lines=()
 note() { lines+=("$1"); echo "$1"; }
 fail() { status=FAIL; note "FAIL $1"; }
+
+# --- tier-static: early, build-free ---------------------------------------
+if tsl=$(python3 tools/ai/selfgate/tier-precheck.py "$base" 2>"$work/tier-static.err"); then
+  note "ok tier-static ($tsl)"
+else
+  fail "tier-static: new/changed callees under native/subr/bytecode callers lack a bytecode cell or pin"
+  note "$tsl"
+  cat "$work/tier-static.err" >&2
+fi
 
 # An explicit control is authenticated before any expensive checks. Its row
 # metadata still has to match the canonical table at BASE_REF exactly.
