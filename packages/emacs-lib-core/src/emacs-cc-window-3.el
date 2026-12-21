@@ -47,46 +47,50 @@ but not POSITION's posn, POSN-X; the painter's cell for POSITION honours it."
         (- (nth 2 cell) text-left)
       posn-x)))
 
-(unless (fboundp 'window-cursor-info)
-  (defun window-cursor-info (&optional window)
-    "Return information about the cursor of WINDOW.
+(defun emacs-cc-window-3--cursor-info (&optional window)
+  "Return information about the cursor of WINDOW.
 On a graphic frame this is [TYPE X Y WIDTH HEIGHT ASCENT] as in GNU: X and Y
 from WINDOW's top left corner, the cursor's size and the line's ascent.  A
 window whose `cursor-type' is nil has a cursor of width 0.  On a terminal
 the value is nil."
-    (let* ((w (or window (selected-window)))
-           (_ (emacs-cc-window-3--check-window w t))
-           (graphic (display-graphic-p (window-frame w)))
-           (point (and graphic (window-point w)))
-           (posn (and graphic (ignore-errors (posn-at-point point w))))
-           (xy (and posn (posn-x-y posn))))
-      (when (and (integerp (car-safe xy)) (integerp (cdr-safe xy)))
-        (let* ((type (window-cursor-type w))
-               (size (posn-object-width-height posn))
-               (char-width (if (and (integerp (car-safe size)) (> (car size) 0))
-                               (car size)
-                             (frame-char-width (window-frame w))))
-               (height (if (and (integerp (cdr-safe size)) (> (cdr size) 0))
-                           (cdr size)
-                         (frame-char-height (window-frame w))))
-               (kind (if (consp type) (car type) type))
-               (baseline (bound-and-true-p nelisp-gui-pango-baseline))
-               (line (bound-and-true-p nelisp-gui-pango-line-height)))
-          (vector t
-                  (emacs-cc-window-3--cursor-x w point (car xy))
-                  (+ (cdr xy)
-                     (if (fboundp 'emacs-frame-pixels--text-area-top)
-                         (emacs-frame-pixels--text-area-top w)
-                       0))
-                  (cond ((null type) 0)
-                        ((eq kind 'bar)
-                         (if (integerp (cdr-safe type)) (cdr type) 2))
-                        (t char-width))
-                  height
-                  ;; The line's ascent, in the default font's proportion.
-                  (if (and (numberp baseline) (numberp line) (> line 0))
-                      (round (* height (/ (float baseline) line)))
-                    (round (* 0.8 height)))))))))
+  (let* ((w (or window (selected-window)))
+         (_ (emacs-cc-window-3--check-window w t))
+         (graphic (display-graphic-p (window-frame w)))
+         (point (and graphic (window-point w)))
+         (posn (and graphic (ignore-errors (posn-at-point point w))))
+         (xy (and posn (posn-x-y posn))))
+    (when (and (integerp (car-safe xy)) (integerp (cdr-safe xy)))
+      (let* ((type (window-cursor-type w))
+             (size (posn-object-width-height posn))
+             (char-width (if (and (integerp (car-safe size)) (> (car size) 0))
+                             (car size)
+                           (frame-char-width (window-frame w))))
+             (height (if (and (integerp (cdr-safe size)) (> (cdr size) 0))
+                         (cdr size)
+                       (frame-char-height (window-frame w))))
+             (kind (if (consp type) (car type) type))
+             (baseline (bound-and-true-p nelisp-gui-pango-baseline))
+             (line (bound-and-true-p nelisp-gui-pango-line-height)))
+        (vector t
+                (emacs-cc-window-3--cursor-x w point (car xy))
+                (+ (cdr xy)
+                   (if (fboundp 'emacs-frame-pixels--text-area-top)
+                       (emacs-frame-pixels--text-area-top w)
+                     0))
+                (cond ((null type) 0)
+                      ((eq kind 'bar)
+                       (if (integerp (cdr-safe type)) (cdr type) 2))
+                      (t char-width))
+                height
+                ;; The line's ascent, in the default font's proportion.
+                (if (and (numberp baseline) (numberp line) (> line 0))
+                    (round (* height (/ (float baseline) line)))
+                  (round (* 0.8 height))))))))
+
+(unless (fboundp 'window-cursor-info)
+  (defun window-cursor-info (&optional window)
+    "Return information about the cursor of WINDOW."
+    (emacs-cc-window-3--cursor-info window)))
 
 (unless (fboundp 'window-cursor-type)
   (defun window-cursor-type (&optional window)

@@ -31,22 +31,26 @@
       (when parent
         (cadr (memq win (emacs-window-children parent)))))))
 
-(unless (fboundp 'window-normal-size)
-  (defun window-normal-size (&optional window horizontal)
-    "Return the normal height or width of window WINDOW.
+(defun emacs-cc-window-4--normal-size (&optional window horizontal)
+  "Return the normal height or width of window WINDOW.
 As in GNU, this is WINDOW's share of its parent along the parent's
 combination when that runs in HORIZONTAL's direction, else 1.0."
-    (let* ((w (emacs-cc-window-4--valid-window (or window (selected-window))
-                                               'window-valid-p))
-           (parent (emacs-window-parent w)))
-      (if (and parent
-               (eq (emacs-window-direction parent)
-                   (if horizontal 'horizontal 'vertical)))
-          (let ((size (if horizontal #'emacs-window-total-cols
-                        #'emacs-window-total-lines)))
-            (/ (float (funcall size w))
-               (max 1 (funcall size parent))))
-        1.0))))
+  (let* ((w (emacs-cc-window-4--valid-window (or window (selected-window))
+                                             'window-valid-p))
+         (parent (emacs-window-parent w)))
+    (if (and parent
+             (eq (emacs-window-direction parent)
+                 (if horizontal 'horizontal 'vertical)))
+        (let ((size (if horizontal #'emacs-window-total-cols
+                      #'emacs-window-total-lines)))
+          (/ (float (funcall size w))
+             (max 1 (funcall size parent))))
+      1.0)))
+
+(unless (fboundp 'window-normal-size)
+  (defun window-normal-size (&optional window horizontal)
+    "Return the normal height or width of window WINDOW."
+    (emacs-cc-window-4--normal-size window horizontal)))
 
 (unless (fboundp 'window-old-body-pixel-height)
   (defun window-old-body-pixel-height (&optional window)

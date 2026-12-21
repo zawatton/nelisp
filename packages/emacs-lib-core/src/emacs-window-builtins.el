@@ -739,35 +739,39 @@ to the vertical divider."
                         (emacs-window-window-width w))))
             (cons cols (* cols (frame-char-width frame)))))))))
 
-(when (emacs-window-builtins--install-function-p 'window-body-width)
-  (defun window-body-width (&optional window pixelwise)
-    "Return live WINDOW's body width in columns or pixels.
+(defun emacs-window-builtins--body-width-cached (window pixelwise)
+  "Return live WINDOW's body width in columns, or pixels when PIXELWISE.
 The width is kept in the window with the layout tick
 \(`emacs-window--layout-tick') and the fringe and margin settings it was
 computed under; packages ask for it many times per command."
-    (let* ((w (emacs-window-builtins--window window))
-           (cache (emacs-window-window-parameter
-                   w 'emacs-window-builtins--body-width))
-           (width
-            (if (and cache
-                     (eq (aref cache 0) emacs-window--layout-tick)
-                     (eq (aref cache 1) noninteractive)
-                     (eql (aref cache 2) (bound-and-true-p nelisp-gui-pango-left-fringe))
-                     (eql (aref cache 3) (bound-and-true-p nelisp-gui-pango-right-fringe))
-                     (eql (aref cache 4) (bound-and-true-p nelisp-gui-pango-margin)))
-                (aref cache 5)
-              (let ((fresh (emacs-window-builtins--body-width w)))
-                (emacs-window-set-window-parameter
-                 w 'emacs-window-builtins--body-width
-                 (vector emacs-window--layout-tick noninteractive
-                         (bound-and-true-p nelisp-gui-pango-left-fringe)
-                         (bound-and-true-p nelisp-gui-pango-right-fringe)
-                         (bound-and-true-p nelisp-gui-pango-margin)
-                         fresh))
-                fresh))))
-      (if (and pixelwise (not (eq pixelwise 'remap)))
-          (cdr width)
-        (car width)))))
+  (let* ((w (emacs-window-builtins--window window))
+         (cache (emacs-window-window-parameter
+                 w 'emacs-window-builtins--body-width))
+         (width
+          (if (and cache
+                   (eq (aref cache 0) emacs-window--layout-tick)
+                   (eq (aref cache 1) noninteractive)
+                   (eql (aref cache 2) (bound-and-true-p nelisp-gui-pango-left-fringe))
+                   (eql (aref cache 3) (bound-and-true-p nelisp-gui-pango-right-fringe))
+                   (eql (aref cache 4) (bound-and-true-p nelisp-gui-pango-margin)))
+              (aref cache 5)
+            (let ((fresh (emacs-window-builtins--body-width w)))
+              (emacs-window-set-window-parameter
+               w 'emacs-window-builtins--body-width
+               (vector emacs-window--layout-tick noninteractive
+                       (bound-and-true-p nelisp-gui-pango-left-fringe)
+                       (bound-and-true-p nelisp-gui-pango-right-fringe)
+                       (bound-and-true-p nelisp-gui-pango-margin)
+                       fresh))
+              fresh))))
+    (if (and pixelwise (not (eq pixelwise 'remap)))
+        (cdr width)
+      (car width))))
+
+(when (emacs-window-builtins--install-function-p 'window-body-width)
+  (defun window-body-width (&optional window pixelwise)
+    "Return the width of WINDOW's text area."
+    (emacs-window-builtins--body-width-cached window pixelwise)))
 
 (when (emacs-window-builtins--install-function-p 'window-max-chars-per-line)
   (defun window-max-chars-per-line (&optional window _face)
