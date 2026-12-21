@@ -23073,15 +23073,13 @@ eval applyfn.")
     (defun nl_ht_put_values (key value table out)
       (nl_abi_word_to_rc (nl_ht_put_values_w key value table 0) out))
     (defun nl_ht_put_public_w (key value table)
-      (if (and (= (logand value 3) 1)
-               (= table (ptr-read-u64 (data-addr nl_fx_watched_table) 0)))
-          (nl_ht_put_fx_counter_w key value table)
+      (if (= table (ptr-read-u64 (data-addr nl_fx_watched_table) 0))
+          (nl_ht_put_fx_w key value table)
         (seq (wf_dirty_hash_table table)
              (nl_ht_put_values_w key value table 0))))
-    (defun nl_ht_put_fx_counter_w (key value table)
-      ;; A new countdown or a write to an existing countdown cannot replace
-      ;; a prepared record. Growth changes watched arrays, and a write over
-      ;; any other value can replace a record, so both still expire entries.
+    (defun nl_ht_put_fx_w (key value table)
+      ;; Inserting without growth leaves prepared records and watched arrays in place.
+      ;; Replacements skip invalidation only when both values are fixnums.
       (seq
        (nl_ht_identity_sync table)
        (let* ((mode (nl_ht_test_mode table))
@@ -23091,7 +23089,8 @@ eval applyfn.")
          (seq
           (if (if (< i 0)
                   (>= (nl_ht_int meta 13) 0)
-                (= (logand (nl_ht_entry_value table (+ i 1)) 3) 1))
+                (and (= (logand (nl_ht_entry_value table (+ i 1)) 3) 1)
+                     (= (logand value 3) 1)))
               (wf_dirty_escape)
             (wf_dirty))
           (if (< i 0)
@@ -28308,7 +28307,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (setq next (nl_cons_cdr_word current))
             (if (= (wf_bytecode_w_eqw next value) 1)
                 (setq cycle 1)
-              (seq (wf_dirty)
+              (seq (wf_dirty_fx_cdr current)
                    (ptr-write-u64 (nl_word_payload current) 8 prev)
                    (setq prev current)
                    (setq current next)))))
@@ -30976,17 +30975,23 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; v14: the older loop's early-band nreverse (raw 159) and nconc (raw 164) walks for the generic arm: read-only
     ;; bounded walk first (4097 cdr steps), then the in-place writes; -1 declines with nothing written.
     (defun wf_vl_nreverse (mem sp)
-      (let* ((head (heap-read-u64 mem (* (- sp 1) 8))) (p head) (prev 3) (nx 0) (n 0) (st 0))
+      (let* ((head (heap-read-u64 mem (* (- sp 1) 8))) (p head) (prev 3) (nx 0) (n 0) (st 0) (watched 0))
         (if (= head 3) sp
           (if (/= (logand head 7) 2) -1
             (seq
              (while (= st 0)
-               (seq (setq nx (ptr-read-u64 (- p 2) 8))
+               (seq
+                    ;; Include the terminal cons; an unwatched prefix may reach a watched tail.
+                    (if (if (= watched 0)
+                            (= (nl_fx_cons_dependency_matches (- p 2) 2) 1)
+                          0)
+                        (setq watched 1) 0)
+                    (setq nx (ptr-read-u64 (- p 2) 8))
                     (if (= (logand nx 7) 2)
                         (seq (setq p nx) (setq n (+ n 1)) (if (> n 4096) (setq st 2) 0))
                       (setq st (if (= nx 3) 1 2)))))
              (if (= st 1)
-                 (seq (wf_dirty)
+                 (seq (if (= watched 1) (wf_dirty) (wf_dirty_escape))
                       (setq p head)
                       (while (/= p 3)
                         (seq (setq nx (ptr-read-u64 (- p 2) 8))
@@ -33428,29 +33433,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                 ;; replaces the operand.  nil answers nil.  No allocation.
                                 ((= raw 159)
                                  (if (< sp 1) (setq go 0)
-                                   (let* ((head (heap-read-u64 mem (* (- sp 1) 8)))
-                                          (p head) (prev 3) (nx 0) (n 0) (st 0))
-                                     (if (= head 3) (setq pc (+ pc 1))
-                                       (if (/= (logand head 7) 2) (setq go 0)
-                                         (seq
-                                          (while (= st 0)
-                                            (seq (setq nx (ptr-read-u64 (- p 2) 8))
-                                                 (if (= (logand nx 7) 2)
-                                                     (seq (setq p nx)
-                                                          (setq n (+ n 1))
-                                                          (if (> n 4096) (setq st 2) 0))
-                                                   (setq st (if (= nx 3) 1 2)))))
-                                          (if (= st 1)
-                                              (seq (wf_dirty)
-                                                   (setq p head)
-                                                   (while (/= p 3)
-                                                     (seq (setq nx (ptr-read-u64 (- p 2) 8))
-                                                          (ptr-write-u64 (- p 2) 8 prev)
-                                                          (setq prev p)
-                                                          (setq p nx)))
-                                                   (ptr-write-u64 mem (* (- sp 1) 8) prev)
-                                                   (setq pc (+ pc 1)))
-                                            (setq go 0))))))))
+                                   (if (< (wf_vl_nreverse mem sp) 0)
+                                       (setq go 0)
+                                     (setq pc (+ pc 1)))))
                                 (t (setq go 0)))
                              (if (< raw 167)
                                  (let*
