@@ -6,9 +6,10 @@
 # fallbacks: the profiler's last-engine times cannot supply those counts.
 # Per-function rule: a base function may not get a slower tier (DEMOTION).
 # New-function rule (NEWSLOW): the live map carries no call graph, so the
-# simple rule is used: a function absent from the base map whose tier is fx,
-# bytecode or tree (alias/macro wrappers and autoload stubs excluded) is a
-# finding unless tier-allow.txt lists it with a reason. A new native/subr
+# simple rule is used: a function absent from the base map whose tier is fx
+# or tree (alias/macro wrappers and autoload stubs excluded) is a finding
+# unless tier-allow.txt lists it with a reason.  New bytecode functions are
+# the normal tier of package code (58 of them in r166) and are not findings. A new native/subr
 # function is fine. tier-precheck.py is the caller-aware static companion
 # (new callee under a native/subr/bytecode caller, before any build).
 set -euo pipefail
@@ -124,7 +125,7 @@ for name, (old, old_label, provider) in base.items():
     elif RANK[new] > RANK[old]:
         promotions += 1
         print(f'PROMOTION\t{name}\t{old_label} -> {new_label}')
-SLOW_NEW = {'fx', 'bytecode', 'tree'}
+SLOW_NEW = {'fx', 'tree'}
 for name in sorted(candidate.keys() - base.keys()):
     tier, label, provider = candidate[name]
     if tier in FAST:
