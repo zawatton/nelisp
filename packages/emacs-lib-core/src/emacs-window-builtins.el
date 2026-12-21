@@ -778,7 +778,16 @@ command."
 (when (emacs-window-builtins--install-function-p 'window-body-width)
   (defun window-body-width (&optional window pixelwise)
     "Return the width of WINDOW's text area."
-    (emacs-window-builtins--body-width-cached window pixelwise)))
+    (let ((w (emacs-window-builtins--window window)))
+      ;; A window no split puts beside another has its columns, as
+      ;; `emacs-window-builtins--body-width' computes first; only side by side
+      ;; windows need the painter's geometry, which the cache keeps.
+      (if (emacs-window-builtins--beside-p w)
+          (emacs-window-builtins--body-width-cached w pixelwise)
+        (let ((cols (emacs-window-window-width w)))
+          (if (and pixelwise (not (eq pixelwise 'remap)))
+              (* cols (frame-char-width (window-frame w)))
+            cols))))))
 
 (when (emacs-window-builtins--install-function-p 'window-max-chars-per-line)
   (defun window-max-chars-per-line (&optional window _face)
