@@ -325,6 +325,33 @@ for &optional/&rest functions; argc is then in xmm0."
           (vmp-jmp (L 'c-bidone))
           (when w20
           (vmp--label (L 'c-w20))
+          ;; vm2: a one-operand leaf subr (ids 92, 94-96, 126-131, 136-141: type predicates, fboundp,
+          ;; boundp, functionp ...) runs its word body here, on the operand word, with the policy checks
+          ;; of `wf_bytecode_call_leaf' (all mode bits clear, evaluator state present and below the depth
+          ;; limit).  rsi = the callee Subr object.  Any doubt (header, arity, policy, a zero answer)
+          ;; enters the route below unchanged, with nothing written.  Other boxed calls pay one id test.
+          (when (= k 1)
+            (vmp-ld vmp-rdx vmp-rsi -6)
+            (vmp-mov vmp-rdi vmp-rdx) (vmp-shri vmp-rdi 16) (vmp-and32i32 vmp-rdi 65535) (vmp-cmpi32 vmp-rdi 257) (vmp-jcc 'ne (L 'c-w20s))
+            (vmp-mov vmp-rcx vmp-rdx) (vmp-shri vmp-rcx 8) (vmp-and32i32 vmp-rcx 255) (vmp-subi vmp-rcx 17)
+            (vmp-cmpi vmp-rcx 92) (vmp-jcc 'e (L 'c-lfok))
+            (vmp-lea vmp-rdi (list 'M vmp-rcx -94)) (vmp-cmpi vmp-rdi 2) (vmp-jcc 'a (L 'c-lf1)) (vmp-jmp (L 'c-lfok))
+            (vmp--label (L 'c-lf1))
+            (vmp-lea vmp-rdi (list 'M vmp-rcx -126)) (vmp-cmpi vmp-rdi 5) (vmp-jcc 'a (L 'c-lf2)) (vmp-jmp (L 'c-lfok))
+            (vmp--label (L 'c-lf2))
+            (vmp-lea vmp-rdi (list 'M vmp-rcx -136)) (vmp-cmpi vmp-rdi 5) (vmp-jcc 'a (L 'c-w20s))
+            (vmp--label (L 'c-lfok))
+            (vmp-ld vmp-rdi vmp-r15 24)
+            (vmp-ld 0 vmp-rdi 112) (vmp-and32i32 0 3145732) (vmp-jcc 'ne (L 'c-w20s))
+            (vmp-ld vmp-r8 vmp-rdi 176) (vmp-cmpi vmp-r8 0) (vmp-jcc 'e (L 'c-w20s))
+            (vmp-ld 0 vmp-r8 0) (vmp-cmpi32 0 32768) (vmp-jcc 'ge (L 'c-w20s))
+            (vmp-subi vmp-rsp 16) (vmp-st vmp-rsp 0 vmp-rsi)
+            (vmp-mov vmp-rdi vmp-rcx) (vmp-ld vmp-rsi vmp-rbx -8) (vmp-movi32 vmp-rdx 3) (vmp-ld vmp-rcx vmp-r15 24)
+            (vmp-call-sym "nl_directcall_leaf_value")
+            (vmp-ld vmp-rsi vmp-rsp 0) (vmp-addi vmp-rsp 16)
+            (vmp-cmpi 0 0) (vmp-jcc 'e (L 'c-w20s))
+            (vmp-st vmp-rbx -16 0) (vmp-sti vmp-rbx -8 3) (vmp-subi vmp-rbx 8) (vmp--dispatch))
+          (vmp--label (L 'c-w20s))
           (vmp-subi vmp-rsp 64)
           (dolist (w '((8 . 0) (32 . 8) (2128 . 16) (56 . 24) (24 . 32) (40 . 40)))
             (vmp-ld 0 vmp-r15 (car w)) (vmp-st vmp-rsp (cdr w) 0))
