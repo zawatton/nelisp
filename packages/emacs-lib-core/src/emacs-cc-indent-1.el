@@ -207,21 +207,17 @@ looking at each line would cost more than counting its rows."
                    (let ((found nil))
                      (goto-char start)
                      (while (and (not found) (< (point) end))
-                       (let ((bol (point))
-                             (eol (line-end-position)))
-                         ;; A character takes at most two columns; only a
-                         ;; tab takes more.
-                         (when (or (>= (* 2 (- eol bol)) width)
-                                   (search-forward "\t" eol t))
-                           (goto-char eol)
-                           (let ((column (current-column)))
-                             (setq found
-                                   (or (>= column width)
-                                       ;; Taller faces are wider too.
-                                       (and (>= column (/ width 2))
-                                            (fboundp 'emacs-redisplay--buffer-variable-row-height-p)
-                                            (emacs-redisplay--buffer-variable-row-height-p
-                                             (current-buffer) bol eol nil))))))
+                       (let* ((bol (point))
+                              (eol (line-end-position))
+                              (chars (- eol bol)))
+                         ;; A character takes at least one column and at
+                         ;; most two; only a tab takes more.
+                         (setq found
+                               (or (>= chars width)
+                                   (and (or (>= (* 2 chars) width)
+                                            (search-forward "\t" eol t))
+                                        (progn (goto-char eol)
+                                               (>= (current-column) width)))))
                          (goto-char eol)
                          (forward-line 1)))
                      found)))))))
