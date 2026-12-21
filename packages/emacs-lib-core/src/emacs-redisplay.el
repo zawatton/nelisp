@@ -5257,9 +5257,26 @@ Once a run has measured its font, printable ASCII needs no further lookup."
                    (setq found (plist-get spec :height))))
                found)))))
 
+(defvar emacs-redisplay--box-padding-cache nil
+  "Box padding per face, as (TICK . TABLE) for the face change tick TICK.")
+
 (defun emacs-redisplay--face-box-padding (face)
   "Return the top and bottom line width of FACE's box, or 0.
-GNU adds it above and below the text of a box with a positive width."
+GNU adds it above and below the text of a box with a positive width.
+Face attributes change only with `emacs-cc-xfaces-1-change-tick', so each
+face is resolved once per tick; rows ask for every face they show."
+  (let* ((tick (and (boundp 'emacs-cc-xfaces-1-change-tick)
+                    emacs-cc-xfaces-1-change-tick))
+         (cache (if (and emacs-redisplay--box-padding-cache
+                         (eql (car emacs-redisplay--box-padding-cache) tick))
+                    (cdr emacs-redisplay--box-padding-cache)
+                  (cdr (setq emacs-redisplay--box-padding-cache
+                             (cons tick (make-hash-table :test #'equal)))))))
+    (or (gethash face cache)
+        (puthash face (emacs-redisplay--face-box-padding-1 face) cache))))
+
+(defun emacs-redisplay--face-box-padding-1 (face)
+  "Compute FACE's box line width for `emacs-redisplay--face-box-padding'."
   (let* ((plist (and face (emacs-redisplay--face-resolve-spec face 0 nil)))
          (box (and (listp plist) (plist-get plist :box))))
     (when (and (null box) (symbolp face) face (fboundp 'face-attribute))
