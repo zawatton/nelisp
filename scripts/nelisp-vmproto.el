@@ -884,7 +884,7 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
       (vmp--dispatch)
       (vmp--label 'thneg)
       (vmp-cmpi 0 -3) (vmp-jcc 'ne 'thneg2)
-      (vmp-movi32 vmp-rcx 215) (vmp-movi32 vmp-r8 0) (vmp-movi32 vmp-r9 0) (vmp-jmp 'gen)
+      (vmp-movi32 vmp-rcx 73) (vmp-movi32 vmp-r8 1) (vmp-movi32 vmp-r9 0) (vmp-jmp 'gen)
       (vmp--label 'thneg2)
       (vmp-cmpi 0 -2) (vmp-jcc 'ne 'exiterr)
       (vmp-movzx8 vmp-rcx (list 'M vmp-r12 -1))
