@@ -1078,7 +1078,10 @@ The ordered FcFontList projection is cached independently of frame rules."
                   nelisp-gui-pango-line-height
                   (max 1 (cdr size))
                   nelisp-gui-pango-baseline
-                  (/ (nelisp-gui-xcb-call "pango_layout_get_baseline" [:sint32 :pointer] layout) 1024.0))))
+                  (/ (nelisp-gui-xcb-call "pango_layout_get_baseline" [:sint32 :pointer] layout) 1024.0))
+            ;; Window widths cached under the old cell size are stale.
+            (when (fboundp 'emacs-window--layout-changed)
+              (emacs-window--layout-changed))))
       (nl-ffi-memory-release o)
       (nelisp-gui-xcb-call "pango_font_description_free" [:void :pointer] desc)
       (nelisp-gui-xcb-call "g_object_unref" [:void :pointer] layout)

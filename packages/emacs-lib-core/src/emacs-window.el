@@ -866,6 +866,7 @@ cleared from that window instead (= matches Emacs semantics)."
 Walks the tree top-down from the root (or, if WINDOW is non-nil, from
 the smallest enclosing split node containing WINDOW), redistributing
 each split's total dimension equally among its children."
+  (emacs-window--layout-changed)
   (emacs-window--ensure-root)
   (let ((root (cond
                ((null window) emacs-window--root)
@@ -1945,6 +1946,7 @@ Borrows the space from the immediate next sibling in the same-direction
 split parent.  Signals `emacs-window-too-small' when the resize would
 push either window below the minimum size, or when the parent split
 direction doesn't match the requested axis."
+  (emacs-window--layout-changed)
   (let ((win (emacs-window-selected-window)))
     (emacs-window--check-leaf win)
     (emacs-window--resize-sibling-pair win size horizontal)
