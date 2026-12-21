@@ -481,8 +481,10 @@ accepted for API parity but ignored in the MVP."
 The current standalone loader cannot prompt or persist hashes, so callers
 should pass NO-CONFIRM to `load-theme' from init.el or set this to t.")
 
-(defvar custom--inhibit-theme-enable nil
-  "When non-nil, theme setters record settings without applying them.")
+(defvar custom--inhibit-theme-enable 'apply-only-user
+  "When non-nil, theme setters record settings without applying them.
+GNU's default `apply-only-user' applies only the `user' theme at once;
+other themes wait for `enable-theme'.")
 
 (defvar data-directory nil
   "Directory of machine-independent data files (the vendored GNU etc/).")
