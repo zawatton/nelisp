@@ -76550,7 +76550,11 @@ arity metadata."
                      (if (member name '("car" "+" "-" "*" "/" "1+" "1-"
                                         "=" "<" ">" "<=" ">=" "max" "min" "%"
                                         "substring" "string-bytes" "boundp" "logand"
-                                        "intern" "intern-soft"))
+                                        "intern" "intern-soft"
+                                        ;; vm2: one-operand leaves the VM runs in place (c-w20)
+                                        "fboundp" "functionp" "vectorp" "recordp" "hash-table-p"
+                                        "arrayp" "sequencep" "bufferp" "markerp" "char-table-p"
+                                        "byte-code-function-p" "type-of"))
                          (ash 1 24) 0))))))
 
 (defun nelisp-standalone--directcall-defuns ()
