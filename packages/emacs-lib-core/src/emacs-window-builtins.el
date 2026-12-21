@@ -654,7 +654,9 @@ With PAGE, AMOUNT stands for that many rows of the default height."
     "Return live WINDOW's body height in lines or pixels."
     (let* ((w (emacs-window-builtins--window window))
            (lines (emacs-window-total-lines w))
-           (mini (eq w (minibuffer-window)))
+           ;; `minibuffer-window' resolves the selected frame's minibuffer;
+           ;; only a minibuffer window can be it.
+           (mini (and (window-minibuffer-p w) (eq w (minibuffer-window))))
            (tab (emacs-window--tab-line-rows w))
            (pixels-p (and pixelwise (not (eq pixelwise 'remap))))
            (frame (window-frame w)))
