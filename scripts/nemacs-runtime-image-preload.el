@@ -1658,13 +1658,15 @@ image startup."
   (unless (boundp 'emacs-frame--runtime-selected-frame)
     (defvar emacs-frame--runtime-selected-frame nil))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-cell))
-    (fset 'emacs-frame--runtime-cell
-          #'(lambda (frame key)
-             (assq key frame))))
+    (defun emacs-frame--runtime-cell (frame key)
+      "Return FRAME's cell for KEY."
+      (assq key frame))
+    (when (fboundp 'byte-compile) (byte-compile 'emacs-frame--runtime-cell)))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-ref))
-    (fset 'emacs-frame--runtime-ref
-          #'(lambda (frame key)
-             (cdr (emacs-frame--runtime-cell frame key)))))
+    (defun emacs-frame--runtime-ref (frame key)
+      "Return FRAME's value for KEY."
+      (cdr (assq key frame)))
+    (when (fboundp 'byte-compile) (byte-compile 'emacs-frame--runtime-ref)))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-set))
     (fset 'emacs-frame--runtime-set
           #'(lambda (frame key value)
@@ -1679,10 +1681,11 @@ image startup."
              (and (consp object)
                   (assq 'nemacs-frame object)))))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-live-p))
-    (fset 'emacs-frame--runtime-live-p
-          #'(lambda (object)
-             (and (memq object emacs-frame--runtime-registry)
-                  (not (cdr (assq 'dead object)))))))
+    (defun emacs-frame--runtime-live-p (object)
+      "Return non-nil when OBJECT is a registered frame not marked dead."
+      (and (memq object emacs-frame--runtime-registry)
+           (not (cdr (assq 'dead object)))))
+    (when (fboundp 'byte-compile) (byte-compile 'emacs-frame--runtime-live-p)))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-make-frame-object))
     (fset 'emacs-frame--runtime-make-frame-object
           #'(lambda (&optional parameters)

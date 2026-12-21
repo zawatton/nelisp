@@ -117,13 +117,13 @@
 (setq emacs-frame--runtime-registry nil)
 (setq emacs-frame--runtime-selected-frame nil)
 
-(fset 'emacs-frame--runtime-cell
-      #'(lambda (frame key)
-         (assq key frame)))
+(defun emacs-frame--runtime-cell (frame key)
+  "Return FRAME's cell for KEY."
+  (assq key frame))
 
-(fset 'emacs-frame--runtime-ref
-      #'(lambda (frame key)
-         (cdr (emacs-frame--runtime-cell frame key))))
+(defun emacs-frame--runtime-ref (frame key)
+  "Return FRAME's value for KEY."
+  (cdr (assq key frame)))
 
 (fset 'emacs-frame--runtime-set
       #'(lambda (frame key value)
@@ -145,11 +145,17 @@
                nil)
            nil)))
 
-(fset 'emacs-frame--runtime-live-p
-      #'(lambda (object)
-         ;; Registry membership establishes identity before inspecting slots.
-         (and (memq object emacs-frame--runtime-registry)
-              (not (cdr (assq 'dead object))))))
+(defun emacs-frame--runtime-live-p (object)
+  "Return non-nil when OBJECT is a registered frame not marked dead."
+  ;; Registry membership establishes identity before inspecting slots.
+  (and (memq object emacs-frame--runtime-registry)
+       (not (cdr (assq 'dead object)))))
+
+;; Every runtime frame query goes through these; compiled, not interpreted.
+(when (fboundp 'byte-compile)
+  (byte-compile 'emacs-frame--runtime-cell)
+  (byte-compile 'emacs-frame--runtime-ref)
+  (byte-compile 'emacs-frame--runtime-live-p))
 
 (fset 'emacs-frame--runtime-put-parameter
       #'(lambda (frame key value)
