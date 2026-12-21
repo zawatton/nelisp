@@ -325,9 +325,37 @@ for &optional/&rest functions; argc is then in xmm0."
           (vmp-jmp (L 'c-bidone))
           (when w20
           (vmp--label (L 'c-w20))
-          (vmp-subi vmp-rsp 64)
-          (dolist (w '((8 . 0) (32 . 8) (2128 . 16) (56 . 24) (24 . 32) (40 . 40)))
-            (vmp-ld 0 vmp-r15 (car w)) (vmp-st vmp-rsp (cdr w) 0))
+          ;; vm2: a one-operand leaf subr (ids 92, 94-96, 126-131, 136-141: type predicates, fboundp,
+          ;; boundp, functionp ...) runs its word body here, on the operand word, with the policy checks
+          ;; of `wf_bytecode_call_leaf' (all mode bits clear, evaluator state present and below the depth
+          ;; limit).  rsi = the callee Subr object.  Any doubt (header, arity, policy, a zero answer)
+          ;; enters the route below unchanged, with nothing written.  Other boxed calls pay one id test.
+          (when (= k 1)
+            ;; Header bit 32 (the immutable leaf hint of the Subr, set for these names at install):
+            ;; every other boxed callee pays this one test.
+            (vmp-testi8 (list 'M vmp-rsi -2) 1) (vmp-jcc 'e (L 'c-w20s))
+            ;; The hint names are all fixed-arity-one subrs, so the id alone selects the body; the ranges
+            ;; are supersets (92-96, 126-141) and `nl_directcall_leaf_value' answers 0 for an id it does not own.
+            (vmp-ld vmp-rcx vmp-rsi -6)
+            (vmp-shri vmp-rcx 8) (vmp-and32i32 vmp-rcx 255) (vmp-subi vmp-rcx 17)
+            (vmp-lea vmp-rdi (list 'M vmp-rcx -92)) (vmp-cmpi vmp-rdi 5) (vmp-jcc 'b (L 'c-lfok))
+            (vmp-lea vmp-rdi (list 'M vmp-rcx -126)) (vmp-cmpi vmp-rdi 16) (vmp-jcc 'ae (L 'c-w20s))
+            (vmp--label (L 'c-lfok))
+            (vmp-ld vmp-rdi vmp-r15 24)
+            (vmp-ld 0 vmp-rdi 112) (vmp-and32i32 0 2097156) (vmp-jcc 'ne (L 'c-w20s))
+            (vmp-ld vmp-r8 vmp-rdi 176) (vmp-cmpi vmp-r8 0) (vmp-jcc 'e (L 'c-w20s))
+            (vmp-ld 0 vmp-r8 0) (vmp-cmpi32 0 32768) (vmp-jcc 'ge (L 'c-w20s))
+            (vmp-subi vmp-rsp 16) (vmp-st vmp-rsp 0 vmp-rsi)
+            (vmp-mov vmp-rdi vmp-rcx) (vmp-ld vmp-rsi vmp-rbx -8) (vmp-movi32 vmp-rdx 3) (vmp-ld vmp-rcx vmp-r15 24)
+            (vmp-call-sym "nl_directcall_leaf_value")
+            (vmp-ld vmp-rsi vmp-rsp 0) (vmp-addi vmp-rsp 16)
+            (vmp-cmpi 0 0) (vmp-jcc 'e (L 'c-w20s))
+            (vmp-st vmp-rbx -16 0) (vmp-sti vmp-rbx -8 3) (vmp-subi vmp-rbx 8) (vmp--dispatch))
+          (vmp--label (L 'c-w20s))
+          ;; vm2: the six block words are pushed (same frame layout as the load/store pairs, 7 instructions
+          ;; instead of 13), which pays for the leaf-hint test above.
+          (vmp-subi vmp-rsp 16)
+          (dolist (off '(40 24 56 2128 32 8)) (vmp--op nil #xff 6 (list 'M vmp-r15 off)))
           (vmp-mov vmp-r8 vmp-rsi) (vmp-ld vmp-rdi vmp-r15 24) (vmp-mov vmp-rsi vmp-r14)
           (vmp-mov vmp-rdx vmp-rbx) (vmp-sub64 vmp-r14 vmp-rdx) (vmp-shri vmp-rdx 3)
           (if direct
@@ -839,19 +867,32 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
         (vmp-movzx8 vmp-rdx (list 'M 0 -6)) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 16) (vmp-jcc 'e 'gs74)
         (vmp--label 'sv74push)
         (vmp-mov-store 0 (list 'M vmp-rbx -8)) (vmp--dispatch)))
-      ;; vm1: thin arms (see `wf_vl_bq'): buffer reads and current-buffer.  A decline (-2) enters the
-      ;; generic arm, a signal (-1) leaves through exiterr as the generic arm does.
-      (dolist (op '(96 98 100 101 102 103 104 108 109 110 111 112))
-        (vmp--handler op (lambda ()
+      ;; vm2: ops other than current-buffer share one body (the op is the byte before the pc; they have no
+      ;; operand).  current-buffer keeps its own arm.  A decline (-2) enters the generic arm, a signal (-1) leaves.
+      (dolist (op '(96 98 100 101 102 103 104 108 109 110 111))
+        (vmp--handler op (lambda () (vmp-jmp 'thin))))
+      (vmp--handler 112 (lambda ()
           (vmp-ld vmp-rdi vmp-r15 24) (vmp-mov vmp-rsi vmp-r14)
           (vmp-mov vmp-rdx vmp-rbx) (vmp-sub64 vmp-r14 vmp-rdx) (vmp-shri vmp-rdx 3)
-          (vmp-movi32 vmp-rcx op)
+          (vmp-movi32 vmp-rcx 112)
           (vmp-call-sym "wf_vl_bq")
-          (vmp-cmpi 0 0) (vmp-jcc 'l (vmp--l op "thneg"))
+          (vmp-cmpi 0 0) (vmp-jcc 'l (vmp--l 112 "thneg"))
           (vmp-lea vmp-rbx (list 'M vmp-r14 0 0 8))
                     (vmp--dispatch)
-          (vmp--label (vmp--l op "thneg"))
-          (vmp-cmpi 0 -2) (vmp-jcc 'ne 'exiterr) (vmp-jmp (vmp--gsl op)))))
+          (vmp--label (vmp--l 112 "thneg"))
+          (vmp-cmpi 0 -2) (vmp-jcc 'ne 'exiterr) (vmp-jmp (vmp--gsl 112))))
+      (vmp--label 'thin)
+      (vmp-movzx8 vmp-rcx (list 'M vmp-r12 -1))
+      (vmp-ld vmp-rdi vmp-r15 24) (vmp-mov vmp-rsi vmp-r14)
+      (vmp-mov vmp-rdx vmp-rbx) (vmp-sub64 vmp-r14 vmp-rdx) (vmp-shri vmp-rdx 3)
+      (vmp-call-sym "wf_vl_bq")
+      (vmp-cmpi 0 0) (vmp-jcc 'l 'thneg)
+      (vmp-lea vmp-rbx (list 'M vmp-r14 0 0 8))
+      (vmp--dispatch)
+      (vmp--label 'thneg)
+      (vmp-cmpi 0 -2) (vmp-jcc 'ne 'exiterr)
+      (vmp-movzx8 vmp-rcx (list 'M vmp-r12 -1))
+      (vmp-movi32 vmp-r8 0) (vmp-movi32 vmp-r9 0) (vmp-jmp 'gen)
       ;; item 2: the generic arm (entry stubs, common code) and item 3: switch
       (dolist (op '(57 59 60 64 65 56 155 72 160 161 162 163 167 168 74 96 98 100 101 102 103 104 108 109 110 111 112)) (vmp--gs op nil))
       (dolist (op '(67 68 69 70 71 73 75 76 77 78 79 80 81 82 91 95 99 105 106 113 116 117 118

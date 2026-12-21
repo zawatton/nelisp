@@ -30954,6 +30954,17 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (cond
        ((= base 112)
         (if (= (nl_buf_opcode_select_or_current env (+ mem (* sp 8)) 0) 0) (+ sp 1) -2))
+       ;; vm2: point (96) reads the record directly (the body of `nl_buf_leaf_run' id 40, without its id
+       ;; dispatch); anything unusual declines.  point-min/point-max keep the leaf route (size).
+       ((= base 96)
+        (let* ((b (nl_buf_current env)))
+          (if (= b 0) -2
+            (let* ((r (- b 6))
+                   (pend (ptr-read-u64 r 104))
+                   (w (if (= pend 3)
+                          (let* ((blen (ptr-read-u64 r 112))) (if (= (logand blen 3) 1) (+ blen 4) 0))
+                        (if (= (logand pend 3) 1) pend 0))))
+              (if (= w 0) -2 (seq (ptr-write-u64 (+ mem (* sp 8)) 0 w) (+ sp 1)))))))
        (t
         (let* ((la (wf_vl_bufleaf base))
                (argc (if (or (= base 98) (= base 102)) 1 0)))
@@ -76516,7 +76527,11 @@ arity metadata."
                      (if (member name '("car" "+" "-" "*" "/" "1+" "1-"
                                         "=" "<" ">" "<=" ">=" "max" "min" "%"
                                         "substring" "string-bytes" "boundp" "logand"
-                                        "intern" "intern-soft"))
+                                        "intern" "intern-soft"
+                                        ;; vm2: one-operand leaves the VM runs in place (c-w20)
+                                        "fboundp" "functionp" "vectorp" "recordp" "hash-table-p"
+                                        "arrayp" "sequencep" "bufferp" "markerp" "char-table-p"
+                                        "byte-code-function-p" "type-of"))
                          (ash 1 24) 0))))))
 
 (defun nelisp-standalone--directcall-defuns ()

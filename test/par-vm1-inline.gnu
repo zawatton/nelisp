@@ -9,3 +9,8 @@
 (1 (args-out-of-range [1 2 3] 3) (args-out-of-range [1 2 3] -1) (wrong-type-argument fixnump x) 98 (args-out-of-range "abc" 3) (wrong-type-argument arrayp nil))
 (z [1 z 3] (args-out-of-range [1 z 3] 3) (args-out-of-range [1 z 3] -1) 88 "aXc" (wrong-type-argument characterp q) (args-out-of-range "aXc" 5) (wrong-type-argument arrayp nil) (wrong-type-argument arrayp (1)))
 ((nil t) (t nil) (nil nil) (t nil) (t nil) (wrong-type-argument symbolp 1))
+(q [1 2 q] rv rv 2 (error "Attempt to store non-byte value into unibyte string") "abc" 3 122 "zあc" (error "Attempt to replace non-ASCII char in multibyte string") "zあc" (args-out-of-range #s(par-vm-rec rv 2) 3) (args-out-of-range "zあc" 3) 120 t)
+(t t t nil t)
+(replaced replaced)
+(t nil nil (wrong-type-argument symbolp 1))
+(t nil)

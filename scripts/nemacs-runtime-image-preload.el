@@ -1641,6 +1641,9 @@ image startup."
   (provide 'emacs-process-builtins)
   t)
 
+(defvar nemacs-runtime-image-preload--force-install nil
+  "Non-nil while a standalone bake force-installs the frame/tab cells (treats them as unbound).")
+
 (defun nemacs-runtime-image-preload--install-frame-core ()
   "Install the minimal frame daily-driver surface without source `load'."
   (unless (boundp 'emacs-frame--runtime-id-counter)
@@ -1649,15 +1652,15 @@ image startup."
     (defvar emacs-frame--runtime-registry nil))
   (unless (boundp 'emacs-frame--runtime-selected-frame)
     (defvar emacs-frame--runtime-selected-frame nil))
-  (unless (fboundp 'emacs-frame--runtime-cell)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-cell))
     (fset 'emacs-frame--runtime-cell
           #'(lambda (frame key)
              (assq key frame))))
-  (unless (fboundp 'emacs-frame--runtime-ref)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-ref))
     (fset 'emacs-frame--runtime-ref
           #'(lambda (frame key)
              (cdr (emacs-frame--runtime-cell frame key)))))
-  (unless (fboundp 'emacs-frame--runtime-set)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-set))
     (fset 'emacs-frame--runtime-set
           #'(lambda (frame key value)
              (let ((cell (emacs-frame--runtime-cell frame key)))
@@ -1665,17 +1668,17 @@ image startup."
                    (setcdr cell value)
                  (setq frame (cons (cons key value) frame)))
                value))))
-  (unless (fboundp 'emacs-frame--runtime-frame-object-p)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-frame-object-p))
     (fset 'emacs-frame--runtime-frame-object-p
           #'(lambda (object)
              (and (consp object)
                   (assq 'nemacs-frame object)))))
-  (unless (fboundp 'emacs-frame--runtime-live-p)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-live-p))
     (fset 'emacs-frame--runtime-live-p
           #'(lambda (object)
              (and (memq object emacs-frame--runtime-registry)
                   (not (cdr (assq 'dead object)))))))
-  (unless (fboundp 'emacs-frame--runtime-make-frame-object)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-make-frame-object))
     (fset 'emacs-frame--runtime-make-frame-object
           #'(lambda (&optional parameters)
              (setq emacs-frame--runtime-id-counter
@@ -1697,7 +1700,7 @@ image startup."
                (when parameters
                  (emacs-frame--runtime-apply-parameters frame parameters))
                frame))))
-  (unless (fboundp 'emacs-frame--runtime-ensure-initial)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-ensure-initial))
     (fset 'emacs-frame--runtime-ensure-initial
           #'(lambda ()
              (unless (emacs-frame--runtime-live-p
@@ -1706,7 +1709,7 @@ image startup."
                  (setq emacs-frame--runtime-registry (list frame))
                  (setq emacs-frame--runtime-selected-frame frame)))
              emacs-frame--runtime-selected-frame)))
-  (unless (fboundp 'emacs-frame--runtime-get)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-get))
     (fset 'emacs-frame--runtime-get
           #'(lambda (&optional frame)
              (let ((target (if frame
@@ -1715,7 +1718,7 @@ image startup."
                (if (emacs-frame--runtime-live-p target)
                    target
                  (emacs-frame--runtime-ensure-initial))))))
-  (unless (fboundp 'emacs-frame--runtime-put-parameter)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-put-parameter))
     (fset 'emacs-frame--runtime-put-parameter
           #'(lambda (frame key value)
              (let* ((pcell (emacs-frame--runtime-cell frame 'parameters))
@@ -1725,7 +1728,7 @@ image startup."
                    (setcdr existing value)
                  (setcdr pcell (cons (cons key value) plist)))
                value))))
-  (unless (fboundp 'emacs-frame--runtime-apply-parameters)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-apply-parameters))
     (fset 'emacs-frame--runtime-apply-parameters
           #'(lambda (frame parameters)
              (dolist (pair parameters)
@@ -1748,28 +1751,28 @@ image startup."
                    (emacs-frame--runtime-set frame 'visible value)))
                  (emacs-frame--runtime-put-parameter frame key value)))
              frame)))
-  (unless (fboundp 'emacs-frame-reset)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame-reset))
     (fset 'emacs-frame-reset
           #'(lambda ()
              (setq emacs-frame--runtime-id-counter 0)
              (setq emacs-frame--runtime-registry nil)
              (setq emacs-frame--runtime-selected-frame nil)
              nil)))
-  (unless (fboundp 'framep)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'framep))
     (fset 'framep
           #'(lambda (object)
              (and (emacs-frame--runtime-frame-object-p object)
                   (emacs-frame--runtime-ref object 'backend)))))
-  (unless (fboundp 'frame-live-p)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-live-p))
     (fset 'frame-live-p
           #'(lambda (object)
              (and (emacs-frame--runtime-live-p object)
                   (emacs-frame--runtime-ref object 'backend)))))
-  (unless (fboundp 'selected-frame)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'selected-frame))
     (fset 'selected-frame
           #'(lambda ()
              (emacs-frame--runtime-ensure-initial))))
-  (unless (fboundp 'frame-list)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-list))
     (fset 'frame-list
           #'(lambda ()
              (emacs-frame--runtime-ensure-initial)
@@ -1778,7 +1781,7 @@ image startup."
                  (when (emacs-frame--runtime-live-p frame)
                    (setq live (append live (list frame)))))
                live))))
-  (unless (fboundp 'make-frame)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'make-frame))
     (fset 'make-frame
           #'(lambda (&optional parameters)
              (emacs-frame--runtime-ensure-initial)
@@ -1787,7 +1790,7 @@ image startup."
                (setq emacs-frame--runtime-registry
                      (append emacs-frame--runtime-registry (list frame)))
                frame))))
-  (unless (fboundp 'delete-frame)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'delete-frame))
     (fset 'delete-frame
           #'(lambda (&optional frame force)
              (let ((target (emacs-frame--runtime-get frame)))
@@ -1798,7 +1801,7 @@ image startup."
                    (setq emacs-frame--runtime-selected-frame
                          (car (frame-list))))
                  nil)))))
-  (unless (fboundp 'delete-other-frames)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'delete-other-frames))
     (fset 'delete-other-frames
           #'(lambda (&optional frame)
              (let ((keep (emacs-frame--runtime-get frame)))
@@ -1806,43 +1809,43 @@ image startup."
                  (unless (eq candidate keep)
                    (delete-frame candidate)))
                nil))))
-  (unless (fboundp 'window-frame)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'window-frame))
     (fset 'window-frame
           #'(lambda (&optional window)
              (if (framep window)
                  window
                (selected-frame)))))
-  (unless (fboundp 'frame-width)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-width))
     (fset 'frame-width
           #'(lambda (&optional frame)
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'width))))
-  (unless (fboundp 'frame-height)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-height))
     (fset 'frame-height
           #'(lambda (&optional frame)
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'height))))
-  (unless (fboundp 'frame-char-width)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-char-width))
     (fset 'frame-char-width
           #'(lambda (&optional frame)
              (ignore frame)
              (if window-system 8 1))))
-  (unless (fboundp 'frame-char-height)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-char-height))
     (fset 'frame-char-height
           #'(lambda (&optional frame)
              (ignore frame)
              (if window-system 16 1))))
-  (unless (fboundp 'frame-pixel-width)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-pixel-width))
     (fset 'frame-pixel-width
           #'(lambda (&optional frame)
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'pixel-width))))
-  (unless (fboundp 'frame-pixel-height)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-pixel-height))
     (fset 'frame-pixel-height
           #'(lambda (&optional frame)
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'pixel-height))))
-  (unless (fboundp 'set-frame-size)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'set-frame-size))
     (fset 'set-frame-size
           #'(lambda (frame cols lines &optional pixelwise)
              (let ((target (emacs-frame--runtime-get frame)))
@@ -1851,14 +1854,14 @@ image startup."
                (emacs-frame--runtime-set target 'pixel-width (* cols 8))
                (emacs-frame--runtime-set target 'pixel-height (* lines 16))
                nil))))
-  (unless (fboundp 'set-frame-position)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'set-frame-position))
     (fset 'set-frame-position
           #'(lambda (frame x y)
              (let ((target (emacs-frame--runtime-get frame)))
                (emacs-frame--runtime-set target 'left x)
                (emacs-frame--runtime-set target 'top y)
                nil))))
-  (unless (fboundp 'frame-parameters)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-parameters))
     (fset 'frame-parameters
           #'(lambda (&optional frame)
              (let ((target (emacs-frame--runtime-get frame)))
@@ -1875,67 +1878,67 @@ image startup."
                       (cons 'visibility
                             (emacs-frame--runtime-ref target 'visible)))
                 (emacs-frame--runtime-ref target 'parameters))))))
-  (unless (fboundp 'frame-parameter)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-parameter))
     (fset 'frame-parameter
           #'(lambda (frame parameter)
              (cdr (assq parameter (frame-parameters frame))))))
-  (unless (fboundp 'set-frame-parameter)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'set-frame-parameter))
     (fset 'set-frame-parameter
           #'(lambda (frame parameter value)
              (emacs-frame--runtime-apply-parameters
               (emacs-frame--runtime-get frame)
               (list (cons parameter value)))
              value)))
-  (unless (fboundp 'modify-frame-parameters)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'modify-frame-parameters))
     (fset 'modify-frame-parameters
           #'(lambda (frame alist)
              (emacs-frame--runtime-apply-parameters
               (emacs-frame--runtime-get frame) alist)
              nil)))
-  (unless (fboundp 'frame-visible-p)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-visible-p))
     (fset 'frame-visible-p
           #'(lambda (&optional frame)
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'visible))))
-  (unless (fboundp 'make-frame-visible)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'make-frame-visible))
     (fset 'make-frame-visible
           #'(lambda (&optional frame)
              (let ((target (emacs-frame--runtime-get frame)))
                (emacs-frame--runtime-set target 'visible t)
                target))))
-  (unless (fboundp 'make-frame-invisible)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'make-frame-invisible))
     (fset 'make-frame-invisible
           #'(lambda (&optional frame force)
              (let ((target (emacs-frame--runtime-get frame)))
                (emacs-frame--runtime-set target 'visible nil)
                target))))
-  (unless (fboundp 'raise-frame)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'raise-frame))
     (fset 'raise-frame
           #'(lambda (&optional frame)
              (interactive "")
              (emacs-frame--runtime-get frame))))
-  (unless (fboundp 'lower-frame)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'lower-frame))
     (fset 'lower-frame
           #'(lambda (&optional frame)
              (interactive "")
              (emacs-frame--runtime-get frame))))
-  (unless (fboundp 'select-frame)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'select-frame))
     (fset 'select-frame
           #'(lambda (frame &optional norecord)
              (when (emacs-frame--runtime-live-p frame)
                (setq emacs-frame--runtime-selected-frame frame))
              emacs-frame--runtime-selected-frame)))
-  (unless (fboundp 'frame-focus)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-focus))
     (fset 'frame-focus
           #'(lambda (&optional frame)
              (if frame
                  (and (eq frame emacs-frame--runtime-selected-frame) frame)
                emacs-frame--runtime-selected-frame))))
-  (unless (fboundp 'frame-windows)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-windows))
     (fset 'frame-windows '(lambda (&optional frame) nil)))
-  (unless (fboundp 'display-pixel-width)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'display-pixel-width))
     (fset 'display-pixel-width '(lambda (&optional display) 1024)))
-  (unless (fboundp 'display-pixel-height)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'display-pixel-height))
     (fset 'display-pixel-height '(lambda (&optional display) 768)))
   (provide 'frame)
   (provide 'emacs-frame-builtins)
@@ -1943,7 +1946,7 @@ image startup."
 
 (defun nemacs-runtime-image-preload--install-tab-core ()
   "Install the tab-bar height primitive."
-  (unless (fboundp 'tab-bar-height)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'tab-bar-height))
     (fset 'tab-bar-height
           #'(lambda (&optional frame pixelwise)
              (if (bound-and-true-p tab-bar-mode)
@@ -1954,7 +1957,7 @@ image startup."
 (defun nemacs-runtime-image-preload--install-subr-x-core ()
   "Install common `subr-x' support helpers without source `load'."
   (unless (featurep 'subr-x)
-    (unless (fboundp 'internal--thread-argument)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'internal--thread-argument))
       (defmacro internal--thread-argument (first &rest forms)
         (let ((value (car forms))
               (tail (cdr forms)))
@@ -1970,42 +1973,42 @@ image startup."
                      (t (list form value)))))
             (setq tail (cdr tail)))
           value)))
-    (unless (fboundp 'thread-first)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'thread-first))
       (defmacro thread-first (&rest forms)
         (declare (indent 0))
         (cons 'internal--thread-argument (cons t forms))))
-    (unless (fboundp 'thread-last)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'thread-last))
       (defmacro thread-last (&rest forms)
         (declare (indent 0))
         (cons 'internal--thread-argument (cons nil forms))))
-    (unless (fboundp 'hash-table-empty-p)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'hash-table-empty-p))
       (fset 'hash-table-empty-p (lambda (hash-table)
                                   (= (hash-table-count hash-table) 0))))
-    (unless (fboundp 'hash-table-keys)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'hash-table-keys))
       (fset 'hash-table-keys
             (lambda (hash-table)
               (let (keys)
                 (maphash (lambda (key _value) (push key keys)) hash-table)
                 keys))))
-    (unless (fboundp 'hash-table-values)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'hash-table-values))
       (fset 'hash-table-values
             (lambda (hash-table)
               (let (values)
                 (maphash (lambda (_key value) (push value values)) hash-table)
                 values))))
-    (unless (fboundp 'string-remove-prefix)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'string-remove-prefix))
       (fset 'string-remove-prefix
             (lambda (prefix string)
               (if (string-prefix-p prefix string)
                   (substring string (length prefix))
                 string))))
-    (unless (fboundp 'string-remove-suffix)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'string-remove-suffix))
       (fset 'string-remove-suffix
             (lambda (suffix string)
               (if (string-suffix-p suffix string)
                   (substring string 0 (- (length string) (length suffix)))
                 string))))
-    (unless (fboundp 'string-replace)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'string-replace))
       (fset 'string-replace
             (lambda (from-string to-string in-string)
               (if (= (length from-string) 0)
@@ -2019,14 +2022,14 @@ image startup."
                     (setq start (+ pos (length from-string))))
                   (push (substring in-string start) pieces)
                   (apply #'concat (nreverse pieces)))))))
-    (unless (fboundp 'string-limit)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'string-limit))
       (fset 'string-limit
             (lambda (string length &optional end _coding-system)
               (cond
                ((<= (length string) length) string)
                (end (substring string (- (length string) length)))
                (t (substring string 0 length))))))
-    (unless (fboundp 'string-pad)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'string-pad))
       (fset 'string-pad
             (lambda (string length &optional padding start)
               (let ((pad-length (- length (length string))))
@@ -2034,7 +2037,7 @@ image startup."
                     string
                   (let ((pad (make-string pad-length (or padding ?\s))))
                     (if start (concat pad string) (concat string pad))))))))
-    (unless (fboundp 'proper-list-p)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'proper-list-p))
       (fset 'proper-list-p
             (lambda (object)
               (let ((tail object)
@@ -2043,7 +2046,7 @@ image startup."
                   (setq len (1+ len)
                         tail (cdr tail)))
                 (and (null tail) len)))))
-    (unless (fboundp 'mapcan)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'mapcan))
       (fset 'mapcan
             (lambda (function sequence &rest more-sequences)
               (apply #'nconc (apply #'mapcar function sequence more-sequences)))))
@@ -2068,11 +2071,13 @@ image startup."
 ;; present there.
 (defun nemacs-runtime-image-preload--force-install-frame-tab-core ()
   "Force-install frame/tab API cells for standalone runtime-image bakes."
-  (setq nemacs-runtime-image-preload--saved-fboundp (symbol-function 'fboundp))
-  (fset 'fboundp '(lambda (_symbol) nil))
+  ;; Do not fset `fboundp' here: restoring it from `symbol-function' stores the legacy
+  ;; (builtin fboundp) list in the cell, which replaces the Subr object and sends every
+  ;; compiled `fboundp' call through the slow generic call path.
+  (setq nemacs-runtime-image-preload--force-install t)
   (nemacs-runtime-image-preload--install-frame-core)
   (nemacs-runtime-image-preload--install-tab-core)
-  (fset 'fboundp nemacs-runtime-image-preload--saved-fboundp)
+  (setq nemacs-runtime-image-preload--force-install nil)
   t)
 
 (when (fboundp 'nelisp--write-stdout-bytes)
