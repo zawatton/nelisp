@@ -88,11 +88,36 @@
     (emacs-cc-window-3--check-window (or window (selected-window)) t)
     '(0 0 nil nil)))
 
+(defun emacs-cc-window-3--line-p (window variable)
+  "Return non-nil when live WINDOW shows the line that VARIABLE formats.
+VARIABLE is `mode-line-format' or `header-line-format'.  A window
+parameter of that name overrides the buffer's value, and `none' hides
+the line.  The minibuffer window has neither line, and as in GNU Emacs a
+window keeps at least one text line: a header line also needs room for
+the mode line."
+  (let ((format (window-parameter window variable)))
+    (and (not (eq format 'none))
+         (not (window-minibuffer-p window))
+         (or format (buffer-local-value variable (window-buffer window)))
+         (> (window-total-height window)
+            (if (eq variable 'header-line-format)
+                (if (emacs-cc-window-3--line-p window 'mode-line-format) 2 1)
+              1)))))
+
+(defun emacs-cc-window-3--line-height (window variable)
+  "Return the pixel height of the line VARIABLE formats in WINDOW, or 0.
+The line takes one frame line: the character height on a graphic frame,
+one line on a terminal."
+  (let ((win (emacs-cc-window-3--check-window (or window (selected-window)) t)))
+    (if (emacs-cc-window-3--line-p win variable)
+        (let ((frame (window-frame win)))
+          (if (display-graphic-p frame) (frame-char-height frame) 1))
+      0)))
+
 (unless (fboundp 'window-header-line-height)
   (defun window-header-line-height (&optional window)
     "Return the height in pixels of WINDOW's header-line."
-    (emacs-cc-window-3--check-window (or window (selected-window)) t)
-    0))
+    (emacs-cc-window-3--line-height window 'header-line-format)))
 
 (unless (fboundp 'window-left-child)
   (defun window-left-child (&optional window)
@@ -134,8 +159,7 @@
 (unless (fboundp 'window-mode-line-height)
   (defun window-mode-line-height (&optional window)
     "Return the height in pixels of WINDOW's mode-line."
-    (emacs-cc-window-3--check-window (or window (selected-window)) t)
-    1))
+    (emacs-cc-window-3--line-height window 'mode-line-format)))
 
 (unless (fboundp 'window-new-normal)
   (defun window-new-normal (&optional window)
