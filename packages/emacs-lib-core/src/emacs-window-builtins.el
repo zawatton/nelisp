@@ -742,19 +742,24 @@ to the vertical divider."
 (defun emacs-window-builtins--body-width-cached (window pixelwise)
   "Return live WINDOW's body width in columns, or pixels when PIXELWISE.
 The width is kept in the window with the layout tick
-\(`emacs-window--layout-tick') and the fringe and margin settings it was
-computed under; packages ask for it many times per command."
+\(`emacs-window--layout-tick'), the window's column count (which
+`set-window-margins' changes without a layout tick) and the fringe and
+margin settings it was computed under; packages ask for it many times per
+command."
   (let* ((w (emacs-window-builtins--window window))
          ;; W is a checked live window: read its parameter directly.
          (cache (cdr (assq 'emacs-window-builtins--body-width
                            (emacs-window-parameters w))))
          (width
           (if (and cache
+                   ;; A vector of another shape is from an older build.
+                   (eql (length cache) 7)
                    (eq (aref cache 0) emacs-window--layout-tick)
                    (eq (aref cache 1) noninteractive)
                    (eql (aref cache 2) (bound-and-true-p nelisp-gui-pango-left-fringe))
                    (eql (aref cache 3) (bound-and-true-p nelisp-gui-pango-right-fringe))
-                   (eql (aref cache 4) (bound-and-true-p nelisp-gui-pango-margin)))
+                   (eql (aref cache 4) (bound-and-true-p nelisp-gui-pango-margin))
+                   (eql (aref cache 6) (emacs-window-window-width w)))
               (aref cache 5)
             (let ((fresh (emacs-window-builtins--body-width w)))
               (emacs-window-set-window-parameter
@@ -763,7 +768,8 @@ computed under; packages ask for it many times per command."
                        (bound-and-true-p nelisp-gui-pango-left-fringe)
                        (bound-and-true-p nelisp-gui-pango-right-fringe)
                        (bound-and-true-p nelisp-gui-pango-margin)
-                       fresh))
+                       fresh
+                       (emacs-window-window-width w)))
               fresh))))
     (if (and pixelwise (not (eq pixelwise 'remap)))
         (cdr width)
