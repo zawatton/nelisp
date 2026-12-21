@@ -921,11 +921,11 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
 
 (defun nelisp-vmproto-unit (&optional backend)
   (let* ((text (nelisp-vmproto-text backend))
-         (mode0 (if (eq (or backend vmp--backend) 'arm64) 0 2)))
+         (mode0 2))
     (nelisp-link-unit-make
      "vmproto.o"
      (list (cons 'text text) (cons 'data ;; Word 0 is the switch: 2 = the fast loop runs any frame it can recover
-                 ;; (the default on x86-64; ARM64 starts at 0); (nelisp--vmproto-mode 0) returns to the older loop.
+                 ;; (the default on every target); (nelisp--vmproto-mode 0) returns to the older loop.
                  (apply #'unibyte-string mode0 (make-list (if vmp--count 3239999 8191) 0))))
      (list (nelisp-link-symbol "wf_vmproto_run" 0 :section 'text :bind 'global :type 'func)
            (nelisp-link-symbol "nl_vmproto_mode" 0 :section 'data :bind 'global :type 'object))

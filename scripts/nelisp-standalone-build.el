@@ -370,7 +370,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
         (t tree)))
 (defun nelisp-standalone--vmproto-units (units)
   (load (expand-file-name "nelisp-vmproto.el" (file-name-directory nelisp-standalone--this-file)) nil t t)
-  ;; Every supported target links the loop text; the ARM64 mode word starts at 0 (older loop).
+  ;; Every supported target links the loop text; the mode word starts at 2 (the new loop).
   (append units (list (funcall 'nelisp-vmproto-unit (nelisp-standalone--vmproto-backend)))))
 
 (defconst nelisp-standalone--repo-root
@@ -85194,7 +85194,7 @@ The native dialect takes one ELSE expression; use seq for several effects."
 
 ;;; The fast bytecode loop (scripts/nelisp-vmproto.el) and its switch.
 ;;; (nelisp--vmproto-mode 0) returns to the older loop, 1 runs only the first frame
-;;; of an activation in the fast loop, 2 (the default on x86-64; ARM64 starts at 0) every frame it
+;;; of an activation in the fast loop, 2 (the default on every target) every frame it
 ;;; can recover.
 (when (nelisp-standalone--vmproto-p)
   (setq nelisp-standalone--applyfn-bf-arms

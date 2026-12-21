@@ -69,7 +69,7 @@ in every pair (largest pair ratio 0.973, compile); first/last drift at most 3.3%
 evidence: target/vmloop-evidence/timing/r165.txt sha256=91cb74faaf42cb576aef09c2b37946735f2ee88bc448e14b04dca5aba353969b
 
 ** S4.4 Mode 2 is the ARM64 default
-pending
+evidence: target/vmloop-evidence/default-mode2.txt sha256=8ce47a9a9499346564cbd5c959b9d3119142eeda27727a76031c131de20c0f91
 
 ** S4.5 The Linux session has passed its full gate on the branch
 pending

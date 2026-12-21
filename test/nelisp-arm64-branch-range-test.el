@@ -233,11 +233,11 @@ reach, which is how the macOS stage-d leg overflowed."
          (x86 (nelisp-vmproto-unit))
          (arm-text (cdr (assq 'text (plist-get arm :sections))))
          (arm-data (cdr (assq 'data (plist-get arm :sections)))))
-    ;; ARM64: real loop text (4-byte words), mode word 0, BL/ADRP-style relocations, no pc32.
+    ;; ARM64: real loop text (4-byte words), mode word 2 (the default), BL/ADRP-style relocations, no pc32.
     (should (and arm-text (> (length arm-text) 10000) (= 0 (% (length arm-text) 4))))
     (should (= (length arm-data)
                (length (cdr (assq 'data (plist-get x86 :sections))))))
-    (should (= 0 (aref arm-data 0)))
+    (should (= 2 (aref arm-data 0)))
     (should (plist-get arm :relocs))
     (should-not (cl-some (lambda (r) (eq (plist-get r :type) 'pc32)) (plist-get arm :relocs)))
     (should (cl-every (lambda (r) (memq (plist-get r :type) '(b26-pc adr-prel-pg-hi21 add-abs-lo12-nc)))
