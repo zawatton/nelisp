@@ -1500,13 +1500,17 @@ every cursor key."
   (let ((kept (gethash name nelisp-gui-pango--color-channels-cache)))
     (if kept
         (and (not (eq kept 'none)) kept)
-      (let* ((rgb (condition-case nil
-                      (nelisp-gui-pango-color-values name)
+      (let* ((answered nil)
+             (rgb (condition-case nil
+                      (prog1 (nelisp-gui-pango-color-values name)
+                        (setq answered t))
                     (error nil)))
              (channels (and rgb (mapcar (lambda (channel) (/ (+ channel 128) 257))
                                         rgb))))
-        (puthash (copy-sequence name) (or channels 'none)
-                 nelisp-gui-pango--color-channels-cache)
+        ;; Only Pango's own answer is kept; a failed call is asked again.
+        (when answered
+          (puthash (copy-sequence name) (or channels 'none)
+                   nelisp-gui-pango--color-channels-cache))
         channels))))
 
 (defun nelisp-gui-pango--color (value default)
