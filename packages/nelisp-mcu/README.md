@@ -85,6 +85,53 @@ running ERT to retain the per-program manifests. They include the measured
 CPU stack high-water mark, collection count, and maximum foreground GC
 pause. The timer samples the pause in units of 64 CPU cycles.
 
+## A3 peripherals and interrupts
+
+Peripheral sources live in `peripheral-corpus/`, separate from the A2
+differential corpus. Compile any source with `nelisp-mcu-aot-read-file` and
+`nelisp-mcu-aot-compile` as above, replacing the corpus path and output prefix.
+The examples cover deferred Timer0 blink and tick counting, OC0A PWM duty
+sweep, UART0 echo, and polled plus interrupt driven ADC conversion.
+
+Register forms take quoted register and bit symbols, for example
+`(nelisp-mcu-reg-read 'TCCR0A)`, `(nelisp-mcu-reg-write 'OCR0A 63)`, and
+`(nelisp-mcu-reg-bit-set 'TIMSK0 'TOIE0)`. Interrupt declarations have one
+source and one named handler, as in
+`(nelisp-mcu-defirq timer0-ovf timer-blink-handler)`. The ISR records events
+for foreground `(nelisp-mcu-dispatch)` calls. The fixed ring has 16 slots,
+with 15 usable events before its sticky overflow indicator is set.
+`nelisp-mcu-atomic` preserves the prior interrupt state around a critical
+section. Timer1 remains reserved by A2 for GC metrics. Hardware acknowledges
+Timer0 overflow and compare, edge-triggered INT0, and PCINT0 on vector entry.
+The UART RX ISR reads UDR0 into its byte ring for foreground reads. The TX
+empty ISR disables its own interrupt when the ring drains. ADC conversion
+starts use the ADIF write-one-to-clear bit explicitly.
+
+The PWM sweep drives OC0A on Uno D6/PD6 and Mega D13/PB7, using Timer0 at a
+prescale of 1 in the sweep corpus. The deterministic VCD fixture uses a
+prescale of 8. Simulator checks measure timer blink edges, PWM duty and period,
+default ADC conversion output, UART0 interrupt echo, external INT0, and PCINT0
+VCD/runtime behavior on both devices. ADC sample injection uses a host register
+model because analog input was not exercised through the tested simavr CLI
+path. These checks use simulator models and do not cover physical boards.
+Register and pin descriptions use the documented offline device subset.
+
+Run A3 checks with host tools on `PATH`:
+
+```sh
+export TMPDIR="$PWD/.lane-tmp/tmp"
+mkdir -p "$TMPDIR"
+ulimit -v 8388608
+# Ensure simavr and avr-objdump are already on PATH.
+timeout 110s taskset -c 20,21 emacs -Q --batch \
+  -L packages/nelisp-mcu/src -L packages/nelisp-mcu/test \
+  -l nelisp-mcu-avr-test -l nelisp-mcu-simavr-test \
+  -l nelisp-mcu-corpus-test -l nelisp-mcu-peripheral-test \
+  -l nelisp-mcu-avr-adc-model-test -l nelisp-mcu-avr-uart-test \
+  -l nelisp-mcu-avr-extint-test -l nelisp-mcu-avr-irq-safety-test \
+  -f ert-run-tests-batch-and-exit
+```
+
 ## Flash over the Arduino bootloader
 
 Replace `<port>` with the serial device path. Use the board's USB serial
