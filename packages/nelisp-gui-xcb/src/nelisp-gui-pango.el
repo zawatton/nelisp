@@ -1539,6 +1539,11 @@ The size is taken in whole pixels, as GNU Emacs opens a font."
 
 (defun nelisp-gui-pango--fringe-background (frame)
   "Return FRAME's active fringe background, following face inheritance."
+  ;; Face specs are recalculated on the public frame (themes, background
+  ;; mode); the shared record of the selected frame keeps its own store.
+  (when (and frame (fboundp 'emacs-frame-selected-frame)
+             (eq frame (emacs-frame-selected-frame)))
+    (setq frame (selected-frame)))
   (or (nelisp-gui-pango--face-color 'fringe :background frame)
       (nelisp-gui-pango--face-color 'default :background frame)
       (nelisp-gui-pango--configured-color
@@ -3421,9 +3426,20 @@ contains further splits."
     (nelisp-gui-pango--refresh-font
      (emacs-frame-frame-parameter (or frame (emacs-frame-selected-frame)) 'font))))
 
+(defun nelisp-gui-pango--colors-changed (frame parameters)
+  "Repaint FRAME fully when PARAMETERS include its default colors.
+Rows already painted keep their old background until a full paint."
+  (when (and (or (assq 'background-color parameters)
+                 (assq 'foreground-color parameters))
+             (nelisp-gui-pango--gui-frame-p frame))
+    (setq nelisp-gui-pango-force-paint t)
+    (when (boundp 'nelisp-gui-frontend--paint-needed)
+      (setq nelisp-gui-frontend--paint-needed t))))
+
 (defun nelisp-gui-pango--public-frame-parameter-changed
     (frame parameter value &rest _)
-  "Refresh after the public `set-frame-parameter' changes FONT."
+  "Refresh after the public `set-frame-parameter' changes FONT or colors."
+  (nelisp-gui-pango--colors-changed frame (list (cons parameter value)))
   (when (and (eq parameter 'font) (not nelisp-gui-pango--font-refreshing)
              (nelisp-gui-pango--gui-frame-p frame))
     (nelisp-gui-pango--refresh-font value)))
@@ -3436,7 +3452,8 @@ contains further splits."
 
 (defun nelisp-gui-pango--public-frame-parameters-changed
     (frame parameters &rest _)
-  "Refresh after public bulk frame parameters change FONT."
+  "Refresh after public bulk frame parameters change FONT or colors."
+  (nelisp-gui-pango--colors-changed frame parameters)
   (let ((font (assq 'font parameters)))
     (when font
       (nelisp-gui-pango--public-frame-parameter-changed
