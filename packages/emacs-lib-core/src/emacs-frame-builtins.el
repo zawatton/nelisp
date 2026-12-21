@@ -578,6 +578,37 @@ fallbacks."
     ;; An absent entry marks an automatic name in the shared model.
     (setf (emacs-frame-parameters frame)
           (assq-delete-all 'name (emacs-frame-parameters frame)))))
+(defvar emacs-frame-builtins--syncing-default-color nil
+  "Non-nil while a frame color parameter is copied to the default face.")
+
+(defun emacs-frame-builtins--sync-default-color (frame parameter value)
+  "Give the DEFAULT face on GUI FRAME the color VALUE of PARAMETER.
+GNU's update_face_from_frame_parameter does this, so resetting a frame's
+colors (as `disable-theme' does) also resets its default face."
+  (when (and (memq parameter '(background-color foreground-color))
+             (stringp value) (fboundp 'set-face-attribute)
+             (not emacs-frame-builtins--syncing-default-color))
+    (let* ((emacs-frame-builtins--syncing-default-color t)
+           (selected (selected-frame))
+           (target (if (eq (emacs-frame-builtins--public-shared-frame frame)
+                           (emacs-frame-builtins--public-shared-frame selected))
+                       selected
+                     frame))
+           (attribute (if (eq parameter 'background-color)
+                          :background :foreground)))
+      (when (display-graphic-p target)
+        (unless (equal (face-attribute 'default attribute target) value)
+          (set-face-attribute 'default target attribute value))
+        ;; As update_face_from_frame_parameter, a new background can change
+        ;; the background mode and so the display-conditioned face specs.
+        (when (and (eq parameter 'background-color)
+                   (fboundp 'frame-set-background-mode)
+                   (fboundp 'color-dark-p) (fboundp 'color-name-to-rgb))
+          (let ((rgb (color-name-to-rgb value target)))
+            (when (and rgb (not (eq (frame-parameter target 'background-mode)
+                                    (if (color-dark-p rgb) 'dark 'light))))
+              (frame-set-background-mode target))))))))
+
 (defun emacs-frame-builtins--modify-frame-parameters (frame alist)
   "Apply ALIST to live FRAME, checking list structure before modification."
   (let ((frame (emacs-frame-builtins--get-live-frame frame))
@@ -597,7 +628,9 @@ fallbacks."
         (emacs-frame-builtins--reset-frame-name frame))
        ((and noninteractive (emacs-frame-builtins--terminal-p frame)
              (memq (car entry) '(width height visibility))))
-       (t (emacs-frame-modify-frame-parameters frame (list entry)))))
+       (t (emacs-frame-modify-frame-parameters frame (list entry))
+          (emacs-frame-builtins--sync-default-color
+           frame (car entry) (cdr entry)))))
     nil))
 
 (defun emacs-frame-builtins--set-frame-parameter (frame parameter value)
@@ -606,6 +639,7 @@ fallbacks."
          (physical-height (emacs-frame-builtins--frame-pixel-height frame))
          (old-width (emacs-frame-frame-width frame)))
     (emacs-frame-set-frame-parameter frame parameter value)
+    (emacs-frame-builtins--sync-default-color frame parameter value)
     (when (and (eq parameter 'menu-bar-lines)
                (emacs-frame-builtins--terminal-p frame))
       (let* ((backend-frame
