@@ -15768,6 +15768,44 @@ follows them, a `cursor' property in a string takes the cursor instead."
             marked
           index)))))
 
+(defun emacs-redisplay--display-string-cursor (row column point &optional window)
+  "Return the column of ROW that shows POINT when COLUMN starts a display string.
+A `display' property string that replaces the text at POINT shows the
+cursor on its first character, unless one of its characters has a
+`cursor' property: as in GNU, that character takes the cursor.  The
+property is read from WINDOW's buffer: a row kept because its glyphs look
+the same may hold an older string without it."
+  (let* ((glyphs (emacs-redisplay-glyph-row-glyphs row))
+         (used (emacs-redisplay-glyph-row-used row))
+         (glyph (and (< column used) (aref glyphs column)))
+         (spec (and glyph (emacs-redisplay--glyph-slot glyph display-spec))))
+    (if (not (and (stringp spec)
+                  (not emacs-redisplay--ignore-cursor-property)
+                  (eql (emacs-redisplay--effective-buf-pos row glyph) point)))
+        column
+      (let* ((buffer (and window (emacs-window-p window)
+                          (emacs-window-window-buffer window)))
+             (live (and (bufferp buffer) (buffer-live-p buffer)
+                        (get-char-property point 'display buffer)))
+             (source (if (and (stringp live) (string= live spec)) live spec))
+             (marked (text-property-not-all 0 (length source) 'cursor nil source))
+             (index column))
+        (when marked
+          (while (and (> marked 0) (< index used))
+            (let ((next (+ index (if (and (> (emacs-redisplay-glyph-width
+                                              (aref glyphs index))
+                                             1)
+                                          (< (1+ index) used)
+                                          (null (aref glyphs (1+ index))))
+                                     2 1))))
+              (if (and (< next used) (aref glyphs next)
+                       (eq (emacs-redisplay--glyph-slot (aref glyphs next)
+                                                        display-spec)
+                           spec))
+                  (setq index next marked (1- marked))
+                (setq marked 0)))))
+        index))))
+
 (defun emacs-redisplay--end-strings-cursor (row used point)
   "Return the column of ROW that shows POINT at the row's end, USED.
 Overlay strings at POINT that end the row come before the cursor, unless
@@ -15880,8 +15918,11 @@ decrease, so rows above one that starts before POINT cannot contain it."
                           (throw 'col-done nil))
                         (setq col (1+ i))))))
                   (setq found
-                        (cons r (emacs-redisplay--skip-overlay-strings
-                                 row col point)))))))
+                        (cons r (emacs-redisplay--display-string-cursor
+                                 row (emacs-redisplay--skip-overlay-strings
+                                      row col point)
+                                 point
+                                 (emacs-redisplay-glyph-matrix-window matrix))))))))
             (throw 'done nil)))))
     (and found
          (not (emacs-redisplay--point-below-row-p
