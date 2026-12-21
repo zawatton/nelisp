@@ -5271,15 +5271,17 @@ Once a run has measured its font, printable ASCII needs no further lookup."
 (defun emacs-redisplay--tall-fallback-text-p (buffer start end)
   "Return non-nil when BUFFER shows Japanese text from START to END in tall rows."
   (and (< start end)
-       ;; The answer for the font is kept; the text is searched only then.
-       (emacs-redisplay--tall-fallback-p)
+       ;; The text is looked at first: plain ASCII text never needs the
+       ;; fallback font, and asking Fontconfig for it in the middle of a
+       ;; redisplay left the visible text unfontified.
        (with-current-buffer buffer
          (save-excursion
            (goto-char start)
-           (save-match-data
-             (re-search-forward
-              "[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef]"
-              end t))))))
+           (skip-chars-forward
+            "^\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef"
+            end)
+           (< (point) end)))
+       (emacs-redisplay--tall-fallback-p)))
 
 (defun emacs-redisplay--buffer-variable-row-height-p (buffer start end overlays)
   "Return non-nil when visible BUFFER content has a non-default face height."
