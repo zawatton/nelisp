@@ -1580,3 +1580,19 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-bpcf (n)
   "boundp of an automatically buffer-local variable."
   (let (r) (dotimes (_ n) (setq r (boundp 'case-fold-search))) (setq selfgate-sink r)))
+
+(defun selfgate-svcf (n)
+  "symbol-value of an automatically buffer-local variable."
+  (let (r) (dotimes (_ n) (setq r (symbol-value 'case-fold-search))) (setq selfgate-sink r)))
+
+(defun selfgate-svgl (n)
+  "symbol-value of a plain special variable."
+  (let (r) (dotimes (_ n) (setq r (symbol-value 'load-path))) (setq selfgate-sink r)))
+
+(defun selfgate-fbcf (n)
+  "fboundp of a defined function."
+  (let (r) (dotimes (_ n) (setq r (fboundp 'car))) (setq selfgate-sink r)))
+
+(defun selfgate-cbcf (n)
+  "current-buffer."
+  (let (r) (dotimes (_ n) (setq r (current-buffer))) (setq selfgate-sink r)))
