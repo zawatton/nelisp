@@ -44,19 +44,37 @@
         (signal 'wrong-type-argument (list 'window-valid-p win)))
       (let ((before (memq win siblings)))
         (and before (not (eq before siblings)) (nth (1- (- (length siblings) (length before))) siblings))))))
+(defun emacs-cc-window-5--apply-new-sizes (frame horizontal parameter unit)
+  "Give every window of FRAME's tree the size its PARAMETER asks for.
+PARAMETER is `new-pixel' or `new-total'; UNIT is the size of a cell in its
+units.  Windows without a requested size keep theirs.  Return t."
+  (let ((f (or frame (selected-frame))))
+    (unless (frame-live-p f) (signal 'wrong-type-argument (list 'frame-live-p f)))
+    (let ((nodes (list (frame-root-window f))))
+      (while nodes
+        (let* ((node (pop nodes))
+               (size (window-parameter node parameter)))
+          (when (and (integerp size) (> size 0))
+            (let ((cells (max 1 (round size unit))))
+              (if horizontal
+                  (setf (emacs-window-total-cols node) cells)
+                (setf (emacs-window-total-lines node) cells))))
+          (setq nodes (append (emacs-window-children node) nodes)))))
+    t))
+
 (unless (fboundp 'window-resize-apply)
   (defun window-resize-apply (&optional frame horizontal)
-    "Apply requested size values for window-tree of FRAME."
+    "Apply requested size values for window-tree of FRAME.
+The sizes come from `set-window-new-pixel'; windows here are sized in
+cells, so each new pixel size becomes the nearest number of cells."
     (let ((f (or frame (selected-frame))))
-      (unless (frame-live-p f) (signal 'wrong-type-argument (list 'frame-live-p f)))
-      (and horizontal t))))
+      (emacs-cc-window-5--apply-new-sizes
+       f horizontal 'new-pixel
+       (max 1 (if horizontal (frame-char-width f) (frame-char-height f)))))))
 (unless (fboundp 'window-resize-apply-total)
   (defun window-resize-apply-total (&optional frame horizontal)
     "Apply requested total size values for window-tree of FRAME."
-    (ignore horizontal)
-    (let ((f (or frame (selected-frame))))
-      (unless (frame-live-p f) (signal 'wrong-type-argument (list 'frame-live-p f)))
-      t)))
+    (emacs-cc-window-5--apply-new-sizes frame horizontal 'new-total 1)))
 (unless (fboundp 'window-right-divider-width)
   (defun window-right-divider-width (&optional window)
     "Return the width in pixels of WINDOW's right divider."
