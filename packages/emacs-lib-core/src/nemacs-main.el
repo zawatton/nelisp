@@ -2413,7 +2413,14 @@ FACES limits the snapshot to an explicitly supplied list when non-nil."
          (faces '(default mode-line mode-line-active mode-line-inactive
                   cursor fringe vertical-border region highlight
                   line-number line-number-current-line line-number-major-tick
-                  line-number-minor-tick header-line minibuffer-prompt)))
+                  line-number-minor-tick header-line minibuffer-prompt
+                  ;; The tab line's height comes from its face, so the first
+                  ;; paint needs it: GNU's is a 0.9 variable-pitch font.
+                  tab-line tab-line-tab tab-line-tab-current
+                  tab-line-tab-inactive tab-line-tab-special
+                  tab-line-tab-modified tab-line-tab-group tab-line-highlight
+                  tab-line-close-highlight tab-bar tab-bar-tab
+                  tab-bar-tab-inactive)))
     (setq faces (cl-remove-if-not (lambda (face) (and (fboundp 'facep) (facep face)))
                                   faces))
     (when (and buffer (buffer-live-p buffer) width height)

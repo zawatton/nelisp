@@ -130,8 +130,16 @@ cells, so each new pixel size becomes the nearest number of cells."
       (unless (window-live-p win) (signal 'wrong-type-argument (list 'window-live-p win)))
       (if (zerop (emacs-window--tab-line-rows win))
           0
-        (let ((frame (window-frame win)))
-          (if (display-graphic-p frame) (frame-char-height frame) 1))))))
+        (let* ((frame (window-frame win))
+               (row (if (display-graphic-p frame) (frame-char-height frame) 1))
+               ;; The painter records (ROW-HEIGHT . PIXELS) for the tab line
+               ;; it drew, whose height comes from the tab faces' fonts.
+               (painted (cdr (assq 'emacs-redisplay-tab-line-height
+                                   (emacs-window-parameters win)))))
+          (if (and (consp painted) (eql (car painted) row)
+                   (integerp (cdr painted)))
+              (cdr painted)
+            row))))))
 
 (provide 'emacs-cc-window-5)
 ;;; emacs-cc-window-5.el ends here
