@@ -10808,6 +10808,30 @@ The current buffer must be WINDOW's buffer."
 ;; With values: a declaration without one joins the lexical environment of
 ;; every closure made later, and each call that prepares one walks that list.
 (defvar emacs-window-builtins--shared-rows nil)
+(defun emacs-redisplay--margin-last-row (window start height margin painted)
+  "Return the last row of WINDOW from START that is above its bottom margin.
+WINDOW is HEIGHT whole default rows tall and MARGIN rows of margin.  A row is
+above the margin when its top is above the body's pixels less the margin, so
+a partly shown last row counts, as GNU keeps point there.  PAINTED is non-nil
+when the rows are known to have the default height; otherwise taller rows
+from START are measured."
+  (let* ((default (emacs-frame-frame-char-height))
+         (pixels (window-body-height window t))
+         (bound (and (integerp pixels) (> default 0) (- pixels (* margin default)))))
+    (if (not (and bound (> bound 0)))
+        (if painted (- height margin 1)
+          (1- (emacs-redisplay--full-row-count window start (- height margin))))
+      (let ((rows (and (not painted)
+                       (cdr (emacs-redisplay--pixel-rows
+                             window start 0 (1+ height)))))
+            (top 0) (count 0))
+        ;; Rows of their own height first, then default rows.
+        (while (and rows (< top bound))
+          (setq top (+ top (cdr (pop rows))) count (1+ count)))
+        (when (< top bound)
+          (setq count (+ count (ceiling (- bound top) default))))
+        (max 0 (min (1- height) (1- count)))))))
+
 (defun emacs-redisplay--scroll-margin-start
     (window start point height margin &optional painted)
   "Return a new WINDOW start when POINT enters its scroll margin.
@@ -10832,8 +10856,12 @@ The current buffer must be WINDOW's buffer."
           (cond
            ((and (< row margin) (> start (point-min))) margin)
            ;; As in GNU, also when the window already shows the end of the
-           ;; buffer.
-           ((> row last-row) last-row))))
+           ;; buffer.  A last row shown in part may still be above the
+           ;; margin; it is measured only when point is below the whole rows.
+           ((> row last-row)
+            (let ((last (emacs-redisplay--margin-last-row
+                         window start height margin painted)))
+              (and (> row last) last))))))
     (when target
       (let* ((distance (- row target))
              (new-start
