@@ -434,10 +434,11 @@ rows around it."
          ;; As in GNU, the selected window's point is its buffer's point;
          ;; the stored window point is only brought up to date by redisplay.
          (position (or position
-                       (if (eq window (emacs-window-selected-window))
-                           (with-current-buffer (emacs-window-window-buffer window)
-                             (point))
-                         (emacs-window-window-point window))))
+                       (let ((buffer (emacs-window-window-buffer window)))
+                         (cond ((not (eq window (emacs-window-selected-window)))
+                                (emacs-window-window-point window))
+                               ((eq buffer (current-buffer)) (point))
+                               (t (with-current-buffer buffer (point)))))))
          (live-gui-handle
           (and (boundp 'nelisp-gui-frontend--redisplay)
                nelisp-gui-frontend--redisplay))

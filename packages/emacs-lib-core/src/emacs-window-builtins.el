@@ -716,9 +716,14 @@ Batch windows have an initial end distance of zero from the buffer end."
   (defun window-point (&optional window)
     "Return live WINDOW's point, using buffer point for the selected window."
     (let ((w (emacs-window-builtins--window window)))
-      (if (and (eq w (selected-window))
-               (eq (window-buffer w) (current-buffer)))
-          (point)
+      (if (eq w (selected-window))
+          ;; As in GNU, the point of the window's buffer, whichever buffer
+          ;; is current.
+          (let ((buffer (window-buffer w)))
+            (cond ((eq buffer (current-buffer)) (point))
+                  ((and (bufferp buffer) (buffer-live-p buffer))
+                   (with-current-buffer buffer (point)))
+                  (t (emacs-window-point w))))
         (emacs-window-point w)))))
 
 (when (emacs-window-builtins--install-function-p 'window-parameter)

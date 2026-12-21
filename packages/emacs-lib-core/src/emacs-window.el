@@ -668,7 +668,14 @@ splitting an internal window."
                       (if vertical new-sz (emacs-window-total-lines win)))))
       ;; Both leaves initially show the same buffer position.  Redisplay can
       ;; then recenter each at its own body height, including inactive leaves.
-      (setf (emacs-window-point new-leaf) (emacs-window-point source)
+      ;; The selected window's point is its buffer's point; the stored
+      ;; one is only brought up to date when the selection changes.
+      (setf (emacs-window-point new-leaf)
+            (let ((buffer (emacs-window-buffer source)))
+              (if (and (eq source emacs-window--selected)
+                       (bufferp buffer) (buffer-live-p buffer))
+                  (with-current-buffer buffer (point))
+                (emacs-window-point source)))
             (emacs-window-start new-leaf) (emacs-window-start source))
       (let ((margins (emacs-window--margins source)))
         (when margins
