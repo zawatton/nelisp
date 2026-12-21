@@ -436,6 +436,8 @@ line and the header line, as GNU's `posn-at-point' does."
 (declare-function emacs-redisplay-position-cell "emacs-redisplay")
 (declare-function emacs-window-builtins--empty-row-point "emacs-window-builtins")
 
+(defvar emacs-redisplay--ignore-cursor-property)
+
 (defun emacs-frame-pixels-posn-at-point (&optional position window)
   "Return the position list of POSITION in WINDOW, or nil when not visible.
 A position without a glyph, such as the end of a line, is answered from the
@@ -452,6 +454,9 @@ rows around it."
          (live-gui-handle
           (and (boundp 'nelisp-gui-frontend--redisplay)
                nelisp-gui-frontend--redisplay))
+         ;; GNU places POSITION at its own glyph; a `cursor' property in an
+         ;; overlay string moves only the drawn cursor.
+         (emacs-redisplay--ignore-cursor-property t)
          (fresh-cell
           (and live-gui-handle
                (condition-case nil
