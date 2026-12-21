@@ -23,6 +23,7 @@
 
 (defvar emacs-redisplay--ignore-cursor-property)
 (defvar nelisp-gui-pango-line-height)
+(declare-function emacs-window-builtins--window "emacs-window-builtins")
 (declare-function emacs-frame-pixels-query "emacs-frame-pixels")
 (declare-function nelisp-gui-pango--current-frame "nelisp-gui-pango")
 (declare-function nelisp-gui-pango--window-geometry "nelisp-gui-pango")
@@ -162,11 +163,15 @@ parameter of that name overrides the buffer's value, and `none' hides
 the line.  The minibuffer window has neither line, and as in GNU Emacs a
 window keeps at least one text line: a header line also needs room for
 the mode line."
-  (let ((format (window-parameter window variable)))
+  ;; The window record is read directly: this runs for every window edge
+  ;; asked for, several times a key.
+  (let* ((record (emacs-window-builtins--window window t))
+         (parameters (emacs-window-parameters record))
+         (format (cdr (assq variable parameters))))
     (and (not (eq format 'none))
-         (not (window-minibuffer-p window))
+         (not (eq t (cdr (assq 'minibuffer parameters))))
          (or format (buffer-local-value variable (window-buffer window)))
-         (> (window-total-height window)
+         (> (emacs-window-total-lines record)
             (if (eq variable 'header-line-format)
                 (if (emacs-cc-window-3--line-p window 'mode-line-format) 2 1)
               1)))))
