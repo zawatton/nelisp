@@ -1,0 +1,11 @@
+;;; nelisp-mcu-host-shim.el --- host result protocol for corpus -*- lexical-binding: t; -*-
+(defvar nelisp-mcu-host-shim--ran nil)
+(defun nelisp-mcu-print (value)
+  (setq nelisp-mcu-host-shim--ran t)
+  (princ (prin1-to-string value))
+  (terpri)
+  value)
+(defun nelisp-mcu-done ()
+  (princ "MCU-DONE\n")
+  'done)
+(provide 'nelisp-mcu-host-shim)
