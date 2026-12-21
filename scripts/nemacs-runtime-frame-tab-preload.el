@@ -2,6 +2,22 @@
 
 ;;; Code:
 
+;; Byte-compiling during the bake before the GNU libraries are loaded
+;; autoloads bytecomp, which drags cl-generic in early and breaks its
+;; later preload (void-variable method-cache).  Compile at once when
+;; bytecomp is already loaded; otherwise queue the names, and the image
+;; preload compiles them once bytecomp loads.
+(defvar nemacs-runtime--deferred-byte-compile nil
+  "Function names whose byte-compilation waits for bytecomp.")
+(unless (fboundp 'nemacs-runtime-defer-byte-compile)
+  (defun nemacs-runtime-defer-byte-compile (symbols)
+    "Byte-compile SYMBOLS now if bytecomp is loaded, else queue them."
+    (if (featurep 'bytecomp)
+        (dolist (symbol symbols)
+          (byte-compile symbol))
+      (setq nemacs-runtime--deferred-byte-compile
+            (append nemacs-runtime--deferred-byte-compile symbols)))))
+
 (dolist (symbol '(defface make-mode-line-mouse-map
                           define-derived-mode easy-menu-binding
                           substitute-command-keys))
@@ -152,10 +168,9 @@
        (not (cdr (assq 'dead object)))))
 
 ;; Every runtime frame query goes through these; compiled, not interpreted.
-(when (fboundp 'byte-compile)
-  (byte-compile 'emacs-frame--runtime-cell)
-  (byte-compile 'emacs-frame--runtime-ref)
-  (byte-compile 'emacs-frame--runtime-live-p))
+(nemacs-runtime-defer-byte-compile
+ '(emacs-frame--runtime-cell emacs-frame--runtime-ref
+   emacs-frame--runtime-live-p))
 
 (fset 'emacs-frame--runtime-put-parameter
       #'(lambda (frame key value)
@@ -261,8 +276,7 @@ a cursor key."
                       (cdr (assq 'backend object)))))
     (if (memq backend '(stub tui)) t backend)))
 
-(when (fboundp 'byte-compile)
-  (byte-compile 'emacs-frame--runtime-frame-live-p))
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-frame-live-p))
 
 (fset 'frame-live-p #'emacs-frame--runtime-frame-live-p)
 
@@ -275,8 +289,7 @@ a cursor key."
       (signal 'wrong-type-argument (list 'framep target)))
     (unless (memq type '(t stub)) type)))
 
-(when (fboundp 'byte-compile)
-  (byte-compile 'emacs-frame--runtime-window-system))
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-window-system))
 
 (fset 'window-system #'emacs-frame--runtime-window-system)
 
@@ -306,8 +319,7 @@ a cursor key."
   (unless (frame-live-p frame)
     (signal 'wrong-type-argument (list 'frame-live-p frame))))
 
-(when (fboundp 'byte-compile)
-  (byte-compile 'emacs-frame--runtime-check-live-frame))
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-check-live-frame))
 
 (fset 'nelisp--check-live-frame #'emacs-frame--runtime-check-live-frame)
 
@@ -444,8 +456,7 @@ Every other query builds the parameter list as before."
       (cdr (assq parameter (emacs-frame--runtime-ref frame 'parameters)))
     (cdr (assq parameter (frame-parameters frame)))))
 
-(when (fboundp 'byte-compile)
-  (byte-compile 'emacs-frame--runtime-frame-parameter))
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-frame-parameter))
 
 (fset 'frame-parameter #'emacs-frame--runtime-frame-parameter)
 
@@ -466,8 +477,7 @@ Every other query builds the parameter list as before."
   "Return FRAME's `visible' slot, defaulting to the selected frame."
   (emacs-frame--runtime-ref (emacs-frame--runtime-get frame) 'visible))
 
-(when (fboundp 'byte-compile)
-  (byte-compile 'emacs-frame--runtime-frame-visible-p))
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-frame-visible-p))
 
 (fset 'frame-visible-p #'emacs-frame--runtime-frame-visible-p)
 

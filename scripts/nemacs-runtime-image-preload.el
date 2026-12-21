@@ -10,6 +10,22 @@
 
 ;; The preload entry point binds this before the late-loaded GNU Custom
 ;; declarations can affect the standalone evaluator's lexical decisions.
+;; Byte-compiling during the bake before the GNU libraries are loaded
+;; autoloads bytecomp, which drags cl-generic in early and breaks its
+;; later preload (void-variable method-cache).  Compile at once when
+;; bytecomp is already loaded; otherwise queue the names, and the image
+;; preload compiles them once bytecomp loads.
+(defvar nemacs-runtime--deferred-byte-compile nil
+  "Function names whose byte-compilation waits for bytecomp.")
+(unless (fboundp 'nemacs-runtime-defer-byte-compile)
+  (defun nemacs-runtime-defer-byte-compile (symbols)
+    "Byte-compile SYMBOLS now if bytecomp is loaded, else queue them."
+    (if (featurep 'bytecomp)
+        (dolist (symbol symbols)
+          (byte-compile symbol))
+      (setq nemacs-runtime--deferred-byte-compile
+            (append nemacs-runtime--deferred-byte-compile symbols)))))
+
 (internal--define-uninitialized-variable 'custom-delayed-init-variables)
 
 ;; Source-v1 runtime image replay preserves top-level `setq' more reliably
@@ -529,6 +545,9 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
              (not (get 'dolist 'lisp-indent-function)))
     (put 'dolist 'lisp-indent-function 1))
   (with-eval-after-load 'bytecomp
+    (dolist (symbol nemacs-runtime--deferred-byte-compile)
+      (byte-compile symbol))
+    (setq nemacs-runtime--deferred-byte-compile nil)
     ;; Keep the GNU provider in bytecode so package loading does not trigger
     ;; lazy FX compilation of this frequently called deferred-load function.
     (when (interpreted-function-p (symbol-function 'eval-after-load))
@@ -1661,12 +1680,12 @@ image startup."
     (defun emacs-frame--runtime-cell (frame key)
       "Return FRAME's cell for KEY."
       (assq key frame))
-    (when (fboundp 'byte-compile) (byte-compile 'emacs-frame--runtime-cell)))
+    (nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-cell)))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-ref))
     (defun emacs-frame--runtime-ref (frame key)
       "Return FRAME's value for KEY."
       (cdr (assq key frame)))
-    (when (fboundp 'byte-compile) (byte-compile 'emacs-frame--runtime-ref)))
+    (nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-ref)))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-set))
     (fset 'emacs-frame--runtime-set
           #'(lambda (frame key value)
@@ -1685,7 +1704,7 @@ image startup."
       "Return non-nil when OBJECT is a registered frame not marked dead."
       (and (memq object emacs-frame--runtime-registry)
            (not (cdr (assq 'dead object)))))
-    (when (fboundp 'byte-compile) (byte-compile 'emacs-frame--runtime-live-p)))
+    (nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-live-p)))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-make-frame-object))
     (fset 'emacs-frame--runtime-make-frame-object
           #'(lambda (&optional parameters)
