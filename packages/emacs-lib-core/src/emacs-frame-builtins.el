@@ -419,44 +419,6 @@ value is returned, and the copy shares it."
        (or parameters (emacs-frame-builtins--frame-parameters shared)) shared))
      (t parameters))))
 
-(declare-function emacs-frame--runtime-frame-object-p "nemacs-runtime-frame-tab-preload")
-(declare-function emacs-frame--runtime-get "nemacs-runtime-frame-tab-preload")
-(declare-function emacs-frame--runtime-ref "nemacs-runtime-frame-tab-preload")
-
-;; GNU's window code asks `frame-parameter' for one parameter several times
-;; a key (`frame-current-scroll-bars' through `window-edges').  The native
-;; fallback is the runtime's `frame-parameter', which looks the parameter up
-;; in `frame-parameters', and that is the public wrapper below once it is
-;; installed: every call built the whole public alist.  For a runtime frame
-;; the value is read from its record instead, as that alist would give it.
-(defun emacs-frame-builtins--runtime-frame-p (frame)
-  "Return non-nil when FRAME is a frame record of the standalone runtime."
-  (and (fboundp 'emacs-frame--runtime-frame-object-p)
-       (fboundp 'emacs-frame--runtime-get)
-       (fboundp 'emacs-frame--runtime-ref)
-       (emacs-frame--runtime-frame-object-p frame)))
-
-(defun emacs-frame-builtins--runtime-parameter (frame candidate parameter)
-  "Return PARAMETER of runtime FRAME as `frame-parameters' lists it.
-CANDIDATE is FRAME, or the selected frame when FRAME is nil.  As in
-`emacs-frame-builtins--public-frame-parameters', a registered shared record
-gives the geometry and chrome, and the pixel sizes are reported as nil."
-  (let ((shared (emacs-frame-builtins--public-shared-frame candidate)))
-    (cond
-     ((and shared (memq parameter '(width height left top
-                                    menu-bar-lines tool-bar-lines)))
-      (emacs-frame-builtins--shared-frame-geometry shared parameter))
-     ((and shared (memq parameter '(pixel-width pixel-height)))
-      nil)
-     (t
-      (let ((target (emacs-frame--runtime-get frame)))
-        (pcase parameter
-          ((or 'width 'height 'pixel-width 'pixel-height 'left 'top 'name)
-           (emacs-frame--runtime-ref target parameter))
-          ('visibility (emacs-frame--runtime-ref target 'visible))
-          (_ (cdr (assq parameter
-                        (emacs-frame--runtime-ref target 'parameters))))))))))
-
 (defun emacs-frame-builtins--public-frame-parameter (frame parameter)
   "Dispatch public FRAME-PARAMETER to shared records or native GNU frames."
   (let* ((candidate (or frame (and (fboundp 'emacs-frame-selected-frame)
@@ -502,11 +464,8 @@ gives the geometry and chrome, and the pixel sizes are reported as nil."
                        candidate parameter)
             shared-value))))
      ((functionp emacs-frame-builtins--native-frame-parameter)
-      (let ((value (if (emacs-frame-builtins--runtime-frame-p candidate)
-                       (emacs-frame-builtins--runtime-parameter
-                        frame candidate parameter)
-                     (funcall emacs-frame-builtins--native-frame-parameter
-                              frame parameter)))
+      (let ((value (funcall emacs-frame-builtins--native-frame-parameter
+                            frame parameter))
             (shared (and (null frame)
                          (fboundp 'emacs-frame-shared-twin)
                          (emacs-frame-shared-twin (selected-frame)))))
