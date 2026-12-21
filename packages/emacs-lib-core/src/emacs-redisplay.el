@@ -9486,6 +9486,21 @@ and those after it copied, since other rows may hold the same records."
                         (aref new (1- at)) char point))
           new)))))
 
+(defun emacs-redisplay--visible-insert-char-p (char)
+  "Whether CHAR, typed alone, may take the one-row insertion path.
+Printable ASCII always may.  Another character may when it is one or two
+columns wide and neither a control, format or combining character nor one
+that the composition table may join to its neighbours; its row is then
+tokenized again rather than spliced."
+  (or (and (>= char 32) (<= char 126))
+      (and (> char 127)
+           (memq (char-width char) '(1 2))
+           (not (memq (get-char-code-property char 'general-category)
+                      '(Cc Cf Cs Co Cn Mn Mc Me Zl Zp)))
+           (not (and (boundp 'composition-function-table)
+                     (char-table-p composition-function-table)
+                     (aref composition-function-table char))))))
+
 (defun emacs-redisplay--visible-row-insert-only-p
     (buffer window matrix old-fp new-fp width height)
   "Update one visible row after a printable single-character insertion."
@@ -9542,7 +9557,7 @@ and those after it copied, since other rows may hold the same records."
                  (not (eq (emacs-redisplay--explicit-buffer-paragraph-direction buffer)
                           'right-to-left)))))
       (when (and (= (length inserted) 1)
-                 (let ((char (aref inserted 0))) (and (>= char 32) (<= char 126)))
+                 (emacs-redisplay--visible-insert-char-p (aref inserted 0))
                  ;; The typed character shows.  Hidden text may follow it, as
                  ;; at the end of a folded heading; its row ends after it.
                  (not (emacs-redisplay--point-hidden-p buffer old-point))
@@ -9597,6 +9612,8 @@ and those after it copied, since other rows may hold the same records."
                (spliced
                 (and (null numbers) (null silent) (null overlays)
                      (eq buffer (current-buffer))
+                     ;; Splicing builds an ASCII glyph; others are tokenized.
+                     (<= (aref inserted 0) 126)
                      (emacs-redisplay--splice-inserted-glyph
                       row old-point row-start new-row-end (aref inserted 0)
                       buffer body-width)))
@@ -9625,7 +9642,22 @@ and those after it copied, since other rows may hold the same records."
                            overlays buffer row-start old-point new-point)))))
           (when (and single-row-p
                      (not (nth 7 entry)) (not (nth 8 entry))
-                     (not (emacs-redisplay--contains-rtl-strong-p text)))
+                     (not (emacs-redisplay--contains-rtl-strong-p text))
+                     ;; Another font can draw a non-ASCII character: the row
+                     ;; keeps its height only when its tallest glyph is the
+                     ;; same and it does not become a tall row of Japanese
+                     ;; text, or the row and those below would move.
+                     (or (<= (aref inserted 0) 126)
+                         (and (equal (emacs-redisplay--glyph-vector-pixel-height
+                                      (car entry) 0)
+                                     (emacs-redisplay--glyph-vector-pixel-height
+                                      (emacs-redisplay-glyph-row-glyphs row) 0))
+                              (or (not (emacs-redisplay--tall-fallback-text-p
+                                        buffer old-point new-point))
+                                  (emacs-redisplay--tall-fallback-text-p
+                                   buffer row-start old-point)
+                                  (emacs-redisplay--tall-fallback-text-p
+                                   buffer new-point new-row-end)))))
             ;; A terminal newline emits an empty sentinel row; the previous
             ;; painted row remains the sole changed row.
             (setf (nth 3 entry)
