@@ -395,8 +395,8 @@ Test-only convenience; not part of the public Emacs API surface."
                (and state (eq (nth 5 state) 'horizontal)
                     (emacs-window--same-child-sequence-p (car state) children)
                     (equal (nth 3 state)
-                           (mapcar #'emacs-window-total-cols children))))
-         (cl-every #'emacs-window--realized-pixel-layout-valid-p children)))))
+                           (mapcar #'emacs-window-total-cols children)))))
+         (cl-every #'emacs-window--realized-pixel-layout-valid-p children))))
 
 (defun emacs-window-layout-frame
     (cols lines top &optional minibuffer-lines realized-width char-width)
