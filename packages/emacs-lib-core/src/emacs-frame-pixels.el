@@ -431,7 +431,13 @@ selection, or buffer-local state is changed."
 A position without a glyph, such as the end of a line, is answered from the
 rows around it."
   (let* ((window (or window (emacs-window-selected-window)))
-         (position (or position (emacs-window-window-point window)))
+         ;; As in GNU, the selected window's point is its buffer's point;
+         ;; the stored window point is only brought up to date by redisplay.
+         (position (or position
+                       (if (eq window (emacs-window-selected-window))
+                           (with-current-buffer (emacs-window-window-buffer window)
+                             (point))
+                         (emacs-window-window-point window))))
          (live-gui-handle
           (and (boundp 'nelisp-gui-frontend--redisplay)
                nelisp-gui-frontend--redisplay))
