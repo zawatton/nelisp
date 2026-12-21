@@ -21,39 +21,72 @@
 
 (defvar nelisp-gui-pango-baseline)
 
+(defvar emacs-redisplay--ignore-cursor-property)
+(defvar nelisp-gui-pango-line-height)
+(declare-function emacs-frame-pixels-query "emacs-frame-pixels")
+(declare-function nelisp-gui-pango--current-frame "nelisp-gui-pango")
+(declare-function nelisp-gui-pango--window-geometry "nelisp-gui-pango")
+(declare-function emacs-frame-pixels--text-area-top "emacs-frame-pixels")
+
+(defun emacs-cc-window-3--cursor-x (window position posn-x)
+  "Return the x of WINDOW's drawn cursor at POSITION, from its text area.
+A `cursor' property in an overlay or display string moves the drawn cursor
+but not POSITION's posn, POSN-X; the painter's cell for POSITION honours it."
+  (let* ((cell (and (fboundp 'emacs-frame-pixels-query)
+                    (let ((emacs-redisplay--ignore-cursor-property nil))
+                      (ignore-errors
+                        (emacs-frame-pixels-query :cell-at-point window position)))))
+         (frame (and (integerp (nth 2 cell))
+                     (fboundp 'nelisp-gui-pango--current-frame)
+                     (nelisp-gui-pango--current-frame)))
+         (geometry (and frame (fboundp 'nelisp-gui-pango--window-geometry)
+                        (ignore-errors
+                          (nelisp-gui-pango--window-geometry window frame))))
+         (text-left (plist-get geometry :text-left)))
+    (if (integerp text-left)
+        (- (nth 2 cell) text-left)
+      posn-x)))
+
 (unless (fboundp 'window-cursor-info)
   (defun window-cursor-info (&optional window)
     "Return information about the cursor of WINDOW.
 On a graphic frame this is [TYPE X Y WIDTH HEIGHT ASCENT] as in GNU: X and Y
-from WINDOW's top left corner, the cursor's size and the font ascent.  On a
-terminal, and when WINDOW shows no cursor, it is nil."
+from WINDOW's top left corner, the cursor's size and the line's ascent.  A
+window whose `cursor-type' is nil has a cursor of width 0.  On a terminal
+the value is nil."
     (let* ((w (or window (selected-window)))
            (_ (emacs-cc-window-3--check-window w t))
-           (type (and (display-graphic-p (window-frame w))
-                      (window-cursor-type w)))
-           (posn (and type (ignore-errors (posn-at-point (window-point w) w))))
+           (graphic (display-graphic-p (window-frame w)))
+           (point (and graphic (window-point w)))
+           (posn (and graphic (ignore-errors (posn-at-point point w))))
            (xy (and posn (posn-x-y posn))))
       (when (and (integerp (car-safe xy)) (integerp (cdr-safe xy)))
-        (let* ((size (posn-object-width-height posn))
+        (let* ((type (window-cursor-type w))
+               (size (posn-object-width-height posn))
                (char-width (if (and (integerp (car-safe size)) (> (car size) 0))
                                (car size)
                              (frame-char-width (window-frame w))))
                (height (if (and (integerp (cdr-safe size)) (> (cdr size) 0))
                            (cdr size)
                          (frame-char-height (window-frame w))))
-               (kind (if (consp type) (car type) type)))
-          (vector t (car xy)
+               (kind (if (consp type) (car type) type))
+               (baseline (bound-and-true-p nelisp-gui-pango-baseline))
+               (line (bound-and-true-p nelisp-gui-pango-line-height)))
+          (vector t
+                  (emacs-cc-window-3--cursor-x w point (car xy))
                   (+ (cdr xy)
                      (if (fboundp 'emacs-frame-pixels--text-area-top)
                          (emacs-frame-pixels--text-area-top w)
                        0))
-                  (if (eq kind 'bar)
-                      (if (integerp (cdr-safe type)) (cdr type) 2)
-                    char-width)
+                  (cond ((null type) 0)
+                        ((eq kind 'bar)
+                         (if (integerp (cdr-safe type)) (cdr type) 2))
+                        (t char-width))
                   height
-                  (round (if (numberp (bound-and-true-p nelisp-gui-pango-baseline))
-                             nelisp-gui-pango-baseline
-                           (* 0.8 height)))))))))
+                  ;; The line's ascent, in the default font's proportion.
+                  (if (and (numberp baseline) (numberp line) (> line 0))
+                      (round (* height (/ (float baseline) line)))
+                    (round (* 0.8 height)))))))))
 
 (unless (fboundp 'window-cursor-type)
   (defun window-cursor-type (&optional window)

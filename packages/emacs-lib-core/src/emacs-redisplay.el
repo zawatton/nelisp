@@ -15752,6 +15752,20 @@ follows them, a `cursor' property in a string takes the cursor instead."
             marked
           index)))))
 
+(defun emacs-redisplay--end-strings-cursor (row used point)
+  "Return the column of ROW that shows POINT at the row's end, USED.
+Overlay strings at POINT that end the row come before the cursor, unless
+one of their characters has a `cursor' property: that character takes it."
+  (let ((glyphs (emacs-redisplay-glyph-row-glyphs row)) (start used) glyph)
+    (while (and (> start 0)
+                (setq glyph (aref glyphs (1- start)))
+                (emacs-redisplay--overlay-string-glyph-p glyph)
+                (eql (emacs-redisplay--effective-buf-pos row glyph) point))
+      (setq start (1- start)))
+    (if (< start used)
+        (emacs-redisplay--skip-overlay-strings row start point)
+      used)))
+
 (defun emacs-redisplay--cursor-for-point (matrix point &optional hint)
   "Return (ROW . COL) in MATRIX corresponding to buffer POINT, or nil.
 HINT, when non-nil, is a row index near the answer.  Row positions never
@@ -15795,7 +15809,8 @@ decrease, so rows above one that starts before POINT cannot contain it."
               (if (and (not (eq dir 'right-to-left)) (= point e)
                        (and inputs (eq (car (aref inputs r)) :source))
                        (not split-at-point))
-                  (setq found (cons r used))
+                  (setq found (cons r (emacs-redisplay--end-strings-cursor
+                                       row used point)))
                 (if (eq dir 'right-to-left)
                   ;; RTL: POINT's glyph sits at its visual column; end-of-line
                   ;; sits just left of the visual-leftmost (logical-last) char.
