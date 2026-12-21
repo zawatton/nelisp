@@ -163,30 +163,30 @@
                        (cond ,@(nreverse call-clauses)
                              (t (mcu-repl-fail 'void-function)))))))))
 
-(defun nelisp-mcu--link-static-matcher (forms)
-  "Append a static quoted-symbol matcher generated from FORMS."
-  (let ((pool (nelisp-mcu-avr-literals-create :static-base 0)) symbols)
-    (dolist (form forms) (nelisp-mcu--register-literals form pool))
-    (setq symbols (cons nil (cons t (mapcar #'car
-                                            (nelisp-mcu-avr-literals-entries pool)))))
-    (setq symbols (cl-remove-if-not #'symbolp symbols))
-    (setq symbols (delete-dups symbols))
-    (append forms
-            (list
-             `(defun mcu-repl-match-static (start end)
-                (cond
-                 ,@(mapcar
-                    (lambda (symbol)
-                      (let* ((name (if (null symbol) "nil"
-                                     (if (eq symbol t) "t" (symbol-name symbol))))
-                             (checks (cons `(= (- end start) ,(length name))
-                                           (cl-loop for index below (length name)
-                                                    collect `(= (mcu-repl-byte (+ start ,index))
-                                                                ,(aref name index)))))
-                             (test (cons 'and checks)))
-                        `(,test ',symbol)))
-                    symbols)
-                 (t (mcu-repl-read-dynamic start end))))))))
+(defvar nelisp-mcu--static-symbol-table nil)
+
+(defun nelisp-mcu--link-static-matcher (forms pool)
+  "Build packed flash symbol table from quoted symbols in FORMS using POOL."
+  (let ((scratch (nelisp-mcu-avr-literals-create :static-base 0))
+        (table (unibyte-string)) symbols)
+    (dolist (form forms) (nelisp-mcu--register-literals form scratch))
+    (setq symbols (delete-dups (cons nil (cons t
+      (cl-remove-if-not #'symbolp (mapcar #'car (nelisp-mcu-avr-literals-entries scratch)))))))
+    (dolist (symbol symbols)
+      (let* ((name (if (null symbol) "nil" (if (eq symbol t) "t" (symbol-name symbol))))
+             (raw (string-as-unibyte name))
+             (word (if (null symbol) 0
+                     (if (eq symbol t) 4
+                       (nelisp-mcu-avr-literals-value pool symbol)))))
+        (when (and (<= 1 (length raw)) (<= (length raw) 96))
+          (setq table (concat table (unibyte-string (length raw)
+                                                    (logand word 255)
+                                                    (logand (ash word -8) 255))
+                              raw)))))
+    (setq table (concat table (unibyte-string 0)))
+    (when (= (% (length table) 2) 1) (setq table (concat table (unibyte-string 0))))
+    (when (> (length table) 8192) (error "Console symbol table exceeds flash offset range"))
+    table))
 
 (defun nelisp-mcu--register-literals (x pool)
   "Register strings and quoted symbols found in closed form X."
@@ -239,6 +239,9 @@
    ((eq (car-safe x) 'mcu-repl-byte)
     (nelisp-mcu--expr a (cadr x) env)
     (nelisp-mcu-avr-call a 'mcu-repl-byte))
+   ((memq (car-safe x) '(mcu-repl-table-byte mcu-repl-table-word))
+    (nelisp-mcu--expr a (cadr x) env)
+    (nelisp-mcu-avr-call a (car x)))
    ((eq (car-safe x) 'mcu-repl-put)
     (nelisp-mcu--expr a (cadr x) env)
     (nelisp-mcu--untag-byte a)
@@ -547,6 +550,8 @@
 
 (define-error 'nelisp-mcu-integer-range "MCU integer outside fixnum range")
 (define-error 'nelisp-mcu-capacity "MCU memory capacity exceeded")
+(defvar nelisp-mcu--flash-function-rows nil)
+(defvar nelisp-mcu--flash-table-start nil)
 
 (defun nelisp-mcu--compile-forms (forms device layout)
   (let* ((asm (nelisp-mcu-avr-asm-create))
@@ -614,10 +619,12 @@
                                     (eq (car f) 'nelisp-mcu-console-run))) forms)
       (nelisp-mcu-avr-console-emit-loop
        asm console-base 96)
+      (nelisp-mcu-avr-console-emit-table-readers asm device)
       (nelisp-mcu-avr-console-emit-atom-renderer asm nelisp-mcu--root-limit))
     (nelisp-mcu-avr-jmp asm 'halt)
     (maphash
      (lambda (name def)
+       (let ((function-start (nelisp-mcu-avr-pc asm)))
        (nelisp-mcu-avr-label asm (intern (format "mcu-fn-%s" name)))
        (when (plist-get layout :console)
          (let ((ok (make-symbol "console-function-stack-ok"))
@@ -633,7 +640,10 @@
            (nelisp-mcu-avr-label asm ok)))
        (let ((env (reverse (car def))))
          (dolist (body (cdr def)) (nelisp-mcu--expr asm (macroexpand-all body) env)))
-       (nelisp-mcu-avr-ret asm))
+       (nelisp-mcu-avr-ret asm)
+       (push (list name function-start
+                   (- (nelisp-mcu-avr-pc asm) function-start))
+             nelisp-mcu--flash-function-rows)))
      functions)
     (nelisp-mcu-avr-label asm 'halt)
     (nelisp-mcu-avr-rjmp asm 'halt)
@@ -661,6 +671,16 @@
       (nelisp-mcu-avr-literals-emit-render asm nelisp-mcu--literal-pool device
                                            (and console-base t))
       (nelisp-mcu-avr-literals-emit-bytes asm nelisp-mcu--literal-pool 'mcu-literal-data))
+    (when nelisp-mcu--static-symbol-table
+      (setq nelisp-mcu--flash-table-start (nelisp-mcu-avr-pc asm))
+      (nelisp-mcu-avr-label asm 'mcu-repl-static-table)
+      (let ((blob nelisp-mcu--static-symbol-table) (pos 0))
+        (while (< pos (length blob))
+          (nelisp-mcu-avr-emit-word asm
+                                   (+ (aref blob pos)
+                                      (ash (if (< (1+ pos) (length blob))
+                                               (aref blob (1+ pos)) 0) 8)))
+          (setq pos (+ pos 2)))))
     (nelisp-mcu-avr-metrics-emit asm nelisp-mcu--metrics-layout)
     (nelisp-mcu-avr-resolve asm)))))
 
@@ -675,7 +695,6 @@ Returns a plist naming the artifacts and resource totals."
          (_console-module (when console-p (require 'nelisp-mcu-console-program)))
          (forms (if console-p (append nelisp-mcu-console-program-forms forms) forms))
          (forms (if console-p (nelisp-mcu--link-publications forms) forms))
-         (forms (if console-p (nelisp-mcu--link-static-matcher forms) forms))
          (uart-present (cl-some (lambda (f) (and (consp f)
                                                   (eq (car f) 'nelisp-mcu-defirq)
                                                   (eq (cadr f) 'uart0-rx))) forms))
@@ -689,7 +708,7 @@ Returns a plist naming the artifacts and resource totals."
                   forms))
          (managed (or console-p closures-p (nelisp-mcu--managed-forms-p forms)))
          (cells (or (plist-get options :cons-cells)
-                    (and managed (if (eq device 'uno) 48 96)) 0))
+                    (and managed (if (and (eq device 'uno) (not console-p)) 48 96)) 0))
          (layout (and managed (nelisp-mcu--heap-layout device cells)))
          (layout (if (and console-p layout) (plist-put layout :console t) layout))
          (layout (if closures-p
@@ -718,6 +737,9 @@ Returns a plist naming the artifacts and resource totals."
                                         (symbolp (cadr form)))
                                (nelisp-mcu-avr-literals-value nelisp-mcu--literal-pool
                                                              (cadr form)))))
+         (nelisp-mcu--static-symbol-table
+          (and console-p
+               (nelisp-mcu--link-static-matcher forms nelisp-mcu--literal-pool)))
          (nelisp-mcu--metrics-layout
           (let* ((desc (nelisp-mcu-avr-device device))
                  (metrics-base (+ literal-base
@@ -727,11 +749,14 @@ Returns a plist naming the artifacts and resource totals."
                   :cpu-stack-base (- stack-end 384)
                   :cpu-stack-end stack-end)))
          (linked-forms (if managed (append forms nelisp-mcu-aot-list-library) forms))
+         (nelisp-mcu--flash-function-rows nil)
+         (nelisp-mcu--flash-table-start nil)
          (bytes (nelisp-mcu--compile-forms linked-forms device
                                             (and layout (append layout nelisp-mcu--metrics-layout))))
          (flash (length bytes))
          (arena-bytes (if layout (* 4 cells) 0)) (root-bytes (if layout 256 0)) (cpu-stack-bytes 384)
          (literal-bytes (nelisp-mcu-avr-literals-static-size nelisp-mcu--literal-pool))
+         (flash-function-rows (nreverse nelisp-mcu--flash-function-rows))
          (irq-p (cl-some (lambda (f) (and (consp f) (eq (car f) 'nelisp-mcu-defirq))) forms))
          (uart-p (cl-some (lambda (f) (and (consp f) (eq (car f) 'nelisp-mcu-defirq)
                                            (eq (cadr f) 'uart0-rx))) forms))
@@ -764,6 +789,13 @@ Returns a plist naming the artifacts and resource totals."
                       (plist-get nelisp-mcu--metrics-layout :metrics-base))
               (format "cpu-stack-base=%d\ncpu-stack-bytes=%d\nsram-total=%d\n"
                       (plist-get nelisp-mcu--metrics-layout :cpu-stack-base) cpu-stack-bytes sram))
+      (dolist (row flash-function-rows)
+        (insert (format "flash-function=%s,%d,%d\n"
+                        (car row) (cadr row) (nth 2 row))))
+      (when nelisp-mcu--flash-table-start
+        (insert (format "flash-section=static-symbol-table,%d,%d\n"
+                        nelisp-mcu--flash-table-start
+                        (length nelisp-mcu--static-symbol-table))))
       (when (plist-get layout :console)
         (insert (format "console-base=%d\nconsole-bytes=128\n"
                         (+ (plist-get layout :root-base)

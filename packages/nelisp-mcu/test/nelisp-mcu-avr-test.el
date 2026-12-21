@@ -67,6 +67,7 @@
   (replace-regexp-in-string "[ \t]+" " " (string-trim line)))
 
 (ert-deftest nelisp-mcu-avr-instructions-match-objdump ()
+  (skip-unless (executable-find "simavr"))
   (skip-unless (executable-find "avr-objdump"))
   (let ((a (nelisp-mcu-avr-asm-create)) expected)
     (dolist (row nelisp-mcu-avr-test--listing)

@@ -1,6 +1,40 @@
 ;;; nelisp-mcu-avr-console.el --- bounded AVR console transport -*- lexical-binding: t; -*-
 
 (require 'nelisp-mcu-avr-asm)
+(require 'nelisp-mcu-avr-device)
+
+(defun nelisp-mcu-avr-console-emit-table-readers (asm device)
+  "Emit raw byte and word readers for DEVICE's static flash table.
+R24:R25 is a tagged nonnegative fixnum offset.  The byte reader returns
+a tagged fixnum; the word reader returns the two raw bytes in r24:r25."
+  (let ((rampz (plist-get (nelisp-mcu-avr-device device) :rampz)))
+    (cl-labels ((address ()
+                  ;; Convert the tagged fixnum offset to bytes, preserving carry
+                  ;; through the 24-bit flash address.
+                  (dotimes (_ 2)
+                    (nelisp-mcu-avr-emit-word asm #x9596)
+                    (nelisp-mcu-avr-emit-word asm #x9587))
+                  (nelisp-mcu-avr-movw asm 18 24)
+                  (nelisp-mcu-avr-ldi-address asm 22 'mcu-repl-static-table)
+                  (nelisp-mcu-avr-add asm 22 18)
+                  (nelisp-mcu-avr-adc asm 23 19)
+                  (nelisp-mcu-avr-adc asm 24 1)
+                  (nelisp-mcu-avr-movw asm 30 22)
+                  (when rampz (nelisp-mcu-avr-out asm rampz 24))))
+      (nelisp-mcu-avr-label asm 'mcu-repl-table-byte)
+      (address)
+      (if rampz (nelisp-mcu-avr-elpm asm 24) (nelisp-mcu-avr-lpm asm 24))
+      (nelisp-mcu-avr-ldi asm 25 0)
+      (dotimes (_ 2)
+        (nelisp-mcu-avr-add asm 24 24)
+        (nelisp-mcu-avr-adc asm 25 25))
+      (nelisp-mcu-avr--imm asm #x6000 24 2)
+      (nelisp-mcu-avr-ret asm)
+      (nelisp-mcu-avr-label asm 'mcu-repl-table-word)
+      (address)
+      (if rampz (nelisp-mcu-avr-elpm asm 24 t) (nelisp-mcu-avr-lpm asm 24 t))
+      (if rampz (nelisp-mcu-avr-elpm asm 25) (nelisp-mcu-avr-lpm asm 25))
+      (nelisp-mcu-avr-ret asm))))
 
 (defun nelisp-mcu-avr-console-emit-loop (asm line-base line-capacity)
   "Emit the bounded UART console using LINE-BASE and LINE-CAPACITY."

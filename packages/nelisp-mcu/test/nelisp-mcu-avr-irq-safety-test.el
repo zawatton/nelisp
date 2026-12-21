@@ -32,6 +32,7 @@
       (delete-directory dir t))))
 
 (ert-deftest nelisp-mcu-avr-irq-safety-atomic-and-overflow ()
+  (skip-unless (executable-find "simavr"))
   (dolist (device '(uno mega))
     (let ((atomic (plist-get (nelisp-mcu-avr-irq-safety-test--run device t) :transcript))
           (overflow (plist-get (nelisp-mcu-avr-irq-safety-test--run device nil) :transcript)))

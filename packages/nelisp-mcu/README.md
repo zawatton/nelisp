@@ -20,9 +20,10 @@ The maps record image sizes, addresses, and SHA-256 digests of the flash bytes.
 ```sh
 # Put simavr and avr-objdump (host checks only) on PATH first, e.g.:
 export PATH=/path/to/avrtools/usr/bin:$PATH
-taskset -c 20,21 emacs -Q --batch -L packages/nelisp-mcu/src \
-  -l packages/nelisp-mcu/test/nelisp-mcu-avr-test.el \
-  -l packages/nelisp-mcu/test/nelisp-mcu-simavr-test.el \
+taskset -c 20,21 emacs -Q --batch \
+  -L packages/nelisp-mcu/src -L packages/nelisp-mcu/test \
+  --eval "(dolist (feature '(nelisp-mcu-avr-test nelisp-mcu-simavr-test)) \
+            (require feature))" \
   -f ert-run-tests-batch-and-exit
 ```
 
@@ -76,7 +77,12 @@ in a fresh GNU Emacs and compares the full UART transcript on both devices.
 ```sh
 timeout 110s taskset -c 20,21 emacs -Q --batch \
   -L packages/nelisp-mcu/src -L packages/nelisp-mcu/test \
-  -l nelisp-mcu-corpus-test \
+  --eval "(dolist (feature '(nelisp-mcu-avr-test nelisp-mcu-simavr-test
+                            nelisp-mcu-corpus-test nelisp-mcu-peripheral-test
+                            nelisp-mcu-avr-adc-model-test nelisp-mcu-avr-uart-test
+                            nelisp-mcu-avr-extint-test nelisp-mcu-avr-irq-safety-test
+                            nelisp-mcu-hybrid-console-test))
+            (require feature))" \
   -f ert-run-tests-batch-and-exit
 ```
 
@@ -116,7 +122,7 @@ model because analog input was not exercised through the tested simavr CLI
 path. These checks use simulator models and do not cover physical boards.
 Register and pin descriptions use the documented offline device subset.
 
-Run A3 checks with host tools on `PATH`:
+Run the complete MCU package suite with host tools on `PATH`:
 
 ```sh
 export TMPDIR="$PWD/.lane-tmp/tmp"
@@ -142,17 +148,18 @@ Declare fixed-arity compiled functions callable at the prompt with
 `(nelisp-mcu-defglobal NAME INIT)` reserves a traced root for state shared by
 compiled functions.
 
-Compile the Mega timer blink example from the repository root:
+Compile the timer blink example for both supported profiles from the repository root:
 
 ```sh
 export TMPDIR="$PWD/.lane-tmp/tmp"
 mkdir -p "$TMPDIR" .lane-tmp/out
 taskset -c 20,21 emacs -Q --batch -L packages/nelisp-mcu/src \
   -l nelisp-mcu-aot \
-  --eval '(nelisp-mcu-aot-compile
-            (nelisp-mcu-aot-read-file
-             "packages/nelisp-mcu/peripheral-corpus/06-hybrid-console.el")
-            (quote mega) ".lane-tmp/out/console-mega")'
+  --eval '(dolist (device (quote (uno mega)))
+            (nelisp-mcu-aot-compile
+             (nelisp-mcu-aot-read-file
+              "packages/nelisp-mcu/peripheral-corpus/06-hybrid-console.el")
+             device (format ".lane-tmp/out/console-%s" device)))'
 ```
 
 Use UART0 at 9600 baud, 8N1. Send one form of at most 96 bytes followed by
@@ -167,9 +174,13 @@ and calls to the admitted primitives and published functions. A console
 sample's `(set-blink-interval 2)` sets the compiled program's delay to two
 Timer0 overflows. The initial delay is four overflows.
 
-The manifest records flash and SRAM, including the UART line buffer and
-reserved CPU stack. The linker signals `nelisp-mcu-capacity` if an image
-exceeds the selected device's usable flash or SRAM.
+The console build uses a shared matched reader table for both profiles. The
+current measured artifacts use 30,162 bytes of flash and 1,311 bytes of SRAM
+on Uno, and 30,294 bytes of flash and 1,311 bytes of SRAM on Mega. The manifest
+records resource totals, including the UART line buffer and reserved CPU
+stack; per-function and section layout rows are additive. The linker signals
+`nelisp-mcu-capacity` if an image exceeds the selected device's usable flash
+or SRAM.
 
 ## Flash over the Arduino bootloader
 

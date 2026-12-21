@@ -47,7 +47,7 @@
           (nelisp-mcu-hybrid-test--input-vcd "input.vcd" lines
                                              (if trace 5000000 1000000))
           (when trace
-            (nelisp-mcu-simavr--carrier "edges.vcd" "atmega2560" 7))
+            (nelisp-mcu-simavr--carrier "edges.vcd" mcu (if (eq device 'uno) 5 7)))
           (nelisp-mcu-aot-compile
            (append (nelisp-mcu-aot-read-file nelisp-mcu-hybrid-test--sample)
                    extra-forms)
@@ -62,34 +62,46 @@
               (unless (memq status '(0 124 130))
                 (error "simavr console run failed (%s): %s" status (buffer-string)))
               (let ((transcript (nelisp-mcu-hybrid-test--transcript (buffer-string))))
-                (if trace (list transcript (nelisp-mcu-simavr--edges vcd "PB7")) transcript)))))
+                (if trace (list transcript (nelisp-mcu-simavr--edges vcd (if (eq device 'uno) "PB5" "PB7"))) transcript)))))
       (delete-directory dir t))))
 
-(ert-deftest nelisp-mcu-hybrid-mega-session-and-recovery ()
-  (let ((out (nelisp-mcu-hybrid-test--run
-              'mega '("(+ 1 2)" "(missing-function)" "(car 3)"
-                      "(defun led-on () nil)" "(if t 4 5)"))))
-    (should (equal out
-                   "> \n3\n> \nMCU-ERROR void-function\n> \nMCU-ERROR wrong-type-argument\n> \nMCU-ERROR nelisp-mcu-frozen\n> \n4\n> \n"))))
+(ert-deftest nelisp-mcu-hybrid-session-and-recovery ()
+  (skip-unless (executable-find "simavr"))
+  (dolist (device '(uno mega))
+    (let ((out (nelisp-mcu-hybrid-test--run
+                device '("(+ 1 2)" "(missing-function)" "(car 3)"
+                         "(defun led-on () nil)" "(if t 4 5)"))))
+      (should (equal out
+                     "> \n3\n> \nMCU-ERROR void-function\n> \nMCU-ERROR wrong-type-argument\n> \nMCU-ERROR nelisp-mcu-frozen\n> \n4\n> \n")))))
 
 (ert-deftest nelisp-mcu-hybrid-bounded-reader-errors ()
-  (let* ((long (concat "(" (make-string 100 ?a) ")"))
-         (out (nelisp-mcu-hybrid-test--run 'mega (list "(" long "(+ 2 3)"))))
-    (should (equal out
-                   "> \nMCU-ERROR invalid-read-syntax\n> \nMCU-ERROR nelisp-mcu-line-too-long\n> \n5\n> \n"))))
+  (skip-unless (executable-find "simavr"))
+  (let ((long (concat "(" (make-string 100 ?a) ")")))
+    (dolist (device '(uno mega))
+      (let ((out (nelisp-mcu-hybrid-test--run device (list "(" long "(+ 2 3)"))))
+        (should (equal out
+                       "> \nMCU-ERROR invalid-read-syntax\n> \nMCU-ERROR nelisp-mcu-line-too-long\n> \n5\n> \n"))))))
 
-(ert-deftest nelisp-mcu-hybrid-uno-capacity-is-explicit ()
-  (let ((err (should-error
-              (nelisp-mcu-aot-compile
-               (nelisp-mcu-aot-read-file nelisp-mcu-hybrid-test--sample)
-               'uno (expand-file-name "uno-console" default-directory))
-              :type 'nelisp-mcu-capacity)))
-    (should (eq (nth 1 err) 'uno))
-    (should (> (nth 2 err) 32256))
-    (should (> (nth 3 err) 0))))
+(ert-deftest nelisp-mcu-hybrid-device-capacity-is-in-budget ()
+  (let ((dir (make-temp-file "mcu-hybrid-capacity-" t)))
+    (unwind-protect
+        (dolist (device '(uno mega))
+          (let* ((artifact (nelisp-mcu-aot-compile
+                            (nelisp-mcu-aot-read-file nelisp-mcu-hybrid-test--sample)
+                            device (expand-file-name (format "%s-console" device) dir)))
+                 (flash (plist-get artifact :flash-bytes))
+                 (sram (plist-get artifact :sram-bytes))
+                 (profile (nelisp-mcu-avr-device device)))
+            (should (> flash 0))
+            (should (<= flash (- (plist-get profile :flash) (plist-get profile :boot-reserve))))
+            (should (> sram 0))
+            (should (<= sram (+ 1 (- (plist-get profile :ramend) (plist-get profile :sram-start)))))))
+      (delete-directory dir t))))
 
 (ert-deftest nelisp-mcu-hybrid-supported-forms-match-gnu ()
-  (dolist (file '("01-arithmetic.el" "02-bindings.el" "04-setq.el"
+  (skip-unless (executable-find "simavr"))
+  (dolist (device '(uno mega))
+    (dolist (file '("01-arithmetic.el" "02-bindings.el" "04-setq.el"
                   "05-branches.el" "14-length-nth.el" "19-overflow-endpoints.el"
                   "22-strings-symbols.el"))
     (let* ((forms (nelisp-mcu-corpus--forms
@@ -113,10 +125,10 @@
                                                (butlast (split-string host "\n" t))
                                                "\n> \n")
                                     "\n> \n"))
-                  (device (nelisp-mcu-hybrid-test--run
-                           'mega (mapcar #'prin1-to-string exprs))))
-              (should (equal device expected))))
-        (delete-file host-file)))))
+                  (out (nelisp-mcu-hybrid-test--run
+                           device (mapcar #'prin1-to-string exprs))))
+              (should (equal out expected))))
+        (delete-file host-file))))))
 
 (defun nelisp-mcu-hybrid-test--strip-print (form)
   (cond ((and (consp form) (eq (car form) 'nelisp-mcu-print))
@@ -126,21 +138,27 @@
         (t form)))
 
 (ert-deftest nelisp-mcu-hybrid-blink-interval-changes-on-vcd ()
-  (let* ((result (nelisp-mcu-hybrid-test--run
-                  'mega '("(set-blink-interval 2)") t))
+  (skip-unless (executable-find "simavr"))
+  (dolist (device '(uno mega))
+    (let* ((result (nelisp-mcu-hybrid-test--run
+                  device '("(set-blink-interval 2)") t))
          (edges (cadr result)) (before (cl-subseq edges 1 4))
          (after (last edges 4)))
-    (dolist (pair (cl-loop for (a b) on before while b collect (cons a b)))
-      (should (<= (* 0.98 65536000) (- (cdr pair) (car pair)) (* 1.02 65536000))))
-    (dolist (pair (cl-loop for (a b) on after while b collect (cons a b)))
-      (should (<= (* 0.98 32768000) (- (cdr pair) (car pair)) (* 1.02 32768000))))))
+      (should (>= (length edges) 8))
+      (should (equal (car result) "> \n2\n> \n"))
+      (dolist (pair (cl-loop for (a b) on before while b collect (cons a b)))
+        (should (<= (* 0.98 65536000) (- (cdr pair) (car pair)) (* 1.02 65536000))))
+      (dolist (pair (cl-loop for (a b) on after while b collect (cons a b)))
+        (should (<= (* 0.98 32768000) (- (cdr pair) (car pair)) (* 1.02 32768000)))))))
 
 (ert-deftest nelisp-mcu-hybrid-negative-number-reader-regression ()
+  (skip-unless (executable-find "simavr"))
   (should
    (equal (nelisp-mcu-hybrid-test--run 'mega '("-7" "-8192" "(- 4 6)"))
           "> \n-7\n> \n-8192\n> \n-2\n> \n")))
 
 (ert-deftest nelisp-mcu-hybrid-persistent-symbol-state ()
+  (skip-unless (executable-find "simavr"))
   (should
    (equal (nelisp-mcu-hybrid-test--run
            'mega '("(setq saved (list \"hi\" 'token))"
@@ -148,6 +166,7 @@
           "> \n(\"hi\" token)\n> \n(\"hi\" token)\n> \n2\n> \n")))
 
 (ert-deftest nelisp-mcu-hybrid-shared-gc-preserves-console-roots ()
+  (skip-unless (executable-find "simavr"))
   (let* ((extra '((defun console-metrics ()
                     (let ((i 0) (scratch nil))
                       (while (< i 180)

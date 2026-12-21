@@ -58,6 +58,7 @@
           (delete-directory dir t))))))
 
 (ert-deftest nelisp-mcu-avr-extint-vcd-uno-mega ()
+  (skip-unless (executable-find "simavr"))
   (dolist (device '(uno mega))
     (dolist (source '(int0 pcint0))
       (should (nelisp-mcu-avr-extint-test--run device source)))))

@@ -1,6 +1,7 @@
 ;;; nelisp-mcu-corpus-test.el --- A2 differential corpus -*- lexical-binding: t; -*-
 (require 'ert)
 (require 'cl-lib)
+(require 'nelisp-mcu-avr-asm)
 (require 'nelisp-mcu-host-shim)
 
 (defconst nelisp-mcu-corpus-directory
@@ -131,6 +132,7 @@ from the canonical transcript."
                  '(:transcript "7\nMCU-DONE\n"))))
 
 (ert-deftest nelisp-mcu-corpus-aot-both-devices ()
+  (skip-unless (executable-find "simavr"))
   (let ((stats (list (list 'uno 0 0 0) (list 'mega 0 0 0))))
     (dolist (file nelisp-mcu-corpus-files)
       (unless (string-match-p "overflow-runtime\\|capacity" file)
@@ -152,6 +154,7 @@ from the canonical transcript."
                                  (car row) (nth 1 row) (nth 2 row) (nth 3 row)))))
 
 (ert-deftest nelisp-mcu-corpus-a2a-01-12 ()
+  (skip-unless (executable-find "simavr"))
   (let ((stats (list (list 'uno 0 0 0) (list 'mega 0 0 0))))
     (dolist (file (cl-subseq nelisp-mcu-corpus-files 0 12))
       (let ((expected (nelisp-mcu-corpus--host file)))
@@ -168,6 +171,7 @@ from the canonical transcript."
                (car row) (nth 1 row) (nth 2 row) (nth 3 row)))))
 
 (ert-deftest nelisp-mcu-corpus-overflow-profile-error ()
+  (skip-unless (executable-find "simavr"))
   (let ((file (expand-file-name "20-overflow-runtime.el" nelisp-mcu-corpus-directory)))
     (should (string-match-p "8192" (nelisp-mcu-corpus--host file)))
     (dolist (device '(uno mega))
@@ -176,6 +180,7 @@ from the canonical transcript."
         (nelisp-mcu-corpus--compare "MCU-ERROR nelisp-mcu-integer-range\n" out)))))
 
 (ert-deftest nelisp-mcu-corpus-overflow-wraparound-mutation ()
+  (skip-unless (executable-find "simavr"))
   (require 'nelisp-mcu-aot)
   (require 'nelisp-mcu-avr-runtime)
   (let* ((file (expand-file-name "20-overflow-runtime.el" nelisp-mcu-corpus-directory))
@@ -196,6 +201,7 @@ from the canonical transcript."
       (delete-directory dir t))))
 
 (ert-deftest nelisp-mcu-corpus-capacity-profile-error ()
+  (skip-unless (executable-find "simavr"))
   (require 'nelisp-mcu-aot)
   (let* ((file (expand-file-name "21-capacity.el" nelisp-mcu-corpus-directory))
          (forms (nelisp-mcu-corpus--forms file))
@@ -211,6 +217,43 @@ from the canonical transcript."
                                  :transcript))
                  (expected (nelisp-mcu-corpus--host file)))
             (should (equal out expected))))
+      (delete-directory dir t))))
+
+(ert-deftest nelisp-mcu-corpus-mega-far-flash-code-and-literal ()
+  (skip-unless (executable-find "simavr"))
+  (require 'nelisp-mcu-aot)
+  (let* ((dir (make-temp-file "nelisp-mcu-far-flash-" t))
+         (prefix (expand-file-name "image" dir))
+         (string "above 128 KiB")
+         (original-label (symbol-function 'nelisp-mcu-avr-label))
+         code-address literal-address artifact parsed)
+    (unwind-protect
+        (progn
+          (cl-letf (((symbol-function 'nelisp-mcu-avr-label)
+                     (lambda (asm name)
+                       (when (eq name 'mcu-fn-far-test)
+                         (setf (nelisp-mcu-avr-asm-bytes asm)
+                               (concat (nelisp-mcu-avr-asm-bytes asm)
+                                       (string-as-unibyte
+                                        (make-string (- #x20002
+                                                        (nelisp-mcu-avr-pc asm)) 0)))))
+                       (when (eq name 'mcu-fn-far-test)
+                         (setq code-address (nelisp-mcu-avr-pc asm)))
+                       (when (eq name 'mcu-literal-data)
+                         (setq literal-address (nelisp-mcu-avr-pc asm)))
+                       (funcall original-label asm name))))
+            (setq artifact
+                  (nelisp-mcu-aot-compile
+                   `((defun far-test () (nelisp-mcu-print ,string) 42)
+                     (nelisp-mcu-print (far-test)) (nelisp-mcu-done))
+                   'mega prefix)))
+          (should (> code-address #x20000))
+          (should (> literal-address #x20000))
+          (setq parsed
+                (nelisp-mcu-corpus--parse-stats
+                 (nelisp-mcu-corpus--simavr 'mega (plist-get artifact :hex) 3)))
+          (should (equal (plist-get parsed :transcript)
+                         "\"above 128 KiB\"\n42\nMCU-DONE\n")))
       (delete-directory dir t))))
 
 (provide 'nelisp-mcu-corpus-test)

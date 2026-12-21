@@ -45,6 +45,7 @@
     (nelisp-mcu-done)))
 
 (ert-deftest nelisp-mcu-avr-uart-tx-full-uno-mega ()
+  (skip-unless (executable-find "simavr"))
   (dolist (device '(uno mega))
     (let* ((dir (make-temp-file "mcu-uart-full-" t))
            (prefix (expand-file-name "uart" dir))
@@ -60,6 +61,7 @@
         (delete-directory dir t)))))
 
 (ert-deftest nelisp-mcu-avr-uart-echo-uno-mega ()
+  (skip-unless (executable-find "simavr"))
   (dolist (device '(uno mega)) (should (nelisp-mcu-avr-uart-test--echo-run device))))
 
 (provide 'nelisp-mcu-avr-uart-test)
