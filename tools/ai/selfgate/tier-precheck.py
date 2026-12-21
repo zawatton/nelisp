@@ -121,6 +121,10 @@ def main():
                 tier = 'pinned' if caller in pinned else tiers.get(caller)
                 if tier != 'pinned' and tier not in FAST:
                     continue
+                # A package-file callee compiles to package bytecode, the normal
+                # tier there; it matters only under a native or pinned caller.
+                if where.get(callee, ('',))[0].startswith('packages/') and tier == 'bytecode':
+                    continue
                 bf = basedef.get(f)
                 if kind == 'changed' and bf is not None and caller in bf:
                     # Not a new edge when BASE's caller already mentioned it.
