@@ -868,17 +868,21 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
         (vmp-mov-store 0 (list 'M vmp-rbx -8)) (vmp--dispatch)))
       ;; vm1: thin arms (see `wf_vl_bq'): buffer reads and current-buffer.  A decline (-2) enters the
       ;; generic arm, a signal (-1) leaves through exiterr as the generic arm does.
+      ;; vm2: the handlers share one body (op in ecx); the saved op is reloaded after the call.
       (dolist (op '(96 98 100 101 102 103 104 108 109 110 111 112))
-        (vmp--handler op (lambda ()
-          (vmp-ld vmp-rdi vmp-r15 24) (vmp-mov vmp-rsi vmp-r14)
-          (vmp-mov vmp-rdx vmp-rbx) (vmp-sub64 vmp-r14 vmp-rdx) (vmp-shri vmp-rdx 3)
-          (vmp-movi32 vmp-rcx op)
-          (vmp-call-sym "wf_vl_bq")
-          (vmp-cmpi 0 0) (vmp-jcc 'l (vmp--l op "thneg"))
-          (vmp-lea vmp-rbx (list 'M vmp-r14 0 0 8))
-                    (vmp--dispatch)
-          (vmp--label (vmp--l op "thneg"))
-          (vmp-cmpi 0 -2) (vmp-jcc 'ne 'exiterr) (vmp-jmp (vmp--gsl op)))))
+        (vmp--handler op (lambda () (vmp-movi32 vmp-rcx op) (vmp-jmp 'thin))))
+      (vmp--label 'thin)
+      (vmp-subi vmp-rsp 16) (vmp-st vmp-rsp 0 vmp-rcx)
+      (vmp-ld vmp-rdi vmp-r15 24) (vmp-mov vmp-rsi vmp-r14)
+      (vmp-mov vmp-rdx vmp-rbx) (vmp-sub64 vmp-r14 vmp-rdx) (vmp-shri vmp-rdx 3)
+      (vmp-call-sym "wf_vl_bq")
+      (vmp-ld vmp-rcx vmp-rsp 0) (vmp-addi vmp-rsp 16)
+      (vmp-cmpi 0 0) (vmp-jcc 'l 'thneg)
+      (vmp-lea vmp-rbx (list 'M vmp-r14 0 0 8))
+      (vmp--dispatch)
+      (vmp--label 'thneg)
+      (vmp-cmpi 0 -2) (vmp-jcc 'ne 'exiterr)
+      (vmp-movi32 vmp-r8 0) (vmp-movi32 vmp-r9 0) (vmp-jmp 'gen)
       ;; item 2: the generic arm (entry stubs, common code) and item 3: switch
       (dolist (op '(57 59 60 64 65 56 155 72 160 161 162 163 167 168 74 96 98 100 101 102 103 104 108 109 110 111 112)) (vmp--gs op nil))
       (dolist (op '(67 68 69 70 71 73 75 76 77 78 79 80 81 82 91 95 99 105 106 113 116 117 118
