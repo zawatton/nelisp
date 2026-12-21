@@ -11836,9 +11836,15 @@ painted rows answer; without a current paint the text is measured."
                     (not (emacs-window-builtins--scrolled-out-p position window))
                     (emacs-window-pos-visible-in-window-p position window t)))
          (x (cond (cell (if gui (nth 2 cell) (car cell))) (seen (car seen))))
-         (y (cond (cell (or (and gui (nth 2 (emacs-window-line-height
-                                             (nth 1 cell) window)))
-                            (* (nth 1 cell) char-height)))
+         ;; The painted rows start with the tab line and the header line; as
+         ;; in GNU, Y counts from the top of the text area below them.
+         (y (cond (cell (- (or (and gui (nth 2 (emacs-window-line-height
+                                                (nth 1 cell) window)))
+                               (* (nth 1 cell) char-height))
+                           (if (fboundp 'window-tab-line-height)
+                               (window-tab-line-height window) 0)
+                           (if (fboundp 'window-header-line-height)
+                               (window-header-line-height window) 0)))
                   (seen (cadr seen)))))
     (when (and x y)
       (list window position (cons x y) 0 nil position

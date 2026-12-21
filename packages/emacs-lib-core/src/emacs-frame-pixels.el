@@ -386,8 +386,15 @@ selection, or buffer-local state is changed."
   "Return non-nil when WINDOW displays a header line."
   (and (emacs-frame-pixels--line-format window 'header-line) t))
 
-(defun emacs-frame-pixels-cell-posn (cell &optional timestamp x y)
-  "Make the standard Emacs position list for a visible CELL."
+(defun emacs-frame-pixels--text-area-top (window)
+  "Return the pixels above WINDOW's text area: its tab line and header line."
+  (+ (if (fboundp 'window-tab-line-height) (window-tab-line-height window) 0)
+     (if (fboundp 'window-header-line-height) (window-header-line-height window) 0)))
+
+(defun emacs-frame-pixels-cell-posn (cell &optional timestamp x y text-area)
+  "Make the standard Emacs position list for a visible CELL.
+TEXT-AREA non-nil measures Y from the top of the text area, below the tab
+line and the header line, as GNU's `posn-at-point' does."
   (let* ((window (nth 0 cell))
          (frame (emacs-frame-selected-frame))
          (px (or x (nth 2 cell))) (py (or y (nth 3 cell)))
@@ -397,7 +404,10 @@ selection, or buffer-local state is changed."
                        (- py (plist-get provided :top)))
                (let ((edges (emacs-window-window-edges window)))
                  (cons (- px (* (car edges) (emacs-frame-frame-char-width)))
-                       (- py (* (cadr edges) (emacs-frame-frame-char-height))))))))
+                       (- py (* (cadr edges) (emacs-frame-frame-char-height)))))))
+         (xy (if text-area
+                 (cons (car xy) (- (cdr xy) (emacs-frame-pixels--text-area-top window)))
+               xy)))
     (emacs-frame-pixels--position
      window (nth 1 cell) xy nil cell timestamp px py)))
 
@@ -463,7 +473,7 @@ rows around it."
                     (error nil)))
                  (cell (emacs-frame-pixels--cell-with-y-correction
                         fresh-cell correction)))
-            (emacs-frame-pixels-cell-posn cell)))
+            (emacs-frame-pixels-cell-posn cell nil nil nil t)))
       (catch 'found
         (dolist (cell (emacs-frame-pixels-query :cells))
           (when (and (eq window (car cell)) (>= position (nth 1 cell))
@@ -474,7 +484,7 @@ rows around it."
                                                   window (nth 7 cell) (nth 3 cell))
                       (error nil)))
                    (cell (emacs-frame-pixels--cell-with-y-correction cell correction)))
-              (throw 'found (emacs-frame-pixels-cell-posn cell)))))))))
+              (throw 'found (emacs-frame-pixels-cell-posn cell nil nil nil t)))))))))
 
 (defun emacs-frame-pixels--nearest-cell (window x y cells)
   "Find WINDOW's nearest text cell to frame pixel X,Y."
