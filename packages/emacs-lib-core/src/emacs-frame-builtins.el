@@ -508,6 +508,55 @@ value is returned, and the copy shares it."
     (when (functionp emacs-frame-builtins--native-frame-live-p)
       (funcall emacs-frame-builtins--native-frame-live-p object))))
 
+(defvar emacs-frame-builtins--native-display-supports-face-attributes-p nil
+  "The batch `display-supports-face-attributes-p', used off GUI frames.")
+
+(defconst emacs-frame-builtins--gui-face-attributes
+  '(:family :foundry :width :height :weight :slant :foreground :distant-foreground
+    :background :underline :overline :strike-through :box :inverse-video
+    :extend)
+  "Face attributes a GUI frame can display distinctly from the default.")
+
+(defun emacs-frame-builtins--display-supports-face-attributes-p
+    (attributes &optional display)
+  "Answer `display-supports-face-attributes-p' for a color GUI frame.
+As GNU's x_supports_face_attributes_p, ATTRIBUTES are supported when each
+is a displayable attribute whose value differs from the default face's.
+Other frames keep the batch answer."
+  (let ((frame (if (or (null display) (stringp display)) (selected-frame) display)))
+    (if (not (and (framep frame) (display-graphic-p frame)
+                  (memq (frame-parameter frame 'display-type) '(color grayscale))))
+        (and emacs-frame-builtins--native-display-supports-face-attributes-p
+             (funcall emacs-frame-builtins--native-display-supports-face-attributes-p
+                      attributes display))
+      (let ((plist (if (and (consp attributes) (consp (car attributes)))
+                       (apply #'append
+                              (mapcar (lambda (cell) (list (car cell) (cdr cell)))
+                                      attributes))
+                     attributes))
+            (supported t))
+        (while (and supported plist)
+          (let ((attribute (car plist)) (value (cadr plist)))
+            (cond
+             ;; GNU merges inherited faces into the tested attributes.
+             ((eq attribute :inherit)
+              (let (inherited)
+                (dolist (face (if (listp value) value (list value)))
+                  (when (facep face)
+                    (dolist (name emacs-frame-builtins--gui-face-attributes)
+                      (let ((v (face-attribute face name frame t)))
+                        (unless (or (eq v 'unspecified) (plist-member inherited name))
+                          (setq inherited (plist-put inherited name v)))))))
+                (unless (and inherited
+                             (emacs-frame-builtins--display-supports-face-attributes-p
+                              inherited frame))
+                  (setq supported nil))))
+             ((not (and (memq attribute emacs-frame-builtins--gui-face-attributes)
+                        (not (equal value (face-attribute 'default attribute frame t)))))
+              (setq supported nil))))
+          (setq plist (cddr plist)))
+        supported))))
+
 (defun emacs-frame-builtins-install-public-frame-queries ()
   "Install shared frame query wrappers after GNU startup has run.
 
@@ -562,6 +611,14 @@ fallbacks."
     (defalias 'window-frame #'emacs-frame-builtins--public-window-frame)
     (defalias 'framep #'emacs-frame-builtins--public-framep)
     (defalias 'frame-live-p #'emacs-frame-builtins--public-frame-live-p)
+    (unless (eq (and (fboundp 'display-supports-face-attributes-p)
+                     (symbol-function 'display-supports-face-attributes-p))
+                #'emacs-frame-builtins--display-supports-face-attributes-p)
+      (when (fboundp 'display-supports-face-attributes-p)
+        (setq emacs-frame-builtins--native-display-supports-face-attributes-p
+              (symbol-function 'display-supports-face-attributes-p)))
+      (defalias 'display-supports-face-attributes-p
+        #'emacs-frame-builtins--display-supports-face-attributes-p))
     t))
 
 (defvar emacs-frame-builtins--automatic-name-counter 0
