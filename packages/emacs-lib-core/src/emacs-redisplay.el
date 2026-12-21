@@ -11846,7 +11846,7 @@ painted rows answer; without a current paint the text is measured."
             nil (cons 0 0) (cons char-width char-height)))))
 
 (defvar emacs-redisplay--vertical-move-matrix nil
-  "The current matrix the last `emacs-redisplay-move-point-vertically' used.
+  "The window whose current matrix `emacs-redisplay-move-point-vertically' used last.
 Nil when that call found none; line motion then counts screen rows itself.")
 
 (defun emacs-redisplay-move-point-vertically (column count)
@@ -11863,14 +11863,14 @@ caller should use its general vertical-motion fallback."
                               nelisp-gui-frontend--redisplay)
                          (and (boundp 'nemacs-main--redisplay)
                               nemacs-main--redisplay)))
-             (matrix (setq emacs-redisplay--vertical-move-matrix
-                           (and window handle
+             (matrix (and window handle
                           (emacs-redisplay-handlep handle)
                           (emacs-redisplay-handle-alive-p handle)
                           (fboundp 'emacs-window--redisplay-matrix-current-p)
                           (emacs-window--redisplay-matrix-current-p handle window)
-                          (emacs-redisplay--get-matrix handle window))))
-             (cursor (and matrix
+                          (emacs-redisplay--get-matrix handle window)))
+             (cursor (and (setq emacs-redisplay--vertical-move-matrix
+                                (and matrix window))
                           (emacs-redisplay--visual-cursor-for-point matrix (point))))
              (target-index (and cursor (+ (car cursor) count)))
              (rows (and matrix (emacs-redisplay-glyph-matrix-rows matrix))))

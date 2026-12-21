@@ -261,9 +261,12 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
      ;; takes several, and hidden lines take none.
      ((and (/= n 0)
            ;; With a current matrix the target lies past its rows, as at the
-           ;; bottom of the window; lines are counted there as before.
+           ;; bottom of the window; lines are counted there as before.  The
+           ;; motion over painted rows used the selected window's matrix, so
+           ;; this holds only when WINDOW is that window.
            (not (and (boundp 'emacs-redisplay--vertical-move-matrix)
-                     (symbol-value 'emacs-redisplay--vertical-move-matrix)))
+                     (eq (symbol-value 'emacs-redisplay--vertical-move-matrix)
+                         window)))
            (not noninteractive)
            (bound-and-true-p line-move-visual)
            (emacs-window-p window)
