@@ -321,6 +321,25 @@ GNU batch Emacs; text and window geometry change before cached dimensions."
     (unless (emacs-frame-dead-p frame)
       (mapcar (lambda (entry) (cons (car entry) (cdr entry)))
               (emacs-frame-frame-parameters frame)))))
+(defun emacs-frame-builtins--shared-parameter (frame parameter)
+  "Return shared FRAME's PARAMETER as `emacs-frame-frame-parameters' has it.
+That alist copies every parameter to answer one; window edge functions ask
+for scroll-bar parameters several times a cursor key.  As there, a stored
+parameter wins over the frame's own fields."
+  (let ((entry (assq parameter (emacs-frame-parameters frame))))
+    (if entry
+        (cdr entry)
+      (pcase parameter
+        ('width (emacs-frame-width frame))
+        ('height (emacs-frame-height frame))
+        ('pixel-width (emacs-frame-pixel-width frame))
+        ('pixel-height (emacs-frame-pixel-height frame))
+        ('left (emacs-frame-left frame))
+        ('top (emacs-frame-top frame))
+        ('name (emacs-frame-name frame))
+        ('visibility (emacs-frame-visible frame))
+        ('tab-bar-lines 0)))))
+
 (defun emacs-frame-builtins--frame-parameter (frame parameter)
   "Return FRAME's PARAMETER, checking the frame before the symbol.
 Reads the parameter alist itself rather than the fresh copy
@@ -330,7 +349,7 @@ value is returned, and the copy shares it."
     (unless (symbolp parameter)
       (signal 'wrong-type-argument (list 'symbolp parameter)))
     (unless (emacs-frame-dead-p frame)
-      (cdr (assq parameter (emacs-frame-frame-parameters frame))))))
+      (emacs-frame-builtins--shared-parameter frame parameter))))
 
 (defun emacs-frame-builtins--public-shared-frame (&optional frame)
   "Return FRAME's shared record, resolving a registered native twin."
@@ -400,8 +419,27 @@ value is returned, and the copy shares it."
           (push (cons parameter nil) result))))
     result))
 
+(defconst emacs-frame-builtins--private-parameters '(minibuffer-window)
+  "Shared frame record entries that GNU frames do not have as parameters.
+Internal code reads them with `emacs-frame-parameters'; the public
+`frame-parameter' and `frame-parameters' leave them out.")
+
 (defun emacs-frame-builtins--public-frame-parameters (&optional frame)
   "Dispatch public FRAME-PARAMETERS to shared records or native GNU frames."
+  (let ((parameters (emacs-frame-builtins--public-frame-parameters-0 frame)))
+    (if (catch 'private
+          (dolist (entry parameters)
+            (when (memq (car-safe entry) emacs-frame-builtins--private-parameters)
+              (throw 'private t))))
+        (let ((kept nil))
+          (dolist (entry parameters)
+            (unless (memq (car-safe entry) emacs-frame-builtins--private-parameters)
+              (push entry kept)))
+          (nreverse kept))
+      parameters)))
+
+(defun emacs-frame-builtins--public-frame-parameters-0 (&optional frame)
+  "Return FRAME's parameters for `emacs-frame-builtins--public-frame-parameters'."
   (let* ((candidate (or frame (and (fboundp 'emacs-frame-selected-frame)
                                    (emacs-frame-selected-frame))))
          (shared (emacs-frame-builtins--public-shared-frame candidate))
@@ -419,8 +457,33 @@ value is returned, and the copy shares it."
        (or parameters (emacs-frame-builtins--frame-parameters shared)) shared))
      (t parameters))))
 
+(defun emacs-frame-builtins--graphic-parameter-default (frame parameter)
+  "Return GNU's value of PARAMETER on graphic FRAME when nothing set it.
+A GNU window-system frame always has an internal border width, 0 by
+default, and a horizontal scroll bar height equal to the toolkit's
+scroll bar thickness.  Return nil for other parameters and text frames."
+  (when (and (memq parameter '(internal-border-width scroll-bar-height))
+             (memq (emacs-frame-builtins--public-frame-parameter
+                    frame 'window-system)
+                   '(x pgtk w32 ns haiku android)))
+    (if (eq parameter 'internal-border-width)
+        0
+      (emacs-frame-builtins--public-frame-parameter frame 'scroll-bar-width))))
+
 (defun emacs-frame-builtins--public-frame-parameter (frame parameter)
   "Dispatch public FRAME-PARAMETER to shared records or native GNU frames."
+  (or (and (not (memq parameter emacs-frame-builtins--private-parameters))
+           (emacs-frame-builtins--public-frame-parameter-0 frame parameter))
+      (and (memq parameter '(internal-border-width scroll-bar-height))
+           (emacs-frame-builtins--graphic-parameter-default
+            (or frame (selected-frame)) parameter))))
+
+(defun emacs-frame-builtins--public-frame-parameter-0 (frame parameter)
+  "Return FRAME's PARAMETER for `emacs-frame-builtins--public-frame-parameter'."
+  ;; As in GNU, nil means the selected frame: both must answer the same.
+  ;; The shared record alone lacks parameters the native frame holds, such
+  ;; as `display' and `window-system', and holds its own pixel sizes.
+  (unless frame (setq frame (selected-frame)))
   (let ((candidate (or frame (and (fboundp 'emacs-frame-selected-frame)
                                   (emacs-frame-selected-frame)))))
     ;; A live shared frame answers a parameter other than its geometry and
@@ -432,7 +495,7 @@ value is returned, and the copy shares it."
              (not (memq parameter '(width height left top menu-bar-lines
                                     tool-bar-lines)))
              (not (emacs-frame-dead-p candidate)))
-        (cdr (assq parameter (emacs-frame-frame-parameters candidate)))
+        (emacs-frame-builtins--shared-parameter candidate parameter)
       (emacs-frame-builtins--public-frame-parameter-1 candidate frame parameter))))
 
 (defun emacs-frame-builtins--public-frame-parameter-1 (candidate frame parameter)
@@ -704,6 +767,14 @@ colors (as `disable-theme' does) also resets its default face."
                                     (if (color-dark-p rgb) 'dark 'light))))
               (frame-set-background-mode target))))))))
 
+(defvar emacs-frame-builtins--implicit-name nil
+  "Non-nil while a frontend sets a frame's name from its title.
+Such a name is not an explicit one (xfns.c x_implicitly_set_name).")
+
+(defvar emacs-frame-builtins-explicit-name-functions nil
+  "Functions called with FRAME and NAME when Lisp sets FRAME's name.
+NAME nil means the frame's name follows its title again.")
+
 (defun emacs-frame-builtins--modify-frame-parameters (frame alist)
   "Apply ALIST to live FRAME, checking list structure before modification."
   (let ((frame (emacs-frame-builtins--get-live-frame frame))
@@ -714,6 +785,11 @@ colors (as `disable-theme' does) also resets its default face."
       (setq tail (cdr tail)))
     (unless (null tail)
       (signal 'wrong-type-argument (list 'listp tail)))
+    (unless emacs-frame-builtins--implicit-name
+      (let ((name (assq 'name alist)))
+        (when name
+          (run-hook-with-args 'emacs-frame-builtins-explicit-name-functions
+                              frame (cdr name)))))
     (dolist (entry (reverse alist))
       (when (and (eq (car entry) 'name) (cdr entry)
                  (not (stringp (cdr entry))))
