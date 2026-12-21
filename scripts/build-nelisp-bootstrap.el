@@ -818,6 +818,12 @@ autoloads the macro expander, so preload these at the same bundle boundary.")
 (defvar nelisp-bootstrap--fx-provider-owners nil)
 (defvar nelisp-bootstrap--fx-rejections nil)
 
+;; Owner policy (2026-12-21): a definition with valid bytecode runs on the
+;; bytecode VM, not on a source FX provider.  Only names listed here keep the
+;; FX provider; list a name only after a gate row shows the bytecode is slower.
+(defconst nelisp-bootstrap--fx-provider-keep '()
+  "Names whose source FX provider still replaces their bytecode definition.")
+
 (defun nelisp-bootstrap--read-fx-providers ()
   "Read the source replay's provider catalogue in a compiler subprocess."
   (let ((file (getenv "NELISP_BOOTSTRAP_FX_PROVIDERS")))
@@ -829,7 +835,9 @@ autoloads the macro expander, so preload these at the same bundle boundary.")
             (error "Invalid FX provider catalogue"))
           (setq nelisp-bootstrap--fx-provider-owners (plist-get catalogue :owners)
                 nelisp-bootstrap--fx-rejections (plist-get catalogue :rejections))
-          (plist-get catalogue :providers))))))
+          (cl-remove-if-not
+           (lambda (entry) (memq (car entry) nelisp-bootstrap--fx-provider-keep))
+           (plist-get catalogue :providers)))))))
 
 (defun nelisp-bootstrap--fx-provider-here-p (name)
   "Whether NAME's final source provider belongs to this compilation unit."

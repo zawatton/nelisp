@@ -2303,6 +2303,21 @@ walker reads whatever happens to be on the stack."
                 (if (= seen 0) (nl_fx_range_parse ptr (+ i 1) end 0 acc 1) 0)
               (if (if (< b 48) 1 (if (> b 57) 1 0)) 0
                 (nl_fx_range_parse ptr (+ i 1) end (+ (* acc 10) (- b 48)) lo seen))))))
+      ;; NELISP_SLOW_TRIP=log|error (any non-empty value): arm the slow-path
+      ;; tripwire (`nl_slow_trip').  Bit 1 of the word at +16 of
+      ;; `nl_fx_tbl_cache'; bit 2 of the same word marks a running hook.
+      ;; The mode itself is read by the Lisp hook `nelisp--slow-trip'.
+      (defun nl_slow_trip_env_probe_bytes (ptr eqpos end)
+        (if (= eqpos 16)
+            (if (= (heap-read-u64 ptr 0) 6007608746577773902)
+                (if (= (heap-read-u64 ptr 8) 5785245718664400716)
+                    (if (> (- end eqpos) 1)
+                        (ptr-write-u64 (data-addr nl_fx_tbl_cache) 16
+                                       (logior (ptr-read-u64 (data-addr nl_fx_tbl_cache) 16) 2))
+                      0)
+                  0)
+              0)
+          0))
       (defun nl_alloc_check_env_probe_bytes (ptr eqpos end)
         (if (= eqpos 18)
             (if (= (heap-read-u32 ptr 0) ,w0)
@@ -2339,6 +2354,7 @@ walker reads whatever happens to be on the stack."
                    (nl_alloc_check_env_probe_bytes ptr eqpos end)
                    (nl_fx_env_probe_bytes ptr eqpos end)
                    (nl_fx_range_probe_bytes ptr eqpos end)
+                   (nl_slow_trip_env_probe_bytes ptr eqpos end)
                    (nl_prof_env ptr eqpos end)
                    (nl_posix_environ_walk sp (+ i 1) rest)
                    (nelisp_cons_construct pair rest out))))))))
@@ -13669,9 +13685,49 @@ REPL-facing module it feeds."
           (heap-read-u64 (data-addr nl_fx_tbl_cache) 0)
         0))
     (defun nl_fx_disable_set ()
-      (seq (nl_fx_epoch_bump) (ptr-write-u64 (data-addr nl_fx_tbl_cache) 16 1) 0))
+      (seq (nl_fx_epoch_bump)
+           (ptr-write-u64 (data-addr nl_fx_tbl_cache) 16
+                          (logior (ptr-read-u64 (data-addr nl_fx_tbl_cache) 16) 1))
+           0))
+    ;; Word +16: bit 0 FX disabled, bit 1 slow-path tripwire armed, bit 2 the
+    ;; tripwire hook is running (`nl_slow_trip').
     (defun nl_fx_disabled ()
-      (heap-read-u64 (data-addr nl_fx_tbl_cache) 16))
+      (logand (heap-read-u64 (data-addr nl_fx_tbl_cache) 16) 1))
+    ;; Slow-path tripwire (NELISP_SLOW_TRIP): KIND 1 = an FX activation,
+    ;; 0 = a tree-evaluator closure application.  Calls the Lisp hook
+    ;; `nelisp--slow-trip' with (KIND NAME), NAME being the symbol of the
+    ;; innermost backtrace record or nil.  Answers 1 when the hook signalled.
+    ;; The hook's own activations see the busy bit and are not traced.
+    (defun nl_slow_trip_name (env)
+      (let* ((state (ptr-read-u64 env 176)))
+        (if (= state 0) 3
+          (let* ((depth (ptr-read-u64 state 0)))
+            (if (if (> depth 0) (<= depth 32768) 0)
+                (let* ((fn (ptr-read-u64 (+ state (+ 64 (shl (- depth 1) 6))) 0)))
+                  (if (< fn 4096) 3
+                    (if (or (= (nl_val_tag fn) 4) (= (nl_val_tag fn) 16))
+                        (nl_word_canon fn) 3)))
+              3)))))
+    (defun nl_slow_trip (env kind)
+      (let* ((cell (data-addr nl_fx_tbl_cache)))
+        (if (/= (logand (ptr-read-u64 cell 16) 4) 0) 0
+          (let* ((mark (nl_root_mark env)) (fr (nl_root_words env 2))
+                 (buf (alloc-bytes 32 8)) (rc 0))
+            (seq
+             (ptr-write-u64 cell 16 (logior (ptr-read-u64 cell 16) 4))
+             (ptr-write-u64 fr 0 (nl_slow_trip_name env))
+             (ptr-write-u64 (+ fr 8) 0 (nelisp_cons_construct_w (heap-read-u64 fr 0) 3 0))
+             (ptr-write-u64 (+ fr 8) 0
+                            (nelisp_cons_construct_w (+ (* kind 4) 1) (heap-read-u64 (+ fr 8) 0) 0))
+             (ptr-write-u64 buf 0 0)
+             (sexp-write-symbol-lit (+ buf 0) "nelisp--slow-trip")
+             (let* ((fw (nelisp_env_lookup_function_w (+ env 0) (+ env 64) buf 0)))
+               (if (or (= fw 0) (= fw 2)) 0
+                 (setq rc (if (= (nl_apply_function_w (wf_word_view fw) (heap-read-u64 (+ fr 8) 0) env 0) 0)
+                              1 0))))
+             (ptr-write-u64 cell 16 (logand (ptr-read-u64 cell 16) -5))
+             (nl_root_release env mark)
+             rc)))))
     ;; +40: a first-call compilation is running (`m5_fx_first_call'), so a
     ;; closure absent from the table meanwhile just runs interpreted.
     (defun nl_fx_compiling ()
@@ -37993,7 +38049,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (nc_run (- -16 nlocals) code env out args nparams argw wout)
               (seq (if (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                        (nl_prof_tier env 1) 0)
-                   (m5_fx_run_body code nlocals env out args nparams argw wout)))
+                   (if (if (/= (logand (ptr-read-u64 (data-addr nl_fx_tbl_cache) 16) 2) 0)
+                           (= (nl_slow_trip env 1) 1) 0)
+                       1
+                     (m5_fx_run_body code nlocals env out args nparams argw wout))))
             env rec)))))
     (defun m5_fx_run_done (st env rec)
       (seq (ptr-write-u64 (+ env 96) 0 rec) st))
@@ -71326,10 +71385,13 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                  (cons 'defun (cons 'nl_n3_apply_lambda_raw (cddr form)))
                  :test #'equal) out)
           (push `(defun nl_apply_lambda_inner_n3 (captured formals body-list args-list env out)
+                   (if (if (/= (logand (ptr-read-u64 (data-addr nl_fx_tbl_cache) 16) 2) 0)
+                           (= (nl_slow_trip env 0) 1) 0)
+                       1
                    (if (or (= (sexp-tag captured) 0)
                            (/= (logand (heap-read-u64 (+ env 112) 0) 2097152) 0))
                        (nl_n3_apply_mode captured formals body-list args-list env out)
-                     (seq ,@(cdddr (car out))))) out)
+                     (seq ,@(cdddr (car out)))))) out)
           ;; eval-core: a closure capturing nothing -- CAPTURED is (t), or only
           ;; bare declarations (`m5_fx_env_ok') -- whose body `nelisp--fx-table'
           ;; has compiled runs on the word VM.
@@ -71366,10 +71428,13 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                    (nl_apply_lambda_inner_w captured formals body-list args-list env 0))
                 out)
           (push '(defun nl_apply_lambda_inner_n3_w (captured formals body-list args-list env _pad)
+                   (if (if (/= (logand (ptr-read-u64 (data-addr nl_fx_tbl_cache) 16) 2) 0)
+                           (= (nl_slow_trip env 0) 1) 0)
+                       0
                    (if (or (= (sexp-tag captured) 0)
                            (/= (logand (heap-read-u64 (+ env 112) 0) 2097152) 0))
                        (nl_n3_apply_mode_w captured formals body-list args-list env 0)
-                     (nl_apply_lambda_inner_w captured formals body-list args-list env 0)))
+                     (nl_apply_lambda_inner_w captured formals body-list args-list env 0))))
                 out)
           (push '(defun nl_apply_lambda_fx_w (captured formals body-list args-list env _pad)
                    (let* ((rec (nl_apply_lambda_fx_rec captured body-list env formals)))
