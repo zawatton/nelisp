@@ -3552,11 +3552,16 @@ listed in `emacs-redisplay--edit-region-quiet-hooks'."
         (with-current-buffer buffer
           (let* ((window emacs-redisplay--mode-line-window)
                  (cache (emacs-redisplay--ml-line-cache-entry window))
-                 (position (if (integerp emacs-redisplay--ml-point-override)
-                             emacs-redisplay--ml-point-override
-                           (if emacs-redisplay--mode-line-window
-                               (emacs-window-point emacs-redisplay--mode-line-window)
-                             (point))))
+                 ;; A window's point lies in the accessible region, as in
+                 ;; GNU; the window record may still hold one from before
+                 ;; the buffer was narrowed.
+                 (position (max (point-min)
+                                (min (point-max)
+                                     (if (integerp emacs-redisplay--ml-point-override)
+                                         emacs-redisplay--ml-point-override
+                                       (if emacs-redisplay--mode-line-window
+                                           (emacs-window-point emacs-redisplay--mode-line-window)
+                                         (point))))))
                  (tick (buffer-modified-tick))
                  (char-tick (if (fboundp 'buffer-chars-modified-tick)
                                 (buffer-chars-modified-tick) tick))
@@ -3566,9 +3571,14 @@ listed in `emacs-redisplay--edit-region-quiet-hooks'."
                        (integerp (aref cache 1))
                        (integerp (aref cache 2))
                        (equal (aref cache 3) char-tick)
-                       (= (aref cache 4) minimum)))
+                       (= (aref cache 4) minimum)
+                       ;; Counting from a cached position past a narrowed end
+                       ;; misses the newlines that narrowing hides.
+                       (<= (aref cache 1) (point-max))))
                  (newline-total-valid
                   (and (= minimum 1)
+                       ;; The total counts the whole buffer.
+                       (= (point-max) (1+ (buffer-size)))
                        (integerp emacs-redisplay--ml-newline-total)
                        (equal emacs-redisplay--ml-newline-tick tick)))
                  (defer-cold
