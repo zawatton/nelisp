@@ -4613,8 +4613,29 @@ TOP is the pixel top of the cursor's grid row when the caller knows it."
     (nelisp-gui-xcb-fast-call "cairo_new_path" [:void :pointer] (aref r 1))
     (pcase mode
       ('box
-       ;; Keep the glyph readable under a focused block cursor.
-       (nelisp-gui-pango--frame-rect r x y cell-width cell-height))
+       ;; GNU fills a focused block cursor and draws the character in the
+       ;; background color on it.
+       (nelisp-gui-pango--rect r x y cell-width cell-height)
+       (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1))
+       (when (and (integerp cursor-char) (> cursor-char ?\s))
+         (let* ((entry (nelisp-gui-pango--layout
+                        r (char-to-string cursor-char)
+                        (emacs-redisplay-glyph-realized-face cursor-glyph)
+                        x (car cursor)
+                        (emacs-redisplay-glyph-pixel-family cursor-glyph) nil
+                        (emacs-redisplay-glyph-pixel-size cursor-glyph)))
+                (cr (aref r 1)))
+           (nelisp-gui-pango--source
+            r (nelisp-gui-pango--configured-color
+               'background-color nelisp-gui-pango-background
+               nelisp-gui-pango--default-background))
+           (nelisp-gui-xcb-fast-call "cairo_move_to" [:void :pointer :double :double]
+                                     cr (float x)
+                                     (+ (float y) (- (nelisp-gui-pango--row-baseline cursor-row)
+                                                     (aref entry 2))))
+           (nelisp-gui-xcb-fast-call "pango_cairo_show_layout" [:void :pointer :pointer]
+                                     cr (aref entry 1))
+           (nelisp-gui-xcb-fast-call "cairo_new_path" [:void :pointer] cr))))
       ('hollow
        (nelisp-gui-pango--frame-rect r x y cell-width cell-height))
       ('bar
