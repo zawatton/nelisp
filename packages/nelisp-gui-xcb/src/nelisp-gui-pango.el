@@ -2058,6 +2058,20 @@ pixels as four edge strips with half the scalar calls."
   (if (null face) overlay
     (append overlay (cl-remove-if (lambda (entry) (assq (car entry) overlay)) face))))
 
+(defvar nelisp-gui-pango--region-background-cache nil
+  "(TICK . RGB) for the active region background.")
+
+(defun nelisp-gui-pango--region-background ()
+  "Return the `region' face background as (rgb R G B), as GNU paints it."
+  (let ((tick (and (boundp 'emacs-cc-xfaces-1-change-tick)
+                   emacs-cc-xfaces-1-change-tick)))
+    (if (and tick (eql (car nelisp-gui-pango--region-background-cache) tick))
+        (cdr nelisp-gui-pango--region-background-cache)
+      (let* ((rgb (nelisp-gui-pango--face-color 'region :background (selected-frame)))
+             (value (cons 'rgb (or rgb '(64 80 100)))))
+        (setq nelisp-gui-pango--region-background-cache (cons tick value))
+        value))))
+
 (defun nelisp-gui-pango-glyph-face (glyph)
   "Choose painting colors from shared face and shared active region state."
   (let* ((face (and glyph (emacs-redisplay-glyph-realized-face glyph)))
@@ -2070,7 +2084,8 @@ pixels as four edge strips with half the scalar calls."
         (when span
           (setq face (nelisp-gui-pango--merge-paint-face (nth 2 span) face)))))
     (if (and pos region (>= pos (car region)) (< pos (cdr region)))
-        (cons '(:background rgb 64 80 100) (assq-delete-all :background (copy-sequence face)))
+        (cons (cons :background (nelisp-gui-pango--region-background))
+              (assq-delete-all :background (copy-sequence face)))
       face)))
 
 (defun nelisp-gui-pango--number-only-damage-p (row old full mode-or-header)
