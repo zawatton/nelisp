@@ -265,20 +265,15 @@
                             (emacs-frame--runtime-ref object 'backend))))
            (if (memq backend '(stub tui)) t backend))))
 
-(defun emacs-frame--runtime-frame-live-p (object)
-  "Return OBJECT's frame backend when it is a live runtime frame, else nil.
-A stub or text frame answers t.  The registry and slot reads of
-`emacs-frame--runtime-live-p' and `emacs-frame--runtime-ref' are inlined:
-`display-graphic-p' reaches this through `terminal-live-p' several times
-a cursor key."
-  (let ((backend (and (memq object emacs-frame--runtime-registry)
-                      (not (cdr (assq 'dead object)))
-                      (cdr (assq 'backend object)))))
-    (if (memq backend '(stub tui)) t backend)))
-
-(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-frame-live-p))
-
-(fset 'frame-live-p #'emacs-frame--runtime-frame-live-p)
+(fset 'frame-live-p
+      #'(lambda (object)
+         ;; Registry and slot reads inlined: `display-graphic-p' reaches this
+         ;; through `terminal-live-p' several times a cursor key.  Kept a
+         ;; closure so the baked native row (compall-baked-pin) still covers it.
+         (let ((backend (and (memq object emacs-frame--runtime-registry)
+                             (not (cdr (assq 'dead object)))
+                             (cdr (assq 'backend object)))))
+           (if (memq backend '(stub tui)) t backend))))
 
 (defun emacs-frame--runtime-window-system (&optional frame)
   "Return the window system of FRAME, nil for a terminal or stub frame."
