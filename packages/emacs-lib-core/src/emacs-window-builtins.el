@@ -402,8 +402,10 @@ Hidden lines take no row and a long line takes several."
        (display-graphic-p (window-frame window))
        (or (> margin 0) (not (emacs-window--margins window)))))
 
-(defun emacs-window-builtins--scroll-with-margin (window amount height margin preserve)
-  "Scroll WINDOW by AMOUNT rows, keeping point inside MARGIN."
+(defun emacs-window-builtins--scroll-with-margin
+    (window amount height margin preserve &optional page)
+  "Scroll WINDOW by AMOUNT rows, keeping point inside MARGIN.
+With PAGE, AMOUNT stands for that many rows of the default height."
   (let* ((emacs-window-builtins--shared-rows (list nil))
          (old-start (max (point-min) (min (point-max) (emacs-window-start window))))
          (previous (point))
@@ -412,8 +414,24 @@ Hidden lines take no row and a long line takes several."
                     old-start
                   (car (emacs-window-builtins--gui-motion-scan
                         previous (- (/ height 2)) window))))
+         (tall (and page (emacs-redisplay--pixel-rows
+                          window start (if (< amount 0) (1+ height) 0)
+                          (if (< amount 0) 1 (1+ height)))))
+         (pixels (* (abs amount) (emacs-frame-frame-char-height)))
          (new-start (emacs-window-builtins--visible-line-start
-                     (car (emacs-window-builtins--gui-motion-scan start amount window))))
+                     (cond ((null tall)
+                            (car (emacs-window-builtins--gui-motion-scan
+                                  start amount window)))
+                           ((< amount 0)
+                            ;; GNU 31.1 gives up a row that overshoots by
+                            ;; more than two thirds of a default one.
+                            (emacs-redisplay--pixel-start-above
+                             tall pixels
+                             (/ (* 2 (emacs-frame-frame-char-height)) 3)))
+                           (t (emacs-redisplay--pixel-start-below tall pixels)))))
+         (height (if (or preserve (< amount 0))
+                     (emacs-redisplay--full-row-count window new-start height)
+                   height))
          (bottom-row (- height margin 1)))
     (emacs-window--check-scroll-edge start new-start amount (point-max))
     (cond
@@ -464,7 +482,8 @@ Hidden lines take no row and a long line takes several."
       (emacs-window-builtins--scroll-with-margin
        window amount height margin
        (and scroll-preserve-screen-position
-            (or whole (not (eq scroll-preserve-screen-position t))))))
+            (or whole (not (eq scroll-preserve-screen-position t))))
+       whole))
      (t
       (let* ((start (max (point-min) (min (point-max) (emacs-window-start window))))
              (new-start
@@ -1037,6 +1056,19 @@ simplification.)"
 ;; the standalone bootstrap, so the `(unless (fboundp ...))' guards
 ;; there defer to the real definitions installed here.
 
+(defun emacs-window-builtins--recenter-pixel-start (window height margin arg)
+  "Return the start for `recenter' with ARG if WINDOW has taller rows, or nil.
+Only the middle and the lines from the bottom are measured in pixels; a line
+from the top is a count of rows."
+  (cond
+   ((and (integerp arg) (>= arg 0)) nil)
+   ((integerp arg)
+    (emacs-redisplay--pixel-bottom-start
+     window (point) height (min height (max (1+ margin) (- arg)))))
+   (t (let ((rows (emacs-redisplay--pixel-rows window (point) (1+ (/ height 2)) 1)))
+        (and rows (emacs-redisplay--pixel-start-above
+                   rows (/ (* height (emacs-frame-frame-char-height)) 2)))))))
+
 (when (emacs-window-builtins--install-function-p 'recenter)
   (defun recenter (&optional arg _redisplay)
     "Put point on screen line ARG of the selected window."
@@ -1067,8 +1099,10 @@ simplification.)"
                       (if (and (not line-scroll)
                                (emacs-window-builtins--screen-rows-p w margin))
                           (emacs-window-builtins--visible-line-start
-                           (car (emacs-window-builtins--gui-motion-scan
-                                 (point) (- row) w)))
+                           (or (emacs-window-builtins--recenter-pixel-start
+                                w height margin arg)
+                               (car (emacs-window-builtins--gui-motion-scan
+                                     (point) (- row) w))))
                         (car (emacs-window-builtins--batch-motion-scan
                               (point) (- row) (emacs-window-builtins--batch-scroll-width w))))
                     (save-excursion (forward-line (- row)) (point))))))))
@@ -1118,6 +1152,16 @@ simplification.)"
                                         (fboundp 'emacs-frame-selected-frame)
                                         (eq frame (emacs-frame-selected-frame))))
                                (emacs-window-selected-window)))))))
+      ;; The minibuffer window is not in the tree: start from the window
+      ;; selected before it, or from the frame's other selected window.
+      (when (and root (emacs-window-window-parameter root 'minibuffer))
+        (let ((before (and (fboundp 'minibuffer-selected-window)
+                           (minibuffer-selected-window))))
+          (unless (and before (window-live-p before))
+            (setq before (frame-selected-window (window-frame root))))
+          (when (and before (window-live-p before)
+                     (not (emacs-window-window-parameter before 'minibuffer)))
+            (setq root before))))
       (while (emacs-window-parent root) (setq root (emacs-window-parent root)))
       root)))
 
@@ -1278,6 +1322,12 @@ It is the larger ascent plus the larger descent of the two fonts."
 (declare-function emacs-redisplay--prefix-glyphs "emacs-redisplay")
 (declare-function emacs-redisplay--standard-buffer-p "emacs-redisplay")
 (declare-function emacs-redisplay--text-property-free-p "emacs-redisplay")
+(declare-function emacs-frame-frame-char-height "emacs-frame")
+(declare-function emacs-redisplay--full-row-count "emacs-redisplay")
+(declare-function emacs-redisplay--pixel-bottom-start "emacs-redisplay")
+(declare-function emacs-redisplay--pixel-rows "emacs-redisplay")
+(declare-function emacs-redisplay--pixel-start-above "emacs-redisplay")
+(declare-function emacs-redisplay--pixel-start-below "emacs-redisplay")
 (declare-function emacs-redisplay--token-newline-p "emacs-redisplay")
 (declare-function emacs-redisplay--truncate-partial-width-p "emacs-redisplay")
 (declare-function emacs-redisplay--window-hscroll "emacs-redisplay")
