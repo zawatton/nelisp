@@ -419,8 +419,28 @@ value is returned, and the copy shares it."
        (or parameters (emacs-frame-builtins--frame-parameters shared)) shared))
      (t parameters))))
 
+(defun emacs-frame-builtins--graphic-parameter-default (frame parameter)
+  "Return GNU's value of PARAMETER on graphic FRAME when nothing set it.
+A GNU window-system frame always has an internal border width, 0 by
+default, and a horizontal scroll bar height equal to the toolkit's
+scroll bar thickness.  Return nil for other parameters and text frames."
+  (when (and (memq parameter '(internal-border-width scroll-bar-height))
+             (memq (emacs-frame-builtins--public-frame-parameter
+                    frame 'window-system)
+                   '(x pgtk w32 ns haiku android)))
+    (if (eq parameter 'internal-border-width)
+        0
+      (emacs-frame-builtins--public-frame-parameter frame 'scroll-bar-width))))
+
 (defun emacs-frame-builtins--public-frame-parameter (frame parameter)
   "Dispatch public FRAME-PARAMETER to shared records or native GNU frames."
+  (or (emacs-frame-builtins--public-frame-parameter-0 frame parameter)
+      (and (memq parameter '(internal-border-width scroll-bar-height))
+           (emacs-frame-builtins--graphic-parameter-default
+            (or frame (selected-frame)) parameter))))
+
+(defun emacs-frame-builtins--public-frame-parameter-0 (frame parameter)
+  "Return FRAME's PARAMETER for `emacs-frame-builtins--public-frame-parameter'."
   ;; As in GNU, nil means the selected frame: both must answer the same.
   ;; The shared record alone lacks parameters the native frame holds, such
   ;; as `display' and `window-system', and holds its own pixel sizes.
