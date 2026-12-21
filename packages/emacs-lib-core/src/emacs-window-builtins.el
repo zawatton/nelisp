@@ -1136,6 +1136,20 @@ from the top is a count of rows."
       (unless noninteractive
         (emacs-window-pos-visible-in-window-p pos w partially)))))
 
+(defun emacs-window-builtins--root-start (root)
+  "ROOT, or the window to start from when ROOT is the minibuffer window.
+The minibuffer window is not in the tree: use the window selected before
+it, or the frame's other selected window."
+  (when (and root (emacs-window-window-parameter root 'minibuffer))
+    (let ((before (and (fboundp 'minibuffer-selected-window)
+                       (minibuffer-selected-window))))
+      (unless (and before (window-live-p before))
+        (setq before (frame-selected-window (window-frame root))))
+      (when (and before (window-live-p before)
+                 (not (emacs-window-window-parameter before 'minibuffer)))
+        (setq root before))))
+  root)
+
 (when (emacs-window-builtins--install-function-p 'frame-root-window)
   (defun frame-root-window (&optional frame-or-window)
     "Return the internal root of FRAME-OR-WINDOW's live window tree."
@@ -1152,16 +1166,7 @@ from the top is a count of rows."
                                         (fboundp 'emacs-frame-selected-frame)
                                         (eq frame (emacs-frame-selected-frame))))
                                (emacs-window-selected-window)))))))
-      ;; The minibuffer window is not in the tree: start from the window
-      ;; selected before it, or from the frame's other selected window.
-      (when (and root (emacs-window-window-parameter root 'minibuffer))
-        (let ((before (and (fboundp 'minibuffer-selected-window)
-                           (minibuffer-selected-window))))
-          (unless (and before (window-live-p before))
-            (setq before (frame-selected-window (window-frame root))))
-          (when (and before (window-live-p before)
-                     (not (emacs-window-window-parameter before 'minibuffer)))
-            (setq root before))))
+      (setq root (emacs-window-builtins--root-start root))
       (while (emacs-window-parent root) (setq root (emacs-window-parent root)))
       root)))
 
