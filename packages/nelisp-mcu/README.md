@@ -125,12 +125,51 @@ ulimit -v 8388608
 # Ensure simavr and avr-objdump are already on PATH.
 timeout 110s taskset -c 20,21 emacs -Q --batch \
   -L packages/nelisp-mcu/src -L packages/nelisp-mcu/test \
-  -l nelisp-mcu-avr-test -l nelisp-mcu-simavr-test \
-  -l nelisp-mcu-corpus-test -l nelisp-mcu-peripheral-test \
-  -l nelisp-mcu-avr-adc-model-test -l nelisp-mcu-avr-uart-test \
-  -l nelisp-mcu-avr-extint-test -l nelisp-mcu-avr-irq-safety-test \
+  --eval "(dolist (feature '(nelisp-mcu-avr-test nelisp-mcu-simavr-test
+                            nelisp-mcu-corpus-test nelisp-mcu-peripheral-test
+                            nelisp-mcu-avr-adc-model-test nelisp-mcu-avr-uart-test
+                            nelisp-mcu-avr-extint-test nelisp-mcu-avr-irq-safety-test
+                            nelisp-mcu-hybrid-console-test))
+            (require feature))" \
   -f ert-run-tests-batch-and-exit
 ```
+
+## A4 hybrid UART console
+
+The console is linked when the application calls `(nelisp-mcu-console-run)`.
+Declare fixed-arity compiled functions callable at the prompt with
+`(nelisp-mcu-publish NAME ...)`. Published functions have frozen definitions.
+`(nelisp-mcu-defglobal NAME INIT)` reserves a traced root for state shared by
+compiled functions.
+
+Compile the Mega timer blink example from the repository root:
+
+```sh
+export TMPDIR="$PWD/.lane-tmp/tmp"
+mkdir -p "$TMPDIR" .lane-tmp/out
+taskset -c 20,21 emacs -Q --batch -L packages/nelisp-mcu/src \
+  -l nelisp-mcu-aot \
+  --eval '(nelisp-mcu-aot-compile
+            (nelisp-mcu-aot-read-file
+             "packages/nelisp-mcu/peripheral-corpus/06-hybrid-console.el")
+            (quote mega) ".lane-tmp/out/console-mega")'
+```
+
+Use UART0 at 9600 baud, 8N1. Send one form of at most 96 bytes followed by
+LF and wait for the next `> ` prompt. The console prints the result in Lisp
+syntax. Errors print `MCU-ERROR` followed by the condition symbol and return
+to the prompt. An overlong line is discarded through LF.
+
+The reader accepts MCU-16 fixnums, ASCII symbols and strings, lists, and
+quote shorthand. The evaluator accepts `quote`, `if`, `progn`, `let`, `setq`,
+and calls to the admitted primitives and published functions. A console
+`setq` updates a lexical binding or stores a persistent console value. The
+sample's `(set-blink-interval 2)` sets the compiled program's delay to two
+Timer0 overflows. The initial delay is four overflows.
+
+The manifest records flash and SRAM, including the UART line buffer and
+reserved CPU stack. The linker signals `nelisp-mcu-capacity` if an image
+exceeds the selected device's usable flash or SRAM.
 
 ## Flash over the Arduino bootloader
 

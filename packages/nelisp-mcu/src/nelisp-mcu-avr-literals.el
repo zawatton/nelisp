@@ -65,11 +65,24 @@ String values point one byte past their four-byte SRAM header; symbols use IDs."
         (setq offset (+ offset 4)))))
   a)
 
-(defun nelisp-mcu-avr-literals-emit-render (a pool device)
+(defun nelisp-mcu-avr-literals-emit-render (a pool device &optional console)
   "Emit the string and symbol renderer for POOL on DEVICE."
   (let ((string-label (make-symbol "literal-string"))
+        (ordinary (make-symbol "literal-ordinary"))
         (symbol-label (make-symbol "literal-symbol")))
     (nelisp-mcu-avr-label a 'mcu-render-literal)
+    (when console
+      (nelisp-mcu-avr-mov a 16 25)
+      (nelisp-mcu-avr-runtime--andi a 16 #x40)
+      (nelisp-mcu-avr-cpi a 16 #x40)
+      (nelisp-mcu-avr-brne a ordinary)
+      (nelisp-mcu-avr-jmp a 'mcu-repl-render-atom)
+      (nelisp-mcu-avr-label a ordinary))
+    (when console
+      (nelisp-mcu-avr-mov a 16 24)
+      (nelisp-mcu-avr-runtime--andi a 16 3)
+      (nelisp-mcu-avr-cpi a 16 1)
+      (nelisp-mcu-avr-brne a symbol-label))
     (nelisp-mcu-avr-movw a 30 24)
     (nelisp-mcu-avr-subi a 30 1) (nelisp-mcu-avr-sbci a 31 0)
     (nelisp-mcu-avr-ld a 16 'z 'postinc)

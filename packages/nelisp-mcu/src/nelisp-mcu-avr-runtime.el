@@ -103,7 +103,7 @@
   (nelisp-mcu-avr-add a 24 24) (nelisp-mcu-avr-adc a 25 25)
   (nelisp-mcu-avr-ldi a 16 2) (nelisp-mcu-avr-add a 24 16))
 
-(defun nelisp-mcu-avr-runtime-emit (a &optional managed literals)
+(defun nelisp-mcu-avr-runtime-emit (a &optional managed literals console-active-address console-stack-floor)
   "Emit UART byte, value printer, completion and error labels into A.
 The MCU core ABI passes the value in r25:r24."
   (nelisp-mcu-avr-label a 'mcu-uart-byte)
@@ -120,6 +120,18 @@ The MCU core ABI passes the value in r25:r24."
   (nelisp-mcu-avr-ldi a 24 10) (nelisp-mcu-avr-call a 'mcu-uart-byte)
   (nelisp-mcu-avr-pop a 25) (nelisp-mcu-avr-pop a 24) (nelisp-mcu-avr-ret a)
   (nelisp-mcu-avr-label a 'mcu-render)
+  (when console-stack-floor
+    (let ((safe (make-symbol "render-stack-safe")))
+      (nelisp-mcu-avr-in a 16 #x3d)
+      (nelisp-mcu-avr-in a 17 #x3e)
+      (nelisp-mcu-avr-ldi a 20 (logand console-stack-floor 255))
+      (nelisp-mcu-avr-ldi a 21 (ash console-stack-floor -8))
+      ;; AVR stack grows down; values below the allowed floor are rejected.
+      (nelisp-mcu-avr-cp a 16 20)
+      (nelisp-mcu-avr-cpc a 17 21)
+      (nelisp-mcu-avr-brcc a safe)
+      (nelisp-mcu-avr-jmp a 'mcu-stack-overflow)
+      (nelisp-mcu-avr-label a safe)))
   (when literals
     (let ((classify (make-symbol "render-classify"))
           (skip (make-symbol "render-skip-literal")))
@@ -258,8 +270,18 @@ The MCU core ABI passes the value in r25:r24."
       (dotimes (i (length s))
         (nelisp-mcu-avr-ldi a 24 (aref s i)) (nelisp-mcu-avr-call a 'mcu-uart-byte))
       (nelisp-mcu-avr-ldi a 24 10) (nelisp-mcu-avr-call a 'mcu-uart-byte)
-      (let ((halt (intern (format "%s-halt" label))))
-        (nelisp-mcu-avr-label a halt) (nelisp-mcu-avr-rjmp a halt))))
+      (if console-active-address
+          (let ((halt (intern (format "%s-halt" label)))
+                (skip (make-symbol "mcu-error-no-console")))
+            (nelisp-mcu-avr-lds a 16 console-active-address)
+            (nelisp-mcu-avr-cpi a 16 0)
+            (nelisp-mcu-avr-breq a skip)
+            (nelisp-mcu-avr-jmp a 'mcu-repl-recover)
+            (nelisp-mcu-avr-label a skip)
+            (nelisp-mcu-avr-label a halt)
+            (nelisp-mcu-avr-rjmp a halt))
+        (let ((halt (intern (format "%s-halt" label))))
+          (nelisp-mcu-avr-label a halt) (nelisp-mcu-avr-rjmp a halt)))))
   a)
 
 (provide 'nelisp-mcu-avr-runtime)
