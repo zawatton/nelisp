@@ -5293,9 +5293,19 @@ Compared item by item: building the key for each redisplay costs."
                             (emacs-frame-frame-char-height)))))))
     (cdr emacs-redisplay--tall-fallback-cache)))
 
+(defun emacs-redisplay--ascii-buffer-p (buffer)
+  "Return non-nil when live BUFFER holds only ASCII text."
+  (and (bufferp buffer) (buffer-live-p buffer)
+       (if (eq buffer (current-buffer))
+           (= (position-bytes (point-max)) (point-max))
+         (with-current-buffer buffer
+           (= (position-bytes (point-max)) (point-max))))))
+
 (defun emacs-redisplay--tall-fallback-text-p (buffer start end)
   "Return non-nil when BUFFER shows Japanese text from START to END in tall rows."
   (and (< start end)
+       ;; ASCII text never needs the fallback font; do not ask for it.
+       (not (emacs-redisplay--ascii-buffer-p buffer))
        ;; The answer for the font is kept; the text is searched only then.
        (emacs-redisplay--tall-fallback-p)
        (with-current-buffer buffer
@@ -11031,9 +11041,11 @@ face registry) must invoke
     (signal 'wrong-type-argument (list 'emacs-window-p window)))
   ;; Ask about the fallback font before any row is built: asking Fontconfig
   ;; in the middle of a build left the visible text unfontified.  The answer
-  ;; is kept until the font or the faces change.
+  ;; is kept until the font or the faces change.  A buffer of ASCII text
+  ;; needs no fallback font: its byte and character counts are equal.
   (unless (or (emacs-redisplay--tall-fallback-kept-p)
-              (not (emacs-redisplay--window-xcb-p window)))
+              (not (emacs-redisplay--window-xcb-p window))
+              (emacs-redisplay--ascii-buffer-p (emacs-window-buffer window)))
     (emacs-redisplay--tall-fallback-p))
   (let* ((trace-path (getenv "NELISP_REDISPLAY_TRACE"))
          (trace-window-start (and trace-path (float-time)))
