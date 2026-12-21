@@ -1596,3 +1596,13 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-cbcf (n)
   "current-buffer."
   (let (r) (dotimes (_ n) (setq r (current-buffer))) (setq selfgate-sink r)))
+
+(defun selfgate-ptcf (n)
+  "point and point-max in a small buffer."
+  (with-temp-buffer
+    (insert "abcdefgh") (goto-char 3)
+    (let (r) (dotimes (_ n) (setq r (+ (point) (point-max))) (setq r (+ r (char-after)))) (setq selfgate-sink r))))
+
+(defun selfgate-atcf (n)
+  "aset on a vector."
+  (let ((v (make-vector 4 0)) (r 0)) (dotimes (i n) (aset v 1 i)) (setq selfgate-sink (aref v 1))))

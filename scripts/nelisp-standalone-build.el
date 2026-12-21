@@ -30945,6 +30945,54 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (cond ((= raw 96) 40) ((= raw 98) 43) ((= raw 100) 42) ((= raw 101) 41) ((= raw 109) 47) ((= raw 111) 46)
             ((= raw 125) 48) ((= raw 126) 49) ((= raw 102) 50) ((= raw 103) 52) ((= raw 104) 53) ((= raw 108) 57)
             ((= raw 110) 56) ((= raw 117) 67) ((= raw 119) 68) ((= raw 121) 64) (t 0)))
+    ;; vm1: thin arms.  The loop's handlers for the buffer reads (point, point-min/max, char-after,
+    ;; following/preceding-char, eolp/eobp/bolp/bobp, goto-char), current-buffer and aset call this
+    ;; directly, without the block save/restore of the generic arm.  Same routes and order as the
+    ;; matching arms of `wf_vl_gen'.  Returns the new sp (>= 0), -2 declined before any effect (the
+    ;; handler then enters the generic arm, which asks again), -1 signalled (aset only).
+    (defun wf_vl_bq (env mem sp base)
+      (cond
+       ((= base 112)
+        (if (= (nl_buf_opcode_select_or_current env (+ mem (* sp 8)) 0) 0) (+ sp 1) -2))
+       ((= base 73)
+        (let* ((fv (wf_bytecode_fast_slot mem sp base env)))
+          (if (>= fv 0) fv
+            (let* ((rc (wf_bytecode_vector_primitive mem sp base env)))
+              (if (= rc 0) (- sp 2) (if (= rc 2) -2 -1))))))
+       (t
+        (let* ((la (wf_vl_bufleaf base))
+               (argc (if (or (= base 98) (= base 102)) 1 0)))
+          (if (= la 0) -2
+            (if (< sp argc) -2
+              (if (= (nl_buf_leaf_run la mem sp argc (+ mem (* (- sp argc) 8)) env) 0)
+                  (+ sp (- 1 argc))
+                -2)))))))
+    ;; vm1: a call of a boxed Subr (kind 20) with a fixed arity equal to ARGC (1 or 2) and a read-only
+    ;; word leaf (boundp, fboundp, functionp, recordp, arrayp, ...): the checks of `wf_bytecode_call_boxed_subr'
+    ;; and `wf_bytecode_call_leaf' for such an id, then `nl_directcall_leaf_value'.  0 done (value in
+    ;; slot FI, operand slots cleared), 2 declined before any effect.  FUNC is the Subr object.
+    (defun wf_vl_fs (env mem fi argc func)
+      (let* ((hdr (ptr-read-u64 func -6))
+             (id (- (logand (shr hdr 8) 255) 17)))
+        (if (if (= (logand (shr hdr 16) 65535) (+ argc (shl argc 8)))
+                (if (/= (logand (ptr-read-u64 env 112) 2097156) 0) 0
+                  (if (= id 92) 1
+                    (if (if (>= id 94) (<= id 99) 0) 1
+                      (if (if (>= id 126) (<= id 131) 0) 1
+                        (if (>= id 136) (<= id 141) 0)))))
+              0)
+            (let* ((state (ptr-read-u64 env 176)))
+              (if (= state 0) 2
+                (if (>= (ptr-read-u64 state 0) 32768) 2
+                  (let* ((a (ptr-read-u64 mem (* (+ fi 1) 8)))
+                         (b (if (> argc 1) (ptr-read-u64 mem (* (+ fi 2) 8)) 3))
+                         (w (nl_directcall_leaf_value id a b env)))
+                    (if (= w 0) 2
+                      (seq (ptr-write-u64 mem (* fi 8) w)
+                           (ptr-write-u64 mem (* (+ fi 1) 8) 3)
+                           (if (> argc 1) (ptr-write-u64 mem (* (+ fi 2) 8) 3) 0)
+                           0))))))
+          2)))
     ;; v14: the older loop's early-band nreverse (raw 159) and nconc (raw 164) walks for the generic arm: read-only
     ;; bounded walk first (4097 cdr steps), then the in-place writes; -1 declines with nothing written.
     (defun wf_vl_nreverse (mem sp)
@@ -31311,7 +31359,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (wf_bytecode_w_local_read env name)))))
     (defun wf_vl_keep (fn)
       (if (= (+ fn 1) fn)
-          (+ (+ (wf_vl_hpush 0 0 0 0 0 0) (+ (wf_vl_hpop 0 0) (wf_vl_uwpush 0 0 0))) (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_ret_aux 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (+ (wf_vl_call23 0 0 0 0 0 0) (+ (wf_vl_call20 0 0 0 0 0 0) (+ (wf_vl_gen 0 0 0 0 0 0) (wf_vl_lref 0 0)))))))))))
+          (+ (+ (wf_vl_hpush 0 0 0 0 0 0) (+ (wf_vl_hpop 0 0) (wf_vl_uwpush 0 0 0))) (+ (wf_vl_varset 0 0 0) (+ (wf_vl_varbind 0 0 0 0) (+ (wf_vl_unbind 0 0 0) (+ (wf_vl_ret_aux 0 0) (+ (wf_vl_rest 0 0 0 0) (+ (wf_vl_callb 0 0 0 0 0) (+ (wf_vl_call23 0 0 0 0 0 0) (+ (wf_vl_call20 0 0 0 0 0 0) (+ (wf_vl_gen 0 0 0 0 0 0) (+ (wf_vl_bq 0 0 0 0) (+ (wf_vl_fs 0 0 0 0 0) (wf_vl_lref 0 0)))))))))))))
         0))
     (defun wf_vl_prepare_w (fn)
       (+ (shl (wf_vl_ready fn) 2) (+ 1 (shl (wf_vl_keep fn) 2))))
