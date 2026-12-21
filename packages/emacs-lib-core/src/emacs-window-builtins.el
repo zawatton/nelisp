@@ -745,8 +745,9 @@ The width is kept in the window with the layout tick
 \(`emacs-window--layout-tick') and the fringe and margin settings it was
 computed under; packages ask for it many times per command."
   (let* ((w (emacs-window-builtins--window window))
-         (cache (emacs-window-window-parameter
-                 w 'emacs-window-builtins--body-width))
+         ;; W is a checked live window: read its parameter directly.
+         (cache (cdr (assq 'emacs-window-builtins--body-width
+                           (emacs-window-parameters w))))
          (width
           (if (and cache
                    (eq (aref cache 0) emacs-window--layout-tick)
