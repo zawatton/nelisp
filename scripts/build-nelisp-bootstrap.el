@@ -818,15 +818,13 @@ autoloads the macro expander, so preload these at the same bundle boundary.")
 (defvar nelisp-bootstrap--fx-provider-owners nil)
 (defvar nelisp-bootstrap--fx-rejections nil)
 
-;; Owner policy (2026-12-21): a definition with valid bytecode runs on the
-;; bytecode VM, not on a source FX provider.  Only names listed here keep the
-;; FX provider; list a name only after a gate row shows the bytecode is slower.
-;; nelisp-ec-buffer-p and nelisp-ec-buffer-killed-p are pinned in
-;; tools/ai/compall-baked-pin.txt: the native-row regeneration needs their
-;; source definitions, which a bytecode-only definition lacks.
-(defconst nelisp-bootstrap--fx-provider-keep
-  '(nelisp-ec-buffer-killed-p nelisp-ec-buffer-p)
-  "Names whose source FX provider still replaces their bytecode definition.")
+;; Owner policy (2026-12-21): a definition with valid bytecode should run on
+;; the bytecode VM.  The bulk move (slow1b) broke 12 par rows and slowed gate
+;; rows, so providers move one family at a time: only names listed here are
+;; dropped from the catalogue (their bytecode definition is kept).  Empty now.
+;; Never list macros: a dropped macro provider falls to the tree evaluator.
+(defconst nelisp-bootstrap--fx-provider-to-bytecode '()
+  "Names whose source FX provider no longer replaces their bytecode definition.")
 
 (defun nelisp-bootstrap--read-fx-providers ()
   "Read the source replay's provider catalogue in a compiler subprocess."
@@ -840,7 +838,7 @@ autoloads the macro expander, so preload these at the same bundle boundary.")
           (setq nelisp-bootstrap--fx-provider-owners (plist-get catalogue :owners)
                 nelisp-bootstrap--fx-rejections (plist-get catalogue :rejections))
           (cl-remove-if-not
-           (lambda (entry) (memq (car entry) nelisp-bootstrap--fx-provider-keep))
+           (lambda (entry) (not (memq (car entry) nelisp-bootstrap--fx-provider-to-bytecode)))
            (plist-get catalogue :providers)))))))
 
 (defun nelisp-bootstrap--fx-provider-here-p (name)
