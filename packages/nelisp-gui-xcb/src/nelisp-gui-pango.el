@@ -1489,15 +1489,32 @@ The size is taken in whole pixels, as GNU Emacs opens a font."
           (setq complete t) r)
       (unless complete (nelisp-gui-pango-close r)))))
 
+(defvar nelisp-gui-pango--color-channels-cache (make-hash-table :test #'equal)
+  "Color name -> Cairo channels, or `none' when Pango does not know the name.")
+
+(defun nelisp-gui-pango--color-channels (name)
+  "Return the Cairo channels of color NAME, or nil when Pango does not know it.
+Pango's answer for a name never changes, and asking it allocates FFI
+memory, so each name is asked once; a mode-line box color is drawn on
+every cursor key."
+  (let ((kept (gethash name nelisp-gui-pango--color-channels-cache)))
+    (if kept
+        (and (not (eq kept 'none)) kept)
+      (let* ((rgb (condition-case nil
+                      (nelisp-gui-pango-color-values name)
+                    (error nil)))
+             (channels (and rgb (mapcar (lambda (channel) (/ (+ channel 128) 257))
+                                        rgb))))
+        (puthash (copy-sequence name) (or channels 'none)
+                 nelisp-gui-pango--color-channels-cache)
+        channels))))
+
 (defun nelisp-gui-pango--color (value default)
   "Translate the shared realized-face color vocabulary into Cairo channels."
   (cond
    ((and (consp value) (eq (car value) 'rgb)) (cdr value))
    ((stringp value)
-    (let ((rgb (condition-case nil
-                   (nelisp-gui-pango-color-values value)
-                 (error nil))))
-      (if rgb (mapcar (lambda (channel) (/ (+ channel 128) 257)) rgb) default)))
+    (or (nelisp-gui-pango--color-channels value) default))
    ((or (null value) (eq value 'default)) default)
    ((consp value)
     (let ((n (cadr value)))
@@ -1999,11 +2016,7 @@ pixels as four edge strips with half the scalar calls."
                       (t box)))
          (name (cond ((stringp value) value)
                      ((symbolp value) (symbol-name value)))))
-    (or (and name
-             (condition-case nil
-                 (let ((rgb (nelisp-gui-pango-color-values name)))
-                   (and rgb (mapcar (lambda (channel) (/ (+ channel 128) 257)) rgb)))
-               (error nil)))
+    (or (and name (nelisp-gui-pango--color-channels name))
         (and value (nelisp-gui-pango--color value nil))
         foreground)))
 
