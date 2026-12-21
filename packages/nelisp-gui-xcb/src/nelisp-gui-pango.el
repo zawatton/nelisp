@@ -4618,24 +4618,27 @@ TOP is the pixel top of the cursor's grid row when the caller knows it."
        (nelisp-gui-pango--rect r x y cell-width cell-height)
        (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1))
        (when (and (integerp cursor-char) (> cursor-char ?\s))
-         (let* ((entry (nelisp-gui-pango--layout
-                        r (char-to-string cursor-char)
-                        (emacs-redisplay-glyph-realized-face cursor-glyph)
-                        x (car cursor)
-                        (emacs-redisplay-glyph-pixel-family cursor-glyph) nil
-                        (emacs-redisplay-glyph-pixel-size cursor-glyph)))
-                (cr (aref r 1)))
-           (nelisp-gui-pango--source
-            r (nelisp-gui-pango--configured-color
-               'background-color nelisp-gui-pango-background
-               nelisp-gui-pango--default-background))
-           (nelisp-gui-xcb-fast-call "cairo_move_to" [:void :pointer :double :double]
-                                     cr (float x)
-                                     (+ (float y) (- (nelisp-gui-pango--row-baseline cursor-row)
-                                                     (aref entry 2))))
-           (nelisp-gui-xcb-fast-call "pango_cairo_show_layout" [:void :pointer :pointer]
-                                     cr (aref entry 1))
-           (nelisp-gui-xcb-fast-call "cairo_new_path" [:void :pointer] cr))))
+         ;; The row's own text painter draws the character, in the
+         ;; background color on the cursor color.
+         (let ((nelisp-gui-pango--row-y-offset
+                (- y nelisp-gui-pango--body-y-offset))
+               (nelisp-gui-pango--current-row-height cell-height)
+               (nelisp-gui-pango--row-cleared nil))
+           (nelisp-gui-pango-run
+            r (char-to-string cursor-char)
+            (append
+             (list (cons :foreground
+                         (cons 'rgb (nelisp-gui-pango--configured-color
+                                     'background-color nelisp-gui-pango-background
+                                     nelisp-gui-pango--default-background)))
+                   (cons :background
+                         (cons 'rgb (nelisp-gui-pango--configured-color
+                                     'cursor-color nelisp-gui-pango-cursor-color
+                                     nelisp-gui-pango--default-cursor-color))))
+             (emacs-redisplay-glyph-realized-face cursor-glyph))
+            0 0 1 (- x nelisp-gui-pango--row-inset) cell-width
+            (emacs-redisplay-glyph-pixel-family cursor-glyph)
+            (emacs-redisplay-glyph-pixel-size cursor-glyph)))))
       ('hollow
        (nelisp-gui-pango--frame-rect r x y cell-width cell-height))
       ('bar
