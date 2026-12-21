@@ -452,3 +452,4 @@ nelisp--scan-window
 nelisp--syntax-scan-vec
 files--coding-eol
 nlre--nat-narrow-release
+emacs-window-builtins--root-start
