@@ -266,14 +266,19 @@ a cursor key."
 
 (fset 'frame-live-p #'emacs-frame--runtime-frame-live-p)
 
-(fset 'window-system
-      #'(lambda (&optional frame)
-         ;; The synthetic batch frame is a terminal for Lisp callers.
-         (let* ((target (or frame (selected-frame)))
-                (type (framep target)))
-           (unless type
-             (signal 'wrong-type-argument (list 'framep target)))
-           (unless (memq type '(t stub)) type))))
+(defun emacs-frame--runtime-window-system (&optional frame)
+  "Return the window system of FRAME, nil for a terminal or stub frame."
+  ;; The synthetic batch frame is a terminal for Lisp callers.
+  (let* ((target (or frame (selected-frame)))
+         (type (framep target)))
+    (unless type
+      (signal 'wrong-type-argument (list 'framep target)))
+    (unless (memq type '(t stub)) type)))
+
+(when (fboundp 'byte-compile)
+  (byte-compile 'emacs-frame--runtime-window-system))
+
+(fset 'window-system #'emacs-frame--runtime-window-system)
 
 ;; Core's `nelisp--check-live-frame' (nelisp-stdlib-prelude.el) is the single
 ;; chokepoint behind `internal-lisp-face-p', `internal-make-lisp-face',
@@ -296,10 +301,15 @@ a cursor key."
 ;; unconditionally (core's own `nelisp--check-live-frame' is not
 ;; `unless fboundp'-guarded), consulting the real `frame-live-p' just
 ;; defined above instead of unconditionally rejecting every FRAME.
-(fset 'nelisp--check-live-frame
-      #'(lambda (frame)
-         (unless (frame-live-p frame)
-           (signal 'wrong-type-argument (list 'frame-live-p frame)))))
+(defun emacs-frame--runtime-check-live-frame (frame)
+  "Signal `wrong-type-argument' unless FRAME is a live frame."
+  (unless (frame-live-p frame)
+    (signal 'wrong-type-argument (list 'frame-live-p frame))))
+
+(when (fboundp 'byte-compile)
+  (byte-compile 'emacs-frame--runtime-check-live-frame))
+
+(fset 'nelisp--check-live-frame #'emacs-frame--runtime-check-live-frame)
 
 (fset 'selected-frame
       #'(lambda ()
@@ -452,9 +462,14 @@ Every other query builds the parameter list as before."
           (emacs-frame--runtime-get frame) alist)
          nil))
 
-(fset 'frame-visible-p
-      #'(lambda (&optional frame)
-         (emacs-frame--runtime-ref (emacs-frame--runtime-get frame) 'visible)))
+(defun emacs-frame--runtime-frame-visible-p (&optional frame)
+  "Return FRAME's `visible' slot, defaulting to the selected frame."
+  (emacs-frame--runtime-ref (emacs-frame--runtime-get frame) 'visible))
+
+(when (fboundp 'byte-compile)
+  (byte-compile 'emacs-frame--runtime-frame-visible-p))
+
+(fset 'frame-visible-p #'emacs-frame--runtime-frame-visible-p)
 
 (fset 'make-frame-visible
       #'(lambda (&optional frame)

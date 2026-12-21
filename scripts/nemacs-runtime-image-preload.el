@@ -1906,10 +1906,12 @@ image startup."
               (emacs-frame--runtime-get frame) alist)
              nil)))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-visible-p))
-    (fset 'frame-visible-p
-          #'(lambda (&optional frame)
-             (emacs-frame--runtime-ref
-              (emacs-frame--runtime-get frame) 'visible))))
+    (if (fboundp 'emacs-frame--runtime-frame-visible-p)
+        (fset 'frame-visible-p #'emacs-frame--runtime-frame-visible-p)
+      (fset 'frame-visible-p
+            #'(lambda (&optional frame)
+               (emacs-frame--runtime-ref
+                (emacs-frame--runtime-get frame) 'visible)))))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'make-frame-visible))
     (fset 'make-frame-visible
           #'(lambda (&optional frame)
