@@ -244,11 +244,21 @@
                             (emacs-frame--runtime-ref object 'backend))))
            (if (memq backend '(stub tui)) t backend))))
 
-(fset 'frame-live-p
-      #'(lambda (object)
-         (let ((backend (if (emacs-frame--runtime-live-p object)
-                            (emacs-frame--runtime-ref object 'backend))))
-           (if (memq backend '(stub tui)) t backend))))
+(defun emacs-frame--runtime-frame-live-p (object)
+  "Return OBJECT's frame backend when it is a live runtime frame, else nil.
+A stub or text frame answers t.  The registry and slot reads of
+`emacs-frame--runtime-live-p' and `emacs-frame--runtime-ref' are inlined:
+`display-graphic-p' reaches this through `terminal-live-p' several times
+a cursor key."
+  (let ((backend (and (memq object emacs-frame--runtime-registry)
+                      (not (cdr (assq 'dead object)))
+                      (cdr (assq 'backend object)))))
+    (if (memq backend '(stub tui)) t backend)))
+
+(when (fboundp 'byte-compile)
+  (byte-compile 'emacs-frame--runtime-frame-live-p))
+
+(fset 'frame-live-p #'emacs-frame--runtime-frame-live-p)
 
 (fset 'window-system
       #'(lambda (&optional frame)
