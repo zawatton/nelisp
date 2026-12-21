@@ -187,19 +187,23 @@ LINES is a count, which leaves point at the row's start, or (COLS . COUNT)."
         (when (< (point) start) (goto-char start))))
     (cdr motion)))
 
-(defun emacs-cc-indent-1--rows-may-differ-p (n window)
+(defun emacs-cc-indent-1--rows-may-differ-p (n window &optional shown-only)
   "Whether the N lines from point may take other than N screen rows in WINDOW.
 A line can wrap, or text can be hidden or replaced; otherwise each line is
 one row and counting lines is enough.  Longer motions always count rows:
-looking at each line would cost more than counting its rows."
+looking at each line would cost more than counting its rows.
+With SHOWN-ONLY, hidden text is not a reason: the caller skips hidden lines
+itself, and only a line that can wrap or carries a prefix or display text
+needs rows."
   (or (> (abs n) 2)
       (save-excursion
         (let* ((start (progn (forward-line (min n 0)) (point)))
                (end (progn (goto-char start) (forward-line (1+ (abs n))) (point)))
                (width (window-body-width window)))
           (or (bound-and-true-p line-prefix) (bound-and-true-p wrap-prefix)
-              (overlays-in start end)
-              (text-property-not-all start end 'invisible nil)
+              (and (not shown-only) (overlays-in start end))
+              (and (not shown-only)
+                   (text-property-not-all start end 'invisible nil))
               (text-property-not-all start end 'display nil)
               (text-property-not-all start end 'line-prefix nil)
               (text-property-not-all start end 'wrap-prefix nil)
@@ -237,6 +241,10 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
                            (signal 'wrong-type-argument (list 'fixnump n)))))
          ;; Without a column the motion ends at the start of the row.
          (column (or cols 0))
+         ;; Folded or hidden text nearby: the matrix is not consulted.
+         (skip-matrix (and (not noninteractive)
+                           (bound-and-true-p line-move-ignore-invisible)
+                           (emacs-cc-indent-1--invisible-motion-near-p (point))))
          (display-moved
           (and (progn
                  ;; Say no matrix was used, unless the call below finds one.
@@ -244,7 +252,7 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
                    (set 'emacs-redisplay--vertical-move-matrix nil))
                  (not noninteractive))
                (not (and (bound-and-true-p line-move-ignore-invisible)
-                         (or (emacs-cc-indent-1--invisible-motion-near-p (point))
+                         (or skip-matrix
                              (and (> (abs n) 100)
                                   (emacs-cc-indent-1--invisible-overlay-in-range-p
                                    minimum maximum)))))
@@ -261,16 +269,21 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
      ;; takes several, and hidden lines take none.
      ((and (/= n 0)
            ;; With a current matrix the target lies past its rows, as at the
-           ;; bottom of the window; lines are counted there as before.
+           ;; bottom of the window; lines are counted there as before.  The
+           ;; motion over painted rows used the selected window's matrix, so
+           ;; this holds only when WINDOW is that window.
            (not (and (boundp 'emacs-redisplay--vertical-move-matrix)
-                     (symbol-value 'emacs-redisplay--vertical-move-matrix)))
+                     (eq (symbol-value 'emacs-redisplay--vertical-move-matrix)
+                         window)))
            (not noninteractive)
            (bound-and-true-p line-move-visual)
            (emacs-window-p window)
            (eq (window-buffer window) (current-buffer))
            (fboundp 'emacs-window-builtins--gui-rows-p)
            (emacs-window-builtins--gui-rows-p window)
-           (emacs-cc-indent-1--rows-may-differ-p n window))
+           ;; Next to hidden text the matrix was not consulted; lines are
+           ;; counted with hidden lines skipped unless one can wrap.
+           (emacs-cc-indent-1--rows-may-differ-p n window skip-matrix))
       (setq moved (emacs-cc-indent-1--gui-vertical-motion lines window)
             display-motion-p t
             start (point)))

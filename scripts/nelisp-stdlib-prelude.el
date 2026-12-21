@@ -36096,6 +36096,8 @@ boot starts with the prelude already on the VM."
 ;; as the build's own cold image does.
 (defconst nelisp--fx-warm-names
   '(
+    ;; Lost its FX record in r169 once the source replay stopped calling it.
+    emacs-buffer-builtins--save-labeled-restriction
     ;; Process wrappers (lisp/nelisp-process-buffer.el): the first subprocess calls them at once.
     processp process-get process-put process-status process-exit-status
     process-buffer set-process-buffer process-mark

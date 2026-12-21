@@ -852,7 +852,8 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
                           0)
                         (ptr-read-u64 (+ symbol 18) 0) 3))
               (box (if (and (>= cell 4096) (= (logand cell 7) 6))
-                       (if (= (ptr-read-u64 cell -6) 1047) (- cell 6) 0)
+                       ;; Match m5_fx_prepared_box, including its optional name bit.
+                       (if (= (logand (ptr-read-u64 cell -6) -257) 1047) (- cell 6) 0)
                      0))
               (rec ,(cl-subst nelisp-cc-fxir-native--legacy-site-rec-form
                               'LEGACY-SITE-RECORD nelisp-cc-fxir-native--site-rec-form)))

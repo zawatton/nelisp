@@ -2,6 +2,22 @@
 
 ;;; Code:
 
+;; Byte-compiling during the bake before the GNU libraries are loaded
+;; autoloads bytecomp, which drags cl-generic in early and breaks its
+;; later preload (void-variable method-cache).  Compile at once when
+;; bytecomp is already loaded; otherwise queue the names, and the image
+;; preload compiles them once bytecomp loads.
+(defvar nemacs-runtime--deferred-byte-compile nil
+  "Function names whose byte-compilation waits for bytecomp.")
+(unless (fboundp 'nemacs-runtime-defer-byte-compile)
+  (defun nemacs-runtime-defer-byte-compile (symbols)
+    "Byte-compile SYMBOLS now if bytecomp is loaded, else queue them."
+    (if (featurep 'bytecomp)
+        (dolist (symbol symbols)
+          (byte-compile symbol))
+      (setq nemacs-runtime--deferred-byte-compile
+            (append nemacs-runtime--deferred-byte-compile symbols)))))
+
 (dolist (symbol '(defface make-mode-line-mouse-map
                           define-derived-mode easy-menu-binding
                           substitute-command-keys))
@@ -117,13 +133,13 @@
 (setq emacs-frame--runtime-registry nil)
 (setq emacs-frame--runtime-selected-frame nil)
 
-(fset 'emacs-frame--runtime-cell
-      #'(lambda (frame key)
-         (assq key frame)))
+(defun emacs-frame--runtime-cell (frame key)
+  "Return FRAME's cell for KEY."
+  (assq key frame))
 
-(fset 'emacs-frame--runtime-ref
-      #'(lambda (frame key)
-         (cdr (emacs-frame--runtime-cell frame key))))
+(defun emacs-frame--runtime-ref (frame key)
+  "Return FRAME's value for KEY."
+  (cdr (assq key frame)))
 
 (fset 'emacs-frame--runtime-set
       #'(lambda (frame key value)
@@ -145,11 +161,16 @@
                nil)
            nil)))
 
-(fset 'emacs-frame--runtime-live-p
-      #'(lambda (object)
-         ;; Registry membership establishes identity before inspecting slots.
-         (and (memq object emacs-frame--runtime-registry)
-              (not (cdr (assq 'dead object))))))
+(defun emacs-frame--runtime-live-p (object)
+  "Return non-nil when OBJECT is a registered frame not marked dead."
+  ;; Registry membership establishes identity before inspecting slots.
+  (and (memq object emacs-frame--runtime-registry)
+       (not (cdr (assq 'dead object)))))
+
+;; Every runtime frame query goes through these; compiled, not interpreted.
+;; runtime-cell and runtime-ref stay closures: their FX and native rows
+;; (row 4290) are faster than bytecode.
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-live-p))
 
 (fset 'emacs-frame--runtime-put-parameter
       #'(lambda (frame key value)
@@ -182,6 +203,11 @@
               ((eq key 'visibility)
                (emacs-frame--runtime-set frame 'visible value)))
              (emacs-frame--runtime-put-parameter frame key value)))
+         ;; Turning the TTY menu bar off or on gives its row back or takes
+         ;; it again: lay the windows out and repaint, as GNU Emacs does.
+         (if (and (assq 'menu-bar-lines parameters)
+                  (fboundp 'nemacs-main--menu-bar-lines-changed))
+             (nemacs-main--menu-bar-lines-changed frame parameters))
          frame))
 
 (fset 'emacs-frame--runtime-make-frame-object
@@ -234,24 +260,33 @@
 
 (fset 'framep
       #'(lambda (object)
-         (if (emacs-frame--runtime-frame-object-p object)
-             (emacs-frame--runtime-ref object 'backend)
-           nil)))
+         ;; A terminal frame answers t, as in GNU Emacs.
+         (let ((backend (if (emacs-frame--runtime-frame-object-p object)
+                            (emacs-frame--runtime-ref object 'backend))))
+           (if (memq backend '(stub tui)) t backend))))
 
 (fset 'frame-live-p
       #'(lambda (object)
-         (if (emacs-frame--runtime-live-p object)
-             (emacs-frame--runtime-ref object 'backend)
-           nil)))
+         ;; Registry and slot reads inlined: `display-graphic-p' reaches this
+         ;; through `terminal-live-p' several times a cursor key.  Kept a
+         ;; closure so the baked native row (compall-baked-pin) still covers it.
+         (let ((backend (and (memq object emacs-frame--runtime-registry)
+                             (not (cdr (assq 'dead object)))
+                             (cdr (assq 'backend object)))))
+           (if (memq backend '(stub tui)) t backend))))
 
-(fset 'window-system
-      #'(lambda (&optional frame)
-         ;; The synthetic batch frame is a terminal for Lisp callers.
-         (let* ((target (or frame (selected-frame)))
-                (type (framep target)))
-           (unless type
-             (signal 'wrong-type-argument (list 'framep target)))
-           (unless (memq type '(t stub)) type))))
+(defun emacs-frame--runtime-window-system (&optional frame)
+  "Return the window system of FRAME, nil for a terminal or stub frame."
+  ;; The synthetic batch frame is a terminal for Lisp callers.
+  (let* ((target (or frame (selected-frame)))
+         (type (framep target)))
+    (unless type
+      (signal 'wrong-type-argument (list 'framep target)))
+    (unless (memq type '(t stub)) type)))
+
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-window-system))
+
+(fset 'window-system #'emacs-frame--runtime-window-system)
 
 ;; Core's `nelisp--check-live-frame' (nelisp-stdlib-prelude.el) is the single
 ;; chokepoint behind `internal-lisp-face-p', `internal-make-lisp-face',
@@ -274,10 +309,14 @@
 ;; unconditionally (core's own `nelisp--check-live-frame' is not
 ;; `unless fboundp'-guarded), consulting the real `frame-live-p' just
 ;; defined above instead of unconditionally rejecting every FRAME.
-(fset 'nelisp--check-live-frame
-      #'(lambda (frame)
-         (unless (frame-live-p frame)
-           (signal 'wrong-type-argument (list 'frame-live-p frame)))))
+(defun emacs-frame--runtime-check-live-frame (frame)
+  "Signal `wrong-type-argument' unless FRAME is a live frame."
+  (unless (frame-live-p frame)
+    (signal 'wrong-type-argument (list 'frame-live-p frame))))
+
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-check-live-frame))
+
+(fset 'nelisp--check-live-frame #'emacs-frame--runtime-check-live-frame)
 
 (fset 'selected-frame
       #'(lambda ()
@@ -394,9 +433,27 @@
                         (emacs-frame--runtime-ref target 'visible)))
             (emacs-frame--runtime-ref target 'parameters)))))
 
-(fset 'frame-parameter
-      #'(lambda (frame parameter)
-         (cdr (assq parameter (frame-parameters frame)))))
+(defun emacs-frame--runtime-frame-parameter (frame parameter)
+  "Return FRAME's PARAMETER, as (cdr (assq PARAMETER (frame-parameters FRAME))).
+A live runtime frame record answers a parameter that `frame-parameters'
+does not compute or overlay straight from the record's own parameter
+alist, the entry `frame-parameters' would return first; window edge
+functions ask for scroll-bar parameters several times a cursor key.
+Every other query builds the parameter list as before."
+  (if (and frame
+           (symbolp parameter)
+           ;; Computed here, or overlaid by the shared frame's geometry.
+           (not (memq parameter '(width height pixel-width pixel-height left
+                                  top name visibility menu-bar-lines
+                                  tool-bar-lines)))
+           (not (and (fboundp 'emacs-frame-p) (emacs-frame-p frame)))
+           (emacs-frame--runtime-live-p frame))
+      (cdr (assq parameter (emacs-frame--runtime-ref frame 'parameters)))
+    (cdr (assq parameter (frame-parameters frame)))))
+
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-frame-parameter))
+
+(fset 'frame-parameter #'emacs-frame--runtime-frame-parameter)
 
 (fset 'set-frame-parameter
       #'(lambda (frame parameter value)
@@ -411,9 +468,13 @@
           (emacs-frame--runtime-get frame) alist)
          nil))
 
-(fset 'frame-visible-p
-      #'(lambda (&optional frame)
-         (emacs-frame--runtime-ref (emacs-frame--runtime-get frame) 'visible)))
+(defun emacs-frame--runtime-frame-visible-p (&optional frame)
+  "Return FRAME's `visible' slot, defaulting to the selected frame."
+  (emacs-frame--runtime-ref (emacs-frame--runtime-get frame) 'visible))
+
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-frame-visible-p))
+
+(fset 'frame-visible-p #'emacs-frame--runtime-frame-visible-p)
 
 (fset 'make-frame-visible
       #'(lambda (&optional frame)

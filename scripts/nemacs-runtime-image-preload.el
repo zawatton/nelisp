@@ -10,6 +10,22 @@
 
 ;; The preload entry point binds this before the late-loaded GNU Custom
 ;; declarations can affect the standalone evaluator's lexical decisions.
+;; Byte-compiling during the bake before the GNU libraries are loaded
+;; autoloads bytecomp, which drags cl-generic in early and breaks its
+;; later preload (void-variable method-cache).  Compile at once when
+;; bytecomp is already loaded; otherwise queue the names, and the image
+;; preload compiles them once bytecomp loads.
+(defvar nemacs-runtime--deferred-byte-compile nil
+  "Function names whose byte-compilation waits for bytecomp.")
+(unless (fboundp 'nemacs-runtime-defer-byte-compile)
+  (defun nemacs-runtime-defer-byte-compile (symbols)
+    "Byte-compile SYMBOLS now if bytecomp is loaded, else queue them."
+    (if (featurep 'bytecomp)
+        (dolist (symbol symbols)
+          (byte-compile symbol))
+      (setq nemacs-runtime--deferred-byte-compile
+            (append nemacs-runtime--deferred-byte-compile symbols)))))
+
 (internal--define-uninitialized-variable 'custom-delayed-init-variables)
 
 ;; Source-v1 runtime image replay preserves top-level `setq' more reliably
@@ -529,6 +545,9 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
              (not (get 'dolist 'lisp-indent-function)))
     (put 'dolist 'lisp-indent-function 1))
   (with-eval-after-load 'bytecomp
+    (dolist (symbol nemacs-runtime--deferred-byte-compile)
+      (byte-compile symbol))
+    (setq nemacs-runtime--deferred-byte-compile nil)
     ;; Keep the GNU provider in bytecode so package loading does not trigger
     ;; lazy FX compilation of this frequently called deferred-load function.
     (when (interpreted-function-p (symbol-function 'eval-after-load))
@@ -612,6 +631,11 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; Finish pending shared providers while baking, preserving installed code.
   (when (nelisp--fx-active-p)
     (dolist (function '(face-attribute set-syntax-table
+                        ;; GNU's terminal path of frame-set-background-mode
+                        ;; does not reach these while baking (the batch frame
+                        ;; answers framep t), but graphic frames use them.
+                        face-background face-foreground
+                        face-attribute-specified-or
                         cl--generic-dispatches--inliner
                         file-name-case-insensitive-p locate-file-internal
                         turn-on-eldoc-mode emacs-cc-print-1--echo-stream-p
@@ -1653,13 +1677,13 @@ image startup."
   (unless (boundp 'emacs-frame--runtime-selected-frame)
     (defvar emacs-frame--runtime-selected-frame nil))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-cell))
-    (fset 'emacs-frame--runtime-cell
-          #'(lambda (frame key)
-             (assq key frame))))
+    (defun emacs-frame--runtime-cell (frame key)
+      "Return FRAME's cell for KEY."
+      (assq key frame)))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-ref))
-    (fset 'emacs-frame--runtime-ref
-          #'(lambda (frame key)
-             (cdr (emacs-frame--runtime-cell frame key)))))
+    (defun emacs-frame--runtime-ref (frame key)
+      "Return FRAME's value for KEY."
+      (cdr (assq key frame))))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-set))
     (fset 'emacs-frame--runtime-set
           #'(lambda (frame key value)
@@ -1674,10 +1698,11 @@ image startup."
              (and (consp object)
                   (assq 'nemacs-frame object)))))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-live-p))
-    (fset 'emacs-frame--runtime-live-p
-          #'(lambda (object)
-             (and (memq object emacs-frame--runtime-registry)
-                  (not (cdr (assq 'dead object)))))))
+    (defun emacs-frame--runtime-live-p (object)
+      "Return non-nil when OBJECT is a registered frame not marked dead."
+      (and (memq object emacs-frame--runtime-registry)
+           (not (cdr (assq 'dead object)))))
+    (nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-live-p)))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-make-frame-object))
     (fset 'emacs-frame--runtime-make-frame-object
           #'(lambda (&optional parameters)
@@ -1880,8 +1905,10 @@ image startup."
                 (emacs-frame--runtime-ref target 'parameters))))))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-parameter))
     (fset 'frame-parameter
-          #'(lambda (frame parameter)
-             (cdr (assq parameter (frame-parameters frame))))))
+          (if (fboundp 'emacs-frame--runtime-frame-parameter)
+              #'emacs-frame--runtime-frame-parameter
+            #'(lambda (frame parameter)
+               (cdr (assq parameter (frame-parameters frame)))))))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'set-frame-parameter))
     (fset 'set-frame-parameter
           #'(lambda (frame parameter value)
@@ -1896,10 +1923,12 @@ image startup."
               (emacs-frame--runtime-get frame) alist)
              nil)))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-visible-p))
-    (fset 'frame-visible-p
-          #'(lambda (&optional frame)
-             (emacs-frame--runtime-ref
-              (emacs-frame--runtime-get frame) 'visible))))
+    (if (fboundp 'emacs-frame--runtime-frame-visible-p)
+        (fset 'frame-visible-p #'emacs-frame--runtime-frame-visible-p)
+      (fset 'frame-visible-p
+            #'(lambda (&optional frame)
+               (emacs-frame--runtime-ref
+                (emacs-frame--runtime-get frame) 'visible)))))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'make-frame-visible))
     (fset 'make-frame-visible
           #'(lambda (&optional frame)

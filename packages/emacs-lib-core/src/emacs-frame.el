@@ -378,8 +378,13 @@ Resolution order:
 
 ;;; B. frame creation / deletion
 
+(defvar emacs-window--layout-tick)
+
 (defun emacs-frame--apply-params (frame params)
   "Apply PARAMS alist to FRAME, mutating struct slots when possible."
+  ;; Window widths depend on frame parameters (font, fringes, scroll bars).
+  (when (boundp 'emacs-window--layout-tick)
+    (setq emacs-window--layout-tick (1+ emacs-window--layout-tick)))
   (dolist (kv params)
     (let ((k (car kv)) (v (cdr kv)))
       (pcase k

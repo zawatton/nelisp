@@ -284,6 +284,15 @@
             (setq i (+ i 1)))
           (setq blk (nl_symbol_block_next blk)))
         result))
+    (defun nl_pa_dirty_default (name frame-entry)
+      ;; Ordinary symbol-cell writes already guard the FX table binding.
+      ;; A default written straight to a saved frame cell bypasses that store.
+      (if (or (= (nl_fx_guard_symbol_p (nl_word_canon name)) 1)
+              (and (/= frame-entry 0)
+                   (= (nl_word_canon frame-entry)
+                      (ptr-read-u64 (data-addr nl_fx_tbl_cache) 0))))
+          (wf_dirty)
+        (wf_dirty_escape)))
     (defun nl_pa_default_w (op name value env)
       (let ((canonical (nl_pa_canonical env name)))
         (if (= canonical 0)
@@ -306,7 +315,7 @@
                           ;; Preserve the source across callbacks: GNU set
                           ;; follows a watcher-retargeted alias afterwards.
                           (nl_pa_watched_default_w env name value 0)
-                        (seq (wf_dirty)
+                        (seq (nl_pa_dirty_default canonical (if (= cell 0) 0 entry))
                              (if (/= cell 0) (nl_cell_set_w cell value)
                                (nelisp_env_setv_mirror_lazy env canonical value (+ env 64)))
                              value))))
@@ -334,7 +343,8 @@
                     (if (= (nelisp_mirror_is_constant env canonical) 1)
                         (bf_setting_constant (heap-read-u64 roots 0))
                       (if (= (nl_thread_mirror_mutation_guard env canonical) 1) 0
-                        (seq (wf_dirty)
+                        (seq (nl_pa_dirty_default
+                              canonical (if (= cell 0) 0 (nelisp_mirror_lookup_entry env canonical)))
                              (if (= (if (/= cell 0)
                                         (seq (nl_cell_set_w cell (heap-read-u64 roots 8)) 0)
                                       (nelisp_env_setv_mirror_lazy env canonical (heap-read-u64 roots 8) (+ env 64))) 0)

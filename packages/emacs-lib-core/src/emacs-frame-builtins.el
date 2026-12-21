@@ -421,8 +421,24 @@ value is returned, and the copy shares it."
 
 (defun emacs-frame-builtins--public-frame-parameter (frame parameter)
   "Dispatch public FRAME-PARAMETER to shared records or native GNU frames."
-  (let* ((candidate (or frame (and (fboundp 'emacs-frame-selected-frame)
-                                   (emacs-frame-selected-frame))))
+  (let ((candidate (or frame (and (fboundp 'emacs-frame-selected-frame)
+                                  (emacs-frame-selected-frame)))))
+    ;; A live shared frame answers a parameter other than its geometry and
+    ;; the display ones from its own alist, as the general path below does;
+    ;; window edge functions ask for scroll-bar parameters several times a
+    ;; cursor key.
+    (if (and (fboundp 'emacs-frame-p) (emacs-frame-p candidate)
+             (symbolp parameter)
+             (not (memq parameter '(width height left top menu-bar-lines
+                                    tool-bar-lines)))
+             (not (emacs-frame-dead-p candidate)))
+        (cdr (assq parameter (emacs-frame-frame-parameters candidate)))
+      (emacs-frame-builtins--public-frame-parameter-1 candidate frame parameter))))
+
+(defun emacs-frame-builtins--public-frame-parameter-1 (candidate frame parameter)
+  "Dispatch FRAME's PARAMETER for `emacs-frame-builtins--public-frame-parameter'.
+CANDIDATE is FRAME, or the selected shared frame when FRAME is nil."
+  (let* ((candidate candidate)
          (display-characteristic
           (memq parameter '(display-type display-depth
                             display-color-cells background-mode)))
@@ -482,7 +498,14 @@ value is returned, and the copy shares it."
 (defun emacs-frame-builtins--public-window-frame (&optional window)
   "Return shared owner for NeLisp windows; preserve native fallback."
   (if (and window (fboundp 'emacs-window-p) (emacs-window-p window))
-      (let ((owner (emacs-frame-builtins--window-frame window)))
+      (let ((owner (if (and (eq window (selected-window))
+                            (fboundp 'emacs-frame-selected-frame))
+                       ;; As in GNU, the selected window is on the selected
+                       ;; frame.  Window edge functions ask for it several
+                       ;; times a cursor key, and the owner search walks
+                       ;; every frame's window tree.
+                       (emacs-frame-selected-frame)
+                     (emacs-frame-builtins--window-frame window))))
         ;; A GUI frontend registers GNU's native frame object as the public
         ;; identity of the shared record that owns these windows.  Answer
         ;; with it, so `(eq (selected-frame) (window-frame (selected-window)))'
@@ -507,6 +530,55 @@ value is returned, and the copy shares it."
       (emacs-frame-builtins--frame-live-p object)
     (when (functionp emacs-frame-builtins--native-frame-live-p)
       (funcall emacs-frame-builtins--native-frame-live-p object))))
+
+(defvar emacs-frame-builtins--native-display-supports-face-attributes-p nil
+  "The batch `display-supports-face-attributes-p', used off GUI frames.")
+
+(defconst emacs-frame-builtins--gui-face-attributes
+  '(:family :foundry :width :height :weight :slant :foreground :distant-foreground
+    :background :underline :overline :strike-through :box :inverse-video
+    :extend)
+  "Face attributes a GUI frame can display distinctly from the default.")
+
+(defun emacs-frame-builtins--display-supports-face-attributes-p
+    (attributes &optional display)
+  "Answer `display-supports-face-attributes-p' for a color GUI frame.
+As GNU's x_supports_face_attributes_p, ATTRIBUTES are supported when each
+is a displayable attribute whose value differs from the default face's.
+Other frames keep the batch answer."
+  (let ((frame (if (or (null display) (stringp display)) (selected-frame) display)))
+    (if (not (and (framep frame) (display-graphic-p frame)
+                  (memq (frame-parameter frame 'display-type) '(color grayscale))))
+        (and emacs-frame-builtins--native-display-supports-face-attributes-p
+             (funcall emacs-frame-builtins--native-display-supports-face-attributes-p
+                      attributes display))
+      (let ((plist (if (and (consp attributes) (consp (car attributes)))
+                       (apply #'append
+                              (mapcar (lambda (cell) (list (car cell) (cdr cell)))
+                                      attributes))
+                     attributes))
+            (supported t))
+        (while (and supported plist)
+          (let ((attribute (car plist)) (value (cadr plist)))
+            (cond
+             ;; GNU merges inherited faces into the tested attributes.
+             ((eq attribute :inherit)
+              (let (inherited)
+                (dolist (face (if (listp value) value (list value)))
+                  (when (facep face)
+                    (dolist (name emacs-frame-builtins--gui-face-attributes)
+                      (let ((v (face-attribute face name frame t)))
+                        (unless (or (eq v 'unspecified) (plist-member inherited name))
+                          (setq inherited (plist-put inherited name v)))))))
+                (unless (and inherited
+                             (emacs-frame-builtins--display-supports-face-attributes-p
+                              inherited frame))
+                  (setq supported nil))))
+             ((not (and (memq attribute emacs-frame-builtins--gui-face-attributes)
+                        (not (equal value (face-attribute 'default attribute frame t)))))
+              (setq supported nil))))
+          (setq plist (cddr plist)))
+        supported))))
 
 (defun emacs-frame-builtins-install-public-frame-queries ()
   "Install shared frame query wrappers after GNU startup has run.
@@ -562,6 +634,14 @@ fallbacks."
     (defalias 'window-frame #'emacs-frame-builtins--public-window-frame)
     (defalias 'framep #'emacs-frame-builtins--public-framep)
     (defalias 'frame-live-p #'emacs-frame-builtins--public-frame-live-p)
+    (unless (eq (and (fboundp 'display-supports-face-attributes-p)
+                     (symbol-function 'display-supports-face-attributes-p))
+                #'emacs-frame-builtins--display-supports-face-attributes-p)
+      (when (fboundp 'display-supports-face-attributes-p)
+        (setq emacs-frame-builtins--native-display-supports-face-attributes-p
+              (symbol-function 'display-supports-face-attributes-p)))
+      (defalias 'display-supports-face-attributes-p
+        #'emacs-frame-builtins--display-supports-face-attributes-p))
     t))
 
 (defvar emacs-frame-builtins--automatic-name-counter 0
@@ -578,6 +658,52 @@ fallbacks."
     ;; An absent entry marks an automatic name in the shared model.
     (setf (emacs-frame-parameters frame)
           (assq-delete-all 'name (emacs-frame-parameters frame)))))
+(defvar emacs-frame-builtins--syncing-default-color nil
+  "Non-nil while a frame color parameter is copied to the default face.")
+
+(defun emacs-frame-builtins-settle-background-mode (frame)
+  "Recompute FRAME's background mode when its background color disagrees.
+The GUI start calls this before the first visible face pass."
+  (let ((background (frame-parameter frame 'background-color)))
+    (when (and (stringp background)
+               (fboundp 'frame-set-background-mode)
+               (fboundp 'color-dark-p) (fboundp 'color-name-to-rgb)
+               (not (and (boundp 'inhibit-frame-set-background-mode)
+                         inhibit-frame-set-background-mode)))
+      (let ((rgb (color-name-to-rgb background frame)))
+        (when (and rgb
+                   (not (eq (frame-parameter frame 'background-mode)
+                            (if (color-dark-p rgb) 'dark 'light))))
+          (frame-set-background-mode frame))))))
+
+(defun emacs-frame-builtins--sync-default-color (frame parameter value)
+  "Give the DEFAULT face on GUI FRAME the color VALUE of PARAMETER.
+GNU's update_face_from_frame_parameter does this, so resetting a frame's
+colors (as `disable-theme' does) also resets its default face."
+  (when (and (memq parameter '(background-color foreground-color))
+             (stringp value) (fboundp 'set-face-attribute)
+             (not emacs-frame-builtins--syncing-default-color))
+    (let* ((emacs-frame-builtins--syncing-default-color t)
+           (selected (selected-frame))
+           (target (if (eq (emacs-frame-builtins--public-shared-frame frame)
+                           (emacs-frame-builtins--public-shared-frame selected))
+                       selected
+                     frame))
+           (attribute (if (eq parameter 'background-color)
+                          :background :foreground)))
+      (when (display-graphic-p target)
+        (unless (equal (face-attribute 'default attribute target) value)
+          (set-face-attribute 'default target attribute value))
+        ;; As update_face_from_frame_parameter, a new background can change
+        ;; the background mode and so the display-conditioned face specs.
+        (when (and (eq parameter 'background-color)
+                   (fboundp 'frame-set-background-mode)
+                   (fboundp 'color-dark-p) (fboundp 'color-name-to-rgb))
+          (let ((rgb (color-name-to-rgb value target)))
+            (when (and rgb (not (eq (frame-parameter target 'background-mode)
+                                    (if (color-dark-p rgb) 'dark 'light))))
+              (frame-set-background-mode target))))))))
+
 (defun emacs-frame-builtins--modify-frame-parameters (frame alist)
   "Apply ALIST to live FRAME, checking list structure before modification."
   (let ((frame (emacs-frame-builtins--get-live-frame frame))
@@ -597,7 +723,9 @@ fallbacks."
         (emacs-frame-builtins--reset-frame-name frame))
        ((and noninteractive (emacs-frame-builtins--terminal-p frame)
              (memq (car entry) '(width height visibility))))
-       (t (emacs-frame-modify-frame-parameters frame (list entry)))))
+       (t (emacs-frame-modify-frame-parameters frame (list entry))
+          (emacs-frame-builtins--sync-default-color
+           frame (car entry) (cdr entry)))))
     nil))
 
 (defun emacs-frame-builtins--set-frame-parameter (frame parameter value)
@@ -606,6 +734,7 @@ fallbacks."
          (physical-height (emacs-frame-builtins--frame-pixel-height frame))
          (old-width (emacs-frame-frame-width frame)))
     (emacs-frame-set-frame-parameter frame parameter value)
+    (emacs-frame-builtins--sync-default-color frame parameter value)
     (when (and (eq parameter 'menu-bar-lines)
                (emacs-frame-builtins--terminal-p frame))
       (let* ((backend-frame
