@@ -688,10 +688,49 @@ With PAGE, AMOUNT stands for that many rows of the default height."
   (defun window-body-width (&optional window pixelwise)
     "Return live WINDOW's body width in columns or pixels."
     (let* ((w (emacs-window-builtins--window window))
-           (cols (emacs-window-window-width w)))
-      (if (and pixelwise (not (eq pixelwise 'remap)))
-          (* cols (frame-char-width (window-frame w)))
-        cols))))
+           (pixels-p (and pixelwise (not (eq pixelwise 'remap))))
+           ;; Whether another window shares W's rows: some split above W is
+           ;; side by side.  A window as wide as the frame keeps its column
+           ;; count, the fast path of line motion.
+           (beside (let ((node (emacs-window-parent w)) (found nil))
+                     (while (and node (not found))
+                       (setq found (eq (emacs-window-direction node) 'horizontal)
+                             node (emacs-window-parent node)))
+                     found)))
+      (if (not beside)
+          (let ((cols (emacs-window-window-width w)))
+            (if pixels-p (* cols (frame-char-width (window-frame w))) cols))
+        (let* ((frame (window-frame w))
+               ;; A graphic window's text area is what its painter leaves
+               ;; after the fringes and the scroll bar; rows wrap there.
+               (text-pixels
+                (and (not noninteractive)
+                     (fboundp 'nelisp-gui-pango--window-geometry)
+                     (fboundp 'nelisp-gui-pango--current-frame)
+                     (fboundp 'emacs-redisplay--window-xcb-p)
+                     (display-graphic-p frame)
+                     (emacs-redisplay--window-xcb-p w)
+                     (let ((geometry (ignore-errors
+                                       (nelisp-gui-pango--window-geometry
+                                        w (nelisp-gui-pango--current-frame)))))
+                       (and geometry
+                            (- (plist-get geometry :text-right)
+                               (plist-get geometry :text-left))))))
+               (cols (cond
+                      ((and (integerp text-pixels) (> text-pixels 0))
+                       (max 1 (/ text-pixels (frame-char-width frame))))
+                      ;; A terminal window left of another gives its last
+                      ;; column to the vertical divider.
+                      ((and (not noninteractive) (not (display-graphic-p frame))
+                            (< (nth 2 (emacs-window-window-edges w))
+                               (frame-width frame)))
+                       (max 1 (1- (emacs-window-window-width w))))
+                      (t (emacs-window-window-width w)))))
+          (if pixels-p
+              (if (and (integerp text-pixels) (> text-pixels 0))
+                  text-pixels
+                (* cols (frame-char-width frame)))
+            cols))))))
 
 (when (emacs-window-builtins--install-function-p 'window-max-chars-per-line)
   (defun window-max-chars-per-line (&optional window _face)
