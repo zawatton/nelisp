@@ -56,6 +56,19 @@ menu bar is not a text line); otherwise the menu bar is whole cell rows."
          (pixels (emacs-frame-pixels-top-chrome-height frame)))
     (/ (+ pixels (1- height)) height)))
 
+(defun emacs-frame-pixels-window-top-offset (&optional frame)
+  "Return the cell rows above FRAME's windows that GNU Emacs leaves out.
+On a graphic frame GNU Emacs draws the menu bar and the tool bar outside
+the frame's native area, so its windows start at row 0; this frame keeps
+them on its top rows.  Window coordinates subtract these rows.  On a
+terminal the menu bar is a frame row in GNU Emacs too, so this is 0."
+  (let ((frame (if (and frame (emacs-frame-p frame)) frame
+                 ;; A public frame object stands for the shared selected frame.
+                 (emacs-frame-selected-frame))))
+    (if (and (fboundp 'display-graphic-p) (display-graphic-p))
+        (emacs-frame-pixels-top-chrome-lines frame)
+      0)))
+
 (defun emacs-frame-pixels-body-y (row &optional frame)
   "Translate logical body ROW to exact frame pixels for FRAME."
   (let* ((frame (or frame (emacs-frame-selected-frame)))
