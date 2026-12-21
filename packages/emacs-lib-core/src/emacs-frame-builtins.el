@@ -400,8 +400,27 @@ value is returned, and the copy shares it."
           (push (cons parameter nil) result))))
     result))
 
+(defconst emacs-frame-builtins--private-parameters '(minibuffer-window)
+  "Shared frame record entries that GNU frames do not have as parameters.
+Internal code reads them with `emacs-frame-parameters'; the public
+`frame-parameter' and `frame-parameters' leave them out.")
+
 (defun emacs-frame-builtins--public-frame-parameters (&optional frame)
   "Dispatch public FRAME-PARAMETERS to shared records or native GNU frames."
+  (let ((parameters (emacs-frame-builtins--public-frame-parameters-0 frame)))
+    (if (catch 'private
+          (dolist (entry parameters)
+            (when (memq (car-safe entry) emacs-frame-builtins--private-parameters)
+              (throw 'private t))))
+        (let ((kept nil))
+          (dolist (entry parameters)
+            (unless (memq (car-safe entry) emacs-frame-builtins--private-parameters)
+              (push entry kept)))
+          (nreverse kept))
+      parameters)))
+
+(defun emacs-frame-builtins--public-frame-parameters-0 (&optional frame)
+  "Return FRAME's parameters for `emacs-frame-builtins--public-frame-parameters'."
   (let* ((candidate (or frame (and (fboundp 'emacs-frame-selected-frame)
                                    (emacs-frame-selected-frame))))
          (shared (emacs-frame-builtins--public-shared-frame candidate))
@@ -434,7 +453,8 @@ scroll bar thickness.  Return nil for other parameters and text frames."
 
 (defun emacs-frame-builtins--public-frame-parameter (frame parameter)
   "Dispatch public FRAME-PARAMETER to shared records or native GNU frames."
-  (or (emacs-frame-builtins--public-frame-parameter-0 frame parameter)
+  (or (and (not (memq parameter emacs-frame-builtins--private-parameters))
+           (emacs-frame-builtins--public-frame-parameter-0 frame parameter))
       (and (memq parameter '(internal-border-width scroll-bar-height))
            (emacs-frame-builtins--graphic-parameter-default
             (or frame (selected-frame)) parameter))))
