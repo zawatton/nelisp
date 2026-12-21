@@ -23073,10 +23073,14 @@ eval applyfn.")
     (defun nl_ht_put_values (key value table out)
       (nl_abi_word_to_rc (nl_ht_put_values_w key value table 0) out))
     (defun nl_ht_put_public_w (key value table)
-      (if (= table (ptr-read-u64 (data-addr nl_fx_watched_table) 0))
-          (nl_ht_put_fx_w key value table)
-        (seq (wf_dirty_hash_table table)
-             (nl_ht_put_values_w key value table 0))))
+      (let* ((current (ptr-read-u64 (data-addr nl_fx_watched_table) 0)))
+        (if (= table current)
+            (nl_ht_put_fx_w key value table)
+          (seq (if (and (= (logand table 7) 0)
+                        (= current (nl_word_canon table)))
+                   (wf_dirty)
+                 (wf_dirty_escape))
+               (nl_ht_put_values_w key value table 0)))))
     (defun nl_ht_put_fx_w (key value table)
       ;; Inserting without growth leaves prepared records and watched arrays in place.
       ;; Replacements skip invalidation only when both values are fixnums.
@@ -30975,23 +30979,22 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; v14: the older loop's early-band nreverse (raw 159) and nconc (raw 164) walks for the generic arm: read-only
     ;; bounded walk first (4097 cdr steps), then the in-place writes; -1 declines with nothing written.
     (defun wf_vl_nreverse (mem sp)
-      (let* ((head (heap-read-u64 mem (* (- sp 1) 8))) (p head) (prev 3) (nx 0) (n 0) (st 0) (watched 0))
+      (let* ((head (heap-read-u64 mem (* (- sp 1) 8))) (p head) (prev 3) (nx 0) (n 0) (st 0) (watch 0))
         (if (= head 3) sp
           (if (/= (logand head 7) 2) -1
             (seq
+             ;; Prepared cdr dependencies require a published watched table.
+             (setq watch (if (= (ptr-read-u64 (data-addr nl_fx_watched_table) 0) 0) 0 1))
              (while (= st 0)
-               (seq
-                    ;; Include the terminal cons; an unwatched prefix may reach a watched tail.
-                    (if (if (= watched 0)
-                            (= (nl_fx_cons_dependency_matches (- p 2) 2) 1)
-                          0)
-                        (setq watched 1) 0)
+               (seq (if (and (= watch 1)
+                             (= (nl_fx_cons_dependency_matches (- p 2) 2) 1))
+                        (setq watch 2) 0)
                     (setq nx (ptr-read-u64 (- p 2) 8))
                     (if (= (logand nx 7) 2)
                         (seq (setq p nx) (setq n (+ n 1)) (if (> n 4096) (setq st 2) 0))
                       (setq st (if (= nx 3) 1 2)))))
              (if (= st 1)
-                 (seq (if (= watched 1) (wf_dirty) (wf_dirty_escape))
+                 (seq (if (= watch 2) (wf_dirty) (wf_dirty_escape))
                       (setq p head)
                       (while (/= p 3)
                         (seq (setq nx (ptr-read-u64 (- p 2) 8))
