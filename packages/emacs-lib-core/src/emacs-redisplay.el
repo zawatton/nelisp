@@ -2972,37 +2972,53 @@ exceeds) WIDTH it is returned unchanged."
       "*" "-"))
 
 
-(defun emacs-redisplay--mode-line-format (buffer)
-  "Return BUFFER's mode-line format or the Phase 3 MVP fallback."
-  (cond
-   ((eq (current-buffer) buffer) mode-line-format)
-   ((emacs-redisplay--standard-buffer-p buffer)
-    (buffer-local-value 'mode-line-format buffer))
-   ((and buffer (nelisp-ec-buffer-p buffer))
-    (emacs-redisplay--ml-local
-     'mode-line-format buffer emacs-redisplay-default-mode-line-format))
-   (t emacs-redisplay-default-mode-line-format)))
+(defun emacs-redisplay--window-line-format (window variable)
+  "Return WINDOW's parameter VARIABLE, a line format that overrides its buffer's.
+VARIABLE is `mode-line-format' or `header-line-format'.  nil means the
+buffer's format applies; `none' means the window shows no such line."
+  (and window (emacs-window-p window)
+       (cdr (assq variable (emacs-window-parameters window)))))
 
-(defun emacs-redisplay--header-line-format (buffer)
+(defun emacs-redisplay--mode-line-format (buffer &optional window)
+  "Return BUFFER's mode-line format or the Phase 3 MVP fallback.
+WINDOW's `mode-line-format' parameter overrides it, and `none' gives nil."
+  (let ((own (emacs-redisplay--window-line-format window 'mode-line-format)))
+    (cond
+     ((eq own 'none) nil)
+     (own own)
+     ((eq (current-buffer) buffer) mode-line-format)
+     ((emacs-redisplay--standard-buffer-p buffer)
+      (buffer-local-value 'mode-line-format buffer))
+     ((and buffer (nelisp-ec-buffer-p buffer))
+      (emacs-redisplay--ml-local
+       'mode-line-format buffer emacs-redisplay-default-mode-line-format))
+     (t emacs-redisplay-default-mode-line-format))))
+
+(defun emacs-redisplay--header-line-format (buffer &optional window)
   "Return BUFFER's `header-line-format', or the default (nil = no header line).
+WINDOW's `header-line-format' parameter overrides it, and `none' gives nil.
 Doc 06 E6 — header lines reuse the mode-line %-spec machinery."
-  (cond
-   ((eq (current-buffer) buffer) header-line-format)
-   ((emacs-redisplay--standard-buffer-p buffer)
-    (buffer-local-value 'header-line-format buffer))
-   ((and buffer (nelisp-ec-buffer-p buffer))
-    (emacs-redisplay--ml-local
-     'header-line-format buffer emacs-redisplay-default-header-line-format))
-   (t emacs-redisplay-default-header-line-format)))
+  (let ((own (emacs-redisplay--window-line-format window 'header-line-format)))
+    (cond
+     ((eq own 'none) nil)
+     (own own)
+     ((eq (current-buffer) buffer) header-line-format)
+     ((emacs-redisplay--standard-buffer-p buffer)
+      (buffer-local-value 'header-line-format buffer))
+     ((and buffer (nelisp-ec-buffer-p buffer))
+      (emacs-redisplay--ml-local
+       'header-line-format buffer emacs-redisplay-default-header-line-format))
+     (t emacs-redisplay-default-header-line-format))))
 
 (defun emacs-redisplay--header-line-format-to-string (format buffer)
   "Render header-line FORMAT for BUFFER (same %-spec vocabulary as the mode
 line, Doc 06 E6)."
   (emacs-redisplay--mode-line-format-to-string format buffer))
 
-(defun emacs-redisplay--header-line-enabled-p (buffer)
-  "Non-nil when BUFFER has a non-nil `header-line-format' (Doc 06 E6)."
-  (let ((fmt (emacs-redisplay--header-line-format buffer)))
+(defun emacs-redisplay--header-line-enabled-p (buffer &optional window)
+  "Non-nil when BUFFER has a non-nil `header-line-format' (Doc 06 E6).
+WINDOW's `header-line-format' parameter overrides it."
+  (let ((fmt (emacs-redisplay--header-line-format buffer window)))
     (and fmt (not (equal fmt "")))))
 
 (defun emacs-redisplay--cursor-type (buffer)
@@ -4850,7 +4866,7 @@ without allocating one glyph structure for each terminal cell."
          (buffer (emacs-window-window-buffer window))
          (face (if (eq window (emacs-window-selected-window))
                    'mode-line 'mode-line-inactive))
-         (format (emacs-redisplay--mode-line-format buffer)))
+         (format (emacs-redisplay--mode-line-format buffer window)))
     (if (equal format " %b ")
         ;; The legacy buffer default has one face and no dynamic fields.
         ;; Avoid parsing three spans on every key in that common case.
@@ -4911,7 +4927,7 @@ without allocating one glyph structure for each terminal cell."
 (defun emacs-redisplay--mode-line-glyphs (buffer width)
   "Return BUFFER's fixed-width mode line, choosing its window's active face."
   (emacs-redisplay--format-line-glyphs
-   (emacs-redisplay--mode-line-format buffer) buffer width
+   (emacs-redisplay--mode-line-format buffer emacs-redisplay--mode-line-window) buffer width
    (if (or (null emacs-redisplay--mode-line-window)
            (eq emacs-redisplay--mode-line-window (emacs-window-selected-window)))
        'mode-line 'mode-line-inactive)))
@@ -4919,7 +4935,7 @@ without allocating one glyph structure for each terminal cell."
 (defun emacs-redisplay--header-line-glyphs (buffer width)
   "Return BUFFER's fixed-width header line with styled format fields."
   (emacs-redisplay--format-line-glyphs
-   (emacs-redisplay--header-line-format buffer) buffer width 'header-line))
+   (emacs-redisplay--header-line-format buffer emacs-redisplay--mode-line-window) buffer width 'header-line))
 
 ;;; Phase 3.B.2 — overlay before-string / after-string emission
 
@@ -7252,8 +7268,8 @@ so their movement and property changes can invalidate retained rows."
             width height emacs-redisplay-truncate-lines
             emacs-redisplay-word-wrap emacs-redisplay-default-tab-width
             (emacs-redisplay--ml-local 'buffer-invisibility-spec buffer t)
-            (emacs-redisplay--mode-line-format buffer)
-            (emacs-redisplay--header-line-format buffer)
+            (emacs-redisplay--mode-line-format buffer window)
+            (emacs-redisplay--header-line-format buffer window)
             number-mode
             (and number-mode
                  (emacs-redisplay--ml-local 'display-line-numbers-width buffer nil))
@@ -7693,8 +7709,8 @@ the cached location cannot safely represent the new text."
                     window 'emacs-redisplay-window-end)))
          (emacs-redisplay--mode-line-window window)
          (emacs-redisplay--mode-line-end end)
-         (mode-format (emacs-redisplay--mode-line-format buffer))
-         (header-format (emacs-redisplay--header-line-format buffer))
+         (mode-format (emacs-redisplay--mode-line-format buffer window))
+         (header-format (emacs-redisplay--header-line-format buffer window))
          ;; The mode and header formats are identical at OLD-POINT and
          ;; NEW-POINT. Analyze their escapes once, then evaluate the fields
          ;; at both positions. This avoids four recursive walks of mode-line
@@ -8352,8 +8368,8 @@ OLD-SPANS stores the rendered strings and their lightweight format keys."
          (emacs-redisplay--mode-line-end
           (and window (emacs-window-window-parameter
                        window 'emacs-redisplay-window-end)))
-         (mode-format (emacs-redisplay--mode-line-format buffer))
-         (header-format (emacs-redisplay--header-line-format buffer))
+         (mode-format (emacs-redisplay--mode-line-format buffer window))
+         (header-format (emacs-redisplay--header-line-format buffer window))
          (mode-face (if (and window
                              (eq window (emacs-window-selected-window)))
                         'mode-line 'mode-line-inactive))
@@ -8506,9 +8522,9 @@ OLD-SPANS stores the rendered strings and their lightweight format keys."
   ;; the mode-line paint after a redisplay short-circuit.
   (let* ((standard-buffer-p (emacs-redisplay--standard-buffer-p buffer))
          (mode-format (and standard-buffer-p
-                           (emacs-redisplay--mode-line-format buffer)))
+                           (emacs-redisplay--mode-line-format buffer window)))
          (header-format (and standard-buffer-p
-                             (emacs-redisplay--header-line-format buffer)))
+                             (emacs-redisplay--header-line-format buffer window)))
          (emacs-redisplay--mode-line-window window)
          (mode-codes (and standard-buffer-p
                           (emacs-redisplay--mode-line-point-codes-cached
@@ -8949,7 +8965,7 @@ ENTRIES is an alist in the order of SYMBOLS."
          (header-key (nth 5 old-spans))
          (mode-face (if (eq window (emacs-window-selected-window))
                         'mode-line 'mode-line-inactive))
-         (header-format (emacs-redisplay--header-line-format buffer))
+         (header-format (emacs-redisplay--header-line-format buffer window))
          (variables
           ;; The order in which the key was built.
           '(mode-line-front-space mode-line-mule-info mode-line-client
@@ -9766,11 +9782,11 @@ COLUMN-MOVE-P permits equal-width digit damage on same-row cursor moves."
          (dirty (emacs-redisplay-glyph-matrix-dirty-set matrix))
          (minibuffer-p (emacs-window-window-parameter window 'minibuffer))
          (mode-p (and (not minibuffer-p) emacs-redisplay-paint-mode-line-p
-                      (> height 1) (emacs-redisplay--mode-line-format buffer)))
+                      (> height 1) (emacs-redisplay--mode-line-format buffer window)))
          (header-index (if (eq (car-safe (aref cache 0)) :tab) 1 0))
          (header-p (and (not minibuffer-p)
                         (> height (+ header-index (if mode-p 2 1)))
-                        (emacs-redisplay--header-line-enabled-p buffer)))
+                        (emacs-redisplay--header-line-enabled-p buffer window)))
          (numbers (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
          (footer-width (max 1 (- width (if (emacs-redisplay--right-divider-p window) 1 0))))
          (emacs-redisplay--mode-line-window window)
@@ -9786,7 +9802,7 @@ COLUMN-MOVE-P permits equal-width digit damage on same-row cursor moves."
           (unless (emacs-redisplay--refresh-mode-line-number-cells
                    row line-spans)
             (let* ((glyphs (emacs-redisplay--cached-format-line-glyphs
-                            (emacs-redisplay--mode-line-format buffer) buffer
+                            (emacs-redisplay--mode-line-format buffer window) buffer
                             footer-width face spans))
                    (damage (and emacs-redisplay--xcb-window-p
                                 (not (aref dirty r))
@@ -9810,7 +9826,7 @@ COLUMN-MOVE-P permits equal-width digit damage on same-row cursor moves."
         (unless (equal key (aref cache header-index))
           (emacs-redisplay--fill-row
            row (emacs-redisplay--cached-format-line-glyphs
-                (emacs-redisplay--header-line-format buffer) buffer footer-width
+                (emacs-redisplay--header-line-format buffer window) buffer footer-width
                 'header-line spans)
            width nil nil)
           (when numbers (emacs-redisplay--clear-line-number-row-state row))
@@ -14671,7 +14687,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                (minibuffer-p (emacs-window-window-parameter window 'minibuffer))
                (mode-p (and (not minibuffer-p) emacs-redisplay-paint-mode-line-p
                             (> height 1)
-                            (emacs-redisplay--mode-line-format buffer)))
+                            (emacs-redisplay--mode-line-format buffer window)))
                (tab-rows (if (aref new-fp 48) 1 0))
                (tab-delta (let ((tab-height (emacs-window-window-parameter
                                              window 'emacs-redisplay-tab-line-height)))
@@ -14680,7 +14696,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                               0)))
                (header-p (and (not minibuffer-p)
                               (> height (+ tab-rows (if mode-p 2 1)))
-                              (emacs-redisplay--header-line-enabled-p buffer)))
+                              (emacs-redisplay--header-line-enabled-p buffer window)))
                (header-rows (+ tab-rows (if header-p 1 0)))
                (content-height (- height header-rows (if mode-p 1 0)))
                (numbers (emacs-redisplay--ml-local
@@ -15032,7 +15048,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                 (unless (equal mode-key (aref cache index))
                   (emacs-redisplay--fill-row
                    row (emacs-redisplay--cached-format-line-glyphs
-                        (emacs-redisplay--mode-line-format buffer) buffer
+                        (emacs-redisplay--mode-line-format buffer window) buffer
                         width mode-face (car spans)) width nil nil)
                   (aset cache index mode-key)
                   (aset dirty index (/= old-hash
@@ -15044,7 +15060,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                 (unless (equal header-key (aref cache index))
                   (emacs-redisplay--fill-row
                    row (emacs-redisplay--cached-format-line-glyphs
-                        (emacs-redisplay--header-line-format buffer) buffer
+                        (emacs-redisplay--header-line-format buffer window) buffer
                         width 'header-line (cadr spans)) width nil nil)
                   (aset cache index header-key)
                   (aset dirty index (/= old-hash
@@ -15284,11 +15300,11 @@ replacement ranges render once, and overlay strings contribute to row width."
          (body-width (max 1 (- footer-width native-body-reservation)))
          (minibuffer-p (emacs-window-window-parameter window 'minibuffer))
          (mode-p (and (not minibuffer-p) emacs-redisplay-paint-mode-line-p (> height 1)
-                      (emacs-redisplay--mode-line-format buffer)))
+                      (emacs-redisplay--mode-line-format buffer window)))
          (tab (aref new-fp 48))
          (header-index (if tab 1 0))
          (header-p (and (not minibuffer-p) (> height (+ header-index (if mode-p 2 1)))
-                        (emacs-redisplay--header-line-enabled-p buffer)))
+                        (emacs-redisplay--header-line-enabled-p buffer window)))
          (header-rows (+ header-index (if header-p 1 0)))
          (content-height (- height header-rows (if mode-p 1 0)))
          (row-height (emacs-frame-frame-char-height))
@@ -15632,7 +15648,7 @@ replacement ranges render once, and overlay strings contribute to row width."
         (unless (and (not fresh-matrix-p) (equal key (aref cache r)))
           (emacs-redisplay--fill-row row
                                      (emacs-redisplay--cached-format-line-glyphs
-                                      (emacs-redisplay--mode-line-format buffer) buffer footer-width face spans)
+                                      (emacs-redisplay--mode-line-format buffer window) buffer footer-width face spans)
                                      width nil nil)
           (aset cache r key)
           (setf (emacs-redisplay-glyph-row-pixel-height row) nil)
@@ -15654,7 +15670,7 @@ replacement ranges render once, and overlay strings contribute to row width."
         (unless (and (not fresh-matrix-p) (equal key (aref cache header-index)))
           (emacs-redisplay--fill-row row
                                      (emacs-redisplay--cached-format-line-glyphs
-                                      (emacs-redisplay--header-line-format buffer) buffer footer-width
+                                      (emacs-redisplay--header-line-format buffer window) buffer footer-width
                                       'header-line spans)
                                      width nil nil)
           (aset cache header-index key)

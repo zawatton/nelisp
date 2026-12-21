@@ -60,8 +60,8 @@
 (declare-function emacs-redisplay--gui-rows-p "emacs-redisplay" (window))
 (declare-function emacs-redisplay--screen-row-starts "emacs-redisplay" (window start end))
 (declare-function emacs-redisplay--move-by-visible-lines "emacs-redisplay" (buffer position count))
-(declare-function emacs-redisplay--mode-line-format "emacs-redisplay" (buffer))
-(declare-function emacs-redisplay--header-line-enabled-p "emacs-redisplay" (buffer))
+(declare-function emacs-redisplay--mode-line-format "emacs-redisplay" (buffer &optional window))
+(declare-function emacs-redisplay--header-line-enabled-p "emacs-redisplay" (buffer &optional window))
 
 ;; GNU window.c initializes this before loading window.el.
 (defvar window-persistent-parameters (list (cons 'clone-of t))
@@ -667,10 +667,10 @@ With PAGE, AMOUNT stands for that many rows of the default height."
                         (emacs-redisplay--window-xcb-p w))))
           (let* ((buffer (emacs-window-window-buffer w))
                  (mode (if (and (> lines 1) emacs-redisplay-paint-mode-line-p
-                                (emacs-redisplay--mode-line-format buffer))
+                                (emacs-redisplay--mode-line-format buffer w))
                            1 0))
                  (header (if (and (> lines (+ tab mode 1))
-                                  (emacs-redisplay--header-line-enabled-p buffer))
+                                  (emacs-redisplay--header-line-enabled-p buffer w))
                              1 0))
                  (row-height (frame-char-height frame))
                  (tab-metric (and (> tab 0)

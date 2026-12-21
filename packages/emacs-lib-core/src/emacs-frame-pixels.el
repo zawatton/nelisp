@@ -329,10 +329,10 @@ selection, or buffer-local state is changed."
     (cond
      ((and (eq area 'mode-line)
            (fboundp 'emacs-redisplay--mode-line-format))
-      (emacs-redisplay--mode-line-format buffer))
+      (emacs-redisplay--mode-line-format buffer window))
      ((and (eq area 'header-line)
            (fboundp 'emacs-redisplay--header-line-format))
-      (emacs-redisplay--header-line-format buffer))
+      (emacs-redisplay--header-line-format buffer window))
      ((and variable buffer (fboundp 'nelisp-ec-buffer-p)
            (nelisp-ec-buffer-p buffer)
            (fboundp 'nelisp-ec-with-current-buffer))
