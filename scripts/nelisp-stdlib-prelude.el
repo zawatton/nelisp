@@ -34074,32 +34074,11 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
   '((+ 4 . 2) (- 5 . 2) (< 6 . 2) (= 13 . 2) (> 14 . 2) (1+ 7 . 1) (1- 15 . 1))
   "Function -> (OPCODE . ARITY) of the VM's fixnum fast paths.")
 
-;; Slow-path tripwire hook.  The runtime (nl_slow_trip) calls this only when
-;; NELISP_SLOW_TRIP is set: KIND is 1 for an FX activation and 0 for a
-;; tree-evaluator closure call; NAME is the called symbol or nil.  Each
-;; (KIND . NAME) is reported once.  NELISP_SLOW_TRIP=error signals; any other
-;; value logs "fx NAME" / "tree NAME" ("?" when unnamed) to
-;; NELISP_SLOW_TRIP_FILE (appended) or to stderr.
-(defvar nelisp--slow-trip-seen nil)
-(defvar nelisp--slow-trip-anon-count 0)
+;; Slow-path tripwire stub (the runtime calls this only when NELISP_SLOW_TRIP is
+;; set): load the real hook, tools/ai/nelisp-slow-trip-hook.el, then call it.
 (defun nelisp--slow-trip (kind name)
-  (let* ((table (or nelisp--slow-trip-seen
-                    (setq nelisp--slow-trip-seen (make-hash-table :test 'equal))))
-         (label (if (eq kind 1) "fx" "tree"))
-         (shown (if (and name (symbolp name)) (symbol-name name) "?"))
-         (key (concat label " " shown)))
-    (when (equal shown "?")
-      (setq nelisp--slow-trip-anon-count (1+ nelisp--slow-trip-anon-count)))
-    (unless (gethash key table)
-      (puthash key t table)
-      (if (equal (getenv "NELISP_SLOW_TRIP") "error")
-          (error "NELISP_SLOW_TRIP: slow path entered: %s" key)
-        (let ((file (getenv "NELISP_SLOW_TRIP_FILE"))
-              (line (concat key "\n")))
-          (if (and file (> (length file) 0))
-              (write-region line nil file t 'silent)
-            (mapc #'external-debugging-output (string-to-list line))))))
-    nil))
+  (load (concat (getenv "NELISP_HOME") "/tools/ai/nelisp-slow-trip-hook.el") nil t)
+  (nelisp--slow-trip kind name))
 
 (defvar nelisp--fx-callees (make-hash-table :test 'eq)
   "Function -> names whose compiled code calls it.")

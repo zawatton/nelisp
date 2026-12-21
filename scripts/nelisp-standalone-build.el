@@ -44948,8 +44948,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (if (if (= (logand sym 7) 6) (= (wf_bytecode_w_symobj_p sym) 0) 1) 0
           (if (= (nl_sym_direct_env_p env) 0) 0
             (let* ((slot (frame-alloc-or-heap 8 :word))
-                   (rc (let* ((r0 (nl_ent_plain_value_s sym slot))) (if (= r0 0) 0 (bf_local_read_after_plain_s env sym slot r0)))))
-              (if (/= rc 0) 0
+                   (rc (nl_ent_plain_value_s sym slot)))
+              (if (if (= rc 0) 0 (bf_local_read_after_plain_s env sym slot rc)) 0
                 (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 slot 0)) 1)
                     (if (= (bf_keyword_raw sym) 1) 7 3)
                   7)))))))
@@ -44958,8 +44958,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (if (if (= (logand sym 7) 6) (= (wf_bytecode_w_symobj_p sym) 0) 1) 0
           (if (= (nl_sym_direct_env_p env) 0) 0
             (let* ((slot (frame-alloc-or-heap 8 :word))
-                   (rc (let* ((r0 (nl_ent_plain_value_s sym slot))) (if (= r0 0) 0 (bf_local_read_after_plain_s env sym slot r0)))))
-              (if (/= rc 0) 0
+                   (rc (nl_ent_plain_value_s sym slot)))
+              (if (if (= rc 0) 0 (bf_local_read_after_plain_s env sym slot rc)) 0
                 (let* ((value (ptr-read-u64 slot 0)))
                   (if (= (wf_bytecode_w_unbound_p env value) 1)
                       (if (= (bf_keyword_raw sym) 1) sym 0)
