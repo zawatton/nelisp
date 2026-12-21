@@ -400,9 +400,28 @@
                         (emacs-frame--runtime-ref target 'visible)))
             (emacs-frame--runtime-ref target 'parameters)))))
 
-(fset 'frame-parameter
-      #'(lambda (frame parameter)
-         (cdr (assq parameter (frame-parameters frame)))))
+(defun emacs-frame--runtime-frame-parameter (frame parameter)
+  "Return FRAME's PARAMETER, as (cdr (assq PARAMETER (frame-parameters FRAME))).
+A live runtime frame record answers a parameter that `frame-parameters'
+does not compute or overlay straight from the record's own parameter
+alist, the entry `frame-parameters' would return first; window edge
+functions ask for scroll-bar parameters several times a cursor key.
+Every other query builds the parameter list as before."
+  (if (and frame
+           (symbolp parameter)
+           ;; Computed here, or overlaid by the shared frame's geometry.
+           (not (memq parameter '(width height pixel-width pixel-height left
+                                  top name visibility menu-bar-lines
+                                  tool-bar-lines)))
+           (not (and (fboundp 'emacs-frame-p) (emacs-frame-p frame)))
+           (emacs-frame--runtime-live-p frame))
+      (cdr (assq parameter (emacs-frame--runtime-ref frame 'parameters)))
+    (cdr (assq parameter (frame-parameters frame)))))
+
+(when (fboundp 'byte-compile)
+  (byte-compile 'emacs-frame--runtime-frame-parameter))
+
+(fset 'frame-parameter #'emacs-frame--runtime-frame-parameter)
 
 (fset 'set-frame-parameter
       #'(lambda (frame parameter value)

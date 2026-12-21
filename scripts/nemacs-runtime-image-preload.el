@@ -1885,8 +1885,10 @@ image startup."
                 (emacs-frame--runtime-ref target 'parameters))))))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-parameter))
     (fset 'frame-parameter
-          #'(lambda (frame parameter)
-             (cdr (assq parameter (frame-parameters frame))))))
+          (if (fboundp 'emacs-frame--runtime-frame-parameter)
+              #'emacs-frame--runtime-frame-parameter
+            #'(lambda (frame parameter)
+               (cdr (assq parameter (frame-parameters frame)))))))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'set-frame-parameter))
     (fset 'set-frame-parameter
           #'(lambda (frame parameter value)
