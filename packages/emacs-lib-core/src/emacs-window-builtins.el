@@ -658,9 +658,13 @@ With PAGE, AMOUNT stands for that many rows of the default height."
            (tab (emacs-window--tab-line-rows w))
            (pixels-p (and pixelwise (not (eq pixelwise 'remap))))
            (frame (window-frame w)))
-      (if (and (not mini) (not noninteractive) (display-graphic-p frame)
-               (fboundp 'emacs-redisplay--window-xcb-p)
-               (emacs-redisplay--window-xcb-p w))
+      ;; Graphic and terminal frames paint the same rows: the text area is
+      ;; what the mode line, header line and tab line leave.
+      (if (and (not mini) (not noninteractive)
+               (fboundp 'emacs-redisplay--header-line-enabled-p)
+               (or (not (display-graphic-p frame))
+                   (and (fboundp 'emacs-redisplay--window-xcb-p)
+                        (emacs-redisplay--window-xcb-p w))))
           (let* ((buffer (emacs-window-window-buffer w))
                  (mode (if (and (> lines 1) emacs-redisplay-paint-mode-line-p
                                 (emacs-redisplay--mode-line-format buffer))
