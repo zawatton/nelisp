@@ -5,3 +5,7 @@ advice--interactive-form	Not a lost tier: the FX record is made when the functio
 advice--interactive-form-1	Same as advice--interactive-form: fx again after use, checked 2026-12-20.
 files--coding-converter	deleted; files--encode-file-text and files--decode-file-bytes replace it
 loop	Removed on purpose: GNU 31.1 has no loop alias after startup, and it coloured loop as a macro.
+emacs-redisplay--fallback-row-height	removed in 165081ce8; no callers
+emacs-redisplay--pixel-centered-start	removed in 165081ce8; no callers
+nelisp--slow-trip	Runtime tripwire stub, called only when NELISP_SLOW_TRIP is set; loads tools/ai/nelisp-slow-trip-hook.el on first use.
+emacs-window-builtins--root-start	Minibuffer-window case split out of native frame-root-window to keep its baked body small (size gate); window-parameter check per call; make native later.
