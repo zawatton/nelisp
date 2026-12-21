@@ -5253,6 +5253,29 @@ Once a run has measured its font, printable ASCII needs no further lookup."
                    (setq found (plist-get spec :height))))
                found)))))
 
+(defun emacs-redisplay--face-box-padding (face)
+  "Return the top and bottom line width of FACE's box, or 0.
+GNU adds it above and below the text of a box with a positive width."
+  (let* ((plist (and face (emacs-redisplay--face-resolve-spec face 0 nil)))
+         (box (and (listp plist) (plist-get plist :box))))
+    (when (and (null box) (symbolp face) face (fboundp 'face-attribute))
+      (setq box (condition-case nil (face-attribute face :box nil t)
+                  (error nil))))
+    (cond
+     ((or (null box) (eq box 'unspecified)) 0)
+     ((integerp box) (max 0 box))
+     ((consp box)
+      (let ((width (if (keywordp (car box))
+                       (if (plist-member box :line-width)
+                           (plist-get box :line-width)
+                         1)
+                     box)))
+        (cond ((integerp width) (max 0 width))
+              ((and (consp width) (integerp (cdr width))) (max 0 (cdr width)))
+              (t 0))))
+     ;; t or a color: a one-pixel box.
+     (t 1))))
+
 (defun emacs-redisplay--face-height-deviates-p (face buffer default-height)
   "Whether FACE in BUFFER requests a height distinct from DEFAULT-HEIGHT."
   (let ((value (emacs-redisplay--face-height-spec face buffer)))
@@ -5342,8 +5365,9 @@ Compared item by item: building the key for each redisplay costs."
             (lambda (face)
               (let ((cell (assq face seen)))
                 (if cell (cdr cell)
-                  (let ((value (emacs-redisplay--face-height-deviates-p
-                                face buffer default-height)))
+                  (let ((value (or (emacs-redisplay--face-height-deviates-p
+                                    face buffer default-height)
+                                   (> (emacs-redisplay--face-box-padding face) 0))))
                     (push (cons face value) seen)
                     value)))))
            (position start)
@@ -5479,6 +5503,10 @@ Compared item by item: building the key for each redisplay costs."
                                        (/ (float size) (max 1.0 renderer-size)))))))
             (unless (/= row-height (emacs-frame-frame-char-height frame))
               (setq row-height nil)))
+          (let ((padding (emacs-redisplay--face-box-padding face)))
+            (when (> padding 0)
+              (setq row-height (+ (or row-height (emacs-frame-frame-char-height frame))
+                                  (* 2 padding)))))
           (let ((result (list family size row-height)))
             (when emacs-redisplay--rebuild-pixel-face-cache
               (puthash key result emacs-redisplay--rebuild-pixel-face-cache))
@@ -7199,8 +7227,8 @@ previous row of the same logical line (Doc 06 E1)."
                   (emacs-redisplay-glyph-pixel-size glyph) (nth 1 metrics)
                   (emacs-redisplay-glyph-pixel-advance glyph) (car-safe advance)
                   (emacs-redisplay-glyph-pixel-height glyph)
-                  (+ (or (nth 2 metrics) (emacs-frame-frame-char-height))
-                     (* 2 padding)))
+                  (or (nth 2 metrics) (+ (emacs-frame-frame-char-height)
+                                         (* 2 padding))))
             (when box
               (push (cons :box box) (emacs-redisplay-glyph-realized-face glyph)))))))
     glyphs))
