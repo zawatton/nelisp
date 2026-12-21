@@ -694,103 +694,80 @@ With PAGE, AMOUNT stands for that many rows of the default height."
 (declare-function nelisp-gui-pango--frame-internal-border-width "nelisp-gui-pango")
 (declare-function nelisp-gui-scrollbar-width "nelisp-gui-scrollbar")
 
-(defun emacs-window-builtins--split-key (w)
-  "Return what W's width depends on inside side-by-side splits, or nil.
-Nil means no split above W is side by side.  Otherwise the flat list holds,
-for each such split, its node, W's branch among its children, and their
-columns and realized pixel widths; then the root's size and realized layout."
-  (let ((node w) (key nil) (beside nil))
-    (while (emacs-window-parent node)
-      (let ((parent (emacs-window-parent node)))
-        (when (eq (emacs-window-direction parent) 'horizontal)
-          (setq beside t)
-          (push parent key)
-          (push node key)
-          (dolist (child (emacs-window-children parent))
-            (push (emacs-window-total-cols child) key)
-            (push (emacs-window-window-parameter
-                   child 'emacs-window--realized-pixel-width)
-                  key)))
-        (setq node parent)))
-    (and beside
-         (cons (emacs-window-total-cols node)
-               (cons (emacs-window-window-parameter
-                      node 'emacs-window--realized-pixel-width)
-                     (cons (emacs-window-window-parameter
-                            node 'emacs-window--realized-layout)
-                           key))))))
+(defun emacs-window-builtins--beside-p (w)
+  "Whether another window shares W's rows: some split above W is side by side."
+  (let ((node (emacs-window-parent w)) (found nil))
+    (while (and node (not found))
+      (setq found (eq (emacs-window-direction node) 'horizontal)
+            node (emacs-window-parent node)))
+    found))
 
-(defun emacs-window-builtins--painted-text-pixels (w split-key)
-  "Return the text width in pixels the painter gives graphic window W, or nil.
-The width is cached in W, keyed on SPLIT-KEY and the frame and fringe
-settings the painter's geometry reads."
-  (when (and (not noninteractive)
-             (fboundp 'nelisp-gui-pango--window-geometry)
-             (fboundp 'nelisp-gui-pango--current-frame)
-             (fboundp 'emacs-redisplay--window-xcb-p)
-             (emacs-redisplay--window-xcb-p w))
-    (let* ((gui-frame (nelisp-gui-pango--current-frame))
-           (key (cons (emacs-frame-frame-pixel-width gui-frame)
-                      (cons (emacs-frame-frame-char-width gui-frame)
-                            (cons (nelisp-gui-pango--frame-internal-border-width
-                                   gui-frame)
-                                  (cons (emacs-frame-frame-parameter
-                                         gui-frame 'vertical-scroll-bars)
-                                        (cons (and (fboundp 'nelisp-gui-scrollbar-width)
-                                                   (nelisp-gui-scrollbar-width))
-                                              (cons (bound-and-true-p nelisp-gui-pango-left-fringe)
-                                                    (cons (bound-and-true-p nelisp-gui-pango-right-fringe)
-                                                          (cons (bound-and-true-p nelisp-gui-pango-margin)
-                                                                split-key)))))))))
-           (cache (emacs-window-window-parameter
-                   w 'emacs-window-builtins--text-pixels)))
-      (if (equal (car cache) key)
-          (cdr cache)
-        (let* ((geometry (ignore-errors
-                           (nelisp-gui-pango--window-geometry w gui-frame)))
-               (pixels (and geometry
-                            (- (plist-get geometry :text-right)
-                               (plist-get geometry :text-left)))))
-          (emacs-window-set-window-parameter
-           w 'emacs-window-builtins--text-pixels (cons key pixels))
-          pixels)))))
+(defun emacs-window-builtins--body-width (w)
+  "Return (COLUMNS . PIXELS) of live window W's body, computed afresh.
+A window as wide as the frame has its columns.  In a side-by-side split a
+graphic window has the text width its painter leaves after the fringes and
+the scroll bar, and a terminal window left of another gives its last column
+to the vertical divider."
+  (let ((frame (window-frame w)))
+    (if (not (emacs-window-builtins--beside-p w))
+        (let ((cols (emacs-window-window-width w)))
+          (cons cols (* cols (frame-char-width frame))))
+      (let* ((gui-frame (and (not noninteractive)
+                             (fboundp 'nelisp-gui-pango--window-geometry)
+                             (fboundp 'nelisp-gui-pango--current-frame)
+                             (fboundp 'emacs-redisplay--window-xcb-p)
+                             (emacs-redisplay--window-xcb-p w)
+                             (nelisp-gui-pango--current-frame)))
+             (text-pixels
+              (and gui-frame
+                   (let ((geometry (ignore-errors
+                                     (nelisp-gui-pango--window-geometry
+                                      w gui-frame))))
+                     (and geometry
+                          (- (plist-get geometry :text-right)
+                             (plist-get geometry :text-left)))))))
+        (if (and (integerp text-pixels) (> text-pixels 0))
+            ;; The painter's own cell width, as its rows wrap by it.
+            (cons (max 1 (/ text-pixels
+                            (max 1 (emacs-frame-frame-char-width gui-frame))))
+                  text-pixels)
+          (let ((cols (if (and (not noninteractive)
+                               (not (display-graphic-p frame))
+                               (< (nth 2 (emacs-window-window-edges w))
+                                  (frame-width frame)))
+                          (max 1 (1- (emacs-window-window-width w)))
+                        (emacs-window-window-width w))))
+            (cons cols (* cols (frame-char-width frame)))))))))
 
 (when (emacs-window-builtins--install-function-p 'window-body-width)
   (defun window-body-width (&optional window pixelwise)
-    "Return live WINDOW's body width in columns or pixels."
+    "Return live WINDOW's body width in columns or pixels.
+The width is kept in the window with the layout tick
+\(`emacs-window--layout-tick') and the fringe and margin settings it was
+computed under; packages ask for it many times per command."
     (let* ((w (emacs-window-builtins--window window))
-           (pixels-p (and pixelwise (not (eq pixelwise 'remap))))
-           ;; Non-nil when another window shares W's rows.  A window as wide
-           ;; as the frame keeps its column count, the fast path of line
-           ;; motion.
-           (split-key (emacs-window-builtins--split-key w)))
-      (if (not split-key)
-          (let ((cols (emacs-window-window-width w)))
-            (if pixels-p (* cols (frame-char-width (window-frame w))) cols))
-        ;; A graphic window's text area is what its painter leaves after
-        ;; the fringes and the scroll bar; rows wrap there.
-        (let* ((text-pixels (emacs-window-builtins--painted-text-pixels
-                             w split-key))
-               (frame (and (not (and (integerp text-pixels) (> text-pixels 0)))
-                           (window-frame w)))
-               (char-width (if frame (frame-char-width frame)
-                             (emacs-frame-frame-char-width
-                              (nelisp-gui-pango--current-frame))))
-               (cols (cond
-                      ((and (integerp text-pixels) (> text-pixels 0))
-                       (max 1 (/ text-pixels char-width)))
-                      ;; A terminal window left of another gives its last
-                      ;; column to the vertical divider.
-                      ((and (not noninteractive) (not (display-graphic-p frame))
-                            (< (nth 2 (emacs-window-window-edges w))
-                               (frame-width frame)))
-                       (max 1 (1- (emacs-window-window-width w))))
-                      (t (emacs-window-window-width w)))))
-          (if pixels-p
-              (if (and (integerp text-pixels) (> text-pixels 0))
-                  text-pixels
-                (* cols char-width))
-            cols))))))
+           (cache (emacs-window-window-parameter
+                   w 'emacs-window-builtins--body-width))
+           (width
+            (if (and cache
+                     (eq (aref cache 0) emacs-window--layout-tick)
+                     (eq (aref cache 1) noninteractive)
+                     (eql (aref cache 2) (bound-and-true-p nelisp-gui-pango-left-fringe))
+                     (eql (aref cache 3) (bound-and-true-p nelisp-gui-pango-right-fringe))
+                     (eql (aref cache 4) (bound-and-true-p nelisp-gui-pango-margin)))
+                (aref cache 5)
+              (let ((fresh (emacs-window-builtins--body-width w)))
+                (emacs-window-set-window-parameter
+                 w 'emacs-window-builtins--body-width
+                 (vector emacs-window--layout-tick noninteractive
+                         (bound-and-true-p nelisp-gui-pango-left-fringe)
+                         (bound-and-true-p nelisp-gui-pango-right-fringe)
+                         (bound-and-true-p nelisp-gui-pango-margin)
+                         fresh))
+                fresh))))
+      (if (and pixelwise (not (eq pixelwise 'remap)))
+          (cdr width)
+        (car width)))))
 
 (when (emacs-window-builtins--install-function-p 'window-max-chars-per-line)
   (defun window-max-chars-per-line (&optional window _face)

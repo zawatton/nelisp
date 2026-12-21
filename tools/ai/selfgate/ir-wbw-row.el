@@ -1,7 +1,8 @@
 ;;; ir-wbw-row.el --- window-body-width in a side-by-side split -*- lexical-binding: t; -*-
 
 ;; Packages ask for the body width of a window many times per command.  In a
-;; side-by-side split it comes from the painter's geometry, cached per window.
+;; side-by-side split it comes from the painter's geometry, cached per window
+;; with the layout tick; the row also checks the cached value.
 
 (load (expand-file-name "gui-font-lock-rows.el" (file-name-directory load-file-name))
       nil t t)
@@ -32,7 +33,13 @@
     (pcf-ir-request 1)
     (unless (and (integerp width) (<= 1 width (window-total-width window)))
       (error "window-body-width gave %S in a split of %S columns"
-             width (window-total-width window))))
+             width (window-total-width window)))
+    ;; The cached width must be what a fresh computation gives.
+    (when (fboundp 'emacs-window-builtins--body-width)
+      (let ((fresh (emacs-window-builtins--body-width window)))
+        (unless (equal (cons width (window-body-width window t)) fresh)
+          (error "window-body-width cached %S, computed %S"
+                 (cons width (window-body-width window t)) fresh)))))
   (princ "IR-ROW-COMPLETE\n"))
 
 ;;; ir-wbw-row.el ends here

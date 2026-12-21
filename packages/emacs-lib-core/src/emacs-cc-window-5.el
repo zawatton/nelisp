@@ -50,6 +50,7 @@ PARAMETER is `new-pixel' or `new-total'; UNIT is the size of a cell in its
 units.  Windows without a requested size keep theirs.  Return t."
   (let ((f (or frame (selected-frame))))
     (unless (frame-live-p f) (signal 'wrong-type-argument (list 'frame-live-p f)))
+    (emacs-window--layout-changed)
     (let ((nodes (list (frame-root-window f))))
       (while nodes
         (let* ((node (pop nodes))
