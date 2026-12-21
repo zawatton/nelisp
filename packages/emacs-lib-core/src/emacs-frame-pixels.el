@@ -56,7 +56,48 @@ menu bar is not a text line); otherwise the menu bar is whole cell rows."
          (pixels (emacs-frame-pixels-top-chrome-height frame)))
     (/ (+ pixels (1- height)) height)))
 
+(defvar emacs-window--layout-tick)
+
+(defvar emacs-frame-pixels--top-offset-cache nil
+  "Last `emacs-frame-pixels-window-top-offset' answer with its inputs.")
+
 (defun emacs-frame-pixels-window-top-offset (&optional frame)
+  "Return the cell rows above FRAME's windows that GNU Emacs leaves out.
+See `emacs-frame-pixels--window-top-offset'.  Window edge functions ask
+for this several times a cursor key; the answer is kept with every input
+it reads and the layout tick, which frame parameter changes advance."
+  (let* ((selected (selected-frame))
+         (shared (if (and frame (emacs-frame-p frame)) frame
+                   (emacs-frame-selected-frame)))
+         (parameters (and shared (emacs-frame-parameters shared)))
+         (cache emacs-frame-pixels--top-offset-cache))
+    (if (and shared cache
+             (eq (aref cache 0) (bound-and-true-p emacs-window--layout-tick))
+             (eq (aref cache 1) selected)
+             (eq (aref cache 2) shared)
+             (eq (aref cache 3) parameters)
+             (eql (aref cache 4) (emacs-frame-menu-bar-lines shared))
+             (eql (aref cache 5) (emacs-frame-tool-bar-lines shared))
+             (eql (aref cache 6) (emacs-frame-tool-bar-pixel-height shared))
+             (eql (aref cache 7) emacs-frame--char-height)
+             (eql (aref cache 8) (cdr (assq 'char-height parameters)))
+             (eql (aref cache 9) (cdr (assq 'menu-bar-pixel-height parameters))))
+        (aref cache 10)
+      (let ((value (emacs-frame-pixels--window-top-offset frame)))
+        (when shared
+          (setq emacs-frame-pixels--top-offset-cache
+                (vector (bound-and-true-p emacs-window--layout-tick)
+                        selected shared parameters
+                        (emacs-frame-menu-bar-lines shared)
+                        (emacs-frame-tool-bar-lines shared)
+                        (emacs-frame-tool-bar-pixel-height shared)
+                        emacs-frame--char-height
+                        (cdr (assq 'char-height parameters))
+                        (cdr (assq 'menu-bar-pixel-height parameters))
+                        value)))
+        value))))
+
+(defun emacs-frame-pixels--window-top-offset (&optional frame)
   "Return the cell rows above FRAME's windows that GNU Emacs leaves out.
 On a graphic frame GNU Emacs draws the menu bar and the tool bar outside
 the frame's native area, so its windows start at row 0; this frame keeps

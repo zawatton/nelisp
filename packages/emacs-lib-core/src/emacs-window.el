@@ -960,6 +960,13 @@ runtime's fixed pseudo-pixel column width."
     (emacs-window--check-leaf w)
     (emacs-window-start w)))
 
+(defun emacs-window--matrix-text-current-p (fingerprint)
+  "Return non-nil when the current buffer's text matches FINGERPRINT."
+  (and (= (buffer-size) (aref fingerprint 1))
+       (= (point-min) (aref fingerprint 3))
+       (= (point-max) (aref fingerprint 4))
+       (equal (buffer-modified-tick) (aref fingerprint 5))))
+
 (defun emacs-window--redisplay-matrix-current-p (handle window)
   "Return non-nil when WINDOW's cached matrix reflects its current buffer."
   (let* ((matrix (and (fboundp 'emacs-redisplay-glyph-matrix)
@@ -975,11 +982,13 @@ runtime's fixed pseudo-pixel column width."
          (equal emacs-redisplay--face-generation (aref fingerprint 24))
          (if (and (fboundp 'emacs-redisplay--standard-buffer-p)
                   (emacs-redisplay--standard-buffer-p buffer))
-             (with-current-buffer buffer
-               (and (= (buffer-size) (aref fingerprint 1))
-                    (= (point-min) (aref fingerprint 3))
-                    (= (point-max) (aref fingerprint 4))
-                    (equal (buffer-modified-tick) (aref fingerprint 5))))
+             ;; `window-line-height' asks this twice a cursor key, nearly
+             ;; always for the current buffer; switching buffers costs more
+             ;; than the comparisons.
+             (if (eq buffer (current-buffer))
+                 (emacs-window--matrix-text-current-p fingerprint)
+               (with-current-buffer buffer
+                 (emacs-window--matrix-text-current-p fingerprint)))
            (and (fboundp 'nelisp-ec-buffer-p) (nelisp-ec-buffer-p buffer)
                 (= (nelisp-ec-buffer-size buffer) (aref fingerprint 1))
                 (equal (list (nelisp-ec-buffer-text-tick buffer)

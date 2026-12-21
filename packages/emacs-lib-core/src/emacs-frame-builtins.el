@@ -321,6 +321,25 @@ GNU batch Emacs; text and window geometry change before cached dimensions."
     (unless (emacs-frame-dead-p frame)
       (mapcar (lambda (entry) (cons (car entry) (cdr entry)))
               (emacs-frame-frame-parameters frame)))))
+(defun emacs-frame-builtins--shared-parameter (frame parameter)
+  "Return shared FRAME's PARAMETER as `emacs-frame-frame-parameters' has it.
+That alist copies every parameter to answer one; window edge functions ask
+for scroll-bar parameters several times a cursor key.  As there, a stored
+parameter wins over the frame's own fields."
+  (let ((entry (assq parameter (emacs-frame-parameters frame))))
+    (if entry
+        (cdr entry)
+      (pcase parameter
+        ('width (emacs-frame-width frame))
+        ('height (emacs-frame-height frame))
+        ('pixel-width (emacs-frame-pixel-width frame))
+        ('pixel-height (emacs-frame-pixel-height frame))
+        ('left (emacs-frame-left frame))
+        ('top (emacs-frame-top frame))
+        ('name (emacs-frame-name frame))
+        ('visibility (emacs-frame-visible frame))
+        ('tab-bar-lines 0)))))
+
 (defun emacs-frame-builtins--frame-parameter (frame parameter)
   "Return FRAME's PARAMETER, checking the frame before the symbol.
 Reads the parameter alist itself rather than the fresh copy
@@ -330,7 +349,7 @@ value is returned, and the copy shares it."
     (unless (symbolp parameter)
       (signal 'wrong-type-argument (list 'symbolp parameter)))
     (unless (emacs-frame-dead-p frame)
-      (cdr (assq parameter (emacs-frame-frame-parameters frame))))))
+      (emacs-frame-builtins--shared-parameter frame parameter))))
 
 (defun emacs-frame-builtins--public-shared-frame (&optional frame)
   "Return FRAME's shared record, resolving a registered native twin."
@@ -476,7 +495,7 @@ scroll bar thickness.  Return nil for other parameters and text frames."
              (not (memq parameter '(width height left top menu-bar-lines
                                     tool-bar-lines)))
              (not (emacs-frame-dead-p candidate)))
-        (cdr (assq parameter (emacs-frame-frame-parameters candidate)))
+        (emacs-frame-builtins--shared-parameter candidate parameter)
       (emacs-frame-builtins--public-frame-parameter-1 candidate frame parameter))))
 
 (defun emacs-frame-builtins--public-frame-parameter-1 (candidate frame parameter)

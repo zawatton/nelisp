@@ -664,9 +664,10 @@ With PAGE, AMOUNT stands for that many rows of the default height."
       ;; what the mode line, header line and tab line leave.
       (if (and (not mini) (not noninteractive)
                (fboundp 'emacs-redisplay--header-line-enabled-p)
-               (or (not (display-graphic-p frame))
-                   (and (fboundp 'emacs-redisplay--window-xcb-p)
-                        (emacs-redisplay--window-xcb-p w))))
+               ;; The XCB test is the cheaper one.
+               (or (and (fboundp 'emacs-redisplay--window-xcb-p)
+                        (emacs-redisplay--window-xcb-p w))
+                   (not (display-graphic-p frame))))
           (let* ((buffer (emacs-window-window-buffer w))
                  (mode (if (and (> lines 1) emacs-redisplay-paint-mode-line-p
                                 (emacs-redisplay--mode-line-format buffer w))
