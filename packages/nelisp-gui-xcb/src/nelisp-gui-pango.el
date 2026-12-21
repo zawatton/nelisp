@@ -3041,7 +3041,62 @@ ITERATION-GUARD, when non-nil, is called once for each visited row."
         (nelisp-gui-pango-run r text
                              (if row-face (nelisp-gui-pango--merge-paint-face row-face face) face)
                              (+ left start) top span
-                             offset advance family size)))))
+                             offset advance family size)))
+    (when nelisp-gui-pango--region
+      (nelisp-gui-pango--paint-region-extend r glyph-row runs left top width))))
+
+(defvar nelisp-gui-pango--region-extend-cache nil
+  "(TICK . EXTEND) for the `region' face's :extend attribute.")
+
+(defun nelisp-gui-pango--region-extend-p ()
+  "Return non-nil when the `region' face extends to the window edge."
+  (let ((tick (and (boundp 'emacs-cc-xfaces-1-change-tick)
+                   emacs-cc-xfaces-1-change-tick)))
+    (if (and tick (eql (car nelisp-gui-pango--region-extend-cache) tick))
+        (cdr nelisp-gui-pango--region-extend-cache)
+      (let ((extend (and (fboundp 'face-attribute)
+                         (eq t (condition-case nil
+                                   (face-attribute 'region :extend (selected-frame) t)
+                                 (error nil))))))
+        (setq nelisp-gui-pango--region-extend-cache (cons tick extend))
+        extend))))
+
+(defun nelisp-gui-pango--paint-region-extend (r glyph-row runs left top _used)
+  "Fill GLYPH-ROW after its text with the region color, as GNU's :extend.
+GNU extends the region face past the end of a line whose newline is in
+the region."
+  (let ((region nelisp-gui-pango--region)
+        (end (emacs-redisplay-glyph-row-end-pos glyph-row)))
+    (when (and end
+               (not (memq (car-safe nelisp-gui-pango--row-input) '(:mode :tab :header)))
+               (not (emacs-redisplay-glyph-row-continuation-p glyph-row))
+               (eq (emacs-redisplay-glyph-row-direction glyph-row) 'left-to-right)
+               ;; END follows the row's newline.
+               (progn (setq end (+ end (or nelisp-gui-pango--row-pos-delta 0) -1))
+                      (and (<= (car region) end) (< end (cdr region))))
+               (nelisp-gui-pango--region-extend-p))
+      (let* ((cell nelisp-gui-pango-cell-width)
+             (text-end (* left cell)))
+        (dolist (run runs)
+          (setq text-end
+                (max text-end
+                     (+ (* (+ left (nth 2 run)) cell) (or (nth 4 run) 0)
+                        (or (nth 5 run) (* (nth 3 run) cell))))))
+        (let ((x (+ nelisp-gui-pango--row-inset text-end))
+              ;; The glyph vector spans the window's text columns.
+              (x-end (+ nelisp-gui-pango--row-inset
+                        (* (+ left (length (emacs-redisplay-glyph-row-glyphs glyph-row)))
+                           cell)))
+              (y (+ (* top nelisp-gui-pango-line-height)
+                    nelisp-gui-pango--body-y-offset
+                    (or nelisp-gui-pango--row-y-offset 0))))
+          (when (< x x-end)
+            (nelisp-gui-pango--source
+             r (nelisp-gui-pango--color (nelisp-gui-pango--region-background) nil))
+            (nelisp-gui-pango--rect
+             r x y (- x-end x)
+             (or nelisp-gui-pango--current-row-height nelisp-gui-pango-line-height))
+            (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1))))))))
 
 (defun nelisp-gui-pango--paint-mode-line-cells
     (r glyph-row columns left top row-height row-y-offset)
