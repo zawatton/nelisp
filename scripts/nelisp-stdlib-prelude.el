@@ -34077,8 +34077,10 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
 ;; Slow-path tripwire stub (the runtime calls this only when NELISP_SLOW_TRIP is
 ;; set): load the real hook, tools/ai/nelisp-slow-trip-hook.el, then call it.
 (defun nelisp--slow-trip (kind name)
-  (load (concat (getenv "NELISP_HOME") "/tools/ai/nelisp-slow-trip-hook.el") nil t)
-  (nelisp--slow-trip kind name))
+  ;; Calls before the environment is initialised (cold boot) are dropped.
+  (when (getenv "NELISP_HOME")
+    (load (concat (getenv "NELISP_HOME") "/tools/ai/nelisp-slow-trip-hook.el") nil t)
+    (nelisp--slow-trip kind name)))
 
 (defvar nelisp--fx-callees (make-hash-table :test 'eq)
   "Function -> names whose compiled code calls it.")
