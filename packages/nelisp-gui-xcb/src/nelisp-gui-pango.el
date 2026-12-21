@@ -2693,12 +2693,16 @@ POINT on MATRIX's current rows."
       (nelisp-gui-xcb-fast-call "cairo_clip" [:void :pointer] cr)
       (nelisp-gui-pango--source renderer background)
       (nelisp-gui-xcb-fast-call "cairo_paint" [:void :pointer] cr)
-      ;; A neighbouring glyph can overhang into this stripe.  Redraw the full
-      ;; row through the same painter as a full update so that ink on either
-      ;; side of the cell boundary is restored under the clip.
-      (nelisp-gui-pango-row
-       renderer row (nth 0 edges) (+ (nth 1 edges) row-index)
-       (min (length glyphs) used))
+      ;; A neighbouring glyph can overhang into this stripe.  Redraw the row
+      ;; through the same painter as a full update so that ink on either
+      ;; side of the cell boundary is restored under the clip; runs away
+      ;; from the cell and its two neighbours cannot reach the clip.
+      (let ((nelisp-gui-pango--row-paint-pixels
+             (cons (- offset nelisp-gui-pango-cell-width)
+                   (+ offset restore-width nelisp-gui-pango-cell-width))))
+        (nelisp-gui-pango-row
+         renderer row (nth 0 edges) (+ (nth 1 edges) row-index)
+         (min (length glyphs) used)))
       (nelisp-gui-xcb-fast-call "cairo_restore" [:void :pointer] cr))))
 
 (defun nelisp-gui-pango--cursor-shape (frame buffer)
@@ -2997,6 +3001,12 @@ ITERATION-GUARD, when non-nil, is called once for each visited row."
 (defvar nelisp-gui-pango--row-number-field nil
   "Padded number text and realized face for the row being painted.")
 
+(defvar nelisp-gui-pango--row-paint-pixels nil
+  "Nil, or (LO . HI): paint only runs whose ink box meets row pixels LO..HI.
+Pixels count from the row's first text column.  Restoring the old cursor
+cell binds it to the cell and one cell on either side, all that its clip
+can show.")
+
 (defun nelisp-gui-pango-row (r glyph-row left top width)
   "Paint the shared matrix row, reusing glyph grouping when its inputs match."
   (let* ((nelisp-gui-pango-baseline (nelisp-gui-pango--row-baseline glyph-row))
@@ -3038,10 +3048,17 @@ ITERATION-GUARD, when non-nil, is called once for each visited row."
       (let ((text (nth 0 run)) (face (nth 1 run)) (start (nth 2 run))
             (span (nth 3 run)) (offset (nth 4 run)) (advance (nth 5 run))
             (family (nth 6 run)) (size (nth 7 run)))
-        (nelisp-gui-pango-run r text
-                             (if row-face (nelisp-gui-pango--merge-paint-face row-face face) face)
-                             (+ left start) top span
-                             offset advance family size)))
+        (unless (and nelisp-gui-pango--row-paint-pixels
+                     (let ((x (+ (* start nelisp-gui-pango-cell-width)
+                                 (or offset 0))))
+                       (or (>= x (cdr nelisp-gui-pango--row-paint-pixels))
+                           (<= (+ x (or advance
+                                        (* span nelisp-gui-pango-cell-width)))
+                               (car nelisp-gui-pango--row-paint-pixels)))))
+          (nelisp-gui-pango-run r text
+                               (if row-face (nelisp-gui-pango--merge-paint-face row-face face) face)
+                               (+ left start) top span
+                               offset advance family size))))
     (when nelisp-gui-pango--region
       (nelisp-gui-pango--paint-region-extend r glyph-row runs left top width))))
 
