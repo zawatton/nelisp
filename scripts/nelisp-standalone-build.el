@@ -44873,24 +44873,23 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                     (bf_boundp_value_w (heap-read-u64 (wf_word_view sym) 8) env)
                   (nl_abi_fail (bf_wrong_type_symbolp (wf_word_view sym)) 0))
               (nl_abi_fail (bf_wrong_type_symbolp (wf_word_view sym)) 0))))))
-    (defun bf_plain_or_local_read_s (env sym slot)
-      ;; 0 publishes SYM's value cell at SLOT (Qunbound included); 2 declines.
-      ;; A plain cell reads as before. An untrapped LOCALIZED symbol (hdr
-      ;; kind 4, redirect 2; main thread) reads the selected buffer's cell
-      ;; as the VM's varref does, so boundp/symbol-value of an automatically
-      ;; buffer-local variable need no argv call.
-      (let* ((rc (nl_ent_plain_value_s sym slot)))
-        (if (= rc 0) 0
-          (if (/= (logand sym 7) 6) rc
-            (if (/= (logand (ptr-read-u64 (- sym 6) 0) 831) 516) rc
-              (if (/= (ptr-read-u64 env 168) 0) rc
-                (wf_bytecode_w_local_read_s env sym slot)))))))
+    (defun bf_local_read_after_plain_s (env sym slot rc)
+      ;; RC is the declined plain read (2). 0 publishes SYM's value cell at
+      ;; SLOT (Qunbound included); 2 declines. An untrapped LOCALIZED symbol
+      ;; (hdr kind 4, redirect 2; main thread) reads the selected buffer's
+      ;; cell as the VM's varref does, so boundp/symbol-value of an
+      ;; automatically buffer-local variable need no argv call. The plain
+      ;; read stays inline in the callers so plain symbols pay no extra call.
+      (if (/= (logand sym 7) 6) rc
+        (if (/= (logand (ptr-read-u64 (- sym 6) 0) 831) 516) rc
+          (if (/= (ptr-read-u64 env 168) 0) rc
+            (wf_bytecode_w_local_read_s env sym slot)))))
     (defun bf_boundp_fast_w (sym env)
       (if (or (= sym 3) (= sym 7)) 7
         (if (if (= (logand sym 7) 6) (= (wf_bytecode_w_symobj_p sym) 0) 1) 0
           (if (= (nl_sym_direct_env_p env) 0) 0
             (let* ((slot (frame-alloc-or-heap 8 :word))
-                   (rc (bf_plain_or_local_read_s env sym slot)))
+                   (rc (let* ((r0 (nl_ent_plain_value_s sym slot))) (if (= r0 0) 0 (bf_local_read_after_plain_s env sym slot r0)))))
               (if (/= rc 0) 0
                 (if (= (wf_bytecode_w_unbound_p env (ptr-read-u64 slot 0)) 1)
                     (if (= (bf_keyword_raw sym) 1) 7 3)
@@ -44900,7 +44899,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (if (if (= (logand sym 7) 6) (= (wf_bytecode_w_symobj_p sym) 0) 1) 0
           (if (= (nl_sym_direct_env_p env) 0) 0
             (let* ((slot (frame-alloc-or-heap 8 :word))
-                   (rc (bf_plain_or_local_read_s env sym slot)))
+                   (rc (let* ((r0 (nl_ent_plain_value_s sym slot))) (if (= r0 0) 0 (bf_local_read_after_plain_s env sym slot r0)))))
               (if (/= rc 0) 0
                 (let* ((value (ptr-read-u64 slot 0)))
                   (if (= (wf_bytecode_w_unbound_p env value) 1)
