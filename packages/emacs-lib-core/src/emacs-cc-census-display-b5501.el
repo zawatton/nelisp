@@ -173,10 +173,13 @@ Return a mouse position list, or a frame position outside all windows."
         (let* ((edges (emacs-cc-census-display-b5501--edges window))
                (wx (- x (car edges))) (wy (- y (cadr edges)))
                (height (- (nth 3 edges) (nth 1 edges)))
-               (tab (window-tab-line-height window))
-               (header (window-header-line-height window))
-               (mode (if (window-minibuffer-p window) 0
-                       (window-mode-line-height window)))
+               ;; These coordinates count cells, so each line shown takes
+               ;; one row whatever its height in pixels.
+               (tab (if (> (window-tab-line-height window) 0) 1 0))
+               (header (if (> (window-header-line-height window) 0) 1 0))
+               (mode (if (or (window-minibuffer-p window)
+                             (= (window-mode-line-height window) 0))
+                         0 1))
                (margins (window-margins window))
                (left (or (car margins) 0))
                (right (or (cdr margins) 0))

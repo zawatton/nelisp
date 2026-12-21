@@ -60,8 +60,8 @@
 (declare-function emacs-redisplay--gui-rows-p "emacs-redisplay" (window))
 (declare-function emacs-redisplay--screen-row-starts "emacs-redisplay" (window start end))
 (declare-function emacs-redisplay--move-by-visible-lines "emacs-redisplay" (buffer position count))
-(declare-function emacs-redisplay--mode-line-format "emacs-redisplay" (buffer))
-(declare-function emacs-redisplay--header-line-enabled-p "emacs-redisplay" (buffer))
+(declare-function emacs-redisplay--mode-line-format "emacs-redisplay" (buffer &optional window))
+(declare-function emacs-redisplay--header-line-enabled-p "emacs-redisplay" (buffer &optional window))
 
 ;; GNU window.c initializes this before loading window.el.
 (defvar window-persistent-parameters (list (cons 'clone-of t))
@@ -658,15 +658,19 @@ With PAGE, AMOUNT stands for that many rows of the default height."
            (tab (emacs-window--tab-line-rows w))
            (pixels-p (and pixelwise (not (eq pixelwise 'remap))))
            (frame (window-frame w)))
-      (if (and (not mini) (not noninteractive) (display-graphic-p frame)
-               (fboundp 'emacs-redisplay--window-xcb-p)
-               (emacs-redisplay--window-xcb-p w))
+      ;; Graphic and terminal frames paint the same rows: the text area is
+      ;; what the mode line, header line and tab line leave.
+      (if (and (not mini) (not noninteractive)
+               (fboundp 'emacs-redisplay--header-line-enabled-p)
+               (or (not (display-graphic-p frame))
+                   (and (fboundp 'emacs-redisplay--window-xcb-p)
+                        (emacs-redisplay--window-xcb-p w))))
           (let* ((buffer (emacs-window-window-buffer w))
                  (mode (if (and (> lines 1) emacs-redisplay-paint-mode-line-p
-                                (emacs-redisplay--mode-line-format buffer))
+                                (emacs-redisplay--mode-line-format buffer w))
                            1 0))
                  (header (if (and (> lines (+ tab mode 1))
-                                  (emacs-redisplay--header-line-enabled-p buffer))
+                                  (emacs-redisplay--header-line-enabled-p buffer w))
                              1 0))
                  (row-height (frame-char-height frame))
                  (tab-metric (and (> tab 0)
@@ -680,14 +684,95 @@ With PAGE, AMOUNT stands for that many rows of the default height."
         (let ((height (max 1 (- lines (if mini 0 1) tab))))
           (if pixels-p (* height (frame-char-height frame)) height))))))
 
+(defvar nelisp-gui-pango-left-fringe)
+(defvar nelisp-gui-pango-right-fringe)
+(defvar nelisp-gui-pango-margin)
+(declare-function emacs-frame-frame-pixel-width "emacs-frame")
+(declare-function emacs-frame-frame-char-width "emacs-frame")
+(declare-function nelisp-gui-pango--window-geometry "nelisp-gui-pango")
+(declare-function nelisp-gui-pango--current-frame "nelisp-gui-pango")
+(declare-function nelisp-gui-pango--frame-internal-border-width "nelisp-gui-pango")
+(declare-function nelisp-gui-scrollbar-width "nelisp-gui-scrollbar")
+
+(defun emacs-window-builtins--beside-p (w)
+  "Whether another window shares W's rows: some split above W is side by side."
+  (let ((node (emacs-window-parent w)) (found nil))
+    (while (and node (not found))
+      (setq found (eq (emacs-window-direction node) 'horizontal)
+            node (emacs-window-parent node)))
+    found))
+
+(defun emacs-window-builtins--body-width (w)
+  "Return (COLUMNS . PIXELS) of live window W's body, computed afresh.
+A window as wide as the frame has its columns.  In a side-by-side split a
+graphic window has the text width its painter leaves after the fringes and
+the scroll bar, and a terminal window left of another gives its last column
+to the vertical divider."
+  (let ((frame (window-frame w)))
+    (if (not (emacs-window-builtins--beside-p w))
+        (let ((cols (emacs-window-window-width w)))
+          (cons cols (* cols (frame-char-width frame))))
+      (let* ((gui-frame (and (not noninteractive)
+                             (fboundp 'nelisp-gui-pango--window-geometry)
+                             (fboundp 'nelisp-gui-pango--current-frame)
+                             (fboundp 'emacs-redisplay--window-xcb-p)
+                             (emacs-redisplay--window-xcb-p w)
+                             (nelisp-gui-pango--current-frame)))
+             (text-pixels
+              (and gui-frame
+                   (let ((geometry (ignore-errors
+                                     (nelisp-gui-pango--window-geometry
+                                      w gui-frame))))
+                     (and geometry
+                          (- (plist-get geometry :text-right)
+                             (plist-get geometry :text-left)))))))
+        (if (and (integerp text-pixels) (> text-pixels 0))
+            ;; The painter's own cell width, as its rows wrap by it.
+            (cons (max 1 (/ text-pixels
+                            (max 1 (emacs-frame-frame-char-width gui-frame))))
+                  text-pixels)
+          (let ((cols (if (and (not noninteractive)
+                               (not (display-graphic-p frame))
+                               (< (nth 2 (emacs-window-window-edges w))
+                                  (frame-width frame)))
+                          (max 1 (1- (emacs-window-window-width w)))
+                        (emacs-window-window-width w))))
+            (cons cols (* cols (frame-char-width frame)))))))))
+
+(defun emacs-window-builtins--body-width-cached (window pixelwise)
+  "Return live WINDOW's body width in columns, or pixels when PIXELWISE.
+The width is kept in the window with the layout tick
+\(`emacs-window--layout-tick') and the fringe and margin settings it was
+computed under; packages ask for it many times per command."
+  (let* ((w (emacs-window-builtins--window window))
+         ;; W is a checked live window: read its parameter directly.
+         (cache (cdr (assq 'emacs-window-builtins--body-width
+                           (emacs-window-parameters w))))
+         (width
+          (if (and cache
+                   (eq (aref cache 0) emacs-window--layout-tick)
+                   (eq (aref cache 1) noninteractive)
+                   (eql (aref cache 2) (bound-and-true-p nelisp-gui-pango-left-fringe))
+                   (eql (aref cache 3) (bound-and-true-p nelisp-gui-pango-right-fringe))
+                   (eql (aref cache 4) (bound-and-true-p nelisp-gui-pango-margin)))
+              (aref cache 5)
+            (let ((fresh (emacs-window-builtins--body-width w)))
+              (emacs-window-set-window-parameter
+               w 'emacs-window-builtins--body-width
+               (vector emacs-window--layout-tick noninteractive
+                       (bound-and-true-p nelisp-gui-pango-left-fringe)
+                       (bound-and-true-p nelisp-gui-pango-right-fringe)
+                       (bound-and-true-p nelisp-gui-pango-margin)
+                       fresh))
+              fresh))))
+    (if (and pixelwise (not (eq pixelwise 'remap)))
+        (cdr width)
+      (car width))))
+
 (when (emacs-window-builtins--install-function-p 'window-body-width)
   (defun window-body-width (&optional window pixelwise)
-    "Return live WINDOW's body width in columns or pixels."
-    (let* ((w (emacs-window-builtins--window window))
-           (cols (emacs-window-window-width w)))
-      (if (and pixelwise (not (eq pixelwise 'remap)))
-          (* cols (frame-char-width (window-frame w)))
-        cols))))
+    "Return the width of WINDOW's text area."
+    (emacs-window-builtins--body-width-cached window pixelwise)))
 
 (when (emacs-window-builtins--install-function-p 'window-max-chars-per-line)
   (defun window-max-chars-per-line (&optional window _face)
@@ -716,9 +801,14 @@ Batch windows have an initial end distance of zero from the buffer end."
   (defun window-point (&optional window)
     "Return live WINDOW's point, using buffer point for the selected window."
     (let ((w (emacs-window-builtins--window window)))
-      (if (and (eq w (selected-window))
-               (eq (window-buffer w) (current-buffer)))
-          (point)
+      (if (eq w (selected-window))
+          ;; As in GNU, the point of the window's buffer, whichever buffer
+          ;; is current.
+          (let ((buffer (window-buffer w)))
+            (cond ((eq buffer (current-buffer)) (point))
+                  ((and (bufferp buffer) (buffer-live-p buffer))
+                   (with-current-buffer buffer (point)))
+                  (t (emacs-window-point w))))
         (emacs-window-point w)))))
 
 (when (emacs-window-builtins--install-function-p 'window-parameter)

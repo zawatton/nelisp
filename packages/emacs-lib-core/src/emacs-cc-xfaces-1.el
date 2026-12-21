@@ -9,6 +9,8 @@
 (defvar emacs-cc-xfaces-1--font-selection-order '(:width :height :weight :slant))
 (defvar emacs-cc-xfaces-1--suppress-bold-inverse-default-colors nil)
 (defvar emacs-cc-xfaces-1--face-table (make-hash-table :test 'eq))
+(defvar emacs-cc-xfaces-1--storing-default-color nil
+  "Non-nil while a default face color is being stored as a frame parameter.")
 
 (defun emacs-cc-xfaces-1--color (spec)
   (unless (stringp spec) (signal 'wrong-type-argument (list 'stringp spec)))
@@ -146,6 +148,54 @@
       (aset attributes 0 'face)
       attributes))
 
+  (defun emacs-cc-xfaces-1--frame-twin (frame)
+    "Return the other object for FRAME's GUI frame: its shared record or
+the public frame of the selected shared record, or nil."
+    (cond
+     ((and (fboundp 'emacs-frame-p) (emacs-frame-p frame))
+      (let ((public (selected-frame)))
+        (and (not (eq public frame))
+             (fboundp 'emacs-frame-builtins--public-shared-frame)
+             (eq frame (emacs-frame-builtins--public-shared-frame public))
+             public)))
+     ((fboundp 'emacs-frame-builtins--public-shared-frame)
+      (let ((record (emacs-frame-builtins--public-shared-frame frame)))
+        (and record (not (eq record frame)) record)))))
+
+  (defun emacs-cc-xfaces-1--share-twin-store (frame)
+    "Give FRAME the face store of its twin, when the twin has one.
+The XCB frame is one frame reached through a public object and a shared
+record.  One store keeps theme and spec recalculation visible to the
+painter.  The store was filled while the frame was provisional, so its
+faces are realized again from the final parameters, as GNU realizes them
+on the real frame.  Return the store, or nil."
+    (let* ((twin (emacs-cc-xfaces-1--frame-twin frame))
+           (store (and twin (gethash twin emacs-cc-xfaces-1--frame-stores))))
+      (when store
+        (puthash frame store emacs-cc-xfaces-1--frame-stores)
+        (let ((public (if (and (fboundp 'emacs-frame-p) (emacs-frame-p frame))
+                          twin frame)))
+          ;; Only specs that test the display can have changed.
+          (dolist (face (face-list))
+            (when (emacs-cc-xfaces-1--display-conditioned-p face)
+              (condition-case nil
+                  (progn
+                    (face-spec-recalc face public)
+                    (internal-merge-in-global-face face public))
+                (error nil)))))
+        store)))
+
+  (defun emacs-cc-xfaces-1--display-conditioned-p (face)
+    "Return non-nil when FACE's defface or theme specs test the display."
+    (let ((conditioned nil))
+      (dolist (spec (cons (get face 'face-defface-spec)
+                          (mapcar #'cdr (get face 'theme-face))))
+        (when (listp spec)
+          (dolist (clause spec)
+            (when (and (consp clause) (consp (car clause)))
+              (setq conditioned t)))))
+      conditioned))
+
   (defun emacs-cc-xfaces-1--frame-store (frame)
     "Return FRAME's face table, initializing it from new-frame defaults."
     ;; Like decode_live_frame in xfaces.c, nil selects a live frame.
@@ -160,6 +210,7 @@
       (setq frame (or (selected-frame)
                       (nelisp--check-live-frame nil))))
     (or (gethash frame emacs-cc-xfaces-1--frame-stores)
+        (emacs-cc-xfaces-1--share-twin-store frame)
         (let ((store (make-hash-table :test 'eq)))
           (maphash (lambda (name entry)
                      (puthash name (copy-sequence (cdr entry)) store))
@@ -256,6 +307,21 @@
         (setq value :ignore-defface))
       (nelisp--set-lface-attribute face lface attr value store)))
 
+  (defun emacs-cc-xfaces-1--store-default-color (face attr value frame)
+    "Store the DEFAULT face's color VALUE for ATTR as FRAME's parameter.
+GNU's xfaces.c does this for a live GUI frame; a new background color
+then recomputes the frame's background mode."
+    (when (and (eq face 'default) (memq attr '(:background :foreground))
+               (stringp value) (framep frame) (frame-live-p frame)
+               (not emacs-cc-xfaces-1--storing-default-color)
+               (display-graphic-p frame))
+      (let ((emacs-cc-xfaces-1--storing-default-color t)
+            (param (if (eq attr :background) 'background-color 'foreground-color)))
+        (unless (equal (frame-parameter frame param) value)
+          (modify-frame-parameters frame (list (cons param value)))
+          (when (and (eq attr :background) (fboundp 'frame-set-background-mode))
+            (frame-set-background-mode frame))))))
+
   (defun internal-set-lisp-face-attribute (face attr value &optional frame)
     "Set FACE's ATTR on FRAME; t sets defaults, 0 sets defaults and frames."
     (unless (symbolp face)
@@ -272,9 +338,11 @@
           (dolist (target (if (fboundp 'emacs-frame--runtime-frame-list)
                               (emacs-frame--runtime-frame-list)
                             (frame-list)))
-            (emacs-cc-xfaces-1--set-attribute face attr value target))
+            (emacs-cc-xfaces-1--set-attribute face attr value target)
+            (emacs-cc-xfaces-1--store-default-color face attr value target))
           face)
-      (emacs-cc-xfaces-1--set-attribute face attr value frame)))
+      (prog1 (emacs-cc-xfaces-1--set-attribute face attr value frame)
+        (emacs-cc-xfaces-1--store-default-color face attr value frame))))
 
   (defun internal-copy-lisp-face (from to frame new-frame)
     "Copy FROM on FRAME into TO on NEW-FRAME, preserving independent stores."

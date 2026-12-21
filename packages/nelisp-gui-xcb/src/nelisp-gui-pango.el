@@ -1078,7 +1078,10 @@ The ordered FcFontList projection is cached independently of frame rules."
                   nelisp-gui-pango-line-height
                   (max 1 (cdr size))
                   nelisp-gui-pango-baseline
-                  (/ (nelisp-gui-xcb-call "pango_layout_get_baseline" [:sint32 :pointer] layout) 1024.0))))
+                  (/ (nelisp-gui-xcb-call "pango_layout_get_baseline" [:sint32 :pointer] layout) 1024.0))
+            ;; Window widths cached under the old cell size are stale.
+            (when (fboundp 'emacs-window--layout-changed)
+              (emacs-window--layout-changed))))
       (nl-ffi-memory-release o)
       (nelisp-gui-xcb-call "pango_font_description_free" [:void :pointer] desc)
       (nelisp-gui-xcb-call "g_object_unref" [:void :pointer] layout)
@@ -2055,6 +2058,20 @@ pixels as four edge strips with half the scalar calls."
   (if (null face) overlay
     (append overlay (cl-remove-if (lambda (entry) (assq (car entry) overlay)) face))))
 
+(defvar nelisp-gui-pango--region-background-cache nil
+  "(TICK . RGB) for the active region background.")
+
+(defun nelisp-gui-pango--region-background ()
+  "Return the `region' face background as (rgb R G B), as GNU paints it."
+  (let ((tick (and (boundp 'emacs-cc-xfaces-1-change-tick)
+                   emacs-cc-xfaces-1-change-tick)))
+    (if (and tick (eql (car nelisp-gui-pango--region-background-cache) tick))
+        (cdr nelisp-gui-pango--region-background-cache)
+      (let* ((rgb (nelisp-gui-pango--face-color 'region :background (selected-frame)))
+             (value (cons 'rgb (or rgb '(64 80 100)))))
+        (setq nelisp-gui-pango--region-background-cache (cons tick value))
+        value))))
+
 (defun nelisp-gui-pango-glyph-face (glyph)
   "Choose painting colors from shared face and shared active region state."
   (let* ((face (and glyph (emacs-redisplay-glyph-realized-face glyph)))
@@ -2067,7 +2084,8 @@ pixels as four edge strips with half the scalar calls."
         (when span
           (setq face (nelisp-gui-pango--merge-paint-face (nth 2 span) face)))))
     (if (and pos region (>= pos (car region)) (< pos (cdr region)))
-        (cons '(:background rgb 64 80 100) (assq-delete-all :background (copy-sequence face)))
+        (cons (cons :background (nelisp-gui-pango--region-background))
+              (assq-delete-all :background (copy-sequence face)))
       face)))
 
 (defun nelisp-gui-pango--number-only-damage-p (row old full mode-or-header)
@@ -3023,7 +3041,62 @@ ITERATION-GUARD, when non-nil, is called once for each visited row."
         (nelisp-gui-pango-run r text
                              (if row-face (nelisp-gui-pango--merge-paint-face row-face face) face)
                              (+ left start) top span
-                             offset advance family size)))))
+                             offset advance family size)))
+    (when nelisp-gui-pango--region
+      (nelisp-gui-pango--paint-region-extend r glyph-row runs left top width))))
+
+(defvar nelisp-gui-pango--region-extend-cache nil
+  "(TICK . EXTEND) for the `region' face's :extend attribute.")
+
+(defun nelisp-gui-pango--region-extend-p ()
+  "Return non-nil when the `region' face extends to the window edge."
+  (let ((tick (and (boundp 'emacs-cc-xfaces-1-change-tick)
+                   emacs-cc-xfaces-1-change-tick)))
+    (if (and tick (eql (car nelisp-gui-pango--region-extend-cache) tick))
+        (cdr nelisp-gui-pango--region-extend-cache)
+      (let ((extend (and (fboundp 'face-attribute)
+                         (eq t (condition-case nil
+                                   (face-attribute 'region :extend (selected-frame) t)
+                                 (error nil))))))
+        (setq nelisp-gui-pango--region-extend-cache (cons tick extend))
+        extend))))
+
+(defun nelisp-gui-pango--paint-region-extend (r glyph-row runs left top _used)
+  "Fill GLYPH-ROW after its text with the region color, as GNU's :extend.
+GNU extends the region face past the end of a line whose newline is in
+the region."
+  (let ((region nelisp-gui-pango--region)
+        (end (emacs-redisplay-glyph-row-end-pos glyph-row)))
+    (when (and end
+               (not (memq (car-safe nelisp-gui-pango--row-input) '(:mode :tab :header)))
+               (not (emacs-redisplay-glyph-row-continuation-p glyph-row))
+               (eq (emacs-redisplay-glyph-row-direction glyph-row) 'left-to-right)
+               ;; END follows the row's newline.
+               (progn (setq end (+ end (or nelisp-gui-pango--row-pos-delta 0) -1))
+                      (and (<= (car region) end) (< end (cdr region))))
+               (nelisp-gui-pango--region-extend-p))
+      (let* ((cell nelisp-gui-pango-cell-width)
+             (text-end (* left cell)))
+        (dolist (run runs)
+          (setq text-end
+                (max text-end
+                     (+ (* (+ left (nth 2 run)) cell) (or (nth 4 run) 0)
+                        (or (nth 5 run) (* (nth 3 run) cell))))))
+        (let ((x (+ nelisp-gui-pango--row-inset text-end))
+              ;; The glyph vector spans the window's text columns.
+              (x-end (+ nelisp-gui-pango--row-inset
+                        (* (+ left (length (emacs-redisplay-glyph-row-glyphs glyph-row)))
+                           cell)))
+              (y (+ (* top nelisp-gui-pango-line-height)
+                    nelisp-gui-pango--body-y-offset
+                    (or nelisp-gui-pango--row-y-offset 0))))
+          (when (< x x-end)
+            (nelisp-gui-pango--source
+             r (nelisp-gui-pango--color (nelisp-gui-pango--region-background) nil))
+            (nelisp-gui-pango--rect
+             r x y (- x-end x)
+             (or nelisp-gui-pango--current-row-height nelisp-gui-pango-line-height))
+            (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1))))))))
 
 (defun nelisp-gui-pango--paint-mode-line-cells
     (r glyph-row columns left top row-height row-y-offset)
@@ -3418,9 +3491,20 @@ contains further splits."
     (nelisp-gui-pango--refresh-font
      (emacs-frame-frame-parameter (or frame (emacs-frame-selected-frame)) 'font))))
 
+(defun nelisp-gui-pango--colors-changed (frame parameters)
+  "Repaint FRAME fully when PARAMETERS include its default colors.
+Rows already painted keep their old background until a full paint."
+  (when (and (or (assq 'background-color parameters)
+                 (assq 'foreground-color parameters))
+             (nelisp-gui-pango--gui-frame-p frame))
+    (setq nelisp-gui-pango-force-paint t)
+    (when (boundp 'nelisp-gui-frontend--paint-needed)
+      (setq nelisp-gui-frontend--paint-needed t))))
+
 (defun nelisp-gui-pango--public-frame-parameter-changed
     (frame parameter value &rest _)
-  "Refresh after the public `set-frame-parameter' changes FONT."
+  "Refresh after the public `set-frame-parameter' changes FONT or colors."
+  (nelisp-gui-pango--colors-changed frame (list (cons parameter value)))
   (when (and (eq parameter 'font) (not nelisp-gui-pango--font-refreshing)
              (nelisp-gui-pango--gui-frame-p frame))
     (nelisp-gui-pango--refresh-font value)))
@@ -3433,7 +3517,8 @@ contains further splits."
 
 (defun nelisp-gui-pango--public-frame-parameters-changed
     (frame parameters &rest _)
-  "Refresh after public bulk frame parameters change FONT."
+  "Refresh after public bulk frame parameters change FONT or colors."
+  (nelisp-gui-pango--colors-changed frame parameters)
   (let ((font (assq 'font parameters)))
     (when font
       (nelisp-gui-pango--public-frame-parameter-changed
@@ -4528,8 +4613,29 @@ TOP is the pixel top of the cursor's grid row when the caller knows it."
     (nelisp-gui-xcb-fast-call "cairo_new_path" [:void :pointer] (aref r 1))
     (pcase mode
       ('box
-       ;; Keep the glyph readable under a focused block cursor.
-       (nelisp-gui-pango--frame-rect r x y cell-width cell-height))
+       ;; GNU fills a focused block cursor and draws the character in the
+       ;; background color on it.
+       (nelisp-gui-pango--rect r x y cell-width cell-height)
+       (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1))
+       (when (and (integerp cursor-char) (> cursor-char ?\s))
+         (let* ((entry (nelisp-gui-pango--layout
+                        r (char-to-string cursor-char)
+                        (emacs-redisplay-glyph-realized-face cursor-glyph)
+                        x (car cursor)
+                        (emacs-redisplay-glyph-pixel-family cursor-glyph) nil
+                        (emacs-redisplay-glyph-pixel-size cursor-glyph)))
+                (cr (aref r 1)))
+           (nelisp-gui-pango--source
+            r (nelisp-gui-pango--configured-color
+               'background-color nelisp-gui-pango-background
+               nelisp-gui-pango--default-background))
+           (nelisp-gui-xcb-fast-call "cairo_move_to" [:void :pointer :double :double]
+                                     cr (float x)
+                                     (+ (float y) (- (nelisp-gui-pango--row-baseline cursor-row)
+                                                     (aref entry 2))))
+           (nelisp-gui-xcb-fast-call "pango_cairo_show_layout" [:void :pointer :pointer]
+                                     cr (aref entry 1))
+           (nelisp-gui-xcb-fast-call "cairo_new_path" [:void :pointer] cr))))
       ('hollow
        (nelisp-gui-pango--frame-rect r x y cell-width cell-height))
       ('bar

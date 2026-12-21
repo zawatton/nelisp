@@ -182,6 +182,11 @@
               ((eq key 'visibility)
                (emacs-frame--runtime-set frame 'visible value)))
              (emacs-frame--runtime-put-parameter frame key value)))
+         ;; Turning the TTY menu bar off or on gives its row back or takes
+         ;; it again: lay the windows out and repaint, as GNU Emacs does.
+         (if (and (assq 'menu-bar-lines parameters)
+                  (fboundp 'nemacs-main--menu-bar-lines-changed))
+             (nemacs-main--menu-bar-lines-changed frame parameters))
          frame))
 
 (fset 'emacs-frame--runtime-make-frame-object
@@ -234,15 +239,16 @@
 
 (fset 'framep
       #'(lambda (object)
-         (if (emacs-frame--runtime-frame-object-p object)
-             (emacs-frame--runtime-ref object 'backend)
-           nil)))
+         ;; A terminal frame answers t, as in GNU Emacs.
+         (let ((backend (if (emacs-frame--runtime-frame-object-p object)
+                            (emacs-frame--runtime-ref object 'backend))))
+           (if (memq backend '(stub tui)) t backend))))
 
 (fset 'frame-live-p
       #'(lambda (object)
-         (if (emacs-frame--runtime-live-p object)
-             (emacs-frame--runtime-ref object 'backend)
-           nil)))
+         (let ((backend (if (emacs-frame--runtime-live-p object)
+                            (emacs-frame--runtime-ref object 'backend))))
+           (if (memq backend '(stub tui)) t backend))))
 
 (fset 'window-system
       #'(lambda (&optional frame)

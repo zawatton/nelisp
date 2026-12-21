@@ -605,6 +605,9 @@ reduce the logical frame height passed to the shared window tree."
          (toolbar (nelisp-gui-frontend--toolbar-pixel-height frame))
          (menu-height (and (> menu 0) (eq (emacs-frame-backend frame) 'xcb)
                            (nelisp-gui-menu-bar-pixel-height))))
+    ;; Window edges below the bars depend on these rows.
+    (when (boundp 'emacs-window--layout-tick)
+      (setq emacs-window--layout-tick (1+ emacs-window--layout-tick)))
     (setf (emacs-frame-menu-bar-lines frame) menu
           (emacs-frame-tool-bar-lines frame) toolbar-lines
           (emacs-frame-tool-bar-pixel-height frame) toolbar)
@@ -1470,7 +1473,7 @@ element string and the position, as GNU's tooltip code does."
              (buffer (emacs-window-window-buffer window))
              (width (window-total-width window))
              (spans (emacs-redisplay--ml-spans
-                     (emacs-redisplay--mode-line-format buffer) buffer 'mode-line width 0))
+                     (emacs-redisplay--mode-line-format buffer window) buffer 'mode-line width 0))
              (pos 0) (index 0) found)
         (dolist (span spans)
           (let* ((text (car span)) (w (string-width text)))

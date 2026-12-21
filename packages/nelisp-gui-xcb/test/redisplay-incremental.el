@@ -2604,9 +2604,9 @@
               ((symbol-function 'emacs-buffer-local-variable-p)
                (lambda (&rest _) nil))
               ((symbol-function 'emacs-redisplay--mode-line-format)
-               (lambda (_) "L%l C%c"))
+               (lambda (_ &optional _window) "L%l C%c"))
               ((symbol-function 'emacs-redisplay--header-line-format)
-               (lambda (_) nil))
+               (lambda (_ &optional _window) nil))
               ((symbol-function 'emacs-redisplay--ml-local)
                (lambda (symbol _buffer default)
                  (pcase symbol

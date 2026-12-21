@@ -28,8 +28,9 @@
 (unless (fboundp 'window-top-line)
   (defun window-top-line (&optional window)
     "Return top line of window WINDOW."
-    (cadr (emacs-window-window-edges
-           (emacs-cc-window-6--window window 'window-valid-p)))))
+    (let ((win (emacs-cc-window-6--window window 'window-valid-p)))
+      (- (cadr (emacs-window-window-edges win))
+         (emacs-cc-window-5--top-offset win)))))
 
 (unless (fboundp 'window-total-height)
   (defun window-total-height (&optional window round)

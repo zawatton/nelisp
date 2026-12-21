@@ -140,6 +140,17 @@ Slots:
 
 ;;; Module state
 
+;; Not reset: a cached value keeps its tick, and a tick is never reused.
+(defvar emacs-window--layout-tick 0
+  "Count of changes to window or frame layout.
+Every split, deletion, resize, configuration restore, frame layout and frame
+parameter change adds one, so a value cached with the tick is current while
+the tick is unchanged.")
+
+(defsubst emacs-window--layout-changed ()
+  "Record a change of window or frame layout."
+  (setq emacs-window--layout-tick (1+ emacs-window--layout-tick)))
+
 (defvar emacs-window--id-counter 0
   "Monotonically increasing window-id counter.")
 
@@ -395,14 +406,15 @@ Test-only convenience; not part of the public Emacs API surface."
                (and state (eq (nth 5 state) 'horizontal)
                     (emacs-window--same-child-sequence-p (car state) children)
                     (equal (nth 3 state)
-                           (mapcar #'emacs-window-total-cols children))))
-         (cl-every #'emacs-window--realized-pixel-layout-valid-p children)))))
+                           (mapcar #'emacs-window-total-cols children)))))
+         (cl-every #'emacs-window--realized-pixel-layout-valid-p children))))
 
 (defun emacs-window-layout-frame
     (cols lines top &optional minibuffer-lines realized-width char-width)
   "Lay out the ordinary tree and detached minibuffer below TOP lines.
 MINIBUFFER-LINES reserves its requested height, defaulting to one line.
 REALIZED-WIDTH and CHAR-WIDTH optionally record physical split widths."
+  (emacs-window--layout-changed)
   (emacs-window--ensure-root)
   (let ((mini-height (max 1 (min (1- lines) (or minibuffer-lines 1)))))
     (when (numberp realized-width)
@@ -645,6 +657,7 @@ WINDOW defaults to the selected window.  SIZE, if non-nil, specifies the
 size of the *new* window.  NEW-PARENT forces a new split node.
 REFERENCE supplies the new window's buffer, point and start and allows
 splitting an internal window."
+  (emacs-window--layout-changed)
   (let* ((win  (or window (emacs-window-selected-window)))
          (side (or side 'below))
          (source (or reference win)))
@@ -668,7 +681,14 @@ splitting an internal window."
                       (if vertical new-sz (emacs-window-total-lines win)))))
       ;; Both leaves initially show the same buffer position.  Redisplay can
       ;; then recenter each at its own body height, including inactive leaves.
-      (setf (emacs-window-point new-leaf) (emacs-window-point source)
+      ;; The selected window's point is its buffer's point; the stored
+      ;; one is only brought up to date when the selection changes.
+      (setf (emacs-window-point new-leaf)
+            (let ((buffer (emacs-window-buffer source)))
+              (if (and (eq source emacs-window--selected)
+                       (bufferp buffer) (buffer-live-p buffer))
+                  (with-current-buffer buffer (point))
+                (emacs-window-point source)))
             (emacs-window-start new-leaf) (emacs-window-start source))
       (let ((margins (emacs-window--margins source)))
         (when margins
@@ -750,6 +770,7 @@ splitting an internal window."
   "Delete WINDOW (default = selected window).
 
 Errors with `emacs-window-only' if WINDOW is the sole window."
+  (emacs-window--layout-changed)
   (let ((win (or window (emacs-window-selected-window))))
     (emacs-window--check-leaf win)
     (when (emacs-window-one-window-p)
@@ -797,6 +818,7 @@ Errors with `emacs-window-only' if WINDOW is the sole window."
   "Delete every window in the tree except WINDOW (default = selected).
 
 The surviving window inherits the full root dimensions."
+  (emacs-window--layout-changed)
   (let* ((keep (or window (emacs-window-selected-window))))
     (emacs-window--check-leaf keep)
     (let* ((root-cols (emacs-window-total-cols emacs-window--root))
@@ -844,6 +866,7 @@ cleared from that window instead (= matches Emacs semantics)."
 Walks the tree top-down from the root (or, if WINDOW is non-nil, from
 the smallest enclosing split node containing WINDOW), redistributing
 each split's total dimension equally among its children."
+  (emacs-window--layout-changed)
   (emacs-window--ensure-root)
   (let ((root (cond
                ((null window) emacs-window--root)
@@ -1635,6 +1658,7 @@ Slots:
   "Restore the window tree from CONFIG.
 CONFIG must be a value returned by
 `emacs-window-current-window-configuration'."
+  (emacs-window--layout-changed)
   (unless (emacs-window-configuration-p config)
     (signal 'wrong-type-argument
             (list 'emacs-window-configuration-p config)))
@@ -1922,6 +1946,7 @@ Borrows the space from the immediate next sibling in the same-direction
 split parent.  Signals `emacs-window-too-small' when the resize would
 push either window below the minimum size, or when the parent split
 direction doesn't match the requested axis."
+  (emacs-window--layout-changed)
   (let ((win (emacs-window-selected-window)))
     (emacs-window--check-leaf win)
     (emacs-window--resize-sibling-pair win size horizontal)
@@ -2213,6 +2238,7 @@ Respect minimum/fixed sizes unless IGNORE requests otherwise. Resize the
 neighbor when possible, otherwise distribute the change across siblings.
 PIXELWISE uses the owning frame's cell metrics; fractional cells are rounded
 by the grid renderer. Return t after applying an atomic geometry plan."
+  (emacs-window--layout-changed)
   (let* ((window (emacs-window-get-window window))
          (branch (emacs-window--resize-branch window horizontal))
          (parent (emacs-window-parent branch)))

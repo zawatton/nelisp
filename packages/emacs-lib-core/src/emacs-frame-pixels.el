@@ -56,6 +56,38 @@ menu bar is not a text line); otherwise the menu bar is whole cell rows."
          (pixels (emacs-frame-pixels-top-chrome-height frame)))
     (/ (+ pixels (1- height)) height)))
 
+(defun emacs-frame-pixels-window-top-offset (&optional frame)
+  "Return the cell rows above FRAME's windows that GNU Emacs leaves out.
+On a graphic frame GNU Emacs draws the menu bar and the tool bar outside
+the frame's native area, so its windows start at row 0; this frame keeps
+them on its top rows.  Window coordinates subtract these rows.  On a
+terminal the menu bar is a frame row in GNU Emacs too, so this is 0."
+  (if (and (fboundp 'display-graphic-p) (display-graphic-p))
+      (let* ((frame (if (and frame (emacs-frame-p frame)) frame
+                      ;; A public frame object stands for the shared selected
+                      ;; frame.
+                      (emacs-frame-selected-frame)))
+             (menu (max 0 (emacs-frame-menu-bar-lines frame)))
+             (tool (emacs-frame-tool-bar-lines frame)))
+        ;; As `emacs-frame-pixels-top-chrome-lines', reading the frame's own
+        ;; fields: this runs for every window edge asked for, several times
+        ;; a key.
+        (if (and (= menu 0) (<= tool 0))
+            0
+          (let* ((parameters (emacs-frame-parameters frame))
+                 (height (or (cdr (assq 'char-height parameters))
+                             emacs-frame--char-height))
+                 (menu-pixels (cdr (assq 'menu-bar-pixel-height parameters)))
+                 (pixels (+ (cond ((= menu 0) 0)
+                                  ((and (integerp menu-pixels) (> menu-pixels 0))
+                                   menu-pixels)
+                                  (t (* menu height)))
+                            (if (> tool 0)
+                                (max 0 (emacs-frame-tool-bar-pixel-height frame))
+                              0))))
+            (/ (+ pixels (1- height)) height))))
+    0))
+
 (defun emacs-frame-pixels-body-y (row &optional frame)
   "Translate logical body ROW to exact frame pixels for FRAME."
   (let* ((frame (or frame (emacs-frame-selected-frame)))
@@ -316,10 +348,10 @@ selection, or buffer-local state is changed."
     (cond
      ((and (eq area 'mode-line)
            (fboundp 'emacs-redisplay--mode-line-format))
-      (emacs-redisplay--mode-line-format buffer))
+      (emacs-redisplay--mode-line-format buffer window))
      ((and (eq area 'header-line)
            (fboundp 'emacs-redisplay--header-line-format))
-      (emacs-redisplay--header-line-format buffer))
+      (emacs-redisplay--header-line-format buffer window))
      ((and variable buffer (fboundp 'nelisp-ec-buffer-p)
            (nelisp-ec-buffer-p buffer)
            (fboundp 'nelisp-ec-with-current-buffer))
@@ -373,8 +405,15 @@ selection, or buffer-local state is changed."
   "Return non-nil when WINDOW displays a header line."
   (and (emacs-frame-pixels--line-format window 'header-line) t))
 
-(defun emacs-frame-pixels-cell-posn (cell &optional timestamp x y)
-  "Make the standard Emacs position list for a visible CELL."
+(defun emacs-frame-pixels--text-area-top (window)
+  "Return the pixels above WINDOW's text area: its tab line and header line."
+  (+ (if (fboundp 'window-tab-line-height) (window-tab-line-height window) 0)
+     (if (fboundp 'window-header-line-height) (window-header-line-height window) 0)))
+
+(defun emacs-frame-pixels-cell-posn (cell &optional timestamp x y text-area)
+  "Make the standard Emacs position list for a visible CELL.
+TEXT-AREA non-nil measures Y from the top of the text area, below the tab
+line and the header line, as GNU's `posn-at-point' does."
   (let* ((window (nth 0 cell))
          (frame (emacs-frame-selected-frame))
          (px (or x (nth 2 cell))) (py (or y (nth 3 cell)))
@@ -384,7 +423,10 @@ selection, or buffer-local state is changed."
                        (- py (plist-get provided :top)))
                (let ((edges (emacs-window-window-edges window)))
                  (cons (- px (* (car edges) (emacs-frame-frame-char-width)))
-                       (- py (* (cadr edges) (emacs-frame-frame-char-height))))))))
+                       (- py (* (cadr edges) (emacs-frame-frame-char-height)))))))
+         (xy (if text-area
+                 (cons (car xy) (- (cdr xy) (emacs-frame-pixels--text-area-top window)))
+               xy)))
     (emacs-frame-pixels--position
      window (nth 1 cell) xy nil cell timestamp px py)))
 
@@ -413,15 +455,27 @@ selection, or buffer-local state is changed."
 (declare-function emacs-redisplay-position-cell "emacs-redisplay")
 (declare-function emacs-window-builtins--empty-row-point "emacs-window-builtins")
 
+(defvar emacs-redisplay--ignore-cursor-property)
+
 (defun emacs-frame-pixels-posn-at-point (&optional position window)
   "Return the position list of POSITION in WINDOW, or nil when not visible.
 A position without a glyph, such as the end of a line, is answered from the
 rows around it."
   (let* ((window (or window (emacs-window-selected-window)))
-         (position (or position (emacs-window-window-point window)))
+         ;; As in GNU, the selected window's point is its buffer's point;
+         ;; the stored window point is only brought up to date by redisplay.
+         (position (or position
+                       (let ((buffer (emacs-window-window-buffer window)))
+                         (cond ((not (eq window (emacs-window-selected-window)))
+                                (emacs-window-window-point window))
+                               ((eq buffer (current-buffer)) (point))
+                               (t (with-current-buffer buffer (point)))))))
          (live-gui-handle
           (and (boundp 'nelisp-gui-frontend--redisplay)
                nelisp-gui-frontend--redisplay))
+         ;; GNU places POSITION at its own glyph; a `cursor' property in an
+         ;; overlay string moves only the drawn cursor.
+         (emacs-redisplay--ignore-cursor-property t)
          (fresh-cell
           (and live-gui-handle
                (condition-case nil
@@ -443,7 +497,7 @@ rows around it."
                     (error nil)))
                  (cell (emacs-frame-pixels--cell-with-y-correction
                         fresh-cell correction)))
-            (emacs-frame-pixels-cell-posn cell)))
+            (emacs-frame-pixels-cell-posn cell nil nil nil t)))
       (catch 'found
         (dolist (cell (emacs-frame-pixels-query :cells))
           (when (and (eq window (car cell)) (>= position (nth 1 cell))
@@ -454,7 +508,7 @@ rows around it."
                                                   window (nth 7 cell) (nth 3 cell))
                       (error nil)))
                    (cell (emacs-frame-pixels--cell-with-y-correction cell correction)))
-              (throw 'found (emacs-frame-pixels-cell-posn cell)))))))))
+              (throw 'found (emacs-frame-pixels-cell-posn cell nil nil nil t)))))))))
 
 (defun emacs-frame-pixels--nearest-cell (window x y cells)
   "Find WINDOW's nearest text cell to frame pixel X,Y."

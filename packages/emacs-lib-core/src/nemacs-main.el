@@ -452,6 +452,29 @@ isn't available (= test fixtures, host driver in batch mode)."
          frame 'menu-bar-lines
          (if (and (boundp 'menu-bar-mode) menu-bar-mode) 1 0))))))
 
+(defun nemacs-main--menu-bar-lines-changed (frame parameters)
+  "Lay out and repaint the TTY windows when PARAMETERS set `menu-bar-lines'.
+FRAME is the frame the parameters went to; only the selected (TTY) frame
+is laid out.  The runtime frame layer calls this from
+`emacs-frame--runtime-apply-parameters'."
+  (when (and nemacs-main--frame
+             (assq 'menu-bar-lines parameters)
+             (or (null frame)
+                 (not (fboundp 'selected-frame))
+                 (eq frame (selected-frame)))
+             (fboundp 'emacs-tui-backend-frame-width)
+             (fboundp 'emacs-tui-backend-frame-height))
+    (nemacs-main--layout-tui-frame
+     (emacs-tui-backend-frame-width nemacs-main--frame)
+     (emacs-tui-backend-frame-height nemacs-main--frame))
+    ;; The windows painted over the menu row while it was off; forget the
+    ;; menu bar painted before so it is drawn again.
+    (when (and (boundp 'emacs-cc-menu-1--menu-bar-paint-cache)
+               (hash-table-p (symbol-value 'emacs-cc-menu-1--menu-bar-paint-cache)))
+      (remhash nemacs-main--frame
+               (symbol-value 'emacs-cc-menu-1--menu-bar-paint-cache)))
+    (ignore-errors (nemacs-main--repaint-tui))))
+
 (defun nemacs-main--layout-tui-frame (width height)
   "Lay out the shared windows in a WIDTH by HEIGHT TTY frame."
   (when (fboundp 'emacs-window-layout-frame)
@@ -2390,7 +2413,14 @@ FACES limits the snapshot to an explicitly supplied list when non-nil."
          (faces '(default mode-line mode-line-active mode-line-inactive
                   cursor fringe vertical-border region highlight
                   line-number line-number-current-line line-number-major-tick
-                  line-number-minor-tick header-line minibuffer-prompt)))
+                  line-number-minor-tick header-line minibuffer-prompt
+                  ;; The tab line's height comes from its face, so the first
+                  ;; paint needs it: GNU's is a 0.9 variable-pitch font.
+                  tab-line tab-line-tab tab-line-tab-current
+                  tab-line-tab-inactive tab-line-tab-special
+                  tab-line-tab-modified tab-line-tab-group tab-line-highlight
+                  tab-line-close-highlight tab-bar tab-bar-tab
+                  tab-bar-tab-inactive)))
     (setq faces (cl-remove-if-not (lambda (face) (and (fboundp 'facep) (facep face)))
                                   faces))
     (when (and buffer (buffer-live-p buffer) width height)
@@ -2426,6 +2456,23 @@ FACES limits the snapshot to an explicitly supplied list when non-nil."
                 (push face changed))
             (error nil)))))
     (nreverse changed)))
+
+;; Startup binds `inhibit-frame-set-background-mode' while the GUI frontend
+;; is not attached, so a theme enabled during init leaves the frame's mode
+;; stale.  GNU settles it in `frame-notice-user-settings'.
+(defun nemacs-main--settle-background-mode (frame)
+  "Recompute FRAME's background mode when its background color disagrees."
+  (let ((background (frame-parameter frame 'background-color)))
+    (when (and (stringp background)
+               (fboundp 'frame-set-background-mode)
+               (fboundp 'color-dark-p) (fboundp 'color-name-to-rgb)
+               (not (and (boundp 'inhibit-frame-set-background-mode)
+                         inhibit-frame-set-background-mode)))
+      (let ((rgb (color-name-to-rgb background frame)))
+        (when (and rgb
+                   (not (eq (frame-parameter frame 'background-mode)
+                            (if (color-dark-p rgb) 'dark 'light))))
+          (frame-set-background-mode frame))))))
 
 (defun nemacs-main--recalc-xcb-frame-face-specs (frame shared-frame &optional faces)
   "Recalculate face specs that change from provisional mono to XCB color.
@@ -2653,6 +2700,7 @@ FACES limits the pass when the first visible viewport is being prepared."
                (fboundp 'selected-frame)
                (fboundp 'emacs-frame-selected-frame))
       (nemacs-main--startup-trace 'VS)
+      (nemacs-main--settle-background-mode (selected-frame))
       (nemacs-main--recalc-xcb-frame-face-specs
        (selected-frame) (emacs-frame-selected-frame)
        (nemacs-main--initial-xcb-visible-faces))

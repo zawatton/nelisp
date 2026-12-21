@@ -612,6 +612,11 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; Finish pending shared providers while baking, preserving installed code.
   (when (nelisp--fx-active-p)
     (dolist (function '(face-attribute set-syntax-table
+                        ;; GNU's terminal path of frame-set-background-mode
+                        ;; does not reach these while baking (the batch frame
+                        ;; answers framep t), but graphic frames use them.
+                        face-background face-foreground
+                        face-attribute-specified-or
                         cl--generic-dispatches--inliner
                         file-name-case-insensitive-p locate-file-internal
                         turn-on-eldoc-mode emacs-cc-print-1--echo-stream-p
