@@ -7694,7 +7694,8 @@ it shares with cons and symbol blocks.")
     ;; 4 (interned) or 16 (uninterned), GNU's struct Lisp_Symbol
     ;; (lisp.h:786): flags at +0 (redirect in bits 8-9, trapped_write
     ;; 10-11, interned 12-13, declared_special 14, FX table owner 15, the FORWARDED type
-    ;; 16-17; bits 24 and up belong to the collector), name +8, val +16,
+    ;; 16-17, nil-write watcher flag 18, FX entry-guard dependency 19;
+    ;; bits 24 and up belong to the collector), name +8, val +16,
     ;; function +24, plist +32, next +40.
     ;; The entry API below keeps D1's slot numbers for the readers written
     ;; against the nine-slot record.  Each accessor is an in-line fast path
@@ -7767,6 +7768,9 @@ it shares with cons and symbol blocks.")
       (if (= symbol (ptr-read-u64 (data-addr nl_fx_tbl_cache) 0))
           (nl_fx_epoch_bump)
         0))
+    (defun nl_fx_guard_symbol_p (symbol)
+      (and (= (nl_so_p symbol) 1)
+           (/= (logand (ptr-read-u64 (- symbol 6) 0) 524288) 0)))
     (defun nl_function_cell_epoch_bump ()
       (seq (ptr-write-u64 (data-addr nl_function_epoch) 0
                          (+ (heap-read-u64 (data-addr nl_function_epoch) 0) 1))
@@ -37127,8 +37131,23 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          (m5_fx_watch_object code)
          (if (= (nl_val_tag guard) 8)
              (seq (m5_fx_watch_object guard)
-                  (m5_fx_watch_object (nl_vector_slot_word guard 0)))
-           0))))
+                  (m5_fx_watch_object (nl_vector_slot_word guard 0))
+                  (m5_fx_watch_guard_symbols guard))
+           1))))
+    (defun m5_fx_watch_guard_symbols (guard)
+      ;; Prepared native entries can skip the lexical guard. Watch its
+      ;; names before publishing a stamp. Legacy names with no symbol
+      ;; object still use the ordinary checked entry.
+      (let* ((i 2) (n (nl_vector_length guard)) (ok 1))
+        (seq
+         (while (and (= ok 1) (< i n))
+           (let* ((symbol (nl_word_canon (nl_vector_slot_word guard i))))
+             (seq
+              (if (= (nl_so_p symbol) 0) (setq ok 0)
+                (if (= (logand (ptr-read-u64 (- symbol 6) 0) 524288) 0)
+                    (nl_so_flags_set (- symbol 6) 524288 524288) 0))
+              (setq i (+ i 1)))))
+         ok)))
     (defun m5_fx_watch_pair (pair)
       (if (= (m5_fx_word_cons_p pair 0) 1)
           (m5_fx_watch_address (nl_word_payload pair) 1)
@@ -37200,9 +37219,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         (/= (nl_vector_slot_word rec 7) 3)
                         (= (m5_fx_prepare_table table) 0)
                         (= (m5_fx_watch_variant head rec) 0)
-                        (= (m5_fx_watch_shape box rec captured formals 0) 0)) 0
+                        (= (m5_fx_watch_shape box rec captured formals 0) 0)
+                        (= (m5_fx_watch_code rec) 0)) 0
                   (seq
-                   (m5_fx_watch_code rec)
                    ;; Refreshing an immediate stamp is not an escape.
                    (if (= rec (ptr-read-u64 box 16)) 0
                      (seq (wf_dirty_escape) (ptr-write-u64 box 16 rec)))
@@ -44718,8 +44737,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (or (= (sexp-tag name) 4) (= (sexp-tag name) 16))
           (let* ((table (bf_special_registry env 1)))
             (if (= table 0) 1
-              (seq (wf_dirty)
-                   (bf_fx_special_bump env)
+              (seq (wf_dirty_escape)
+                   (bf_fx_special_generation_bump env)
                    (nl_sym_set_special env name 1)
                    (if (= (nl_ht_put_values_w name 7 table 0) 0) 1 0))))
         (bf_wrong_type_symbolp name)))
@@ -44732,11 +44751,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((obj (nl_pa_entry env name)))
         (if (or (= obj 0) (< (nl_ent_n obj) 9)) 0
           (let* ((w (nl_ent_w obj 6))
-                 (bits (if (= (logand w 3) 1) (sar w 2) 0)))
-            (seq (nl_ent_set obj 6
-                                  (nl_imm_int (if (= on 1) (logior bits 64)
-                                                (logand bits -65))))
-                 1)))))
+                 (bits (if (= (logand w 3) 1) (sar w 2) 0))
+                 (next (if (= on 1) (logior bits 64) (logand bits -65))))
+            (seq
+             (if (and (/= next bits) (= (nl_fx_guard_symbol_p (nl_word_canon name)) 1))
+                 (nl_fx_epoch_bump) 0)
+             (nl_ent_set obj 6 (nl_imm_int next))
+             1)))))
     ;; GNU data.c:1640 notify_variable_watchers precondition: add-variable-watcher
     ;; sets the symbol's trapped_write to SYMBOL_TRAPPED_WRITE, and the in-line
     ;; setters and binders (Bvarset, set_internal PLAINVAL, specbind) then
@@ -44754,9 +44775,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  (if (= (nl_so_p obj) 1)
                      (nl_so_flags_set (- obj 6) 262144 (if (= on 2) 262144 0)) 0)
                  1)))))
-    ;; Count a declaration in `nelisp--fx-special-gen' (prelude), a vector
-    ;; whose slot 0 compiled VM code compares at entry; see the prelude.
     (defun bf_fx_special_bump (env)
+      ;; Alias removal invalidates name resolution as well as the guard.
+      (seq (nl_fx_epoch_bump) (bf_fx_special_generation_bump env)))
+    ;; Count a declaration in `nelisp--fx-special-gen' (prelude), a vector
+    ;; whose slot 0 compiled VM code compares at entry.
+    (defun bf_fx_special_generation_bump (env)
       (let* ((bytes (alloc-bytes 24 1)) (name (alloc-bytes 32 8)) (val (alloc-bytes 32 8)))
         (seq
          (ptr-write-u64 bytes 0 3255381746650998126)
@@ -44771,9 +44795,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (= (heap-sexp-tag-word val) 8)
                   (let* ((w (nl_vector_slot_word val 0)))
                     (if (= (nl_val_tag w) 2)
-                        (seq (nl_fx_epoch_bump)
-                             (ptr-write-u64 (+ (nl_word_payload val) 8) 0
-                                            (wf_write_int_w 0 (+ (wf_bytecode_w_int w) 1))) 0)
+                        (seq (ptr-write-u64 (+ (nl_word_payload val) 8) 0
+                                           (wf_write_int_w 0 (+ (wf_bytecode_w_int w) 1))) 0)
                       0))
                 0)))))))
     ;; The declared_special bit of NAME's object (see `nl_sym_set_special');
