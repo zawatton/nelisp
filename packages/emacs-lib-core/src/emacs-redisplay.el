@@ -10615,10 +10615,26 @@ marked so the XCB painter can repaint only their number columns."
   "Hook called with WINDOW and the actual branch after redisplay selection.
 The hook is normally nil; tests can observe behavior without enabling trace.")
 
-(defun emacs-redisplay--point-outside-possible-p (window buffer old new)
+(defun emacs-redisplay--row-starting-at-p (matrix position)
+  "Whether MATRIX has a row that starts at POSITION."
+  (let* ((rows (and matrix (emacs-redisplay-glyph-matrix-rows matrix)))
+         (count (if (vectorp rows) (length rows) 0))
+         (index 0) (found nil))
+    (while (and (not found) (< index count))
+      (let ((row (aref rows index)))
+        (when (and row (eql (emacs-redisplay-glyph-row-start-pos row) position))
+          (setq found t)))
+      (setq index (1+ index)))
+    found))
+
+(defun emacs-redisplay--point-outside-possible-p (window buffer old new
+                                                         &optional matrix)
   "Whether point may lie outside WINDOW, which shows BUFFER.
 OLD is the painted fingerprint or nil and NEW the current one.  A nil answer
-needs no row count: the painted rows still show point's line."
+needs no row count: the painted rows still show point's line.
+MATRIX is the painted matrix.  At the end of the buffer, point's line can
+begin exactly at the window end; it was shown when MATRIX has a row that
+starts there, as the empty last line of a window not yet full."
   (let ((start (aref new 6)) (point (aref new 7))
         (end (emacs-window-window-parameter window 'emacs-redisplay-window-end)))
     (not (and old (eq (aref old 0) buffer) (integerp end)
@@ -10626,10 +10642,15 @@ needs no row count: the painted rows still show point's line."
               (or (= start point)
                   (and (integerp (aref old 6)) (>= start (aref old 6))
                        (or (< point end)
-                           (with-current-buffer buffer
-                             (save-excursion
-                               (goto-char point)
-                               (< (line-beginning-position) end))))))))))
+                           (let ((line-start
+                                  (with-current-buffer buffer
+                                    (save-excursion
+                                      (goto-char point)
+                                      (line-beginning-position)))))
+                             (or (< line-start end)
+                                 (and (= line-start end)
+                                      (emacs-redisplay--row-starting-at-p
+                                       matrix end)))))))))))
 
 (defun emacs-redisplay--pixel-rows (window position before after)
   "Return (ABOVE . BELOW), the rows of WINDOW around POSITION, or nil.
@@ -11228,7 +11249,7 @@ face registry) must invoke
              ((and margin
                    (or (> margin 0)
                        (emacs-redisplay--point-outside-possible-p
-                        window buffer old-fp new-fp)
+                        window buffer old-fp new-fp old-matrix)
                        (emacs-redisplay--point-in-cut-row-p old-matrix new-point)))
               (when (or (null old-fp) (not (eq (aref old-fp 0) buffer))
                         (= margin 0)

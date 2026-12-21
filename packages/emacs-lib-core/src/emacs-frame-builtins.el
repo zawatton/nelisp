@@ -421,8 +421,24 @@ value is returned, and the copy shares it."
 
 (defun emacs-frame-builtins--public-frame-parameter (frame parameter)
   "Dispatch public FRAME-PARAMETER to shared records or native GNU frames."
-  (let* ((candidate (or frame (and (fboundp 'emacs-frame-selected-frame)
-                                   (emacs-frame-selected-frame))))
+  (let ((candidate (or frame (and (fboundp 'emacs-frame-selected-frame)
+                                  (emacs-frame-selected-frame)))))
+    ;; A live shared frame answers a parameter other than its geometry and
+    ;; the display ones from its own alist, as the general path below does;
+    ;; window edge functions ask for scroll-bar parameters several times a
+    ;; cursor key.
+    (if (and (fboundp 'emacs-frame-p) (emacs-frame-p candidate)
+             (symbolp parameter)
+             (not (memq parameter '(width height left top menu-bar-lines
+                                    tool-bar-lines)))
+             (not (emacs-frame-dead-p candidate)))
+        (cdr (assq parameter (emacs-frame-frame-parameters candidate)))
+      (emacs-frame-builtins--public-frame-parameter-1 candidate frame parameter))))
+
+(defun emacs-frame-builtins--public-frame-parameter-1 (candidate frame parameter)
+  "Dispatch FRAME's PARAMETER for `emacs-frame-builtins--public-frame-parameter'.
+CANDIDATE is FRAME, or the selected shared frame when FRAME is nil."
+  (let* ((candidate candidate)
          (display-characteristic
           (memq parameter '(display-type display-depth
                             display-color-cells background-mode)))
@@ -482,7 +498,14 @@ value is returned, and the copy shares it."
 (defun emacs-frame-builtins--public-window-frame (&optional window)
   "Return shared owner for NeLisp windows; preserve native fallback."
   (if (and window (fboundp 'emacs-window-p) (emacs-window-p window))
-      (let ((owner (emacs-frame-builtins--window-frame window)))
+      (let ((owner (if (and (eq window (selected-window))
+                            (fboundp 'emacs-frame-selected-frame))
+                       ;; As in GNU, the selected window is on the selected
+                       ;; frame.  Window edge functions ask for it several
+                       ;; times a cursor key, and the owner search walks
+                       ;; every frame's window tree.
+                       (emacs-frame-selected-frame)
+                     (emacs-frame-builtins--window-frame window))))
         ;; A GUI frontend registers GNU's native frame object as the public
         ;; identity of the shared record that owns these windows.  Answer
         ;; with it, so `(eq (selected-frame) (window-frame (selected-window)))'

@@ -21,7 +21,11 @@ when no frame record has either bar the answer is 0 without it; otherwise
                                (and (integerp tool) (<= tool 0)))))
               frames (cdr frames))))
     (if (and bars (fboundp 'emacs-frame-pixels-window-top-offset))
-        (emacs-frame-pixels-window-top-offset (window-frame window))
+        (emacs-frame-pixels-window-top-offset
+         ;; The selected window is on the selected frame; `window-frame'
+         ;; walks every frame's window tree to find a window's frame.
+         (if (eq window (selected-window)) (selected-frame)
+           (window-frame window)))
       0)))
 
 (unless (fboundp 'window-pixel-height)
