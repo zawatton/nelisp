@@ -30,9 +30,7 @@
     "Return top line of window WINDOW."
     (let ((win (emacs-cc-window-6--window window 'window-valid-p)))
       (- (cadr (emacs-window-window-edges win))
-         (if (fboundp 'emacs-frame-pixels-window-top-offset)
-             (emacs-frame-pixels-window-top-offset (window-frame win))
-           0)))))
+         (emacs-cc-window-5--top-offset win)))))
 
 (unless (fboundp 'window-total-height)
   (defun window-total-height (&optional window round)

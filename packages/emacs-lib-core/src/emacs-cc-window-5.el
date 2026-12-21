@@ -2,6 +2,28 @@
 
 ;;; Code:
 
+(declare-function emacs-frame-pixels-window-top-offset "emacs-frame-pixels")
+
+(defvar emacs-frame--registry)
+
+(defun emacs-cc-window-5--top-offset (window)
+  "Return the rows of the menu and tool bars above live WINDOW's frame.
+This runs for every `window-pixel-top' and `window-top-line', several times
+a cursor key.  Finding WINDOW's frame walks every frame's window tree, so
+when no frame record has either bar the answer is 0 without it; otherwise
+`emacs-frame-pixels-window-top-offset' computes the rows."
+  (let ((frames (and (boundp 'emacs-frame--registry) emacs-frame--registry))
+        (bars nil))
+    (while (and frames (not bars))
+      (let ((frame (car frames)))
+        (setq bars (not (and (eql (emacs-frame-menu-bar-lines frame) 0)
+                             (let ((tool (emacs-frame-tool-bar-lines frame)))
+                               (and (integerp tool) (<= tool 0)))))
+              frames (cdr frames))))
+    (if (and bars (fboundp 'emacs-frame-pixels-window-top-offset))
+        (emacs-frame-pixels-window-top-offset (window-frame window))
+      0)))
+
 (unless (fboundp 'window-pixel-height)
   (defun window-pixel-height (&optional window)
     "Return the height of window WINDOW in pixels."
@@ -24,10 +46,11 @@
       (unless (window-valid-p win)
         (signal 'wrong-type-argument (list 'window-valid-p win)))
       (* (- (cadr (emacs-window-window-edges win))
-            (if (fboundp 'emacs-frame-pixels-window-top-offset)
-                (emacs-frame-pixels-window-top-offset (window-frame win))
-              0))
-         (frame-char-height (window-frame win))))))
+            (emacs-cc-window-5--top-offset win))
+         ;; The selected window is on the selected frame; `window-frame'
+         ;; walks every frame's window tree to find a window's frame.
+         (frame-char-height (if (eq win (selected-window)) (selected-frame)
+                              (window-frame win)))))))
 (unless (fboundp 'window-pixel-width)
   (defun window-pixel-width (&optional window)
     "Return the width of window WINDOW in pixels."
