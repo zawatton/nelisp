@@ -421,6 +421,10 @@ value is returned, and the copy shares it."
 
 (defun emacs-frame-builtins--public-frame-parameter (frame parameter)
   "Dispatch public FRAME-PARAMETER to shared records or native GNU frames."
+  ;; As in GNU, nil means the selected frame: both must answer the same.
+  ;; The shared record alone lacks parameters the native frame holds, such
+  ;; as `display' and `window-system', and holds its own pixel sizes.
+  (unless frame (setq frame (selected-frame)))
   (let ((candidate (or frame (and (fboundp 'emacs-frame-selected-frame)
                                   (emacs-frame-selected-frame)))))
     ;; A live shared frame answers a parameter other than its geometry and
