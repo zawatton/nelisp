@@ -5249,14 +5249,23 @@ Once a run has measured its font, printable ASCII needs no further lookup."
 (defvar emacs-redisplay--tall-fallback-cache nil
   "Cons of a font key and whether Japanese text is taller than that font.")
 
+(defun emacs-redisplay--tall-fallback-kept-p ()
+  "Return non-nil when the kept fallback-font answer still holds.
+Compared item by item: building the key for each redisplay costs."
+  (let ((kept (car emacs-redisplay--tall-fallback-cache)))
+    (and kept
+         (eq (car kept) (bound-and-true-p nelisp-gui-pango-font))
+         (eql (nth 1 kept)
+              (bound-and-true-p nelisp-gui-pango--realized-font-size))
+         (eql (nth 2 kept) emacs-redisplay--face-generation))))
+
 (defun emacs-redisplay--tall-fallback-p ()
   "Return non-nil when the fallback font of Japanese text makes rows taller."
-  (let ((key (list (bound-and-true-p nelisp-gui-pango-font)
-                   (bound-and-true-p nelisp-gui-pango--realized-font-size)
-                   emacs-redisplay--face-generation)))
-    (unless (equal key (car emacs-redisplay--tall-fallback-cache))
-      (let ((family (cdr-safe (emacs-redisplay--measure-cjk-pixel-font #x3042)))
-            (size (nth 1 key)))
+  (progn
+    (unless (emacs-redisplay--tall-fallback-kept-p)
+      (let* ((key (emacs-redisplay--tall-fallback-key))
+             (family (cdr-safe (emacs-redisplay--measure-cjk-pixel-font #x3042)))
+             (size (nth 1 key)))
         (setq emacs-redisplay--tall-fallback-cache
               (cons key
                     (and family (numberp size)
@@ -5271,17 +5280,21 @@ Once a run has measured its font, printable ASCII needs no further lookup."
 (defun emacs-redisplay--tall-fallback-text-p (buffer start end)
   "Return non-nil when BUFFER shows Japanese text from START to END in tall rows."
   (and (< start end)
-       ;; The text is looked at first: plain ASCII text never needs the
-       ;; fallback font, and asking Fontconfig for it in the middle of a
-       ;; redisplay left the visible text unfontified.
+       ;; The answer for the font is kept; the text is searched only then.
+       (emacs-redisplay--tall-fallback-p)
        (with-current-buffer buffer
          (save-excursion
            (goto-char start)
-           (skip-chars-forward
-            "^\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef"
-            end)
-           (< (point) end)))
-       (emacs-redisplay--tall-fallback-p)))
+           (save-match-data
+             (re-search-forward
+              "[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef]"
+              end t))))))
+
+(defun emacs-redisplay--tall-fallback-key ()
+  "Return what the answer of `emacs-redisplay--tall-fallback-p' depends on."
+  (list (bound-and-true-p nelisp-gui-pango-font)
+        (bound-and-true-p nelisp-gui-pango--realized-font-size)
+        emacs-redisplay--face-generation))
 
 (defun emacs-redisplay--buffer-variable-row-height-p (buffer start end overlays)
   "Return non-nil when visible BUFFER content has a non-default face height."
@@ -10972,6 +10985,12 @@ face registry) must invoke
   (emacs-redisplay--check-handle handle)
   (unless (emacs-window-p window)
     (signal 'wrong-type-argument (list 'emacs-window-p window)))
+  ;; Ask about the fallback font before any row is built: asking Fontconfig
+  ;; in the middle of a build left the visible text unfontified.  The answer
+  ;; is kept until the font or the faces change.
+  (unless (or (emacs-redisplay--tall-fallback-kept-p)
+              (not (emacs-redisplay--window-xcb-p window)))
+    (emacs-redisplay--tall-fallback-p))
   (let* ((trace-path (getenv "NELISP_REDISPLAY_TRACE"))
          (trace-window-start (and trace-path (float-time)))
          (emacs-redisplay--trace-enabled trace-path)
