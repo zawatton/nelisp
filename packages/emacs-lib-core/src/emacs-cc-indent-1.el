@@ -242,7 +242,8 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
          ;; Without a column the motion ends at the start of the row.
          (column (or cols 0))
          ;; Folded or hidden text nearby: the matrix is not consulted.
-         (skip-matrix (and (bound-and-true-p line-move-ignore-invisible)
+         (skip-matrix (and (not noninteractive)
+                           (bound-and-true-p line-move-ignore-invisible)
                            (emacs-cc-indent-1--invisible-motion-near-p (point))))
          (display-moved
           (and (progn

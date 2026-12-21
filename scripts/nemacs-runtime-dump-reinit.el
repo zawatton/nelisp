@@ -508,7 +508,7 @@ the Lisp watcher registry."
 The r147 external-memory cohort must not depend on incidental loader calls.")
 
 (defconst nemacs-runtime-dump--batch-fx-names
-  '(emacs-keymap-use-local-map setq-local
+  '(emacs-frame--runtime-cell emacs-keymap-use-local-map setq-local
     cl-delete help-function-arglist rx--generate-alt
     rx--parse-any rx--string-to-intervals rx--condense-intervals
     rx--reduce-to-char-alt rx--char-alt-union rx--interval-set-union

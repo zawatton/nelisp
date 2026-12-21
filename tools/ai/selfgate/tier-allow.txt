@@ -10,3 +10,11 @@ emacs-redisplay--pixel-centered-start	removed in 165081ce8; no callers
 nelisp--slow-trip	Runtime tripwire stub, called only when NELISP_SLOW_TRIP is set; loads tools/ai/nelisp-slow-trip-hook.el on first use.
 emacs-window-builtins--root-start	Minibuffer-window case split out of native frame-root-window to keep its baked body small (size gate); window-parameter check per call; make native later.
 nemacs-main--menu-bar-lines-changed	TTY menu-bar row handler (28d12fc30); runs only when a frame parameter sets menu-bar-lines, never per key.
+emacs-frame-builtins--public-frame-parameters	Package bytecode selected after the source replay did not retain an FX record. The direct terminal-frame call fell from 106601 to 92862 Ir and from 13385 to 11331 ns in r169g.
+emacs-frame-builtins--public-shared-frame	Package bytecode selected after the source replay did not retain an FX record. The selected-frame lookup fell from 17938 to 12327 Ir and from 2391 to 1943 ns in r169g.
+emacs-frame--runtime-live-p	Deferred preload byte-compilation. The registered-frame call fell from 9007 to 8319 Ir, with wall time rising from 1027 to 1083 ns in r169g.
+frame-parameter	The public name aliases the byte-compiled runtime accessor. The nil-frame background-color query fell from 46430 to 41487 Ir and from 4692 to 4467 ns in r169g.
+frame-visible-p	The public name aliases the byte-compiled runtime accessor. The default-frame call fell from 17038 to 13529 Ir and from 1836 to 1780 ns in r169g.
+window-system	The public name aliases the byte-compiled runtime accessor. The default terminal-frame call fell from 17064 to 15488 Ir, with wall time rising from 1970 to 2047 ns in r169g.
+emacs-frame-builtins--public-frame-parameter-1	FX-backed fallback split out of the shared-frame parameter dispatcher for geometry, display overrides, validation and native fallback. Live shared-frame alist queries can return before reaching it.
+nemacs-runtime-defer-byte-compile	Image construction helper that queues preload functions until bytecomp is loaded or compiles them immediately when it is already available. Runtime frame queries do not call it.

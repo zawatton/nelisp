@@ -168,9 +168,9 @@
        (not (cdr (assq 'dead object)))))
 
 ;; Every runtime frame query goes through these; compiled, not interpreted.
-(nemacs-runtime-defer-byte-compile
- '(emacs-frame--runtime-cell emacs-frame--runtime-ref
-   emacs-frame--runtime-live-p))
+;; runtime-cell and runtime-ref stay closures: their FX and native rows
+;; (row 4290) are faster than bytecode.
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-live-p))
 
 (fset 'emacs-frame--runtime-put-parameter
       #'(lambda (frame key value)

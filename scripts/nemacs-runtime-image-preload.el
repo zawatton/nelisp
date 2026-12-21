@@ -1679,13 +1679,11 @@ image startup."
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-cell))
     (defun emacs-frame--runtime-cell (frame key)
       "Return FRAME's cell for KEY."
-      (assq key frame))
-    (nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-cell)))
+      (assq key frame)))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-ref))
     (defun emacs-frame--runtime-ref (frame key)
       "Return FRAME's value for KEY."
-      (cdr (assq key frame)))
-    (nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-ref)))
+      (cdr (assq key frame))))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-set))
     (fset 'emacs-frame--runtime-set
           #'(lambda (frame key value)
