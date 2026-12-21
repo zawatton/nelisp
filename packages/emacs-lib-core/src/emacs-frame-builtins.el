@@ -498,7 +498,14 @@ CANDIDATE is FRAME, or the selected shared frame when FRAME is nil."
 (defun emacs-frame-builtins--public-window-frame (&optional window)
   "Return shared owner for NeLisp windows; preserve native fallback."
   (if (and window (fboundp 'emacs-window-p) (emacs-window-p window))
-      (let ((owner (emacs-frame-builtins--window-frame window)))
+      (let ((owner (if (and (eq window (selected-window))
+                            (fboundp 'emacs-frame-selected-frame))
+                       ;; As in GNU, the selected window is on the selected
+                       ;; frame.  Window edge functions ask for it several
+                       ;; times a cursor key, and the owner search walks
+                       ;; every frame's window tree.
+                       (emacs-frame-selected-frame)
+                     (emacs-frame-builtins--window-frame window))))
         ;; A GUI frontend registers GNU's native frame object as the public
         ;; identity of the shared record that owns these windows.  Answer
         ;; with it, so `(eq (selected-frame) (window-frame (selected-window)))'
