@@ -1572,3 +1572,37 @@ Setup is the same at every N and cancels in the N minus 0 difference."
       (setq selfgate-sink
             (looking-at "\\(\\\\\\[\\|\\(#\\+begin_\\|\\\\begin{\\)\\S-+\\)"))))
   (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-dlcf (n)
+  "let of an automatically buffer-local variable (case-fold-search)."
+  (let (r) (dotimes (_ n) (setq r (let ((case-fold-search t)) (current-buffer)))) (setq selfgate-sink r)))
+
+(defun selfgate-bpcf (n)
+  "boundp of an automatically buffer-local variable."
+  (let (r) (dotimes (_ n) (setq r (boundp 'case-fold-search))) (setq selfgate-sink r)))
+
+(defun selfgate-svcf (n)
+  "symbol-value of an automatically buffer-local variable."
+  (let (r) (dotimes (_ n) (setq r (symbol-value 'case-fold-search))) (setq selfgate-sink r)))
+
+(defun selfgate-svgl (n)
+  "symbol-value of a plain special variable."
+  (let (r) (dotimes (_ n) (setq r (symbol-value 'load-path))) (setq selfgate-sink r)))
+
+(defun selfgate-fbcf (n)
+  "fboundp of a defined function."
+  (let (r) (dotimes (_ n) (setq r (fboundp 'car))) (setq selfgate-sink r)))
+
+(defun selfgate-cbcf (n)
+  "current-buffer."
+  (let (r) (dotimes (_ n) (setq r (current-buffer))) (setq selfgate-sink r)))
+
+(defun selfgate-ptcf (n)
+  "point and point-max in a small buffer."
+  (with-temp-buffer
+    (insert "abcdefgh") (goto-char 3)
+    (let (r) (dotimes (_ n) (setq r (+ (point) (point-max))) (setq r (+ r (char-after)))) (setq selfgate-sink r))))
+
+(defun selfgate-atcf (n)
+  "aset on a vector."
+  (let ((v (make-vector 4 0)) (r 0)) (dotimes (i n) (aset v 1 i)) (setq selfgate-sink (aref v 1))))

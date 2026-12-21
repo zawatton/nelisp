@@ -34074,6 +34074,14 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
   '((+ 4 . 2) (- 5 . 2) (< 6 . 2) (= 13 . 2) (> 14 . 2) (1+ 7 . 1) (1- 15 . 1))
   "Function -> (OPCODE . ARITY) of the VM's fixnum fast paths.")
 
+;; Slow-path tripwire stub (the runtime calls this only when NELISP_SLOW_TRIP is
+;; set): load the real hook, tools/ai/nelisp-slow-trip-hook.el, then call it.
+(defun nelisp--slow-trip (kind name)
+  ;; Calls before the environment is initialised (cold boot) are dropped.
+  (when (getenv "NELISP_HOME")
+    (load (concat (getenv "NELISP_HOME") "/tools/ai/nelisp-slow-trip-hook.el") nil t)
+    (nelisp--slow-trip kind name)))
+
 (defvar nelisp--fx-callees (make-hash-table :test 'eq)
   "Function -> names whose compiled code calls it.")
 
