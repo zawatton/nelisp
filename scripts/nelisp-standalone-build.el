@@ -30954,6 +30954,28 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (cond
        ((= base 112)
         (if (= (nl_buf_opcode_select_or_current env (+ mem (* sp 8)) 0) 0) (+ sp 1) -2))
+       ;; vm2: point (96), point-max (100), point-min (101) read the record directly (the bodies of
+       ;; `nl_buf_leaf_run' ids 40-42, without its id dispatch); anything unusual declines.
+       ((or (= base 96) (or (= base 100) (= base 101)))
+        (let* ((b (nl_buf_current env)))
+          (if (= b 0) -2
+            (let* ((r (- b 6))
+                   (slot (+ mem (* sp 8)))
+                   (w (if (= base 96)
+                          (let* ((pend (ptr-read-u64 r 104)))
+                            (if (= pend 3)
+                                (let* ((blen (ptr-read-u64 r 112)))
+                                  (if (= (logand blen 3) 1) (+ blen 4) 0))
+                              (if (= (logand pend 3) 1) pend 0)))
+                        (if (= base 101)
+                            (let* ((ns (ptr-read-u64 r 64)))
+                              (if (= ns 3) 5 (if (= (logand ns 3) 1) ns 0)))
+                          (let* ((ne (ptr-read-u64 r 72)))
+                            (if (= ne 3)
+                                (let* ((len (ptr-read-u64 r 120)))
+                                  (if (= (logand len 3) 1) (+ len 4) 0))
+                              (if (= (logand ne 3) 1) ne 0)))))))
+              (if (= w 0) -2 (seq (ptr-write-u64 slot 0 w) (+ sp 1)))))))
        (t
         (let* ((la (wf_vl_bufleaf base))
                (argc (if (or (= base 98) (= base 102)) 1 0)))
