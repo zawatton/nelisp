@@ -19,11 +19,41 @@
       (signal 'wrong-type-argument (list 'window-configuration-p config)))
     (selected-frame)))
 
+(defvar nelisp-gui-pango-baseline)
+
 (unless (fboundp 'window-cursor-info)
   (defun window-cursor-info (&optional window)
-    "Return information about the cursor of WINDOW."
-    (emacs-cc-window-3--check-window (or window (selected-window)) t)
-    nil))
+    "Return information about the cursor of WINDOW.
+On a graphic frame this is [TYPE X Y WIDTH HEIGHT ASCENT] as in GNU: X and Y
+from WINDOW's top left corner, the cursor's size and the font ascent.  On a
+terminal, and when WINDOW shows no cursor, it is nil."
+    (let* ((w (or window (selected-window)))
+           (_ (emacs-cc-window-3--check-window w t))
+           (type (and (display-graphic-p (window-frame w))
+                      (window-cursor-type w)))
+           (posn (and type (ignore-errors (posn-at-point (window-point w) w))))
+           (xy (and posn (posn-x-y posn))))
+      (when (and (integerp (car-safe xy)) (integerp (cdr-safe xy)))
+        (let* ((size (posn-object-width-height posn))
+               (char-width (if (and (integerp (car-safe size)) (> (car size) 0))
+                               (car size)
+                             (frame-char-width (window-frame w))))
+               (height (if (and (integerp (cdr-safe size)) (> (cdr size) 0))
+                           (cdr size)
+                         (frame-char-height (window-frame w))))
+               (kind (if (consp type) (car type) type)))
+          (vector t (car xy)
+                  (+ (cdr xy)
+                     (if (fboundp 'emacs-frame-pixels--text-area-top)
+                         (emacs-frame-pixels--text-area-top w)
+                       0))
+                  (if (eq kind 'bar)
+                      (if (integerp (cdr-safe type)) (cdr type) 2)
+                    char-width)
+                  height
+                  (round (if (numberp (bound-and-true-p nelisp-gui-pango-baseline))
+                             nelisp-gui-pango-baseline
+                           (* 0.8 height)))))))))
 
 (unless (fboundp 'window-cursor-type)
   (defun window-cursor-type (&optional window)
