@@ -238,7 +238,11 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
          ;; Without a column the motion ends at the start of the row.
          (column (or cols 0))
          (display-moved
-          (and (not noninteractive)
+          (and (progn
+                 ;; Say no matrix was used, unless the call below finds one.
+                 (when (boundp 'emacs-redisplay--vertical-move-matrix)
+                   (set 'emacs-redisplay--vertical-move-matrix nil))
+                 (not noninteractive))
                (not (and (bound-and-true-p line-move-ignore-invisible)
                          (or (emacs-cc-indent-1--invisible-motion-near-p (point))
                              (and (> (abs n) 100)
@@ -255,7 +259,12 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
      (display-motion-p nil)
      ;; Without a current matrix, still count screen rows: a wrapped line
      ;; takes several, and hidden lines take none.
-     ((and (/= n 0) (not noninteractive)
+     ((and (/= n 0)
+           ;; With a current matrix the target lies past its rows, as at the
+           ;; bottom of the window; lines are counted there as before.
+           (not (and (boundp 'emacs-redisplay--vertical-move-matrix)
+                     (symbol-value 'emacs-redisplay--vertical-move-matrix)))
+           (not noninteractive)
            (bound-and-true-p line-move-visual)
            (emacs-window-p window)
            (eq (window-buffer window) (current-buffer))
