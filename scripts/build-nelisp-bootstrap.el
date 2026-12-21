@@ -821,7 +821,11 @@ autoloads the macro expander, so preload these at the same bundle boundary.")
 ;; Owner policy (2026-12-21): a definition with valid bytecode runs on the
 ;; bytecode VM, not on a source FX provider.  Only names listed here keep the
 ;; FX provider; list a name only after a gate row shows the bytecode is slower.
-(defconst nelisp-bootstrap--fx-provider-keep '()
+;; nelisp-ec-buffer-p and nelisp-ec-buffer-killed-p are pinned in
+;; tools/ai/compall-baked-pin.txt: the native-row regeneration needs their
+;; source definitions, which a bytecode-only definition lacks.
+(defconst nelisp-bootstrap--fx-provider-keep
+  '(nelisp-ec-buffer-killed-p nelisp-ec-buffer-p)
   "Names whose source FX provider still replaces their bytecode definition.")
 
 (defun nelisp-bootstrap--read-fx-providers ()
