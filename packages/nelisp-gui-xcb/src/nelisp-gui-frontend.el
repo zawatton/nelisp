@@ -1094,9 +1094,6 @@ Called from `emacs-frame-builtins-explicit-name-functions'."
         (when (stringp (cdr cell))
           (push (cons f (cdr cell)) nelisp-gui-frontend--explicit-names))))))
 
-(advice-add 'modify-frame-parameters :before
-            #'nelisp-gui-frontend--note-frame-parameters)
-
 (defun nelisp-gui-frontend--note-frame-parameter (frame parameter value)
   "Record direct FRAME PARAMETER updates that affect the title."
   (nelisp-gui-frontend--note-frame-parameters
