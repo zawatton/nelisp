@@ -352,9 +352,10 @@ for &optional/&rest functions; argc is then in xmm0."
             (vmp-cmpi 0 0) (vmp-jcc 'e (L 'c-w20s))
             (vmp-st vmp-rbx -16 0) (vmp-sti vmp-rbx -8 3) (vmp-subi vmp-rbx 8) (vmp--dispatch))
           (vmp--label (L 'c-w20s))
-          (vmp-subi vmp-rsp 64)
-          (dolist (w '((8 . 0) (32 . 8) (2128 . 16) (56 . 24) (24 . 32) (40 . 40)))
-            (vmp-ld 0 vmp-r15 (car w)) (vmp-st vmp-rsp (cdr w) 0))
+          ;; vm2: the six block words are pushed (same frame layout as the load/store pairs, 7 instructions
+          ;; instead of 13), which pays for the leaf-hint test above.
+          (vmp-subi vmp-rsp 16)
+          (dolist (off '(40 24 56 2128 32 8)) (vmp--op nil #xff 6 (list 'M vmp-r15 off)))
           (vmp-mov vmp-r8 vmp-rsi) (vmp-ld vmp-rdi vmp-r15 24) (vmp-mov vmp-rsi vmp-r14)
           (vmp-mov vmp-rdx vmp-rbx) (vmp-sub64 vmp-r14 vmp-rdx) (vmp-shri vmp-rdx 3)
           (if direct
