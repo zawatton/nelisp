@@ -30954,6 +30954,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (cond
        ((= base 112)
         (if (= (nl_buf_opcode_select_or_current env (+ mem (* sp 8)) 0) 0) (+ sp 1) -2))
+       ;; vm2: aset (73) tries the in-place vector/record/string body once; -3 = it declined, and the
+       ;; handler enters the generic arm as pseudo-op 215, which runs only the remaining call (so neither
+       ;; the slot path nor the in-place body runs twice).  -1 signalled.
+       ((= base 73)
+        (let* ((fv (wf_bytecode_fast_slot mem sp 73 env)))
+          (if (>= fv 0) fv
+            (let* ((rc (wf_bytecode_vector_primitive mem sp 73 env)))
+              (if (= rc 0) (- sp 2) (if (= rc 2) -3 -1))))))
        ;; vm2: point (96), point-max (100), point-min (101) read the record directly (the bodies of
        ;; `nl_buf_leaf_run' ids 40-42, without its id dispatch); anything unusual declines.
        ((or (= base 96) (or (= base 100) (= base 101)))
@@ -31069,6 +31077,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (if (= (bf_length_checked (wf_bytecode_w_view (heap-read-u64 top 0) (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb))) (+ (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)) 96)) 0)
                (seq (wf_bytecode_w_store mem (- sp 1) (+ (let* ((scb (heap-read-u64 (+ cell 24) 0))) (if (= scb 3) (wf_bytecode_scratch cell) scb)) 96)) sp)
              -1))
+          ;; vm2: aset after the thin arm's in-place body declined (pseudo-op 215): the call only.
+          ((= base 215)
+           (let ((rc (wf_bytecode_call_primitive env mem sp 73)))
+             (if (= rc 0) (- sp 2) -1)))
           ((or (= base 72) (= base 73))
            (let ((rc (wf_bytecode_vector_primitive mem sp base env)))
              (if (= rc 2) (setq rc (wf_bytecode_call_primitive env mem sp base)) 0)
