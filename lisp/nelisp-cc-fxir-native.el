@@ -543,6 +543,17 @@ form, needed by the guarded (redefinable) primitives."
        `(if (and ,(nelisp-cc-fxir-native--subr-guard (or site 'site) 118)
                  ,(nelisp-cc-fxir-native--readonly-leaf-guard))
             (nl_directcall_hash_get_leaf_w ,a ,b ,(or c 3)) 0))
+      ;; `fboundp' / `boundp' of a direct symbol object, behind the live
+      ;; function-cell guard; a declined case (0) takes the generic call, which
+      ;; also owns the errors.
+      ((or `(fboundp . 1) `(boundp . 1))
+       `(if (and ,(nelisp-cc-fxir-native--subr-guard
+                   (or site 'site)
+                   (+ 17 (plist-get (cdr (assq name nelisp-cc-fxir-effects-direct-subr-table))
+                                    :id)))
+                 ,(nelisp-cc-fxir-native--readonly-leaf-guard))
+            (,(if (eq name 'fboundp) 'nc_fboundp_fast 'nc_boundp_fast) env ,a)
+          0))
       ;; Bcar / Bcdr on a direct cons; nil gives nil.
       (`(car . 1) `(if (= (logand ,a 7) 2) (ptr-read-u64 (- ,a 2) 0) (if (= ,a 3) 3 0)))
       (`(cdr . 1) `(if (= (logand ,a 7) 2) (ptr-read-u64 (- ,a 2) 8) (if (= ,a 3) 3 0)))
@@ -1979,6 +1990,49 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                   (if (= op 58) (if (= k 7) 7 3)
                     (if (= k 19) 0
                       (if (if (= k 4) 1 (if (= k 16) 1 (if (= k 0) 1 (= k 1)))) 7 3))))))))))
+    ;; `fboundp' of an interned or other kind-4 symbol object, read from its
+    ;; function cell (+24) as `bf_function_cell_w' does: 7, 3, or 0 to take the
+    ;; generic call.  Words 0, 2, 3 and the unbound marker are nil.  A legacy
+    ;; view (low bits 0) or a kind-0 object may itself be nil and declines.
+    (defun nc_fboundp_fast (env sym)
+      (if (= (logand sym 7) 6)
+          (if (< sym 4096) 0
+            (if (= (logand (ptr-read-u8 (- sym 6) 0) 63) 4)
+                (let* ((w (ptr-read-u64 (- sym 6) 24)))
+                  (if (= w 0) 3
+                    (if (= w 2) 3
+                      (if (= w 3) 3
+                        (if (= (logand w 7) 0) 0
+                          (if (= (logand w 7) 6)
+                              (let* ((k (logand (ptr-read-u8 (- w 6) 0) 63)))
+                                (if (= k 0) 0
+                                  (if (= k 16)
+                                      (if (= (wf_bytecode_w_unbound_p env w) 1) 3 7)
+                                    7)))
+                            7))))))
+              0))
+        0))
+    ;; `boundp' of a plain symbol: the test of the variable read
+    ;; (`nl_gv_fast_s': kind 4 with redirect 0, no worker, no root-pin
+    ;; capture), so aliases, buffer-local, forwarded and thread values decline.
+    ;; An unbound keyword is left to the primitive.
+    (defun nc_boundp_fast (env sym)
+      (if (= (logand sym 7) 6)
+          (if (< sym 4096) 0
+            (if (= (logand (ptr-read-u64 (- sym 6) 0) 831) 4)
+                (if (= (logior (ptr-read-u64 env 168)
+                               (ptr-read-u64 (data-addr nl_thread_registry) 0))
+                       0)
+                    (if (/= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)
+                        (let* ((v (ptr-read-u64 (- sym 6) 16)))
+                          (if (= (logand v 1) 1) 7
+                            (if (= (wf_bytecode_w_unbound_p env v) 1)
+                                (if (= (bf_keyword_raw sym) 1) 0 3)
+                              7)))
+                      0)
+                  0)
+              0))
+        0))
     ;; Bmult on two fixnum words: operands inside 32 bits (`nl_eic_prim_arith'
     ;; id 17), a product inside the fixnum range.
     (defun nc_mul_fast (a b)
@@ -2075,6 +2129,7 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     ;; nc3
     nc_desc_call nc_builtin_call nc_funcall nc_list_call nc_pred6 nc_mul_fast nc_rem_fast
     nc_equal_fast nc_memq_fast nc_assq_fast nc_nthcdr_fast nc_bool_length nc_globals
+    nc_fboundp_fast nc_boundp_fast
     ;; nc4
     nc_catch_push nc_catch_pop nc_catch_match nc_cc_match nc_unbind_n nc_unbind_to nc_exit_put nc_entry_check
     nc_late_varref nc_late_varset nc_late_special_p nc_late_varbind)
