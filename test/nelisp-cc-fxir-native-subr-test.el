@@ -292,6 +292,73 @@ Answers (VALUE DIRECT-ARGS GENERIC-ARGS)."
       (should (equal writes '((ptr-write-u64 (+ mem (* 3 8)) 0 t0)
                               (ptr-write-u64 (+ mem (* 4 8)) 0 l1)))))))
 
+;; --- Inline `fboundp' / `boundp' arms -------------------------------------
+
+(ert-deftest nfns-binding-predicate-arms-guard-once ()
+  "Each arm is one live-cell guard and one shared helper call."
+  (dolist (spec '((fboundp nc_fboundp_fast 111) (boundp nc_boundp_fast 113)))
+    (let ((fast (nelisp-cc-fxir-native--inline-fast (car spec) '(a) 'site)))
+      (should (= (length (nfns--find (list fast) (nth 1 spec))) 1))
+      (should (= (cl-count (nth 2 spec) (flatten-tree fast)) 1))
+      (should (= (nth 2 spec)
+                 (+ 17 (plist-get (cdr (assq (car spec) nelisp-cc-fxir-effects-direct-subr-table))
+                                  :id))))
+      (should (memq (nth 1 spec) nelisp-cc-fxir-native--fixed-boundaries)))))
+
+(defconst nfns--marker 8198 "Stand-in word for the unbound marker.")
+
+(defun nfns--binding (helper sym memory &optional shared)
+  "Run HELPER of the shared source on SYM over MEMORY, an address alist.
+SHARED is non-nil for a worker context."
+  (let ((defun-form (cl-find helper nelisp-cc-fxir-native--shared-source :key #'cadr)))
+    (cl-letf (((symbol-function 'ptr-read-u64)
+               (lambda (base off)
+                 (pcase base
+                   ('env (if (and shared (= off 168)) 1 0))
+                   ((pred symbolp) 0)
+                   (_ (or (cdr (assq (+ base off) memory)) 0)))))
+              ((symbol-function 'ptr-read-u8)
+               (lambda (base off) (logand (or (cdr (assq (+ base off) memory)) 0) 255)))
+              ((symbol-function 'data-addr) (lambda (x) x))
+              ((symbol-function 'wf_bytecode_w_unbound_p)
+               (lambda (_env w) (if (eql w nfns--marker) 1 0)))
+              ((symbol-function 'bf_keyword_raw)
+               (lambda (w) (if (= w 40966) 1 0))))
+      (funcall (eval `(lambda (env sym)
+                        (cl-macrolet ((data-addr (x) `(quote ,x)))
+                          ,@(cdddr defun-form)))
+                     t)
+               'env sym))))
+
+(ert-deftest nfns-fboundp-fast-decides-from-the-cell ()
+  ;; A symbol object at 4096 (word 4102): header at 4096, function cell at +24.
+  (dolist (spec `((0 3) (2 3) (3 3) (,nfns--marker 3) (7 7) (5 7) (16386 7)
+                  (16384 0) (20486 7) (24582 0)))
+    (should (equal (nfns--binding 'nc_fboundp_fast 4102
+                                  `((4096 . 4) (4120 . ,(car spec))
+                                    (8192 . 16) (20480 . 4) (24576 . 0)))
+                   (cadr spec))))
+  ;; Uninterned symbol object, immediates, a cons and nil/t take the call.
+  (should (= (nfns--binding 'nc_fboundp_fast 4102 '((4096 . 16) (4120 . 7))) 0))
+  (dolist (word '(3 7 5 4098))
+    (should (= (nfns--binding 'nc_fboundp_fast word nil) 0))))
+
+(ert-deftest nfns-boundp-fast-decides-only-plain-symbols ()
+  (let ((plain (lambda (value) `((4096 . 4) (4112 . ,value) (8192 . 16)))))
+    (should (= (nfns--binding 'nc_boundp_fast 4102 (funcall plain 5)) 7))
+    (should (= (nfns--binding 'nc_boundp_fast 4102 (funcall plain 3)) 7))
+    (should (= (nfns--binding 'nc_boundp_fast 4102 (funcall plain nfns--marker)) 3))
+    ;; Workers bind deeply: decline.
+    (should (= (nfns--binding 'nc_boundp_fast 4102 (funcall plain 5) t) 0)))
+  ;; Uninterned, alias, buffer-local and forwarded symbols take the call.
+  (dolist (header (list 16 (+ 4 256) (+ 4 512) (+ 4 768)))
+    (should (= (nfns--binding 'nc_boundp_fast 4102 `((4096 . ,header) (4112 . 5))) 0)))
+  ;; An unbound keyword is left to the primitive.
+  (should (= (nfns--binding 'nc_boundp_fast 40966
+                            `((40960 . 4) (40976 . ,nfns--marker))) 0))
+  (dolist (word '(3 7 5))
+    (should (= (nfns--binding 'nc_boundp_fast word nil) 0))))
+
 (provide 'nelisp-cc-fxir-native-subr-test)
 ;;; nelisp-cc-fxir-native-subr-test.el ends here
 
