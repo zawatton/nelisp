@@ -5868,9 +5868,18 @@ a memoized copy of the region and positions are shifted by its start."
          (pt (or (aref b 12) (1+ blen)))
          (end (or (aref b 8) (1+ (aref b 14))))
          (lim (if bound (min bound end) end))
-         (base (or (aref b 7) 1)))
+         (base (or (aref b 7) 1))
+         (syntax-bits (logand (aref (car entry) 8) 48)))
+    (cond
+     ((and (not (eq syntax-bits 0))
+           syntax-propertize-function
+           (< syntax-propertize--done (point-max))
+           parse-sexp-lookup-properties
+           (not nlre--syntax-trying))
+      'syntax)
+     (t
     (if (or (> pt lim) (not (nlre--nat-narrow-fold-ok b regexp))
-            (and (/= 0 (logand (aref (car entry) 8) 48))
+            (and (not (eq syntax-bits 0))
                  (not (nlre--nat-entry-ready entry lim (1- pt)))))
         t
       (let ((text (nlre--nat-narrow-text b (- lim pt))))
@@ -5882,7 +5891,7 @@ a memoized copy of the region and positions are shifted by its start."
              (result
               (let ((next (+ base (aref nlre--nat-caps 1))))
                 (unless inhibit-changing-match-data
-                  (if (and (= (cdr entry) 1) (< next #x40000000))
+                  (if (and (eq (cdr entry) 1) (< next #x40000000))
                       (setq nlre--last-caps (+ result (* base #x80000001)))
                     (nlre--nat-publish (cdr entry) base))
                   (setq nlre--last-buffer b))
@@ -5890,7 +5899,7 @@ a memoized copy of the region and positions are shifted by its start."
                 next))
              ((null noerror) (signal 'search-failed (list regexp)))
              ((eq noerror t) nil)
-             (t (aset b 12 (unless (= lim (1+ blen)) lim)) nil))))))))
+             (t (aset b 12 (unless (= lim (1+ blen)) lim)) nil))))))))))
 
 (defun nlre--nat-bsearch-back-narrow (entry b regexp limit noerror count)
   "Native backward search of ENTRY in narrowed buffer B; t when declined."
@@ -5962,14 +5971,15 @@ a memoized copy of the region and positions are shifted by its start."
           (let ((pmax (1+ (aref b 14))))
             (nlre--category-buffer-plus-cached regexp (or (aref b 12) (1+ (aref b 13)))
                                                (if bound (min bound pmax) pmax) noerror)))
-         ;; Syntax is read while text is pending: propertize first.
-         ((and (/= 0 (logand (aref (car entry) 8) 48))
-               syntax-propertize-function
-               (< syntax-propertize--done (point-max))
-               parse-sexp-lookup-properties
-               (not nlre--syntax-trying))
-          'syntax)
          (t
+          (let ((syntax-bits (logand (aref (car entry) 8) 48)))
+            ;; Syntax is read while text is pending: propertize first.
+            (if (and (not (eq syntax-bits 0))
+                     syntax-propertize-function
+                     (< syntax-propertize--done (point-max))
+                     parse-sexp-lookup-properties
+                     (not nlre--syntax-trying))
+                'syntax
           (let* ((blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
                  (pmax (1+ (aref b 14)))
@@ -5981,13 +5991,15 @@ a memoized copy of the region and positions are shifted by its start."
                 (if (or (not literal) (> pt 1))
                     (nlre--nat-bsearch-window entry b pt lim regexp noerror literal)
                   t)
-              (let ((r (if (and parse-sexp-lookup-properties
-                                (/= 0 (logand (aref (car entry) 8) 16))
+              (let ((r (if (and (not (eq syntax-bits 0))
+                                parse-sexp-lookup-properties
+                                (not (eq (logand syntax-bits 16) 0))
                                 (not (nlre--nat-class-properties-safe-p
                                       (car entry) lim (1- pt))))
                            (nlre--nat-props-run-buffer entry b text (1- pt) (1- lim) nil lim)
                          (progn
-                           (unless (= 0 (logand (aref (car entry) 8) 16)) (nlre--nat-syn-ensure))
+                           (unless (or (eq syntax-bits 0) (eq (logand syntax-bits 16) 0))
+                             (nlre--nat-syn-ensure))
                            (nlre--nat-run-buffer entry b text (1- pt) (1- lim) nil)))))
                 (cond
                  ((eq r t) t)
@@ -5998,12 +6010,12 @@ a memoized copy of the region and positions are shifted by its start."
                  (t
                   (let ((np (1+ (aref nlre--nat-caps 1))))
                     (unless inhibit-changing-match-data
-                      (if (and (= (cdr entry) 1) (<= r #x1fffffff7ffffffe))
+                      (if (and (eq (cdr entry) 1) (<= r #x1fffffff7ffffffe))
                           (setq nlre--last-caps (+ r #x80000001))
                         (nlre--nat-publish (cdr entry) 1))
                       (setq nlre--last-buffer b))
                     (aset b 12 (if (= np (1+ blen)) nil np))
-                    np))))))))))))
+                    np))))))))))))))
 
 (defun nlre--nat-bsearch-point (regexp bound noerror)
   "Native forward search for REGEXP holding \\= only at the match start.
@@ -6027,9 +6039,17 @@ then the program with \\= failing scans on; point itself is never cached."
                 (and narrowed (not (nlre--nat-narrow-fold-ok b regexp))))
             t
           (let* ((ea (car programs)) (eb (cdr programs))
-                 (text (and (or (= 0 (logand (aref (car ea) 8) 48))
+                 (bits-a (logand (aref (car ea) 8) 48))
+                 (bits-b (logand (aref (car eb) 8) 48))
+                 (pending (and (not (and (eq bits-a 0) (eq bits-b 0)))
+                               syntax-propertize-function
+                               (< syntax-propertize--done (point-max))
+                               parse-sexp-lookup-properties
+                               (not nlre--syntax-trying)))
+                 (text (and (not pending)
+                            (or (eq bits-a 0)
                                 (nlre--nat-entry-ready ea lim (1- pt)))
-                            (or (= 0 (logand (aref (car eb) 8) 48))
+                            (or (eq bits-b 0)
                                 (nlre--nat-entry-ready eb lim (1- pt)))
                             (if narrowed
                                 (nlre--nat-narrow-text b (- lim pt))
@@ -6039,7 +6059,7 @@ then the program with \\= failing scans on; point itself is never cached."
                  (limit (- lim base))
                  (entry ea)
                  (result nil))
-            (if (null text) t
+            (if (null text) (if pending 'syntax t)
               (setq result (if narrowed
                                (nlre--nat-run-region ea b text start limit n t)
                              (nlre--nat-run-buffer ea b text start limit t)))
@@ -6053,7 +6073,7 @@ then the program with \\= failing scans on; point itself is never cached."
                (result
                 (let ((next (+ base (aref nlre--nat-caps 1))))
                   (unless inhibit-changing-match-data
-                    (if (and (= (cdr entry) 1) (< next #x40000000))
+                    (if (and (eq (cdr entry) 1) (< next #x40000000))
                         (setq nlre--last-caps (+ result (* base #x80000001)))
                       (nlre--nat-publish (cdr entry) base))
                     (setq nlre--last-buffer b))
@@ -6133,8 +6153,8 @@ Non-nil after 8 of them at one content tick; then mark the region as seen so
 that `nlre--nat-narrow-text' copies it."
   (let ((record nlre--nat-narrow-lines)
         (tick (aref buffer 11)))
-    (if (and (eq (aref record 0) buffer) (= (aref record 1) tick)
-             (= (aref record 2) base) (= (aref record 3) limit))
+    (if (and (eq (aref record 0) buffer) (eq (aref record 1) tick)
+             (eq (aref record 2) base) (eq (aref record 3) limit))
         (if (< (aref record 4) 8)
             (progn (aset record 4 (1+ (aref record 4))) nil)
           (setq nlre--nat-narrow-seen (vector buffer tick base limit)))
@@ -6156,15 +6176,15 @@ match on the region copy would, or t when declined."
         (limit (or (aref buffer 8) (1+ (aref buffer 14))))
         (memo nlre--nat-narrow-memo))
     (if (or (<= (- limit base) 16384)
-            (/= 0 (logand (aref (car entry) 8) 48))
-            (and memo (eq (aref memo 0) buffer) (= (aref memo 1) (aref buffer 11))
-                 (= (aref memo 2) base) (= (aref memo 3) limit))
+            (not (eq (logand (aref (car entry) 8) 48) 0))
+            (and memo (eq (aref memo 0) buffer) (eq (aref memo 1) (aref buffer 11))
+                 (eq (aref memo 2) base) (eq (aref memo 3) limit))
             (not (nlre--nat-line-local-program-p entry regexp)))
         t
       (let* ((ceiling (min (1- limit) (+ point 4095)))
              (newline (nelisp--gb-find-char buffer ?\n (1- point) ceiling 1))
              (end (cond ((>= newline 0) (+ newline 2))
-                        ((= ceiling (1- limit)) limit))))
+                        ((eq ceiling (1- limit)) limit))))
         ;; A longer line keeps the region copy.
         (if (or (null end) (nlre--nat-narrow-repeated-p buffer base limit)) t
           (let* ((start (max base (1- point)))
@@ -6192,16 +6212,19 @@ match on the region copy would, or t when declined."
                              (nlre--nat-point-entry regexp fold 'empty 2))))
              (program (car entry))
              ;; The word after the header: 4 * `nlre--nat-header'.
-             (op (and program (aref program 148))))
+             (op (and program (aref program 148)))
+             ;; The flag bits for syntax reads, tested with `eq': native
+             ;; code calls out for `=' and `/='.
+             (syntax-bits (and op (logand (aref program 8) 48))))
         (cond
          ((null op) t)
          ;; A leading BOL depends only on the live buffer.
-         ((and (= op 5) (not (bolp)))
+         ((and (eq op 5) (not (bolp)))
           (unless (equal regexp nlre--nat-bol-rejection)
             (setq nlre--nat-bol-rejection (copy-sequence regexp)))
           nil)
          ;; Syntax is read while text is pending: propertize first.
-         ((and (/= 0 (logand (aref program 8) 48))
+         ((and (not (eq syntax-bits 0))
                syntax-propertize-function
                (< syntax-propertize--done (point-max))
                parse-sexp-lookup-properties
@@ -6214,7 +6237,7 @@ match on the region copy would, or t when declined."
             ;; A leading ASCII literal can reject an ASCII character in
             ;; place when the program uses the default case translation.
             (cond
-             ((and (= op 1) (not narrowed)
+             ((and (eq op 1) (not narrowed)
                      (or (not fold)
                          (and nlre--have-function-epoch
                               (null nlre--translate-memo)
@@ -6223,7 +6246,7 @@ match on the region copy would, or t when declined."
                               (eq (nelisp--function-epoch) nlre--translate-memo-function-epoch)))
                      (let ((character (char-after point)))
                        (and character (< character 128)
-                            (not (= character (aref program (* 4 (1+ nlre--nat-header))))))))
+                            (not (eq character (aref program (* 4 (1+ nlre--nat-header))))))))
               nil)
              ((and narrowed
                    (not (eq (setq answer (nlre--nat-looking-at-line
@@ -6256,9 +6279,9 @@ match on the region copy would, or t when declined."
                     (nlre--nat-looking-at-window entry regexp buffer point limit fold)))
                  (t
                   (let ((result
-                         (if (and (/= 0 (logand (aref program 8) 48))
+                         (if (and (not (eq syntax-bits 0))
                                   (or (and narrowed
-                                           (/= 0 (logand (aref program 8) 16))
+                                           (not (eq (logand syntax-bits 16) 0))
                                            (not (nlre--nat-class-properties-safe-p
                                                  program nil (1- point))))
                                       (not (nlre--nat-entry-ready entry nil (1- point)))))
@@ -6272,7 +6295,7 @@ match on the region copy would, or t when declined."
                                              (>= syntax-propertize--done limit))
                                       t)
                                     (nlre--nat-inline-properties-ready-p program))
-                               (unless (= 0 (logand (aref program 8) 48))
+                               (unless (eq syntax-bits 0)
                                  (nlre--nat-cls-fill))
                                (nlre--nat-run-properties
                                 entry (buffer-substring base limit) (- point base)
@@ -6285,7 +6308,7 @@ match on the region copy would, or t when declined."
                                                    (1- limit) t)))))
                     (cond ((eq result t) t)
                           ((null result) nil)
-                          (t (if (and (not narrowed) (= (cdr entry) 1)
+                          (t (if (and (not narrowed) (eq (cdr entry) 1)
                                       (< limit #x40000000))
                                  (setq nlre--last-caps (+ result #x80000001))
                                (nlre--nat-publish (cdr entry) base))
@@ -6322,7 +6345,7 @@ read, which bound the property proof; each defaults to the buffer's edge."
                         (nlre--nat-program-cls regexp (and case-fold-search t)))))
         (cond
          ((null entry) t)
-         ((and (/= 0 (logand (aref (car entry) 8) 48))
+         ((and (not (eq (logand (aref (car entry) 8) 48) 0))
                syntax-propertize-function
                (< syntax-propertize--done (point-max))
                parse-sexp-lookup-properties
@@ -6350,7 +6373,7 @@ read, which bound the property proof; each defaults to the buffer's edge."
                  (t
                   (let ((np (1+ (aref nlre--nat-caps 1))))
                     (unless inhibit-changing-match-data
-                      (if (and (= (cdr entry) 1) (<= r #x1fffffff7ffffffe))
+                      (if (and (eq (cdr entry) 1) (<= r #x1fffffff7ffffffe))
                           (setq nlre--last-caps (+ r #x80000001))
                         (nlre--nat-publish (cdr entry) 1))
                       (setq nlre--last-buffer b))
@@ -6406,7 +6429,7 @@ is an integer already clamped to the buffer.  Return t when declined."
                              (and nlre--nat-cls-enable
                                   (nlre--nat-program-cls regexp fold))))))
         (when (and entry
-                   (/= 0 (logand (aref (car entry) 8) 48))
+                   (not (eq (logand (aref (car entry) 8) 48) 0))
                    syntax-propertize-function
                    (< syntax-propertize--done (point-max))
                    parse-sexp-lookup-properties)
@@ -7321,8 +7344,8 @@ end, or twice as far from point when there is none, and search again."
     (cond ((eq r t) (nlre--looking-at-lisp regexp))
           ((eq r 'yes) t)
           ;; The caller restores the match data when it must not change.
-          ((eq r 'syntax) (nlre--syntax-looking-at regexp nil))
-          (t nil))))
+          ;; The one other non-nil answer is `syntax'.
+          (r (nlre--syntax-looking-at regexp nil)))))
 
 (defun nlre--looking-at-lisp (regexp)
   (if (and syntax-propertize-function
@@ -7432,23 +7455,26 @@ The scan of REGEXP is memoized: it depends only on the pattern's text."
 	  (and (eq r t) nlre--nat-have nlre--nat-cls-enable
 	       (or (null count) (eq count 1)))
 	(setq r (nlre--nat-bsearch-cls regexp bound noerror)))
-      (cond
-       ((eq r 'syntax) (nlre--syntax-search-forward regexp bound noerror count))
-       ((not (eq r t)) r)
-       ;; No native program answered; it may still read syntax.
-       ((and syntax-propertize-function
-             (< syntax-propertize--done (point-max))
-             parse-sexp-lookup-properties
-             (not nlre--syntax-trying)
-             (or (null count) (and (integerp count) (> count 0))))
-        (nlre--syntax-search-forward regexp bound noerror count))
-       (t
-	(let ((late (if (and nlre--nat-have (or (null count) (eql count 1)))
-	                (nlre--nat-bsearch-late regexp bound noerror)
-	              t)))
-	  (if (eq late t)
-	      (nlre--re-search-forward-lisp regexp bound noerror count)
-	    late)))))))
+      (if (eq r t)
+	  (let ((late (if (and nlre--nat-have (or (null count) (eql count 1)))
+	                  (nlre--nat-bsearch-late regexp bound noerror)
+	                t)))
+	    (cond
+	     ((eq late t)
+	      ;; No native program answered; it may still read syntax.
+	      (if (and syntax-propertize-function
+	               (< syntax-propertize--done (point-max))
+	               parse-sexp-lookup-properties
+	               (not nlre--syntax-trying)
+	               (or (null count) (and (integerp count) (> count 0))))
+	          (nlre--syntax-search-forward regexp bound noerror count)
+	        (nlre--re-search-forward-lisp regexp bound noerror count)))
+	     ((eq late 'syntax)
+	      (nlre--syntax-search-forward regexp bound noerror count))
+	     (t late)))
+	(if (eq r 'syntax)
+	    (nlre--syntax-search-forward regexp bound noerror count)
+	  r)))))
 
 (defvar nlre--category-bmp-memo nil
   "Category set objects cached for one table and char-table write epoch.")
