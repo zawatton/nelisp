@@ -1203,7 +1203,20 @@ adjustments as it shifts the native buffer's markers."
       ;; Only the primitive ran between the two reads (no hooks), so a moved
       ;; head means the primitive recorded this deletion itself.
       (when (eq buffer-undo-list undo-before)
-        (files--record-delete beg string point-before unmodified markers))
+        ;; The common record is one cons: a modified buffer, a local list
+        ;; whose head is not a boundary and no marker to adjust leave
+        ;; `files--record-delete' nothing else to add.
+        (if (and (not unmodified) (null markers)
+                 (consp undo-before) (car undo-before)
+                 (local-variable-p 'buffer-undo-list))
+            (progn
+              (files--note-undoable-change)
+              (setq buffer-undo-list
+                    (cons (cons string (if (= point-before (+ beg (length string)))
+                                           (- beg)
+                                         beg))
+                          buffer-undo-list)))
+          (files--record-delete beg string point-before unmodified markers)))
       result)))
 
 (defun emacs-buffer-builtins--public-erase-buffer (orig)
