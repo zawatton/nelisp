@@ -6110,6 +6110,37 @@ then the program with \\= failing scans on; point itself is never cached."
             nlre--last-buffer buffer)
       'yes)))
 
+(defun nlre--nat-looking-at-line (entry regexp buffer point fold)
+  "Match ENTRY at POINT on just point's line of the narrowed BUFFER.
+This serves a large accessible region which has no current copy, so an
+edit and `looking-at' loop does not copy the whole region each time.  The
+program must be line-local and read no syntax.  Return `yes' or nil as a
+match on the region copy would, or t when declined."
+  (let ((base (or (aref buffer 7) 1))
+        (limit (or (aref buffer 8) (1+ (aref buffer 14))))
+        (memo nlre--nat-narrow-memo))
+    (if (or (<= (- limit base) 4096)
+            (/= 0 (logand (aref (car entry) 8) 48))
+            (and memo (eq (aref memo 0) buffer) (= (aref memo 1) (aref buffer 11))
+                 (= (aref memo 2) base) (= (aref memo 3) limit))
+            (not (nlre--nat-line-local-program-p entry regexp)))
+        t
+      (let* ((ceiling (min (1- limit) (+ point 4095)))
+             (newline (nelisp--gb-find-char buffer ?\n (1- point) ceiling 1))
+             (end (cond ((>= newline 0) (+ newline 2))
+                        ((= ceiling (1- limit)) limit))))
+        ;; A longer line keeps the region copy.
+        (if (null end) t
+          (let* ((start (max base (1- point)))
+                 (view (buffer-substring-no-properties start end)))
+            (if (and fold (nlre--search-translate-table regexp view)) t
+              (let ((result (nlre--nat-run entry view (- point start) (- end start)
+                                           t (- end start))))
+                (if (or (null result) (eq result t)) result
+                  (nlre--nat-publish (cdr entry) start)
+                  (setq nlre--last-buffer buffer)
+                  'yes)))))))))
+
 (defun nlre--nat-looking-at-program (regexp)
   "Native `looking-at'.  Return t when declined."
   (let ((buffer nelisp--current-buffer))
@@ -6135,10 +6166,12 @@ then the program with \\= failing scans on; point itself is never cached."
           nil)
          (t
           (let ((narrowed (or (aref buffer 7) (aref buffer 8)))
-                (point (or (aref buffer 12) (1+ (aref buffer 13)))))
+                (point (or (aref buffer 12) (1+ (aref buffer 13))))
+                (answer nil))
             ;; A leading ASCII literal can reject an ASCII character in
             ;; place when the program uses the default case translation.
-            (if (and (= op 1) (not narrowed)
+            (cond
+             ((and (= op 1) (not narrowed)
                      (or (not fold)
                          (and nlre--have-function-epoch
                               (null nlre--translate-memo)
@@ -6148,7 +6181,13 @@ then the program with \\= failing scans on; point itself is never cached."
                      (let ((character (char-after point)))
                        (and character (< character 128)
                             (not (= character (aref program (* 4 (1+ nlre--nat-header))))))))
-                nil
+              nil)
+             ((and narrowed
+                   (not (eq (setq answer (nlre--nat-looking-at-line
+                                          entry regexp buffer point fold))
+                            t)))
+              answer)
+             (t
               (let* ((base (or (aref buffer 7) 1))
                      (limit (or (aref buffer 8) (1+ (aref buffer 14))))
                      (text (if narrowed
@@ -6208,7 +6247,7 @@ then the program with \\= failing scans on; point itself is never cached."
                                  (setq nlre--last-caps (+ result #x80000001))
                                (nlre--nat-publish (cdr entry) base))
                              (setq nlre--last-buffer buffer)
-                             'yes))))))))))))))
+                             'yes)))))))))))))))
 
 ;; F418: `nlre--nat-bsearch' declines class atoms, so the route below
 ;; handles them with the same preconditions and result protocol.
