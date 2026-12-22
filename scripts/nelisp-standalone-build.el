@@ -15564,7 +15564,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--gb-substring") :word . (nl_gb_wprim_w 75 args env))
     ((:lit "nelisp--gb-find-char") :word . (nl_gb_wprim_w 76 args env))
     ((:lit "nelisp--gb-count-nl") :word . (nl_gb_wprim_w 77 args env))
-    ((:lit "nelisp--gb-find-nonascii") :word . (nl_gb_wprim_w 82 args env))
+    ((:lit "nelisp--gb-find-nonascii") :word . (nl_gb_nonascii_w args env))
     ((:lit "nelisp--gb-overwrite") :word . (nl_gb_wprim_w 78 args env))
     ((:lit "nelisp--gb-insert-file") :word . (nl_gb_wprim_w 81 args env))
     ;; Private fixture for the opaque byte-code object storage tests. This

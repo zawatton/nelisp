@@ -1325,24 +1325,7 @@
                               0)
                           0)
                       0)
-                  (if (= id 81) (if (= argc 5) (nl_gb_insert_file args r) 0)
-                    (if (= id 82)
-                        (if (= argc 3)
-                            (if (= fx 1)
-                                (if (= fy 1)
-                                    (if (>= (sar x 2) 0)
-                                        (if (<= (sar x 2) len)
-                                            (if (>= (sar y 2) 0)
-                                                (if (<= (sar y 2) len)
-                                                    (+ (shl (nl_gb_fnonascii r d (sar x 2) (sar y 2)) 2) 1)
-                                                  0)
-                                              0)
-                                          0)
-                                      0)
-                                  0)
-                              0)
-                          0)
-                      0)))))))))
+                  (if (= id 81) (if (= argc 5) (nl_gb_insert_file args r) 0) 0))))))))
     ;; forward-word natively (explicit user instruction; GNU implements it in C: syntax.c
     ;; Fforward_word / scan_words).  The scan is pure until the final point write and covers the
     ;; GNU-exact ASCII case only; every other case answers -3 (nothing written) and the builtin
@@ -1635,6 +1618,33 @@
     (defun nl_gb_wprim_w (id args env)
       (let* ((v (nl_gb_wprim id args env)))
         (if (= v 0) (nl_gb_slow_w id args env) v)))
+    ;; (gb-find-nonascii B I END) has its own entry: an arm in `nl_gb_wprim_more'
+    ;; would push that past `nelisp-argframe-walk-max-spec-size'.
+    (defun nl_gb_nonascii_w (args env)
+      (let* ((v 0))
+        (seq
+         (if (= (m5_list_len args 0) 3)
+             (let* ((b (nl_gb_record (wf_arg_word args 0))))
+               (if (= b 0) 0
+                 (let* ((r (- b 6)) (h (nl_gb_ok r)))
+                   (if (= h 0) 0
+                     (let* ((x (wf_arg_word args 1)) (y (wf_arg_word args 2))
+                            (len (sar (ptr-read-u64 r 120) 2)))
+                       (if (= (logand x 3) 1)
+                           (if (= (logand y 3) 1)
+                               (if (>= (sar x 2) 0)
+                                   (if (<= (sar x 2) len)
+                                       (if (>= (sar y 2) 0)
+                                           (if (<= (sar y 2) len)
+                                               (setq v (+ (shl (nl_gb_fnonascii r (ptr-read-u64 h 24) (sar x 2) (sar y 2)) 2) 1))
+                                             0)
+                                         0)
+                                     0)
+                                 0)
+                             0)
+                         0))))))
+           0)
+         (if (= v 0) (nl_gb_slow_w 82 args env) v))))
     ;; bufnative: the buffer read path as leaf WORD bodies (native-surface clause 1: tagged
     ;; object access, a record's slots).  GNU buffer.h/editfns.c: PT is the buffer's point,
     ;; BEGV/ZV its narrowing, Z its size; here the `nelisp-buffer' record keeps the pending

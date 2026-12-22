@@ -89,7 +89,7 @@ independent of the production decoder (GNU character.h STRING_CHAR)."
 
 (defconst nbg--host-fns
   '(nl_gb_ok nl_gb_blen nl_gb_fwd nl_gb_bwd nl_gb_leads nl_gb_cache nl_gb_c2b nl_gb_b2c nl_gb_pchar
-    nl_gb_at nl_gb_hasb nl_gb_rscan nl_gb_fscan nl_gb_rfindb nl_gb_ffindb nl_gb_span nl_gb_rfind nl_gb_ffind nl_gb_hiscan nl_gb_fnonascii
+    nl_gb_at nl_gb_hasb nl_gb_rscan nl_gb_fscan nl_gb_rfindb nl_gb_ffindb nl_gb_span nl_gb_rfind nl_gb_ffind nl_gb_hiscan nl_gb_fnonascii nl_gb_nonascii_w
     nl_gb_marker_pairs nl_gb_pcount nl_gb_count nl_gb_copy nl_gb_mcopy nl_gb_move nl_gb_grow nl_gb_dec nl_gb_strw nl_gb_highs nl_gb_need
     nl_gb_put nl_gb_wide_p nl_gb_enclen nl_gb_enc nl_gb_ascii_p nl_gb_cache_ins nl_gb_substring
     nl_gb_insert_w nl_gb_overwrite_w nl_gb_insert_leaf nl_gb_insert_run nl_gb_bol nl_gb_eol
@@ -892,6 +892,9 @@ past the text (narrowed multibyte buffers)."
 ;; ASCII runs longer than one word step, between wide characters and a raw byte.
 (defconst nbg--nonascii-text "abcdefghijklmnopqrs é0123456789abcdef€€x\n😀yz0123456789")
 
+(defun nbg--find-nonascii (b pos lim)
+  (nbg--call 'nl_gb_nonascii_w (list b pos lim) 0))
+
 (ert-deftest nbg-find-nonascii-at-every-gap ()
   "`gb-find-nonascii' answers the first non-ASCII character below the bound,
 or the bound, and records the byte position of the start."
@@ -913,15 +916,15 @@ or the bound, and records the byte position of the start."
                                 (setq j (1+ j)))
                               j)
                           lim)))
-              (should (= (nbg--fixval (nbg--wprim 82 b (nbg--fix pos) (nbg--fix lim)))
+              (should (= (nbg--fixval (nbg--find-nonascii b (nbg--fix pos) (nbg--fix lim)))
                          want))
               (should (= (nbg--fixval (nbg--getslot b 'cchar)) pos))
               (should (= (nbg--fixval (nbg--getslot b 'cbyte))
                          (string-bytes (apply #'string (seq-take text pos)))))))))
-      ;; positions outside the text are declined
-      (should (= (nbg--wprim 82 b (nbg--fix 0) (nbg--fix (1+ n))) 0))
-      (should (= (nbg--wprim 82 b (nbg--fix -1) (nbg--fix 1)) 0))
-      (should (= (nbg--wprim 82 b (nbg--fix (1+ n)) (nbg--fix n)) 0)))))
+      ;; positions outside the text take the reference route
+      (should (= (nbg--find-nonascii b (nbg--fix 0) (nbg--fix (1+ n))) -777))
+      (should (= (nbg--find-nonascii b (nbg--fix -1) (nbg--fix 1)) -777))
+      (should (= (nbg--find-nonascii b (nbg--fix (1+ n)) (nbg--fix n)) -777)))))
 
 (provide 'nelisp-gap-buffer-leaf-test)
 ;;; nelisp-gap-buffer-leaf-test.el ends here

@@ -607,7 +607,7 @@ Large subjects retain direct reads. Never copy text on an edit tick."
                 (top (if (and before (< gap ,hi)) gap ,hi))
                 (end (1+ (nelisp--gb-find-nonascii ,b (1- ,p) (1- top)))))
            (if (and (< end top) (< end (+ ,p 64)))
-               (vector ,b 1 (min ,hi (+ ,p 256)))
+               (vector ,b 1 (min ,hi (+ ,p 512)))
              (let ((store (aref ,b 2))
                    (origin (- ,p (aref ,b 20))))
                (vector store
