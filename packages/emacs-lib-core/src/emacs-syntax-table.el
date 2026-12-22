@@ -1528,7 +1528,7 @@ vector is shared and must not be modified."
     "Move forward across chars in syntax classes SYNTAX, stopping at LIMIT.
 If SYNTAX starts with ^, skip classes absent from the rest of SYNTAX.
 Return the distance traveled, either zero or positive."
-    (if (and (< syntax-propertize--done (point-max)) parse-sexp-lookup-properties)
+    (if (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
         (nelisp--syntax-skip-forward
          #'emacs-syntax-table--skip-syntaxes syntax limit)
       (emacs-syntax-table--skip-syntaxes t syntax limit)))
@@ -1536,7 +1536,7 @@ Return the distance traveled, either zero or positive."
     "Move backward across chars in syntax classes SYNTAX, stopping at LIMIT.
 If SYNTAX starts with ^, skip classes absent from the rest of SYNTAX.
 Return the distance traveled, either zero or negative."
-    (when (and (< syntax-propertize--done (point-max)) parse-sexp-lookup-properties)
+    (when (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
       (nelisp--syntax-ready-before (point)))
     (emacs-syntax-table--skip-syntaxes nil syntax limit)))
 

@@ -3046,9 +3046,9 @@ if all requested words were traversed, nil at a buffer or field edge."
           pending)
       (unless (fixnump count)
         (signal 'wrong-type-argument (list 'fixnump count)))
-      (if (and (not emacs-edit--word-pending)
+      (if (and (bound-and-true-p parse-sexp-lookup-properties)
                (< syntax-propertize--done (point-max))
-               (bound-and-true-p parse-sexp-lookup-properties)
+               (not emacs-edit--word-pending)
                (fboundp 'nelisp--syntax-pending-propertize)
                (setq pending (nelisp--syntax-pending-propertize)))
           ;; Bind only for a pending scan, then scan under the binding.

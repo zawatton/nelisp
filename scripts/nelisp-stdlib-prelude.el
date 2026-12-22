@@ -19395,7 +19395,7 @@ The 256-entry class map, argument order, bounds, and signed result follow GNU."
     "Move forward across chars in syntax classes SYNTAX, stopping at LIM.
 If SYNTAX starts with ^, skip classes absent from the rest of SYNTAX.
 Return the distance traveled, either zero or positive."
-    (if (and (< syntax-propertize--done (point-max)) parse-sexp-lookup-properties)
+    (if (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
         (nelisp--syntax-skip-forward #'nelisp--skip-syntaxes syntax lim)
       (nelisp--skip-syntaxes t syntax lim))))
 
@@ -19404,7 +19404,7 @@ Return the distance traveled, either zero or positive."
     "Move backward across chars in syntax classes SYNTAX, stopping at LIM.
 If SYNTAX starts with ^, skip classes absent from the rest of SYNTAX.
 Return the distance traveled, either zero or negative."
-    (when (and (< syntax-propertize--done (point-max)) parse-sexp-lookup-properties)
+    (when (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
       (nelisp--syntax-ready-before (point)))
     (nelisp--skip-syntaxes nil syntax lim)))
 
@@ -19427,7 +19427,7 @@ Stop at accessible beginning BEG, consulting syntax properties at each char."
 Quoted chars stop the scan.  Return nil."
     ;; GNU syntax.c:3091-3133: test char_quoted before Squote/prefix flag,
     ;; retain the last accepted position, and never cross BEGV.
-    (when (and (< syntax-propertize--done (point-max)) parse-sexp-lookup-properties)
+    (when (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
       (nelisp--syntax-ready-before (point)))
     (let* ((buf nelisp--current-buffer) (beg (nelisp-point-min buf))
            (opoint (nelisp-point buf)) (pos (1- opoint))
@@ -19858,7 +19858,7 @@ A syntax-table property is constant within its text-property interval."
          (ascii (nelisp--syntax-scan-ascii table))
          (nelisp--syntax-plain-ascii ascii)
          (nelisp--syntax-propertize-limit
-          (and (< syntax-propertize--done hi) parse-sexp-lookup-properties
+          (and parse-sexp-lookup-properties (< syntax-propertize--done hi)
                (nelisp--syntax-pending-propertize)))
          (property-end (if parse-sexp-lookup-properties p hi))
          property)

@@ -48,8 +48,8 @@ character `w' (119) is returned."
   (defun backward-prefix-chars ()
     "Move point backward across unquoted expression prefixes.
 An expression prefix has quote syntax or the prefix syntax flag."
-    (when (and (< syntax-propertize--done (point-max))
-               (bound-and-true-p parse-sexp-lookup-properties)
+    (when (and (bound-and-true-p parse-sexp-lookup-properties)
+               (< syntax-propertize--done (point-max))
                (fboundp 'nelisp--syntax-ready-before))
       (nelisp--syntax-ready-before (point)))
     (let ((pos (1- (point))))

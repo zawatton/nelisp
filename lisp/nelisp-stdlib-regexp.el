@@ -38,6 +38,9 @@
 (defvar syntax-propertize-function nil)
 ;; Bound from the start, so the scans test it without a `boundp' call.
 (defvar syntax-propertize--done -1)
+(defvar parse-sexp-lookup-properties nil)
+(defvar nlre--syntax-trying nil
+  "Non-nil while a match runs under a syntax propertization wrapper.")
 (defvar char-property-alias-alist nil)
 
 (defvar nlre--last-buffer)
@@ -5957,6 +5960,13 @@ a memoized copy of the region and positions are shifted by its start."
           (let ((pmax (1+ (aref b 14))))
             (nlre--category-buffer-plus-cached regexp (or (aref b 12) (1+ (aref b 13)))
                                                (if bound (min bound pmax) pmax) noerror)))
+         ;; Syntax is read while text is pending: propertize first.
+         ((and (/= 0 (logand (aref (car entry) 8) 48))
+               syntax-propertize-function
+               (< syntax-propertize--done (point-max))
+               parse-sexp-lookup-properties
+               (not nlre--syntax-trying))
+          'syntax)
          (t
           (let* ((blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
@@ -6166,6 +6176,13 @@ match on the region copy would, or t when declined."
           (unless (equal regexp nlre--nat-bol-rejection)
             (setq nlre--nat-bol-rejection (copy-sequence regexp)))
           nil)
+         ;; Syntax is read while text is pending: propertize first.
+         ((and (/= 0 (logand (aref program 8) 48))
+               syntax-propertize-function
+               (< syntax-propertize--done (point-max))
+               parse-sexp-lookup-properties
+               (not nlre--syntax-trying))
+          'syntax)
          (t
           (let ((narrowed (or (aref buffer 7) (aref buffer 8)))
                 (point (or (aref buffer 12) (1+ (aref buffer 13))))
@@ -6281,6 +6298,12 @@ read, which bound the property proof; each defaults to the buffer's edge."
                         (nlre--nat-program-cls regexp (and case-fold-search t)))))
         (cond
          ((null entry) t)
+         ((and (/= 0 (logand (aref (car entry) 8) 48))
+               syntax-propertize-function
+               (< syntax-propertize--done (point-max))
+               parse-sexp-lookup-properties
+               (not nlre--syntax-trying))
+          'syntax)
          (t
           (let* ((ready (nlre--nat-entry-ready
                          entry bound (1- (or (aref b 12) (1+ (aref b 13))))))
@@ -6358,6 +6381,12 @@ is an integer already clamped to the buffer.  Return t when declined."
                          (or (nlre--nat-program-syn regexp fold)
                              (and nlre--nat-cls-enable
                                   (nlre--nat-program-cls regexp fold))))))
+        (when (and entry
+                   (/= 0 (logand (aref (car entry) 8) 48))
+                   syntax-propertize-function
+                   (< syntax-propertize--done (point-max))
+                   parse-sexp-lookup-properties)
+          (nlre--syntax-step-backward regexp))
         (cond
          ((null entry) t)
          ((or (aref b 7) (aref b 8))
@@ -7179,11 +7208,11 @@ non-nil; the caller owns `nlre--last-buffer' and restoring match data."
         result))))
 
 ;; GNU propertizes lazily when a match reads syntax past
-;; `syntax-propertize--done'.  The native matcher cannot call Lisp, so the
-;; buffer entries propertize far enough before matching.
-(defvar nlre--syntax-trying nil
-  "Non-nil while a search runs on behalf of `nlre--syntax-search-forward'.")
-
+;; `syntax-propertize--done'.  The native matcher cannot call Lisp, so a
+;; compiled program which reads syntax (flag bits 48) answers `syntax' while
+;; text is pending, and the caller takes the wrapper, which propertizes far
+;; enough before matching.  A match without such a program tests in the same
+;; way before the Lisp matcher.
 (defun nlre--syntax-pending (regexp)
   "The pending propertization position when REGEXP reads syntax, else nil."
   (let ((pending (and (fboundp 'nelisp--syntax-pending-propertize)
@@ -7196,6 +7225,14 @@ non-nil; the caller owns `nlre--last-buffer' and restoring match data."
              (string-search "\\_" regexp) (string-search "[:space:]" regexp)
              (string-search "[:word:]" regexp))
          pending)))
+
+(defun nlre--syntax-step-backward (regexp)
+  "Propertize for a backward search of REGEXP from point.
+A backward match reads nothing past point, so one step serves."
+  (let ((pending (nlre--syntax-pending regexp))
+        (at (min (point) (1- (point-max)))))
+    (when (and pending (>= at pending))
+      (nelisp--syntax-propertize-step at))))
 
 (defun nlre--syntax-looking-at (regexp inhibit-modify)
   "`looking-at' for a buffer with a syntax propertizer."
@@ -7247,12 +7284,6 @@ end, or twice as far from point when there is none, and search again."
 
 (defun nlre--looking-at (regexp &optional inhibit-modify)
   (cond
-   ;; A syntax propertizer with text still pending.
-   ((and (< syntax-propertize--done (point-max))
-         (bound-and-true-p parse-sexp-lookup-properties)
-         (bound-and-true-p syntax-propertize-function)
-         (not nlre--syntax-trying))
-    (nlre--syntax-looking-at regexp inhibit-modify))
    ((and nlre--nat-bol-rejection (null search-spaces-regexp)
          (equal regexp nlre--nat-bol-rejection) (not (bolp))) nil)
    ((or inhibit-modify inhibit-changing-match-data)
@@ -7265,9 +7296,16 @@ end, or twice as far from point when there is none, and search again."
   (let ((r (if nlre--nat-have (nlre--nat-looking-at regexp) t)))
     (cond ((eq r t) (nlre--looking-at-lisp regexp))
           ((eq r 'yes) t)
+          ;; The caller restores the match data when it must not change.
+          ((eq r 'syntax) (nlre--syntax-looking-at regexp nil))
           (t nil))))
 
 (defun nlre--looking-at-lisp (regexp)
+  (if (and syntax-propertize-function
+           (< syntax-propertize--done (point-max))
+           parse-sexp-lookup-properties
+           (not nlre--syntax-trying))
+      (nlre--syntax-looking-at regexp nil)
   (let* ((nlre--inhibit-search-fastmap t) (old-caps nlre--last-caps)
          (old-buffer nlre--last-buffer)
          (base (funcall nlre--point-function))
@@ -7279,7 +7317,7 @@ end, or twice as far from point when there is none, and search again."
           t)
       (setq nlre--last-caps old-caps
             nlre--last-buffer old-buffer)
-      nil)))
+      nil))))
 
 (defvar nlre--bsr-memo nil
   "(REGEXP TRIVIAL . REVERSED-LITERAL-CHARS) for the last regexp analysed.")
@@ -7361,12 +7399,6 @@ The scan of REGEXP is memoized: it depends only on the pattern's text."
 	   (nlre--last-caps nlre--last-caps)
 	   (nlre--last-buffer nlre--last-buffer))
 	(nlre--re-search-forward-cls regexp bound noerror count))
-    (if (and (not nlre--syntax-trying)
-             (< syntax-propertize--done (point-max))
-             (bound-and-true-p parse-sexp-lookup-properties)
-             (bound-and-true-p syntax-propertize-function)
-             (or (null count) (and (integerp count) (> count 0))))
-        (nlre--syntax-search-forward regexp bound noerror count)
     (let
 	((r
 	  (if (and nlre--nat-have (or (null count) (eq count 1)))
@@ -7376,14 +7408,23 @@ The scan of REGEXP is memoized: it depends only on the pattern's text."
 	  (and (eq r t) nlre--nat-have nlre--nat-cls-enable
 	       (or (null count) (eq count 1)))
 	(setq r (nlre--nat-bsearch-cls regexp bound noerror)))
-      (if (eq r t)
-	  (let ((late (if (and nlre--nat-have (or (null count) (eql count 1)))
-	                  (nlre--nat-bsearch-late regexp bound noerror)
-	                t)))
-	    (if (eq late t)
-	        (nlre--re-search-forward-lisp regexp bound noerror count)
-	      late))
-	r)))))
+      (cond
+       ((eq r 'syntax) (nlre--syntax-search-forward regexp bound noerror count))
+       ((not (eq r t)) r)
+       ;; No native program answered; it may still read syntax.
+       ((and syntax-propertize-function
+             (< syntax-propertize--done (point-max))
+             parse-sexp-lookup-properties
+             (not nlre--syntax-trying)
+             (or (null count) (and (integerp count) (> count 0))))
+        (nlre--syntax-search-forward regexp bound noerror count))
+       (t
+	(let ((late (if (and nlre--nat-have (or (null count) (eql count 1)))
+	                (nlre--nat-bsearch-late regexp bound noerror)
+	              t)))
+	  (if (eq late t)
+	      (nlre--re-search-forward-lisp regexp bound noerror count)
+	    late)))))))
 
 (defvar nlre--category-bmp-memo nil
   "Category set objects cached for one table and char-table write epoch.")
@@ -7808,15 +7849,6 @@ positions of the match.  Returns nil, leaving the caps unspecified, if none."
 	(setq bound (marker-position bound)))
       (when (and bound (not (integerp bound)))
 	(signal 'wrong-type-argument (list 'integer-or-marker-p bound)))
-      ;; A backward match reads nothing past point, so one step serves.
-      (when (and (> count 0)
-                 (< syntax-propertize--done (point-max))
-                 (bound-and-true-p parse-sexp-lookup-properties)
-                 (bound-and-true-p syntax-propertize-function))
-        (let ((pending (nlre--syntax-pending regexp))
-              (at (min (point) (1- (point-max)))))
-          (when (and pending (>= at pending))
-            (nelisp--syntax-propertize-step at))))
       (let*
 	  ((origin (funcall nlre--point-function))
 	   (base (funcall nlre--point-min-function))
@@ -7841,6 +7873,10 @@ positions of the match.  Returns nil, leaving the caps unspecified, if none."
 		    (nlre--nat-bsearch-back regexp limit noerror count)
 		  t)))
 	    (if (not (eq nat t)) nat
+	      (when (and syntax-propertize-function
+	                 (< syntax-propertize--done (point-max))
+	                 parse-sexp-lookup-properties)
+	        (nlre--syntax-step-backward regexp))
 	      (let*
 		  ((prepared-regexp
 		    (nlre--buffer-search-regexp regexp))
