@@ -1,0 +1,2 @@
+# FUNCTION BUILTIN reason (see tools/ai/compall-gen.el)
+set-match-data nelisp--set-match-data The setter is a C-level builtin; its Lisp body keeps its own row.

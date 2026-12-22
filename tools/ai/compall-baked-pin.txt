@@ -116,7 +116,6 @@ emacs-keymap-builtins--access-keymap
 emacs-keymap-builtins--symbol-lookup-tail
 # Key parsing providers selected from the baked image.
 nlre--sm-quick
-set-match-data
 match-data
 nlre--set-match-data-entry
 emacs-stub--finite-match-data-spine

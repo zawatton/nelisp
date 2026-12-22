@@ -92,7 +92,6 @@ nlre--buffer-search-regexp
 nlre--literal-plan-match
 nlre--literal-search
 nlre--folded-text-equal-at-p
-set-match-data
 nlre--set-node-match
 nlre--can-consume-p
 nlre--match-list
