@@ -3899,7 +3899,7 @@ off here.  The registers are read again after the before hooks."
                       buffer-undo-list))))
         nil))))
 
-(defun emacs-buffer-builtins--replace-match
+(defun emacs-buffer-builtins--replace-match-around
     (newtext &optional fixedcase literal string subexp)
   "`replace-match' with GNU's read-only check, change hooks and match data."
   (let* ((sub (or subexp 0))
@@ -3932,12 +3932,14 @@ off here.  The registers are read again after the before hooks."
              'after-change-functions lo (+ hi size) (- hi lo))))))))
 
 ;; A named wrapper, as for `delete-region'; reloading must not wrap twice.
+;; It is no advice any more, but keeps its name: the native row and tier
+;; checks follow functions by name.
 (when (and (emacs-buffer-builtins--standalone-p) (fboundp 'replace-match))
   (unless (fboundp 'emacs-buffer-builtins--primitive-replace-match)
     (defalias 'emacs-buffer-builtins--primitive-replace-match
       (symbol-function 'replace-match)))
   (defalias 'replace-match
-    (symbol-function 'emacs-buffer-builtins--replace-match)))
+    (symbol-function 'emacs-buffer-builtins--replace-match-around)))
 
 ;; The native inheriting inserts give the new text its sticky neighbours'
 ;; properties in the native intervals, but the sidecar update treats them
