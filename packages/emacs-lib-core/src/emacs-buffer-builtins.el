@@ -955,14 +955,18 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
                   (emacs-buffer-builtins--report-interval-modification
                    beg (+ beg new-length)))))))))))
 
-(defmacro emacs-buffer-builtins--plain-edit-p ()
-  "Whether the current native buffer can be edited without the change protocol."
-  '(and (eq buffer-undo-list t)
-        (null buffer-read-only)
+(defmacro emacs-buffer-builtins--quiet-edit-p ()
+  "Like `emacs-buffer-builtins--plain-edit-p', but whatever the undo list."
+  '(and (null buffer-read-only)
         (null combine-after-change-calls)
         (null emacs-buffer-builtins--after-change-buffer)
         (null emacs-buffer-builtins--indirect-made)
         (emacs-buffer-builtins--public-quiet-p)))
+
+(defmacro emacs-buffer-builtins--plain-edit-p ()
+  "Whether the current native buffer can be edited without the change protocol."
+  '(and (eq buffer-undo-list t)
+        (emacs-buffer-builtins--quiet-edit-p)))
 
 (defun emacs-buffer-builtins--insert-arg-length (arg)
   (if (stringp arg) (length arg) 1))

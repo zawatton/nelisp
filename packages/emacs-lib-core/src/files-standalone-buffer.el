@@ -764,6 +764,29 @@ adjustment records captured before it."
         ;; The native buffer maintains its own tick and modified state.
         (unless (= (length first) 0)
           (emacs-buffer--native-insert first)))
+       ;; The same with undo on, when recording is one cons: a modified
+       ;; buffer and a local list whose head is not a boundary.
+       ((and (null (cdr strings)) (stringp first)
+             (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
+             (consp buffer-undo-list) (car buffer-undo-list)
+             (emacs-buffer-builtins--quiet-edit-p)
+             (null (gethash first nelisp--tp-string-properties))
+             (files--buffer-modified-value)
+             (local-variable-p 'buffer-undo-list))
+        (unless (= (length first) 0)
+          (let ((beg (point))
+                (end nil)
+                (head nil))
+            (emacs-buffer--native-insert first)
+            (setq end (point))
+            (files--note-undoable-change)
+            ;; As `files--record-insert': extend an adjacent insertion.
+            (setq head (car buffer-undo-list))
+            (if (and (consp head) (integerp (car head))
+                     (integerp (cdr head)) (= (cdr head) beg))
+                (setcdr head end)
+              (setq buffer-undo-list
+                    (cons (cons beg end) buffer-undo-list))))))
        ((or (not (boundp 'buffer-undo-list)) (eq buffer-undo-list t))
         (files--insert-strings strings))
        (t
