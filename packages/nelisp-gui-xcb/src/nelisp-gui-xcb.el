@@ -577,17 +577,10 @@ Resolve the parent's resize first, then require a visible mapped allocation."
                                           '(:uint8 :uint32 :uint32 :uint32 :uint8 :uint32 :pointer)
                                           0 wid 67 31 8 (length class) (nl-ffi-memory-address text))
                 (nl-ffi-memory-release text)))
-            (nelisp-gui-xcb-checked state "xcb_map_window_checked" '(:uint32) wid)
-            ;; Under a window manager the map request is redirected, so the
-            ;; window is not viewable yet and SetInputFocus fails with
-            ;; BadMatch (8).  The WM gives focus on map, as for GNU Emacs;
-            ;; only a bare server (Xvfb) needs this request.
-            (condition-case err
-                (nelisp-gui-xcb-checked state "xcb_set_input_focus_checked" '(:uint8 :uint32 :uint32)
-                                        1 wid 0)
-              (nelisp-gui-xcb-error
-               (unless (eq 8 (car-safe (nth 2 err)))
-                 (signal (car err) (cdr err))))))
+            (nelisp-gui-xcb-checked state "xcb_map_window_checked" '(:uint32) wid))
+          ;; As in GNU Emacs the frame does not ask for the input focus: a
+          ;; window manager gives it on map, and on a bare server (Xvfb) the
+          ;; frame stays unfocused and its box cursor hollow.
           (let ((o (nl-ffi-memory-allocate 16)))
             (unwind-protect
                 (let ((p (nl-ffi-memory-address o)))

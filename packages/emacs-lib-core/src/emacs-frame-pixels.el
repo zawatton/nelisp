@@ -238,14 +238,22 @@ that is smaller than the frame's text grid."
                (error nil)))
         (emacs-frame-frame-char-height))))
 
+(defvar emacs-frame-input-focused nil
+  "Non-nil after the window system gave a frame input focus.
+`select-frame' also records the selected frame as focused, but as in GNU
+a frame's cursor shows focus only once the window system has given it:
+under a display without a window manager no frame ever gets it.")
+
 (defun emacs-frame-input-focus-in ()
   "Publish shared focus state after a frontend focus-in event."
   (interactive)
-  (setq emacs-frame--focus (emacs-frame-selected-frame)))
+  (setq emacs-frame-input-focused t
+        emacs-frame--focus (emacs-frame-selected-frame)))
 (defun emacs-frame-input-focus-out ()
   "Clear shared focus state after a frontend focus-out event."
   (interactive)
-  (setq emacs-frame--focus nil))
+  (setq emacs-frame-input-focused nil
+        emacs-frame--focus nil))
 (defun emacs-frame-pixels-string-columns (string &optional tab-size)
   "Return STRING's logical grid advance using shared character semantics.
 Tabs advance to a tab stop; nonspacing/enclosing marks compose with their

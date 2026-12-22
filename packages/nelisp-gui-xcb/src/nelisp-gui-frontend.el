@@ -823,11 +823,18 @@ collection pauses must not be hidden in send-to-visible measurements."
   "Read the existing reader collection counter without changing the collector."
   (when (fboundp 'nelisp--debug-switch) (nth 7 (nelisp--debug-switch 0))))
 
+(defvar emacs-frame-input-focused)
+
 (defun nelisp-gui-frontend--timing-dispatch ()
   "Dispatch one shared command, optionally recording execution and hooks."
   (let ((collections (and nelisp-gui-frontend--timing (nelisp-gui-frontend--gc-counter)))
-        (start (and nelisp-gui-frontend--timing (float-time))))
+        (start (and nelisp-gui-frontend--timing (float-time)))
+        (focused emacs-frame-input-focused))
     (nelisp-gui-frontend--dispatch)
+    ;; A focus change is no command, but it switches the box cursor between
+    ;; filled and hollow (xterm.c x_frame_rehighlight).
+    (unless (eq focused emacs-frame-input-focused)
+      (setq nelisp-gui-frontend--paint-needed t))
     (when (and nelisp-gui-frontend--soak-interval
                (not (memq last-input-event '(focus-in focus-out))))
       (setq nelisp-gui-frontend--soak-keys (1+ nelisp-gui-frontend--soak-keys)))
