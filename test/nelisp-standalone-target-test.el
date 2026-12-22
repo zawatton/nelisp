@@ -3204,6 +3204,7 @@ without the async core and process adapter that define the standard names."
            ("nelisp--gb-column" . 2) ("nelisp--gb-delete" . 3)
            ("nelisp--gb-substring" . 3) ("nelisp--gb-count-nl" . 3)
            ("nelisp--gb-overwrite" . 3) ("nelisp--gb-count-lines" . 3)
+           ("nelisp--gb-find-nonascii" . 3)
            ("nelisp--gb-find-char" . 5) ("nelisp--gb-insert-file" . 5)
            ("nelisp--tp-find" . 3) ("nelisp--tp-attach" . 3) ("nelisp--tp-span" . 4) ("nelisp--tp-seek" . 7))))
     (dolist (contract (nelisp-standalone--builtin-fixed-arities))

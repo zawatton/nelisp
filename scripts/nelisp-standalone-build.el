@@ -15564,6 +15564,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--gb-substring") :word . (nl_gb_wprim_w 75 args env))
     ((:lit "nelisp--gb-find-char") :word . (nl_gb_wprim_w 76 args env))
     ((:lit "nelisp--gb-count-nl") :word . (nl_gb_wprim_w 77 args env))
+    ((:lit "nelisp--gb-find-nonascii") :word . (nl_gb_nonascii_w args env))
     ((:lit "nelisp--gb-overwrite") :word . (nl_gb_wprim_w 78 args env))
     ((:lit "nelisp--gb-insert-file") :word . (nl_gb_wprim_w 81 args env))
     ;; Private fixture for the opaque byte-code object storage tests. This
@@ -50451,7 +50452,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--string-search nelisp--string-search-chars nelisp--casify-fast nelisp--base64-decode
       nelisp--syscall-path-int nelisp--syscall-path2 nelisp--syscall-utimes
       nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines
-      nelisp--tp-find nelisp--tp-attach
+      nelisp--gb-find-nonascii nelisp--tp-find nelisp--tp-attach
       nelisp-socket-poll ptr-write-u32 ptr-write-u64 ptr-write-u8 puthash
       set-char-table-extra-slot set-char-table-range)
     ((3 . 6)
@@ -57805,6 +57806,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "buffer-substring" "buffer-substring-no-properties" "forward-line" "forward-word" "nelisp--gb-count-lines" "nelisp--gb-column" "insert-char" "delete-char"
     "nelisp--gb-char" "nelisp--gb-move" "nelisp--gb-reserve" "nelisp--gb-insert" "nelisp--gb-delete"
     "nelisp--gb-substring" "nelisp--gb-find-char" "nelisp--gb-count-nl" "nelisp--gb-overwrite" "nelisp--gb-insert-file"
+    "nelisp--gb-find-nonascii"
     ;; List search hot paths
     "memq" "member" "assq" "assoc" "rassoc" "rassq" "alist-get" "assoc-string"
     "try-completion" "all-completions" "test-completion" "unintern" "obarrayp"
