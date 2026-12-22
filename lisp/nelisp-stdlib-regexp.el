@@ -5796,7 +5796,9 @@ and dependencies out of the shared current-memo entry."
     (when (and nlre--nat-narrow-memo (eq (aref nlre--nat-narrow-memo 0) dead))
       (setq nlre--nat-narrow-memo nil))
     (when (and nlre--nat-narrow-seen (eq (aref nlre--nat-narrow-seen 0) dead))
-      (setq nlre--nat-narrow-seen nil))))
+      (setq nlre--nat-narrow-seen nil))
+    (when (eq (aref nlre--nat-narrow-lines 0) dead)
+      (aset nlre--nat-narrow-lines 0 nil))))
 
 (defun nlre--nat-narrow-text (b distance)
   "Return the text of narrowed buffer B's accessible region, or nil.
@@ -6122,16 +6124,38 @@ then the program with \\= failing scans on; point itself is never cached."
             nlre--last-buffer buffer)
       'yes)))
 
+(defvar nlre--nat-narrow-lines (vector nil nil nil nil 0)
+  "Vector [BUFFER TICK START END COUNT] of line matches without an edit.")
+
+(defun nlre--nat-narrow-repeated-p (buffer base limit)
+  "Count a line match in BUFFER narrowed to BASE and LIMIT.
+Non-nil after 8 of them at one content tick; then mark the region as seen so
+that `nlre--nat-narrow-text' copies it."
+  (let ((record nlre--nat-narrow-lines)
+        (tick (aref buffer 11)))
+    (if (and (eq (aref record 0) buffer) (= (aref record 1) tick)
+             (= (aref record 2) base) (= (aref record 3) limit))
+        (if (< (aref record 4) 8)
+            (progn (aset record 4 (1+ (aref record 4))) nil)
+          (setq nlre--nat-narrow-seen (vector buffer tick base limit)))
+      (aset record 0 buffer) (aset record 1 tick)
+      (aset record 2 base) (aset record 3 limit)
+      (aset record 4 1)
+      nil)))
+
 (defun nlre--nat-looking-at-line (entry regexp buffer point fold)
   "Match ENTRY at POINT on just point's line of the narrowed BUFFER.
 This serves a large accessible region which has no current copy, so an
-edit and `looking-at' loop does not copy the whole region each time.  The
+edit and `looking-at' loop does not copy the whole region each time.  After
+8 matches without an edit, ask for the region copy, which is memoized and
+cheaper than copying a line per match.  Up to 16384 characters the copy
+costs about as much as the few line matches of one edit, so it is kept.  The
 program must be line-local and read no syntax.  Return `yes' or nil as a
 match on the region copy would, or t when declined."
   (let ((base (or (aref buffer 7) 1))
         (limit (or (aref buffer 8) (1+ (aref buffer 14))))
         (memo nlre--nat-narrow-memo))
-    (if (or (<= (- limit base) 4096)
+    (if (or (<= (- limit base) 16384)
             (/= 0 (logand (aref (car entry) 8) 48))
             (and memo (eq (aref memo 0) buffer) (= (aref memo 1) (aref buffer 11))
                  (= (aref memo 2) base) (= (aref memo 3) limit))
@@ -6142,7 +6166,7 @@ match on the region copy would, or t when declined."
              (end (cond ((>= newline 0) (+ newline 2))
                         ((= ceiling (1- limit)) limit))))
         ;; A longer line keeps the region copy.
-        (if (null end) t
+        (if (or (null end) (nlre--nat-narrow-repeated-p buffer base limit)) t
           (let* ((start (max base (1- point)))
                  (view (buffer-substring-no-properties start end)))
             (if (and fold (nlre--search-translate-table regexp view)) t

@@ -1,5 +1,5 @@
 ;;; par-regexp-narrowed-line.el --- looking-at in a large narrowed region -*- lexical-binding: t; -*-
-;; In a narrowed region over 4096 characters `looking-at' after an edit
+;; In a narrowed region over 16384 characters `looking-at' after an edit
 ;; matches on point's line only.  The results must not differ from GNU for
 ;; any regexp, position or narrowing, and such a loop must not copy the region.
 
@@ -22,7 +22,7 @@
               "(x y)\t\n")
       (let ((long (point)))
         (insert (make-string 5000 ?x) " tail\n")
-        (dotimes (_ 140) (insert "trailing filler line ;; words\n"))
+        (dotimes (_ 600) (insert "trailing filler line ;; words\n"))
         (dolist (narrowing (list (cons (+ mark 2) (- (point-max) 3))
                                  (cons mark (+ long 9))
                                  (cons (- mark 40) (+ mark 60))
@@ -53,12 +53,12 @@
                 (princ (format "%s %S %s %S %S\n" label narrowing fold regexp
                                (nreverse out)))))))))))
 
-(par-nline-run "multibyte" t 140)
-(par-nline-run "unibyte" nil 140)
+(par-nline-run "multibyte" t 600)
+(par-nline-run "unibyte" nil 600)
 
 ;; An edit and `looking-at' loop over a large narrowed region does not copy it.
 (with-temp-buffer
-  (dotimes (i 600) (insert (format ";; comment line %d é  \n" i)))
+  (dotimes (i 900) (insert (format ";; comment line %d é  \n" i)))
   (narrow-to-region 3 (- (point-max) 4))
   (when (boundp 'nlre--nat-narrow-memo)
     (setq nlre--nat-narrow-memo nil nlre--nat-narrow-seen nil))
@@ -72,4 +72,15 @@
     (princ (format "loop %d %d\n" count (point))))
   (princ (format "region copied %S\n"
                  (and (boundp 'nlre--nat-narrow-memo) nlre--nat-narrow-memo t))))
+
+;; Repeated matches without an edit move to the region copy after a few.
+(with-temp-buffer
+  (dotimes (i 900) (insert (format ";; comment line %d é  \n" i)))
+  (narrow-to-region 3 (- (point-max) 4))
+  (goto-char (point-min))
+  (forward-line 5)
+  (let ((out nil))
+    (dotimes (_ 14)
+      (push (and (looking-at "\\(;+\\) *") (match-data t)) out))
+    (princ (format "repeat %S\n" out))))
 ;;; par-regexp-narrowed-line.el ends here
