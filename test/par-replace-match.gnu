@@ -98,3 +98,4 @@ insert-properties undo=t ((face bold)) (#("pone" 0 1 (face bold)) 2 t) ((1 . 2))
 insert-properties undo=t undone ("one" 1 t)
 perform-replace undo=nil 29 ("one quux two Quux three QUUX" 29 t) t
 perform-replace-lower undo=nil 29 ("one quux two quux three quux" 29 t) t
+arity (1 . 5)

@@ -421,7 +421,7 @@ nlre--nat-props-sm-cls
 # evalcost4: scan the live branch only after the native conservative scan.
 nelisp--live-loop-p
 # flprim1: replace-match updates the match data after every replacement.
-emacs-buffer-builtins--replace-match-around
+emacs-buffer-builtins--replace-match
 emacs-buffer-builtins--update-match-data
 nlre--nat-narrow-fold-ok
 nlre--nat-run-region

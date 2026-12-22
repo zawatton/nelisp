@@ -20950,13 +20950,20 @@ With STRING, return an edited copy; otherwise edit the current buffer."
   ;; them into the buffer's marker list, where every later edit walks them,
   ;; making a search/replace loop quadratic.  GNU reads `search_regs' directly.
   ;; A buffer match appends the buffer, so round the length down to even.
-  (let* ((data (match-data t)) (size (logand (length data) -2)) (n (or subexp 0)))
-    (when (< n 0) (signal 'args-out-of-range (list n 0 (+ size 2))))
-    (when (>= (* n 2) size)
-      (signal 'error (list "replace-match subexpression does not exist" subexp)))
+  (let ((n (or subexp 0)))
+    ;; A matched whole match needs no count of the groups.
+    (unless (and (eq n 0) (match-beginning 0))
+      (let ((size (logand (length (match-data t)) -2)))
+        (when (< n 0) (signal 'args-out-of-range (list n 0 (+ size 2))))
+        (when (>= (* n 2) size)
+          (signal 'error (list "replace-match subexpression does not exist" subexp)))))
     (let ((b (match-beginning n)) (e (match-end n)))
       (unless (and b e) (error "No match data, or match data corrupted"))
-      (let* ((matched (nelisp--cc03-match-slice string n))
+      ;; The matched text decides the case conversion only.  A stale buffer
+      ;; match still extracts it, which signals `args-out-of-range'.
+      (let* ((matched (unless (and fixedcase (null string)
+                                   (<= (point-min) b) (<= e (point-max)))
+                        (nelisp--cc03-match-slice string n)))
              (action (unless fixedcase (nelisp--cc03-replacement-case matched)))
              (replacement (nelisp--cc03-expand-replacement newtext literal string action)))
         (if string

@@ -61,8 +61,7 @@
     "first-change undo=nil"
     "first-change undo=t"
     "perform-replace undo=t"
-    "perform-replace-lower undo=t"
-    "arity")
+    "perform-replace-lower undo=t")
   "Row labels not run because the build still differs from GNU there.")
 
 (defun par-rm-norm (x)
