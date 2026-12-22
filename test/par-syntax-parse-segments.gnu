@@ -1,0 +1,348 @@
+あ@0 41 8fd7aa41cdf4e80d6fd50f5355b359dc
+あ@0 options 63 c52dcd43c18250b78a101cfeea7e730c
+あ@1 41 2dc31397574eca923079fd2a093df129
+あ@1 options 63 ed41a1fe83763f0a1f8591bcfd705854
+あ@2 41 2dc31397574eca923079fd2a093df129
+あ@2 options 63 ed41a1fe83763f0a1f8591bcfd705854
+あ@3 41 8d243950bac3b09ad07bb17d641830c8
+あ@3 options 63 44603fe39a7acd962025017bdf6a2af0
+あ@4 41 d7504cd041deed8b1a9328564b53e1ee
+あ@4 options 63 7c8466a691e12dc58550a74d7825e5c7
+あ@5 41 d7504cd041deed8b1a9328564b53e1ee
+あ@5 options 63 7c8466a691e12dc58550a74d7825e5c7
+あ@6 41 56ff09b819566fb8fe484ab2ca3833c2
+あ@6 options 52 533096e80724723297053e424bc55b19
+あ@7 41 2a029928ce1c007f63c5c0ff59f140ae
+あ@7 options 63 7c8466a691e12dc58550a74d7825e5c7
+あ@8 41 2a029928ce1c007f63c5c0ff59f140ae
+あ@8 options 63 7c8466a691e12dc58550a74d7825e5c7
+あ@9 41 6ff0eb10b7152f32e7cd13c20a1e1a7c
+あ@9 options 63 c18790b1359788968592b7b42e0ea05a
+あ@10 41 fc3ef0fcb0c81fed25fc762f97bdfe32
+あ@10 options 63 f9c2e68d00b0ec28fe8fc4b7b2de976d
+あ@11 41 3aecdd76fe9ba516d3f4f26292f497d5
+あ@11 options 63 ce324feabf713bf983e29986b5663505
+あ@12 41 3aecdd76fe9ba516d3f4f26292f497d5
+あ@12 options 63 ce324feabf713bf983e29986b5663505
+あ@13 41 3aecdd76fe9ba516d3f4f26292f497d5
+あ@13 options 63 ce324feabf713bf983e29986b5663505
+あ@14 41 d96b4b63290f477d78331b3f2e42543b
+あ@14 options 63 47f85cddb702e9062577444bebeba26e
+あ@15 41 07021ca64471f6c19de6be355452b692
+あ@15 options 63 38bd6f5a22e10e626c92dddbcd9a5a55
+あ@16 41 54be085029bc2701dc3e5a664f358cd8
+あ@16 options 60 b03b0a11e6c026e15a5f61d501be8230
+あ@17 41 6430b6c645b5260edf3cb300d2a51d36
+あ@17 options 63 1569f74f3213b44af531e18ce98aeb5a
+あ@18 41 6430b6c645b5260edf3cb300d2a51d36
+あ@18 options 63 1569f74f3213b44af531e18ce98aeb5a
+あ@19 41 6430b6c645b5260edf3cb300d2a51d36
+あ@19 options 63 1569f74f3213b44af531e18ce98aeb5a
+あ@20 41 6430b6c645b5260edf3cb300d2a51d36
+あ@20 options 63 1569f74f3213b44af531e18ce98aeb5a
+あ@21 41 543e0d84b326c41aaf5430ddc50033b9
+あ@21 options 56 436dfd5ed9f79139c9e9945b0cf13b18
+あ@22 41 f486c73970e97cba8083e7ce8ef3675e
+あ@22 options 63 4f42c55f8d77d1ba8761306665dca679
+あ@23 41 108d2070d75c87275e90e841416621a3
+あ@23 options 63 4f42c55f8d77d1ba8761306665dca679
+あ@24 41 108d2070d75c87275e90e841416621a3
+あ@24 options 63 4f42c55f8d77d1ba8761306665dca679
+あ@25 41 108d2070d75c87275e90e841416621a3
+あ@25 options 63 4f42c55f8d77d1ba8761306665dca679
+あ@26 41 108d2070d75c87275e90e841416621a3
+あ@26 options 63 4f42c55f8d77d1ba8761306665dca679
+あ@27 41 597e9f206bfd631228a16bb9de1edb30
+あ@27 options 63 4f42c55f8d77d1ba8761306665dca679
+あ@28 41 effcff5d496ba39b8c2c1e99705b9b76
+あ@28 options 63 3a0be80b10487e20eeb5d12e871b3bbe
+あ@29 41 effcff5d496ba39b8c2c1e99705b9b76
+あ@29 options 63 3a0be80b10487e20eeb5d12e871b3bbe
+あ@30 41 6509f8c50bd21fd8850c5be12c16c0e6
+あ@30 options 63 3a0be80b10487e20eeb5d12e871b3bbe
+あ@31 41 2a6e66a472505923fd28d19cef8bdddf
+あ@31 options 63 3a0be80b10487e20eeb5d12e871b3bbe
+あ@32 41 2a6e66a472505923fd28d19cef8bdddf
+あ@32 options 63 3a0be80b10487e20eeb5d12e871b3bbe
+あ@33 41 a01dfbdd514131208f040f6f57be7626
+あ@33 options 63 1af5b3c1b26063dba61dbe1e9d6ce230
+あ@34 41 7d45eb8dd6fb0845c88fd51b1151f707
+あ@34 options 63 ce77524a385e5105527a87f21da0292c
+あ@35 41 31764000bd476211407a5f0393f4db10
+あ@35 options 63 d22faed8e81605bd1042f0a84c002ca2
+あ@36 41 31764000bd476211407a5f0393f4db10
+あ@36 options 63 d22faed8e81605bd1042f0a84c002ca2
+あ@37 41 ca923db1db8a6195314ec0568bdf6528
+あ@37 options 63 faa9481ab15b80c587442a9f426eeff8
+あ@38 41 35d5389944498dbac27a697b691ba374
+あ@38 options 63 4dfd3f707e9981f2bdb140a64fc40fd2
+「@0 41 d3037d82753a0fb2190da18ed1b127f6
+「@0 options 63 dceb1372d440c01acbbbea6b1e6e5aaa
+「@4 41 d7504cd041deed8b1a9328564b53e1ee
+「@4 options 63 7c8466a691e12dc58550a74d7825e5c7
+「@8 41 2a029928ce1c007f63c5c0ff59f140ae
+「@8 options 63 7c8466a691e12dc58550a74d7825e5c7
+「@12 41 3aecdd76fe9ba516d3f4f26292f497d5
+「@12 options 63 ce324feabf713bf983e29986b5663505
+「@16 41 247adc6b2cd18997ee12475a8587f668
+「@16 options 60 2a0755fc23dfdf0ee37485fd999ff3ae
+「@20 41 6430b6c645b5260edf3cb300d2a51d36
+「@20 options 63 1569f74f3213b44af531e18ce98aeb5a
+「@24 41 add383a09740cb5473c8d368e0665164
+「@24 options 63 dc62048ff7cc298f1c7391e9af156ae8
+「@28 41 5864039b6a1bd84171c1e3654abde293
+「@28 options 63 027f3d11eef94e77d0b3dac2967d60c9
+「@32 41 6e0c4f9f3c3246f2b3773356486af5ed
+「@32 options 63 39650325f9223766b63edabf50202c84
+「@36 41 31764000bd476211407a5f0393f4db10
+「@36 options 63 d22faed8e81605bd1042f0a84c002ca2
+」@0 41 2a00ba2121f6404242a597557c1ec8c7
+」@0 options 63 8c6854d579f9a3fb665fdbebe1335b1a
+」@4 41 d7504cd041deed8b1a9328564b53e1ee
+」@4 options 63 7c8466a691e12dc58550a74d7825e5c7
+」@8 41 2a029928ce1c007f63c5c0ff59f140ae
+」@8 options 63 7c8466a691e12dc58550a74d7825e5c7
+」@12 41 3aecdd76fe9ba516d3f4f26292f497d5
+」@12 options 63 ce324feabf713bf983e29986b5663505
+」@16 41 d00ffcc4825f0ec568f31b922b58c15b
+」@16 options 60 7569ba1ab30342f76a6e190fa19a625d
+」@20 41 6430b6c645b5260edf3cb300d2a51d36
+」@20 options 63 1569f74f3213b44af531e18ce98aeb5a
+」@24 41 4638c25fe6018dff5bbb9ac2b0df1ac0
+」@24 options 63 db3048d159263b6f5b021bc197d47c07
+」@28 41 425e5059d1cc23fff56cde861c340fef
+」@28 options 63 06ff7cb8fab4c0a20e66f8cff68c2703
+」@32 41 86ec0ccdf331b748726a128863c37c8b
+」@32 options 63 06ff7cb8fab4c0a20e66f8cff68c2703
+」@36 41 31764000bd476211407a5f0393f4db10
+」@36 options 63 d22faed8e81605bd1042f0a84c002ca2
+”@0 41 a5e907d8400762cf5cc90692ba42bf19
+”@0 options 44 4c5e290ca2ca8187179d78510e69a4c8
+”@4 41 d7504cd041deed8b1a9328564b53e1ee
+”@4 options 63 7c8466a691e12dc58550a74d7825e5c7
+”@8 41 2a029928ce1c007f63c5c0ff59f140ae
+”@8 options 63 7c8466a691e12dc58550a74d7825e5c7
+”@12 41 3aecdd76fe9ba516d3f4f26292f497d5
+”@12 options 63 ce324feabf713bf983e29986b5663505
+”@16 41 54ea01e53bb0ac35786b18b94a456210
+”@16 options 49 6e526dadb4940ddc2bd043e1b5711231
+”@20 41 6430b6c645b5260edf3cb300d2a51d36
+”@20 options 63 1569f74f3213b44af531e18ce98aeb5a
+”@24 41 b1db3715baf4280a78f60e7df7b3afd6
+”@24 options 52 69b4926630bea701048280c5008debc9
+”@28 41 f02d17bd9c5d28991cd9a6b119c28f6f
+”@28 options 52 af083802e420608a2a47137ea761d12b
+”@32 41 9b6e25f8b4123fdc5d76f856a1909b22
+”@32 options 52 f40804b745d392249002ba3797602c8f
+”@36 41 31764000bd476211407a5f0393f4db10
+”@36 options 63 d22faed8e81605bd1042f0a84c002ca2
+※@0 41 94a6da84d8f57d2a3bba24771a14465e
+※@0 options 61 6dcdcbcc0e8118fb222727d1773c3f8b
+※@4 41 d7504cd041deed8b1a9328564b53e1ee
+※@4 options 63 7c8466a691e12dc58550a74d7825e5c7
+※@8 41 2a029928ce1c007f63c5c0ff59f140ae
+※@8 options 63 7c8466a691e12dc58550a74d7825e5c7
+※@12 41 3aecdd76fe9ba516d3f4f26292f497d5
+※@12 options 63 ce324feabf713bf983e29986b5663505
+※@16 41 257dbc98f9b1428ee7238dc5ba95330f
+※@16 options 63 330153a699359d76e41034da888511d3
+※@20 41 6430b6c645b5260edf3cb300d2a51d36
+※@20 options 63 1569f74f3213b44af531e18ce98aeb5a
+※@24 41 7fbf0f6b17f285bfe7639cc5fbe2f132
+※@24 options 59 36013b0e08f7cd88b13a37d351a4fd2b
+※@28 41 96304a80cd6b8e822bc1a4db3e924cd4
+※@28 options 59 9f390ccf23ba841fd21c51d9d6e5bcbc
+※@32 41 f611c39f5b467f05a03f1e61fdca3c70
+※@32 options 59 b5f70dda9c34c71d36fae0ad0546cb25
+※@36 41 31764000bd476211407a5f0393f4db10
+※@36 options 63 d22faed8e81605bd1042f0a84c002ca2
+far "/* c */" 252 9 8c19e5ad32ee1a4e3929bb17e68826df
+far "/* c */" 252 options 50 67e10d9ed44c71dec5f00c55371ca512
+far "/* c */" 253 9 182b135c47b67b6f018a69013a0a7aca
+far "/* c */" 253 options 50 1c0ade0b8edbd32b8a2052732e54fb0e
+far "/* c */" 254 9 58014737aa56385234062f53d87e09b0
+far "/* c */" 254 options 50 ee078e6c5bfb834a66604284ca49e79d
+far "/* c */" 255 9 79505176b42d33b1c4587a9c567aed3d
+far "/* c */" 255 options 50 9f494ade53481482b827eb0a73c3f8df
+far "/* c */" 256 9 d7fcd8736b9640b0e5c3f4c1c3679612
+far "/* c */" 256 options 50 481c2cafd7557059ccc429142058b855
+far "/* c */" 257 9 158520c7abf71778b83a2c3a985df83a
+far "/* c */" 257 options 50 62a91fdea48464b3a4af8ee9780c9ee6
+far "/* c */" 258 9 d8072074f2da3c6479e9e109d98a4dbe
+far "/* c */" 258 options 50 c3c7b26a7f27632398828e5586f00b74
+far "\"a\\\"b\"" 252 9 8d9c2b56ea160361cf3a640000eb0fcf
+far "\"a\\\"b\"" 252 options 48 d490cbec9931ead0e567303baee2830d
+far "\"a\\\"b\"" 253 9 8d5c83c5bac293f7487cfe5eb960b8f3
+far "\"a\\\"b\"" 253 options 48 5c4468885a2802d88a5cd13585108ca0
+far "\"a\\\"b\"" 254 9 8e46d15aed3535be15fbc1e0acd5014b
+far "\"a\\\"b\"" 254 options 48 ea9b022954ecb416cf7502bde7889edf
+far "\"a\\\"b\"" 255 9 86014b77d465476c80288ab0a505ffcc
+far "\"a\\\"b\"" 255 options 48 c4a2db1ac45a978b91ffa31bb84caf53
+far "\"a\\\"b\"" 256 9 43cdf1acf9c8a0abd897a70a6469e1d5
+far "\"a\\\"b\"" 256 options 48 98400b6ebfe3bd61f2a36af415f7ea6d
+far "\"a\\\"b\"" 257 9 ebc5f6752e429fb5e09ecc4c711c5a79
+far "\"a\\\"b\"" 257 options 48 436299a6d17d982b810c98589e387542
+far "\"a\\\"b\"" 258 9 eff520f5c95bba382533cd36b355f3d4
+far "\"a\\\"b\"" 258 options 48 9170bb91903840a03450bed3031908ff
+far "\\(" 252 9 3b4cfed6d9d885e0810d00bd81c9740d
+far "\\(" 252 options 44 e9d4d5ca3383911a3a8418a6d118db79
+far "\\(" 253 9 33aa73d7f36fd0b49ab8515a386d929b
+far "\\(" 253 options 44 f56832e6b394b3f64812fb9f73a145b9
+far "\\(" 254 9 841fe3db4221278f0444d8ce09ca289c
+far "\\(" 254 options 44 4d1bb079b900459bf842a55f5aba9efb
+far "\\(" 255 9 1432217c337c8f532fabcab0adb819d3
+far "\\(" 255 options 44 3d4ba458ba4d01da769d49fc50546cd7
+far "\\(" 256 9 fde33fe32ac5d442acc6b68f4a4cad8e
+far "\\(" 256 options 44 01ba736ce150956376891db6228b7cbf
+far "\\(" 257 9 7a00bcda8612d0818c707805ab002a69
+far "\\(" 257 options 44 a1755dc4c9d0808de341eb168bf41256
+far "\\(" 258 9 a4170cfdede893d9f065581e36bc52ae
+far "\\(" 258 options 44 b542ad473b764f575791f96a211355ce
+far "; c
+" 252 9 e77d45cd40af17e86e689c404f663d61
+far "; c
+" 252 options 50 7a5e5a9670d3838bc504241a7f8dcb32
+far "; c
+" 253 9 499eca3031723e538821318f2e2b8c3b
+far "; c
+" 253 options 50 b4a9742e754725ac8bb1ac287b974055
+far "; c
+" 254 9 3505ddd08f4de4282c7b2585e0f18f88
+far "; c
+" 254 options 50 b4417fd792497736cfc7838b4385aa2d
+far "; c
+" 255 9 5d5031ede0dfa7541a8381575ffb06f4
+far "; c
+" 255 options 50 137a813f71fb44896213c37c9db7d527
+far "; c
+" 256 9 365fdac3176b7e773f1895d549495d85
+far "; c
+" 256 options 50 880fad4ee0f1dc1e38fe4a0ea5ba47f2
+far "; c
+" 257 9 bcdf69fd524209bb3ec13695d9926c1f
+far "; c
+" 257 options 50 caf261428034ede49d3a92ffd1b11de3
+far "; c
+" 258 9 3f2ed72344d144728a4ea1fda5d3cd49
+far "; c
+" 258 options 50 e80bc9c92af27c83c31325648ec0f75c
+far "foo_bar " 252 9 5413aabcb7d82e538d0b77accc868720
+far "foo_bar " 252 options 44 47d9d2ebcfd65ae5de0a49641f30738c
+far "foo_bar " 253 9 7ebdcd1e29427ccc4d53ba90cb338839
+far "foo_bar " 253 options 44 d6bc7e6daec294b6ad1efc9d604b1d39
+far "foo_bar " 254 9 91693c2e4d4144e50701297ebfc99953
+far "foo_bar " 254 options 44 33d0bc9fdac5d33b54e7c21737649183
+far "foo_bar " 255 9 b3894ab77890eb2f57ba16f1bdcb15fb
+far "foo_bar " 255 options 44 d032754046da3583f3ecf0247eb410c9
+far "foo_bar " 256 9 60bd16e64b1a1ac25d5e8a6fab91b91e
+far "foo_bar " 256 options 44 e30a4be6e784b12cbc7ae945d651823c
+far "foo_bar " 257 9 968c563df2e0ab976439f78785b9d1fc
+far "foo_bar " 257 options 44 a8cc93a7350852361c20fc0ad136e9f3
+far "foo_bar " 258 9 28a2b51e3a73373640421ff29930fc39
+far "foo_bar " 258 options 44 b78b8553956dd85c0c22ab87daf5dd69
+far "*/" 252 9 641c09e2d7ab63e1bc93a5a07fbd7dbe
+far "*/" 252 options 44 e9d4d5ca3383911a3a8418a6d118db79
+far "*/" 253 9 7138dc3c82c38252a58c7fc30a5299a3
+far "*/" 253 options 44 f56832e6b394b3f64812fb9f73a145b9
+far "*/" 254 9 ae48796fc616df4869ed0eeb8990825d
+far "*/" 254 options 44 4d1bb079b900459bf842a55f5aba9efb
+far "*/" 255 9 1c0f8ec15e6ef4675df00416668069f3
+far "*/" 255 options 44 3d4ba458ba4d01da769d49fc50546cd7
+far "*/" 256 9 a8ba919c83a1902925a04fe91254df79
+far "*/" 256 options 44 01ba736ce150956376891db6228b7cbf
+far "*/" 257 9 1c88f3e6d6b8d918bfdf799b138efbc0
+far "*/" 257 options 44 a1755dc4c9d0808de341eb168bf41256
+far "*/" 258 9 fb99d18099937efe44822f370d5bbf9e
+far "*/" 258 options 44 b542ad473b764f575791f96a211355ce
+gap 76 31 9e7c46302c581c76f3a2a07322f48b09
+gap 76 options 48 84bf6278352d55c23510eec740ab98d2
+gap 77 31 9e7c46302c581c76f3a2a07322f48b09
+gap 77 options 48 84bf6278352d55c23510eec740ab98d2
+gap 78 31 9e7c46302c581c76f3a2a07322f48b09
+gap 78 options 48 84bf6278352d55c23510eec740ab98d2
+gap 79 31 9e7c46302c581c76f3a2a07322f48b09
+gap 79 options 48 84bf6278352d55c23510eec740ab98d2
+gap 80 31 9e7c46302c581c76f3a2a07322f48b09
+gap 80 options 48 84bf6278352d55c23510eec740ab98d2
+gap 81 31 9e7c46302c581c76f3a2a07322f48b09
+gap 81 options 48 84bf6278352d55c23510eec740ab98d2
+gap 82 31 9e7c46302c581c76f3a2a07322f48b09
+gap 82 options 48 84bf6278352d55c23510eec740ab98d2
+gap 83 31 9e7c46302c581c76f3a2a07322f48b09
+gap 83 options 48 84bf6278352d55c23510eec740ab98d2
+gap 84 31 9e7c46302c581c76f3a2a07322f48b09
+gap 84 options 48 84bf6278352d55c23510eec740ab98d2
+gap 85 31 9e7c46302c581c76f3a2a07322f48b09
+gap 85 options 48 84bf6278352d55c23510eec740ab98d2
+gap 86 31 9e7c46302c581c76f3a2a07322f48b09
+gap 86 options 48 84bf6278352d55c23510eec740ab98d2
+gap 87 31 9e7c46302c581c76f3a2a07322f48b09
+gap 87 options 48 84bf6278352d55c23510eec740ab98d2
+gap 88 31 9e7c46302c581c76f3a2a07322f48b09
+gap 88 options 48 84bf6278352d55c23510eec740ab98d2
+gap 89 31 9e7c46302c581c76f3a2a07322f48b09
+gap 89 options 48 84bf6278352d55c23510eec740ab98d2
+gap 90 31 9e7c46302c581c76f3a2a07322f48b09
+gap 90 options 48 84bf6278352d55c23510eec740ab98d2
+gap 91 31 9e7c46302c581c76f3a2a07322f48b09
+gap 91 options 48 84bf6278352d55c23510eec740ab98d2
+gap 92 31 9e7c46302c581c76f3a2a07322f48b09
+gap 92 options 48 84bf6278352d55c23510eec740ab98d2
+gap 93 31 9e7c46302c581c76f3a2a07322f48b09
+gap 93 options 48 84bf6278352d55c23510eec740ab98d2
+gap 94 31 9e7c46302c581c76f3a2a07322f48b09
+gap 94 options 48 84bf6278352d55c23510eec740ab98d2
+gap 95 31 9e7c46302c581c76f3a2a07322f48b09
+gap 95 options 48 84bf6278352d55c23510eec740ab98d2
+gap 96 31 9e7c46302c581c76f3a2a07322f48b09
+gap 96 options 48 84bf6278352d55c23510eec740ab98d2
+gap 97 31 9e7c46302c581c76f3a2a07322f48b09
+gap 97 options 48 84bf6278352d55c23510eec740ab98d2
+gap 98 31 9e7c46302c581c76f3a2a07322f48b09
+gap 98 options 48 84bf6278352d55c23510eec740ab98d2
+gap 99 31 9e7c46302c581c76f3a2a07322f48b09
+gap 99 options 48 84bf6278352d55c23510eec740ab98d2
+gap 100 31 9e7c46302c581c76f3a2a07322f48b09
+gap 100 options 48 84bf6278352d55c23510eec740ab98d2
+gap 101 31 9e7c46302c581c76f3a2a07322f48b09
+gap 101 options 48 84bf6278352d55c23510eec740ab98d2
+gap 102 31 9e7c46302c581c76f3a2a07322f48b09
+gap 102 options 48 84bf6278352d55c23510eec740ab98d2
+gap 103 31 9e7c46302c581c76f3a2a07322f48b09
+gap 103 options 48 84bf6278352d55c23510eec740ab98d2
+gap 104 31 9e7c46302c581c76f3a2a07322f48b09
+gap 104 options 48 84bf6278352d55c23510eec740ab98d2
+gap 105 31 9e7c46302c581c76f3a2a07322f48b09
+gap 105 options 48 84bf6278352d55c23510eec740ab98d2
+gap 106 31 9e7c46302c581c76f3a2a07322f48b09
+gap 106 options 48 84bf6278352d55c23510eec740ab98d2
+gap 107 31 9e7c46302c581c76f3a2a07322f48b09
+gap 107 options 48 84bf6278352d55c23510eec740ab98d2
+gap 108 31 9e7c46302c581c76f3a2a07322f48b09
+gap 108 options 48 84bf6278352d55c23510eec740ab98d2
+gap 109 31 9e7c46302c581c76f3a2a07322f48b09
+gap 109 options 48 84bf6278352d55c23510eec740ab98d2
+gap 110 31 9e7c46302c581c76f3a2a07322f48b09
+gap 110 options 48 84bf6278352d55c23510eec740ab98d2
+gap 111 31 9e7c46302c581c76f3a2a07322f48b09
+gap 111 options 48 84bf6278352d55c23510eec740ab98d2
+gap 112 31 9e7c46302c581c76f3a2a07322f48b09
+gap 112 options 48 84bf6278352d55c23510eec740ab98d2
+narrow (1 . 102) 102 e875ead1b3315a8032de42cd01277b59
+narrow (1 . 102) options 42 8627a2ea27cb32a0b4de42386fbaad4e
+narrow (20 . 101) 82 a38fa3549bf52d448535ed50c00bd684
+narrow (20 . 101) options 42 9823055e13a6c92df23ae137857151cf
+narrow (101 . 115) 15 2ff60afdb464f3c4c847a866667b3f2e
+narrow (101 . 115) options 23 96103a632b16bd397ae1f7c011bd45d7
+narrow (102 . 150) 49 8c2a0c58133199d45ccca1f24dfc1776
+narrow (102 . 150) options 43 52cd3d35f44fcc41bf2a71b67b8c47d4
+narrow (103 . 190) 88 8f57e4e311d5012514d2da529235b091
+narrow (103 . 190) options 43 9357b6ae96aa9229e8116a51dce8df0e
+narrow (37 . 103) 67 efb482f284f226e7f1323078d48ba7a1
+narrow (37 . 103) options 43 54216631babd00476a8a0709ffe43eb5
+props 21 175e598ce23caed00ffccda4a44094a0
+props options 55 db758146d59fe446c6c67d42bcf50a12
+unibyte 23 0fb72baff7e4fa42cd40b281ee40a55e
+unibyte options 65 e796c5a4bb68f320df58cba761537735
+ppss forward ((0 nil nil nil nil nil nil nil) (1 1 nil t nil nil 8 (1)) (1 1 nil nil nil nil nil (1)) (0 nil nil nil nil nil nil nil) (1 40 nil t nil nil 47 (40)) (1 40 nil t nil nil 55 (40)) (2 78 nil nil nil nil nil (40 78)) (1 86 nil nil nil nil nil (86)) (1 86 nil t nil nil 101 (86)) (1 86 nil nil nil nil nil (86)) (0 nil nil nil nil nil nil nil) (1 132 nil t nil nil 139 (132)) (1 132 nil t nil nil 147 (132)) (1 132 nil nil nil nil nil (132)) (1 178 34 nil nil nil 181 (178)) (1 178 nil t nil nil 193 (178)) (1 178 nil nil nil nil nil (178)) (1 178 nil nil nil nil nil (178)) (1 224 nil t nil nil 231 (224)) (1 224 nil t nil nil 239 (224)) (1 224 nil nil nil nil nil (224)) (1 270 34 nil nil nil 273 (270)) (1 270 nil t nil nil 285 (270)) (1 270 nil t nil nil 285 (270)) (2 308 nil nil nil nil nil (270 308)) (1 316 nil t nil nil 323 (316)) (1 316 nil t nil nil 331 (316)) (2 347 nil nil nil nil nil (316 347)) (1 355 nil t nil nil 362 (355)) (1 355 nil t nil nil 370 (355)) (1 355 nil nil nil nil nil (355)) (1 401 nil nil nil nil nil (401)) (1 401 nil nil nil nil nil (401)) (1 401 nil t nil nil 416 (401)) (2 439 nil nil t nil nil (401 439)) (1 447 nil t nil nil 454 (447)) (1 447 nil t nil nil 462 (447)) (1 447 nil nil nil nil nil (447)) (1 493 nil nil nil nil nil (493)) (1 493 nil nil nil nil nil (493)) (1 493 nil t nil nil 508 (493)) (2 531 nil nil nil nil nil (493 531)) (1 539 nil t nil nil 546 (539)) (1 539 nil t nil nil 554 (539)) (1 539 nil nil nil nil nil (539)) (1 585 nil nil nil nil nil (585)) (1 585 nil nil nil nil nil (585)) (1 585 nil t nil nil 600 (585)) (2 623 nil nil nil nil nil (585 623)) (1 631 nil nil nil nil nil (631)) (1 631 nil t nil nil 646 (631)) (2 662 nil nil nil nil nil (631 662)) (1 670 nil nil nil nil nil (670)) (1 670 nil t nil nil 685 (670)) (1 670 nil nil nil nil nil (670)) (0 nil nil nil nil nil nil nil) (1 716 nil t nil nil 723 (716)) (1 716 nil t nil nil 731 (716)) (2 754 nil nil nil nil nil (716 754)) (1 762 nil nil nil nil nil (762)) (1 762 nil t nil nil 777 (762)) (1 762 nil nil nil nil nil (762)) (0 nil nil nil nil nil nil nil) (1 808 nil t nil nil 815 (808)) (1 808 nil t nil nil 823 (808)) (1 808 nil nil nil nil nil (808)) (1 854 34 nil nil nil 857 (854)) (1 854 nil t nil nil 869 (854)) (1 854 nil nil nil nil nil (854)) (1 854 nil nil nil nil nil (854)) (1 900 nil t nil nil 907 (900)) (1 900 nil t nil nil 915 (900)) (1 900 nil nil nil nil nil (900)) (1 946 34 nil nil nil 949 (946)) (1 946 nil t nil nil 961 (946)) (1 946 nil nil nil nil nil (946)) (1 985 34 nil nil nil 988 (985)) (1 985 nil t nil nil 1000 (985)) (1 985 nil t nil nil 1000 (985)) (2 1023 nil nil nil nil nil (985 1023)) (1 1031 nil t nil nil 1038 (1031)) (1 1031 nil t nil nil 1046 (1031)) (1 1031 nil nil nil nil nil (1031)) (1 1077 nil nil nil nil nil (1077)) (1 1077 nil nil nil nil nil (1077)) (1 1077 nil t nil nil 1092 (1077)) (2 1115 nil nil t nil nil (1077 1115)) (1 1123 nil t nil nil 1130 (1123)) (1 1123 nil t nil nil 1138 (1123)) (1 1123 nil nil nil nil nil (1123)) (1 1169 nil nil nil nil nil (1169)) (1 1169 nil nil nil nil nil (1169)) (1 1169 nil t nil nil 1184 (1169)) (2 1207 nil nil nil nil nil (1169 1207)) (1 1215 nil t nil nil 1222 (1215)) (1 1215 nil t nil nil 1230 (1215)) (1 1215 nil nil nil nil nil (1215)) (1 1261 nil nil nil nil nil (1261)) (1 1261 nil nil nil nil nil (1261)) (1 1261 nil nil nil nil nil (1261)) (1 1300 nil nil nil nil nil (1300)) (1 1300 nil nil nil nil nil (1300)) (1 1300 nil t nil nil 1315 (1300)) (2 1338 nil nil nil nil nil (1300 1338)) (1 1346 nil nil nil nil nil (1346)) (1 1346 nil t nil nil 1361 (1346)) (1 1346 nil nil nil nil nil (1346)) (0 nil nil nil nil nil nil nil) (1 1392 nil t nil nil 1399 (1392)) (1 1392 nil t nil nil 1407 (1392)) (2 1430 nil nil nil nil nil (1392 1430)) (1 1438 nil nil nil nil nil (1438)) (1 1438 nil t nil nil 1453 (1438)) (1 1438 nil nil nil nil nil (1438)) (0 nil nil nil nil nil nil nil) (1 1484 nil t nil nil 1491 (1484)) (1 1484 nil t nil nil 1499 (1484)) (1 1484 nil nil nil nil nil (1484)) (1 1530 34 nil nil nil 1533 (1530)) (1 1530 nil t nil nil 1545 (1530)) (1 1530 nil nil nil nil nil (1530)) (1 1530 nil nil nil nil nil (1530)) (1 1576 nil t nil nil 1583 (1576)) (1 1576 nil nil nil nil nil (1576)) (1 1576 nil nil nil nil nil (1576)) (1 1615 nil t nil nil 1622 (1615)) (1 1615 nil t nil nil 1630 (1615)) (1 1615 nil nil nil nil nil (1615)) (1 1661 34 nil nil nil 1664 (1661)) (1 1661 nil t nil nil 1676 (1661)) (1 1661 nil t nil nil 1676 (1661)) (2 1699 nil nil nil nil nil (1661 1699)) (1 1707 nil t nil nil 1714 (1707)) (1 1707 nil t nil nil 1722 (1707)) (1 1707 nil nil nil nil nil (1707)) (1 1753 nil nil nil nil nil (1753)) (1 1753 nil nil nil nil nil (1753)) (1 1753 nil t nil nil 1768 (1753)) (2 1791 nil nil t nil nil (1753 1791)))
+ppss cold ((0 nil nil nil nil nil nil nil) (2 1699 nil nil nil nil nil (1661 1699)) (1 1576 nil nil nil nil nil (1576)) (1 1484 nil t nil nil 1499 (1484)) (1 1392 nil t nil nil 1407 (1392)) (1 1300 nil nil nil nil nil (1300)) (1 1215 nil nil nil nil nil (1215)) (2 1115 nil nil nil nil nil (1077 1115)) (1 985 nil nil nil nil nil (985)) (1 900 nil t nil nil 915 (900)) (1 808 nil t nil nil 823 (808)) (1 716 nil nil nil nil nil (716)) (1 631 34 nil nil nil 634 (631)) (0 nil nil nil nil nil nil nil) (2 439 nil nil nil nil nil (401 439)) (1 316 nil nil nil nil nil (316)) (1 224 nil t nil nil 239 (224)) (1 132 nil t nil nil 147 (132)) (1 40 nil t nil nil 47 (40)))
