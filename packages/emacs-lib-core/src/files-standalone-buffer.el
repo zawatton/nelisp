@@ -757,7 +757,7 @@ adjustment records captured before it."
 That takes a modified buffer and a local list whose head is not a boundary.
 Return nil, with nothing done, when another case applies."
   (when (and (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
-             (consp buffer-undo-list) (car buffer-undo-list)
+             (car-safe buffer-undo-list)
              (emacs-buffer-builtins--quiet-edit-p)
              (null (gethash string nelisp--tp-string-properties))
              (files--buffer-modified-value)
@@ -792,7 +792,7 @@ Return nil, with nothing done, when another case applies."
           (emacs-buffer--native-insert first)))
        ;; In a function of its own: its variables would enlarge the frame
        ;; that every plain insertion above sets up.
-       ((and (null (cdr strings)) (stringp first)
+       ((and (null (cdr strings)) (stringp first) (consp buffer-undo-list)
              (files--insert-recorded-string first))
         nil)
        ((or (not (boundp 'buffer-undo-list)) (eq buffer-undo-list t))
