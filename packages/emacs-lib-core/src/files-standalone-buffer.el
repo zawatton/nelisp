@@ -752,6 +752,32 @@ adjustment records captured before it."
     (push (cons string (if (= point-before (+ beg (length string))) (- beg) beg))
           buffer-undo-list)))
 
+(defun files--insert-recorded-string (string)
+  "Insert STRING and record it when the undo record is one cons.
+That takes a modified buffer and a local list whose head is not a boundary.
+Return nil, with nothing done, when another case applies."
+  (when (and (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
+             (consp buffer-undo-list) (car buffer-undo-list)
+             (emacs-buffer-builtins--quiet-edit-p)
+             (null (gethash string nelisp--tp-string-properties))
+             (files--buffer-modified-value)
+             (local-variable-p 'buffer-undo-list))
+    (unless (= (length string) 0)
+      (let ((beg (point))
+            (end nil)
+            (head nil))
+        (emacs-buffer--native-insert string)
+        (setq end (point))
+        (files--note-undoable-change)
+        ;; As `files--record-insert': extend an adjacent insertion.
+        (setq head (car buffer-undo-list))
+        (if (and (consp head) (integerp (car head))
+                 (integerp (cdr head)) (= (cdr head) beg))
+            (setcdr head end)
+          (setq buffer-undo-list
+                (cons (cons beg end) buffer-undo-list)))))
+    t))
+
 (when (files--install-fallback-function-p 'insert)
   (defun insert (&rest strings)
     "Insert any number of strings and characters at point."
@@ -764,29 +790,11 @@ adjustment records captured before it."
         ;; The native buffer maintains its own tick and modified state.
         (unless (= (length first) 0)
           (emacs-buffer--native-insert first)))
-       ;; The same with undo on, when recording is one cons: a modified
-       ;; buffer and a local list whose head is not a boundary.
+       ;; In a function of its own: its variables would enlarge the frame
+       ;; that every plain insertion above sets up.
        ((and (null (cdr strings)) (stringp first)
-             (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
-             (consp buffer-undo-list) (car buffer-undo-list)
-             (emacs-buffer-builtins--quiet-edit-p)
-             (null (gethash first nelisp--tp-string-properties))
-             (files--buffer-modified-value)
-             (local-variable-p 'buffer-undo-list))
-        (unless (= (length first) 0)
-          (let ((beg (point))
-                (end nil)
-                (head nil))
-            (emacs-buffer--native-insert first)
-            (setq end (point))
-            (files--note-undoable-change)
-            ;; As `files--record-insert': extend an adjacent insertion.
-            (setq head (car buffer-undo-list))
-            (if (and (consp head) (integerp (car head))
-                     (integerp (cdr head)) (= (cdr head) beg))
-                (setcdr head end)
-              (setq buffer-undo-list
-                    (cons (cons beg end) buffer-undo-list))))))
+             (files--insert-recorded-string first))
+        nil)
        ((or (not (boundp 'buffer-undo-list)) (eq buffer-undo-list t))
         (files--insert-strings strings))
        (t

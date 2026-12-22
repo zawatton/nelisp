@@ -4,6 +4,8 @@
 
 (require (quote replace))
 (setq print-escape-newlines t)
+;; The quotes in error texts must not depend on the locale.
+(setq text-quoting-style (quote curve))
 
 (defconst par-rm-skip
   '(
