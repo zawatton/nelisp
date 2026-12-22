@@ -3832,6 +3832,56 @@ The registers are written directly: a round trip through `match-data' and
           (setq i (1+ i)))
         (setq nlre--last-caps new))))))
 
+(defun emacs-buffer-builtins--replace-recording
+    (sub newtext fixedcase literal subexp)
+  "Replace group SUB in the buffer and record it as insdel.c replace_range.
+GNU records the new text as inserted at the end of the old text, then the old
+text as deleted, and no marker adjustments.  So the primitive runs with undo
+off here.  The registers are read again after the before hooks."
+  (let ((beg (match-beginning sub))
+        (end (match-end sub)))
+    (if (or (not (boundp 'buffer-undo-list)) (eq buffer-undo-list t)
+            (not (fboundp 'files--record-delete))
+            (null beg) (null end) (< beg (point-min)) (< (point-max) end))
+        (emacs-buffer-builtins--primitive-replace-match
+         newtext fixedcase literal nil subexp)
+      (let ((old (buffer-substring beg end))
+            (point-before (point))
+            (unmodified (not (buffer-modified-p)))
+            (list nil)
+            (new-end nil))
+        (unless (local-variable-p 'buffer-undo-list)
+          (make-local-variable 'buffer-undo-list))
+        (setq list buffer-undo-list)
+        (setq buffer-undo-list t)
+        (unwind-protect
+            (emacs-buffer-builtins--primitive-replace-match
+             newtext fixedcase literal nil subexp)
+          (setq buffer-undo-list list))
+        ;; Point ends after the new text.
+        (setq new-end (+ end (- (point) beg)))
+        (cond
+         ((< end new-end) (files--record-insert end new-end unmodified))
+         ((< beg end)
+          ;; GNU records an empty insertion too.
+          (files--record-insert end (1+ end) unmodified)
+          (setcdr (car buffer-undo-list) end)))
+        (cond
+         ((< beg end)
+          (files--record-delete beg old point-before unmodified nil))
+         ((< end new-end)
+          ;; And an empty deletion.
+          (when unmodified
+            (setq buffer-undo-list
+                  (cons (cons t (if (fboundp 'visited-file-modtime)
+                                    (visited-file-modtime)
+                                  0))
+                        buffer-undo-list)))
+          (setq buffer-undo-list
+                (cons (cons old (if (= point-before beg) (- beg) beg))
+                      buffer-undo-list))))
+        nil))))
+
 (defun emacs-buffer-builtins--replace-match
     (newtext &optional fixedcase literal string subexp)
   "`replace-match' with GNU's read-only check, change hooks and match data."
@@ -3852,8 +3902,8 @@ The registers are written directly: a round trip through `match-data' and
         (when before-change-functions
           (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi))
         (prog1 (let ((inhibit-modification-hooks t))
-                 (prog1 (emacs-buffer-builtins--primitive-replace-match
-                         newtext fixedcase literal string subexp)
+                 (prog1 (emacs-buffer-builtins--replace-recording
+                         sub newtext fixedcase literal subexp)
                    (setq size (if size (- (buffer-size) size) (- (point) hi)))
                    ;; A packed register holds the whole match, END in its low bits.
                    (let ((caps nlre--last-caps))
