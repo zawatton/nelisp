@@ -63823,6 +63823,27 @@ has none."
 Lisp moves such a Subr into the PUBLIC function cell, keeping its own function
 under another name, so `subr-name' and error data must say PUBLIC.")
 
+(defun nelisp-standalone--fset-private-subr-defun ()
+  "Return the `nl_fset_private_subr' defun for `nelisp-standalone--subr-public-names'.
+The public function cell of such a Subr can hold something else, so `fset'
+reads the Subr from the cell of the private name."
+  `(defun nl_fset_private_subr (name_ptr box env)
+     (cond
+      ,@(mapcar
+         (lambda (pair)
+           (let* ((private (car pair)) (at -8)
+                  (words (nelisp-standalone--name-words private)))
+             `((= (sexp-name-eq name_ptr ,(cdr pair)) 1)
+               (let* ((bytes (alloc-bytes ,(* 8 (length words)) 1))
+                      (sym (alloc-bytes 32 8)))
+                 (seq ,@(mapcar (lambda (word)
+                                  `(ptr-write-u64 bytes ,(setq at (+ at 8)) ,word))
+                                words)
+                      (nl_alloc_symbol bytes ,(length private) sym)
+                      (nl_fset_subr_of sym box env))))))
+         nelisp-standalone--subr-public-names)
+      (t 0))))
+
 (defun nelisp-standalone--reader-install-builtins-forms ()
   "Phase47 forms that install every `nelisp-standalone--reader-builtins' name
 with a FULL-LENGTH name buffer (ceil(len/8) u64 words), fixing >8-byte names."
@@ -72369,7 +72390,9 @@ This swaps `nl_bf_bind_rest' for the rc/lifetime-safe version and makes
                                    (seq
                                     (nl_n3_special_install sym_ptr resolved_slot env)
                                     (nl_apply_build_fn_scratch
-                                     unbound_ptr resolved_slot scratch_slot)
+                                     unbound_ptr
+                                     (nl_fset_store_def def_ptr resolved_slot env)
+                                     scratch_slot)
                                     (nelisp_mirror_set_function_or_insert
                                      mirror_ptr sym_ptr scratch_slot 0)
                                     (nl_sexp_clone_into def_ptr out)
@@ -73304,6 +73327,35 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
        (if (= (nl_val_tag cur) 0) 0
          (bf_wrong_type_listp (wf_word_view cur)))))))
 
+;; A builtin's function cell holds a Subr object, but `symbol-function' answers
+;; the (builtin NAME) list the Subr carries.  Storing that list would leave an
+;; alias whose calls miss the native leaf path, so store the Subr itself.  The
+;; list must be the very object the Subr carries: an equal list built by Lisp
+;; is stored as written.
+(defun nl_fset_subr_of (name_ptr box env)
+  (let* ((out (alloc-bytes 8 8)))
+    (if (= (nelisp_env_lookup_function_raw_s (+ env 0) (+ env 64) name_ptr out) 0)
+        (let* ((w (ptr-read-u64 out 0)))
+          (if (= (logand w 7) 6)
+              (if (= (logand (ptr-read-u8 (- w 6) 0) 63) 20)
+                  (if (= (ptr-read-u64 (- w 6) 8) (+ box 2)) w 0)
+                0)
+            0))
+      0)))
+
+;; DEFINITION is what `fset' stores when this answers it unchanged.
+(defun nl_fset_store_def (def_ptr definition env)
+  (if (/= (sexp-tag def_ptr) 7) definition
+    (if (/= (sexp-name-eq (nl_cons_car_ptr def_ptr) "builtin") 1) definition
+      (let* ((name_ptr (nl_apply_list_nth def_ptr 1)))
+        (if (= name_ptr 0) definition
+          (if (= (nl_n3_special_name name_ptr) 1) definition
+            (let* ((box (ptr-read-u64 def_ptr 8))
+                   (w (nl_fset_subr_of name_ptr box env)))
+              (if (/= w 0) w
+                (let* ((v (nl_fset_private_subr name_ptr box env)))
+                  (if (/= v 0) v definition))))))))))
+
 ;; GNU data.c:911-914 (Ffset): walk DEFINITION's function-cell chain and
 ;; refuse it when the chain reaches SYMBOL.  GNU's chains are acyclic by
 ;; this very check; the hop bound only ends a walk that an internal writer
@@ -73844,7 +73896,9 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                                    ,(nth 3 form))))
                       form))
                   forms))
-    (cons (car src) (append nelisp-standalone--rooted-subr-helpers (cons helper forms)))))
+    (cons (car src) (append nelisp-standalone--rooted-subr-helpers
+                            (cons (nelisp-standalone--fset-private-subr-defun)
+                                  (cons helper forms))))))
 
 ;; GNU autoload semantics for calls (eval.c Fautoload_do_load, reached from
 ;; eval_sub/funcall_general/Fmacroexpand): a symbol whose function cell holds
