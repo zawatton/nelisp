@@ -452,3 +452,12 @@ nelisp--scan-window
 nelisp--syntax-scan-vec
 files--coding-eol
 nlre--nat-narrow-release
+nelisp--syntax-propertize-step
+nlre--nat-looking-at-line
+nlre--nat-narrow-repeated-p
+nlre--syntax-looking-at
+nlre--syntax-pending
+nlre--syntax-search-forward
+nlre--syntax-step-backward
+nelisp--syntax-ready-before
+nelisp--syntax-skip-forward

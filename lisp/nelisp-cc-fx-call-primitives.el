@@ -271,6 +271,11 @@
                0)
            0)
          res)))
+    ;; Character starts in the logical byte range [A, B).
+    (defun nl_gb_span (d gb gapb a b)
+      (if (<= b gb) (nl_gb_leads d a b)
+        (if (>= a gb) (nl_gb_leads d (+ a gapb) (+ b gapb))
+          (+ (nl_gb_leads d a gb) (nl_gb_leads d (+ gb gapb) (+ b gapb))))))
     ;; Last character index in [FL, I] holding the byte-sized character C (ASCII, or any byte of a
     ;; unibyte buffer), or -1 (GNU find_newline backward).
     (defun nl_gb_rfind (r d i fl c)
@@ -279,9 +284,23 @@
                (gb (sar (ptr-read-u64 r 144) 2))
                (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807) zb)))
           (if (= zb len) (nl_gb_rfindb d gb gapb i fl c)
-            (let* ((lb (nl_gb_c2b r d fl)) (hb (nl_gb_c2b r d i))
-                   (j (nl_gb_rfindb d gb gapb hb lb c)))
-              (if (< j 0) -1 (nl_gb_b2c r d j)))))))
+            ;; FL is never converted to bytes: it can be far from point.  K
+            ;; characters remain below byte TOP, and a character is at least
+            ;; one byte, so a hit in the K bytes below TOP is at or above FL.
+            ;; Only I is converted, keeping the cached pair near point.
+            (let* ((top (+ (nl_gb_c2b r d i) 1)) (k (+ (- i fl) 1)) (res -1))
+              (seq
+               (while (> k 0)
+                 (let* ((lo (if (> top k) (- top k) 0))
+                        (j (nl_gb_rfindb d gb gapb (- top 1) lo c)))
+                   (if (>= j 0)
+                       (seq (setq res (- (+ fl k) (nl_gb_span d gb gapb j top)))
+                            (nl_gb_cache r res j)
+                            (setq k 0))
+                     (if (= lo 0) (setq k 0)
+                       (seq (setq k (- k (nl_gb_span d gb gapb lo top)))
+                            (setq top lo))))))
+               res))))))
     ;; First character index in [I, END) holding C, or -1 (GNU find_newline forward).
     (defun nl_gb_ffind (r d i end c)
       (if (>= i end) -1
@@ -289,12 +308,23 @@
                (gb (sar (ptr-read-u64 r 144) 2))
                (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807) zb)))
           (if (= zb len) (nl_gb_ffindb d gb gapb i (- end 1) c)
-            ;; As in GNU search.c, convert the exclusive end to bytes before
-            ;; subtracting one. At Z this uses Z_BYTE without replacing the
-            ;; cached pair near point. Continuation bytes cannot match C.
-            (let* ((hb (- (nl_gb_c2b r d end) 1)) (lb (nl_gb_c2b r d i))
-                   (j (nl_gb_ffindb d gb gapb lb hb c)))
-              (if (< j 0) -1 (nl_gb_b2c r d j)))))))
+            ;; END is never converted to bytes: it can be far from point.  K
+            ;; characters remain from byte P, so a hit in the K bytes from P is
+            ;; before END.  Nothing at or past Z is read, and only I is
+            ;; converted, keeping the cached pair near point.
+            (let* ((p (nl_gb_c2b r d i)) (k (- end i)) (res -1))
+              (seq
+               (while (> k 0)
+                 (let* ((hi (if (< (+ p k) zb) (+ p k) zb))
+                        (j (nl_gb_ffindb d gb gapb p (- hi 1) c)))
+                   (if (>= j 0)
+                       (seq (setq res (+ (- end k) (nl_gb_span d gb gapb p j)))
+                            (nl_gb_cache r res j)
+                            (setq k 0))
+                     (if (= hi zb) (setq k 0)
+                       (seq (setq k (- k (nl_gb_span d gb gapb p hi)))
+                            (setq p hi))))))
+               res))))))
     ;; Number of newline bytes at physical [LO, HI): eight per step, zero lanes counted exactly.
     (defun nl_gb_pcount (d lo hi)
       (let* ((p lo) (n 0) (k 168430090))

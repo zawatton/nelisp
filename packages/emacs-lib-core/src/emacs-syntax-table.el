@@ -440,6 +440,9 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
 (declare-function nelisp-syntax-table-properties-p
                   "nelisp-stdlib-prelude" (&optional include-overlays from to))
 (declare-function nelisp--syntax-pending-propertize "nelisp-stdlib-prelude" ())
+(declare-function nelisp--syntax-ready-before "nelisp-stdlib-prelude" (pos))
+(declare-function nelisp--syntax-skip-forward "nelisp-stdlib-prelude"
+                  (scan syntax limit))
 (declare-function nelisp--syntax-propertize-at "nelisp-stdlib-prelude" (pos &optional end))
 (defvar nelisp--syntax-propertize-limit)
 (defvar nelisp--chartab-lisp-epoch)
@@ -1525,11 +1528,16 @@ vector is shared and must not be modified."
     "Move forward across chars in syntax classes SYNTAX, stopping at LIMIT.
 If SYNTAX starts with ^, skip classes absent from the rest of SYNTAX.
 Return the distance traveled, either zero or positive."
-    (emacs-syntax-table--skip-syntaxes t syntax limit))
+    (if (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
+        (nelisp--syntax-skip-forward
+         #'emacs-syntax-table--skip-syntaxes syntax limit)
+      (emacs-syntax-table--skip-syntaxes t syntax limit)))
   (defun skip-syntax-backward (syntax &optional limit)
     "Move backward across chars in syntax classes SYNTAX, stopping at LIMIT.
 If SYNTAX starts with ^, skip classes absent from the rest of SYNTAX.
 Return the distance traveled, either zero or negative."
+    (when (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
+      (nelisp--syntax-ready-before (point)))
     (emacs-syntax-table--skip-syntaxes nil syntax limit)))
 
 (provide 'emacs-syntax-table)

@@ -2871,8 +2871,13 @@ Return an edit plist.  A zero-width range returns a no-op plist with
   (defvar open-paren-in-column-0-is-defun-start t
     "Non-nil means an open paren in column 0 denotes the start of a defun."))
 
+(defvar emacs-edit--word-pending nil
+  "First position of the current word scan which still needs propertizing.")
+
 (defun emacs-edit--word-constituent-p (position &optional char)
   "Return whether POSITION has word syntax, reusing CHAR when supplied."
+  (when (and emacs-edit--word-pending (>= position emacs-edit--word-pending))
+    (setq emacs-edit--word-pending (nelisp--syntax-propertize-step position)))
   (let* ((entry (and (fboundp 'syntax-after)
                      ;; Without syntax-table text properties the entry is the
                      ;; table's, which `char-syntax' reads more cheaply.
@@ -3037,9 +3042,18 @@ has no `field' property, so field constraints leave motion unchanged."
 ARG defaults to one.  Word boundaries follow the current syntax table,
 script categories, and `find-word-boundary-function-table'.  Return t
 if all requested words were traversed, nil at a buffer or field edge."
-    (let ((count (or arg 1)))
+    (let ((count (or arg 1))
+          pending)
       (unless (fixnump count)
         (signal 'wrong-type-argument (list 'fixnump count)))
+      (if (and (bound-and-true-p parse-sexp-lookup-properties)
+               (< syntax-propertize--done (point-max))
+               (not emacs-edit--word-pending)
+               (fboundp 'nelisp--syntax-pending-propertize)
+               (setq pending (nelisp--syntax-pending-propertize)))
+          ;; Bind only for a pending scan, then scan under the binding.
+          (let ((emacs-edit--word-pending pending))
+            (emacs-edit--forward-word-lisp count))
       (let* ((start (point))
              (position start)
              (low (point-min))
@@ -3092,7 +3106,7 @@ if all requested words were traversed, nil at a buffer or field edge."
                                position
                              (emacs-edit--word-field-position position start))))
           (goto-char constrained)
-          (and complete (= constrained position)))))))
+          (and complete (= constrained position))))))))
 
 (defvar emacs-edit--forward-word-native)
 (defvar emacs-buffer--char-props-seen)

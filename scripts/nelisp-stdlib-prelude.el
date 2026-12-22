@@ -6257,6 +6257,42 @@ When END is nil the scanner may traverse the entire accessible buffer."
           (and (not parse-sexp-lookup-properties)
                (nelisp--syntax-scan-ascii (syntax-table))))))
 
+(defun nelisp--syntax-propertize-step (pos)
+  "Propertize for a syntax read at POS and return the new pending position.
+The scan variables `nelisp--syntax-propertize-at' sets are bound here, so
+the caller's `parse-sexp-lookup-properties' and match data are kept."
+  (let ((nelisp--syntax-propertize-limit nil)
+        (parse-sexp-lookup-properties t)
+        (nelisp--syntax-plain-ascii nil))
+    (save-match-data (nelisp--syntax-propertize-at pos))
+    nelisp--syntax-propertize-limit))
+
+(defun nelisp--syntax-ready-before (pos)
+  "Propertize before a backward scan, which reads characters below POS."
+  (let ((pending (nelisp--syntax-pending-propertize)))
+    (when (and pending (> pos (point-min)) (>= (1- pos) pending))
+      (nelisp--syntax-propertize-step (1- pos)))))
+
+(defun nelisp--syntax-skip-forward (scan syntax limit)
+  "Call SCAN, a `skip_syntaxes' body, forward over propertized text only.
+Like GNU, propertize when the scan reaches the pending position, not before."
+  (let ((pending (nelisp--syntax-pending-propertize))
+        (stop (cond ((null limit) (point-max))
+                    ((markerp limit) (marker-position limit))
+                    (t limit))))
+    (if (not (and pending (stringp syntax) (integerp stop)
+                  (< pending (min stop (point-max)))))
+        (funcall scan t syntax limit)
+      (let ((origin (point)) (going t))
+        (setq stop (min stop (point-max)))
+        (while going
+          (let ((next (if pending (min stop (max (point) pending)) stop)))
+            (funcall scan t syntax next)
+            (if (or (< (point) next) (>= next stop))
+                (setq going nil)
+              (setq pending (nelisp--syntax-propertize-step (point))))))
+        (- (point) origin)))))
+
 (defun nelisp--syntax-class (table text pos)
   "Class char at buffer position POS in string or live buffer TEXT."
   (when (and nelisp--syntax-propertize-limit
@@ -19359,13 +19395,17 @@ The 256-entry class map, argument order, bounds, and signed result follow GNU."
     "Move forward across chars in syntax classes SYNTAX, stopping at LIM.
 If SYNTAX starts with ^, skip classes absent from the rest of SYNTAX.
 Return the distance traveled, either zero or positive."
-    (nelisp--skip-syntaxes t syntax lim)))
+    (if (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
+        (nelisp--syntax-skip-forward #'nelisp--skip-syntaxes syntax lim)
+      (nelisp--skip-syntaxes t syntax lim))))
 
 (unless (fboundp 'skip-syntax-backward)
   (defun skip-syntax-backward (syntax &optional lim)
     "Move backward across chars in syntax classes SYNTAX, stopping at LIM.
 If SYNTAX starts with ^, skip classes absent from the rest of SYNTAX.
 Return the distance traveled, either zero or negative."
+    (when (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
+      (nelisp--syntax-ready-before (point)))
     (nelisp--skip-syntaxes nil syntax lim)))
 
 (defun nelisp--syntax-char-quoted-p (table text pos beg)
@@ -19387,6 +19427,8 @@ Stop at accessible beginning BEG, consulting syntax properties at each char."
 Quoted chars stop the scan.  Return nil."
     ;; GNU syntax.c:3091-3133: test char_quoted before Squote/prefix flag,
     ;; retain the last accepted position, and never cross BEGV.
+    (when (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
+      (nelisp--syntax-ready-before (point)))
     (let* ((buf nelisp--current-buffer) (beg (nelisp-point-min buf))
            (opoint (nelisp-point buf)) (pos (1- opoint))
            (text (nelisp--syntax-buffer-subject buf))
@@ -19815,13 +19857,24 @@ A syntax-table property is constant within its text-property interval."
          (table (or table (syntax-table)))
          (ascii (nelisp--syntax-scan-ascii table))
          (nelisp--syntax-plain-ascii ascii)
-         (nelisp--syntax-propertize-limit nil)
+         (nelisp--syntax-propertize-limit
+          (and parse-sexp-lookup-properties (< syntax-propertize--done hi)
+               (nelisp--syntax-pending-propertize)))
          (property-end (if parse-sexp-lookup-properties p hi))
          property)
     (while (and (< p hi) (not done))
       (when (>= p property-end)
+        ;; PROPERTY-END never passes the pending position.
+        (when (and nelisp--syntax-propertize-limit
+                   (>= p nelisp--syntax-propertize-limit))
+          (setq nelisp--syntax-propertize-limit
+                (nelisp--syntax-propertize-step p)))
         (setq property (get-text-property p 'syntax-table)
-              property-end (next-property-change p nil hi)))
+              property-end (next-property-change p nil hi))
+        ;; Properties past the pending position are not written yet.
+        (when (and nelisp--syntax-propertize-limit
+                   (< nelisp--syntax-propertize-limit property-end))
+          (setq property-end nelisp--syntax-propertize-limit)))
       (let* ((ch (if (stringp text) (aref text (1- p)) (nelisp--gb-char text (1- p))))
              (entry (cond
                      ((and (consp property) (integerp (car property))
@@ -19868,7 +19921,8 @@ Negative COUNT (backward) is not supported -- no consumer here uses it --
 and leaves point unmoved, answering nil."
     (nelisp--check-integer count)
     (let* ((buf nelisp--current-buffer) (hi (nelisp-point-max buf))
-           (pos (nelisp-point buf)))
+           (pos (nelisp-point buf))
+           (parse-sexp-lookup-properties parse-sexp-lookup-properties))
       (if (< count 0)
           (progn (nelisp-goto-char pos buf) nil)
         (let ((remaining count) (done nil))
