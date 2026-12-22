@@ -89,8 +89,8 @@ independent of the production decoder (GNU character.h STRING_CHAR)."
 
 (defconst nbg--host-fns
   '(nl_gb_ok nl_gb_blen nl_gb_fwd nl_gb_bwd nl_gb_leads nl_gb_cache nl_gb_c2b nl_gb_b2c nl_gb_pchar
-    nl_gb_at nl_gb_hasb nl_gb_rscan nl_gb_fscan nl_gb_rfindb nl_gb_ffindb nl_gb_rfind nl_gb_ffind
-    nl_gb_pcount nl_gb_count nl_gb_copy nl_gb_mcopy nl_gb_move nl_gb_grow nl_gb_dec nl_gb_strw nl_gb_highs nl_gb_need
+    nl_gb_at nl_gb_hasb nl_gb_rscan nl_gb_fscan nl_gb_rfindb nl_gb_ffindb nl_gb_span nl_gb_rfind nl_gb_ffind
+    nl_gb_marker_pairs nl_gb_pcount nl_gb_count nl_gb_copy nl_gb_mcopy nl_gb_move nl_gb_grow nl_gb_dec nl_gb_strw nl_gb_highs nl_gb_need
     nl_gb_put nl_gb_wide_p nl_gb_enclen nl_gb_enc nl_gb_ascii_p nl_gb_cache_ins nl_gb_substring
     nl_gb_insert_w nl_gb_overwrite_w nl_gb_insert_leaf nl_gb_insert_run nl_gb_bol nl_gb_eol
     nl_gb_forward_line nl_gb_fast nl_gb_leaf_run nl_gb_delete_core nl_gb_delete_text nl_gb_delete_run
@@ -120,6 +120,9 @@ independent of the production decoder (GNU character.h STRING_CHAR)."
                    ((symbol-function 'ptr-write-u32) (lambda (p i v) (nbg--wr (+ p i) 4 v)))
                    ((symbol-function 'ptr-write-u64) (lambda (p i v) (nbg--wr (+ p i) 8 v)))
                    ((symbol-function 'wf_dirty) (lambda () (cl-incf nbg--dirty)))
+                   ((symbol-function 'wf_dirty_escape) (lambda () (cl-incf nbg--dirty)))
+                   ((symbol-function 'nl_u8_clen_at)
+                    (lambda (b) (cond ((< b 128) 1) ((< b 224) 2) ((< b 240) 3) ((< b 248) 4) (t 5))))
                    ((symbol-function 'nl_string_new) #'nbg--string-new)
                    ((symbol-function 'nl_string_copy_bytes)
                     (lambda (src dst n)
@@ -817,6 +820,74 @@ decoder in two ways, declining to the general path: no surrogate and nothing abo
                             (should (= r (nbg--fix -1)))
                             (should (equal (nbg--text b) (append pre nil)))))))))))))
         (delete-directory dir t))))
+
+;; A multibyte text with 1 to 4 byte characters; a raw byte is added to it.
+(defconst nbg--find-text "a\né\n€x\n\n😀é€\nzz\n€€€\n\néé")
+
+(defun nbg--find (b c pos lim dir)
+  (nbg--fixval (nbg--call 'nl_gb_wprim 76 (list b (nbg--fix c) (nbg--fix pos) (nbg--fix lim) (nbg--fix dir)) 0)))
+
+(defun nbg--find-model (text c pos lim dir)
+  "The index `gb-find-char' answers on the list TEXT."
+  (let ((i (if (> dir 0) pos (1- pos))) (res -1))
+    (while (and (< res 0) (if (> dir 0) (< i lim) (>= i lim)))
+      (if (eq (nth i text) c) (setq res i) (setq i (+ i dir))))
+    res))
+
+(ert-deftest nbg-find-multibyte-bounds-at-every-gap ()
+  "Forward and backward find with far and near bounds: hits at, before and past
+the bound, no hit, and the gap at every position."
+  (nbg--with
+    (let* ((b (nbg--new-buffer))
+           (text (append nbg--find-text (list (+ #x3fff00 #xe9)) (append "\nz" nil)))
+           (n (length text)))
+      (nbg--insert b nbg--find-text)
+      (nbg--insert b (string-to-unibyte "\351"))
+      (nbg--insert b "\nz")
+      (should (equal (nbg--text b) text))
+      (dotimes (gap (1+ n))
+        (nbg--wprim 71 b (nbg--fix gap))
+        (dolist (c '(10 ?x ?q))
+          (dotimes (pos (1+ n))
+            (dotimes (lim (1+ n))
+              (should (= (nbg--find b c pos lim 1) (nbg--find-model text c pos lim 1)))
+              (should (= (nbg--find b c pos lim -1) (nbg--find-model text c pos lim -1))))))))))
+
+(ert-deftest nbg-find-does-not-walk-to-a-far-bound ()
+  "A nearby hit costs the same however far the bound is, and nothing is read
+past the text (narrowed multibyte buffers)."
+  (nbg--with
+    (let* ((b (nbg--new-buffer))
+           (lines (apply #'concat (make-list 1000 "é€\n")))
+           (text (append lines nil))
+           (reads 0))
+      (nbg--insert b lines)
+      (dolist (case '((300 1500 1) (2700 1500 -1) (2997 3000 1) (3 0 -1)))
+        (pcase-let ((`(,pos ,lim ,dir) case))
+          (nbg--wprim 71 b (nbg--fix pos))
+          (nbg--setslot b 'cchar (nbg--fix 0))
+          (nbg--setslot b 'cbyte (nbg--fix 0))
+          (let* ((h (- (nbg--getslot b 'store) 4))
+                 (d (nbg--rd (+ h 24) 8 nil))
+                 (end (+ d (nbg--rd h 8 nil)))
+                 (over nil)
+                 (r8 (symbol-function 'ptr-read-u8))
+                 (r32 (symbol-function 'ptr-read-u32))
+                 (r64 (symbol-function 'ptr-read-u64))
+                 (note (lambda (a w)
+                         (setq reads (1+ reads))
+                         (when (and (>= a d) (< a (+ end 16)) (> (+ a w) end))
+                           (setq over t)))))
+            (setq reads 0)
+            (cl-letf (((symbol-function 'ptr-read-u8)
+                       (lambda (p i) (funcall note (+ p i) 1) (funcall r8 p i)))
+                      ((symbol-function 'ptr-read-u32)
+                       (lambda (p i) (funcall note (+ p i) 4) (funcall r32 p i)))
+                      ((symbol-function 'ptr-read-u64)
+                       (lambda (p i) (funcall note (+ p i) 8) (funcall r64 p i))))
+              (should (= (nbg--find b 10 pos lim dir) (nbg--find-model text 10 pos lim dir))))
+            (should-not over)
+            (should (< reads 80))))))))
 
 (provide 'nelisp-gap-buffer-leaf-test)
 ;;; nelisp-gap-buffer-leaf-test.el ends here
