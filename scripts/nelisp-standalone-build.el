@@ -15565,6 +15565,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--gb-find-char") :word . (nl_gb_wprim_w 76 args env))
     ((:lit "nelisp--gb-count-nl") :word . (nl_gb_wprim_w 77 args env))
     ((:lit "nelisp--gb-find-nonascii") :word . (nl_gb_nonascii_w args env))
+    ((:lit "set-match-data") :word . (nl_smd_w args env))
     ((:lit "nelisp--gb-overwrite") :word . (nl_gb_wprim_w 78 args env))
     ((:lit "nelisp--gb-insert-file") :word . (nl_gb_wprim_w 81 args env))
     ;; Private fixture for the opaque byte-code object storage tests. This
@@ -50348,7 +50349,8 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       exit float-time nelisp--exit-process)
     ((0 . 3) nelisp--intern-table-symbols)
     ((1 . 1) nelisp--nconc-tail)
-    ((1 . 2) nelisp--profiler-control)
+    ((1 . 2)
+      nelisp--set-match-data set-match-data nelisp--profiler-control)
     ((0 . many)
       * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
@@ -57807,6 +57809,8 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--gb-char" "nelisp--gb-move" "nelisp--gb-reserve" "nelisp--gb-insert" "nelisp--gb-delete"
     "nelisp--gb-substring" "nelisp--gb-find-char" "nelisp--gb-count-nl" "nelisp--gb-overwrite" "nelisp--gb-insert-file"
     "nelisp--gb-find-nonascii"
+    ;; match state
+    "nelisp--set-match-data"
     ;; List search hot paths
     "memq" "member" "assq" "assoc" "rassoc" "rassq" "alist-get" "assoc-string"
     "try-completion" "all-completions" "test-completion" "unintern" "obarrayp"
@@ -63813,6 +63817,12 @@ has none."
             (cons (nelisp-standalone-arena-rewrite-target) h))))
   (or (gethash name (cdr nelisp-standalone--subr-argv-words)) 0))
 
+(defconst nelisp-standalone--subr-public-names
+  '(("nelisp--set-match-data" . "set-match-data"))
+  "(PRIVATE . PUBLIC): builtins installed under PRIVATE whose Subr is named PUBLIC.
+Lisp moves such a Subr into the PUBLIC function cell, keeping its own function
+under another name, so `subr-name' and error data must say PUBLIC.")
+
 (defun nelisp-standalone--reader-install-builtins-forms ()
   "Phase47 forms that install every `nelisp-standalone--reader-builtins' name
 with a FULL-LENGTH name buffer (ceil(len/8) u64 words), fixing >8-byte names."
@@ -63830,8 +63840,18 @@ with a FULL-LENGTH name buffer (ceil(len/8) u64 words), fixing >8-byte names."
                (nreverse forms))
            ,(let ((desc (nelisp-standalone--subr-desc nm)))
               (if desc
-                  (let ((argv (nelisp-standalone--subr-argv-word nm)))
-                    `(nl_install_subr globals unbound b ,len builtin_sym ,desc
+                  (let ((argv (nelisp-standalone--subr-argv-word nm))
+                        (public (cdr (assoc nm nelisp-standalone--subr-public-names))))
+                    `(,@(if public
+                            (let ((w -8))
+                              `(nl_install_subr_as
+                                (let* ((p (alloc-bytes ,(* 8 (length (nelisp-standalone--name-words public))) 1)))
+                                  (seq ,@(mapcar (lambda (word) `(ptr-write-u64 p ,(setq w (+ w 8)) ,word))
+                                                 (nelisp-standalone--name-words public))
+                                       p))
+                                ,(length public)))
+                          '(nl_install_subr))
+                      globals unbound b ,len builtin_sym ,desc
                                       ,(if (or (= argv 0) (getenv "NELISP_T104_FLAT_DISPATCH"))
                                            0
                                          `(- (data-addr ,(intern (format "nl_apply_builtin_frame_leaf_%d_w"
@@ -76457,6 +76477,8 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     ("assoc" 142) ("copy-sequence" 143)
     ("nelisp--local-file-test" 132) ("nelisp--expand-clean-file-name" 133)
     ("nelisp--rx-exec" 134)
+    ;; Match state (WORD body in `nl_smd_leaf').
+    ("nelisp--set-match-data" 144)
     ;; Existing native command classifier, shared by every callback caller.
     ("commandp" 135)
     ;; bufnative: the buffer read path (WORD bodies in `nl_buf_leaf_run').
@@ -76844,6 +76866,21 @@ remains the reference. No production hit/fallback counters are emitted."
            (ptr-write-u64 box 16 argv)
            (nl_apply_build_fn_scratch unbound_ptr (+ box 6) scratch_slot)
            (nelisp_mirror_set_function_or_insert mirror_ptr name_slot scratch_slot 0))))
+      (defun nl_install_subr_as (list_bytes list_len mirror_ptr unbound_ptr name_bytes_ptr name_len builtin_sym_slot desc argv)
+        ;; `nl_install_subr' with another name in the (builtin NAME) list.
+        (let* ((name_slot (alloc-bytes 32 8)) (inner_slot (alloc-bytes 32 8))
+               (sent_slot (alloc-bytes 32 8)) (scratch_slot (alloc-bytes 32 8))
+               (box (alloc-bytes 24 8)) (list_slot (alloc-bytes 32 8)))
+          (seq
+           (nl_alloc_symbol name_bytes_ptr name_len name_slot)
+           (nl_alloc_symbol list_bytes list_len list_slot)
+           (nelisp_cons_construct list_slot 3 inner_slot)
+           (nelisp_cons_construct builtin_sym_slot inner_slot sent_slot)
+           (ptr-write-u64 box 0 (+ 20 (shl desc 8)))
+           (ptr-write-u64 box 8 (nl_word_canon sent_slot))
+           (ptr-write-u64 box 16 argv)
+           (nl_apply_build_fn_scratch unbound_ptr (+ box 6) scratch_slot)
+           (nelisp_mirror_set_function_or_insert mirror_ptr name_slot scratch_slot 0))))
       (defun nl_directcall_hash_rem (key table) ,@rem-argv)
       (defun nl_directcall_hash_run (id base argc result env)
         ;; hashtab: puthash of an existing key (102) or remhash (103) in an
@@ -76978,12 +77015,14 @@ remains the reference. No production hit/fallback counters are emitted."
       (defun nl_directcall_readonly_p (id)
         ;; These word entries do not bind or assign Lisp variables. Hash
         ;; updates affect the table only; custom tests decline to the ordinary
+        ;; The match-state leaf (144) stores two variables only while neither
+        ;; is watched, so watcher mode does not turn it away.
         ;; dispatcher before running Lisp. Debugger policy still applies.
         ;; The safe IDs form two small masks and one contiguous range.
         ,(if nelisp-standalone--callpath-disabled
              '(if (or (= id 1) (= id 87) (= id 88)
                       (and (>= id 90) (<= id 102))
-                      (and (>= id 123) (<= id 143))) 1 0)
+                      (and (>= id 123) (<= id 144))) 1 0)
            (let ((small (apply #'logior
                                (mapcar (lambda (entry) (ash 1 (+ entry 16)))
                                        '(-16 1 3 4 7 10 11))))
@@ -76994,7 +77033,7 @@ remains the reference. No production hit/fallback counters are emitted."
                   (if (< id -16) 0 (logand (shr ,small (+ id 16)) 1))
                 (if (< id 112)
                     (if (< id 87) 0 (logand (shr ,middle (- id 87)) 1))
-                  (if (< id 123) 0 (<= id 143)))))))
+                  (if (< id 123) 0 (<= id 144)))))))
       (defun nl_directcall_length_w (value)
         ;; Count only direct proper lists on the fast path. The checked
         ;; sequence implementation handles cycles, other kinds and errors.
@@ -77014,6 +77053,9 @@ remains the reference. No production hit/fallback counters are emitted."
          (t 0)))
       (defun nl_directcall_run (id base argc result env)
         (cond
+         ((= id 144)
+          (let* ((word (nl_smd_leaf (ptr-read-u64 base 0) env)))
+            (if (= word 0) -3 (seq (ptr-write-u64 result 0 word) 0))))
          ;; Reuse the file helpers' word bodies. A zero result declines to
          ;; the ordinary entry, which owns allocation failure and its signal.
          ((or (= id 132) (= id 133))
@@ -77440,7 +77482,7 @@ remains the reference. No production hit/fallback counters are emitted."
                     (if (if (= lo 0) 1 (if (> lo 128)
                                            ;; Ids 123-131 and 136-141 only.
                                            (if (<= lo 148) (< lo 140)
-                                             (or (< lo 153) (> lo 160)))
+                                             (or (< lo 153) (> lo 161)))
                                            0))
                         ;; A live apply Subr is not a leaf call. Its immutable
                         ;; interpreter descriptor also covers held Subr objects.
@@ -77643,7 +77685,7 @@ remains the reference. No production hit/fallback counters are emitted."
             2
            (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                         (or (<= id 114) (= id 116) (and (>= id 122) (<= id 134))
-                            (and (>= id 136) (<= id 143))))
+                            (and (>= id 136) (<= id 144))))
                    (let* ((state (ptr-read-u64 env 176)))
                      (if (= state 0) 0 (< (ptr-read-u64 state 0) 32768)))
                  0)

@@ -1645,6 +1645,98 @@
                          0))))))
            0)
          (if (= v 0) (nl_gb_slow_w 82 args env) v))))
+    ;; set-match-data natively: fixnum and nil pairs with an optional trailing buffer
+    ;; (GNU search.c Fset_match_data).  `nl_smd_count' answers the number of
+    ;; registers, or -1 for any other shape (a marker, a wrong type, an improper or
+    ;; long list), which the Lisp reference owns.  No collection can start before
+    ;; the next poll, so the new objects need no root of their own.
+    (defun nl_smd_count (list)
+      (let* ((p list) (k 0) (cells 0) (spine 0))
+        (seq
+         (while (and (/= p 3) (>= k 0))
+           (if (or (/= (logand p 7) 2) (> cells 64)) (setq k -1)
+             (let* ((s (ptr-read-u64 (- p 2) 0)) (next (ptr-read-u64 (- p 2) 8)))
+               (seq
+                (setq cells (+ cells 1))
+                (if (= spine 1) (setq p next)
+                  (if (if (= (logand s 7) 6) (= (bf_bufferp_value_w s) 7) 0)
+                      (seq (setq spine 1) (setq p next))
+                    (if (= next 3) (setq p 3)
+                      (if (/= (logand next 7) 2) (setq k -1)
+                        (if (if (= s 3) 1
+                              (if (= (logand s 3) 1)
+                                  (= (logand (ptr-read-u64 (- next 2) 0) 3) 1) 0))
+                            (seq (setq k (+ k 1)) (setq p (ptr-read-u64 (- next 2) 8)))
+                          (setq k -1))))))))))
+         k)))
+    ;; The trailing buffer of a LIST `nl_smd_count' accepted, else nil.
+    (defun nl_smd_buffer (list)
+      (let* ((p list) (buf 3))
+        (seq
+         (while (/= p 3)
+           (let* ((s (ptr-read-u64 (- p 2) 0)) (next (ptr-read-u64 (- p 2) 8)))
+             (if (if (= (logand s 7) 6) (= (bf_bufferp_value_w s) 7) 0)
+                 (seq (setq buf s) (setq p 3))
+               (if (= next 3) (setq p 3)
+                 (setq p (ptr-read-u64 (- next 2) 8))))))
+         buf)))
+    ;; The capture vector of N > 0 registers: (START . END), or nil for a nil or
+    ;; negative start.
+    (defun nl_smd_caps (list n)
+      (let* ((box (alloc-bytes (+ 8 (* n 8)) 8)) (p list) (i 0))
+        (seq
+         (ptr-write-u64 box 0 (+ 8 (* n 256)))
+         (while (< i n) (seq (ptr-write-u64 box (+ 8 (* i 8)) 3) (setq i (+ i 1))))
+         (setq i 0)
+         (while (< i n)
+           (let* ((s (ptr-read-u64 (- p 2) 0)) (next (ptr-read-u64 (- p 2) 8)))
+             (seq
+              (if (if (= s 3) 0 (>= s 0))
+                  (ptr-write-u64 box (+ 8 (* i 8))
+                                 (nelisp_cons_construct_w s (ptr-read-u64 (- next 2) 0) 0))
+                0)
+              (setq p (ptr-read-u64 (- next 2) 8))
+              (setq i (+ i 1)))))
+         (+ box 6))))
+    ;; The register variables are written in place only while both are plain:
+    ;; redirect and trapped-write bits clear (no alias, buffer-local binding,
+    ;; constant or watcher) in a direct env.  A `let' binds the value cell
+    ;; itself, so the store reaches it as `setq' does.
+    (defun nl_smd_plain_p (env sym)
+      (if (/= (logand sym 7) 6) 0
+        (let* ((h (ptr-read-u64 (- sym 6) 0)) (kind (logand h 63)))
+          (if (or (= kind 4) (= kind 16))
+              (if (= (logand (sar h 8) 15) 0) (nl_sym_direct_env_p env) 0)
+            0))))
+    (defun nl_smd_caps_symbol (_pad)
+      (let* ((name (alloc-bytes 16 1)) (sym (alloc-bytes 32 8)))
+        (seq
+         (ptr-write-u64 name 0 7020035592162536558) (ptr-write-u64 name 8 32493185899787379)
+         (nl_alloc_symbol name 15 sym)
+         (nl_word_canon sym))))
+    (defun nl_smd_buffer_symbol (_pad)
+      (let* ((name (alloc-bytes 24 1)) (sym (alloc-bytes 32 8)))
+        (seq
+         (ptr-write-u64 name 0 7020035592162536558) (ptr-write-u64 name 8 7306640099799561331) (ptr-write-u64 name 16 114)
+         (nl_alloc_symbol name 17 sym)
+         (nl_word_canon sym))))
+    ;; The word nil after storing the registers of LIST, or 0 with nothing done.
+    (defun nl_smd_leaf (list env)
+      (let* ((n (nl_smd_count list)))
+        (if (< n 0) 0
+          (let* ((caps-sym (nl_smd_caps_symbol 0)) (buf-sym (nl_smd_buffer_symbol 0)))
+            (if (if (= (nl_smd_plain_p env caps-sym) 1) (= (nl_smd_plain_p env buf-sym) 1) 0)
+                (seq (nl_sym_set_w env caps-sym (if (= n 0) 3 (nl_smd_caps list n)))
+                     (nl_sym_set_w env buf-sym (nl_smd_buffer list))
+                     3)
+              0)))))
+    (defun nl_smd_w (args env)
+      (let* ((v (nl_smd_leaf (wf_arg_word args 0) env)))
+        (if (= v 0)
+            (let* ((buf (alloc-bytes 40 8)))
+              (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 7166460028595234163) (ptr-write-u64 (+ buf 16) 0 8227339246753820008) (ptr-write-u64 (+ buf 24) 0 7305804402515076709)
+                   (nl_buf_delegate args env buf 32)))
+          v)))
     ;; bufnative: the buffer read path as leaf WORD bodies (native-surface clause 1: tagged
     ;; object access, a record's slots).  GNU buffer.h/editfns.c: PT is the buffer's point,
     ;; BEGV/ZV its narrowing, Z its size; here the `nelisp-buffer' record keeps the pending

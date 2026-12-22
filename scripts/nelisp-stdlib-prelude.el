@@ -30527,7 +30527,7 @@ unlisted OS-specific entry point."
          ((eq name 'eval) '(1 . 2))
          ((assq name nelisp--special-form-arities)
           (cons (cdr (assq name nelisp--special-form-arities)) 'unevalled))
-         ((memq name '(featurep intern-soft delete-char)) '(1 . 2))
+         ((memq name '(featurep intern-soft delete-char set-match-data)) '(1 . 2))
          ((memq name '(insert-char)) '(1 . 3))
          ((memq name '(floor truncate ceiling)) '(1 . 2))
          ((memq name '(float-time)) '(0 . 1))

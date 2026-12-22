@@ -1204,6 +1204,18 @@ Preserve GNU's host primitive and never wrap a later owner or this adapter."
 
 (emacs-stub--install-set-match-data-spine-adapter)
 
+;; The standalone native setter takes fixnum and nil register pairs in place
+;; and calls the adapter above, kept under the reference name, for the rest.
+(when (and (fboundp 'nelisp--set-match-data)
+           emacs-stub--set-match-data-capture-owner
+           (eq (symbol-function 'set-match-data)
+               emacs-stub--set-match-data-spine-installed))
+  (fset 'nelisp--set-match-data-reference
+        emacs-stub--set-match-data-spine-installed)
+  (setq emacs-stub--set-match-data-spine-installed
+        (symbol-function 'nelisp--set-match-data))
+  (fset 'set-match-data emacs-stub--set-match-data-spine-installed))
+
 (unless (fboundp 'store-match-data)
   (defalias 'store-match-data #'set-match-data))
 
