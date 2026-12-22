@@ -1,2 +1,3 @@
 # FUNCTION BUILTIN reason (see tools/ai/compall-gen.el)
+match-data nelisp--match-data-words Integer match data is read by a C-level builtin; its Lisp body keeps its own row.
 set-match-data nelisp--set-match-data The setter is a C-level builtin; its Lisp body keeps its own row.

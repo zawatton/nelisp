@@ -68,7 +68,6 @@ FIXED_VALUES = {
     'nelisp--gb-overwrite': ("(subrp (symbol-function 'nelisp--gb-overwrite))", 't'),
     'nelisp--gb-count-lines': ("(subrp (symbol-function 'nelisp--gb-count-lines))", 't'),
     'nelisp--gb-find-nonascii': ("(subrp (symbol-function 'nelisp--gb-find-nonascii))", 't'),
-    'nelisp--set-match-data': ("(subrp (symbol-function 'nelisp--set-match-data))", 't'),
     'nelisp--gb-find-char': ("(subrp (symbol-function 'nelisp--gb-find-char))", 't'),
     'nelisp--gb-insert-file': ("(subrp (symbol-function 'nelisp--gb-insert-file))", 't'),
     'symbol-function': ("(not (null (symbol-function 'car)))", 't'),

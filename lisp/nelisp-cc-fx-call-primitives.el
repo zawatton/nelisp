@@ -1758,6 +1758,69 @@
               (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 7166460028595234163) (ptr-write-u64 (+ buf 16) 0 8227339246753820008) (ptr-write-u64 (+ buf 24) 0 7305804402515076709)
                    (nl_buf_delegate args env buf 32)))
           v)))
+    ;; match-data natively for integers (GNU search.c Fmatch_data with no REUSE):
+    ;; the capture vector or the packed whole match as a flat list, with the
+    ;; buffer when one is recorded.  Markers, REUSE and every other register
+    ;; shape go to the Lisp reference.  No collection can start before the next
+    ;; poll, so the new conses need no root of their own.
+    (defun nl_md_span (a b tail)
+      (nelisp_cons_construct_w a (nelisp_cons_construct_w b tail 0) 0))
+    ;; The list of the spans of vector CAPS before index N, ahead of TAIL, or 0
+    ;; for an element that is neither nil nor a pair.
+    (defun nl_md_vector (caps n tail)
+      (let* ((out tail) (i n))
+        (seq
+         (while (> i 0)
+           (seq
+            (setq i (- i 1))
+            (let* ((s (ptr-read-u64 (- caps 6) (+ 8 (* i 8)))))
+              (if (= s 3) (setq out (nl_md_span 3 3 out))
+                (if (= (logand s 7) 2)
+                    (setq out (nl_md_span (ptr-read-u64 (- s 2) 0) (ptr-read-u64 (- s 2) 8) out))
+                  (seq (setq out 0) (setq i 0)))))))
+         out)))
+    ;; The number of registers of vector CAPS without its trailing nils.
+    (defun nl_md_count (caps)
+      (let* ((n (sar (ptr-read-u64 (- caps 6) 0) 8)))
+        (seq (while (if (> n 0) (= (ptr-read-u64 (- caps 6) (* n 8)) 3) 0) (setq n (- n 1)))
+             n)))
+    ;; The list, or 0 with nothing done.
+    (defun nl_md_leaf (integers reuse env)
+      (if (/= reuse 3) 0
+        (if (= (nl_sym_direct_env_p env) 0) 0
+          (if (= (nl_smd_symbols 0) 0) 0
+            (let* ((caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
+                   (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8)))
+              (if (if (= (nl_smd_plain_p caps-sym) 1) (= (nl_smd_plain_p buf-sym) 1) 0)
+                  (let* ((caps (ptr-read-u64 (- caps-sym 6) 16))
+                         (buffer (ptr-read-u64 (- buf-sym 6) 16))
+                         (tail (if (= buffer 3) 3 (nelisp_cons_construct_w buffer 3 0))))
+                    (if (if (= integers 3) (/= buffer 3) 0) 0
+                      (if (= (logand caps 3) 1)
+                          (let* ((v (sar caps 2)))
+                            (nl_md_span (+ (* (shr v 31) 4) 1)
+                                        (+ (* (logand v 2147483647) 4) 1) tail))
+                        (if (= (logand caps 7) 6)
+                            (if (= (logand (ptr-read-u64 (- caps 6) 0) 63) 8)
+                                (nl_md_vector caps (nl_md_count caps) tail)
+                              0)
+                          0))))
+                0))))))
+    (defun nl_md_w (args env)
+      (let* ((integers 3) (reuse 3) (rest args) (argc 0))
+        (seq
+         (while (= (logand rest 7) 2)
+           (seq
+            (if (= argc 0) (setq integers (ptr-read-u64 (- rest 2) 0))
+              (if (= argc 1) (setq reuse (ptr-read-u64 (- rest 2) 0)) 0))
+            (setq argc (+ argc 1))
+            (setq rest (ptr-read-u64 (- rest 2) 8))))
+         (let* ((v (if (> argc 3) 0 (nl_md_leaf integers reuse env))))
+           (if (= v 0)
+               (let* ((buf (alloc-bytes 32 8)))
+                 (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 7017784045718495597) (ptr-write-u64 (+ buf 16) 0 8243107278864867700) (ptr-write-u64 (+ buf 24) 0 1701015141)
+                      (nl_buf_delegate args env buf 28)))
+             v)))))
     ;; bufnative: the buffer read path as leaf WORD bodies (native-surface clause 1: tagged
     ;; object access, a record's slots).  GNU buffer.h/editfns.c: PT is the buffer's point,
     ;; BEGV/ZV its narrowing, Z its size; here the `nelisp-buffer' record keeps the pending

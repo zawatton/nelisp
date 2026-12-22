@@ -307,7 +307,6 @@ downcase-region
 upcase-region
 capitalize
 capitalize-region
-match-data
 nlre--leading-lit-char
 search-forward
 bool-vector-union
