@@ -2227,7 +2227,10 @@ $(NEMACS_RUNTIME_IMAGE): $(NEMACS_RUNTIME_IMAGE).key
 
 # Define sidecars before expanding the bake prerequisites below.  The XCB
 # frontend stays outside the shared runtime dump.
-NEMACS_GUI_ELC_SRC = $(wildcard packages/nelisp-gui-xcb/src/*.el)
+# emacs-frame-pixels.el is required by every GUI start and is not in the dump
+# either; from source it cost 30% of the cold sidecar load (row gelc).
+NEMACS_GUI_ELC_SRC = $(wildcard packages/nelisp-gui-xcb/src/*.el) \
+  packages/emacs-lib-core/src/emacs-frame-pixels.el
 NEMACS_GUI_ELC_FILES = $(NEMACS_GUI_ELC_SRC:.el=.elc)
 NEMACS_GUI_ELC_SPECIALS = $(BUILD_DIR)/nemacs-gui-specials.eld
 NEMACS_GUI_ELC_STAMP = $(BUILD_DIR)/nemacs-gui-elc.stamp
