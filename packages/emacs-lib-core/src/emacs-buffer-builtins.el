@@ -955,14 +955,18 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
                   (emacs-buffer-builtins--report-interval-modification
                    beg (+ beg new-length)))))))))))
 
-(defmacro emacs-buffer-builtins--plain-edit-p ()
-  "Whether the current native buffer can be edited without the change protocol."
-  '(and (eq buffer-undo-list t)
-        (null buffer-read-only)
+(defmacro emacs-buffer-builtins--quiet-edit-p ()
+  "Like `emacs-buffer-builtins--plain-edit-p', but whatever the undo list."
+  '(and (null buffer-read-only)
         (null combine-after-change-calls)
         (null emacs-buffer-builtins--after-change-buffer)
         (null emacs-buffer-builtins--indirect-made)
         (emacs-buffer-builtins--public-quiet-p)))
+
+(defmacro emacs-buffer-builtins--plain-edit-p ()
+  "Whether the current native buffer can be edited without the change protocol."
+  '(and (eq buffer-undo-list t)
+        (emacs-buffer-builtins--quiet-edit-p)))
 
 (defun emacs-buffer-builtins--insert-arg-length (arg)
   (if (stringp arg) (length arg) 1))
@@ -1203,7 +1207,20 @@ adjustments as it shifts the native buffer's markers."
       ;; Only the primitive ran between the two reads (no hooks), so a moved
       ;; head means the primitive recorded this deletion itself.
       (when (eq buffer-undo-list undo-before)
-        (files--record-delete beg string point-before unmodified markers))
+        ;; The common record is one cons: a modified buffer, a local list
+        ;; whose head is not a boundary and no marker to adjust leave
+        ;; `files--record-delete' nothing else to add.
+        (if (and (not unmodified) (null markers)
+                 (consp undo-before) (car undo-before)
+                 (local-variable-p 'buffer-undo-list))
+            (progn
+              (files--note-undoable-change)
+              (setq buffer-undo-list
+                    (cons (cons string (if (= point-before (+ beg (length string)))
+                                           (- beg)
+                                         beg))
+                          buffer-undo-list)))
+          (files--record-delete beg string point-before unmodified markers)))
       result)))
 
 (defun emacs-buffer-builtins--public-erase-buffer (orig)
@@ -3832,33 +3849,97 @@ The registers are written directly: a round trip through `match-data' and
           (setq i (1+ i)))
         (setq nlre--last-caps new))))))
 
+(defun emacs-buffer-builtins--replace-recording
+    (sub newtext fixedcase literal subexp)
+  "Replace group SUB in the buffer and record it as insdel.c replace_range.
+GNU records the new text as inserted at the end of the old text, then the old
+text as deleted, and no marker adjustments.  So the primitive runs with undo
+off here.  The registers are read again after the before hooks."
+  (let ((beg (match-beginning sub))
+        (end (match-end sub)))
+    (if (or (not (boundp 'buffer-undo-list)) (eq buffer-undo-list t)
+            (not (fboundp 'files--record-delete))
+            (null beg) (null end) (< beg (point-min)) (< (point-max) end))
+        (emacs-buffer-builtins--primitive-replace-match
+         newtext fixedcase literal nil subexp)
+      (let ((old (buffer-substring beg end))
+            (point-before (point))
+            (unmodified (not (buffer-modified-p)))
+            (list nil)
+            (new-end nil))
+        (unless (local-variable-p 'buffer-undo-list)
+          (make-local-variable 'buffer-undo-list))
+        (setq list buffer-undo-list)
+        (setq buffer-undo-list t)
+        (unwind-protect
+            (emacs-buffer-builtins--primitive-replace-match
+             newtext fixedcase literal nil subexp)
+          (setq buffer-undo-list list))
+        ;; Point ends after the new text.
+        (setq new-end (+ end (- (point) beg)))
+        (cond
+         ((< end new-end) (files--record-insert end new-end unmodified))
+         ((< beg end)
+          ;; GNU records an empty insertion too.
+          (files--record-insert end (1+ end) unmodified)
+          (setcdr (car buffer-undo-list) end)))
+        (cond
+         ((< beg end)
+          (files--record-delete beg old point-before unmodified nil))
+         ((< end new-end)
+          ;; And an empty deletion.
+          (when unmodified
+            (setq buffer-undo-list
+                  (cons (cons t (if (fboundp 'visited-file-modtime)
+                                    (visited-file-modtime)
+                                  0))
+                        buffer-undo-list)))
+          (setq buffer-undo-list
+                (cons (cons old (if (= point-before beg) (- beg) beg))
+                      buffer-undo-list))))
+        nil))))
+
 (defun emacs-buffer-builtins--replace-match-around
-    (orig newtext &optional fixedcase literal string subexp)
-  "Run ORIG (`replace-match') after GNU's read-only check of the match."
+    (newtext &optional fixedcase literal string subexp)
+  "`replace-match' with GNU's read-only check, change hooks and match data."
   (let* ((sub (or subexp 0))
          (b (and (null string) (match-beginning sub)))
          (e (and (null string) (match-end sub))))
     (if (not (and (integerp b) (integerp e)
                   (<= (point-min) (min b e)) (<= (max b e) (point-max))))
-        (funcall orig newtext fixedcase literal string subexp)
-      (let ((lo (min b e)) (hi (max b e)) (size (buffer-size)))
+        (emacs-buffer-builtins--primitive-replace-match
+         newtext fixedcase literal string subexp)
+      (let* ((lo (min b e)) (hi (max b e))
+             ;; A before hook may edit elsewhere; only then measure the whole
+             ;; buffer, else point ends HI plus the size change.
+             (size (and before-change-functions (buffer-size))))
         (emacs-buffer-builtins--barf-if-buffer-read-only lo (if (= lo hi) nil hi))
         ;; replace_range notifies once: before-change for the match, then
         ;; after-change for the replacement with the match's old length.
-        (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi)
+        (when before-change-functions
+          (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi))
         (prog1 (let ((inhibit-modification-hooks t))
-                 (prog1 (funcall orig newtext fixedcase literal string subexp)
-                   (setq size (- (buffer-size) size))
+                 (prog1 (emacs-buffer-builtins--replace-recording
+                         sub newtext fixedcase literal subexp)
+                   (setq size (if size (- (buffer-size) size) (- (point) hi)))
                    ;; A packed register holds the whole match, END in its low bits.
                    (let ((caps nlre--last-caps))
                      (if (integerp caps)
                          (unless (= size 0) (setq nlre--last-caps (+ caps size)))
                        (emacs-buffer-builtins--update-match-data lo hi size)))))
-          (emacs-buffer-builtins--run-change-hook
-           'after-change-functions lo (+ hi size) (- hi lo)))))))
+          (when after-change-functions
+            (emacs-buffer-builtins--run-change-hook
+             'after-change-functions lo (+ hi size) (- hi lo))))))))
 
+;; A named wrapper, as for `delete-region'; reloading must not wrap twice.
+;; It is no advice any more, but keeps its name: the native row and tier
+;; checks follow functions by name.
 (when (and (emacs-buffer-builtins--standalone-p) (fboundp 'replace-match))
-  (advice-add 'replace-match :around #'emacs-buffer-builtins--replace-match-around))
+  (unless (fboundp 'emacs-buffer-builtins--primitive-replace-match)
+    (defalias 'emacs-buffer-builtins--primitive-replace-match
+      (symbol-function 'replace-match)))
+  (defalias 'replace-match
+    (symbol-function 'emacs-buffer-builtins--replace-match-around)))
 
 ;; The native inheriting inserts give the new text its sticky neighbours'
 ;; properties in the native intervals, but the sidecar update treats them
