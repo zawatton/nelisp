@@ -459,3 +459,5 @@ nlre--syntax-looking-at
 nlre--syntax-pending
 nlre--syntax-search-forward
 nlre--syntax-step-backward
+nelisp--syntax-ready-before
+nelisp--syntax-skip-forward
