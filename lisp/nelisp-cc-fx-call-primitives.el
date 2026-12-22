@@ -1647,11 +1647,11 @@
          (if (= v 0) (nl_gb_slow_w 82 args env) v))))
     ;; set-match-data natively: fixnum and nil pairs with an optional trailing buffer
     ;; (GNU search.c Fset_match_data).  `nl_smd_count' answers the number of
-    ;; registers, or -1 for any other shape (a marker, a wrong type, an improper or
+    ;; registers times two, plus one when a trailing buffer is there, or -1 for any other shape (a marker, a wrong type, an improper or
     ;; long list), which the Lisp reference owns.  No collection can start before
     ;; the next poll, so the new objects need no root of their own.
     (defun nl_smd_count (list)
-      (let* ((p list) (k 0) (cells 0) (spine 0))
+      (let* ((p list) (k 0) (cells 0) (spine 0) (found 0))
         (seq
          (while (and (/= p 3) (>= k 0))
            (if (or (/= (logand p 7) 2) (> cells 64)) (setq k -1)
@@ -1660,7 +1660,7 @@
                 (setq cells (+ cells 1))
                 (if (= spine 1) (setq p next)
                   (if (if (= (logand s 7) 6) (= (bf_bufferp_value_w s) 7) 0)
-                      (seq (setq spine 1) (setq p next))
+                      (seq (setq spine 1) (setq found 1) (setq p next))
                     (if (= next 3) (setq p 3)
                       (if (/= (logand next 7) 2) (setq k -1)
                         (if (if (= s 3) 1
@@ -1668,7 +1668,7 @@
                                   (= (logand (ptr-read-u64 (- next 2) 0) 3) 1) 0))
                             (seq (setq k (+ k 1)) (setq p (ptr-read-u64 (- next 2) 8)))
                           (setq k -1))))))))))
-         k)))
+         (if (< k 0) -1 (+ (* k 2) found)))))
     ;; The trailing buffer of a LIST `nl_smd_count' accepted, else nil.
     (defun nl_smd_buffer (list)
       (let* ((p list) (buf 3))
@@ -1698,16 +1698,13 @@
               (setq p (ptr-read-u64 (- next 2) 8))
               (setq i (+ i 1)))))
          (+ box 6))))
-    ;; The register variables are written in place only while both are plain:
+;; The register variables are written in place only while both are plain:
     ;; redirect and trapped-write bits clear (no alias, buffer-local binding,
     ;; constant or watcher) in a direct env.  A `let' binds the value cell
     ;; itself, so the store reaches it as `setq' does.
-    (defun nl_smd_plain_p (env sym)
-      (if (/= (logand sym 7) 6) 0
-        (let* ((h (ptr-read-u64 (- sym 6) 0)) (kind (logand h 63)))
-          (if (or (= kind 4) (= kind 16))
-              (if (= (logand (sar h 8) 15) 0) (nl_sym_direct_env_p env) 0)
-            0))))
+    (defun nl_smd_plain_p (sym)
+      (let* ((h (ptr-read-u64 (- sym 6) 0)))
+        (if (= (logand (sar h 8) 15) 0) 1 0)))
     (defun nl_smd_caps_symbol (_pad)
       (let* ((name (alloc-bytes 16 1)) (sym (alloc-bytes 32 8)))
         (seq
@@ -1720,16 +1717,40 @@
          (ptr-write-u64 name 0 7020035592162536558) (ptr-write-u64 name 8 7306640099799561331) (ptr-write-u64 name 16 114)
          (nl_alloc_symbol name 17 sym)
          (nl_word_canon sym))))
+    ;; The two register symbols are interned once per compaction epoch:
+    ;; `nl_smd_cache' +0 `nlre--last-caps', +8 `nlre--last-buffer', +16 the
+    ;; epoch (`nl_mxcache_epoch').  BSS, zero-fresh on every start.
+    (defun nl_smd_symbols_refetch (_pad)
+      (let* ((caps (nl_smd_caps_symbol 0)) (buf (nl_smd_buffer_symbol 0)))
+        (if (if (= (logand caps 7) 6) (= (logand buf 7) 6) 0)
+            (seq (ptr-write-u64 (data-addr nl_smd_cache) 0 caps)
+                 (ptr-write-u64 (data-addr nl_smd_cache) 8 buf)
+                 (ptr-write-u64 (data-addr nl_smd_cache) 16
+                                (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
+                 1)
+          (seq (ptr-write-u64 (data-addr nl_smd_cache) 0 0) 0))))
+    ;; 1 when `nl_smd_cache' holds the two symbols.
+    (defun nl_smd_symbols (_pad)
+      (if (if (= (ptr-read-u64 (data-addr nl_smd_cache) 0) 0) 0
+            (= (heap-read-u64 (data-addr nl_smd_cache) 16)
+               (heap-read-u64 (data-addr nl_mxcache_epoch) 0)))
+          1
+        (nl_smd_symbols_refetch 0)))
     ;; The word nil after storing the registers of LIST, or 0 with nothing done.
     (defun nl_smd_leaf (list env)
-      (let* ((n (nl_smd_count list)))
-        (if (< n 0) 0
-          (let* ((caps-sym (nl_smd_caps_symbol 0)) (buf-sym (nl_smd_buffer_symbol 0)))
-            (if (if (= (nl_smd_plain_p env caps-sym) 1) (= (nl_smd_plain_p env buf-sym) 1) 0)
-                (seq (nl_sym_set_w env caps-sym (if (= n 0) 3 (nl_smd_caps list n)))
-                     (nl_sym_set_w env buf-sym (nl_smd_buffer list))
-                     3)
-              0)))))
+      (let* ((shape (nl_smd_count list)))
+        (if (< shape 0) 0
+          (if (= (nl_sym_direct_env_p env) 0) 0
+            (if (= (nl_smd_symbols 0) 0) 0
+              (let* ((n (sar shape 1))
+                     (caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
+                     (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8)))
+                (if (if (= (nl_smd_plain_p caps-sym) 1) (= (nl_smd_plain_p buf-sym) 1) 0)
+                    (seq (nl_sym_set_w env caps-sym (if (= n 0) 3 (nl_smd_caps list n)))
+                         (nl_sym_set_w env buf-sym
+                                       (if (= (logand shape 1) 1) (nl_smd_buffer list) 3))
+                         3)
+                  0)))))))
     (defun nl_smd_w (args env)
       (let* ((v (nl_smd_leaf (wf_arg_word args 0) env)))
         (if (= v 0)
