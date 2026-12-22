@@ -537,6 +537,7 @@ valid for one table and one char-table epoch."
 ;; multibyte string checkpoints.  Keep the buffer object rooted, not a raw
 ;; store pointer, across allocation and syntax propertization.
 (declare-function nelisp--gb-char "nelisp-stdlib-prelude" (buffer index))
+(declare-function nelisp--gb-find-nonascii "ext:nelisp-runtime" (buffer pos lim))
 
 (defmacro emacs-syntax-table--ascii-word-run (region ascii next limit character code)
   "Advance NEXT in place, reusing the bound CHARACTER and CODE slots."
@@ -574,9 +575,11 @@ BUFFER-SUBJECT selects the native buffer reader; otherwise REGION is a string."
 
 (defmacro emacs-syntax-table--parse-subject-inline (buffer position limit)
   "Return [SUBJECT ORIGIN END], reusing only an already current text memo.
+SUBJECT is read at indexes of a position minus ORIGIN, below END only.
+It is the text store while the text from POSITION is ASCII, else BUFFER.
 Large subjects retain direct reads. Never copy text on an edit tick."
   ;; nelisp-buffer slots: store 2, tick 11, gap character 13, length 14,
-  ;; text memo 15, gap byte 17, total bytes 18.
+  ;; text memo 15, gap byte 17, total bytes 18, cached byte position 20.
   (let ((b (make-symbol "subject-buffer"))
         (p (make-symbol "subject-position"))
         (hi (make-symbol "subject-limit"))
@@ -595,22 +598,26 @@ Large subjects retain direct reads. Never copy text on an edit tick."
                 (before (< ,p gap)))
            (vector store (if before 1 (- 1 size))
                    (if before (min ,hi gap) ,hi))))
-        (t (vector ,b 1 ,hi))))))
+        (t
+         ;; Some character is above ASCII.  The store still serves a long
+         ;; ASCII run; a short one is read through the buffer, a few hundred
+         ;; characters at a time so that dense text is not searched at each.
+         (let* ((gap (1+ (aref ,b 13)))
+                (before (< ,p gap))
+                (top (if (and before (< gap ,hi)) gap ,hi))
+                (end (1+ (nelisp--gb-find-nonascii ,b (1- ,p) (1- top)))))
+           (if (and (< end top) (< end (+ ,p 64)))
+               (vector ,b 1 (min ,hi (+ ,p 256)))
+             (let ((store (aref ,b 2))
+                   (origin (- ,p (aref ,b 20))))
+               (vector store
+                       (if before origin
+                         (- origin (- (length store) (aref ,b 18))))
+                       end)))))))))
 
 (defun emacs-syntax-table--parse-subject (buffer position limit)
   "Callable live segment view, also used by a bootstrap reader's older rows."
-  (let ((memo (and (<= (aref buffer 14) 32768) (aref buffer 15))))
-    (cond
-     ((and memo (= (car memo) (aref buffer 11)))
-      (vector (cdr memo) 1 limit))
-     ((= (aref buffer 14) (aref buffer 18))
-      (let* ((store (aref buffer 2))
-             (gap (1+ (aref buffer 13)))
-             (size (- (length store) (aref buffer 18))))
-        (if (< position gap)
-            (vector store 1 (min limit gap))
-          (vector store (- 1 size) limit))))
-     (t (vector buffer 1 limit)))))
+  (emacs-syntax-table--parse-subject-inline buffer position limit))
 
 (defun emacs-syntax-table--parse-interval
     (region ascii tbl syntax-property offset end n scan

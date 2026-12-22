@@ -271,6 +271,34 @@
                0)
            0)
          res)))
+    ;; First physical byte in [P, E) that is not ASCII, or E: eight bytes per step.
+    (defun nl_gb_hiscan (d p e)
+      (seq
+       (while (if (<= (+ p 8) e) (= (logand (ptr-read-u64 d p) -9187201950435737472) 0) 0)
+         (setq p (+ p 8)))
+       (while (if (< p e) (< (ptr-read-u8 d p) 128) 0)
+         (setq p (+ p 1)))
+       p))
+    ;; (gb-find-nonascii B I END): the first character index in [I, END) holding a character
+    ;; above ASCII, or END (0 <= I, END <= LEN).  The byte position of I is left in the cache
+    ;; (cchar, cbyte) for the caller.  Every byte before the hit is ASCII, so the bytes scanned
+    ;; count characters and END is never converted.
+    (defun nl_gb_fnonascii (r d i end)
+      (let* ((p (nl_gb_c2b r d i)) (res end))
+        (seq
+         (nl_gb_cache r i p)
+         (if (< i end)
+             (let* ((zb (sar (ptr-read-u64 r 152) 2)) (gb (sar (ptr-read-u64 r 144) 2))
+                    (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807) zb))
+                    (e (+ p (- end i))) (q p))
+               (seq
+                (if (< p gb) (setq q (nl_gb_hiscan d p (if (< e gb) e gb))) 0)
+                (if (if (>= q gb) (< q e) 0)
+                    (setq q (- (nl_gb_hiscan d (+ q gapb) (+ e gapb)) gapb))
+                  0)
+                (setq res (+ i (- q p)))))
+           0)
+         res)))
     ;; Character starts in the logical byte range [A, B).
     (defun nl_gb_span (d gb gapb a b)
       (if (<= b gb) (nl_gb_leads d a b)
@@ -1297,7 +1325,24 @@
                               0)
                           0)
                       0)
-                  (if (= id 81) (if (= argc 5) (nl_gb_insert_file args r) 0) 0))))))))
+                  (if (= id 81) (if (= argc 5) (nl_gb_insert_file args r) 0)
+                    (if (= id 82)
+                        (if (= argc 3)
+                            (if (= fx 1)
+                                (if (= fy 1)
+                                    (if (>= (sar x 2) 0)
+                                        (if (<= (sar x 2) len)
+                                            (if (>= (sar y 2) 0)
+                                                (if (<= (sar y 2) len)
+                                                    (+ (shl (nl_gb_fnonascii r d (sar x 2) (sar y 2)) 2) 1)
+                                                  0)
+                                              0)
+                                          0)
+                                      0)
+                                  0)
+                              0)
+                          0)
+                      0)))))))))
     ;; forward-word natively (explicit user instruction; GNU implements it in C: syntax.c
     ;; Fforward_word / scan_words).  The scan is pure until the final point write and covers the
     ;; GNU-exact ASCII case only; every other case answers -3 (nothing written) and the builtin
@@ -1461,7 +1506,7 @@
                    (a (if (= argc 1) (wf_arg_word args 0) 3)))
               (if (= (nl_fw_run a b env res) 0) (heap-read-u64 res 0)
                 (nl_fw_slow_w args env)))))))
-    ;; The reference route of the ids 50-60 and 70-78: the Lisp reference defun of the prelude on ARGS.
+    ;; The reference route of the ids 50-60, 70-78 and 82: the Lisp reference defun of the prelude on ARGS.
     (defun nl_gb_slow_w (id args env)
       (let* ((buf (alloc-bytes 72 8)))
         (if (= id 50)
@@ -1545,11 +1590,14 @@
               (if (= id 79)
                 (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 8389772277103551079) (ptr-write-u64 (+ buf 16) 0 8227358973757058093) (ptr-write-u64 (+ buf 24) 0 7305804402515076709)
                  (nl_buf_delegate args env buf 32))
+              (if (= id 82)
+                (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 3270860628342694503) (ptr-write-u64 (+ buf 16) 0 7595711593744068462) (ptr-write-u64 (+ buf 24) 0 7954890096655036973) (ptr-write-u64 (+ buf 32) 0 25955)
+                 (nl_buf_delegate args env buf 34))
               (if (= id 81)
                 (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 8243121611019739751) (ptr-write-u64 (+ buf 16) 0 8227343610574941556) (ptr-write-u64 (+ buf 24) 0 7305804402515076709)
                  (nl_buf_delegate args env buf 32))
               (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 7887329548070380135) (ptr-write-u64 (+ buf 16) 0 7310016635638787438) (ptr-write-u64 (+ buf 24) 0 6644590)
-                 (nl_buf_delegate args env buf 27))))))))))))))))))))))))))))))))
+                 (nl_buf_delegate args env buf 27)))))))))))))))))))))))))))))))))
     ;; The leaf bodies as builtins (ids 50-61), ARGS a list of any length.
     (defun nl_gb_prim_w (id args env)
       (let* ((argc (m5_list_len args 0)) (stk (alloc-bytes (+ 8 (* argc 8)) 8)) (res (alloc-bytes 8 8)) (i 0))

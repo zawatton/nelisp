@@ -13546,6 +13546,18 @@ after LIM and before POS (DIR < 0); -1 when there is none.  GNU find_newline."
       (while (and (>= j lim) (= found -1))
         (if (eq (nelisp--gb-char-reference b j) c) (setq found j) (setq j (1- j)))))
     found))
+(defun nelisp--gb-find-nonascii-reference (b pos lim)
+  "First character index at or after POS and before LIM holding a character above ASCII, else LIM.
+Leave POS and its byte position in the position cache of B."
+  (let ((j pos))
+    (if (< pos lim)
+        (while (and (< j lim) (< (nelisp--gb-char-reference b j) 128))
+          (setq j (1+ j)))
+      (setq j lim))
+    ;; Set the cache last: reading characters moves it.
+    (let ((pb (nelisp--gb-c2b b pos)))
+      (setf (nelisp-buffer-cchar b) pos (nelisp-buffer-cbyte b) pb))
+    j))
 (defun nelisp--gb-count-nl-reference (b s e)
   "Number of newlines at character indexes [S, E)."
   (let ((n 0))
@@ -13605,6 +13617,8 @@ multibyte buffer takes ASCII only here); else UTF-8 text, well-formed or ASCII o
   (fset 'nelisp--gb-substring (symbol-function 'nelisp--gb-substring-reference)))
 (unless (fboundp 'nelisp--gb-find-char)
   (fset 'nelisp--gb-find-char (symbol-function 'nelisp--gb-find-char-reference)))
+(unless (fboundp 'nelisp--gb-find-nonascii)
+  (fset 'nelisp--gb-find-nonascii (symbol-function 'nelisp--gb-find-nonascii-reference)))
 (unless (fboundp 'nelisp--gb-count-nl)
   (fset 'nelisp--gb-count-nl (symbol-function 'nelisp--gb-count-nl-reference)))
 (unless (fboundp 'nelisp--gb-overwrite)
@@ -30462,6 +30476,7 @@ any other -- to find the final function binding and return it."
        buffer-substring buffer-substring-no-properties)
     (3 nelisp--symbol-position-op aset nelisp--native-pin-copy nelisp--native-unbox-reference
        nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines
+       nelisp--gb-find-nonascii
        nelisp--tp-find)
     (4 nelisp--native-pin-copy-v2 nelisp--pbkdf2-sha256)
     (5 nelisp--gb-find-char nelisp--gb-insert-file)
