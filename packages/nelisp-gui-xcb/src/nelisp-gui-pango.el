@@ -2722,14 +2722,19 @@ POINT on MATRIX's current rows."
          (min (length glyphs) used)))
       (nelisp-gui-xcb-fast-call "cairo_restore" [:void :pointer] cr))))
 
+(defvar emacs-frame-input-focused)
+
 (defun nelisp-gui-pango--cursor-shape (frame buffer)
   "Return normalized cursor drawing mode and thickness for FRAME, BUFFER."
   (let* ((type (if (fboundp 'emacs-redisplay--cursor-type)
                    (emacs-redisplay--cursor-type buffer)
                  'box))
-         (focused (if (fboundp 'emacs-frame-frame-focus)
-                      (emacs-frame-frame-focus frame)
-                    t)))
+         ;; Focus that only `select-frame' recorded is not the window
+         ;; system's: GNU draws a hollow box until the frame gets it.
+         (focused (and (bound-and-true-p emacs-frame-input-focused)
+                       (if (fboundp 'emacs-frame-frame-focus)
+                           (emacs-frame-frame-focus frame)
+                         t))))
     (when (eq type t)
       (setq type (or (and (fboundp 'emacs-frame-frame-parameter)
                           (emacs-frame-frame-parameter frame 'cursor-type))
