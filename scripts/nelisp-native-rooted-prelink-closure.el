@@ -375,7 +375,7 @@ EVALUATOR-BOUNDARY is nil or a list of boundary function names."
          (boundaries evaluator-boundary))
     (unless (cl-every (lambda (b)
                         (or (member b '("nl_apply_function" "nl_apply_function_w"))
-                            (and (member b '("wf_bytecode_word_call" "wf_native_rooted_word_call"))
+                            (and (member b '("wf_bytecode_word_call" "wf_native_rooted_word_call" "bf_make_closure_argv"))
                                  (= max-functions 416)
                                  (member "nl_native_funcall_v2" roots))))
                       boundaries)
