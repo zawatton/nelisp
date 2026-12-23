@@ -1,30 +1,563 @@
 selfgate-receipt v1
 status: FAIL
-tree: edfbea5f02e9ce0df060d6b67413fcd1daf80163
-commit: caf92aa67b8e49f463be922ac501cf3e85878a0c
+tree: e7eb91439e08653f39c3b24222fe3c139172e9ff
+commit: 61d734bf9ae0c5584e9d28d973ab5db9525836fc
 base: 82acc15d173bacb182c4224993a3d6b549076c66
 targets: clenv-explicit
-date: 2026-12-23T17:45Z
-binary-sha256: 8cbd10962d3f92a338453fff6b7e635dcdb02a9b51e6ee50f2ab522744eb2af2
-dump-sha256: 57f3a661fc64c5dcdd1b6e2a88dd9e02d58856e52713de51e711aff356fa9933
-ok tier-static (tier-precheck: PASS callees checked=4 base=origin/lane/speed-base-r178)
+date: 2026-12-23T20:36Z
+binary-sha256: 83de802215e21fd224b3f04e6eb781ee714faebb01f4ecdbbda3ed4f066dcfe2
+dump-sha256: 78e33dd5b06073819ffc098dd4b1904392aa5785fef76af0612a62e6fea39dce
+ok tier-static (tier-precheck: PASS callees checked=6 base=origin/lane/speed-base-r178)
 ok vendor
 ok rust
 ok pins
-tier: FAIL (see retained .lane-tmp/tier.* maps, check.log and stderr)
+tier: PASS (GATE-COUNT checked=21552 findings=0 promotions=5 allowed=0)
+tier base artifacts: 6c7cfc79fad2bee5007bc735c56d8eb2598e199397b2b823168d5fe0465dda63 5e9b32cf4785f6b9a5d08661bdae82b4ed825f5ce80c3907f5ac1fb7d2b16fb8
+tier candidate artifacts: 83de802215e21fd224b3f04e6eb781ee714faebb01f4ecdbbda3ed4f066dcfe2 78e33dd5b06073819ffc098dd4b1904392aa5785fef76af0612a62e6fea39dce
 ok goldens (1 checked with GNU Emacs 31.1)
-FAIL par: rows failing that pass on the base: par-native-comp-async-responsive par-native-loop-gc par-time-encode-components
+FAIL par: rows failing that pass on the base: par-native-comp-async-responsive par-process-adaptive par-time-encode-components
 ok owed (184 tests)
 ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
-ok bundle specials (files=382 functions=9387 without-source=0 lost=0)
-FAIL size: payload 12275448 bytes > base 12142181 + 128
+ok bundle specials (files=382 functions=9372 without-source=0 lost=0)
+FAIL size: payload 12274565 bytes > base 12142181 + 128
 ok unsafe (4 <= base 4)
 ir backend: pmc (vcd/prw/ldsw/pf-insert retain Callgrind)
 ir reference: historical ir-baseline.tsv
 ir rows use the shared measure-ir.sh runner
 FAIL ir: shared measurement helper failed
-work: /workspace/clenv1-work/final-pmc-fixtures
+work: /workspace/clenv1-work/review-guard-pmc-final-fixtures
 FAIL ir: shared measurement helper did not return the complete ordered baseline row set
 FAIL ir: target clenv-explicit is not a row in ir-baseline.tsv
-ir rows: 
+ir rows:
 ir-table:
+
+review-callgrind-begin
+counter: Callgrind 3.24.0, instructions per iteration
+base-binary-sha256: 6c7cfc79fad2bee5007bc735c56d8eb2598e199397b2b823168d5fe0465dda63
+base-dump-sha256: 5e9b32cf4785f6b9a5d08661bdae82b4ed825f5ce80c3907f5ac1fb7d2b16fb8
+trl: skipped on both builds because the pinned Tramp .elc is absent
+ldsw and ldn1: measured with the same writable test HOME on both builds
+native workload windows: ncfib nclst nccc
+The windows count every requested call after the standard compile, load and warm-up. The ordinary r178 nccc control reached its watchdog.
+paired rows: 296
+fresh r178 rows above pinned +0.3%: 52
+above +0.3% against fresh r178: 49 (dcl dcl-eval dcl-elc fxw rqtr ldn1 gcf eth fta gcl drd oxh oag oep prw ofv jpt vcd describe-variable orgjp orgen org-ascii-300 jlt jlo dired-first-change-500 prim1-column prim1-decode prim1-eol prim1-gp prim1-marker prim1-regexp-quote prim1-silent prim1-skip prim1-substring prim1-syntax prim1-word orgag rxfo tfo cfe cfo sfe sfo lto lco lst gft gfs tpedit)
+row	iterations	pinned_ir	fresh_r178_ir	candidate_ir	change_percent	status	r178_measurement	candidate_measurement
+obarray-empty	3	40498530	40768842	40412620	-0.8738	within-budget	full-control.tsv	review-candidate-prefix.tsv
+vertico-empty	3	342368619	343178507	342898475	-0.0816	within-budget	full-control.tsv	review-candidate-prefix.tsv
+completion-files	3	24273185	24285127	24289894	+0.0196	within-budget	full-control.tsv	review-candidate-prefix.tsv
+mapc	2000	78182	78073	78067	-0.0077	within-budget	full-control.tsv	review-candidate-prefix.tsv
+la	2000	46468	46357	46364	+0.0151	within-budget	full-control.tsv	review-candidate-prefix.tsv
+vp	20000	1273	1262	1262	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+hp	20000	1301	1290	1289	-0.0775	within-budget	full-control.tsv	review-candidate-prefix.tsv
+sm	2000	10392	10286	10286	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+dv	2000	6783	6670	6668	-0.0300	within-budget	full-control.tsv	review-candidate-prefix.tsv
+fa	2000	115294	115614	115613	-0.0009	within-budget	full-control.tsv	review-candidate-prefix.tsv
+sl	20000	1894	1882	1883	+0.0531	within-budget	full-control.tsv	review-candidate-prefix.tsv
+pe	500	304708	304246	304631	+0.1265	within-budget	full-control.tsv	review-candidate-prefix.tsv
+native-fx	20000	3346	3335	3335	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+df	1000	473570	473339	473354	+0.0032	within-budget	full-control.tsv	review-candidate-prefix.tsv
+rd	1	27483373463	27483378932	27483288473	-0.0003	within-budget	full-control.tsv	review-candidate-prefix.tsv
+ri	3	1511293587	1511298621	1511301812	+0.0002	within-budget	full-control.tsv	review-candidate-prefix.tsv
+sf	3	572819186	572853697	572850827	-0.0005	within-budget	full-control.tsv	review-candidate-prefix.tsv
+mc	10	362709591	362669514	362670212	+0.0002	within-budget	full-control.tsv	review-candidate-prefix.tsv
+bs	1	4071903	4079688	4088683	+0.2205	within-budget	full-control.tsv	review-candidate-prefix.tsv
+pp	8	6218270	6218863	6218437	-0.0069	within-budget	full-control.tsv	review-candidate-prefix.tsv
+fs	1	64204292	64209857	64212491	+0.0041	within-budget	full-control.tsv	review-candidate-prefix.tsv
+fl	1	232856473	232848482	232847305	-0.0005	within-budget	full-control.tsv	review-candidate-prefix.tsv
+jp	3	119667776	119669557	119670495	+0.0008	within-budget	full-control.tsv	review-candidate-prefix.tsv
+js	3	64855588	64861175	64858070	-0.0048	within-budget	full-control.tsv	review-candidate-prefix.tsv
+sk	1	601483083	601151965	601627513	+0.0791	within-budget	full-control.tsv	review-candidate-prefix.tsv
+cs	20000	10517	10506	10506	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+fw	1000	22701	22468	22469	+0.0045	within-budget	full-control.tsv	review-candidate-prefix.tsv
+bw	1000	23024	22798	22797	-0.0044	within-budget	full-control.tsv	review-candidate-prefix.tsv
+cap	1000	434039	433816	433815	-0.0002	within-budget	full-control.tsv	review-candidate-prefix.tsv
+wtb	2000	1005218	1005130	1005574	+0.0442	within-budget	full-control.tsv	review-candidate-prefix.tsv
+blv	20000	12268	12257	12258	+0.0082	within-budget	full-control.tsv	review-candidate-prefix.tsv
+dfv	20000	11615	11604	11604	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+wlp	20000	10367	10356	10356	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+to	20000	2239	2228	2228	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+spp	20000	8776	8765	8765	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+cmps	2000	26054	25915	25915	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+csv	200	67156	66022	66013	-0.0136	within-budget	full-control.tsv	review-candidate-prefix.tsv
+gcp	20000	27319	27308	27308	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+cup	20000	30039	30028	30028	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+ucj	20000	7015	7004	7004	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+pbs	1000	274394	274174	272656	-0.5537	within-budget	full-control.tsv	review-candidate-prefix.tsv
+pbb	10	6198100	6176509	6159104	-0.2818	within-budget	full-control.tsv	review-candidate-prefix.tsv
+ac	20000	3627	3616	3616	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+ap	20000	1807	1796	1796	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+cb	20000	444	433	433	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+fx	20000	3514	3503	3503	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+sps	2000	40630	40548	40540	-0.0197	within-budget	full-control.tsv	review-candidate-prefix.tsv
+spsb	2000	38651	38553	38553	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+flel	1	1564286256	1564288314	1564373849	+0.0055	within-budget	full-control.tsv	review-candidate-prefix.tsv
+flpy	1	30896466873	31388124410	31392205386	+0.0130	within-budget	full-control.tsv	review-candidate-prefix.tsv
+aca	1	239412400	239412489	239445521	+0.0138	within-budget	full-control.tsv	review-candidate-prefix.tsv
+apr	10	10081950	10166623	10169519	+0.0285	within-budget	full-control.tsv	review-candidate-prefix.tsv
+fne	4000	64415	64356	64359	+0.0047	within-budget	full-control.tsv	review-candidate-prefix.tsv
+smf	20000	11802	11791	11791	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+smg	20000	19337	19325	19325	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+dcl	200	1053603	2061844	2712331	+31.5488	over-budget	full-control.tsv	review-candidate-prefix.tsv
+dcl-eval	200	1556967	3548162	4210618	+18.6704	over-budget	full-control.tsv	review-candidate-prefix.tsv
+dcl-elc	1	37144893	132001938	136466225	+3.3820	over-budget	full-control.tsv	review-candidate-prefix.tsv
+tadd	2000	57634	57518	57516	-0.0035	within-budget	full-control.tsv	review-candidate-prefix.tsv
+tsub	2000	55865	55755	55753	-0.0036	within-budget	full-control.tsv	review-candidate-prefix.tsv
+cpt	10	19610352	19588286	19588128	-0.0008	within-budget	full-control.tsv	review-candidate-prefix.tsv
+cpl	10	13990579	13968641	13969327	+0.0049	within-budget	full-control.tsv	review-candidate-prefix.tsv
+cic	1	8654014	8696823	8697210	+0.0044	within-budget	full-control.tsv	review-candidate-prefix.tsv
+cob	1	39332127	39314665	39302811	-0.0302	within-budget	full-control.tsv	review-candidate-prefix.tsv
+rmj	1	22849288	22836525	22848652	+0.0531	within-budget	full-control.tsv	review-candidate-prefix.tsv
+rmj4	1	91309087	91317805	91317133	-0.0007	within-budget	full-control.tsv	review-candidate-prefix.tsv
+rcj	10	1220666	1198218	1198676	+0.0382	within-budget	full-control.tsv	review-candidate-prefix.tsv
+pps	4	16002842	16003199	16002321	-0.0055	within-budget	full-control.tsv	review-candidate-prefix.tsv
+ppc	4	31636774	31637157	31638355	+0.0038	within-budget	full-control.tsv	review-candidate-prefix.tsv
+dvr	20000	18348	18337	18355	+0.0982	within-budget	full-control.tsv	review-candidate-prefix.tsv
+dcn	20000	18443	18432	18450	+0.0977	within-budget	full-control.tsv	review-candidate-prefix.tsv
+sfa	2000	123642	123530	123530	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+fss	2000	336341	336237	336235	-0.0006	within-budget	full-control.tsv	review-candidate-prefix.tsv
+fxw	1	10076291	10080913	10155562	+0.7405	over-budget	full-control.tsv	review-candidate-prefix.tsv
+tbi	100	13748970	13747933	13747938	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+fxi	1	103531660	103520653	103656918	+0.1316	within-budget	full-control.tsv	review-candidate-prefix.tsv
+ad	20000	30993	30982	30982	+0.0000	within-budget	full-control.tsv	review-candidate-prefix.tsv
+cdv	300	97140	97115	97082	-0.0340	within-budget	full-control.tsv	review-candidate-prefix.tsv
+cdf	300	407236	407189	407216	+0.0066	within-budget	full-control.tsv	review-candidate-prefix.tsv
+cdl	20	46196972	46086869	46092242	+0.0117	within-budget	full-control.tsv	review-candidate-prefix.tsv
+trl	5	195833742	-	-	-	skipped-missing-tramp-elc	-	-
+rhk	2000	184480	184365	184369	+0.0022	within-budget	review-base-3.tsv	review-candidate-3.tsv
+efd	4000	22906	22848	22848	+0.0000	within-budget	review-base-1.tsv	review-candidate-1.tsv
+efh	4000	26723	26799	26797	-0.0075	within-budget	review-base-2.tsv	review-candidate-2.tsv
+ftr	1000	104746	84259	84201	-0.0688	within-budget	review-base-3.tsv	review-candidate-3.tsv
+dfr	150	931400	953687	953582	-0.0110	within-budget	review-base-1.tsv	review-candidate-1.tsv
+sle	200	929769	928639	928739	+0.0108	within-budget	review-base-2.tsv	review-candidate-2.tsv
+eld	50	13312806	13259011	13253822	-0.0391	within-budget	review-base-3.tsv	review-candidate-3.tsv
+cdr	4000	92129	92127	92133	+0.0065	within-budget	review-base-1.tsv	review-candidate-1.tsv
+md5l	3	42573251	42573435	42572264	-0.0028	within-budget	review-base-2.tsv	review-candidate-2.tsv
+maw	20	37333359	37686202	37688203	+0.0053	within-budget	review-base-3.tsv	review-candidate-3.tsv
+cmdp	10	5797340	5776984	5757022	-0.3455	within-budget	review-base-1.tsv	review-candidate-1.tsv
+fsx	1	199942207	199938423	199939170	+0.0004	within-budget	review-base-2.tsv	review-candidate-2.tsv
+mle	100	6126660	6123043	6122261	-0.0128	within-budget	review-base-3.tsv	review-candidate-3.tsv
+ld400	1	22933936	22869177	22878066	+0.0389	within-budget	review-base-1.tsv	review-candidate-1.tsv
+ld1	50	694336	634556	636225	+0.2630	within-budget	review-base-2.tsv	review-candidate-2.tsv
+rqtr	1	562149297	1681051040	1733916815	+3.1448	over-budget	review-base-3.tsv	review-candidate-3.tsv
+ldsw	40	837252	798385	797879	-0.0634	within-budget	review-base-ldsw.tsv	review-candidate-ldsw.tsv
+ldn1	1	3142962849	3138807577	3149913029	+0.3538	over-budget	ldn1-base-three-run-median	ldn1-candidate-three-run-median
+ncfib	30	165798513	165815111	165815120	+0.0000	within-budget	review-ncfib-window-base/count	review-ncfib-window-candidate/count
+nclst	300	2711947	2714436	2714436	+0.0000	within-budget	review-nclst-window-base/count	review-nclst-window-candidate/count
+gcf	1	401541693	692239294	697010790	+0.6893	over-budget	review-base-2.tsv	review-candidate-2.tsv
+gct	1	77353784	77353209	77356235	+0.0039	within-budget	review-base-3.tsv	review-candidate-3.tsv
+sbr	20	2998511	2986964	2987370	+0.0136	within-budget	review-base-1.tsv	review-candidate-1.tsv
+nas	1000	148117	147893	147884	-0.0061	within-budget	review-base-2.tsv	review-candidate-2.tsv
+prl	1	86414485	86424315	86430064	+0.0067	within-budget	review-base-3.tsv	review-candidate-3.tsv
+maw2	20	37334555	37686779	37689526	+0.0073	within-budget	review-base-1.tsv	review-candidate-1.tsv
+cmw	20	122520565	123436882	123084133	-0.2858	within-budget	review-base-2.tsv	review-candidate-2.tsv
+acw	2	41218076	41489799	41137187	-0.8499	within-budget	review-base-3.tsv	review-candidate-3.tsv
+acf	10	5443568	5456471	5457095	+0.0114	within-budget	review-base-1.tsv	review-candidate-1.tsv
+rxb	20000	7735	7724	7723	-0.0129	within-budget	review-base-2.tsv	review-candidate-2.tsv
+rxc	200	113099	111995	111979	-0.0143	within-budget	review-base-3.tsv	review-candidate-3.tsv
+rxf	20000	19153	19142	19142	+0.0000	within-budget	review-base-1.tsv	review-candidate-1.tsv
+rxk	20000	10002	9991	9990	-0.0100	within-budget	review-base-2.tsv	review-candidate-2.tsv
+rxe	20000	8616	8605	8605	+0.0000	within-budget	review-base-3.tsv	review-candidate-3.tsv
+rxl	20000	12899	12888	12888	+0.0000	within-budget	review-base-1.tsv	review-candidate-1.tsv
+rxm	200	1058112	1056973	1056953	-0.0019	within-budget	review-base-2.tsv	review-candidate-2.tsv
+rxd	20	10334582	10323342	10323684	+0.0033	within-budget	review-base-3.tsv	review-candidate-3.tsv
+rsr	3	59211884	59213029	59210428	-0.0044	within-budget	review-base-1.tsv	review-candidate-1.tsv
+rcjs	2000	52095	51990	51990	+0.0000	within-budget	review-base-2.tsv	review-candidate-2.tsv
+smd	2000	2721	2608	2602	-0.2301	within-budget	review-base-3.tsv	review-candidate-3.tsv
+gmd	2000	14637	14524	14528	+0.0275	within-budget	review-base-1.tsv	review-candidate-1.tsv
+rfc	360	1217332	1216739	1216897	+0.0130	within-budget	review-base-2.tsv	review-candidate-2.tsv
+rcjb	10	5051358	5028549	5029604	+0.0210	within-budget	review-base-3.tsv	review-candidate-3.tsv
+eth	4000	41701	40271	40658	+0.9610	over-budget	review-base-1.tsv	review-candidate-1.tsv
+etn	4000	181517	180400	180873	+0.2622	within-budget	review-base-2.tsv	review-candidate-2.tsv
+fth	1000	188704	162550	162937	+0.2381	within-budget	review-base-3.tsv	review-candidate-3.tsv
+fta	1000	118911	101321	101703	+0.3770	over-budget	review-base-1.tsv	review-candidate-1.tsv
+lfj	1	108599860	108532028	108125611	-0.3745	within-budget	review-side2-base.tsv	review-side2-candidate.tsv
+lfs	1000	1048104	1047570	1047481	-0.0085	within-budget	review-base-3.tsv	review-candidate-3.tsv
+nccc	3000	315878	318318	318318	+0.0000	within-budget	review-nccc-window-base/count	review-nccc-window-candidate/count
+ram	1	456259053	456241119	456244069	+0.0006	within-budget	review-side2-base.tsv	review-side2-candidate.tsv
+rjp	1	24345887	24343294	24356477	+0.0542	within-budget	review-base-3.tsv	review-candidate-3.tsv
+acp	2	105745677	106225709	105883739	-0.3219	within-budget	review-base-1.tsv	review-candidate-1.tsv
+gcl	1	364251405	571602990	573724232	+0.3711	over-budget	review-base-2.tsv	review-candidate-2.tsv
+acpr	2	16253880	16365651	16365238	-0.0025	within-budget	review-base-3.tsv	review-candidate-3.tsv
+rcjl	1	150758555	150771537	150768704	-0.0019	within-budget	review-base-1.tsv	review-candidate-1.tsv
+tpf	1	87096387	87067092	87076574	+0.0109	within-budget	review-side2-base.tsv	review-side2-candidate.tsv
+drd	1	265882593	381005958	383267352	+0.5935	over-budget	review-base-3.tsv	review-candidate-3.tsv
+tpo	1	289174343	289104706	289116160	+0.0040	within-budget	review-base-1.tsv	review-candidate-1.tsv
+cts	2000	30512	30401	30401	+0.0000	within-budget	review-side2-base.tsv	review-side2-candidate.tsv
+kbm	4	218501989	218508416	199725010	-8.5962	within-budget	review-base-3.tsv	review-candidate-3.tsv
+oxh	1	2946627192	13416701466	13912423591	+3.6948	over-budget	review-base-1.tsv	review-candidate-1.tsv
+oag	1	226260030	738385048	980509177	+32.7910	over-budget	review-base-2.tsv	review-candidate-2.tsv
+bcm	1000	2454733	2451837	2451881	+0.0018	within-budget	review-base-3.tsv	review-candidate-3.tsv
+blr	20000	360	349	348	-0.2865	within-budget	review-base-1.tsv	review-candidate-1.tsv
+blr150	20000	360	349	349	+0.0000	within-budget	review-side2-base.tsv	review-side2-candidate.tsv
+blw	20000	413	402	401	-0.2488	within-budget	review-base-3.tsv	review-candidate-3.tsv
+ncml	1000	13471298	13471755	13471913	+0.0012	within-budget	review-base-1.tsv	review-candidate-1.tsv
+stpr	2000	5319	5206	5203	-0.0576	within-budget	review-side2-base.tsv	review-side2-candidate.tsv
+stpa	2000	33043	33050	33051	+0.0030	within-budget	review-base-3.tsv	review-candidate-3.tsv
+md	2000	1303	1195	1187	-0.6695	within-budget	review-base-1.tsv	review-candidate-1.tsv
+ctw	10000	2377	2354	2355	+0.0425	within-budget	review-side2-base.tsv	review-side2-candidate.tsv
+oep	1	311154703	945796006	955895709	+1.0679	over-budget	review-base-3.tsv	review-candidate-3.tsv
+mle-enc	20000	5152	5140	5141	+0.0195	within-budget	review-base-1.tsv	review-candidate-1.tsv
+prw	1	13812920	13743770	15083750	+9.7497	over-budget	review-base-2.tsv	review-candidate-2.tsv
+bcom	24	254228	245449	245231	-0.0888	within-budget	review-base-3.tsv	review-candidate-3.tsv
+ogc	1	743594515	1565708144	1569045564	+0.2132	within-budget	review-base-1.tsv	review-candidate-1.tsv
+ofv	1	355063567	661807377	680154604	+2.7723	over-budget	review-side2-base.tsv	review-side2-candidate.tsv
+crgn	1	82425083	82427973	82420041	-0.0096	within-budget	review-base-3.tsv	review-candidate-3.tsv
+kbmi	1	503219080	503264390	502927205	-0.0670	within-budget	review-base-1.tsv	review-candidate-1.tsv
+mle-dec	1000	29518	29315	29277	-0.1296	within-budget	review-side2-base.tsv	review-side2-candidate.tsv
+fps	1	76902366	76897034	76895513	-0.0020	within-budget	review-base-3.tsv	review-candidate-3.tsv
+pp20	1	384362580	384370178	384363346	-0.0018	within-budget	review-base-1.tsv	review-candidate-1.tsv
+jpl	1	218374581	218348123	218356937	+0.0040	within-budget	review-side2-base.tsv	review-side2-candidate.tsv
+jpt	1	3125675	3125865	3164609	+1.2395	over-budget	review-base-3.tsv	review-candidate-3.tsv
+ucl	1	1395836696	1395840851	1395714461	-0.0091	within-budget	review-base-1.tsv	review-candidate-1.tsv
+skn	1	144787081	694426204	694633731	+0.0299	within-budget	review-side2-base.tsv	review-side2-candidate.tsv
+vcd	1	215481724	207720166	232523322	+11.9407	over-budget	review-base-3.tsv	review-candidate-3.tsv
+fcp	1	72058864	72027454	72012120	-0.0213	within-budget	review-base-1.tsv	review-candidate-1.tsv
+dired-500	4	120913671	101362543	101438100	+0.0745	within-budget	review-base-2.tsv	review-candidate-2.tsv
+describe-variable	8	75226701	88681915	94905076	+7.0174	over-budget	review-base-3.tsv	review-candidate-3.tsv
+skjs	1	138084993	138310702	138489525	+0.1293	within-budget	review-base-1.tsv	review-candidate-1.tsv
+r4r	30	13341595	13433184	13433117	-0.0005	within-budget	review-side2-base.tsv	review-side2-candidate.tsv
+orgjp	600	11885030	35293712	35423010	+0.3663	over-budget	review-base-3.tsv	review-candidate-3.tsv
+orgen	600	10642449	32397188	32521341	+0.3832	over-budget	review-base-1.tsv	review-candidate-1.tsv
+org-ascii-300	1	2947369180	9810272261	9862507328	+0.5325	over-budget	review-base-2.tsv	review-candidate-2.tsv
+buffer-substring-ascii	20000	3029	3029	3029	+0.0000	within-budget	review-base-3.tsv	review-candidate-3.tsv
+plist-member	20000	6677	6678	6678	+0.0000	within-budget	review-base-1.tsv	review-candidate-1.tsv
+property-read	20000	20170	20171	20171	+0.0000	within-budget	review-base-2.tsv	review-candidate-2.tsv
+syntax-class	20000	25754	25754	25754	+0.0000	within-budget	review-base-3.tsv	review-candidate-3.tsv
+line-motion	20000	32824	32824	32824	+0.0000	within-budget	review-base-1.tsv	review-candidate-1.tsv
+jlt	1	3298541	3308864	3351990	+1.3033	over-budget	review-base-2.tsv	review-candidate-2.tsv
+jlo	1	351968822	807999728	838006243	+3.7137	over-budget	review-base-3.tsv	review-candidate-3.tsv
+indreg	1	879736487	934894277	935022293	+0.0137	within-budget	review-base-1.tsv	review-candidate-1.tsv
+indreg2x	1	1556956621	1622453224	1622617798	+0.0101	within-budget	review-base-2.tsv	review-candidate-2.tsv
+dired-first-change-500	1	119446722	98336712	99180264	+0.8578	over-budget	review-base-3.tsv	review-candidate-3.tsv
+evalx-small	20000	13917	13906	13924	+0.1294	within-budget	review-base-1.tsv	review-candidate-1.tsv
+evalx-macro	500	326341	325894	325915	+0.0064	within-budget	review-side2-base.tsv	review-side2-candidate.tsv
+evalx-expand	500	705045	704592	704631	+0.0055	within-budget	review-base-3.tsv	review-candidate-3.tsv
+bcf	1	1871380049	1867500559	1846726207	-1.1124	within-budget	review-base-1.tsv	review-candidate-1.tsv
+mark1-ins	2000	37087	36936	36940	+0.0108	within-budget	review-side2-base.tsv	review-side2-candidate.tsv
+mark1-del	2000	33653	33530	33536	+0.0179	within-budget	review-base-3.tsv	review-candidate-3.tsv
+mark1-gc	2000	8200	8024	8038	+0.1745	within-budget	review-base-1.tsv	review-candidate-1.tsv
+eh	20000	8658	8647	8647	+0.0000	within-budget	review-side2-base.tsv	review-side2-candidate.tsv
+gelc	1	101481782	99509324	99467322	-0.0422	within-budget	review-base-3.tsv	review-candidate-3.tsv
+org300	1	1666131257	5973575972	5984224758	+0.1783	within-budget	review-base-1.tsv	review-candidate-1.tsv
+prim1-column	5000	40361	40317	40937	+1.5378	over-budget	review-side2-base.tsv	review-side2-candidate.tsv
+prim1-decode	5000	79399	79353	80511	+1.4593	over-budget	review-base-3.tsv	review-candidate-3.tsv
+prim1-eol	5000	21061	21016	21634	+2.9406	over-budget	review-base-1.tsv	review-candidate-1.tsv
+prim1-gp	5000	20601	20558	21177	+3.0110	over-budget	review-side2-base.tsv	review-side2-candidate.tsv
+prim1-marker	5000	23446	23402	24019	+2.6365	over-budget	review-base-3.tsv	review-candidate-3.tsv
+prim1-regexp-miss	500	339679	339238	339236	-0.0006	within-budget	review-base-1.tsv	review-candidate-1.tsv
+prim1-regexp-quote	5000	32792	32758	33406	+1.9781	over-budget	review-side2-base.tsv	review-side2-candidate.tsv
+prim1-silent	5000	112301	112255	113328	+0.9559	over-budget	review-base-3.tsv	review-candidate-3.tsv
+prim1-skip	5000	43865	43821	44440	+1.4126	over-budget	review-base-1.tsv	review-candidate-1.tsv
+prim1-substring	5000	18811	18765	19386	+3.3094	over-budget	review-side2-base.tsv	review-side2-candidate.tsv
+prim1-syntax	5000	21321	21276	21895	+2.9094	over-budget	review-base-3.tsv	review-candidate-3.tsv
+prim1-word	5000	83369	83321	83942	+0.7453	over-budget	review-base-1.tsv	review-candidate-1.tsv
+rxcj	20000	39291	39279	39279	+0.0000	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+rxla	20000	3494	3483	3483	+0.0000	within-budget	review-base-3.tsv	review-candidate-3.tsv
+rxsb	20	18019843	18008511	18008353	-0.0009	within-budget	review-base-1.tsv	review-candidate-1.tsv
+rxpy	3	114736869	115747239	115776238	+0.0251	within-budget	review-base-2.tsv	review-candidate-2.tsv
+bci	3000	8114	8037	8038	+0.0124	within-budget	review-base-3.tsv	review-candidate-3.tsv
+bclep	3000	3939	3862	3862	+0.0000	within-budget	review-base-1.tsv	review-candidate-1.tsv
+bcgtp	3000	1771	1694	1695	+0.0590	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+orgcy	1	727428054	1489022252	1491835997	+0.1890	within-budget	review-base-3.tsv	review-candidate-3.tsv
+orgel	1	1145619962	3234976290	3239759144	+0.1478	within-budget	review-base-1.tsv	review-candidate-1.tsv
+orgag	1	11509231458	38873049365	43149011208	+10.9998	over-budget	review-base-2.tsv	review-candidate-2.tsv
+lookup-status	2000	3880	3772	3764	-0.2121	within-budget	review-base-3.tsv	review-candidate-3.tsv
+pf-insert	2000	8001	8003	8001	-0.0250	within-budget	review-base-1.tsv	review-candidate-1.tsv
+pf-delete	2000	18152	18038	18067	+0.1608	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+pf-eol	2000	3927	3813	3816	+0.0787	within-budget	review-base-3.tsv	review-candidate-3.tsv
+pf-markers	2000	37058	36936	36943	+0.0190	within-budget	review-base-1.tsv	review-candidate-1.tsv
+unc3k	1	6870449630	6870413365	6870435299	+0.0003	within-budget	review-tail2-base.tsv	review-tail2-candidate.tsv
+ind3k	1	9543745805	9639019539	9639300642	+0.0029	within-budget	review-base-3.tsv	review-candidate-3.tsv
+rxfe	1	229457178	229442501	229441946	-0.0002	within-budget	review-base-1.tsv	review-candidate-1.tsv
+rxfo	1	3101625237	12957399519	13232784180	+2.1253	over-budget	review-tail2-base.tsv	review-tail2-candidate.tsv
+bls	3	219599503	219612564	219612563	-0.0000	within-budget	review-base-3.tsv	review-candidate-3.tsv
+rxos	200	187400	186287	186295	+0.0043	within-budget	review-base-1.tsv	review-candidate-1.tsv
+rxoh	20000	14783	14771	14771	+0.0000	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+skc	30	1098246	1101035	1101078	+0.0039	within-budget	review-base-3.tsv	review-candidate-3.tsv
+completion-file-prefix	3	55015862	54952492	54952864	+0.0007	within-budget	review-base-1.tsv	review-candidate-1.tsv
+completion-orderless-forw	3	370932701	370795573	371251235	+0.1229	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+ekbd	1	500705502	500744255	500409960	-0.0668	within-budget	review-base-3.tsv	review-candidate-3.tsv
+dynamic-eval-highlight	3	47127738	47136475	47152284	+0.0335	within-budget	review-base-1.tsv	review-candidate-1.tsv
+eob	1	43850721	44111857	43626012	-1.1014	within-budget	review-quick2-base.tsv	review-quick2-candidate.tsv
+ebp	10000	4941	4919	4918	-0.0203	within-budget	review-base-3.tsv	review-candidate-3.tsv
+edcl	10000	3361	3339	3341	+0.0599	within-budget	review-base-1.tsv	review-candidate-1.tsv
+skd	1	564131027	563725972	562681715	-0.1852	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+rxrange-first	1	11907857	11911108	11918114	+0.0588	within-budget	review-base-3.tsv	review-candidate-3.tsv
+rxwf	20	2306875	2295745	2295927	+0.0079	within-budget	review-base-1.tsv	review-candidate-1.tsv
+orgfl	1	890946804	1074656886	1077149867	+0.2320	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+ekbl	2	852399183	852430136	852159595	-0.0317	within-budget	review-base-3.tsv	review-candidate-3.tsv
+sfx	10	1374053	1351108	1351795	+0.0508	within-budget	review-base-1.tsv	review-candidate-1.tsv
+sfi	10	282109	259047	259550	+0.1942	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+tkr	32	4018260	4014910	3949279	-1.6347	within-budget	review-base-3.tsv	review-candidate-3.tsv
+ckr	16	2574960	2575834	2550907	-0.9677	within-budget	review-base-1.tsv	review-candidate-1.tsv
+ppj	1	50794755	50803329	50803419	+0.0002	within-budget	review-quick2-base.tsv	review-quick2-candidate.tsv
+tfe	16	12751855	12751291	12733570	-0.1390	within-budget	review-base-3.tsv	review-candidate-3.tsv
+tfo	16	13293414	20253658	22813492	+12.6389	over-budget	review-base-1.tsv	review-candidate-1.tsv
+cfe	8	4884292	4886749	4982030	+1.9498	over-budget	review-quick2-base.tsv	review-quick2-candidate.tsv
+cfo	8	4768235	4769865	4865946	+2.0143	over-budget	review-base-3.tsv	review-candidate-3.tsv
+sfe	8	46927410	46939809	47133577	+0.4128	over-budget	review-base-1.tsv	review-candidate-1.tsv
+sfo	8	37188319	37174819	37370343	+0.5260	over-budget	review-side3-base.tsv	review-side3-candidate.tsv
+lto	4	15745476	28224836	31834602	+12.7893	over-budget	review-base-3.tsv	review-candidate-3.tsv
+lco	8	4770248	4769282	4866522	+2.0389	over-budget	review-base-1.tsv	review-candidate-1.tsv
+lso	4	38477305	38444099	38497901	+0.1399	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+lst	8	27435107	27423472	27620345	+0.7179	over-budget	review-base-3.tsv	review-candidate-3.tsv
+gft	4	29900713	56164867	59610269	+6.1344	over-budget	review-base-1.tsv	review-candidate-1.tsv
+gfs	4	277757161	279097189	284436524	+1.9131	over-budget	review-side3-base.tsv	review-side3-candidate.tsv
+mbe	2	16441984	16440885	16442778	+0.0115	within-budget	review-base-3.tsv	review-candidate-3.tsv
+stm	2	4938664	4936504	4935949	-0.0112	within-budget	review-base-1.tsv	review-candidate-1.tsv
+aso	2	2551723	2555264	2554673	-0.0231	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+cps	2	1708850	1712599	1712600	+0.0001	within-budget	review-base-3.tsv	review-candidate-3.tsv
+ubm	2	19476247	19471834	19472015	+0.0009	within-budget	review-base-1.tsv	review-candidate-1.tsv
+syw	2	19595415	19595433	19594617	-0.0042	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+hcc	2	1042361	1042319	1044590	+0.2179	within-budget	review-base-3.tsv	review-candidate-3.tsv
+hct	2	1323429	1326329	1323835	-0.1880	within-budget	review-base-1.tsv	review-candidate-1.tsv
+huw	2	1885016	1894168	1887560	-0.3489	within-budget	review-quick2-base.tsv	review-quick2-candidate.tsv
+qfn	2	1761272	1765447	1763000	-0.1386	within-budget	review-base-3.tsv	review-candidate-3.tsv
+nrw	3	12074530	12237450	12234466	-0.0244	within-budget	review-tail1-base.tsv	review-tail1-candidate.tsv
+cfl	3	700841790	705669205	705672959	+0.0005	within-budget	review-tail2-base.tsv	review-tail2-candidate.tsv
+pfl	3	98801705	131160316	131171778	+0.0087	within-budget	review-base-3.tsv	review-candidate-3.tsv
+sfl	3	43038350	85234829	85403969	+0.1984	within-budget	review-tail1-base.tsv	review-tail1-candidate.tsv
+tpn	100	400764	398508	398453	-0.0138	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+stsw	50	130785	126296	126352	+0.0443	within-budget	review-base-3.tsv	review-candidate-3.tsv
+ssx	20	7935417	7924145	7924354	+0.0026	within-budget	review-tail1-base.tsv	review-tail1-candidate.tsv
+tpput	200	52861	52904	52904	+0.0000	within-budget	review-quick2-base.tsv	review-quick2-candidate.tsv
+tpsame	200	28439	28482	28482	+0.0000	within-budget	review-base-3.tsv	review-candidate-3.tsv
+tpedit	200	174659	174702	175272	+0.3263	over-budget	review-quick1-base.tsv	review-quick1-candidate.tsv
+ifj	2	12377953	12369263	12369578	+0.0025	within-budget	review-quick2-base.tsv	review-quick2-candidate.tsv
+sbk	20	5318203	5306505	5307048	+0.0102	within-budget	review-base-3.tsv	review-candidate-3.tsv
+fme	4	6029638	6025592	6022244	-0.0556	within-budget	review-tail1-base.tsv	review-tail1-candidate.tsv
+dlcf	2000	9241	9136	9130	-0.0657	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+bpcf	2000	1477	1365	1364	-0.0733	within-budget	review-base-3.tsv	review-candidate-3.tsv
+svcf	2000	1455	1342	1342	+0.0000	within-budget	review-quick1-base.tsv	review-quick1-candidate.tsv
+svgl	2000	2895	1749	1703	-2.6301	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+fbcf	2000	1258	1153	1148	-0.4337	within-budget	review-base-3.tsv	review-candidate-3.tsv
+cbcf	2000	1594	1482	1483	+0.0675	within-budget	review-tail1-base.tsv	review-tail1-candidate.tsv
+ptcf	2000	4077	3964	3963	-0.0252	within-budget	review-tail2-base.tsv	review-tail2-candidate.tsv
+atcf	2000	1519	1407	1407	+0.0000	within-budget	review-base-3.tsv	review-candidate-3.tsv
+clenv-zero	2000	8220	8224	7995	-2.7845	within-budget	review-guard-closure-base.tsv	review-guard-closure-candidate.tsv
+clenv-one	2000	18792	18792	18631	-0.8567	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+clenv-five	2000	56727	56722	56559	-0.2874	within-budget	review-guard-closure-base.tsv	review-guard-closure-candidate.tsv
+clenv-loop	2000	10907	10906	10723	-1.6780	within-budget	review-guard-closure-base.tsv	review-guard-closure-candidate.tsv
+clenv-explicit	2000	27055	27058	21927	-18.9630	within-budget	review-side3-base.tsv	review-side3-candidate.tsv
+review-callgrind-end
+
+explicit lexical-pair capture, 500 repeats after warm-up: 38314.31 r178, 154790.02 e5bec645f, 38671.97 candidate Ir per creation (+0.933%)
+local macro-expansion environment decline, 500 calls: +213.15 Ir per creation
+native dynamic-binding interval, 10,000 calls: 2540339609 r178, 7298376157 before cleanup repair, 2452366330 candidate Ir
+all nine pngl functions were native on both builds; nelisp-eln-limple-handlers-cleanup performed closure analysis on every specbind before the repair
+The live tier retry passed after checking 21,552 functions, with zero findings, five promotions, and zero allowlist entries. Both runtime artifact pairs passed SHA-256 verification before and after the live collection. The first command's 55-second r178 collection hit its watchdog during the parallel counter runs. The retry used a 240-second watchdog with the same tier-map.el and comparator.
+Native closure context row 4528 remained installed. No new direct-call IDs.
+In the obarray-empty profile, wf_vmproto_run adds 38 self Ir and wf_bytecode_execute_frame saves 231 per iteration. The earlier increases were 449,502 and 209,805.
+In the vertico-empty profile, wf_vmproto_run adds 162 self Ir and wf_bytecode_execute_frame saves 2,378 per iteration.
+The ldn1 profiled recheck rose from 3,138,807,577 to 3,149,943,928 Ir. Largest self-deltas were wf_vmproto_run +2,661,374, m5_fx_run_body +2,451,354, m5_fx_call_subr_resolved +766,459, wf_bytecode_execute_frame +511,900, and nl_directcall_invoke_id +468,959.
+The 26-line par-closure-env.gnu regenerated identically under stock GNU Emacs 31.1.
+The final focused parity run passed the three original exceptions, the closure-environment test, and the four callback regressions. Removing either the formal-argument guard or the local macro-environment guard reproduced its corresponding mismatch. The rebuilt bare runtime also preserved the full environment when closure analysis was recursive or when cconv-fv was unbound.
+The standard final-runtime par-native-loop-gc runner matched 13 GNU lines in 96.72 seconds. The earlier standard r178 run took 92.47 seconds. A separate final-runtime focused run under heavier concurrent load matched in 144.28 seconds.
+All seven excluded golden rows were run. par-save-excursion-time and par-forward-word-perbuf-time passed all three paired retests. par-defvar-rle-cost printed t in all three candidate runs and in two of three fresh r178 runs, versus GNU's nil. The other four matched on the first run.
+The first standard golden run matched 623 of 625 rows. par-time-encode-components produced the identical existing r178 DST-fold output. par-native-comp-async-responsive can pass near the deadline (178.36 seconds in the original r178 run). The paired retest reported “Async workers did not complete all 39 jobs” on r178 at 181.34 seconds and on the candidate at 180.59 seconds.
+The rqtr profiled recheck rose from 1,681,027,810 to 1,733,913,888 Ir (+3.146%). Largest self-deltas were wf_vmproto_run +14,011,099, wf_bytecode_execute_frame +5,894,040, m5_fx_run_body +3,695,318, and wf_vl_gen +2,385,849.
+The formal gate passed the owed suite (184 tests), bare boot, and bundle-special checks. The historical payload cap was 12,142,181 bytes (+128 permitted). The fresh r178 payload on this host was 12,265,942 bytes and the final candidate was 12,274,565 bytes. The x86_64 hardware-counter runner failed because setarch could not set the process personality.
+In the first-load interval, rqtr made 108 full closure-analysis calls (55,171,055 inclusive Ir in nl_clenv_analyze_w, including 54,853,443 in native nelisp--closure-from-context). ldn1 made 29 (10,458,418 and 10,370,223 inclusive Ir respectively). The N=0 controls made zero such calls. These inclusive figures overlap the interpreter self counts above.
+The standalone IR declaration is present. The official hardware-counter helper failed before the first measured row, so its target lookup produced a secondary missing-row error.
+The implementation changes were grouped by review item before the final gate. The audited source tree and built artifacts are byte-identical to those used in the focused runs.
+In the dcl profiled recheck, each definition rose from 2,061,878 to 2,712,301 Ir. The 200 definitions add 740 full analyses. Per definition, wf_vmproto_run adds 141,849 self Ir, wf_bytecode_execute_frame adds 50,356, and nelisp--closure-from-context adds 12,100.
+In the dcl-eval profiled recheck, each definition rose from 3,548,149 to 4,210,592 Ir. Per definition, wf_vmproto_run adds 141,673 self Ir, wf_bytecode_execute_frame 47,593, and wf_vl_gen 26,267.
+The drd profiled recheck rose from 381,344,238 to 383,544,372 Ir. Major self deltas include m5_fx_run_body +1,911,841 and m5_fx_call_subr_resolved +724,513.
+The oep profiled recheck rose from 945,763,451 to 955,908,187 Ir. nl_capture_filter_contains adds 5,713,385 self Ir, nl_sb_migrated_default_vector 2,863,035, and nl_n3_eval_bind_pairs 2,675,512.
+The final-history gate also hit the timing-sensitive par-process-adaptive. The earlier full run on the identical artifacts matched that golden. In three alternating retests, r178 and the candidate each passed twice, then both reported the identical “Mode t did not reset adaptive defer: nil / \"a\"” on the third run.
+The final-history gate matched 622 of 625 standard parity rows. The three remaining rows are described above. Its par-native-loop-gc run matched all 13 GNU lines in 114.38 seconds.
+The formal terminal dump SHA-256 is ab68efb52fac9e8b1cad0760fdc928d038e2838fd6357e8db4a6f7b3375f2831.
+An additional 105-case GNU comparison covered single-symbol bodies with marker-only contexts, repeated lexical names, mixed lexical and special markers, declared specials, and constants. Environments matched in all 105 cases. The sole returned-value difference also occurs on r178. When an explicit context binds the constant t to 8, both NeLisp builds return t and GNU returns 8.
+In the separate measured GC window for gcf, the first warm collection was 697,019,396 to 697,481,930 Ir (+0.066%). Its largest self increases were nl_gc_mark_cons_view +951,556, nl_typed_registry_lookup +550,424, and nl_sweep_conses +435,628. The canonical subtraction row in the main table remains +0.689%.
+The pre-fix native GC interval added 754,570,504 self Ir in wf_bytecode_w_fast_run, 486,069,660 in wf_bytecode_execute_frame, 344,057,318 in nelisp_frame_stack_find_kind_descend_m, and 333,387,405 in nl_capture_filter_contains across 10,000 dynamic bindings. The repaired interval completes under fresh r178's instruction count.
+The fresh tier comparison promoted cl--check-key, cl--check-test, and cl--check-test-nokey from macro:tree to macro:fx. It promoted nelisp--fx-env-ok-p from bytecode to fx and installed nelisp--closure-from-context as native.
+The oag row rose from 738,385,048 to 980,509,177 Ir in the canonical run. A separate checked interval around the repeated Org agenda build reproduced the increase, from 752,593,513 to 1,011,471,464 Ir (+34.398%). It made 88 new full closure analyses totaling 239,667,136 inclusive Ir in nl_clenv_analyze_w, of which 239,397,946 were in nelisp--closure-from-context. The largest overlapping self increases were wf_vmproto_run +67,351,195, nl_capture_filter_contains +25,217,839, and wf_bytecode_execute_frame +24,794,245.
+The prw canonical increase reproduced in three alternating pairs. Fresh r178 deltas were 13,745,837, 13,753,744, and 13,742,010 Ir. Candidate deltas were 15,086,105, 15,094,128, and 15,095,397. The candidate N=1 totals rose by only 54,859 to 67,665 Ir, while N=0 dropped by about 1.28 million. The canonical table uses the same N=1 minus N=0 definition on both builds.
+In the separate prw subtraction profile, wf_vmproto_run added 177,789 self Ir, m5_fx_run_body added 102,158, and nelisp--closure-from-context added 62,749 self Ir and 1,280,488 inclusive Ir.
+The oxh profile reproduced +3.695%. It added 463,146,080 inclusive Ir in nl_clenv_analyze_w, of which 460,288,941 were in nelisp--closure-from-context. The largest overlapping self increases were wf_vmproto_run +110,276,880, wf_bytecode_execute_frame +43,917,072, and m5_fx_run_body +34,408,113.
+The repeated explicit-capture probe pre-reads (let ((a 1)) (lambda () a)), warms one eval under (q1 q2 t), reuses the same form for all 500 evals, and checks the resulting closure returns 1. The shortcut handles zero-argument, single-symbol bodies with no active expansion environment and with analysis available. Other bodies retain the GNU-compatible analysis path.
+Two additional decline windows exceeded the 300-Ir limit while preserving the expected closure environment in both builds. Across 500 calls each, recursive analysis went from 32,348,817 to 32,788,817 Ir (+880.00 per creation). Unbound cconv-fv went from 32,026,873 to 32,683,192 Ir (+1,312.64 per creation). Both use the same tier-repaired control before the lone-variable shortcut. The largest self increases for recursion were nl_alloc_symbol +183, nelisp_mirror_lookup_entry_owned +117, and nl_sym_find_value_general_s +80. With cconv-fv unbound they were nl_alloc_symbol +316, nelisp_mirror_lookup_entry_owned +234, and nl_string_read64 +84.
+The five-file orgag row rose from 38,873,049,365 to 43,149,011,208 Ir (+11.000%). Its candidate interval recorded 1,016 full analyses, with 83,312 self Ir and 1,732,752,978 inclusive Ir in nl_clenv_analyze_w. The native nelisp--closure-from-context accounted for 17,737,673 self Ir and 1,729,577,328 inclusive Ir within that total. The oxh profiles recorded 887 full analyses after subtracting the N=0 control.
+The paired orgag profile reproduced +11.002%. The largest self increases were nl_capture_filter_contains +1,645,103,814, wf_vmproto_run +488,577,888, and nelisp_symbol_key_equal +465,656,853.
+
+review-over-budget-self-ir-begin
+# Largest increases in per-iteration self instructions from separate paired profiles.
+row	function	r178_self_ir	candidate_self_ir	delta_self_ir
+dcl	runtime:wf_vmproto_run	63453.75	205303.05	141849.30
+dcl	VM:wf_bytecode_execute_frame	40190.53	90546.95	50356.42
+dcl	runtime:wf_vl_gen	8197.88	34461.28	26263.40
+dcl-eval	runtime:wf_vmproto_run	112784.51	254457.08	141672.56
+dcl-eval	VM:wf_bytecode_execute_frame	85138.31	132731.72	47593.41
+dcl-eval	runtime:wf_vl_gen	15345.39	41612.12	26266.73
+dcl-elc	runtime:wf_vmproto_run	3243664.00	4098379.00	854715.00
+dcl-elc	VM:wf_bytecode_execute_frame	2720971.00	3054353.00	333382.00
+dcl-elc	runtime:wf_vl_gen	567242.00	721882.00	154640.00
+fxw	AOT:nreverse [nc_d_5032]	0.00	29824.00	29824.00
+fxw	runtime:nc_make_closure	381696.00	400128.00	18432.00
+fxw	runtime:m5_fx_callout_prepared	168775.00	177543.00	8768.00
+rqtr	runtime:wf_vmproto_run	67507112.00	81518211.00	14011099.00
+rqtr	VM:wf_bytecode_execute_frame	41398057.00	47292097.00	5894040.00
+rqtr	runtime:m5_fx_run_body	232608603.00	236303921.00	3695318.00
+ldn1	runtime:wf_vmproto_run	32298725.00	34960099.00	2661374.00
+ldn1	runtime:m5_fx_run_body	441340671.00	443792025.00	2451354.00
+ldn1	runtime:m5_fx_call_subr_resolved	144495333.00	145261792.00	766459.00
+gcf	runtime:nl_gc_mark_cons_view	147825411.00	148776967.00	951556.00
+gcf	runtime:nl_typed_registry_lookup	50017151.00	50567575.00	550424.00
+gcf	runtime:nl_sweep_conses	31781480.00	32217108.00	435628.00
+eth	AOT:nelisp--non-remote-file-name-p [nc_d_4614]	0.00	466.00	466.00
+eth	runtime:nl_capture_filter_contains	2152.00	2521.00	369.00
+eth	AOT:nelisp--local-file-name-operation-p [nc_d_4598]	0.00	233.00	233.00
+fta	runtime:nl_capture_filter_contains	2412.52	2781.52	369.00
+fta	AOT:nelisp--non-remote-file-name-p [nc_d_4614]	0.00	233.00	233.00
+fta	runtime:nl_symbol_word_eq	66.04	218.04	152.00
+gcl	runtime:nl_gc_mark_cons_view	104652557.00	106599508.00	1946951.00
+gcl	runtime:nl_sweep_conses	20310998.00	21759261.00	1448263.00
+gcl	runtime:nl_typed_registry_lookup	34402903.00	34821850.00	418947.00
+drd	runtime:m5_fx_run_body	23649192.00	25561033.00	1911841.00
+drd	AOT:nlre--set-node-match [nc_d_5007]	0.00	1371884.00	1371884.00
+drd	runtime:m5_fx_call_subr_resolved	6982486.00	7706999.00	724513.00
+oxh	runtime:wf_vmproto_run	392666685.00	502943565.00	110276880.00
+oxh	VM:wf_bytecode_execute_frame	286121976.00	330039048.00	43917072.00
+oxh	runtime:m5_fx_run_body	2454727806.00	2489135919.00	34408113.00
+oag	runtime:wf_vmproto_run	8107226.00	75458421.00	67351195.00
+oag	runtime:nl_capture_filter_contains	37514275.00	62732114.00	25217839.00
+oag	VM:wf_bytecode_execute_frame	5492561.00	30286806.00	24794245.00
+oep	runtime:nl_capture_filter_contains	8777020.00	14490405.00	5713385.00
+oep	runtime:nl_sb_migrated_default_vector	144780.00	3007815.00	2863035.00
+oep	runtime:nl_n3_eval_bind_pairs	3240.00	2678752.00	2675512.00
+prw	runtime:wf_vmproto_run	261268.00	439057.00	177789.00
+prw	runtime:m5_fx_run_body	2976077.00	3078235.00	102158.00
+prw	FX:nelisp--closure-from-context	0.00	62749.00	62749.00
+ofv	runtime:wf_vmproto_run	4536960.00	8482226.00	3945266.00
+ofv	runtime:nl_capture_filter_contains	19504194.00	21212652.00	1708458.00
+ofv	VM:wf_bytecode_execute_frame	3443860.00	5010694.00	1566834.00
+jpt	AOT:nelisp--tp-pl-find [nc_d_4722]	0.00	8150.00	8150.00
+jpt	runtime:nl_val_clone_into	18681.00	25671.00	6990.00
+jpt	AOT:nelisp--record-set [nc_d_4639]	0.00	4655.00	4655.00
+vcd	runtime:wf_vmproto_run	6036852.00	9843761.00	3806909.00
+vcd	FX:nelisp--closure-from-context	0.00	1456555.00	1456555.00
+vcd	FX:nreverse	740286.00	2030796.00	1290510.00
+describe-variable	runtime:wf_vmproto_run	1915644.25	3564240.00	1648595.75
+describe-variable	VM:wf_bytecode_execute_frame	1789863.25	2419541.62	629678.38
+describe-variable	runtime:wf_vl_gen	265188.25	535777.25	270589.00
+orgjp	runtime:nl_capture_filter_contains	326057.80	514517.84	188460.05
+orgjp	runtime:nl_sb_migrated_default_vector	3154.82	110623.42	107468.60
+orgjp	runtime:nl_n3_eval_bind_pairs	1253.11	97265.74	96012.63
+orgen	runtime:nl_capture_filter_contains	299871.90	474559.62	174687.71
+orgen	runtime:nl_sb_migrated_default_vector	3133.99	101334.74	98200.75
+orgen	runtime:nl_n3_eval_bind_pairs	1253.11	89309.90	88056.79
+org-ascii-300	runtime:nl_capture_filter_contains	89576960.00	146673009.00	57096049.00
+org-ascii-300	runtime:nl_sb_migrated_default_vector	1602204.00	29104194.00	27501990.00
+org-ascii-300	runtime:nl_n3_eval_bind_pairs	356464.00	25900784.00	25544320.00
+jlt	AOT:nelisp--tp-pl-find [nc_d_4722]	0.00	8150.00	8150.00
+jlt	runtime:nl_val_clone_into	18723.00	25713.00	6990.00
+jlt	AOT:nelisp--record-set [nc_d_4639]	0.00	4655.00	4655.00
+jlo	runtime:nl_capture_filter_contains	2246345.00	5455761.00	3209416.00
+jlo	runtime:wf_vmproto_run	18035059.00	20953580.00	2918521.00
+jlo	AOT:nlre--set-node-match [nc_d_5007]	0.00	1670124.00	1670124.00
+dired-first-change-500	AOT:nelisp--tp-build-range [nc_d_4695]	0.00	1404985.00	1404985.00
+dired-first-change-500	AOT:nelisp--tp-fix [nc_d_4705]	0.00	721829.00	721829.00
+dired-first-change-500	AOT:nlre--sm-quick [nc_d_5011]	0.00	152610.00	152610.00
+prim1-column	runtime:nl_capture_filter_contains	1858.00	2227.00	369.00
+prim1-column	AOT:nelisp--display-table-empty-p [nc_d_4541]	0.00	233.00	233.00
+prim1-column	runtime:nl_symbol_word_eq	22.00	174.00	152.00
+prim1-decode	runtime:nl_capture_filter_contains	1632.00	2001.00	369.00
+prim1-decode	runtime:m5_fx_run_cap_cells_w	2724.00	3092.00	368.00
+prim1-decode	runtime:m5_fx_cap_env_match	1477.00	1669.00	192.00
+prim1-eol	runtime:nl_capture_filter_contains	1858.00	2227.00	369.00
+prim1-eol	runtime:nl_symbol_word_eq	0.00	152.00	152.00
+prim1-eol	runtime:nelisp_symbol_key_equal	0.00	116.00	116.00
+prim1-gp	runtime:nl_capture_filter_contains	1858.00	2227.00	369.00
+prim1-gp	runtime:nl_symbol_word_eq	0.00	152.00	152.00
+prim1-gp	runtime:nelisp_symbol_key_equal	0.00	116.00	116.00
+prim1-marker	runtime:nl_capture_filter_contains	2084.00	2453.00	369.00
+prim1-marker	runtime:nl_symbol_word_eq	0.00	152.00	152.00
+prim1-marker	runtime:nelisp_symbol_key_equal	0.00	116.00	116.00
+prim1-regexp-quote	runtime:nl_capture_filter_contains	1406.00	1775.00	369.00
+prim1-regexp-quote	AOT:nreverse [nc_d_5032]	0.00	233.00	233.00
+prim1-regexp-quote	runtime:nl_symbol_word_eq	0.00	152.00	152.00
+prim1-silent	runtime:nl_capture_filter_contains	5602.00	6340.00	738.00
+prim1-silent	AOT:nelisp-buffer-p [nc_d_4783]	0.00	466.00	466.00
+prim1-silent	runtime:nelisp_symbol_key_equal	300.00	502.00	202.00
+prim1-skip	runtime:nl_capture_filter_contains	1858.00	2227.00	369.00
+prim1-skip	AOT:nelisp-buffer-pend [nc_d_4784]	0.00	233.00	233.00
+prim1-skip	AOT:nelisp-point-max [nc_d_4853]	0.00	233.00	233.00
+prim1-substring	runtime:nl_capture_filter_contains	1858.00	2227.00	369.00
+prim1-substring	runtime:nl_symbol_word_eq	0.00	152.00	152.00
+prim1-substring	runtime:nelisp_symbol_key_equal	0.00	116.00	116.00
+prim1-syntax	runtime:nl_capture_filter_contains	1406.00	1775.00	369.00
+prim1-syntax	runtime:nl_symbol_word_eq	0.00	152.00	152.00
+prim1-syntax	runtime:nelisp_symbol_key_equal	0.00	116.00	116.00
+prim1-word	AOT:nelisp--tp-textget [nc_d_4737]	0.00	699.00	699.00
+prim1-word	AOT:nelisp-buffer-narrow-end [nc_d_4780]	0.00	466.00	466.00
+prim1-word	AOT:nelisp-buffer-len [nc_d_4772]	0.00	466.00	466.00
+orgag	runtime:nl_capture_filter_contains	2184946730.00	3830050544.00	1645103814.00
+orgag	runtime:wf_vmproto_run	229359300.00	717937188.00	488577888.00
+orgag	runtime:nelisp_symbol_key_equal	224237727.00	689894580.00	465656853.00
+rxfo	runtime:m5_fx_run_body	1685818124.00	1781165694.00	95347570.00
+rxfo	runtime:m5_fx_call_subr_resolved	500049499.00	536690641.00	36641142.00
+rxfo	runtime:wf_vmproto_run	458399170.00	489889706.00	31490536.00
+tfo	runtime:wf_vmproto_run	1256251.12	1587077.62	330826.50
+tfo	runtime:m5_fx_run_body	1858559.44	2062360.31	203800.88
+tfo	VM:wf_bytecode_execute_frame	340868.81	468427.88	127559.06
+cfe	runtime:wf_vmproto_run	735437.88	754228.88	18791.00
+cfe	VM:wf_bytecode_execute_frame	178165.25	187946.25	9781.00
+cfe	AOT:selected-frame [nc_d_5087]	0.00	6984.38	6984.38
+cfo	runtime:wf_vmproto_run	697455.12	716246.12	18791.00
+cfo	VM:wf_bytecode_execute_frame	166352.12	176133.12	9781.00
+cfo	AOT:selected-frame [nc_d_5087]	0.00	6057.38	6057.38
+sfe	AOT:nelisp--tp-textget [nc_d_4737]	0.00	136964.88	136964.88
+sfe	AOT:nelisp-buffer-p [nc_d_4783]	0.00	82943.00	82943.00
+sfe	AOT:nelisp--tp-pl-find [nc_d_4722]	0.00	41236.00	41236.00
+sfo	AOT:nelisp--tp-textget [nc_d_4737]	0.00	74666.50	74666.50
+sfo	AOT:nelisp-buffer-p [nc_d_4783]	0.00	49857.00	49857.00
+sfo	AOT:nreverse [nc_d_5032]	0.00	40318.12	40318.12
+lto	runtime:wf_vmproto_run	2638809.75	2983422.75	344613.00
+lto	runtime:m5_fx_run_body	3319574.25	3653174.75	333600.50
+lto	VM:wf_bytecode_execute_frame	500346.25	645636.00	145289.75
+lco	runtime:wf_vmproto_run	697455.12	716246.12	18791.00
+lco	VM:wf_bytecode_execute_frame	166352.12	176133.12	9781.00
+lco	AOT:selected-frame [nc_d_5087]	0.00	6057.38	6057.38
+lst	runtime:m5_fx_run_body	3400512.25	3439342.38	38830.12
+lst	AOT:nreverse [nc_d_5032]	0.00	28435.12	28435.12
+lst	AOT:nelisp--w202-position [nc_d_4750]	0.00	25154.00	25154.00
+gft	runtime:nl_capture_filter_contains	693120.75	1628767.25	935646.50
+gft	runtime:wf_vmproto_run	3189899.75	3579536.50	389636.75
+gft	runtime:nelisp_symbol_key_equal	74939.25	330874.25	255935.00
+gfs	runtime:wf_vmproto_run	23358614.25	24655058.50	1296444.25
+gfs	AOT:nelisp--tp-textget [nc_d_4737]	0.00	901698.75	901698.75
+gfs	VM:wf_bytecode_execute_frame	4513865.50	5041762.75	527897.25
+tpedit	AOT:nelisp--tp-grow [nc_d_4708]	0.00	2563.00	2563.00
+tpedit	AOT:nelisp--tp-bare-p [nc_d_4691]	0.00	699.00	699.00
+tpedit	AOT:nelisp--tp-textget [nc_d_4737]	0.00	466.00	466.00
+review-over-budget-self-ir-end
+
+review-initial-tier-demotions-begin
+name	old_tier	initial_tier	verified_root_cause
+cl--generic-generalizer-name--inliner	fx	tree	Valid closure shape lacked a prepared record in the old bake. Restoring callback admission upstream restored the generated inliner.
+cl--generic-generalizer-specializers-function--inliner	fx	tree	Valid closure shape lacked a prepared record in the old bake. Restoring callback admission upstream restored the generated inliner.
+cl--generic-generalizer-tagcode-function--inliner	fx	tree	Valid closure shape lacked a prepared record in the old bake. Restoring callback admission upstream restored the generated inliner.
+cl--generic-method-call-con--inliner	fx	tree	Valid closure shape lacked a prepared record in the old bake. Restoring callback admission upstream restored the generated inliner.
+cl--generic-method-function--inliner	fx	tree	Valid closure shape lacked a prepared record in the old bake. Restoring callback admission upstream restored the generated inliner.
+cl--generic-method-qualifiers--inliner	fx	tree	Valid closure shape lacked a prepared record in the old bake. Restoring callback admission upstream restored the generated inliner.
+cl-defgeneric	macro:fx	macro:tree	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and the baked macro stayed interpreted.
+emacs-buffer-builtins--public-delete-region	fx	bytecode	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and retained bytecode.
+emacs-buffer-builtins--public-erase-buffer	fx	bytecode	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and retained bytecode.
+emacs-buffer-builtins--public-insert-each	fx	bytecode	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and retained bytecode.
+emacs-cc-pipe-process-1--pipe-around	fx	bytecode	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and retained bytecode.
+emacs-char-table--storage	fx	bytecode	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and retained bytecode.
+emacs-char-table-copy	fx	bytecode	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and retained bytecode.
+emacs-command-loop-builtins--register-command-specs	fx	bytecode	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and retained bytecode.
+emacs-fnh-wrap	fx	bytecode	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and retained bytecode.
+emacs-init--load-vendor-autoloads	fx	bytecode	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and retained bytecode.
+emacs-minibuffer-builtins--hash-completions	fx	bytecode	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and retained bytecode.
+emacs-minibuffer-builtins--obarray-command-completions	fx	bytecode	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and retained bytecode.
+emacs-minibuffer-builtins--obarray-test	fx	bytecode	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and retained bytecode.
+emacs-redisplay-redisplay-window	fx	bytecode	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and retained bytecode.
+nelisp-ec--defstruct	macro:fx	macro:bytecode	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and retained bytecode.
+oclosure--define-functions	macro:fx	macro:tree	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and the baked macro stayed interpreted.
+oclosure-define	macro:fx	macro:tree	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and the baked macro stayed interpreted.
+oclosure-lambda	macro:fx	macro:tree	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and the baked macro stayed interpreted.
+remove-function	macro:fx	macro:tree	Nested callback capture analysis treated the private context-order marker as an invalid lexical entry. The source harvest rejected its provider and the baked macro stayed interpreted.
+review-initial-tier-demotions-end
