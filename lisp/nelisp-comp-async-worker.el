@@ -19,7 +19,7 @@
     (setenv "XDG_CACHE_HOME" directory)
     (setq result
           (condition-case err
-              (if (not (progn (require 'nelisp-comp) (nelisp-comp--initialize-backend)))
+              (if (not (native-comp-available-p))
                   '(fallback "native compilation unavailable")
                 (let ((output (comp-el-to-eln-filename source)))
                   (unless (file-writable-p output)

@@ -36,7 +36,8 @@
          (nelisp-eln-registration-make-isolated-namespace)))
     (nelisp-eln-registration-load filename)))
 
-(unless (fboundp 'native-elisp-load)
+(when (or (not (fboundp 'native-elisp-load))
+          (autoloadp (symbol-function 'native-elisp-load)))
   (defun native-elisp-load (filename &optional late-load)
     "Load native elisp code FILENAME.
 LATE-LOAD has to be non-nil when loading for deferred compilation."
@@ -66,6 +67,7 @@ LATE-LOAD has to be non-nil when loading for deferred compilation."
           (set-buffer-multibyte nil)
           (insert-file-contents-literally filename nil 0 4)
           (equal (buffer-string) (unibyte-string 127 ?E ?L ?F)))
+        (native-comp-available-p)
         (if late-load
             ;; Admit in a private namespace, then publish only definitions
             ;; still equal to their deferred bytecode candidates.
