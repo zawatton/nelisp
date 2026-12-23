@@ -1336,6 +1336,66 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
   "Search the subr.el buffer for leading defun forms with captures."
   (selfgate-regexp-parity "P9" n))
 
+(defun selfgate-rxscan (n kind regexp expected)
+  "Scan the regexp benchmark corpus N times with KIND."
+  (let ((scan
+         (byte-compile
+          (lambda (kind regexp n subject)
+            (let ((total 0))
+              (dotimes (_ n)
+                (cond
+                 ((eq kind 'string)
+                  (when (string-match regexp subject)
+                    (setq total (1+ total))))
+                 ((eq kind 'backward)
+                  (goto-char (point-max))
+                  (while (re-search-backward regexp nil t)
+                    (setq total (1+ total))))
+                 ((eq kind 'lines)
+                  (goto-char (point-min))
+                  (while (and (not (eobp)) (re-search-forward regexp nil t))
+                    (setq total (1+ total))
+                    (forward-char 1)))
+                 (t
+                  (goto-char (point-min))
+                  (while (re-search-forward regexp nil t)
+                    (setq total (1+ total))))))
+              total)))))
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name "vendor/emacs-lisp/subr.el"))
+      (fundamental-mode)
+      (let* ((subject (when (eq kind 'string) (buffer-string)))
+             ;; Prime the same regexp and subject caches used in the timed calls.
+             (warm (funcall scan kind regexp 1 subject))
+             (result (funcall scan kind regexp n subject)))
+        (unless (and (= warm expected) (= result (* n expected)))
+          (error "Unexpected scan count for %S: %S, %S" regexp warm result))))
+    (princ "IR-ROW-COMPLETE\n")))
+
+(defun selfgate-rxscan-buffer-miss (n)
+  (selfgate-rxscan n 'forward "qqzzx[0-9]" 0))
+
+(defun selfgate-rxscan-string-miss (n)
+  (selfgate-rxscan n 'string "qqzzx[0-9]" 0))
+
+(defun selfgate-rxscan-nested-miss (n)
+  (selfgate-rxscan n 'forward "\\([a-z]+-\\)*[a-z]+@@" 0))
+
+(defun selfgate-rxscan-alternation (n)
+  (selfgate-rxscan n 'forward "\\(foo\\|when\\|unless\\)" 336))
+
+(defun selfgate-rxscan-defun (n)
+  (selfgate-rxscan n 'forward "(defun \\([^ ]+\\)" 283))
+
+(defun selfgate-rxscan-lines (n)
+  (selfgate-rxscan n 'lines "^.*$" 8099))
+
+(defun selfgate-rxscan-backward-bol (n)
+  (selfgate-rxscan n 'backward "^(def" 474))
+
+(defun selfgate-rxscan-range (n)
+  (selfgate-rxscan n 'forward "[a-z]+" 47441))
+
 (defvar selfgate-native-comp-fixture)
 
 (defun selfgate-native-comp-workload (n name input expected)
