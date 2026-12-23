@@ -171,4 +171,38 @@
             (lambda () (list (progn (narrow-to-region 3 5) (goto-char 3) (par-la-thrice "cd\\'"))
                              (progn (widen) (goto-char 3) (par-la-thrice "cd\\'"))
                              (progn (narrow-to-region 2 6) (goto-char 3) (par-la-thrice "cde\\'")))))
+;; Memo rows: both fold settings of one regexp, fresh equal strings, more
+;; regexps than rows, and a regexp changed after its first use.
+(defun par-la-md ()
+  (mapcar (lambda (x) (if (bufferp x) 'buf x)) (match-data t)))
+(par-la-row "rows-fold-alternate" "FooBar"
+            (lambda () (let (out)
+                         (dotimes (i 8 (nreverse out))
+                           (let ((case-fold-search (= (logand i 1) 0)))
+                             (push (list (looking-at "foo\\(bar\\)") (par-la-md)) out)
+                             (set-match-data nil))))))
+(par-la-row "rows-fresh-equal" "abcabc"
+            (lambda () (let (out)
+                         (dotimes (_ 6 (nreverse out))
+                           (push (list (looking-at (concat "a\\(b" "c\\)")) (par-la-md)) out)))))
+(par-la-row "rows-rotation" "k0123456789"
+            (lambda () (let (out)
+                         (dotimes (pass 3 (nreverse out))
+                           (let ((hits 0) (sum 0))
+                             (dotimes (i 700)
+                               (when (looking-at (format (if (= (logand i 1) 0) "k\\(0\\)?%s" "x%s")
+                                                         (make-string (% i 9) ?.) ))
+                                 (setq hits (1+ hits) sum (+ sum (match-end 0))))
+                               (when (looking-at (format "k0\\|z%d" i))
+                                 (setq hits (1+ hits) sum (+ sum (match-end 0)))))
+                             (push (list pass hits sum) out))))))
+(par-la-row "rows-aset" "abc"
+            (lambda () (let ((re (copy-sequence "a\\(b\\)c")) (out nil))
+                         (push (list (looking-at re) (par-la-md)) out)
+                         (push (list (looking-at re) (par-la-md)) out)
+                         (aset re 3 ?x)
+                         (push (list (looking-at re) (looking-at "a\\(b\\)c") (par-la-md)) out)
+                         (aset re 3 ?b)
+                         (push (list (looking-at re) (par-la-md)) out)
+                         (nreverse out))))
 ;;; par-looking-at.el ends here

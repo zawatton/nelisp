@@ -296,3 +296,7 @@ narrow-ascii (7 7) "c\\'" ((nil (1 2)) (nil (1 2)) (nil (1 2))) (1 2)
 narrow-fold (((t (3 9 6 9 buf)) (t (3 9 6 9 buf)) (t (3 9 6 9 buf))) ((nil (1 2)) (nil (1 2)) (nil (1 2))) ((t (3 9 6 9 buf)) (t (3 9 6 9 buf)) (t (3 9 6 9 buf)))) (3 9 6 9 buf)
 narrow-unibyte ((t (2 5 3 4 buf)) (t (2 5 3 4 buf)) (t (2 5 3 4 buf))) (2 5 3 4 buf)
 narrow-rewiden (((t (3 5 buf)) (t (3 5 buf)) (t (3 5 buf))) ((nil (1 2)) (nil (1 2)) (nil (1 2))) ((t (3 6 buf)) (t (3 6 buf)) (t (3 6 buf)))) (3 6 buf)
+rows-fold-alternate ((t (1 7 4 7 buf)) (nil nil) (t (1 7 4 7 buf)) (nil nil) (t (1 7 4 7 buf)) (nil nil) (t (1 7 4 7 buf)) (nil nil)) nil
+rows-fresh-equal ((t (1 4 2 4 buf)) (t (1 4 2 4 buf)) (t (1 4 2 4 buf)) (t (1 4 2 4 buf)) (t (1 4 2 4 buf)) (t (1 4 2 4 buf))) (1 4 2 4 buf)
+rows-rotation ((0 1050 4547) (1 1050 4547) (2 1050 4547)) (1 3 buf)
+rows-aset ((t (1 4 2 3 buf)) (t (1 4 2 3 buf)) (nil t (1 4 2 3 buf)) (t (1 4 2 3 buf))) (1 4 2 3 buf)

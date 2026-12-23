@@ -2070,8 +2070,10 @@
     ;; Native `looking-at' (GNU search.c Flooking_at).  Lisp fills
     ;; `nlre--la-memo': 256 rows of 8 slots and one slot for the row the leaf
     ;; missed.  A row is [REGEXP-COPY FOLD PROGRAM KIND ...]; the index is a
-    ;; hash of the regexp's bytes, so equal fresh strings share a row.  KIND 1
-    ;; is a program that reads no syntax; any other kind declines.
+    ;; hash of the regexp's bytes and the fold setting, so equal fresh strings
+    ;; share a row.  A regexp is in that row or, after a later one took it, in
+    ;; the row with the lowest bit flipped.  KIND 1 is a program that reads no
+    ;; syntax; any other kind declines.
     ;; `nl_smd_cache' +64 holds the symbols' compaction epoch, +72.. the symbols.
     (defun nl_la_name0 (_pad)
       ;; `nlre--la-memo'
@@ -2195,14 +2197,16 @@
     ;; 1 when W is a vector word.
     (defun nl_la_vector_p (w)
       (if (= (logand w 7) 6) (if (= (logand (ptr-read-u64 (- w 6) 0) 63) 8) 1 0) 0))
-    (defun nl_la_hash (data n)
+    ;; FOLD is the word of the fold setting: 3 (nil) or 7 (t).  The product
+    ;; with a 62-bit odd constant carries every byte into the top 8 bits.
+    (defun nl_la_hash (data n fold)
       (let* ((i 0) (h n))
         (seq
          (while (<= (+ i 8) n)
            (seq (setq h (+ (* h 1000003) (ptr-read-u64 (+ data i) 0))) (setq i (+ i 8))))
          (while (< i n)
            (seq (setq h (+ (* h 31) (ptr-read-u8 (+ data i) 0))) (setq i (+ i 1))))
-         (logand (shr (* h 2654435761) 24) 255))))
+         (logand (shr (* (+ h fold) 2870177450012600261) 56) 255))))
     ;; 1 when COPY is a string of REGEXP's kind with the N bytes at DATA.
     (defun nl_la_same (regexp data n copy)
       (if (/= (nl_val_tag copy) (nl_val_tag regexp)) 0
@@ -2218,6 +2222,10 @@
                    (setq i (+ i 1))
                  (setq same 0)))
              same)))))
+    ;; 1 when the row at BASE holds REGEXP for the FOLD setting.
+    (defun nl_la_holds (regexp data n box base fold)
+      (if (/= (ptr-read-u64 box (+ base 8)) fold) 0
+        (nl_la_same regexp data n (ptr-read-u64 box base))))
     ;; 1 when the fold translation in force is the built-in one, as
     ;; `nlre--nat-searchable-text' tests it.
     (defun nl_la_fold_ok (env buffer)
@@ -2313,22 +2321,25 @@
                      (ptr-write-u64 (- caps 6) (+ 16 (* i 16)) (+ e (* 4 delta)))))
               (setq i (+ i 1)))))
          1)))
-    ;; A memo row of kind 1: test what the Lisp path tests.  7, nil (3), 0
-    ;; (decline) or 1 (the row is for the other fold setting).
+    ;; A memo row of kind 1 for the fold setting in force: test what the Lisp
+    ;; path tests.  7, nil (3) or 0 (decline).
     (defun nl_la_row (inhibit env box base)
-      (let* ((fold (if (= (nl_la_value env 4) 3) 3 7)))
-        (if (/= (ptr-read-u64 box (+ base 8)) fold) 1
-          (if (/= (nl_la_value env 5) 3) 0
-            (if (/= (nl_la_value env 7) 7) 0
-              (if (= (nl_la_value env 8) 3) 0
-                (let* ((buffer (nl_la_value env 3)))
-                  (if (= (nl_gb_record buffer) 0) 0
-                    (let* ((r (- buffer 6)))
-                      (if (if (= fold 3) 1 (= (nl_la_fold_ok env buffer) 1))
-                          (if (if (= (ptr-read-u64 r 64) 3) (= (ptr-read-u64 r 72) 3) 0)
-                              (nl_la_match inhibit env buffer (ptr-read-u64 box (+ base 16)))
-                            (nl_la_narrow inhibit env buffer (ptr-read-u64 box (+ base 16))))
-                        0))))))))))
+      (let* ((fold (ptr-read-u64 box (+ base 8))))
+        (if (/= (nl_la_value env 5) 3) 0
+          (if (/= (nl_la_value env 7) 7) 0
+            (if (= (nl_la_value env 8) 3) 0
+              (let* ((buffer (nl_la_value env 3)))
+                (if (= (nl_gb_record buffer) 0) 0
+                  (let* ((r (- buffer 6)))
+                    (if (if (= fold 3) 1 (= (nl_la_fold_ok env buffer) 1))
+                        (if (if (= (ptr-read-u64 r 64) 3) (= (ptr-read-u64 r 72) 3) 0)
+                            (nl_la_match inhibit env buffer (ptr-read-u64 box (+ base 16)))
+                          (nl_la_narrow inhibit env buffer (ptr-read-u64 box (+ base 16))))
+                      0)))))))))
+    (defun nl_la_kind (inhibit env box base)
+      (if (= (ptr-read-u64 box (+ base 24)) 5)
+          (nl_la_row inhibit env box base)
+        0))
     ;; 7 or nil (3) when answered; 0 to run the Lisp definition; 1 to run it
     ;; and fill the memo row.  Nothing is stored before a match.
     (defun nl_la_leaf (regexp inhibit env)
@@ -2341,14 +2352,17 @@
                       (= (sar (ptr-read-u64 (- memo 6) 0) 8) 2049) 0)
                   (let* ((data (nl_bi_strptr regexp))
                          (n (m5_strlen regexp))
-                         (row (nl_la_hash data n))
+                         (fold (if (= (nl_la_value env 4) 3) 3 7))
+                         (row (nl_la_hash data n fold))
                          (box (- memo 6))
                          (base (+ 8 (* row 64))))
-                    (if (= (nl_la_same regexp data n (ptr-read-u64 box base)) 1)
-                        (if (= (ptr-read-u64 box (+ base 24)) 5)
-                            (nl_la_row inhibit env box base)
-                          0)
-                      (seq (ptr-write-u64 box 16392 (+ (* row 4) 1)) 1)))
+                    (if (= (nl_la_holds regexp data n box base fold) 1)
+                        (nl_la_kind inhibit env box base)
+                      (let* ((other (if (= (logand row 1) 0) (+ base 64) (- base 64))))
+                        (if (= (nl_la_holds regexp data n box other fold) 1)
+                            (nl_la_kind inhibit env box other)
+                          ;; Every answer 1 names the row to fill.
+                          (seq (ptr-write-u64 box 16392 (+ (* row 4) 1)) 1)))))
                 0))))))
     ;; Apply the Lisp function of cached symbol I to ARGS.
     (defun nl_la_delegate (args env i)

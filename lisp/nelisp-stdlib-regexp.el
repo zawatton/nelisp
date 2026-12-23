@@ -8311,16 +8311,27 @@ it does not bounce through `nlre--string-match-entry'."
         nil))))
 
 ;; Memo of the native `looking-at' (`nl_la_leaf'): 256 rows of 8 slots,
-;; [REGEXP-COPY FOLD PROGRAM KIND ...], and the row the leaf missed.
+;; [REGEXP-COPY FOLD PROGRAM KIND ...], and the row the leaf missed.  Each
+;; row has a second way, the row with the lowest bit flipped.
 
 (defvar nlre--la-memo (make-vector 2049 nil))
 
 (defun nlre--la-note (row regexp)
-  "Fill memo ROW for REGEXP under the current case folding."
+  "Fill memo ROW for REGEXP under the current case folding.
+The former occupant of ROW moves to the second way."
   (let ((caps nlre--last-caps) (buffer nlre--last-buffer)
         (fold (and case-fold-search t)))
     (let ((program (car (nlre--nat-anchored-program regexp fold)))
           (base (* row 8)))
+      (let ((old (aref nlre--la-memo base)))
+        (when (and old
+                   (not (and (eq (aref nlre--la-memo (+ base 1)) fold)
+                             (equal old regexp))))
+          (let ((other (* (if (eq (logand row 1) 0) (1+ row) (1- row)) 8))
+                (i 0))
+            (while (< i 8)
+              (aset nlre--la-memo (+ other i) (aref nlre--la-memo (+ base i)))
+              (setq i (1+ i))))))
       (aset nlre--la-memo base (copy-sequence regexp))
       (aset nlre--la-memo (+ base 1) fold)
       (aset nlre--la-memo (+ base 2) program)
