@@ -7,6 +7,32 @@
 
 (defconst nelisp-cc-fx-call-primitives--source
   '(seq
+    ;; Hash-table writes. The caller has checked the live Subr and validated
+    ;; H with nl_ht_fast_hdr, including the test and the identity stamps.
+    (defun nl_ht_put_leaf (h table key value)
+      (let* ((mode (- -101 (sar (ptr-read-u64 h 48) 2)))
+             (hash (if (= (logand key 3) 1)
+                       (logand (sar key 2) (if (= mode 0) 2147483647 1073741823))
+                     (nl_ht_hash key mode)))
+             (i (nl_ht_find_index table key hash mode)))
+        (seq
+         (wf_dirty_escape)
+         (if (< i 0)
+             ;; Reuse the probed hash. The native insertion also owns growth
+             ;; and reindexing, preserving the existing pair order.
+             (nl_ht_hash_put table key value hash)
+           (nl_val_clone_into value
+                              (+ (nl_word_payload (ptr-read-u64 h 96)) (+ 16 (* i 16)))))
+         value)))
+
+    (defun nl_ht_rem_leaf (base result)
+      (let* ((table (ptr-read-u64 base 8)) (h (nl_ht_fast_hdr table)))
+        (if (= h 0) -3
+          (let* ((mode (- -101 (sar (ptr-read-u64 h 48) 2))))
+            (if (= (nl_ht_fast_rem h table (ptr-read-u64 base 0) mode) 0)
+                (seq (wf_dirty_escape) (ptr-write-u64 result 0 3) 0)
+              -3)))))
+
     ;; GNU bytecode.c:803 reads the called symbol's function cell directly.
     ;; The symbol cell (Doc 221 M02) replaces the per-site entry cache that
     ;; was validated against the table, its count and its buckets on every
