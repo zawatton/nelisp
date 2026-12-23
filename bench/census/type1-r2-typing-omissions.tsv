@@ -1,0 +1,7 @@
+# NeLisp 90e1f0dd3, emacs-lisp-mode command-execute, 500 insertions.
+# Diagnostic omissions affect downstream work and overlap; they are not proposed behavior.
+omitted_operation	window_ir_per_char	saved_ir_per_char
+nil	609059.46	0.00
+jit-lock-after-change	405602.27	203457.19
+syntax-ppss-flush-cache	593633.43	15426.03
+emacs-font-lock-mark-dirty-region	582258.86	26800.60

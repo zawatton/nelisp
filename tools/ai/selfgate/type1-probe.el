@@ -16,6 +16,9 @@
       (self-insert-command 1)
     (funcall command)))
 
+(defun type1-direct-insert (_command)
+  (self-insert-command 1))
+
 (defun type1-sample (mode entry command count &optional untimed)
   (with-temp-buffer
     (let ((start nil) (expected nil) (expected-point nil)

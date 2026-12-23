@@ -499,3 +499,5 @@ rxstr-replace-match	3000	76859	verify
 natcall-varref	20000	8387	window
 natcall-symbol-value	20000	8395	window
 natcall-varset	20000	52949	window
+type1-direct-insert-fundamental	500	221805	verify
+type1-direct-insert-elisp	500	539481	verify
