@@ -245,7 +245,11 @@ ir_once() {
     cmdp) extra=" (load \"$ir_tools/ir-commandp-row.el\" nil t t)" ;;
   esac
   local log="$work/ir-$1-$2.log"
-  if ! ( ulimit -v 8388608; build_child_env; "${CHILD_ENV[@]}" SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
+  local -a row_env=()
+  if [[ $1 == opstate1-* ]]; then
+    row_env=(SELFGATE_OPSTATE1=1)
+  fi
+  if ! ( ulimit -v 8388608; build_child_env; "${CHILD_ENV[@]}" SELFGATE_ROW=$1 SELFGATE_N=$2 "${row_env[@]}" taskset -c "${cpus%%[,-]*}" \
       timeout 900 "${runner[@]}" target/nelisp \
       --cold-load-from build/nemacs-runtime.dump \
       --eval "(progn (nemacs-runtime-dump-reinit) (load \"$ir_tools/ir-rows.el\" nil t t)$extra (selfgate-run))" \

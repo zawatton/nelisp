@@ -16,6 +16,12 @@ corresponding empty loop as well. The per-function self deltas account for the
 form total. Inclusive deltas overlap across callers. Negative deltas can
 reflect the changed bytecode or cancellation noise.
 
+The self-gate loads the census definitions only for a selected opstate1 row.
+This keeps the corpus setup out of unrelated measurements. In paired
+checks of `pbb`, loading the census with the shared harness moved the row
+from about 6,176,000 to 6,254,000 Ir per call. Isolating the census restored
+the row to about 6,176,000 Ir.
+
 Full self and inclusive counts are in [opstate1-ir-functions.tsv](../bench/census/opstate1-ir-functions.tsv).
 
 | Form | NeLisp ns | GNU ns | NeLisp Ir | GNU Ir | Largest NeLisp self Ir per form |
