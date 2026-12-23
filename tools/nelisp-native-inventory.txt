@@ -448,8 +448,6 @@ nl_native_poll_v2	native-must-stay	GC/evaluator entry (clause 2), authenticated 
 # nlre--fold-image-live
 # nlre--fold-image-build
 # nlre--fold-image
-nelisp--json-integer-prefix	native-review	Minimal native surface clauses 1 and 3: walk raw bytes across gap-buffer spans and fill a compact vector with tagged fixnums. Lisp reference nelisp--json-integer-prefix-reference.
-nelisp--json-encode-integer-prefix	native-review	Minimal native surface clauses 1 and 3: scan tagged fixnum vector slots and allocate and fill the output string bytes. Lisp reference nelisp--json-encode-integer-prefix-reference.
 nelisp--json-reader	native-review	Minimal native surface clauses 1 and 3: walk raw input bytes and build tagged values in a GC-rooted workspace. Lisp reference nelisp--w302-json-parse-reference.
 nelisp--json-writer	native-review	Minimal native surface clauses 1 and 3: read Lisp value slots and write UTF-8 into a rooted byte workspace. Lisp reference nelisp--w302-json-encode.
 nelisp--json-insert-bytes	native-review	Minimal native surface clause 1: copy the writer byte workspace to the gap and update native buffer positions.

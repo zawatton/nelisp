@@ -4,6 +4,28 @@
 
 (defconst nelisp-cc-json-writer--source
   '(seq
+    (defun nl_json_decimal_digits (n)
+      (if (< n 100)
+          (if (< n 10) 1 2)
+        (if (< n 10000)
+            (if (< n 1000) 3 4)
+          (m5_idigits n))))
+    (defun nl_json_write_decimal (n data start)
+      (if (< n 10000)
+          (let* ((width (nl_json_decimal_digits n))
+                 (pos (+ start width))
+                 (value n))
+            (seq
+             (while (> pos start)
+               ;; For unsigned 16-bit values this is exactly floor(value/10).
+               (let* ((quotient (shr (* value 52429) 19)))
+                 (seq
+                  (setq pos (- pos 1))
+                  (ptr-write-u8 data pos (+ 48 (- value (* quotient 10))))
+                  (setq value quotient))))
+             (+ start width)))
+        (m5_declead n data start)))
+
     ;; Context: rooted operands, rooted byte builder, error, depth, excess
     ;; UTF-8 bytes, evaluator environment, and the two sentinel kinds.
     ;; Nothing exposed to Lisp points into the growing byte buffer.
@@ -74,9 +96,14 @@
     (defun nl_json_write_plain_end (data start end)
       (let* ((i start) (go 1))
         (seq
-         (while (and (<= (+ i 8) end)
-                     (= (nl_json_read_plain_word_p (ptr-read-u64 data i)) 1))
-           (setq i (+ i 8)))
+         (let* ((mask 0))
+           (seq
+            (while (and (<= (+ i 8) end)
+                        (seq (setq mask (nl_json_plain_mask (ptr-read-u64 data i))) (= mask 0)))
+              (setq i (+ i 8)))
+            (if (/= mask 0)
+                (seq (setq i (+ i (nl_json_first_marked_byte mask))) (setq go 0))
+              0)))
          (while (and (< i end) (= go 1))
            (let* ((c (ptr-read-u8 data i)))
              (if (and (>= c 32) (< c 128) (/= c 34) (/= c 92))

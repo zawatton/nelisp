@@ -45,4 +45,9 @@
 (insert-inherits-sticky-properties ("a\"é\"b" 5 (bold bold bold bold nil)))
 (insert-unbinds-float-format-before-after-hooks ("[1.235]" "%.2e" ((let nil) (before nil) (set "%.3e") (unlet "%.3e") (after "%.3e") (set "%.2e"))))
 (insert-change-hook-error-state ((before-change-functions (error "change") nil nil "abcdef" 3) (after-change-functions (error "change") nil t "ab[1]cdef" 3)))
+(reader-special-keys-in-custom-obarray (("nil" nil nil) ("t" nil nil) ("nil" nil nil)))
+(reader-invalid-obarray ((wrong-type-argument obarrayp nil) t))
+(writer-float-format-watcher (("[1.235]" nil nil) ("[1.235]" "%.3e" ((let nil) (set "%.3e") (unlet "%.3e")))))
+(json-point-updates-do-not-call-goto-char ([1] "x[1]\"{}\"y" 9))
+(insert-first-hook-relocates-change-boundary ("xab\"é\"cd" 7 ((before 4 4 4) (after 4 7 0 4))))
 PAR-JSON1-COMPLETE

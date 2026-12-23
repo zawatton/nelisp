@@ -194,16 +194,9 @@
        (list (length text) (substring text 0 6) (substring text -6)
              (multibyte-string-p text))))))
 
-(when (fboundp 'nelisp--json-encode-integer-prefix)
-  (unless (and (equal (nelisp--json-encode-integer-prefix [1 2 3] :null :false)
-                      '("[1,2,3]" . 3))
-               (equal (nelisp--json-encode-integer-prefix [1 -2 "rest"] :null :false)
-                      '("[1,-2" . 2))
-               (equal (nelisp--json-encode-integer-prefix [1 2 3] 2 :false)
-                      '("[1" . 1))
-               (equal (nelisp--json-encode-integer-prefix [1 2 3] :null 2)
-                      '("[1" . 1)))
-    (error "Native JSON writer returned the wrong prefix")))
+(when (or (fboundp 'nelisp--json-integer-prefix)
+          (fboundp 'nelisp--json-encode-integer-prefix))
+  (error "Retired JSON integer prefix entry is still present"))
 
 (par-json1-report
  'reader-representations-and-duplicates
@@ -645,4 +638,67 @@
           (list hook (condition-case err (json-insert [1]) (error err))
                 (symbol-value hook) deactivate-mark (buffer-string) (point)))))
     '(before-change-functions after-change-functions))))
+(par-json1-report
+ 'reader-special-keys-in-custom-obarray
+ (lambda ()
+   (let ((obarray (obarray-make)))
+     (mapcar (lambda (pair)
+               (let ((key (car pair)))
+                 (list (symbol-name key) (eq key nil) (eq key t))))
+             (json-parse-string "{\"nil\":1,\"t\":2,\"\\u006eil\":3}" :object-type 'alist)))))
+
+(par-json1-report
+ 'reader-invalid-obarray
+ (lambda ()
+   (let ((obarray nil))
+     (condition-case err (json-parse-string "{\"a\":1}" :object-type 'alist)
+       (error (list err (obarrayp obarray)))))))
+
+(par-json1-report
+ 'writer-float-format-watcher
+ (lambda ()
+   (mapcar
+    (lambda (format)
+      (let* ((float-output-format format)
+             events
+             (watch (lambda (_symbol new operation _where)
+                      (push (list operation new) events))))
+        (add-variable-watcher 'float-output-format watch)
+        (unwind-protect
+            (list (json-serialize [1.235]) float-output-format (nreverse events))
+          (remove-variable-watcher 'float-output-format watch))))
+    '(nil "%.3e"))))
+
+(par-json1-report
+ 'json-point-updates-do-not-call-goto-char
+ (lambda ()
+   (with-temp-buffer
+     (insert "x[1]y")
+     (goto-char 2)
+     (let ((original (symbol-function 'goto-char)))
+       (unwind-protect
+           (progn
+             (fset 'goto-char (lambda (&rest _) (error "Indirect goto-char")))
+             (let ((value (json-parse-buffer)))
+               (setq-local after-change-functions (list #'ignore))
+               (json-insert "{}")
+               (list value (buffer-string) (point))))
+         (fset 'goto-char original))))))
+
+(par-json1-report
+ 'insert-first-hook-relocates-change-boundary
+ (lambda ()
+   (with-temp-buffer
+     (insert "abcd")
+     (set-buffer-modified-p nil)
+     (goto-char 3)
+     (let (events)
+       (setq-local first-change-hook
+                   (list (lambda () (save-excursion (goto-char 1) (insert "x")))))
+       (setq-local before-change-functions
+                   (list (lambda (beg end) (push (list 'before beg end (point)) events))))
+       (setq-local after-change-functions
+                   (list (lambda (beg end old) (push (list 'after beg end old (point)) events))))
+       (json-insert "é")
+       (list (buffer-string) (point) (nreverse events))))))
 (princ "PAR-JSON1-COMPLETE\n")
