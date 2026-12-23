@@ -32,7 +32,10 @@
                   manifest metadata directory data-owner source-root))
          (result (nelisp-native-rooted-prelink-closure-prove
                   metadata directory roots data-owner nil 416
-                  '("nl_apply_function" "nl_apply_function_w"))))
+                  ;; The argv entry reuses the authenticated evaluator.
+                  ;; Keep the native transport inside the verified closure.
+                  '("nl_apply_function" "nl_apply_function_w"
+                    "wf_bytecode_word_call"))))
     (unless (equal digest (nelisp-native-rooted-prelink-closure-verify-manifest
                            manifest metadata directory data-owner source-root))
       (error "Constructor active build changed during proof"))
