@@ -332,3 +332,41 @@ fbcf	2000	1258
 cbcf	2000	1594
 ptcf	2000	4077
 atcf	2000	1519
+
+# opedit1 census on origin/lane/speed-base-r178, Callgrind.
+opedit1-control	2000	248	verify
+opedit1-indent-to	2000	105992	verify
+opedit1-next-char-property-change	2000	29579	verify
+opedit1-looking-back	2000	2041999	verify
+opedit1-make-overlay	2000	101216	verify
+opedit1-insert-char	2000	22352	verify
+opedit1-match-string	2000	16287	verify
+opedit1-count-lines	2000	33514	verify
+opedit1-make-list	2000	7262	verify
+opedit1-mapconcat	2000	14385	verify
+opedit1-vconcat	2000	6259	verify
+opedit1-delq	2000	4900	verify
+opedit1-last	2000	2052	verify
+opedit1-line-number-at-pos	2000	8807	verify
+opedit1-back-to-indentation	2000	52696	verify
+opedit1-append	2000	3464	verify
+opedit1-make-hash-table	2000	4265	verify
+opedit1-cl-some	2000	11310	verify
+opedit1-end-of-line	2000	18241	verify
+opedit1-make-vector	2000	3191	verify
+opedit1-remove	2000	5701	verify
+opedit1-seq-filter	2000	25936	verify
+opedit1-hash-table-count	2000	2861	verify
+opedit1-delete	2000	4108	verify
+opedit1-pos-bol	2000	3411	verify
+opedit1-delete-char	2000	10358	verify
+opedit1-pos-eol	2000	3427	verify
+opedit1-cl-find	2000	34852	verify
+opedit1-cl-position	2000	28850	verify
+opedit1-catch	2000	2482	verify
+opedit1-beginning-of-line	2000	9315	verify
+opedit1-condition-case	2000	3931	verify
+opedit1-overlays-at	2000	1905	verify
+opedit1-dolist	2000	406	verify
+opedit1-current-indentation	2000	251	verify
+opedit1-indent500	1	939329379	verify
