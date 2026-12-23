@@ -1768,6 +1768,84 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
           (error "Unexpected macro expansion result"))))
     (princ "IR-ROW-COMPLETE\n")))
 
+;; These rows evaluate the loop as a top-level lexical form.  A loop in the
+;; runner itself would exercise FX function compilation instead.
+(when (member (getenv "SELFGATE_ROW")
+              '("evaltop-empty" "evaltop-push" "evaltop-while"
+                "evaltop-string" "evaltop-hash" "evaltop-word"))
+  (defun selfgate-evaltop-empty (n)
+    (eval `(let ((count ,n)) (dotimes (i count))) t)
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evaltop-push (n)
+    (eval `(let ((count ,n))
+             (dotimes (i count)
+               (let (l) (push (% (* i 7919) 10007) l))))
+          t)
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evaltop-while (n)
+    (unless (eq (eval `(let ((i 0) (count ,n))
+                        (while (< i count)
+                          (setq i (1+ i)))
+                        i)
+                      t)
+                n)
+      (error "Unexpected while result"))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evaltop-string (n)
+    (eval `(let ((count ,n))
+             (dotimes (i count) (number-to-string i)))
+          t)
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evaltop-hash (n)
+    (unless (eq (eval `(let ((count ,n) (h (make-hash-table :test 'equal)))
+                        (dotimes (i count)
+                          (puthash (number-to-string i) i h))
+                        (hash-table-count h))
+                      t)
+                n)
+      (error "Unexpected hash count"))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evaltop-word (n)
+    (with-temp-buffer
+      (insert (apply #'concat (make-list 10000 "word ")))
+      (goto-char (point-min))
+      (eval `(let ((count ,n)) (dotimes (i count) (forward-word 1))) t)
+      (unless (= (point) (max 1 (* 5 n)))
+        (error "Unexpected word position")))
+    (princ "IR-ROW-COMPLETE\n")))
+
+(when (member (getenv "SELFGATE_ROW")
+              '("evaltop-load-empty" "evaltop-load-push" "evaltop-load-while"))
+  (defun selfgate-evaltop-load (source n)
+    (let ((file (make-temp-file "selfgate-evaltop-" nil ".el")))
+      (unwind-protect
+          (progn
+            (write-region
+             (concat ";;; -*- lexical-binding: t; -*-\n"
+                     (format source n) "\n")
+             nil file nil 'silent)
+            (load file nil t t))
+        (delete-file file)))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-evaltop-load-empty (n)
+    (selfgate-evaltop-load "(let ((count %05d)) (dotimes (i count)))" n))
+
+  (defun selfgate-evaltop-load-push (n)
+    (selfgate-evaltop-load
+     "(let ((count %05d)) (dotimes (i count) (let (l) (push (%% (* i 7919) 10007) l))))"
+     n))
+
+  (defun selfgate-evaltop-load-while (n)
+    (selfgate-evaltop-load
+     "(let ((count %05d) (i 0)) (while (< i count) (setq i (1+ i))))"
+     n)))
+
 (when (equal (getenv "SELFGATE_ROW") "lookup-status")
 
 ;; Status-separation target: plain nil and integer zero must remain bound.

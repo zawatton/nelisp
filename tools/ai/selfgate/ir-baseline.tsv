@@ -532,3 +532,14 @@ type1-direct-kill-yank-fundamental	200	787059	verify
 # hardware counters (medians of 5); the old values came from the cloud host or an older release.
 prin1-lsp	100	2136834	verify
 princ-buffer	2000	108158	verify
+
+# evaltop1 lexical top-level loops.
+evaltop-empty	10000	11586	verify
+evaltop-push	10000	35906	verify
+evaltop-while	10000	3291	verify
+evaltop-string	10000	13501	verify
+evaltop-hash	10000	16222	verify
+evaltop-word	10000	32610	verify
+evaltop-load-empty	10000	11645	verify
+evaltop-load-push	10000	36071	verify
+evaltop-load-while	10000	3279	verify
