@@ -1606,3 +1606,29 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-atcf (n)
   "aset on a vector."
   (let ((v (make-vector 4 0)) (r 0)) (dotimes (i n) (aset v 1 i)) (setq selfgate-sink (aref v 1))))
+(defun selfgate-orgline-positions (n)
+  "Query the start and end of the next short line through a byte-compiled caller."
+  (with-temp-buffer
+    (insert "heading\nA short body line.\nnext heading\n")
+    (goto-char 16)
+    (let ((query (byte-compile '(lambda ()
+                                  (cons (line-beginning-position 2)
+                                        (line-end-position 2))))))
+      (unless (equal (funcall query) '(28 . 40))
+        (error "Unexpected line boundaries"))
+      (dotimes (_ n) (setq selfgate-sink (funcall query))))
+    (princ "IR-ROW-COMPLETE\n")))
+
+
+(defun selfgate-orgline-substitute (n)
+  "Run the three global-map substitutions performed by org-agenda."
+  (dotimes (_ n)
+    (let ((map (make-sparse-keymap)))
+      (substitute-key-definition #'undo #'org-agenda-undo map global-map)
+      (substitute-key-definition #'next-line #'org-agenda-next-line map global-map)
+      (substitute-key-definition #'previous-line #'org-agenda-previous-line map global-map)
+      (unless (and (eq (lookup-key map [24 117]) 'org-agenda-undo)
+                   (eq (lookup-key map [14]) 'org-agenda-next-line)
+                   (eq (lookup-key map [16]) 'org-agenda-previous-line))
+        (error "Unexpected Org key substitutions"))))
+  (princ "IR-ROW-COMPLETE\n"))

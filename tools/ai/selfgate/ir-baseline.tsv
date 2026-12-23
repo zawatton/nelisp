@@ -332,3 +332,7 @@ fbcf	2000	1262
 cbcf	2000	1594
 ptcf	2000	4073
 atcf	2000	1524
+
+# orgline1, measured on untouched 2ef581a7a with Callgrind.
+orgline-positions	20000	54646	verify
+orgline-substitute	1	113483204	verify
