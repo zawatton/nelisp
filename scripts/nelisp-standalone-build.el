@@ -84174,8 +84174,16 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                   (if (= dynamic 0) 3
                                     (ptr-read-u64 sm ,(* (- nelisp-rx-context-case-owner-slot nelisp-rx-context-map-slot) 8)))
                                   (if (= dynamic 0) 0 (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)))
-                              (nk_chars_ranges_contains (+ pp (* (+ pc 34) 4))
-                                                       (m5_rx_w pp (+ pc 1)) (sar dec 3)))))
+                              (let* ((count (m5_rx_w pp (+ pc 1)))
+                                     (pairs (+ pp (* (+ pc 34) 4)))
+                                     (character (sar dec 3)))
+                                ;; Single intervals need two comparisons and no
+                                ;; range-search call. Compound classes keep the
+                                ;; shared predecessor search.
+                                (if (= count 1)
+                                    (and (>= character (heap-read-u32 pairs 0))
+                                         (<= character (heap-read-u32 pairs 4)))
+                                  (nk_chars_ranges_contains pairs count character))))))
                   (if (< hit 0) hit
                     (if (= hit (if (= op 35) (m5_rx_w pp (+ pc 2))
                                       (if (= op 4)
