@@ -5328,7 +5328,7 @@ The per-row cell maps survive unchanged paints and their positions shift
 lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
   (nelisp-gui-xcb-check (aref r 7))
   (setq nelisp-gui-pango--trace-fields
-        (and (or (getenv "NELISP_REDISPLAY_TRACE")
+        (and (or (getenv-internal "NELISP_REDISPLAY_TRACE")
                  (bound-and-true-p nemacs-main--startup-trace-on))
              (let ((frame (nelisp-gui-pango--current-frame)))
                (vector 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
@@ -5337,7 +5337,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                        0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
                        0 nil 0 0 0 0.0 0.0)))
         nelisp-gui-pango--trace-paint-start
-        (and (or (getenv "NELISP_REDISPLAY_TRACE")
+        (and (or (getenv-internal "NELISP_REDISPLAY_TRACE")
                  (bound-and-true-p nemacs-main--startup-trace-on))
              (float-time))
         nelisp-gui-pango--trace-preflight-start

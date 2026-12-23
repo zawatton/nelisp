@@ -4015,7 +4015,7 @@ NELISP_REDISPLAY_TRACE_FNS, one function name per line.  Without it,
 every index is -1."
   (when (eq emacs-redisplay--trace-public-fn-index-table :unloaded)
     (let ((table (make-hash-table :test #'equal))
-          (path (getenv "NELISP_REDISPLAY_TRACE_FNS")))
+          (path (getenv-internal "NELISP_REDISPLAY_TRACE_FNS")))
       (when (and path (> (length path) 0) (file-readable-p path))
         (with-temp-buffer
           (insert-file-contents path)
@@ -11007,7 +11007,7 @@ marked so the XCB painter can repaint only their number columns."
   (when emacs-redisplay--trace-enabled
     (let ((old (assq window emacs-redisplay--trace-pending)))
       (when old
-        (emacs-redisplay--trace-write (getenv "NELISP_REDISPLAY_TRACE")
+        (emacs-redisplay--trace-write (getenv-internal "NELISP_REDISPLAY_TRACE")
                                       (cdr old) 0.0 0)
         (setq emacs-redisplay--trace-pending
               (delq old emacs-redisplay--trace-pending))))
@@ -11016,8 +11016,8 @@ marked so the XCB painter can repaint only their number columns."
 (defun emacs-redisplay--trace-finish-paint (paint-ms shaped &optional paint-fields)
   "Flush pending trace records with the measured GUI paint time."
   (when (and emacs-redisplay--trace-pending
-             (getenv "NELISP_REDISPLAY_TRACE"))
-    (let ((path (getenv "NELISP_REDISPLAY_TRACE")))
+             (getenv-internal "NELISP_REDISPLAY_TRACE"))
+    (let ((path (getenv-internal "NELISP_REDISPLAY_TRACE")))
       (dolist (entry emacs-redisplay--trace-pending)
         (emacs-redisplay--trace-write path (cdr entry) paint-ms shaped paint-fields))
       (setq emacs-redisplay--trace-pending nil))))
@@ -11528,7 +11528,7 @@ face registry) must invoke
               (not (emacs-redisplay--window-xcb-p window))
               (emacs-redisplay--ascii-buffer-p (emacs-window-buffer window)))
     (emacs-redisplay--tall-fallback-p))
-  (let* ((trace-path (getenv "NELISP_REDISPLAY_TRACE"))
+  (let* ((trace-path (getenv-internal "NELISP_REDISPLAY_TRACE"))
          (trace-window-start (and trace-path (float-time)))
          (emacs-redisplay--trace-enabled trace-path)
          (emacs-redisplay--trace-rows-built 0)

@@ -511,3 +511,29 @@ truncated-partial-width-window-p
 window-edges
 window-body-edges
 window-body-pixel-edges
+
+# Callees of the pinned window functions above.  A native provider's package
+# callees are installed from source, so without a row of their own they leave
+# byte code for the slower word VM (r180: 22 functions, cursor rows +2.7%).
+window-body-height
+window-body-width
+window-fringes
+window-header-line-height
+window-left-column
+window-margins
+window-pixel-height
+window-pixel-left
+window-pixel-top
+window-pixel-width
+window-scroll-bar-width
+window-tab-line-height
+window-top-line
+window-total-height
+window-total-width
+frame-internal-border-width
+restore-buffer-modified-p
+nelisp-ec-buffer-killed-p--inliner
+emacs-tui-backend--cup
+emacs-tui-backend--emit
+emacs-tui-backend--sgr-from-face
+emacs-tui-backend-canvas-draw-text

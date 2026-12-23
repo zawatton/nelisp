@@ -1663,7 +1663,7 @@ paints here.  Echo-area messages repaint at most every 0.2 s."
   "Append timing around Pango paint when redisplay tracing is enabled."
   (when nelisp-gui-frontend--redisplay-trace-enabled
     (let* ((now (float-time))
-           (path (getenv "NELISP_REDISPLAY_TRACE"))
+           (path (getenv-internal "NELISP_REDISPLAY_TRACE"))
            (before nelisp-gui-frontend--redisplay-trace-before-pango-ms)
            (after (if nelisp-gui-frontend--redisplay-trace-pango-end
                       (* 1000.0 (- now nelisp-gui-frontend--redisplay-trace-pango-end))
@@ -1725,7 +1725,7 @@ Return non-nil when the frame is open."
                   nelisp-gui-frontend--timing-gc-start (and (boundp 'gc-elapsed) gc-elapsed)
                   nelisp-gui-frontend--latency-check (equal (getenv "NELISP_GUI_LATENCY_CHECK") "1")
                   nelisp-gui-frontend--redisplay-trace-enabled
-                  (and (getenv "NELISP_REDISPLAY_TRACE") t)
+                  (and (getenv-internal "NELISP_REDISPLAY_TRACE") t)
                   nelisp-gui-frontend--trace-text
                   (or (getenv "NELISP_GUI_FIXTURE") (equal (getenv "NELISP_GUI_TRACE_TEXT") "1")))
             (setq nelisp-gui-frontend--soak-interval
@@ -2060,7 +2060,7 @@ Return non-nil when the frame is open."
             (when (getenv "NELISP_GUI_TEST_EXIT_GROUP")
               (emacs-keymap-define-key nemacs-main--global-keymap [f12]
                                        'nelisp-gui-frontend-request-close))
-            (when (equal (getenv "NELISP_GUI_FAULT") "bad-window")
+            (when (equal (getenv-internal "NELISP_GUI_FAULT") "bad-window")
               (nelisp-gui-xcb-bad-window nelisp-gui-frontend--xcb)))
         (error
          (setq nelisp-gui-frontend--state
