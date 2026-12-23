@@ -341,3 +341,6 @@ rxscan-defun	8	22204715	verify
 rxscan-lines	3	128188482	verify
 rxscan-backward-bol	8	26108863	verify
 rxscan-range	2	699706900	verify
+rxscan-backward-hyphen	3	354050289	verify
+rxscan-negated-line	64	2112724	verify
+rxscan-string-suffix	64	302169	verify
