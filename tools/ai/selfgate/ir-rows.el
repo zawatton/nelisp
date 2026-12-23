@@ -1836,13 +1836,38 @@ Setup is the same at every N and cancels in the N minus 0 difference."
   (defun selfgate-rxcls-fill-ja (n)
     (selfgate-rxcls-fill
      n "日本語の文章を編集するとき、行の途中で改行します。括弧（日本語）や句読点の位置を調べます。" 42)))
-(when (member (getenv "SELFGATE_ROW") '("call1-bc1" "call1-bc3" "call1-fib"))
+(when (member (getenv "SELFGATE_ROW")
+              '("call1-bc1" "call1-bc3" "call1-fib"
+                "call1-excursion" "call1-unwind" "call1-match-data"
+                "call1-current-buffer" "call1-with-current-buffer"
+                "call1-restriction" "call1-restriction-narrowed"
+                "call1-apply" "call1-advised" "call1-mapcar" "call1-mapc"
+                "call1-advised-before" "call1-advised-after" "call1-advised-around"
+                "call1-dolist" "call1-seq-do" "call1-cl-loop-list" "call1-tree"))
   (load (expand-file-name "../../../bench/callpath/call1.el"
                           (file-name-directory load-file-name))
         nil t t)
   (defun selfgate-call1-bc1 (n) (call1-gate 'bc1 n))
   (defun selfgate-call1-bc3 (n) (call1-gate 'bc3 n))
-  (defun selfgate-call1-fib (n) (call1-gate 'fib n)))
+  (defun selfgate-call1-fib (n) (call1-gate 'fib n))
+  (defun selfgate-call1-excursion (n) (call1-gate 'excursion n))
+  (defun selfgate-call1-unwind (n) (call1-gate 'unwind n))
+  (defun selfgate-call1-match-data (n) (call1-gate 'match-data n))
+  (defun selfgate-call1-current-buffer (n) (call1-gate 'current-buffer n))
+  (defun selfgate-call1-with-current-buffer (n) (call1-gate 'with-current-buffer n))
+  (defun selfgate-call1-restriction (n) (call1-gate 'restriction n))
+  (defun selfgate-call1-restriction-narrowed (n) (call1-gate 'restriction-narrowed n))
+  (defun selfgate-call1-apply (n) (call1-gate 'apply n))
+  (defun selfgate-call1-advised (n) (call1-gate 'advised n))
+  (defun selfgate-call1-mapcar (n) (call1-gate 'mapcar n))
+  (defun selfgate-call1-mapc (n) (call1-gate 'mapc n))
+  (defun selfgate-call1-tree (n) (call1-gate 'tree n))
+  (defun selfgate-call1-advised-before (n) (call1-gate 'advised-before n))
+  (defun selfgate-call1-advised-after (n) (call1-gate 'advised-after n))
+  (defun selfgate-call1-advised-around (n) (call1-gate 'advised-around n))
+  (defun selfgate-call1-dolist (n) (call1-gate 'dolist n))
+  (defun selfgate-call1-seq-do (n) (call1-gate 'seq-do n))
+  (defun selfgate-call1-cl-loop-list (n) (call1-gate 'cl-loop-list n)))
 ;; Register these only for their own rows so unrelated workloads keep their setup.
 (when (member (getenv "SELFGATE_ROW")
               '("rxstr-replace" "rxstr-split" "rxstr-match"))
