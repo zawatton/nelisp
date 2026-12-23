@@ -1,0 +1,34 @@
+selfgate-receipt v1
+status: FAIL
+tree: 42385a4de6f59ebc011ac389277ee52950de4dcc
+commit: dc7d2e7c74c9199f01a734b2e1e4e564f1ee2c3d
+base: 82acc15d173bacb182c4224993a3d6b549076c66
+targets: natcall-bytecall natcall-nativecall natcall-cons
+date: 2026-12-23T17:18Z
+binary-sha256: 7133870ab912479bb527f131010c50d88c516fd1874399574dd5e2dbe655441f
+dump-sha256: 776528e0c6b80ef0a2972cd226706cd6ddbbd2c216905ff41d56b15c5ce15975
+ok tier-static (tier-precheck: PASS callees checked=0 base=origin/lane/speed-base-r178)
+ok vendor
+ok rust
+ok pins
+tier: PASS (GATE-COUNT checked=21552 findings=0 promotions=0 allowed=0)
+tier base artifacts: b89327820e023fb68db06c03b0453cdf9e4e0d73cc34412e7e40a7cf870bc77b 9c8c5a4797f4855bf694fcc03e002fcd6c26e5171d451543576bfd0ab7b5d2ba 
+tier candidate artifacts: 7133870ab912479bb527f131010c50d88c516fd1874399574dd5e2dbe655441f 776528e0c6b80ef0a2972cd226706cd6ddbbd2c216905ff41d56b15c5ce15975 
+ok goldens (1 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-compiled-core par-elc-load par-native-comp-async-cleanup par-native-comp-async-internal-error par-native-comp-async-large-load-path par-native-comp-async-queue par-native-comp-async-responsive par-native-comp-jit-redefinition par-native-loop-gc par-time-encode-components
+ok owed (184 tests)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok bundle specials (files=382 functions=9372 without-source=0 lost=0)
+FAIL size: payload 12262531 bytes > base 12142181 + 128
+ok unsafe (4 <= base 4)
+ir backend: pmc (vcd/prw/ldsw/pf-insert retain Callgrind)
+ir reference: historical ir-baseline.tsv
+ir rows use the shared measure-ir.sh runner
+FAIL ir: shared measurement helper failed
+work: /workspace/scratch/natcall1/ir-candidate-pmc
+FAIL ir: shared measurement helper did not return the complete ordered baseline row set
+FAIL ir: target natcall-bytecall is not a row in ir-baseline.tsv
+FAIL ir: target natcall-nativecall is not a row in ir-baseline.tsv
+FAIL ir: target natcall-cons is not a row in ir-baseline.tsv
+ir rows: 
+ir-table:
