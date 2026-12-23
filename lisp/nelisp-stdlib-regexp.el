@@ -8669,17 +8669,15 @@ implies OMIT-NULLS and leading/trailing trim (matching GNU Emacs)."
   "Split STRING at the matches of the regexp SEPARATORS, as GNU `split-string'.
 An empty match splits between characters and leaves the empty first and last
 pieces that GNU keeps; the next search starts one character after the last."
-  (let ((len (length string)) (next 0) (start 0) (parts nil) (more t))
-    (while (and more (nlre-string-match separators string next))
-      (let ((sep (nlre-match-beginning 0)) (sep-end (nlre-match-end 0)))
-        (when (or (not omit-nulls) (< start sep))
-          (setq parts (cons (substring string start sep) parts)))
-        (setq next (max (1+ next) sep-end))
-        (setq start sep-end)
-        (setq more (< start len))))
-    (let ((item (if (= start 0) string (substring string start))))
-      (when (or (not omit-nulls) (not (equal item "")))
-        (setq parts (cons item parts))))
+  (let ((len (length string)) (next 0) (start 0) (parts nil) sep)
+    (while (and (setq sep (nlre-string-match separators string next))
+                (let ((sep-end (nlre-match-end 0)))
+                  (when (or (not omit-nulls) (< start sep))
+                    (push (substring string start sep) parts))
+                  (setq next (max (1+ next) sep-end) start sep-end)
+                  (< start len))))
+    (when (or (not omit-nulls) (< start len))
+      (push (if (= start 0) string (substring string start)) parts))
     (nreverse parts)))
 
 ;; Expand \N, \&, and \\ in string replacements.
