@@ -1,0 +1,20 @@
+;;; arith.el --- Restricted AOT library test source -*- lexical-binding: t; -*-
+
+(defun add-words (a b) (+ a b))
+(defun sum (a b) (add-words a b))
+(defun signed8 (a) a)
+(defun unsigned8 (a) a)
+(defun signed16 (a) a)
+(defun unsigned16 (a) a)
+(defun signed32 (a) a)
+(defun unsigned32 (a) a)
+(defun unsigned64 (a) a)
+(defun identity-pointer (p) p)
+(defun discard () 0)
+(defun scale ((a :type f64) (b :type f64)) (f64-mul a b))
+
+(data-blob word (42 0 0 0 0 0 0 0) rodata)
+(data-blob word_pointer (0 0 0 0 0 0 0 0) data ((0 word 0)))
+(data-blob zero_word (0 0 0 0 0 0 0 0) bss)
+(defun word-value () (+ (ptr-read-u64 (ptr-read-u64 (data-addr word_pointer) 0) 0) (ptr-read-u64 (data-addr zero_word) 0)))
+(defun call-host (a) (extern-call host_add a))
