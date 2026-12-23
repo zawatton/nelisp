@@ -4396,6 +4396,9 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
      ((not (emacs-load--regular-file-p resolved))
       (if noerror nil
         (signal 'file-error (list "Cannot open load file" resolved))))
+     ((and (eq (aref resolved (1- (length resolved))) ?n)
+           (string-suffix-p ".eln" resolved))
+      (emacs-load--load-eln resolved nil))
      (t
       (let* ((elc-path (string-suffix-p ".elc" resolved))
              ;; GNU can recognize a compiled header in a file of any name.
@@ -4602,7 +4605,7 @@ necessarily provide `file-newer-than-file-p'."
 
   (defvar comp-eln-to-el-h (make-hash-table :test 'equal)
     "Map native artifact basenames found by `load' to their source files.")
-  (defvar nelisp-load-eln-swap nil
+  (defvar nelisp-load-eln-swap t
     "When non-nil, prefer eligible NeLisp native files in `load' and `require'.
 The first swap in a process initializes the native artifact loader.")
   (defvar emacs-load--eln-cache-path t)
@@ -4705,7 +4708,8 @@ The first swap in a process initializes the native artifact loader.")
           (when (and source (or matching (file-symlink-p source))) source)))))
 
   (defun emacs-load--find-eln (file elc nosuffix)
-    "Find the native replacement for ELC requested as FILE, if eligible."
+    "Find the native replacement for ELC requested as FILE, if eligible.
+Return a pair of the artifact and its source."
     (let ((disabled (or (bound-and-true-p load-no-native)
                         (and (eq (aref file (1- (length file))) ?c)
                              (string-suffix-p ".elc" file)))))
@@ -4739,33 +4743,39 @@ The first swap in a process initializes the native artifact loader.")
                                          (not (emacs-load--prefer-file-p
                                                elc elc-probe candidate probe)))
                                 (setq eln candidate)))))
-                        (when eln (puthash name source comp-eln-to-el-h))
-                        eln)))
+                        (and eln (cons eln source)))))
                 (file-error nil)))))))))
 
   (defun emacs-load--load-eln (eln elc)
-    "Load ELN under ELC's history key, returning nil on native load failure."
-    (when (eq user-init-file t) (setq user-init-file elc))
-    (let ((load-file-name elc)
-          (load-true-file-name eln)
-          (inhibit-file-name-operation nil)
-          (load-in-progress t)
-          (current-load-list (list elc))
-          (nelisp--lh-file elc)
-          (nelisp--lh-parked nil)
-          (nelisp--lh-seg nil))
-      (when (condition-case nil
-                (progn
-                  (unless (fboundp 'native-elisp-load) (require 'emacs-cc-comp-2))
-                  (native-elisp-load eln))
-              (error nil))
-        (nelisp--lh-record elc (cdr (nreverse current-load-list)))
-        :compiled)))
+    "Load ELN under ELC's history key, or under its own key for a direct load."
+    (unless (fboundp 'native-elisp-load) (require 'emacs-cc-comp-2))
+    (let ((history-file (or elc eln)))
+      (when (eq user-init-file t) (setq user-init-file history-file))
+      (let ((load-file-name history-file)
+            (load-true-file-name eln)
+            (inhibit-file-name-operation nil)
+            (load-in-progress t)
+            (current-load-list (list history-file))
+            (nelisp--lh-file history-file)
+            (nelisp--lh-parked nil)
+            (nelisp--lh-seg nil))
+        (when (if elc
+                  (condition-case nil
+                      (native-elisp-load eln)
+                    ((nelisp-eln-registration-error nelisp-eln-metadata-error
+                      native-lisp-file-inconsistent native-lisp-load-failed)
+                     nil))
+                (native-elisp-load eln)
+                t)
+          (nelisp--lh-record history-file (cdr (nreverse current-load-list)))
+          :compiled))))
 
   (defun emacs-load--try-eln (file elc nosuffix)
     "Try the native replacement for ELC and run its after-load forms."
-    (let ((eln (emacs-load--find-eln file elc nosuffix)))
-      (when (and eln (emacs-load--load-eln eln elc))
+    (let ((candidate (emacs-load--find-eln file elc nosuffix)))
+      (when (and candidate (emacs-load--load-eln (car candidate) elc))
+        (puthash (file-name-nondirectory (car candidate)) (cdr candidate)
+                 comp-eln-to-el-h)
         (when (fboundp 'nelisp--after-load-feature)
           (do-after-load-evaluation elc))
         t)))
@@ -5244,7 +5254,13 @@ access modes."
                        (substitute-in-file-name file)))
                (magic (vector nil))
                (resolved (and file
-                              (emacs-load--resolve-file file nosuffix must-suffix magic))))
+                              (or (emacs-load--resolve-file file nosuffix must-suffix magic)
+                                  (and (string-suffix-p ".eln" file)
+                                       (or (and must-suffix (not nosuffix)
+                                                (emacs-load--resolve-file file t nil magic))
+                                           (and (not (file-name-absolute-p file))
+                                                (bound-and-true-p comp-native-version-dir)
+                                                (locate-eln-file file))))))))
           (cond
            (resolved
             (let* ((magic (aref magic 0))
@@ -5254,8 +5270,9 @@ access modes."
               (if handler
                   (funcall handler 'load resolved noerror nomessage t)
                 (or (and nelisp-load-eln-swap (not magic)
+                         (eq (aref resolved (1- (length resolved))) ?c)
                          (emacs-load--try-eln file resolved nosuffix))
-                (nelisp--load-resolved-file resolved noerror file)))))
+                    (nelisp--load-resolved-file resolved noerror file)))))
            (noerror nil)
            (t (signal 'file-error (list "Cannot open load file" file))))))))
 

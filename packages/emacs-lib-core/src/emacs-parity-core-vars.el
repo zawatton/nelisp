@@ -128,8 +128,8 @@ A string specifies a directory for trampoline artifacts.")
   (when (or (not (boundp 'native-comp-eln-load-path))
             (eq native-comp-eln-load-path nelisp--default-eln-load-path))
     (setq nelisp--default-eln-load-path
-          (list (expand-file-name "eln-cache/" (or (bound-and-true-p user-emacs-directory)
-                                                  "~/.emacs.d/"))
+          (list (expand-file-name "nelisp-eln-cache/"
+                                  (or (bound-and-true-p user-emacs-directory) "~/.emacs.d/"))
                 (let ((tree (expand-file-name "../vendor/" invocation-directory)))
                   (if (file-directory-p tree)
                       (expand-file-name "native-lisp/" tree)
