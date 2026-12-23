@@ -332,3 +332,24 @@ fbcf	2000	1258
 cbcf	2000	1594
 ptcf	2000	4077
 atcf	2000	1519
+# opkeys1 census on 82acc15d1, Callgrind 3.24.0, byte-compiled callers.
+opkeys1-encode	2000	80201	verify
+opkeys1-decode	2000	59799	verify
+opkeys1-describe	2000	64465	verify
+opkeys1-lookup	2000	30653	verify
+opkeys1-category	2000	25287	verify
+opkeys1-message	2000	5285	verify
+opkeys1-read	2000	14914	verify
+opkeys1-binding	2000	234270	verify
+opkeys1-digest	2000	15633	verify
+opkeys1-print	2000	33827	verify
+opkeys1-expand	2000	64835	verify
+opkeys1-directory	2000	24190	verify
+opkeys1-nondirectory	2000	24036	verify
+opkeys1-directory-file	2000	19541	verify
+opkeys1-base64	2000	268	verify
+opkeys1-kbd	2000	271	verify
+opkeys1-encode-utf8	2000	80653	verify
+opkeys1-decode-utf8	2000	60086	verify
+opkeys1-empty	2000	268	verify
+opkeys1-keyloop	10	48221640	verify
