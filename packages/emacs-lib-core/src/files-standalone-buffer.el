@@ -2783,10 +2783,19 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
                       (setq ch (char-after p))
                       (not (eq ch ?\n)))
             (if (and ascii-runs (<= 32 ch 126))
-                (let ((run (save-excursion
-                             (goto-char p)
-                             (skip-chars-forward
-                              " -~" (min (point-max) (+ p (- column col)))))))
+                (let* ((remaining (- column col))
+                       (run
+                        (cond
+                         ((eq remaining 1) remaining)
+                         ((eq remaining 2)
+                          ;; CH already accounts for the first column.
+                          (let ((next (char-after (1+ p))))
+                            (if (and next (<= 32 next 126)) remaining 1)))
+                         (t
+                          (save-excursion
+                            (goto-char p)
+                            (skip-chars-forward
+                             " -~" (min (point-max) (+ p remaining))))))))
                   (setq prev (+ col run -1)
                         col (+ col run)
                         p (+ p run)))

@@ -251,6 +251,7 @@ minibuffer-window
 window-parameter
 barf-if-buffer-read-only
 current-indentation
+move-to-column
 directory-name-p
 make-directory-internal
 self-insert-command

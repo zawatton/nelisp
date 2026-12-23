@@ -820,9 +820,12 @@ autoloads the macro expander, so preload these at the same bundle boundary.")
 ;; Owner policy (2026-12-21): a definition with valid bytecode should run on
 ;; the bytecode VM.  The bulk move (slow1b) broke 12 par rows and slowed gate
 ;; rows, so providers move one family at a time: only names listed here are
-;; dropped from the catalogue (their bytecode definition is kept).  Empty now.
+;; dropped from the catalogue (their bytecode definition is kept).
 ;; Never list macros: a dropped macro provider falls to the tree evaluator.
-(defconst nelisp-bootstrap--fx-provider-to-bytecode '()
+(defconst nelisp-bootstrap--fx-provider-to-bytecode
+  '(;; Harvesting move-to-column can discover indent-to as a source provider.
+    ;; Keep its existing bytecode for callers such as lisp-indent-region.
+    indent-to)
   "Names whose source FX provider no longer replaces their bytecode definition.")
 
 (defun nelisp-bootstrap--read-fx-providers ()
