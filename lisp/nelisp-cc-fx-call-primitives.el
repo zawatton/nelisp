@@ -1645,6 +1645,365 @@
                          0))))))
            0)
          (if (= v 0) (nl_gb_slow_w 82 args env) v))))
+;; set-match-data natively: fixnum, marker and nil pairs with an optional
+    ;; trailing buffer (GNU search.c Fset_match_data).  `nl_smd_count' answers
+    ;; the number of registers times two, plus one when a trailing buffer is
+    ;; there, or -1 for any other shape (a wrong type, an odd marker record, an
+    ;; improper or long list), which the Lisp reference owns.  It writes
+    ;; nothing, so every decline happens before the first change.  No collection
+    ;; can start before the next poll, so the new objects need no root of their
+    ;; own.
+    ;; 1 when the record word W has the type of a marker.  The type word of an
+    ;; ordinary marker is the cached symbol; any other word takes the name test.
+    (defun nl_smd_marker_p (w)
+      (if (/= (logand (ptr-read-u64 (- w 6) 0) 63) 12) 0
+        (if (= (ptr-read-u64 (- w 6) 8) (ptr-read-u64 (data-addr nl_smd_cache) 24)) 1
+          (if (= (bf_markerp_value_w w) 7) 1 0))))
+    (defun nl_smd_position_p (w)
+      ;; 1 for a fixnum, or a marker whose slots can be read and detached.
+      (if (= (logand w 3) 1) 1
+        (if (/= (logand w 7) 6) 0
+          (if (= (nl_smd_marker_p w) 0) 0
+            (let* ((buf (ptr-read-u64 (- w 6) 16)))
+              (if (/= (logand (ptr-read-u64 (- w 6) 24) 3) 1) 0
+                (if (= buf 3) 1
+                  (if (= (nl_gb_record buf) 0) 0 1))))))))
+    ;; 2 for a marker start, 3 for a buffer, 0 for anything else.
+    (defun nl_smd_start (s)
+      (if (= (nl_smd_position_p s) 1) 2
+        (if (if (= (logand s 7) 6) (= (bf_bufferp_value_w s) 7) 0) 3 0)))
+    ;; Registers times four, plus two when a marker is among them and one when
+    ;; a trailing buffer is there.  Fixnums are tested in line; `nl_smd_start'
+    ;; and `nl_smd_position_p' see the other words only.
+    (defun nl_smd_count (list)
+      (let* ((p list) (k 0) (cells 0) (spine 0) (found 0) (marker 0))
+        (seq
+         (while (and (/= p 3) (>= k 0))
+           (if (or (/= (logand p 7) 2) (> cells 64)) (setq k -1)
+             (let* ((s (ptr-read-u64 (- p 2) 0)) (next (ptr-read-u64 (- p 2) 8)))
+               (seq
+                (setq cells (+ cells 1))
+                (if (= spine 1) (setq p next)
+                  (let* ((kind (if (= (logand s 3) 1) 1
+                                 (if (= s 3) 1 (nl_smd_start s)))))
+                    (if (= kind 3)
+                        (seq (setq spine 1) (setq found 1) (setq p next))
+                      (if (= next 3) (setq p 3)
+                        (if (if (= kind 0) 1 (/= (logand next 7) 2)) (setq k -1)
+                          (let* ((e (if (= s 3) 1 (ptr-read-u64 (- next 2) 0))))
+                            (seq
+                             (if (= kind 2) (setq marker 2) 0)
+                             (if (= (logand e 3) 1) 0
+                               (if (= (nl_smd_position_p e) 1) (setq marker 2)
+                                 (setq k -2)))
+                             (setq k (+ k 1))
+                             (setq p (ptr-read-u64 (- next 2) 8))))))))))))))
+         (if (< k 0) -1 (+ (* k 4) (+ marker found)))))
+    ;; The position of the list element in CELL (fixnum word): a marker without
+    ;; a buffer counts as 0.  With RESEAT the marker leaves its buffer's chain
+    ;; (the routine `remhash' ends in) and the cell is cleared, as GNU does.
+    ;; SOURCE is stored with the buffer of a marker that has one.
+    (defun nl_smd_read (cell reseat source)
+      (let* ((w (ptr-read-u64 (- cell 2) 0)))
+        (if (= (logand w 3) 1) w
+          (let* ((r (- w 6)) (buf (ptr-read-u64 r 16))
+                 (pos (if (= buf 3) 1 (ptr-read-u64 r 24))))
+            (seq
+             (if (= buf 3) 0 (if (= source 0) 0 (ptr-write-u64 source 0 buf)))
+             (if (= reseat 3) 0
+               (seq
+                (if (= buf 3) 0
+                  (let* ((table (ptr-read-u64 (- buf 6) 48)))
+                    (seq
+                     (if (= table 3) 0 (nl_ht_rem_key w table))
+                     (wf_dirty_escape)
+                     (ptr-write-u64 r 16 3))))
+                (wf_dirty_fx_object cell)
+                (ptr-write-u64 (- cell 2) 0 3)))
+             pos)))))
+    ;; (START . END) of the pair at CELL when a marker is in it, else nil.
+    (defun nl_smd_marked_pair (cell next reseat source)
+      (let* ((s (nl_smd_read cell reseat source))
+             (e (nl_smd_read next reseat 0)))
+        (if (< s 0) 3 (nelisp_cons_construct_w s e 0))))
+    ;; The capture vector of the N > 0 register pairs of LIST: (START . END), or
+    ;; nil for a nil or negative start.  SOURCE receives the buffer of the last
+    ;; start marker.
+    (defun nl_smd_caps (list n reseat source)
+      (let* ((box (alloc-bytes (+ 8 (* n 8)) 8)) (p list) (i 0))
+        (seq
+         (ptr-write-u64 box 0 (+ 8 (* n 256)))
+         (while (< i n) (seq (ptr-write-u64 box (+ 8 (* i 8)) 3) (setq i (+ i 1))))
+         (setq i 0)
+         (while (< i n)
+           (let* ((s (ptr-read-u64 (- p 2) 0)) (next (ptr-read-u64 (- p 2) 8)))
+             (seq
+              (if (= s 3) 0
+                (if (if (= (logand s 3) 1)
+                        (= (logand (ptr-read-u64 (- next 2) 0) 3) 1) 0)
+                    (if (< s 0) 0
+                      (ptr-write-u64 box (+ 8 (* i 8))
+                                     (nelisp_cons_construct_w s (ptr-read-u64 (- next 2) 0) 0)))
+                  (ptr-write-u64 box (+ 8 (* i 8))
+                                 (nl_smd_marked_pair p next reseat source))))
+              (setq p (ptr-read-u64 (- next 2) 8))
+              (setq i (+ i 1)))))
+         (+ box 6))))
+    ;; The trailing buffer of a LIST `nl_smd_count' accepted, after its N
+    ;; register pairs, else BUF.
+    (defun nl_smd_tail (list n buf)
+      (let* ((p list) (i 0))
+        (seq
+         (while (< i n)
+           (seq (setq p (ptr-read-u64 (- (ptr-read-u64 (- p 2) 8) 2) 8))
+                (setq i (+ i 1))))
+         (if (= p 3) buf
+           (let* ((s (ptr-read-u64 (- p 2) 0)))
+             (if (if (= (logand s 7) 6) (= (bf_bufferp_value_w s) 7) 0) s buf))))))
+;; The register variables are written in place only while both are plain:
+    ;; redirect and trapped-write bits clear (no alias, buffer-local binding,
+    ;; constant or watcher) in a direct env.  A `let' binds the value cell
+    ;; itself, so the store reaches it as `setq' does.
+    (defun nl_smd_plain_p (sym)
+      (let* ((h (ptr-read-u64 (- sym 6) 0)))
+        (if (= (logand (sar h 8) 15) 0) 1 0)))
+    (defun nl_smd_caps_symbol (_pad)
+      (let* ((name (alloc-bytes 16 1)) (sym (alloc-bytes 32 8)))
+        (seq
+         (ptr-write-u64 name 0 7020035592162536558) (ptr-write-u64 name 8 32493185899787379)
+         (nl_alloc_symbol name 15 sym)
+         (nl_word_canon sym))))
+    (defun nl_smd_buffer_symbol (_pad)
+      (let* ((name (alloc-bytes 24 1)) (sym (alloc-bytes 32 8)))
+        (seq
+         (ptr-write-u64 name 0 7020035592162536558) (ptr-write-u64 name 8 7306640099799561331) (ptr-write-u64 name 16 114)
+         (nl_alloc_symbol name 17 sym)
+         (nl_word_canon sym))))
+    ;; The symbols of the match state, interned once per compaction epoch:
+    ;; `nl_smd_cache' +0 `nlre--last-caps', +8 `nlre--last-buffer', +16 the
+    ;; epoch (`nl_mxcache_epoch'), +24 `nelisp-marker' (also the type word of
+    ;; marker records), +32 `nelisp-buffer--registry', +40 `eq', +48 `key'.
+    ;; BSS, zero-fresh on every start.
+    (defun nl_smd_word (bytes len)
+      (let* ((sym (alloc-bytes 32 8)))
+        (seq (nl_alloc_symbol bytes len sym) (nl_word_canon sym))))
+    (defun nl_smd_marker_symbol (_pad)
+      (let* ((name (alloc-bytes 16 1)))
+        (seq (ptr-write-u64 name 0 7867067765078386030) (ptr-write-u64 name 8 491327812193)
+             (nl_smd_word name 13))))
+    (defun nl_smd_registry_symbol (_pad)
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 7074434230661178734) (ptr-write-u64 name 8 8227282063626495605) (ptr-write-u64 name 16 34184316660049765)
+             (nl_smd_word name 23))))
+    (defun nl_smd_eq_symbol (_pad)
+      (let* ((name (alloc-bytes 8 1)))
+        (seq (ptr-write-u64 name 0 29029) (nl_smd_word name 2))))
+    (defun nl_smd_key_symbol (_pad)
+      (let* ((name (alloc-bytes 8 1)))
+        (seq (ptr-write-u64 name 0 7955819) (nl_smd_word name 3))))
+    (defun nl_smd_symbols_refetch (_pad)
+      (let* ((caps (nl_smd_caps_symbol 0)) (buf (nl_smd_buffer_symbol 0))
+             (cache (data-addr nl_smd_cache)))
+        (if (if (= (logand caps 7) 6) (= (logand buf 7) 6) 0)
+            (seq (ptr-write-u64 cache 0 caps)
+                 (ptr-write-u64 cache 8 buf)
+                 (ptr-write-u64 cache 24 (nl_smd_marker_symbol 0))
+                 (ptr-write-u64 cache 32 (nl_smd_registry_symbol 0))
+                 (ptr-write-u64 cache 40 (nl_smd_eq_symbol 0))
+                 (ptr-write-u64 cache 48 (nl_smd_key_symbol 0))
+                 (ptr-write-u64 cache 16
+                                (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
+                 1)
+          (seq (ptr-write-u64 cache 0 0) 0))))
+    ;; 1 when `nl_smd_cache' holds the two symbols.
+    (defun nl_smd_symbols (_pad)
+      (if (if (= (ptr-read-u64 (data-addr nl_smd_cache) 0) 0) 0
+            (= (heap-read-u64 (data-addr nl_smd_cache) 16)
+               (heap-read-u64 (data-addr nl_mxcache_epoch) 0)))
+          1
+        (nl_smd_symbols_refetch 0)))
+    ;; The word nil after storing the registers of LIST, or 0 with nothing done.
+    (defun nl_smd_store (list reseat shape env)
+      (let* ((n (sar shape 2))
+             (caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
+             (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8)))
+        (if (if (= (nl_smd_plain_p caps-sym) 1) (= (nl_smd_plain_p buf-sym) 1) 0)
+            (let* ((source (if (= (logand shape 2) 0) 0 (nl_smd_source 0)))
+                   (caps (if (= n 0) 3 (nl_smd_caps list n reseat source)))
+                   (buf (if (= source 0) 3 (ptr-read-u64 source 0))))
+              (seq
+               (nl_sym_set_w env caps-sym caps)
+               ;; A marker under RESEAT has left its cell by now, but the pair
+               ;; spine that `nl_smd_tail' walks has not changed.
+               (nl_sym_set_w env buf-sym
+                             (if (= (logand shape 1) 1) (nl_smd_tail list n buf) buf))
+               3))
+          0)))
+    (defun nl_smd_source (_pad)
+      (let* ((source (alloc-bytes 8 8)))
+        (seq (ptr-write-u64 source 0 3) source)))
+    (defun nl_smd_leaf (list reseat env)
+      (if (= (nl_sym_direct_env_p env) 0) 0
+        (if (= (nl_smd_symbols 0) 0) 0
+          (let* ((shape (nl_smd_count list)))
+            (if (< shape 0) 0
+              (nl_smd_store list reseat shape env))))))
+    (defun nl_smd_w (args env)
+      (let* ((argc (m5_list_len args 0))
+             (v (if (if (< argc 1) 1 (> argc 2)) 0
+                  (nl_smd_leaf (wf_arg_word args 0)
+                               (if (= argc 2) (wf_arg_word args 1) 3) env))))
+        (if (= v 0)
+            (let* ((buf (alloc-bytes 40 8)))
+              (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 7166460028595234163) (ptr-write-u64 (+ buf 16) 0 8227339246753820008) (ptr-write-u64 (+ buf 24) 0 7305804402515076709)
+                   (nl_buf_delegate args env buf 32)))
+          v)))
+    ;; match-data natively for integers (GNU search.c Fmatch_data with no REUSE):
+    ;; the capture vector or the packed whole match as a flat list, with the
+    ;; buffer when one is recorded.  Markers, REUSE and every other register
+    ;; shape go to the Lisp reference.  No collection can start before the next
+    ;; poll, so the new conses need no root of their own.
+    (defun nl_md_span (a b tail)
+      (nelisp_cons_construct_w a (nelisp_cons_construct_w b tail 0) 0))
+    ;; The list of the spans of vector CAPS before index N, ahead of TAIL, or 0
+    ;; for an element that is neither nil nor a pair.
+    (defun nl_md_vector (caps n tail)
+      (let* ((out tail) (i n))
+        (seq
+         (while (> i 0)
+           (seq
+            (setq i (- i 1))
+            (let* ((s (ptr-read-u64 (- caps 6) (+ 8 (* i 8)))))
+              (if (= s 3) (setq out (nl_md_span 3 3 out))
+                (if (= (logand s 7) 2)
+                    (setq out (nl_md_span (ptr-read-u64 (- s 2) 0) (ptr-read-u64 (- s 2) 8) out))
+                  (seq (setq out 0) (setq i 0)))))))
+         out)))
+    ;; The number of registers of vector CAPS without its trailing nils.
+    (defun nl_md_count (caps)
+      (let* ((n (sar (ptr-read-u64 (- caps 6) 0) 8)))
+        (seq (while (if (> n 0) (= (ptr-read-u64 (- caps 6) (* n 8)) 3) 0) (setq n (- n 1)))
+             n)))
+    ;; Markers for match-data without INTEGERS (GNU search.c Fmatch_data).  The
+    ;; records, their slots and their registration in the buffer's weak table
+    ;; are those of `nelisp-copy-marker'.  Nothing is written before the last
+    ;; test, and native allocation never collects, so the new markers need no
+    ;; root before the result list holds them.
+    (defun nl_md_live_p (buffer)
+      ;; 1 when BUFFER is the registry's buffer of its name and has a fixnum size.
+      (let* ((sym (ptr-read-u64 (data-addr nl_smd_cache) 32)))
+        (if (= (nl_gb_record buffer) 0) 0
+          (if (= (nl_smd_plain_p sym) 0) 0
+            (let* ((registry (ptr-read-u64 (- sym 6) 16)))
+              (if (= (nl_ht_obj registry) 0) 0
+                (if (/= (logand (ptr-read-u64 (- buffer 6) 120) 3) 1) 0
+                  (let* ((entry (nl_ht_find_in registry (ptr-read-u64 (- buffer 6) 16))))
+                    (if (= entry 0) 0
+                      (if (= (nl_ht_entry_value registry entry) buffer) 1 0))))))))))
+    ;; The number of pairs in vector CAPS before index N, or -1 for another shape.
+    (defun nl_md_pairs (caps n)
+      (let* ((i 0) (k 0))
+        (seq
+         (while (< i n)
+           (let* ((s (ptr-read-u64 (- caps 6) (+ 8 (* i 8)))))
+             (seq
+              (setq i (+ i 1))
+              (if (= s 3) 0
+                (if (if (= (logand s 7) 2)
+                        (= (logand (logand (ptr-read-u64 (- s 2) 0) (ptr-read-u64 (- s 2) 8)) 3) 1) 0)
+                    (setq k (+ k 1))
+                  (seq (setq k -1) (setq i n)))))))
+         k)))
+    ;; BUFFER's marker table, made when it has none.
+    (defun nl_md_table (buffer)
+      (let* ((r (- buffer 6)) (table (ptr-read-u64 r 48)))
+        (if (/= table 3) table
+          (let* ((new (nl_ht_make_w 0)) (meta (nl_ht_meta_slot new))
+                 (cache (data-addr nl_smd_cache)))
+            (seq (nl_ht_marker_word_set meta 2 (ptr-read-u64 cache 40))
+                 (nl_ht_marker_word_set meta 4 (ptr-read-u64 cache 48))
+                 (nl_ht_set_int meta 5 -102)
+                 (wf_dirty_escape)
+                 (ptr-write-u64 r 48 new)
+                 new)))))
+    (defun nl_md_marker (buffer table position)
+      ;; POSITION is a fixnum word, clamped into BUFFER as the Lisp body does.
+      (let* ((box (nl_alloc_record_uninit (ptr-read-u64 (data-addr nl_smd_cache) 24) 2))
+             (limit (+ (ptr-read-u64 (- buffer 6) 120) 4))
+             (m (+ box 6)))
+        (seq (ptr-write-u64 box 16 buffer)
+             (ptr-write-u64 box 24 (if (< position 5) 5 (if (> position limit) limit position)))
+             (nl_ht_put_public_w m 7 table)
+             m)))
+    (defun nl_md_markers (buffer table a b tail)
+      (nl_md_span (nl_md_marker buffer table a) (nl_md_marker buffer table b) tail))
+    (defun nl_md_marker_list (caps n buffer table)
+      (let* ((out 3) (i n))
+        (seq
+         (while (> i 0)
+           (seq
+            (setq i (- i 1))
+            (let* ((s (ptr-read-u64 (- caps 6) (+ 8 (* i 8)))))
+              (if (= s 3) (setq out (nl_md_span 3 3 out))
+                (setq out (nl_md_markers buffer table (ptr-read-u64 (- s 2) 0)
+                                         (ptr-read-u64 (- s 2) 8) out))))))
+         out)))
+    ;; The marker list for CAPS and BUFFER, or 0 with nothing done.
+    (defun nl_md_marked (caps buffer)
+      (if (= (nl_md_live_p buffer) 0) 0
+        (let* ((old (ptr-read-u64 (- buffer 6) 48)))
+          (if (if (= old 3) 0 (= (nl_ht_obj old) 0)) 0
+            (if (= (logand caps 3) 1)
+                (let* ((v (sar caps 2)) (table (nl_md_table buffer)))
+                  (nl_md_markers buffer table (+ (* (shr v 31) 4) 1)
+                                 (+ (* (logand v 2147483647) 4) 1) 3))
+              (if (/= (logand caps 7) 6) 0
+                (if (/= (logand (ptr-read-u64 (- caps 6) 0) 63) 8) 0
+                  (let* ((n (nl_md_count caps)) (k (nl_md_pairs caps n)))
+                    (if (< k 0) 0
+                      (nl_md_marker_list caps n buffer
+                                         (if (= k 0) 3 (nl_md_table buffer))))))))))))
+    ;; The list, or 0 with nothing done.
+    (defun nl_md_leaf (integers reuse env)
+      (if (/= reuse 3) 0
+        (if (= (nl_sym_direct_env_p env) 0) 0
+          (if (= (nl_smd_symbols 0) 0) 0
+            (let* ((caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
+                   (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8)))
+              (if (if (= (nl_smd_plain_p caps-sym) 1) (= (nl_smd_plain_p buf-sym) 1) 0)
+                  (let* ((caps (ptr-read-u64 (- caps-sym 6) 16))
+                         (buffer (ptr-read-u64 (- buf-sym 6) 16))
+                         (marked (if (= integers 3) (if (/= buffer 3) 1 0) 0))
+                         (tail (if (= buffer 3) 3
+                                 (if (= marked 1) 3
+                                   (nelisp_cons_construct_w buffer 3 0)))))
+                    (if (if (= caps 3) (= buffer 3) 0) 3
+                     (if (= marked 1) (nl_md_marked caps buffer)
+                      (if (= (logand caps 3) 1)
+                          (let* ((v (sar caps 2)))
+                            (nl_md_span (+ (* (shr v 31) 4) 1)
+                                        (+ (* (logand v 2147483647) 4) 1) tail))
+                        (if (= (logand caps 7) 6)
+                            (if (= (logand (ptr-read-u64 (- caps 6) 0) 63) 8)
+                                (nl_md_vector caps (nl_md_count caps) tail)
+                              0)
+                          0)))))
+                0))))))
+    (defun nl_md_w (args env)
+      (let* ((integers 3) (reuse 3) (rest args) (argc 0))
+        (seq
+         (while (= (logand rest 7) 2)
+           (seq
+            (if (= argc 0) (setq integers (ptr-read-u64 (- rest 2) 0))
+              (if (= argc 1) (setq reuse (ptr-read-u64 (- rest 2) 0)) 0))
+            (setq argc (+ argc 1))
+            (setq rest (ptr-read-u64 (- rest 2) 8))))
+         (let* ((v (if (> argc 3) 0 (nl_md_leaf integers reuse env))))
+           (if (= v 0)
+               (let* ((buf (alloc-bytes 32 8)))
+                 (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 7017784045718495597) (ptr-write-u64 (+ buf 16) 0 8243107278864867700) (ptr-write-u64 (+ buf 24) 0 1701015141)
+                      (nl_buf_delegate args env buf 28)))
+             v)))))
     ;; bufnative: the buffer read path as leaf WORD bodies (native-surface clause 1: tagged
     ;; object access, a record's slots).  GNU buffer.h/editfns.c: PT is the buffer's point,
     ;; BEGV/ZV its narrowing, Z its size; here the `nelisp-buffer' record keeps the pending

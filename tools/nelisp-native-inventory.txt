@@ -156,6 +156,8 @@ string-to-number	native-review	No classification row; review against Doc 211 §6
 format	native-review	No classification row; review against Doc 211 §6.
 nelisp--repr	native-review	No classification row; review against Doc 211 §6.
 nelisp--json-encode	native-review	No classification row; review against Doc 211 §6.
+nelisp--match-data-words	native-review	Minimal native surface clause 1 (tagged-object access: the capture vector and new conses): match-data for integer results without REUSE. Every other shape goes to the Lisp reference nelisp--match-data-reference.
+nelisp--set-match-data	native-review	Minimal native surface clause 1 (tagged-object access: cons cells and the capture vector): set-match-data for fixnum and nil register pairs with an optional trailing buffer, in one pass without a Lisp call. Every other shape goes to the Lisp reference nelisp--set-match-data-reference.
 nelisp--sha256	native-review	No classification row; review against Doc 211 §6.
 nelisp--sha256-raw	native-review	The SHA kernel reads stored string bytes through raw memory (clause 3) and returns an unibyte digest. Doc 211 measurements are pending.
 nelisp--pbkdf2-sha256	native-review	PBKDF2 keeps HMAC-SHA256 state in raw native buffers (clause 3) and returns unibyte derived bytes. Doc 211 measurements are pending.

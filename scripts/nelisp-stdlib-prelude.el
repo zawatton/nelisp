@@ -14263,7 +14263,7 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
                   (nelisp-copy-marker buffer (max 1 (min end limit)))
                 (record 'nelisp-marker nil 1)))))))
 
-(defun nelisp--match-data (integers reuse reseat)
+(defun nelisp--match-data (&optional integers reuse reseat)
   "Return the current regexp registers, building fresh output in one pass."
   (let ((caps nlre--last-caps)
         (buffer nlre--last-buffer))
@@ -30527,7 +30527,7 @@ unlisted OS-specific entry point."
          ((eq name 'eval) '(1 . 2))
          ((assq name nelisp--special-form-arities)
           (cons (cdr (assq name nelisp--special-form-arities)) 'unevalled))
-         ((memq name '(featurep intern-soft delete-char)) '(1 . 2))
+         ((memq name '(featurep intern-soft delete-char set-match-data)) '(1 . 2))
          ((memq name '(insert-char)) '(1 . 3))
          ((memq name '(floor truncate ceiling)) '(1 . 2))
          ((memq name '(float-time)) '(0 . 1))

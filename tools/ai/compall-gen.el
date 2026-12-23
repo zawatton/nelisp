@@ -118,21 +118,49 @@ bytes) plus about 100 per call node (the call-out's relocations).  Fitted on a
             (when (and w (not (string-prefix-p "#" w))) (push (intern w) out))))
         (nreverse out)))))
 
-(defun compall-gen--require-previous-rows (file rows)
-  "Fail before publication if ROWS would drop a native row from FILE."
+;; A function replaced by a C-level builtin has no closure left to compile, so
+;; its row leaves the table.  Such a removal must be declared, one per line, in
+;; tools/ai/compall-retired-rows.txt as "FUNCTION BUILTIN reason", and the
+;; running image must agree: FUNCTION holds the very object BUILTIN holds, and
+;; that object is a real builtin rather than a closure marked as a primitive.
+(defconst compall-gen-retired-rows-file "tools/ai/compall-retired-rows.txt")
+
+(defun compall-gen--retired-names (file)
+  "Functions of the retired-row list FILE, each verified against the image."
+  (let ((out nil))
+    (when (file-readable-p file)
+      (with-temp-buffer
+        (insert-file-contents file)
+        (dolist (line (split-string (buffer-string) "\n" t))
+          (unless (string-prefix-p "#" line)
+            (let ((words (split-string line " " t)))
+              (unless (nth 2 words)
+                (error "Invalid retired native row line: %s" line))
+              (let ((name (intern (car words)))
+                    (builtin (intern (nth 1 words))))
+                (unless (and (fboundp name) (fboundp builtin)
+                             (eq (symbol-function name) (symbol-function builtin))
+                             (subrp (symbol-function name))
+                             (not (and (fboundp 'nelisp--closure-p)
+                                       (nelisp--closure-p (symbol-function name)))))
+                  (error "Retired native row %s is not the builtin %s" name builtin))
+                (push name out)))))))
+    out))
+
+(defun compall-gen--require-previous-rows (file rows &optional retired)
+  "Fail before publication if ROWS would drop a native row from FILE.
+RETIRED names the rows that may go."
   (let* ((declaration (assq 'defconst (compall-gen--read-forms file)))
          (previous (cadr (nth 2 declaration)))
          (missing nil))
     (unless (eq (nth 1 declaration) 'nelisp-fxir-native-data)
       (error "Invalid previous native row table: %s" file))
     (dolist (row previous)
-      (unless (assq (car row) rows) (push (car row) missing)))
+      (unless (or (assq (car row) rows) (memq (car row) retired))
+        (push (car row) missing)))
     (when missing
       (error "Previous native rows would be dropped: %S" (nreverse missing)))))
 
-;; Source definitions, found as tools/ai/native-row-census.el finds them: a defun at
-;; top level of lisp/*.el or scripts/*.el (or under unless/when/progn/eval-and-compile/
-;; if), or embedded in scripts/nelisp-standalone-build.el as string literals.
 (defun compall-gen--read-forms (file)
   (with-temp-buffer
     (insert-file-contents file)
@@ -618,7 +646,8 @@ This bypasses bytecode or already-prepared FX lambdas in the seed image.")
   ;; Candidate pins include non-row providers. Protect the actual previous
   ;; cohort at final publication, before overwriting its evidence.
   (when (and baked (file-readable-p out))
-    (compall-gen--require-previous-rows out rows))
+    (compall-gen--require-previous-rows
+     out rows (compall-gen--retired-names compall-gen-retired-rows-file)))
   (let ((id compall-gen-id-base))
     (dolist (r rows)
       (setcar (cdr r) id)
