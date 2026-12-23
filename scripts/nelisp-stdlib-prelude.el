@@ -28842,20 +28842,31 @@ Return the decoded unibyte string, or nil for invalid base64 data."
                                       (t (char-to-string c))))))
         (setq i (1+ i)))
       out)))
+(defun nelisp--json-writer-result (result)
+  (if (not (vectorp result)) result
+    (let ((code (aref result 0)) (value (aref result 1)))
+      (cond
+       ((= code 1) (signal 'wrong-type-argument (list 'json-value-p value)))
+       ((= code 2) (signal 'wrong-type-argument (list 'stringp value)))
+       ((= code 3) (signal 'wrong-type-argument (list 'consp value)))
+       ((= code 4) (signal 'wrong-type-argument (list 'symbolp value)))
+       ((= code 5) (error "Maximum JSON serialization depth exceeded"))
+       ((= code 6) (signal 'wrong-type-argument (list 'listp value)))
+       ((= code 7) (signal 'circular-list (list value)))
+       ((= code 8) (signal 'memory-full nil))
+       (t (signal 'error (list "JSON does not allow Inf or NaN" value)))))))
+
 (unless (fboundp 'json-serialize)
   (defun json-serialize (object &rest args)
-    "Encode OBJECT as JSON with configurable null and false objects."
-    (let* ((options (if args (nelisp--w302-json-options args nil)
-                      nelisp--json-default-parse-options))
-           (float-output-format nil)
-           (prefix (and (not args) (vectorp object)
-                        (nelisp--json-encode-integer-prefix object :null :false))))
-      (if (and prefix (= (cdr prefix) (length object)))
-          (car prefix)
-        (let ((text (if prefix (nelisp--json-serialize-prefix object options prefix)
-                      (or (nelisp--json-serialize-fast object options)
-                          (nelisp--w302-json-encode object options nil)))))
-          (string-as-unibyte (substring-no-properties text)))))))
+    "Return OBJECT as compact unibyte JSON, with configurable null and false."
+    (let ((options (if args (nelisp--w302-json-options args nil)
+                     nelisp--json-default-parse-options))
+          (float-output-format nil))
+      (if (fboundp 'nelisp--json-writer)
+          (or (nelisp--json-writer-result (nelisp--json-writer object options nil))
+              (signal 'memory-full nil))
+        (string-as-unibyte (substring-no-properties
+                            (nelisp--w302-json-encode object options nil)))))))
 
 ;; ---- Doc 22 reader-core gap fixes (A1/A2/A3/A5/A10/A12) ----
 ;;

@@ -421,6 +421,7 @@ nelisp--json-prefix-reference
 
 # JSON integer vector writer
 json-serialize
+nelisp--json-writer-result
 nelisp--json-serialize-prefix
 nelisp--json-encode-integer-prefix-reference
 nelisp--json-serialize-prefix-reference

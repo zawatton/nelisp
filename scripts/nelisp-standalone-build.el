@@ -233,6 +233,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (require 'json)
 (require 'nelisp-cc-fx-call-primitives)
 (require 'nelisp-cc-json-reader)
+(require 'nelisp-cc-json-writer)
 (require 'nelisp-cc-string-compare)
 (require 'nelisp-cc-fxir-native)
 (require 'nelisp-cc-sort)
@@ -15576,6 +15577,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--gb-count-nl") :word . (nl_gb_wprim_w 77 args env))
     ((:lit "nelisp--json-integer-prefix") :word . (nl_json_integer_prefix_w args env))
     ((:lit "nelisp--json-reader") :word . (nl_json_reader_w args env))
+    ((:lit "nelisp--json-writer") :word . (nl_json_writer_w args env))
     ((:lit "nelisp--json-encode-integer-prefix") :word . (nl_json_encode_integer_prefix_w args env))
     ((:lit "nelisp--gb-find-nonascii") :word . (nl_gb_nonascii_w args env))
     ((:lit "set-match-data") :word . (nl_smd_w args env))
@@ -50164,6 +50166,7 @@ set, which lacks the reader-only `nl_os_write_stderr')."
       (append nelisp-standalone--applyfn-m5-helpers
               (cdr nelisp-cc-fx-call-primitives--source)
               (cdr nelisp-cc-json-reader--source)
+              (cdr nelisp-cc-json-writer--source)
               (cl-remove-if-not
                (lambda (form)
                  (let ((name (cadr form)))
@@ -50485,7 +50488,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines
       nelisp--gb-find-nonascii nelisp--tp-find nelisp--tp-attach
       nelisp--json-integer-prefix nelisp--json-encode-integer-prefix
-      nelisp--json-reader
+      nelisp--json-reader nelisp--json-writer
       nelisp-socket-poll ptr-write-u32 ptr-write-u64 ptr-write-u8 puthash
       set-char-table-extra-slot set-char-table-range)
     ((3 . 6)
@@ -57840,7 +57843,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--gb-char" "nelisp--gb-move" "nelisp--gb-reserve" "nelisp--gb-insert" "nelisp--gb-delete"
     "nelisp--gb-substring" "nelisp--gb-find-char" "nelisp--gb-count-nl" "nelisp--gb-overwrite" "nelisp--gb-insert-file"
     "nelisp--gb-find-nonascii"
-    "nelisp--json-integer-prefix" "nelisp--json-encode-integer-prefix" "nelisp--json-reader"
+    "nelisp--json-integer-prefix" "nelisp--json-encode-integer-prefix" "nelisp--json-reader" "nelisp--json-writer"
     ;; match state
     "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at"
     ;; List search hot paths

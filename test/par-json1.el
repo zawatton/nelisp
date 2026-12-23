@@ -393,4 +393,116 @@
             (third (condition-case err (json-parse-buffer) (error err))))
        (list value first-point second second-point third (point))))))
 
+(par-json1-report
+ 'writer-options-and-byte-escapes
+ (lambda ()
+   (let ((print-escape-nonascii nil)
+         (text (concat (apply #'string (number-sequence 0 32)) "\"\\/é日本😀")))
+     (mapcar
+      (lambda (options)
+        (let* ((n (if (plist-member options :null-object)
+                      (plist-get options :null-object) :null))
+               (f (if (plist-member options :false-object)
+                      (plist-get options :false-object) :false))
+               (bytes (apply #'json-serialize (vector text n f nil t -0.0 1.25) options)))
+          (list (multibyte-string-p bytes) (decode-coding-string bytes 'utf-8))))
+      '(() (:null-object nil :false-object t)
+        (:false-object :null :null-object :false)
+        (:null-object :null :false-object :null)
+        (:null-object nil :null-object :null :false-object :false))))))
+
+(par-json1-report
+ 'writer-assoc-key-identity
+ (lambda ()
+   (let ((a (make-symbol "x")) (b (make-symbol "x")) (unicode (intern "日本")))
+     (mapcar (lambda (value) (decode-coding-string (json-serialize value) 'utf-8))
+             (list (list (cons a 1) (cons b 2) (cons a 3) '(:key . 4) '(: . 5)
+                         '(nil . 6) '(t . 7) (cons unicode 8))
+                   (list a 1 b 2 a 3 :key 4 : 5 nil 6 t 7 unicode 8))))))
+
+(par-json1-report
+ 'writer-hash-table-order
+ (lambda ()
+   (let ((table (make-hash-table :test 'equal)))
+     (puthash "a" [] table)
+     (puthash "b" :null table)
+     (puthash "c" "é" table)
+     (remhash "b" table)
+     (puthash "d" 9223372036854775808 table)
+     (puthash "a" :false table)
+     (decode-coding-string (json-serialize table) 'utf-8))))
+
+(par-json1-report
+ 'writer-errors
+ (lambda ()
+   (let ((hash (make-hash-table)) (alist (list '(x . 1))) (plist (list :x 1))
+         (vector (make-vector 1 nil)))
+     (puthash 'x 1 hash)
+     (setcdr alist alist)
+     (setcdr (cdr plist) plist)
+     (aset vector 0 vector)
+     (mapcar (lambda (value)
+               (let ((print-circle t))
+                 ;; Leave out the cyclic datum itself. Its identity is
+                 ;; checked separately below.
+                 (condition-case err (json-serialize value)
+                   (circular-list (list (car err) (eq value (cadr err))))
+                   (error err))))
+             (list hash (unibyte-string 195 169) (string #xd800) (string #x110000)
+                   '(wrong-type) '((x . 1) invalid) '(23 4) '(x . y)
+                   '((x . 1) . y) 'some-symbol 1.0e+INF 0.0e+NaN
+                   alist plist vector)))))
+
+(par-json1-report
+ 'writer-depth-and-number-boundaries
+ (lambda ()
+   (let ((float-output-format "%.2f"))
+     (list
+      (json-serialize [2305843009213693951 2305843009213693952
+                       -2305843009213693952 -2305843009213693953
+                       -0.0 1.2345678901234567 1.0e-300 1.0e100])
+      (mapcar (lambda (depth)
+                (let ((value 0))
+                  (dotimes (_ depth) (setq value (vector value)))
+                  (condition-case err (length (json-serialize value)) (error err))))
+              '(49 50 51))))))
+
+(par-json1-report
+ 'writer-collection-with-objects
+ (lambda ()
+   (let* ((v (make-vector 4000 nil))
+          (items '((a . "é😀\\\t") (b . 18446744073709551617) (c . 1.25)))
+          (expected (concat "[" (mapconcat
+                                 (lambda (_) "{\"a\":\"é😀\\\\\\t\",\"b\":18446744073709551617,\"c\":1.25}")
+                                 (make-list 4000 t) ",") "]")))
+     (dotimes (i (length v)) (aset v i (copy-tree items)))
+     (let* ((gc-cons-threshold 4096) (gc-cons-percentage 0.01)
+            (before gcs-done) (bytes (json-serialize v))
+            (collected (> gcs-done before)))
+       (garbage-collect)
+       (list collected (length bytes)
+             (equal (decode-coding-string bytes 'utf-8) expected))))))
+
+(par-json1-report
+ 'writer-sentinel-identity
+ (lambda ()
+   (let ((a (/ 5.0 4.0)) (b (/ 5.0 4.0))
+         (x (copy-sequence "x")) (y (copy-sequence "x")))
+     (list (json-serialize (vector a b x y) :null-object a :false-object x)
+           (let* ((symbols-with-pos-enabled t)
+                  (key (position-symbol 'a 31)))
+             (list (json-serialize (vector key) :null-object 'a)
+                   (json-serialize (list (cons key 7)))))))))
+
+(par-json1-report
+ 'writer-many-duplicate-symbol-keys
+ (lambda ()
+   (let* ((keys (mapcar (lambda (i) (make-symbol (format "k%d" i))) (number-sequence 0 69)))
+          (alist (mapcar (lambda (key) (cons key 1)) keys))
+          (more (mapcar (lambda (key) (cons key 2)) (reverse keys)))
+          (bytes (json-serialize (append alist more)))
+          (result (json-parse-string bytes)))
+     (list (hash-table-count result) (gethash "k0" result) (gethash "k17" result)
+           (gethash "k69" result) (string-prefix-p "{\"k0\":1," bytes)))))
+
 (princ "PAR-JSON1-COMPLETE\n")
