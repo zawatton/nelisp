@@ -648,7 +648,7 @@ standalone-reader-dynamic:
 	@mkdir -p target
 	NELISP_READER_DYNAMIC=1 NELISP_STANDALONE_READER_OUTPUT=$(STANDALONE_DYNAMIC_BIN) \
 	  NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
-	  --eval '(setq load-prefer-newer t)' \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive nil)' \
 	  -l nelisp-standalone-build -f nelisp-standalone-build-reader
 
 standalone-reader-dynamic-math-smoke:

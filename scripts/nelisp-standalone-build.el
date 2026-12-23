@@ -71223,7 +71223,9 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
           (let* ((bits (logand (ptr-read-u64 sym -6) 36671)))
             ;; 516/528: an untrapped LOCALIZED public symbol (e.g.
             ;; case-fold-search). GNU notifies trapped variables only.
-            (if (or (= bits 4) (= bits 16) (= bits 516) (= bits 528))
+            ;; Such a symbol is the public one; a private cell is plain.
+            (if (or (= bits 516) (= bits 528)) 1
+            (if (or (= bits 4) (= bits 16))
                 (let* ((plist (ptr-read-u64 sym 26)) (public 0) (n 0))
                   (seq
                    (while (and (= public 0) (< n 64) (= (logand plist 7) 2))
@@ -71246,7 +71248,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                                      (= logical 516) (= logical 528)) 1 0))
                          0)
                      (if (= plist 3) 1 0))))
-              0))
+              0)))
         0)))
     (defun nl_n3_notify (env sym value operation)
       ;; The global watcher flag can be enabled by an unrelated variable.
@@ -75603,6 +75605,9 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
         (cond
          ((= (nl_sb_plain_entry_p entry) 1)
           (nl_sb_bind_plain env frames name value entry))
+         ((and (= (nl_so_p entry) 1) (= (nl_sym_redirect entry) 2)
+               (= (nl_sym_direct_env_p env) 1))
+          (nl_sb_bind_localized env frames name value entry))
          ((= (nl_sym_redirect entry) 2)
           (let* ((address (alloc-bytes 8 8))
                  (status (nelisp_env_variable_canonicalize
@@ -75689,18 +75694,44 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
     ;; record allocations.  -2: a forwarded variable refused VAL (signal
     ;; stashed); the record is already on the frame, as GNU's specbind
     ;; pushes before do_specbind signals.
+    ;; GNU specbind for SYMBOL_LOCALIZED: ENTRY is a symbol object, so its
+    ;; blv names the current buffer's variable and the private cells, and
+    ;; no alias is left to follow.  One look at the list tells whether the
+    ;; current buffer has a cell of its own.
+    (defun nl_sb_bind_localized (env frames name value entry)
+      (let* ((buffer (nl_sym_find_value_w env (nl_vector_slot_word (nl_ent_w entry 5) 0) 0))
+             (selected (nl_sb_private_cell entry buffer)))
+        (if (= selected 0)
+            (nl_sb_bind_in_buffer env frames name value entry buffer)
+          (let* ((local (nelisp_mirror_lookup_entry_owned env selected)))
+            (if (and (/= local 0) (= (nl_sb_plain_entry_p local) 1))
+                (nl_sb_bind_plain env frames selected value local)
+              -1)))))
+    ;; The symbol holding BUFFER's own value of the localized ENTRY, or 0.
+    (defun nl_sb_private_cell (entry buffer)
+      (let* ((locals (nl_vector_slot_word (nl_ent_w entry 5) 1)) (selected 0))
+        (if (or (= buffer 0) (= buffer 2)) 0
+          (seq
+           (while (and (= selected 0) (= (nl_val_tag locals) 7))
+             (let* ((pair (nl_cons_car_word locals)))
+               (if (= (bf_eq2 (nl_cons_car_word pair) buffer) 1)
+                   (setq selected (nl_cons_cdr_word pair))
+                 (setq locals (nl_cons_cdr_word locals)))))
+           selected))))
     (defun nl_sb_bind_plain (env frames sym val entry)
-      (let* ((localized (if (= entry 0) 0 (= (nl_sym_redirect entry) 2)))
-             (box (nl_alloc_vector (if localized 3 2))))
+      (nl_sb_bind_in_buffer env frames sym val entry
+        ;; SPECPDL_LET_DEFAULT saves the binding buffer. A set in that
+        ;; buffer must not create an automatic local; a set elsewhere may.
+        (if (if (= entry 0) 1 (/= (nl_sym_redirect entry) 2)) 0
+          (if (= (nl_sym_direct_env_p env) 1)
+              (nl_sym_find_value_w env (nl_vector_slot_word (nl_ent_w entry 5) 0) 0)
+            (nelisp_env_lookup_value_w env frames
+              (nl_vector_slot_word (nl_ent_w entry 5) 0) 0)))))
+    ;; BUFFER is the binding buffer of a localized default, else 0.
+    (defun nl_sb_bind_in_buffer (env frames sym val entry buffer)
+      (let* ((box (nl_alloc_vector (if (= buffer 0) 2 3))))
         (seq
-         ;; SPECPDL_LET_DEFAULT saves the binding buffer. A set in that
-         ;; buffer must not create an automatic local; a set elsewhere may.
-         (if localized
-             (nl_vector_set_slot box 2
-               (if (= (nl_sym_direct_env_p env) 1)
-                   (nl_sym_find_value_w env (nl_vector_slot_word (nl_ent_w entry 5) 0) 0)
-                 (nelisp_env_lookup_value_w env frames
-                   (nl_vector_slot_word (nl_ent_w entry 5) 0) 0))) 0)
+         (if (= buffer 0) 0 (nl_vector_set_slot box 2 buffer))
          (nl_vector_set_slot box 0 sym)
          (nl_vector_set_slot box 1 (if (= entry 0) (+ env 64)
                                      (nl_ent_w entry 0)))
