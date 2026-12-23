@@ -332,3 +332,7 @@ fbcf	2000	1258
 cbcf	2000	1594
 ptcf	2000	4077
 atcf	2000	1519
+
+# intern1 full-process startup, counted from exec through exit.
+intern-start	1	149032570	startup
+intern-cold-start	1	105566342	startup

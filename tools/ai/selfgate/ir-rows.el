@@ -9,6 +9,11 @@
 ;; cost does not change with TMPDIR.  The file row also binds its own
 ;; default-directory so the checkout path is never scanned for handlers.
 
+;; intern-start and intern-cold-start count the entire process. The runner
+;; takes this form directly as --eval so its ordinary startup runs without
+;; loading this fixture or running an explicit dump reinit.
+;; startup-eval: (progn (princ "IR-ROW-COMPLETE\n") (kill-emacs))
+
 (defvar selfgate-sink nil)
 (defvar selfgate-path "/usr/share/foo/bar.el")
 (defvar selfgate-alist (let (r) (dotimes (i 300) (push (cons i i) r)) r))
