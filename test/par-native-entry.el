@@ -52,6 +52,17 @@
                                 (and (string-suffix-p ".eln" eln)
                                      (file-regular-p eln)))
           (par-native-entry-row 'available (native-comp-available-p))
+          (require 'comp-common)
+          (require 'comp-run)
+          (par-native-entry-row
+           'compiler-advice
+           (let (advised)
+             (mapatoms (lambda (name)
+                         (when (and (string-prefix-p "comp-" (symbol-name name))
+                                    (fboundp name)
+                                    (advice--p (symbol-function name)))
+                           (push name advised))))
+             (sort advised #'string<)))
           (par-native-entry-row 'load (load eln nil t t))
           (fmakunbound 'par-native-entry-args)
           (par-native-entry-row

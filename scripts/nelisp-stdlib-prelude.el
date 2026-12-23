@@ -22434,11 +22434,9 @@ If FUNC is a function alias, return the function alias chain."
       nelisp-comp--available))
   (autoload 'comp-ensure-native-compiler "comp-common")
   (autoload 'native-elisp-load "emacs-cc-comp-2")
-  ;; GNU's guard checks the feature before querying availability. Set up
-  ;; the advice when comp-common loads, including on a bare reader boot.
-  (push '(comp-common
-          (lambda ()
-            (advice-add 'comp-ensure-native-compiler :before #'native-comp-available-p)))
+  ;; GNU's guard checks build support before asking about the toolchain.
+  ;; Loading the compiler interface advertises support without starting it.
+  (push '(comp-common (lambda () (provide 'native-compile)))
         after-load-alist))
 ;; GNU 31.1 subr.el error-object accessors (verbatim, guarded); GNU ert.el's
 ;; `should-error' calls `error-has-type-p'.
