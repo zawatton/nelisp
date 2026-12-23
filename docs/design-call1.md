@@ -171,7 +171,7 @@ exit take precedence.
 The checkouts initially had 50 vendor byte-code files each. Staging
 source-matched GNU 31.1 artifacts and compiling the remaining sources
 yielded 1,336 sidecars under vendor/emacs-lisp in each tree. With those
-sidecars the untouched base measured 37.09 million instructions for
+sidecars the untouched base measured 37.12 million instructions for
 dcl-elc, 311.18 million for oep, and 11.89 million per iteration for orgjp.
 The corresponding Round 1 controls were 131.97 million, 945.75 million,
 and 35.29 million.
@@ -182,9 +182,113 @@ with-current-buffer case switches to another live buffer. Both verify
 that the original buffer is current on exit. The restriction cases
 widen the buffer inside the scope, with and without an initial narrowing.
 
-| Control form | Base Ir | Base µs | GNU 31.1 µs |
-| --- | ---: | ---: | ---: |
-| save-current-buffer, same buffer | 1,910.05 | 0.266 | 0.038 |
-| with-current-buffer, buffer switch | 9,224.18 | 2.029 | 0.067 |
-| save-restriction, initially widened | 1,437.05 | 0.184 | 0.138 |
-| save-restriction, initially narrowed | 24,479.35 | 6.451 | 0.414 |
+### Baked runtime measurements
+
+The figures use the zero-trip-subtracted Callgrind window and the minimum
+of three warmed timings on GNU Emacs 31.1 and each NeLisp build.
+The tests check the body result and restored state outside the timing
+window. Each iteration row includes the full 10,000-element walk.
+
+| Workload | Base Ir | Candidate Ir | Base µs | Candidate µs | GNU µs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| save-excursion, move point | 17,823.26 | 17,802.22 | 3.237 | 2.192 | 0.101 |
+| save-excursion, same point | 16,708.18 | 16,687.30 | 3.107 | 2.053 | 0.097 |
+| save-excursion, edits on both sides | 199,709.13 | 199,682.10 | 55.848 | 46.638 | 1.431 |
+| save-excursion, switch buffer | 18,284.18 | 18,263.30 | 2.359 | 2.500 | 0.145 |
+| save-excursion, kill saved buffer | 1,060,467.79 | 1,060,354.57 | 397.650 | 297.422 | 3.468 |
+| save-excursion, throw | 20,007.47 | 19,986.54 | 3.350 | 2.781 | 0.153 |
+| save-excursion, signal | 22,751.65 | 22,730.71 | 5.601 | 3.232 | 0.201 |
+| unwind-protect | 2,792.05 | 2,618.05 | 0.325 | 0.280 | 0.090 |
+| save-match-data | 8,571.00 | 8,396.88 | 1.723 | 1.274 | 0.283 |
+| save-current-buffer, same buffer | 1,910.05 | 1,884.05 | 0.156 | 0.142 | 0.037 |
+| with-current-buffer, switch | 9,224.18 | 9,225.18 | 1.187 | 1.311 | 0.089 |
+| save-restriction, initially widened | 1,437.05 | 1,408.05 | 0.120 | 0.106 | 0.083 |
+| save-restriction, initially narrowed | 24,479.35 | 24,476.39 | 3.717 | 4.354 | 0.182 |
+| apply | 2,552.02 | 2,543.02 | 0.210 | 0.227 | 0.044 |
+| Advice :filter-return | 7,499.02 | 7,483.99 | 1.358 | 0.982 | 0.086 |
+| Advice :before | 8,901.13 | 8,886.06 | 1.282 | 1.085 | 0.088 |
+| Advice :after | 8,905.06 | 8,890.06 | 1.598 | 1.366 | 0.089 |
+| Advice :around | 7,255.02 | 7,254.00 | 1.487 | 1.042 | 0.076 |
+| mapcar, 10,000 elements | 12,966,560.56 | 11,207,730.12 | 2,273.483 | 1,479.845 | 363.111 |
+| mapc, 10,000 elements | 7,523,399.00 | 7,523,399.00 | 569.162 | 569.000 | 227.623 |
+| dolist with a lambda, 10,000 elements | 3,250,299.84 | 3,240,299.84 | 288.839 | 300.398 | 283.051 |
+| seq-do, 10,000 elements | 7,523,646.04 | 7,523,644.04 | 865.517 | 563.126 | 200.624 |
+| cl-loop callback, 10,000 elements | 6,565,786.80 | 6,547,418.08 | 827.484 | 1,202.555 | 579.224 |
+| Interpreted closure | 8,124.44 | 8,124.44 | 1.214 | 1.499 | 0.122 |
+
+### Remaining costs
+
+| Workload | Largest candidate self-Ir owners |
+| --- | --- |
+| save-excursion, move point | `runtime:m5_fx_subr_argv` 1019.0, `runtime:nc_boxed_subr_call` 910.0, `runtime:nl_n4_push_words` 792.0 |
+| unwind-protect | `VM:wf_bytecode_execute_frame` 657.0, `runtime:wf_vmproto_run` 520.0, `VM:wf_bytecode_literal_value_s` 245.0 |
+| save-match-data | `VM:wf_bytecode_call_leaf` 704.0, `runtime:wf_vmproto_run` 647.0, `runtime:nl_smd_leaf` 494.0 |
+| with-current-buffer, switch | `runtime:m5_fx_run_body` 2157.0, `runtime:m5_fx_call_subr_resolved` 614.0, `runtime:wf_vl_gen` 514.0 |
+| save-restriction, initially narrowed | `runtime:nc_enter` 1679.0, `FX:nelisp--restore-restriction` 1089.0, `FX:nelisp-marker-delete` 772.0 |
+| apply | `VM:wf_bytecode_execute_frame` 502.0, `runtime:wf_vmproto_run` 293.0, `VM:wf_bytecode_apply_words` 218.0 |
+| Advice :filter-return | `runtime:m5_fx_run_body` 1520.0, `VM:wf_bytecode_execute_frame` 996.0, `runtime:nl_root_frame` 516.0 |
+| mapcar, 10,000 elements | `runtime:wf_cb_lean_call` 3550000.0, `runtime:wf_mapcar_step` 1830189.0, `runtime:bf_eq2` 1099890.0 |
+| mapc, 10,000 elements | `runtime:wf_cb_lean_call` 3550000.0, `runtime:wf_mapc_values_w` 1060255.0, `runtime:wf_vmproto_run` 1000198.0 |
+| dolist with a lambda, 10,000 elements | `runtime:wf_vmproto_run` 3240292.8, `VM:wf_bytecode_execute_frame` 7.0 |
+| seq-do, 10,000 elements | `runtime:wf_cb_lean_call` 3550000.0, `runtime:wf_mapc_values_w` 1060255.0, `runtime:wf_vmproto_run` 1000436.0 |
+| cl-loop callback, 10,000 elements | `runtime:wf_vmproto_run` 3490365.1, `runtime:bf_eq2` 1099890.0, `VM:wf_bytecode_nreverse_list` 930060.0 |
+
+The mapcar list walker keeps its existing callback path and rooted
+accumulator. After the last callback, the existing destructive list
+reversal walks the private result conses and uses the standard cdr
+write barrier. The reversal completes before the next allocation or
+collection point.
+
+The shared apply-length trial increased the matched two-argument stock
+ap row from 1,795 to 1,819 Ir. The scoped variant measured 1,786 Ir on
+that row. The checked FX multiple, dotted, and atom spreads added 7, 7,
+and 4 Ir respectively, with the same results and condition data.
+
+### Interpreted closure
+
+The untouched-base fixture disabled FX registration for its lexical closure
+for the duration of the run. It measured 8,124.44 Ir for one call from a
+byte-compiled caller. These are self-instruction counts, so the groups have
+no inclusive double counting.
+
+| Portion of the call | Functions and self Ir | Subtotal Ir |
+| --- | --- | ---: |
+| FX classification and preparation | `m5_fx_covered_rec` 472, `m5_fx_funcall_cap` 294, `m5_fx_cap_rec` 146, `m5_fx_prepared_apply_rec` 132, `m5_fx_env_ok` 129, `m5_fx_peek_body_in` 105, `nl_fx_table_word` 94, `nl_apply_lambda_fx_w` 94, `m5_fx_eval_forms` 90, `nl_fx_table_value` 80 | 1,636.00 |
+| Operator and closure dispatch | `nl_n4_apply_raw_w` 327, `nl_apply_closure_or_lambda_w` 199, `nl_n4_named_apply_w` 159 | 685.00 |
+| Tagged access and record slots | `nl_word_data` 293, `nl_cons_car_ptr` 184, `nl_val_tag` 149, `nl_cons_cdr_word` 108, `nl_record_slot_ptr` 93, `nl_record_set_slot` 84 | 911.00 |
+| Environment and bindings | `nelisp_frame_slot_raw_word` 188, `nl_frame_stack_push` 159, `nl_frame_stack_state` 152, `nl_bind_frame_param` 150, `nl_bf_formal_tag` 134, `nl_env_lookup_val_w` 112, `nelisp_frame_scope_mark` 96, `nl_sb_restore_top` 89, `nelisp_frame_pop_inner` 86, `nl_env_pop_frame` 79 | 1,245.00 |
+| Tree evaluation and invocation | `nl_apply_lambda_inner_w` 157, `nl_eval_inner_w` 150, `nl_eic_prim_frame_w` 139, `nl_eval_inner_cons_w` 132, `nl_eic_subr_call_w` 117, `nl_ali_bind_done` 104 | 799.00 |
+| Word copying and allocation | `nl_val_clone_into` 126, `nl_cons_alloc` 123 | 249.00 |
+| Byte-code caller | `wf_vmproto_run` 198.02, `wf_vl_call23` 156 | 354.02 |
+| Other functions | 67 functions, each below 80 Ir | 2,245.42 |
+| Total | | 8,124.44 |
+
+A small follow-up would reuse the authenticated plain closure shape between
+the combiner and formal decoder within one invocation. The decoder would
+retain the same frame and validation order and reacquire words from the
+existing roots after any safepoint. The likely budget is tens of instructions
+from the tagged-access and dispatch rows. Reusing misses in the FX lookup
+requires a separate reentry audit because a miss can trigger preparation.
+
+### Round 2 boundaries
+
+- `save-excursion` still spends most of its instructions below the provider
+  dispatch. The marker and buffer must remain available through edits,
+  buffer switches, buffer destruction, and nonlocal exit. Any replacement
+  for the marker machinery needs separate evidence for those cases and for
+  the weak marker chain under collection.
+- The typed `unwind-protect` event keeps the compiled cleanup thunk because
+  its frame is observable from the cleanup. `save-match-data` shares the
+  faster entry and retains the state captured by the thunk. Buffer restore
+  events already carry typed payloads and consume them in binding-stack
+  order. The remaining active restore costs include buffer switches and
+  restriction marker maintenance.
+- The `apply` changes are in spread handling before callee entry. Advice
+  composition retains each wrapper activation, including the before, after,
+  and around callbacks. The warmed `:around` probe did not improve.
+- `mapcar` saves one result cons allocation per element. `mapc` and `seq-do`
+  produce no result list and still spend about 355 self Ir per element in
+  the lean callback helper alone. The `dolist` and `cl-loop` probes execute
+  the loop in the byte-code VM. Their callback entry is outside the local
+  accumulator change. The Round 2 patch keeps each callback activation and
+  its rooting discipline.
