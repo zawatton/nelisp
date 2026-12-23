@@ -63,9 +63,11 @@
 (unless (fboundp 'set-window-scroll-bars)
   (defun set-window-scroll-bars (window &optional width vertical-type height horizontal-type persistent)
     "Set width and type of scroll bars of specified WINDOW."
-    (emacs-cc-window-2--check (emacs-cc-window-2--selected window) 'window-live-p)
-    (ignore width vertical-type height horizontal-type persistent)
-    nil))
+    (let ((win (emacs-cc-window-2--selected window)))
+      (emacs-cc-window-2--check win 'window-live-p)
+      (and (display-graphic-p (window-frame win))
+           (emacs-window--set-scroll-bars
+            win width vertical-type height horizontal-type persistent)))))
 
 (unless (fboundp 'set-window-vscroll)
   (defun set-window-vscroll (window vscroll &optional pixels-p preserve-vscroll-p)

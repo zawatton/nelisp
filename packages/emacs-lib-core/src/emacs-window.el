@@ -704,6 +704,14 @@ splitting an internal window."
       (let ((margins (emacs-window--margins source)))
         (when margins
           (emacs-window--set-margins new-leaf (car margins) (cdr margins))))
+      (dolist (key '(emacs-window--fringes emacs-window--scroll-bars))
+        (let ((entry (assq key (emacs-window-parameters source))))
+          (when entry
+            (setf (emacs-window-parameters new-leaf)
+                  (cons (cons key (cdr entry))
+                        (assq-delete-all
+                         key (copy-alist
+                              (emacs-window-parameters new-leaf))))))))
       ;; resize the original
       (emacs-window--resize-tree win
                                  (if vertical (emacs-window-total-cols win) old-sz)
@@ -906,6 +914,97 @@ each split's total dimension equally among its children."
 
 ;;; C. size / position
 
+;; Per-window fringe and scroll bar settings (GNU window.c).  An absent
+;; parameter means the frame's defaults.
+;; `emacs-window--fringes' is (LEFT RIGHT OUTSIDE PERSISTENT);
+;; `emacs-window--scroll-bars' is (WIDTH VTYPE HEIGHT HTYPE PERSISTENT).
+
+(defvar emacs-window--decorations-dirty nil
+  "Non-nil while a changed fringe or scroll bar setting awaits a full paint.")
+
+(defun emacs-window--fringe-settings (window)
+  "Return WINDOW's stored fringe settings."
+  (or (cdr (assq 'emacs-window--fringes (emacs-window-parameters window)))
+      '(nil nil nil nil)))
+
+(defun emacs-window--scroll-bar-settings (window)
+  "Return WINDOW's stored scroll bar settings."
+  (or (cdr (assq 'emacs-window--scroll-bars (emacs-window-parameters window)))
+      '(nil t nil t nil)))
+
+(defun emacs-window--set-decoration (window key value default)
+  "Store VALUE under KEY in WINDOW; return t if the setting changed.
+A VALUE equal to DEFAULT removes the parameter."
+  (let* ((parameters (emacs-window-parameters window))
+         (entry (assq key parameters)))
+    (unless (equal (if entry (cdr entry) default) value)
+      ;; Window configurations can share the old parameter list.
+      (let ((rest (if entry (remq entry parameters) parameters)))
+        (setf (emacs-window-parameters window)
+              (if (equal value default) rest (cons (cons key value) rest))))
+      (emacs-window--layout-changed)
+      (setq emacs-window--decorations-dirty t)
+      t)))
+
+(defun emacs-window--set-fringes (window left right outside persistent)
+  "Set WINDOW's fringe settings; return t if they changed."
+  (dolist (width (list left right))
+    (unless (or (null width) (and (integerp width) (>= width 0)))
+      (signal 'wrong-type-argument (list 'natnump width))))
+  (emacs-window--set-decoration
+   window 'emacs-window--fringes
+   (list left right (and outside t) (and persistent t))
+   '(nil nil nil nil)))
+
+(defun emacs-window--set-scroll-bars (window width vtype height htype persistent)
+  "Set WINDOW's scroll bar settings; return t if they changed."
+  (dolist (size (list width height))
+    (unless (or (null size) (and (integerp size) (>= size 0)))
+      (signal 'wrong-type-argument (list 'natnump size))))
+  (unless (memq vtype '(nil left right t))
+    (error "Invalid type of vertical scroll bar"))
+  (unless (memq htype '(nil bottom t))
+    (error "Invalid type of horizontal scroll bar"))
+  (emacs-window--set-decoration
+   window 'emacs-window--scroll-bars
+   ;; GNU: a zero width means no vertical scroll bar.
+   (list width (and (not (eql width 0)) vtype) height htype
+         (and persistent t))
+   '(nil t nil t nil)))
+
+(defun emacs-window--apply-buffer-decorations (window buffer)
+  "Install BUFFER's fringe and scroll bar settings in WINDOW.
+Settings marked persistent stay, as in GNU `set-window-buffer'."
+  (unless (nth 3 (emacs-window--fringe-settings window))
+    (emacs-window--set-fringes
+     window
+     (emacs-window--buffer-value buffer 'left-fringe-width)
+     (emacs-window--buffer-value buffer 'right-fringe-width)
+     (emacs-window--buffer-value buffer 'fringes-outside-margins)
+     nil))
+  (unless (nth 4 (emacs-window--scroll-bar-settings window))
+    (emacs-window--set-scroll-bars
+     window
+     (emacs-window--buffer-value buffer 'scroll-bar-width)
+     (emacs-window--buffer-value buffer 'vertical-scroll-bar)
+     (emacs-window--buffer-value buffer 'scroll-bar-height)
+     (emacs-window--buffer-value buffer 'horizontal-scroll-bar)
+     nil)))
+
+(defun emacs-window--decoration-excess (window)
+  "Return the pixels WINDOW's fringes and scroll bar take beyond the frame's.
+It is zero without per-window settings and off a graphic frame."
+  (let ((parameters (emacs-window-parameters window)))
+    (if (and (or (assq 'emacs-window--fringes parameters)
+                 (assq 'emacs-window--scroll-bars parameters))
+             (fboundp 'nelisp-gui-pango--window-decorations)
+             (fboundp 'emacs-redisplay--window-xcb-p)
+             (emacs-redisplay--window-xcb-p window))
+        (plist-get (nelisp-gui-pango--window-decorations
+                    window (nelisp-gui-pango--current-frame))
+                   :excess)
+      0)))
+
 (defun emacs-window--margins (window)
   "Return the stored margin pair of WINDOW, or nil."
   (cdr (assq 'emacs-window--margins (emacs-window-parameters window))))
@@ -932,7 +1031,13 @@ each split's total dimension equally among its children."
   "Return WINDOW's text width in columns, including the continuation cell."
   (let ((columns (emacs-window-total-cols window))
         (decoration (emacs-window-decoration-cols window))
-        (margins (emacs-window--margins window)))
+        (margins (emacs-window--margins window))
+        (excess (emacs-window--decoration-excess window)))
+    (unless (eql excess 0)
+      (let ((cell (emacs-frame-frame-char-width)))
+        (setq columns (+ decoration
+                         (floor (- (* (- columns decoration) cell) excess)
+                                cell)))))
     (if margins
         (max 1 (- columns decoration (or (car margins) 0) (or (cdr margins) 0)))
       (max 1 (- columns decoration)))))
@@ -1190,7 +1295,9 @@ Non-nil KEEP-MARGINS preserves WINDOW's current margins."
                                      (nelisp-ec-buffer-point b)
                                    (with-current-buffer b (point)))
           (emacs-window-start  w) 1)
-    (unless keep-margins (emacs-window--apply-buffer-margins w b))
+    (unless keep-margins
+      (emacs-window--apply-buffer-margins w b)
+      (emacs-window--apply-buffer-decorations w b))
     nil))
 
 (defun emacs-window-set-window-point (window pos)

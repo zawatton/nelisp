@@ -33,6 +33,38 @@
                      '(tabs char-width char-height pixel-width pixel-height
                        pixel-extra-width pixel-provider menu-bar-pixel-height
                        display-color-cells display-depth)))))
+;; Per-window fringes and scroll bars, by the setters and by the
+;; buffer-local variables that `set-window-buffer' applies.
+(defun window-geometry-decorations (tag)
+  (redisplay t)
+  (window-geometry-say
+   "%s fringes %S bars %S body %S %S x %S %S current %S bar-width %S posn %S"
+   tag (window-fringes) (window-scroll-bars) (window-body-width)
+   (window-body-width nil t) (car (window-inside-pixel-edges))
+   (nth 2 (window-inside-pixel-edges)) (window-current-scroll-bars)
+   (window-scroll-bar-width) (posn-x-y (posn-at-point (window-start)))))
+(defun window-geometry-per-window ()
+  (switch-to-buffer (get-buffer-create "decorations"))
+  (insert "abc\n")
+  (goto-char 1)
+  (window-geometry-decorations "dec-default")
+  (set-window-fringes nil 16 4)
+  (window-geometry-decorations "dec-fringes")
+  (set-window-fringes nil nil nil)
+  (set-window-scroll-bars nil 30 'left)
+  (window-geometry-decorations "dec-bar30-left")
+  (set-window-scroll-bars nil 0 nil)
+  (window-geometry-decorations "dec-bar0")
+  (set-window-scroll-bars nil nil t)
+  (window-geometry-decorations "dec-bar-default")
+  (setq left-fringe-width 20 right-fringe-width 0
+        scroll-bar-width 24 vertical-scroll-bar 'left)
+  (set-window-buffer nil (current-buffer))
+  (window-geometry-decorations "dec-buffer-local")
+  (set-window-margins nil 3 2)
+  (window-geometry-decorations "dec-margins")
+  (set-window-margins nil nil)
+  (switch-to-buffer "*scratch*"))
 (defun window-geometry-run ()
   (delete-other-windows)
   (window-geometry-private)
@@ -62,6 +94,7 @@
     (window-geometry-say "split body end %d" (nth 2 body-b)))
   (window-geometry-private)
   (delete-other-windows)
+  (window-geometry-per-window)
   (dolist (side '(left nil right))
     (set-frame-parameter nil 'vertical-scroll-bars side)
     (if side

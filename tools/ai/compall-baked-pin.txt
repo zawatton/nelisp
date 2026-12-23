@@ -544,3 +544,11 @@ files--note-undoable-change
 # Callees of functions pinned for r181: byte code would run them on the word VM.
 files--undo-point-context
 file-regular-p
+emacs-window--fringe-settings
+emacs-window--scroll-bar-settings
+emacs-window--set-decoration
+emacs-window--set-fringes
+emacs-window--set-scroll-bars
+emacs-window--apply-buffer-decorations
+emacs-window--decoration-excess
+nelisp-gui-pango--window-decorations

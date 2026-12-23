@@ -9,6 +9,13 @@ split body order t
 split body end 728
 window parameters (nil nil)
 private frame parameters nil
+dec-default fringes (8 8 nil nil) bars (nil 2 t nil 0 t nil) body 80 720 x 8 728 current (right) bar-width 16 posn (0 . 0)
+dec-fringes fringes (16 4 nil nil) bars (nil 2 t nil 0 t nil) body 79 716 x 16 732 current (right) bar-width 16 posn (0 . 0)
+dec-bar30-left fringes (8 8 nil nil) bars (30 4 left nil 0 nil nil) body 78 706 x 38 744 current (left) bar-width 30 posn (0 . 0)
+dec-bar0 fringes (8 8 nil nil) bars (0 0 nil nil 0 nil nil) body 81 736 x 8 744 current (nil) bar-width 0 posn (0 . 0)
+dec-bar-default fringes (8 8 nil nil) bars (nil 2 t nil 0 nil nil) body 80 720 x 8 728 current (right) bar-width 16 posn (0 . 0)
+dec-buffer-local fringes (20 0 nil nil) bars (24 3 left nil 0 t nil) body 78 708 x 44 752 current (left) bar-width 24 posn (0 . 0)
+dec-margins fringes (20 0 nil nil) bars (24 3 left nil 0 t nil) body 73 663 x 71 734 current (left) bar-width 24 posn (0 . 0)
 bar-left total 84 pixel (0 0 752 630) body (24 0 744 612) bar (left)
 bar-nil bars (nil) body 8 8
 bar-right total 84 pixel (0 0 752 630) body (8 0 728 612) bar (right)

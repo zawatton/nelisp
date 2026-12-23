@@ -3275,6 +3275,46 @@ the region."
                 offset (+ offset extent)
                 rest (cdr rest))))
       boxes)))
+(defvar emacs-window--decorations-dirty)
+
+;; The frame's fringe widths while a painter has the two fringe variables
+;; bound to one window's widths.
+(defvar nelisp-gui-pango--frame-fringes nil)
+
+(defun nelisp-gui-pango--window-decorations (window frame)
+  "Return WINDOW's fringes and vertical scroll bar on FRAME.
+This is the one reader of the per-window settings: a plist with
+:left-fringe, :right-fringe, :scrollbar-width (pixels), :side (left,
+right or nil) and :excess (pixels beyond the frame's defaults)."
+  (let* ((parameters (emacs-window-parameters window))
+         (fringes (cdr (assq 'emacs-window--fringes parameters)))
+         (bars (cdr (assq 'emacs-window--scroll-bars parameters)))
+         (frame-left (if nelisp-gui-pango--frame-fringes
+                         (car nelisp-gui-pango--frame-fringes)
+                       nelisp-gui-pango-left-fringe))
+         (frame-right (if nelisp-gui-pango--frame-fringes
+                          (cdr nelisp-gui-pango--frame-fringes)
+                        nelisp-gui-pango-right-fringe))
+         (frame-side (let ((side (emacs-frame-frame-parameter
+                                  frame 'vertical-scroll-bars)))
+                       (and (memq side '(left right)) side)))
+         (theme-width (max 0 (or (and (fboundp 'nelisp-gui-scrollbar-width)
+                                      (nelisp-gui-scrollbar-width))
+                                 0)))
+         (frame-bar (if frame-side theme-width 0))
+         (side (cond ((not bars) frame-side)
+                     ((eq (nth 1 bars) t) frame-side)
+                     (t (nth 1 bars))))
+         (bar (cond ((not side) 0)
+                    ((car bars))
+                    (t theme-width)))
+         (left (or (car fringes) frame-left))
+         (right (or (nth 1 fringes) frame-right)))
+    (list :left-fringe left :right-fringe right
+          :scrollbar-width bar :side (and (> bar 0) side)
+          :excess (- (+ left right bar)
+                     (+ frame-left frame-right frame-bar)))))
+
 (defun nelisp-gui-pango--window-geometry (window frame)
   "Return WINDOW's shared frame-pixel intervals on FRAME.
 Split-node proportions place pixel boxes from the root to each leaf.  This
@@ -3299,16 +3339,15 @@ contains further splits."
                (emacs-window--realized-pixel-layout-valid-p root)))
          (boxes (nelisp-gui-pango--collect-window-boxes
                  root 0 content-width realized))
-         (side (emacs-frame-frame-parameter frame 'vertical-scroll-bars))
+         (decorations (nelisp-gui-pango--window-decorations window frame))
+         (side (plist-get decorations :side))
          ;; GNU reserves the scroll-bar column in the minibuffer window too
          ;; (blank there; `window-scroll-bars' and `window-body-width' of
          ;; the minibuffer equal a body window's), so the echo area and
          ;; minibuffer wrap at the same column as other windows.
-         (scrollbar-width
-          (if (memq side '(left right))
-              (max 0 (or (and (fboundp 'nelisp-gui-scrollbar-width)
-                              (nelisp-gui-scrollbar-width)) 0))
-            0)))
+         (scrollbar-width (plist-get decorations :scrollbar-width))
+         (left-fringe (plist-get decorations :left-fringe))
+         (right-fringe (plist-get decorations :right-fringe)))
     (let* ((box (cdr (assq window
                            (mapcar (lambda (entry) (cons (car entry) (cdr entry)))
                                    boxes))))
@@ -3322,13 +3361,14 @@ contains further splits."
                         ((eq side 'right) right)
                         (t right)))
            (margin (* nelisp-gui-pango-margin cell-width))
-           (text-left (+ left nelisp-gui-pango-left-fringe margin))
-           (text-right (- right nelisp-gui-pango-right-fringe margin)))
+           (text-left (+ left left-fringe margin))
+           (text-right (- right right-fringe margin)))
       (list :left left :right right :top top-pixels :bottom bottom-pixels
             :box-left box-left :box-right box-right
             :text-left text-left :text-right text-right
             :grid-origin (- text-left (* left-column cell-width))
-            :scrollbar-x bar-x :scrollbar-width scrollbar-width))))
+            :scrollbar-x bar-x :scrollbar-width scrollbar-width
+            :left-fringe left-fringe :right-fringe right-fringe))))
 
 ;;; GNU font queries for the XCB frame.  The batch providers answer for a
 ;;; text terminal ("Window system frame should be used"); GNU code such as
@@ -3973,17 +4013,16 @@ Rows already painted keep their old background until a full paint."
 (defvar nelisp-gui-pango--native-window-fringes nil)
 
 (defun nelisp-gui-pango--window-fringes (&optional window)
-  "GNU `window-fringes' for XCB windows: the realized fringe widths.
-A width the provider reports for the window itself (a positive number)
-is kept; only an unset (nil or 0) width becomes the frame's realized one."
-  (let ((result (funcall nelisp-gui-pango--native-window-fringes window)))
-    (if (nelisp-gui-pango--gui-frame-p
-         (ignore-errors (window-frame (or window (selected-window)))))
-        (list (if (and (integerp (nth 0 result)) (> (nth 0 result) 0))
-                  (nth 0 result) nelisp-gui-pango-left-fringe)
-              (if (and (integerp (nth 1 result)) (> (nth 1 result) 0))
-                  (nth 1 result) nelisp-gui-pango-right-fringe)
-              (nth 2 result) (nth 3 result))
+  "GNU `window-fringes' for XCB windows: (LEFT RIGHT OUTSIDE PERSISTENT)."
+  (let ((result (funcall nelisp-gui-pango--native-window-fringes window))
+        (window (or window (selected-window))))
+    (if (nelisp-gui-pango--gui-frame-p (window-frame window))
+        (let ((geometry (nelisp-gui-pango--window-decorations
+                         window (nelisp-gui-pango--current-frame)))
+              (settings (emacs-window--fringe-settings window)))
+          (list (plist-get geometry :left-fringe)
+                (plist-get geometry :right-fringe)
+                (nth 2 settings) (nth 3 settings)))
       result)))
 
 (defun nelisp-gui-pango--install-query (symbol function saved)
@@ -4364,6 +4403,14 @@ accessor."
          (buffer (emacs-window-window-buffer window))
          (geometry (nelisp-gui-pango--window-geometry window frame))
          (truncate-p (nelisp-gui-pango--window-truncate-lines-p window buffer))
+         (nelisp-gui-pango--frame-fringes
+          (or nelisp-gui-pango--frame-fringes
+          (cons nelisp-gui-pango-left-fringe
+          nelisp-gui-pango-right-fringe)))
+         (nelisp-gui-pango-left-fringe
+          (plist-get geometry :left-fringe))
+         (nelisp-gui-pango-right-fringe
+          (plist-get geometry :right-fringe))
          (no-special-glyphs
           (and (fboundp 'emacs-frame-frame-parameter)
                (emacs-frame-frame-parameter frame 'no-special-glyphs)))
@@ -4896,6 +4943,7 @@ PREVIOUS is the renderer's retained state."
                         (bound-and-true-p nelisp-gui-tooltip--state)
                         (> (or (bound-and-true-p emacs-minibuffer--depth) 0) 0)))
                (nelisp-gui-pango--retained-echo-p previous)
+               (not emacs-window--decorations-dirty)
                (= (nth 3 scene) nelisp-gui-pango-left-fringe)
                (= (nth 4 scene) nelisp-gui-pango-right-fringe)
                (= (nth 5 scene) nelisp-gui-pango-margin)
@@ -4946,6 +4994,10 @@ PREVIOUS is the renderer's retained state."
               (let* ((frame (nelisp-gui-pango--current-frame))
                      (edges (nth 1 window-scene))
                      (geometry (nth 2 window-scene))
+                     (nelisp-gui-pango--frame-fringes
+                      (cons nelisp-gui-pango-left-fringe nelisp-gui-pango-right-fringe))
+                     (nelisp-gui-pango-left-fringe (plist-get geometry :left-fringe))
+                     (nelisp-gui-pango-right-fringe (plist-get geometry :right-fringe))
                      (row-height (emacs-frame-frame-char-height frame))
                      (nelisp-gui-pango--body-y-offset (emacs-frame-pixels-body-y 0 frame))
                      (body-top (+ nelisp-gui-pango--body-y-offset
@@ -5041,7 +5093,8 @@ retained matrix."
          (not (or (bound-and-true-p nelisp-gui-menu--popup)
                   (bound-and-true-p nelisp-gui-menu--dropdowns)
                   (bound-and-true-p nelisp-gui-tooltip--state)))
-         (= (nth 3 scene) nelisp-gui-pango-left-fringe)
+         (not emacs-window--decorations-dirty)
+               (= (nth 3 scene) nelisp-gui-pango-left-fringe)
          (= (nth 4 scene) nelisp-gui-pango-right-fringe)
          (= (nth 5 scene) nelisp-gui-pango-margin)
          (nelisp-gui-pango--retained-scrollbar-p
@@ -5120,6 +5173,7 @@ Fall back when the change affects window layout or any row outside the edit."
                ;; Line numbers always decline: do so before the rebuild.
                (not (aref old 16))
                (null (nth 5 previous))
+               (not emacs-window--decorations-dirty)
                (= (nth 3 scene) nelisp-gui-pango-left-fringe)
                (= (nth 4 scene) nelisp-gui-pango-right-fringe)
                (= (nth 5 scene) nelisp-gui-pango-margin)
@@ -5248,6 +5302,10 @@ Fall back when the change affects window layout or any row outside the edit."
             (let* ((frame (nelisp-gui-pango--current-frame))
                    (edges (nth 1 window-scene))
                    (geometry (nth 2 window-scene))
+                   (nelisp-gui-pango--frame-fringes
+                    (cons nelisp-gui-pango-left-fringe nelisp-gui-pango-right-fringe))
+                   (nelisp-gui-pango-left-fringe (plist-get geometry :left-fringe))
+                   (nelisp-gui-pango-right-fringe (plist-get geometry :right-fringe))
                    (row-height (emacs-frame-frame-char-height frame))
                    (nelisp-gui-pango--body-y-offset
                     (emacs-frame-pixels-body-y 0 frame))
@@ -5395,7 +5453,8 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
          (previous (aref r 9))
          (reuse-scene
           (nelisp-gui-pango--reuse-scene-p
-           previous windows nelisp-gui-pango-force-paint
+           previous windows
+           (or nelisp-gui-pango-force-paint emacs-window--decorations-dirty)
            (and (boundp 'nelisp-gui-frontend--paint-needed)
                 nelisp-gui-frontend--paint-needed)))
          (window-scenes
@@ -5449,7 +5508,10 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                                 emacs-special-buffers-echo-message)
                            (and (boundp 'emacs-minibuffer--depth)
                                 emacs-minibuffer--depth)))
-         (full (or nelisp-gui-pango-force-paint (not (equal scene (car previous)))))
+         (full (or nelisp-gui-pango-force-paint
+                   (prog1 emacs-window--decorations-dirty
+                     (setq emacs-window--decorations-dirty nil))
+                   (not (equal scene (car previous)))))
          ;; A new scene evaluates the items of a displayed menu or tool bar,
          ;; which can run Lisp.  Every key of the command loop builds one.
          (_ (unless (or reuse-scene
@@ -5485,6 +5547,14 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                (window-scene (assq w window-scenes))
                (geometry (nth 2 window-scene))
                (buffer (emacs-window-window-buffer w))
+               (nelisp-gui-pango--frame-fringes
+                (or nelisp-gui-pango--frame-fringes
+                (cons nelisp-gui-pango-left-fringe
+                nelisp-gui-pango-right-fringe)))
+               (nelisp-gui-pango-left-fringe
+                (plist-get geometry :left-fringe))
+               (nelisp-gui-pango-right-fringe
+                (plist-get geometry :right-fringe))
                (number-mode
                 (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
                (truncate-p
