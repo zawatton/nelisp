@@ -83868,6 +83868,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                    (+ sc ,nelisp-rx-scratch-interval-offset))
                (seq (ptr-write-u64 (+ (nl_word_payload state) 8) (* 8 8) (+ (* character 4) 1))
                     -4)))))))
+    ;; The wide syntax cache uses four raw words after the decline opcode.
+    ;; Clear them for each execution: char-table writes, switched tables and
+    ;; raw edits to syntax conses between executions must all be visible.
     ;; The context's cursor (byte offset, character index) starts at START, so
     ;; a search does not count characters from the start of the text.  SB is
     ;; a logical byte offset of the subject, as POS in `m5_rx_syntax_at'.
@@ -83876,6 +83879,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
        ;; An empty interval: `nl_syntax_override_at' reads it again.
        (ptr-write-u64 sc ,(+ nelisp-rx-scratch-interval-offset 8) 0)
        (ptr-write-u64 sc ,nelisp-rx-scratch-interval-offset 0)
+       (ptr-write-u64 sc ,(+ nelisp-rx-scratch-decline-opcode-offset 8) 0)
+       (ptr-write-u64 sc ,(+ nelisp-rx-scratch-decline-opcode-offset 16) 0)
+       (ptr-write-u64 sc ,(+ nelisp-rx-scratch-decline-opcode-offset 24) 0)
+       (ptr-write-u64 sc ,(+ nelisp-rx-scratch-decline-opcode-offset 32) 0)
        (if (= (nl_val_tag context) 8)
           (if (>= (nl_vector_length context) 9)
               (let* ((slots (+ (nl_word_payload context) 8)))
@@ -83994,7 +84001,16 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ,(nelisp-nk-chars-form 'nk_chars_word_boundary)
     (defun m5_rx_syntax (sm c sc)
       (if (< c 128) (m5_rx_sy (+ sm 1024) c)
-        (nk_chars_syntax_code (ptr-read-u64 sm ,(* (- nelisp-rx-context-syntax-slot nelisp-rx-context-map-slot) 8)) c (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))))
+        (let* ((index (+ ,(+ nelisp-rx-scratch-decline-opcode-offset 8)
+                         (* (logand (logxor c (shr c 5)) 3) 8)))
+               (memo (ptr-read-u64 sc index)))
+          ;; Pack the character with the syntax code biased by two. A zero
+          ;; word is empty because only characters >= 128 reach this cache.
+          (if (= c (shr memo 9)) (- (logand memo 511) 2)
+            (let* ((code (nk_chars_syntax_code
+                          (ptr-read-u64 sm ,(* (- nelisp-rx-context-syntax-slot nelisp-rx-context-map-slot) 8))
+                          c (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))))
+              (seq (ptr-write-u64 sc index (+ (shl c 9) (+ code 2))) code))))))
     ;; Wide boundary path; ASCII callers retain the original inlinable body.
     ;; REF: tools/ai/rxnative/refvm.el::rxn-bnd. Shared text/syntax/category helpers.
     (defun m5_rx_bnd_wide (tp n pos op sm huni sc)
