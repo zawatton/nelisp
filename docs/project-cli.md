@@ -651,3 +651,32 @@ Package resolution and lock files are implemented under the contract linked
 above. The Linux project bundle has local installation coverage; publishing it
 and porting the frontend to NeLisp remain separate acceptance milestones.
 See the implementation map for the full strategy scope.
+
+## Executable build census on r178
+
+The untouched reference was `82acc15d1`, tested on Linux x86-64 with a four-CPU
+quota, GNU Emacs 31.1, and an 8 GiB virtual-memory limit. The first standalone
+reader build produced the executable and its cold image in 900.246 s. Generated
+vendor bytecode appeared during the build, so the build-stamp tool reported a
+changed input set and declined to publish an up-to-date stamp.
+
+| Step | Owner on r178 | Work shared across projects |
+| --- | --- | --- |
+| Find and validate the TOML manifest, read the lock, verify locked sources and stage the source snapshot | Python frontend | The workflow is shared. Source bytes and dependency identities vary. |
+| Start `emacs -Q --batch`, load the compiler and read the snapshot without evaluating it | GNU Emacs | Compiler initialization is shared. Source validation and entry construction vary. |
+| Construct the application data unit, including any profile code or debug digest | GNU Emacs | The layout is shared. The data bytes vary. |
+| Compile the entry adapter, prepare the reader and resolve runtime-unit cache entries | GNU Emacs | The entry adapter and runtime units are shared. A warm cache avoids recompiling matching units. |
+| Assemble stack maps and link the final ELF, with optional symbol reduction | GNU Emacs | Stack maps and most linked bytes are shared. The link runs for each build. |
+| Validate the ELF, hash the executable, and publish the executable and metadata | Python frontend | The workflow is shared. The output path and digests vary. |
+
+The legacy executable acceptance test timed out at 300 s on its first
+application build. An empty `PATH` made the old build fail immediately with its
+host Emacs requirement. This came from the application-build subprocess, even
+though the checkout already had a runnable NeLisp.
+
+The base project CLI, test runner and manifest suites passed. The GNU-hosted
+ELF, PE, Mach-O, static-linker and COM suites passed all 276 ERT cases.
+Wine 10 ran the PE DLL loader and the COM activation, wide-buffer, registry
+and thread-frame suites. The missing-export controls failed for both PE and
+COM. The COM suites also exercised a bad IID, registration rollback and the
+shared-stack-slot negative control.
