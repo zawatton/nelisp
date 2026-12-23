@@ -1,31 +1,31 @@
 selfgate-receipt v1
 status: FAIL
-tree: 560a41d12ee49ff8a598bceec9e85d89b13f6b73
-commit: 9596c729c4df7f56f085172483eaa6d800fb11cf
+tree: 188891ded113a77e5108fc7ee994e4f7950df3d7
+commit: 1dd492ce8733d53313e97fa9d8b0748c531900fe
 base: 82acc15d173bacb182c4224993a3d6b549076c66
 targets: natentry-available
-date: 2026-12-23T16:50Z
-binary-sha256: 1c5ae2f667ab10bebde92b9ed2413866a46a9d9c6e792e3db59a657d0891d989
-dump-sha256: 6b3b145c6ab9e6dfaba02b03bc1c9ec1b4601221ff0a0190b9fa45eb047e0849
-ok tier-static (tier-precheck: PASS callees checked=4 base=origin/lane/speed-base-r178)
+date: 2026-12-23T18:43Z
+binary-sha256: cc0105c73341bf7eb457d04678b74f78c8a174b9a6736f06a0bab567d4e5bfc5
+dump-sha256: 80e998311a2ef9e45f591b09c5cfd1b5718b55057427bafdb9ffb265785cad95
+ok tier-static (tier-precheck: PASS callees checked=8 base=origin/lane/speed-base-r178)
 ok vendor
 ok rust
 ok pins
 tier: PASS (GATE-COUNT checked=21552 findings=0 promotions=1 allowed=0)
 tier base artifacts: 737cd979d990b98d39e809e4f645fd65a43447bdbd55846f9b7b604944c81b69 5719065b1c19b87acc538b730c40fba1eb0880eef692819c7417b6f3fbe405d9 
-tier candidate artifacts: 1c5ae2f667ab10bebde92b9ed2413866a46a9d9c6e792e3db59a657d0891d989 6b3b145c6ab9e6dfaba02b03bc1c9ec1b4601221ff0a0190b9fa45eb047e0849 
-ok goldens (8 checked with GNU Emacs 31.1)
-FAIL par: rows failing that pass on the base: par-compiled-core par-elc-load par-native-comp-async-responsive par-r96-dired-timestamps par-time-encode-components
+tier candidate artifacts: cc0105c73341bf7eb457d04678b74f78c8a174b9a6736f06a0bab567d4e5bfc5 80e998311a2ef9e45f591b09c5cfd1b5718b55057427bafdb9ffb265785cad95 
+ok goldens (9 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-compiled-core par-elc-load par-r96-dired-timestamps par-time-encode-components
 ok owed (184 tests)
 ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
 ok bundle specials (files=382 functions=9372 without-source=0 lost=0)
-FAIL size: payload 12265257 bytes > base 12142181 + 128
+FAIL size: payload 12267530 bytes > base 12142181 + 128
 ok unsafe (4 <= base 4)
 ir backend: pmc (vcd/prw/ldsw/pf-insert retain Callgrind)
 ir reference: historical ir-baseline.tsv
 ir rows use the shared measure-ir.sh runner
 FAIL ir: shared measurement helper failed
-work: /workspace/scratch/natentry1-tools/default-gate-ir-fixtures
+work: /workspace/scratch/natentry1-tools/review/ship-gate-fixtures
 FAIL ir: shared measurement helper did not return the complete ordered baseline row set
 FAIL ir: target natentry-available is not a row in ir-baseline.tsv
 ir rows: 
