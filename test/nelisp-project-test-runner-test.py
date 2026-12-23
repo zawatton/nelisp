@@ -128,7 +128,7 @@ class ProjectTestRunner(unittest.TestCase):
         source = self.project / "src/main.nl"
         source.write_text(source.read_text() + '(error "do not evaluate discovery")\n')
         result = subprocess.run([sys.executable, str(CLI), "test", "--list", "--json"], cwd=self.project,
-                                env=dict(os.environ, NELISP_BIN=str(self.project / "missing-runtime")),
+                                env=dict(os.environ, EMACS=str(self.project / "missing-emacs")),
                                 capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
         report = json.loads(result.stdout)
