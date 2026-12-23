@@ -284,6 +284,7 @@ if [ "$PROJECT_CLI" -eq 1 ]; then
   mv "$STAGE_DIR/bin/nelisp" "$STAGE_DIR/libexec/nelisp-runtime"
   STAGED_RUNTIME_PATH="libexec/nelisp-runtime"
   bash tools/build-project-runtime.sh "$EMACS_BIN" "$STAGE_DIR/libexec/nelisp-app-runtime"
+  python3 tools/nelisp_project_payload.py "$STAGE_DIR/libexec"
   cp bin/nelisp "$STAGE_DIR/bin/nelisp"
   cp bin/nelisp-lsp "$STAGE_DIR/bin/nelisp-lsp"
   cp tools/nelisp-project.py tools/nelisp_*.py "$STAGE_DIR/tools/"
