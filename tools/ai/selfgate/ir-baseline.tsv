@@ -332,3 +332,8 @@ fbcf	2000	1262
 cbcf	2000	1594
 ptcf	2000	4073
 atcf	2000	1524
+
+# Regexp string operations on untouched 2ef581a7a (Callgrind 3.24.0).
+rxstr-replace	3000	281481	verify
+rxstr-split	3000	84391	verify
+rxstr-match	3000	37658	verify
