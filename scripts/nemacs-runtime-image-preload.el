@@ -146,7 +146,8 @@ must use the same spelling, including for deferred Custom initializers."
                       ;; `nemacs-tramp-setup' calls `require' dynamically
                       ;; after session start.
                       (concat repo-root "/vendor/emacs-lisp/net")
-                      (concat repo-root "/vendor/emacs-lisp/calendar"))
+                      (concat repo-root "/vendor/emacs-lisp/calendar")
+                      (concat repo-root "/lisp"))
                 load-path))
   t)
 

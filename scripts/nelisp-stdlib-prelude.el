@@ -22438,13 +22438,36 @@ If FUNC is a function alias, return the function alias chain."
 (unless (boundp 'debugger-stack-frame-as-list)
   (defvar debugger-stack-frame-as-list nil
     "Non-nil means display call stack frames as lists."))
-;; GNU's data.c answers nil when Emacs was built without native compilation.
+(defvar nelisp-comp--available 'unprobed
+  "Cached native compiler availability for the current process.")
+(defvar nelisp-comp--backend-probe-function nil
+  "Availability probe supplied by the optional compiler library.")
+
+(defvar after-load-alist nil)
+
 (unless (fboundp 'native-comp-available-p)
   (defun native-comp-available-p ()
-    "Return non-nil if native compilation support is built-in."
-    ;; A leaf probe verifies the loader, but does not establish general
-    ;; compiler support. Only a compiler worker enables the GNU driver.
-    (featurep 'native-compile)))
+    "Return non-nil if this process can compile and load native Lisp."
+    (if (eq nelisp-comp--available 'unprobed)
+        (setq nelisp-comp--available
+              (let ((nelisp-comp--available nil)
+                    (saved-match-data (match-data)))
+                (unwind-protect
+                    (save-excursion
+                      (condition-case nil
+                          (and (require 'nelisp-comp nil t)
+                               (funcall nelisp-comp--backend-probe-function))
+                        (error nil)))
+                  (set-match-data saved-match-data))))
+      nelisp-comp--available))
+  (autoload 'comp-ensure-native-compiler "comp-common")
+  (autoload 'native-elisp-load "emacs-cc-comp-2")
+  ;; GNU's guard checks the feature before querying availability. Set up
+  ;; the advice when comp-common loads, including on a bare reader boot.
+  (push '(comp-common
+          (lambda ()
+            (advice-add 'comp-ensure-native-compiler :before #'native-comp-available-p)))
+        after-load-alist))
 ;; GNU 31.1 subr.el error-object accessors (verbatim, guarded); GNU ert.el's
 ;; `should-error' calls `error-has-type-p'.
 (unless (fboundp 'error-type-p)
@@ -33607,7 +33630,6 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
                 #'nelisp--n5-execve-with-default-sigpipe)))
 ;; GNU after-load functions are loaded AFTER this prelude during fresh boot.
 ;; Register a named callback directly; no early eval-after-load dependency.
-(defvar after-load-alist nil)
 (if (featurep 'nelisp-stdlib-os)
     (nelisp--n5-install-os-exec-hook)
   (let ((entry (assq 'nelisp-stdlib-os after-load-alist)))

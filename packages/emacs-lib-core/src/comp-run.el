@@ -87,7 +87,7 @@ by `nelisp-comp-async--queue-late'."
     pending))
 
 (defconst nelisp-comp-async--capability 'constant-leaf
-  "Compilation unit shape currently supported by the NeLisp worker.")
+  "Compilation unit shape supported by the deferred native loader.")
 
 (defun nelisp-comp-async--skip-unsupported (file)
   "Return non-nil if FILE should stay on bytecode at the current capability."
@@ -333,12 +333,12 @@ by `nelisp-comp-async--queue-late'."
                   (funcall select file))))))
     (cl-letf (((symbol-function 'comp--run-async-workers)
                #'nelisp-comp-async--schedule)
-              ;; Selection can enqueue fallbacks even when the probe failed.
-              ((symbol-function 'comp-ensure-native-compiler) #'ignore)
               ((symbol-function 'native--compile-async-skip-p)
                (lambda (file load predicate)
                  (or (funcall skip file load predicate)
-                     (nelisp-comp-async--skip-unsupported file))))
+                     ;; Late loading still uses the deferred leaf registrar.
+                     (and (eq load 'late)
+                          (nelisp-comp-async--skip-unsupported file)))))
               ((symbol-function 'comp-el-to-eln-filename)
                (lambda (file)
                  ;; Let GNU create and check the directory before enqueueing.
