@@ -1,0 +1,31 @@
+selfgate-receipt v1
+status: FAIL
+tree: 9c444f2eeafbada84f00500794434a46848046ec
+commit: 3f25e204e2585ac4e225c1f57fb6117ffa4ada64
+base: 82acc15d173bacb182c4224993a3d6b549076c66
+targets: none
+date: 2026-12-23T20:59Z
+binary-sha256: 4fc74b17016a387f72c728472577d3b485aba372afef329f782e2b01e5f34aae
+dump-sha256: d44974f5de8ae8bd5c417793812f4ca8b39b8ece91f8cb61bf259e56c8f8b755
+ok tier-static (tier-precheck: PASS callees checked=0 base=origin/lane/speed-base-r178)
+ok vendor
+ok rust
+ok pins
+tier: PASS (GATE-COUNT checked=21564 findings=0 promotions=0 allowed=0)
+tier base artifacts: 4fc74b17016a387f72c728472577d3b485aba372afef329f782e2b01e5f34aae d44974f5de8ae8bd5c417793812f4ca8b39b8ece91f8cb61bf259e56c8f8b755 
+tier candidate artifacts: 4fc74b17016a387f72c728472577d3b485aba372afef329f782e2b01e5f34aae d44974f5de8ae8bd5c417793812f4ca8b39b8ece91f8cb61bf259e56c8f8b755 
+ok goldens (0 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-comp-limple-unit par-comp-subr-x-census par-compiled-core par-elc-load par-native-comp-async-cleanup par-native-comp-async-internal-error par-native-comp-async-queue par-native-comp-async-responsive par-native-comp-jit-redefinition par-native-comp-load-swap par-native-loop-gc par-process-environment par-process-spawn par-r96-dired-timestamps par-time-encode-components
+ok owed (184 tests)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok bundle specials (files=382 functions=9381 without-source=0 lost=0)
+FAIL size: payload 12256351 bytes > base 12142181 + 128
+ok unsafe (4 <= base 4)
+ir backend: callgrind (vcd/prw/ldsw/pf-insert retain Callgrind)
+ir reference: historical ir-baseline.tsv
+ir rows use the shared measure-ir.sh runner
+FAIL ir: shared measurement helper failed
+measure-ir: skn/skjs require staged SELFGATE_DDSKK; see tools/ai/selfgate/stage-skn.sh
+FAIL ir: shared measurement helper did not return the complete ordered baseline row set
+ir rows: 
+ir-table:
