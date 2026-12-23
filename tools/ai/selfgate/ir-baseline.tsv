@@ -332,3 +332,32 @@ fbcf	2000	1258
 cbcf	2000	1594
 ptcf	2000	4077
 atcf	2000	1519
+
+# opchar1 result-retaining bytecode on r178 (82acc15d1), Callgrind 3.24.0.
+opchar1-string-replace	20000	13660	verify
+opchar1-char-equal	20000	34163	verify
+opchar1-upcase-initials	20000	96847	verify
+opchar1-capitalize	20000	147847	verify
+opchar1-char-width	20000	11526	verify
+opchar1-string	20000	14373	verify
+opchar1-downcase-char	20000	6321	verify
+opchar1-string-width-japanese	20000	16569	verify
+opchar1-upcase-char	20000	6395	verify
+opchar1-string-width-ascii	20000	13390	verify
+opchar1-downcase-string	20000	10867	verify
+opchar1-string-prefix-p	20000	6137	verify
+opchar1-upcase-string	20000	10941	verify
+opchar1-string-to-number-int	20000	4840	verify
+opchar1-char-to-string	20000	4055	verify
+opchar1-number-to-string-int	20000	3871	verify
+opchar1-compare-strings	20000	5234	verify
+opchar1-string-trim	20000	26538	verify
+opchar1-make-string	20000	3300	verify
+opchar1-buffer-substring	20000	3559	verify
+opchar1-assoc-string	20000	3712	verify
+opchar1-substring	20000	3184	verify
+opchar1-number-to-string-float	20000	13897	verify
+opchar1-string-suffix-p	20000	2903	verify
+opchar1-string-to-number-float	20000	3292	verify
+opchar1-split-string	20000	14957	verify
+opchar1-string-join	20000	79	verify
