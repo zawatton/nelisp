@@ -164,3 +164,29 @@
           (prin1 (list 'anchored-suffix fold (length text) pattern
                        (looking-at pattern) (point) (match-data t)))
           (terpri))))))
+
+(let ((case-fold-search nil))
+  (with-temp-buffer
+    (insert (make-string 70 ?!) "éxab\n" (make-string 73 ?z) "byxx\n")
+    (dolist (gap '(1 64 73 150))
+      (goto-char gap)
+      (insert "!")
+      (delete-char -1)
+      (dolist (pattern '("[^x]*" "[^x]*x" "[^x]*a" "[^xy]*x" "[^xy]*" "[^\n]*"
+                         "\\([^x]*\\)x" "^.*$" "^.*a"))
+        (dolist (limit (list 69 (point-max)))
+          (goto-char (point-min))
+          (set-match-data '(1 1))
+          (let ((hit (re-search-forward pattern limit t)))
+            (prin1 (list 'terminal-repeat gap pattern limit hit (point) (match-data t)))
+            (terpri)))))))
+
+(with-temp-buffer
+  (let ((case-fold-search nil))
+    (insert (make-string 72 ?!) "yabx ~|")
+    (dolist (pattern '("[^xy]*x" "[^|~]*"))
+      (goto-char (point-min))
+      (set-match-data '(1 1))
+      (let ((hit (re-search-forward pattern nil t)))
+        (prin1 (list 'negated-exclusions pattern hit (point) (match-data t)))
+        (terpri)))))
