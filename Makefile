@@ -779,6 +779,10 @@ target/nelisp-app-runtime: tools/build-project-runtime.sh scripts/nelisp-project
                            scripts/nelisp-project-payload-start.el scripts/nelisp-standalone-build.el
 	bash tools/build-project-runtime.sh "$(EMACS)"
 
+.PHONY: project-runtime-windows
+project-runtime-windows:
+	bash tools/build-project-runtime.sh "$(EMACS)" target/nelisp-app-runtime.exe windows-x86_64
+
 project-build project-profile-build project-debug: project-runtime
 
 project-build:

@@ -12,8 +12,10 @@
 
 (defun nelisp-project-payload-start ()
   "Validate the version, bounds and digest before evaluating any application code."
-  (let* ((path "/proc/self/exe")
-         (size (nelisp--syscall-stat-field path 48))
+  (let* ((windows (eq system-type 'windows-nt))
+         (path (if windows (car nelisp-standalone-argv) "/proc/self/exe"))
+         (size (if windows (file-attribute-size (file-attributes path))
+                 (nelisp--syscall-stat-field path 48)))
          (footer-start (- size 160)))
     (unless (> footer-start 0)
       (error "Missing NeLisp application payload"))

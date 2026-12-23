@@ -11,6 +11,7 @@ PREFIX_SIZE = 96
 FOOTER_SIZE = 160
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
 LINUX = "linux-x86_64"
+WINDOWS = "windows-x86_64"
 ELF_MAGIC = b"\x7fELF\x02\x01\x01"
 ELF_MACHINE = b"\x02\x00\x3e\x00"
 
@@ -32,17 +33,21 @@ def verified_runtime(path):
     return data
 
 
-def runtime_path(root, release):
-    override = os.environ.get("NELISP_APP_RUNTIME")
+def runtime_path(root, release, target):
+    windows = target == WINDOWS
+    override = os.environ.get("NELISP_WINDOWS_RUNTIME" if windows else "NELISP_APP_RUNTIME")
     if override:
         path = Path(override).expanduser().resolve()
     else:
-        name = "nelisp-app-runtime"
+        name = "nelisp-app-runtime.exe" if windows else "nelisp-app-runtime"
         installed = root / "libexec" / name
         path = installed if installed.is_file() else root / "target" / name
     if release:
-        path = path.with_name(path.name + "-release")
+        name = path.stem + "-release.exe" if windows else path.name + "-release"
+        path = path.with_name(name)
     if not path.is_file():
+        if windows:
+            raise ValueError(f"no prebuilt Win64 application runtime at {path}; set NELISP_WINDOWS_RUNTIME")
         raise ValueError(f"no prebuilt application runtime at {path}; run make project-runtime or set NELISP_APP_RUNTIME")
     return path
 
