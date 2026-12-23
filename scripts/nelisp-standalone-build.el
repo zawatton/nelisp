@@ -85799,7 +85799,25 @@ retains the checkout default. Application outputs still go to OUTPUT."
            (if (if (< lb hnb) 1
                  (if (< (- hnb (if (= back 1) 0 sb)) probe-count) 1
                    (= (m5_rx_probe tp hnb probe-count probe fold) 0)))
-               (setq done 1) 0))
+               (setq done 1)
+             ;; The suffix may be the entire program. Otherwise the
+             ;; prefix still has to be searched in its original order.
+             (if (and (= back 0) (= anch 0) (>= (- lb sb) 64)
+                      (= ng 1) (= (logand pflags -7) 0))
+                 (let* ((pc entry) (count 0))
+                   (seq
+                    (while (< count probe-count)
+                      (let* ((op (m5_rx_w pp pc)))
+                        (if (or (= op 1) (= op 2))
+                            (seq (setq pc (+ pc (m5_rx_alen op)))
+                                 (setq count (+ count 1)))
+                          (setq count (+ probe-count 1)))))
+                    (if (and (= count probe-count) (= (m5_rx_w pp pc) 8)
+                             (= (m5_rx_w pp (+ pc 1)) 0))
+                        (seq (setq found (- hnb probe-count))
+                             (setq endb hnb) (setq done 1))
+                      0)))
+               0)))
          (while (if (= done 0) (< j nreg) 0)
            (seq (ptr-write-u64 (+ rb (* j 8)) 0 -1) (setq j (+ j 1))))
          (if (= (logand pflags 1) 1)
