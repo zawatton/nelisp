@@ -28,6 +28,8 @@
 #   par      every par row runs against the baked runtime dump and matches
 #            its .gnu golden (tools/ai/selfgate/run-par-dump-rows.py); rows
 #            that passed on BASE_REF and fail here are reported as LOST
+#   owed     the host ERT files of tools/ai/selfgate/owed.sh (directcall, gap
+#            buffer leaf, Subr object, standalone target) with $EMACS
 #   bare     cl-subseq and both artifact compiler kinds in a fresh bare boot
 #   specials no function in the bootstrap bundle binds a declared variable
 #            lexically (tools/ai/check-bundle-specials.el)
@@ -216,6 +218,15 @@ EOF
   lost=$(comm -23 <(echo $bad | tr ' ' '\n' | sort -u | sed '/^$/d') <(echo $known | tr ' ' '\n' | sort -u))
   if [ -n "$lost" ]; then fail "par: rows failing that pass on the base: $(echo $lost)"
   else note "ok par ($(tail -1 "$work/par.log"))"; fi
+fi
+
+# --- owed -----------------------------------------------------------------
+if owed=$(SELFGATE_CPUS=$cpus EMACS=${EMACS:-$emacs} \
+          bash tools/ai/selfgate/owed.sh "$work/owed"); then
+  note "$owed"
+else
+  status=FAIL
+  note "${owed:-FAIL owed: the runner did not report}"
 fi
 
 # --- bare boot ------------------------------------------------------------

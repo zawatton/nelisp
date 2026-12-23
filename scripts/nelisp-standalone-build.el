@@ -1132,8 +1132,9 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; data addresses (16 rows).  Zero-fresh on every start.
      464
      ;; `nl_smd_cache': the match-state leaves' symbol words and their
-     ;; compaction epoch.  Zero-fresh on every start.
-     64
+     ;; compaction epoch; from +64 those of `looking-at'.  Zero-fresh on every
+     ;; start.
+     256
      ;; Write masks indexed by a hash of each watched cons address.
      (ash 1 nelisp-standalone--fx-cons-filter-bits)
      ;; FX table storage validated and watched for a structural epoch.
@@ -15575,6 +15576,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--gb-find-nonascii") :word . (nl_gb_nonascii_w args env))
     ((:lit "set-match-data") :word . (nl_smd_w args env))
     ((:lit "match-data") :word . (nl_md_w args env))
+    ((:lit "looking-at") :word . (nl_la_w args env))
     ((:lit "nelisp--gb-overwrite") :word . (nl_gb_wprim_w 78 args env))
     ((:lit "nelisp--gb-insert-file") :word . (nl_gb_wprim_w 81 args env))
     ;; Private fixture for the opaque byte-code object storage tests. This
@@ -50365,7 +50367,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--intern-table-symbols nelisp--match-data-words match-data)
     ((1 . 1) nelisp--nconc-tail)
     ((1 . 2)
-      nelisp--set-match-data set-match-data nelisp--profiler-control)
+      nelisp--set-match-data set-match-data nelisp--looking-at looking-at nelisp--profiler-control)
     ((0 . many)
       * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
@@ -57825,7 +57827,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--gb-substring" "nelisp--gb-find-char" "nelisp--gb-count-nl" "nelisp--gb-overwrite" "nelisp--gb-insert-file"
     "nelisp--gb-find-nonascii"
     ;; match state
-    "nelisp--set-match-data" "nelisp--match-data-words"
+    "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at"
     ;; List search hot paths
     "memq" "member" "assq" "assoc" "rassoc" "rassq" "alist-get" "assoc-string"
     "try-completion" "all-completions" "test-completion" "unintern" "obarrayp"
@@ -60510,6 +60512,7 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
             "(defun match-data (&optional integers reuse reseat)\n"
             "  (nelisp--match-data integers reuse reseat))\n"
             "(when (fboundp 'nelisp--match-data-words)\n  (fset 'nelisp--match-data-reference (symbol-function 'nelisp--match-data))\n  (fset 'match-data (symbol-function 'nelisp--match-data-words)))\n"
+            "(when (fboundp 'nelisp--looking-at)\n  (fset 'nelisp--looking-at-reference (symbol-function 'looking-at))\n  (fset 'looking-at (symbol-function 'nelisp--looking-at)))\n"
             (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
             (nelisp-standalone--regexp-split-replace-src)
             ;; fix/small-primitives-parity: `current-time' derived from the
@@ -61881,6 +61884,7 @@ src', defensively, even though that path never actually loads
    "    (nelisp--match-data integers reuse reseat))\n  "
    "(when (fboundp 'nelisp--match-data-words)\n  (fset 'nelisp--match-data-reference (symbol-function 'nelisp--match-data))\n  (fset 'match-data (symbol-function 'nelisp--match-data-words)))\n"
    ")\n"
+   "(when (fboundp 'nelisp--looking-at)\n  (fset 'nelisp--looking-at-reference (symbol-function 'looking-at))\n  (fset 'looking-at (symbol-function 'nelisp--looking-at)))\n"
    "(unless (fboundp 'save-match-data)\n"
    (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
    ")\n"
@@ -63837,7 +63841,8 @@ has none."
 
 (defconst nelisp-standalone--subr-public-names
   '(("nelisp--set-match-data" . "set-match-data")
-    ("nelisp--match-data-words" . "match-data"))
+    ("nelisp--match-data-words" . "match-data")
+    ("nelisp--looking-at" . "looking-at"))
   "(PRIVATE . PUBLIC): builtins installed under PRIVATE whose Subr is named PUBLIC.
 Lisp moves such a Subr into the PUBLIC function cell, keeping its own function
 under another name, so `subr-name' and error data must say PUBLIC.")
@@ -76553,6 +76558,8 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     ;; Match state (WORD body in `nl_smd_leaf').
     ("nelisp--set-match-data" 144)
     ("nelisp--match-data-words" 145)
+    ;; `looking-at' (`nl_la_leaf').
+    ("nelisp--looking-at" 146)
     ;; Existing native command classifier, shared by every callback caller.
     ("commandp" 135)
     ;; bufnative: the buffer read path (WORD bodies in `nl_buf_leaf_run').
@@ -77096,7 +77103,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ,(if nelisp-standalone--callpath-disabled
              '(if (or (= id 1) (= id 87) (= id 88)
                       (and (>= id 90) (<= id 102))
-                      (and (>= id 123) (<= id 145))) 1 0)
+                      (and (>= id 123) (<= id 146))) 1 0)
            (let ((small (apply #'logior
                                (mapcar (lambda (entry) (ash 1 (+ entry 16)))
                                        '(-16 1 3 4 7 10 11))))
@@ -77107,7 +77114,7 @@ remains the reference. No production hit/fallback counters are emitted."
                   (if (< id -16) 0 (logand (shr ,small (+ id 16)) 1))
                 (if (< id 112)
                     (if (< id 87) 0 (logand (shr ,middle (- id 87)) 1))
-                  (if (< id 123) 0 (<= id 145)))))))
+                  (if (< id 123) 0 (<= id 146)))))))
       (defun nl_directcall_length_w (value)
         ;; Count only direct proper lists on the fast path. The checked
         ;; sequence implementation handles cycles, other kinds and errors.
@@ -77125,12 +77132,42 @@ remains the reference. No production hit/fallback counters are emitted."
           (let* ((length (vector-len value)))
             (if (and (>= length 0) (/= length 7)) (+ (shl length 2) 1) 0)))
          (t 0)))
+      (defun nl_directcall_looking_at (base argc result env)
+        (let* ((word (nl_la_leaf (ptr-read-u64 base 0)
+                                 (if (> argc 1) (ptr-read-u64 base 8) 3) env)))
+          (if (or (= word 3) (= word 7))
+              (seq (ptr-write-u64 result 0 word) 0)
+            ;; +208: 1 when the Lisp definition can run at once; 0 when
+            ;; the generic route must run it to fill the memo row.
+            (seq (ptr-write-u64 (data-addr nl_smd_cache) 208 (if (= word 0) 1 0))
+                 -3))))
+      (defun nl_la_declined (original base argc env out)
+        ;; The `looking-at' leaf declined.  Continue as the ordinary call of
+        ;; the Lisp definition on the same operand words, under the name the
+        ;; caller used; 2 leaves the call to the generic route.
+        (if (if (= (ptr-read-u64 (data-addr nl_smd_cache) 208) 1)
+                (if (= (nl_sym_direct_env_p env) 1) (/= (nl_smd_symbols 0) 0) 0)
+              0)
+            (let* ((known (nl_la_symbols 0))
+                   (reference (ptr-read-u64 (data-addr nl_smd_cache) 192))
+                   (def (nl_cl_unwrap (ptr-read-u64 (- reference 6) 24)))
+                   (rec (m5_fx_covered def argc env 0)))
+              (if (= rec 0) 2
+                (let* ((status (m5_fx_call_words rec original base argc env 0 out 0)))
+                  (if (= status 0) 0
+                    (if (or (= status -3) (= status -2)) 2 1)))))
+          2))
       (defun nl_directcall_match_state (id base argc result env)
-        ;; `match-data' (145) and `set-match-data' (144); -3 declines.
+        ;; `match-data' (145), `set-match-data' (144) and `looking-at' (146);
+        ;; -3 declines.
+        (if (= id 146) (nl_directcall_looking_at base argc result env)
+          (nl_directcall_register_state id base argc result env)))
+      (defun nl_directcall_register_state (id base argc result env)
         (if (= id 145)
             (let* ((word (if (> argc 3) 0
                            (nl_md_leaf (if (> argc 0) (ptr-read-u64 base 0) 3)
-                                       (if (> argc 1) (ptr-read-u64 base 8) 3) env))))
+                                       (if (> argc 1) (ptr-read-u64 base 8) 3)
+                                       (if (> argc 2) (ptr-read-u64 base 16) 3) env))))
               (if (= word 0) -3 (seq (ptr-write-u64 result 0 word) 0)))
           (let* ((word (nl_smd_leaf (ptr-read-u64 base 0)
                                     (if (> argc 1) (ptr-read-u64 base 8) 3) env)))
@@ -77769,7 +77806,7 @@ remains the reference. No production hit/fallback counters are emitted."
             2
            (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                         (or (<= id 114) (= id 116) (and (>= id 122) (<= id 134))
-                            (and (>= id 136) (<= id 145))))
+                            (and (>= id 136) (<= id 146))))
                    (let* ((state (ptr-read-u64 env 176)))
                      (if (= state 0) 0 (< (ptr-read-u64 state 0) 32768)))
                  0)
@@ -77783,7 +77820,10 @@ remains the reference. No production hit/fallback counters are emitted."
                                   (nl_directcall_hash_run id base argc out env)
                                 (nl_directcall_run id base argc out env))
                             fast)))
-              (if (= st 0) 0 (if (= st -3) 2 1)))
+              (if (= st 0) 0
+                (if (= st -3)
+                    (if (= id 146) (nl_la_declined original base argc env out) 2)
+                  1)))
             ;; GNU Bcall records call_args directly (bytecode.c:792-797).
             ;; Push the same lazy argv in one operation.
             (let* ((name (if (= (logand original 7) 6) original
@@ -77805,7 +77845,8 @@ remains the reference. No production hit/fallback counters are emitted."
                                 (nl_directcall_run id base argc out env))
                             fast)))
                   (if (= st -3)
-                      (seq (nl_n4_finish_w 0 env 0 frame) 2)
+                      (seq (nl_n4_finish_w 0 env 0 frame)
+                           (if (= id 146) (nl_la_declined original base argc env out) 2))
                     (let* ((w (nl_n4_finish_w (if (= st 0) (heap-read-u64 out 0) 0)
                                               env 0 frame)))
                       (if (= w 0) 1
@@ -84399,6 +84440,50 @@ retains the checkout default. Application outputs still go to OUTPUT."
                        (ptr-write-u64 header 8 (nl_imm_int cs))
                        (ptr-write-u64 header 16 (nl_imm_int ce))
                        (+ (* cs 2147483648) ce)))))))))
+    ;; `m5_rx_buffer_search' anchored at START on the characters [CB, CE) of
+    ;; BUFFER as the whole subject (GNU re_match_2 between BEGV and ZV).  START
+    ;; and the result are relative to CB.  -2 declines, -1 is no match.
+    (defun m5_rx_region_match (prog buffer cb ce start capw scr env)
+      (let* ((hint (nl_gb_record buffer)) (r (if (= hint 0) 0 (- hint 6)))
+             (store (if (= r 0) 0 (nl_gb_ok r))))
+        (if (or (= store 0) (/= (m5_unibyte_tag_p (sexp-tag prog)) 1)
+                (/= (m5_string_tag_p (sexp-tag scr)) 1)
+                (< (m5_strlen scr) ,nelisp-rx-scratch-minimum-bytes) (= capw 3)
+                (< cb 0) (< start 0) (< (- ce cb) start)
+                (> ce (sar (ptr-read-u64 r 120) 2))) -2
+          (let* ((pp (nl_bi_strptr prog)) (sc (nl_bi_strptr scr))
+                 (bytes (sar (ptr-read-u64 r 152) 2))
+                 (data (ptr-read-u64 store 24))
+                 (huni (if (= bytes (sar (ptr-read-u64 r 120) 2)) 1 0))
+                 (pflags (m5_rx_w pp 2))
+                 (d (+ sc ,nelisp-rx-scratch-gap-offset)) (tp (- 0 d))
+                 (bb (if (= huni 1) cb (nl_gb_c2b r data cb)))
+                 (eb (if (= huni 1) ce (nl_gb_c2b r data ce)))
+                 (chars (- ce cb)) (rb (- eb bb))
+                 (runi (if (= rb chars) 1 0))
+                 (sb (if (= runi 1) start
+                       (- (nl_gb_c2b r data (+ cb start)) bb)))
+                 (gap (sar (ptr-read-u64 r 144) 2))
+                 (size (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes))
+                 (flags (+ (* 2 chars) 1)))
+            ;; Syntax context (48) and category (16384) programs need more
+            ;; than the region.
+            (if (or (< bb 0) (< eb bb) (< sb 0) (> (m5_rx_w pp 0) 1000)
+                    (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
+                    (/= (logand pflags 16432) 0)) -2
+              (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))
+                  (if (= (logand pflags 65536) 0) -2 -1)
+                (seq
+                 (ptr-write-u64 d ,nelisp-nk-text-base-offset (+ data bb))
+                 (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (- gap bb))
+                 (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset size)
+                 (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
+                 (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
+                 (if (or (<= gap bb) (>= gap eb))
+                     (m5_rx_scan pp (+ data (if (<= gap bb) (+ size bb) bb)) rb start sb rb
+                                 flags capw sc -1 0 0 runi)
+                   (m5_rx_g_scan pp tp rb start sb rb
+                                 flags capw sc -1 0 0 runi)))))))))
     ;; PROG hay START LIMIT FLAGS(1 = only at START) CAPVEC SCRATCH; see above.
     ;; Negative LIM encodes one less than the negated backward start bound.
     ;; START remains the upper limit on how far a match may consume.
