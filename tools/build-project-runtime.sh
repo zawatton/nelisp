@@ -17,7 +17,7 @@ candidate="$(cd "$tmp" && pwd)/nelisp-app-runtime"
 NELISP_STANDALONE_TARGET="$target" \
   NELISP_STANDALONE_READER_OUTPUT="$candidate" NELISP_PROJECT_OUTPUT="$candidate" \
   "$emacs" -Q --batch -L lisp -L src -L scripts \
-  --eval '(setq load-prefer-newer t)' -l nelisp-project-build -f nelisp-project-build-runtime
+  --eval '(setq load-prefer-newer t)' -l tools/nelisp-project-runtime.el -f nelisp-project-build-runtime
 if [ "$target" = linux-x86_64 ]; then
   strip --strip-all --keep-symbol=_start -o "$candidate-release" "$candidate"
 else
