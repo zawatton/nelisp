@@ -7188,7 +7188,7 @@ path, which asks for a NUMBER first and only then for an integer."
 ;; are still skipped, which is what makes `(nconc (list 1) nil)' = (1).
 (defun nelisp--w302-json-options (args parse)
   "Validate ARGS and return [OBJECT-TYPE ARRAY-TYPE NULL FALSE]."
-  (unless (= (mod (length args) 2) 0)
+  (unless (= (logand (length args) 1) 0)
     (signal 'wrong-type-argument (list 'plistp args)))
   (let ((options (vector 'hash-table 'array :null :false)) (seen nil))
     (while args
@@ -32860,6 +32860,60 @@ Return nil at the end or t if the native matcher declines."
           ((eq type 'plist) (intern (concat ":" key)))
           (t key))))
 
+(defun nelisp--json-integer-prefix-reference (source start end)
+  "Read compact integer array elements as (VECTOR . RESUME).
+SOURCE is a string or a buffer.  For a buffer read from START to END.
+A negative RESUME means the array closed, and its magnitude is the
+number of characters consumed.  A positive RESUME follows the comma
+before the first value left for the ordinary parser."
+  (let* ((text (if (stringp source) source
+                 (with-current-buffer source (buffer-substring-no-properties start end))))
+         (length (length text))
+         (pos 1)
+         (resume 0)
+         (items nil)
+         (scan t))
+    (when (and (> length 1) (= (aref text 0) 91))
+      (while (and scan (< pos length))
+        (let ((end (if (= (aref text pos) 45) (1+ pos) pos)))
+          (if (and (< end length) (<= 48 (aref text end) 57))
+              (let ((first (aref text end)))
+                (setq end (1+ end))
+                (unless (= first 48)
+                  (let ((limit (+ end 17)))
+                    (while (and (< end length) (< end limit) (<= 48 (aref text end) 57))
+                      (setq end (1+ end)))))
+                (cond
+                 ((and (< end length) (= (aref text end) 44))
+                  (push (string-to-number (substring text pos end)) items)
+                  (setq resume (1+ end) pos resume))
+                 ((and (< end length) (= (aref text end) 93))
+                  (push (string-to-number (substring text pos end)) items)
+                  (setq resume (- (1+ end)) scan nil))
+                 (t (setq scan nil))))
+            (setq scan nil))))
+      (when items (cons (vconcat (nreverse items)) resume)))))
+
+(unless (fboundp 'nelisp--json-integer-prefix)
+  (defalias 'nelisp--json-integer-prefix #'nelisp--json-integer-prefix-reference))
+
+(defun nelisp--jp-array-tail (s st pos prefix)
+  "Continue reading the vector PREFIX from S at POS.  Leave the end in ST."
+  (let ((items nil) (go t) (c 0))
+    (while go
+      (aset st 0 pos)
+      (push (nelisp--jp-value s st) items)
+      (setq pos (aref st 0) c (aref s pos))
+      (when (<= c 32)
+        (while (<= c 32)
+          (unless (or (= c 32) (= c 10) (= c 13) (= c 9)) (signal 'nelisp--jf-decline nil))
+          (setq pos (1+ pos) c (aref s pos))))
+      (cond ((= c 44) (setq pos (1+ pos)))
+            ((= c 93) (setq pos (1+ pos) go nil))
+            (t (signal 'nelisp--jf-decline nil))))
+    (aset st 0 pos)
+    (vconcat prefix (nreverse items))))
+
 (defun nelisp--jp-value (s st)
   "Read one JSON value at ST's position (index 0); leave the position after it."
   (let* ((pos (aref st 0)) (c (aref s pos)))
@@ -33033,14 +33087,68 @@ Text after the value is not examined; the caller decides whether it is an error.
       (if (or (= c 32) (= c 10) (= c 13) (= c 9)) (setq pos (1+ pos)) (setq ok nil)))
     ok))
 
+(defconst nelisp--json-default-parse-options [hash-table array :null :false])
+
+(defun nelisp--json-parse-prefix-tail (string options prefix)
+  "Resume reading STRING with OPTIONS after a compact integer PREFIX."
+  (let* ((pos (cdr prefix))
+         (string (substring-no-properties string))
+         (multibyte (multibyte-string-p string))
+         (plain (and (nelisp--json-plain-document-p string)
+                     (if multibyte string (concat (make-string 0 0 t) string))))
+         (lim (if multibyte 1114111 127))
+         (state (vector pos (aref options 0) (aref options 1) (aref options 2)
+                        (aref options 3) plain lim)))
+    (condition-case nil
+        (cons (nelisp--jp-array-tail string state pos (car prefix)) (aref state 0))
+      (nelisp--jf-decline nil)
+      (args-out-of-range nil))))
+
+(defun nelisp--json-prefix-reference (string options prefix whole)
+  "Resume a JSON array in STRING using OPTIONS and its parsed PREFIX.
+When WHOLE is non-nil, also check for trailing content."
+  (let* ((offset (cdr prefix))
+         (state (vector string (abs offset) options))
+         (value (car prefix)))
+    (when (> offset 0)
+      (let ((tail nil) (done nil))
+        (while (not done)
+          (push (nelisp--w302-json-value state) tail)
+          (nelisp--w302-json-space state)
+          (let ((c (nelisp--w302-json-peek state)))
+            (cond ((eq c 93) (nelisp--w302-json-step state) (setq done t))
+                  ((eq c 44) (nelisp--w302-json-step state))
+                  (t (nelisp--w302-json-unexpected state)))))
+        (setq value (vconcat value (nreverse tail)))))
+    (when whole
+      (nelisp--w302-json-space state)
+      (when (nelisp--w302-json-peek state)
+        (nelisp--w302-json-step state)
+        (nelisp--w302-json-error state 'json-trailing-content)))
+    (cons value (aref state 1))))
+
 (defun json-parse-string (string &rest args)
   "Parse JSON STRING using the representation and sentinel options in ARGS."
   (unless (stringp string) (signal 'wrong-type-argument (list 'stringp string)))
-  (let* ((options (nelisp--w302-json-options args t))
-         (fast (nelisp--json-parse-fast string options)))
-    (if (and fast (nelisp--jp-trailing-ws-p string (cdr fast)))
-        (car fast)
-      (nelisp--w302-json-parse-reference string args))))
+  (if (or (not args)
+          (and (eq (car args) :object-type)
+               (let ((tail (cdr args)))
+                 (and (eq (car tail) 'hash-table) (not (cdr tail))))))
+      (let* ((options nelisp--json-default-parse-options)
+             (prefix (nelisp--json-integer-prefix string 0 nil))
+             (fast (cond ((not prefix) (nelisp--json-parse-fast string options))
+                         ((< (cdr prefix) 0) (cons (car prefix) (- (cdr prefix))))
+                         (t (nelisp--json-parse-prefix-tail string options prefix)))))
+        (if (and fast (nelisp--jp-trailing-ws-p string (cdr fast)))
+            (car fast)
+          (if prefix
+              (car (nelisp--json-prefix-reference string options prefix t))
+            (nelisp--w302-json-parse-reference string args))))
+    (let* ((options (nelisp--w302-json-options args t))
+           (fast (nelisp--json-parse-fast string options)))
+      (if (and fast (nelisp--jp-trailing-ws-p string (cdr fast)))
+          (car fast)
+        (nelisp--w302-json-parse-reference string args)))))
 
 ;; ---- encoder ----
 
@@ -33178,16 +33286,30 @@ Text after the value is not examined; the caller decides whether it is an error.
 
 (defun json-parse-buffer (&rest args)
   "Parse one JSON value at point and advance point only on success."
-  (let* ((options (nelisp--w302-json-options args t))
+  (let* ((default (or (not args)
+                      (and (eq (car args) :object-type)
+                           (let ((tail (cdr args)))
+                             (and (eq (car tail) 'hash-table) (not (cdr tail)))))))
+         (options (if default nelisp--json-default-parse-options
+                    (nelisp--w302-json-options args t)))
          (start (point))
-         (text (buffer-substring start (point-max)))
-         (fast (nelisp--json-parse-fast text options)))
-    (if fast
-        (progn (goto-char (+ start (cdr fast))) (car fast))
-      (let* ((state (vector text 0 options))
-             (value (nelisp--w302-json-value state)))
-        (goto-char (+ start (aref state 1)))
-        value))))
+         (end (point-max))
+         (prefix (and default (nelisp--json-integer-prefix (current-buffer) start end))))
+    (if (and prefix (< (cdr prefix) 0))
+        (progn (goto-char (- start (cdr prefix))) (car prefix))
+      (let* ((text (buffer-substring start end))
+             (fast (if prefix (nelisp--json-parse-prefix-tail text options prefix)
+                     (nelisp--json-parse-fast text options))))
+        (if fast
+            (progn (goto-char (+ start (cdr fast))) (car fast))
+          (if prefix
+              (let ((rest (nelisp--json-prefix-reference text options prefix nil)))
+                (goto-char (+ start (cdr rest)))
+                (car rest))
+            (let* ((state (vector text 0 options))
+                   (value (nelisp--w302-json-value state)))
+              (goto-char (+ start (aref state 1)))
+              value)))))))
 
 (defun process-contact (process &optional key _no-block)
   "Return PROCESS's contact information, or the field specified by KEY."

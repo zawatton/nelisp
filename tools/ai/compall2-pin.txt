@@ -410,3 +410,11 @@ nlre--nat-pending-search
 nlre--nat-pending-looking-at
 nlre--nat-unsafe-p
 nlre--nat-unsafe-note
+
+# JSON integer array reader
+json-parse-string
+json-parse-buffer
+nelisp--json-parse-prefix-tail
+nelisp--jp-array-tail
+nelisp--json-integer-prefix-reference
+nelisp--json-prefix-reference

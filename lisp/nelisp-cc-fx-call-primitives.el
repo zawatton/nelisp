@@ -1101,6 +1101,123 @@
                 0)
             0)
         0))
+    ;; JSON integer array prefixes. Positions in the scanned prefix are ASCII
+    ;; byte offsets, so they count characters as well. Do not scan a suffix
+    ;; twice on a mixed array: return the cursor after the last accepted comma.
+    (defun nl_json_byte (data pos limit gap skip)
+      (if (< pos limit)
+          (ptr-read-u8 data (if (< pos gap) pos (+ pos skip)))
+        -1))
+    (defun nl_json_integer_prefix_scan (data start limit gap skip slots capacity)
+      (let* ((pos start)
+             (cursor start)
+             (count 0)
+             (closed 0)
+             (running 1))
+        (seq
+         (while (= running 1)
+           (let* ((byte 0) (negative 0) (value 0))
+             (seq
+              (setq byte (nl_json_byte data pos limit gap skip))
+              (setq negative (if (= byte 45) 1 0))
+              (if (= negative 1)
+                  (seq (setq pos (+ pos 1))
+                       (setq byte (nl_json_byte data pos limit gap skip)))
+                0)
+              (if (and (>= byte 48) (<= byte 57))
+                  (seq
+                   (setq value (- byte 48))
+                   (setq pos (+ pos 1))
+                   (setq byte (nl_json_byte data pos limit gap skip))
+                   (if (/= value 0)
+                       (let* ((end (+ pos 17)))
+                         (while (and (< pos end) (>= byte 48) (<= byte 57))
+                           (seq
+                            (setq value (+ (* value 10) (- byte 48)))
+                            (setq pos (+ pos 1))
+                            (setq byte (nl_json_byte data pos limit gap skip)))))
+                     0)
+                   (if (or (= byte 44) (= byte 93))
+                       (seq
+                        (if (and (/= slots 0) (< count capacity))
+                            (ptr-write-u64 slots (* count 8)
+                                           (+ (shl (if (= negative 1) (- 0 value) value) 2) 1))
+                          0)
+                        (setq count (+ count 1))
+                        (setq pos (+ pos 1))
+                        (setq cursor pos)
+                        (if (= byte 93)
+                            (seq (setq closed 1) (setq running 0))
+                          0))
+                     (setq running 0)))
+                (setq running 0)))))
+         (if (= count 0) 0 (+ (shl count 32) (shl cursor 1) closed)))))
+    (defun nl_json_source_data (source)
+      (if (= (logand source 7) 4)
+          (nl_bi_strptr source)
+        (ptr-read-u64 (- (ptr-read-u64 (- source 6) 24) 4) 24)))
+    (defun nl_json_integer_prefix_copy (source start limit gap skip env)
+      (let* ((data (nl_json_source_data source)))
+        (if (/= (nl_json_byte data start limit gap skip) 91) 3
+          ;; The stack workspace contains only fixnums. Keep the same two-pass
+          ;; route on targets without native frame allocation and when the
+          ;; accepted prefix outgrows the workspace.
+          (let* ((capacity 16384)
+                 (scratch (if (= (nl_target_arch_code) 0)
+                              (frame-alloc-or-heap 131072)
+                            0))
+                 (scan (nl_json_integer_prefix_scan data (+ start 1) limit gap skip scratch capacity)))
+            (if (= scan 0) 3
+              (let* ((mark (nl_root_mark env))
+                     (roots (nl_root_frame env 2)))
+                (if (= roots 0) 3
+                  (let* ((resume (logand (shr scan 1) 2147483647))
+                         (count (shr scan 32))
+                         (offset (- resume start))
+                         (end (if (= (logand scan 1) 1) (- 0 offset) offset)))
+                    (seq
+                     (ptr-write-u64 roots 0 source)
+                     (ptr-write-u64 roots 8 (wf_bytecode_w_cons2 3 (+ (shl end 2) 1)))
+                     (let* ((box (nl_alloc_vector_uninit count)))
+                       (seq
+                        (if (and (/= scratch 0) (<= count capacity))
+                            (nl_gb_mcopy scratch (+ box 8) (* count 8))
+                          ;; Reacquire the source address after both allocations.
+                          (nl_json_integer_prefix_scan
+                           (nl_json_source_data (ptr-read-u64 roots 0))
+                           (+ start 1) resume gap skip (+ box 8) count))
+                        (let* ((result (ptr-read-u64 roots 8)))
+                          (seq
+                           (ptr-write-u64 (- result 2) 0 (+ box 6))
+                           (nl_root_release env mark)
+                           result)))))))))))))
+    (defun nl_json_integer_prefix_w (args env)
+      (let* ((source (wf_arg_word args 0)))
+        (if (= (logand source 7) 4)
+            (let* ((limit (nl_bi_strlen source)))
+              (if (< limit 2147483648)
+                  (nl_json_integer_prefix_copy source 0 limit limit 0 env)
+                3))
+          (let* ((buffer (nl_gb_record source)))
+            (if (= buffer 0) 3
+              (let* ((record (- buffer 6))
+                     (header (nl_gb_ok record))
+                     (startword (wf_arg_word args 1))
+                     (endword (wf_arg_word args 2)))
+                (if (and (/= header 0)
+                         (= (logand startword 3) 1) (= (logand endword 3) 1)
+                         (= (ptr-read-u64 record 120) (ptr-read-u64 record 152)))
+                    (let* ((start (- (sar startword 2) 1))
+                           (limit (- (sar endword 2) 1))
+                           (size (sar (ptr-read-u64 record 152) 2)))
+                      (if (and (>= start 0) (< start limit) (<= limit size)
+                               (< limit 2147483648))
+                          (let* ((gap (sar (ptr-read-u64 record 144) 2))
+                                 (skip (- (logand (ptr-read-u64 header 0)
+                                                  9223372036854775807) size)))
+                            (nl_json_integer_prefix_copy source start limit gap skip env))
+                        3))
+                  3)))))))
     ;; The store operations as builtins on the argument list ARGS (ids 70-80): GNU's
     ;; BUF_CHAR/move_gap/make_gap/insert/del_range/make_buffer_string/find_newline.  They answer
     ;; the value WORD, or 0 for an argument shape or state the Lisp reference owns.

@@ -1,0 +1,13 @@
+(number-kinds [0 0 17 -24 999999999 1000000000 -999999999 -1000000000 1.0 0.25 -0.0 2000.0 -0.03 2305843009213693952])
+(integer-overflow [999999999999999999 -999999999999999999 2305843009213693951 -2305843009213693952 999999999999999999999999999])
+(numeric-boundaries (1 -1 (json-parse-error 1 nil 5) (json-parse-error 1 nil 6) (json-trailing-content 1 nil 3) (json-trailing-content 1 nil 3) (json-end-of-file 1 nil 2) (json-end-of-file 1 nil 2) (json-end-of-file 1 nil 4) (json-trailing-content 1 nil 2) (json-trailing-content 1 nil 3) (json-end-of-file 1 nil 1) (json-number-out-of-range-error 1 nil 6) (json-parse-error 1 nil 4) (json-parse-error 2 nil 6) (json-end-of-file 1 nil 6) (json-end-of-file 1 nil 7) (json-parse-error 1 nil 3) (json-parse-error 1 nil 4)))
+(array-options (0 6 ((é null) (f . 0)) t))
+(odd-options ((wrong-type-argument plistp (:array-type)) ((wrong-type-argument plistp (:object-type hash-table :array-type)) 1)))
+(gap-and-point ((15 ([0 -12 123 42] 17 1000 22)) (17 ([0 -12 150.0 42] 19 1000 24))))
+(narrowing ((json-end-of-file 1 nil 4) 1))
+(non-ascii-before-point (0 4))
+(buffer-error ((json-parse-error 2 nil 10) 3 3 (1 2) nil))
+(string-callers ((advised [1 2]) redefined))
+(buffer-callers (((advised [1 2]) redefined) 6 (1 2)))
+(collection (17000 0 459 16999))
+PAR-JSON1-COMPLETE
