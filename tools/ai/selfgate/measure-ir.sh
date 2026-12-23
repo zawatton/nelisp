@@ -105,6 +105,9 @@ build_child_env() {
 }
 printf '(selfgate-run)\n' > "$work/ir-window.el"
 ir_window() {
+  local setup="$ir_tools/ir-$1-row.el"
+  # A shared fixture can prepare its row while ir-rows.el is loaded.
+  if [[ $1 == natcall-* ]]; then setup=/dev/null; fi
   # Native VC polling can add one accept-process-output pass (0.172% spread
   # at the required cold N=1). Keep its deterministic legacy window.
   if [ "$1" = vcd ] && [ "${SELFGATE_IR_BACKEND:-pmc}" = pmc ]; then
@@ -126,7 +129,7 @@ ir_window() {
       ( ulimit -v 8388608
         "${CHILD_ENV[@]}" SELFGATE_ROW="$row" SELFGATE_N="$n" \
           SELFGATE_PMC_CONTROL="$control" SELFGATE_PMC_WINDOW=1 \
-          PCF_SETUP="$ir_tools/ir-$row-row.el" \
+          PCF_SETUP="$setup" \
           PCF_INTERVALS="$ir_tools/pmc-window.el" \
           taskset -c "${cpus%%[,-]*}" timeout 3600 setarch "$(uname -m)" -R "$work/pmcrun" target/nelisp \
           --cold-load-from build/nemacs-runtime.dump \
@@ -149,7 +152,7 @@ ir_window() {
   (
     ulimit -v 8388608
     "${CHILD_ENV[@]}" SELFGATE_ROW="$row" SELFGATE_N="$n" \
-      PCF_SETUP="$ir_tools/ir-$row-row.el" \
+      PCF_SETUP="$setup" \
       PCF_INTERVALS="$work/ir-window.el" \
       taskset -c "${cpus%%[,-]*}" timeout "$deadline" valgrind --tool=callgrind --vgdb=no --instr-atstart=no \
       --callgrind-out-file="$prefix" target/nelisp \

@@ -462,3 +462,11 @@ flock-org	1	1252277505	window
 # intern1 full-process startup, counted from exec through exit.
 intern-start	1	149032570	startup
 intern-cold-start	1	105566342	startup
+# natcall1: 20,000 loop trips on 82acc15d1, Callgrind 3.24.0.
+natcall-empty	20000	219	window
+natcall-add	20000	270	window
+natcall-bytecall	20000	6390	window
+natcall-nativecall	20000	7693	window
+natcall-cons	20000	5947	window
+natcall-bind	20000	275481	window
+natcall-handler	20000	56312	window
