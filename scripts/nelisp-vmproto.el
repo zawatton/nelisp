@@ -233,7 +233,10 @@ for &optional/&rest functions; argc is then in xmm0."
         (vmp-addi vmp-rcx 6) (vmp-st 0 40 vmp-rcx)
         ;; root frame
         (vmp-sti vmp-r11 0 1464226381) (vmp-lea 0 (list 'M vmp-rdi 7)) (vmp-st vmp-r11 8 0)
-        (vmp-sti vmp-r11 32 3) (vmp-sti vmp-r11 40 3) (vmp-sti vmp-r11 48 3) (vmp-sti vmp-r11 56 3)
+        ;; The fixed-arity copies below initialize their slots before publication.
+        ;; The general entry needs nil for omitted optional args and the rest list.
+        (cl-loop for slot from (if gen 0 (min k 4)) below 4
+                 do (vmp-sti vmp-r11 (+ 32 (* 8 slot)) 3))
         (vmp-lea vmp-rcx (list 'M vmp-r11 40 vmp-rdi 8))
         (vmp-cmpi vmp-rdi 3) (vmp-jcc 'le (L 'c-noclr))
         (vmp-lea 0 (list 'M vmp-r11 64))
