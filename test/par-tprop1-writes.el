@@ -1,0 +1,88 @@
+;;; par-tprop1-writes.el --- Text-property updates and notifications -*- lexical-binding: t; -*-
+
+(require 'nadvice)
+
+(when (boundp 'native-comp-enable-subr-trampolines)
+  (setq native-comp-enable-subr-trampolines nil))
+
+(defun par-tprop1-write-row (label &rest values)
+  (prin1 (cons label values))
+  (terpri))
+
+(defun par-tprop1-write-runs (object start end)
+  "Read physical boundaries, including boundaries between equal plists."
+  (let ((pos start) runs)
+    (while (< pos end)
+      (let ((next (next-property-change pos object t)))
+        (unless (and (integerp next) (< pos next) (<= next end))
+          (error "Invalid property boundary %S after %S" next pos))
+        (push (list pos next (text-properties-at pos object)) runs)
+        (setq pos next)))
+    (nreverse runs)))
+
+(let ((string (copy-sequence "abcdefgh")))
+  (add-text-properties 0 4 '(sample left) string)
+  (add-text-properties 4 8 '(sample right) string)
+  (put-text-property 1 3 'sample 'same string)
+  (put-text-property 3 7 'sample 'same string)
+  (par-tprop1-write-row 'crossing
+                        (par-tprop1-write-runs string 0 8)
+                        (next-property-change 1 string))
+  (add-face-text-property 2 3 'bold nil string)
+  (add-face-text-property 2 3 'italic t string)
+  (par-tprop1-write-row 'append (get-text-property 2 'face string))
+  (set-text-properties 0 3 '(sample prefix) string)
+  (par-tprop1-write-row 'prefix (par-tprop1-write-runs string 0 8))
+  (set-text-properties 3 8 '(sample suffix) string)
+  (par-tprop1-write-row 'suffix (par-tprop1-write-runs string 0 8))
+  (set-text-properties 0 8 '(sample whole) string)
+  (par-tprop1-write-row 'whole (par-tprop1-write-runs string 0 8)))
+
+(with-temp-buffer
+  (insert "abcdefgh")
+  (put-text-property 1 5 'sample 'left)
+  (put-text-property 5 9 'sample 'right)
+  (set-buffer-modified-p nil)
+  (setq buffer-undo-list nil)
+  (let ((tick (buffer-modified-tick))
+        (char-tick (buffer-chars-modified-tick))
+        events)
+    (add-hook 'first-change-hook (lambda () (push '(first) events)) nil t)
+    (add-hook 'before-change-functions (lambda (&rest args) (push (cons 'before args) events)) nil t)
+    (add-hook 'after-change-functions (lambda (&rest args) (push (cons 'after args) events)) nil t)
+    (goto-char 4)
+    (put-text-property 2 4 'sample 'left)
+    (put-text-property 2 4 'sample 'middle)
+    (put-text-property 4 8 'sample 'middle)
+    (set-text-properties 1 9 '(sample whole))
+    (par-tprop1-write-row 'effects (nreverse events) (point)
+                          (- (buffer-modified-tick) tick)
+                          (- (buffer-chars-modified-tick) char-tick)
+                          (let (props)
+                            (dolist (entry buffer-undo-list (nreverse props))
+                              (when (and (consp entry) (null (car entry)))
+                                (push entry props)))))))
+
+(let* ((string (copy-sequence "abc"))
+       (write (byte-compile '(lambda (object)
+                              (put-text-property 0 3 'sample 'value object))))
+       (original (symbol-function 'put-text-property))
+       (calls 0))
+  (funcall write string)
+  (unwind-protect
+      (progn
+        (fset 'put-text-property (lambda (&rest _) (setq calls (1+ calls))))
+        (funcall write string)
+        (par-tprop1-write-row 'redefined calls (get-text-property 1 'sample string)))
+    (fset 'put-text-property original))
+  (let ((around (lambda (fn &rest args)
+                  (setq calls (1+ calls))
+                  (apply fn args))))
+    (unwind-protect
+        (progn
+          (advice-add 'put-text-property :around around)
+          (funcall write string)
+          (par-tprop1-write-row 'advised calls))
+      (advice-remove 'put-text-property around))))
+
+(princ "par-tprop1-writes done\n")

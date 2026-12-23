@@ -1606,3 +1606,61 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-atcf (n)
   "aset on a vector."
   (let ((v (make-vector 4 0)) (r 0)) (dotimes (i n) (aset v 1 i)) (setq selfgate-sink (aref v 1))))
+
+(when (member (getenv "SELFGATE_ROW")
+              '("tprop1-put-buffer" "tprop1-put-string"
+                "tprop1-next-buffer" "tprop1-next-string"
+                "tprop1-previous-buffer" "tprop1-previous-string"
+                "tprop1-get-buffer" "tprop1-get-string"))
+  (defun selfgate-tprop1 (n)
+    "Run a checked byte-compiled text-property loop over 1,000 intervals."
+    (let* ((row (getenv "SELFGATE_ROW"))
+           (string-case (string-suffix-p "-string" row))
+           (start (if string-case 0 1))
+           (end (+ start 4000))
+           (step
+            (byte-compile
+             (cond
+              ((string-prefix-p "tprop1-put-" row)
+               '(lambda (object p _end n)
+                  (dotimes (_ n p)
+                    (put-text-property (1+ p) (+ p 2) 'sample 'changed object)
+                    (setq p (+ p 4)))))
+              ((string-prefix-p "tprop1-next-" row)
+               '(lambda (object p end n)
+                  (dotimes (_ n p) (setq p (next-property-change p object end)))))
+              ((string-prefix-p "tprop1-previous-" row)
+               '(lambda (object start p n)
+                  (dotimes (_ n p) (setq p (previous-property-change p object start)))))
+              (t
+               '(lambda (object p _end n)
+                  (let ((count 0))
+                    (dotimes (_ n count)
+                      (when (get-text-property p 'sample object)
+                        (setq count (1+ count)))
+                      (setq p (+ p 4))))))))))
+      (unless (byte-code-function-p step)
+        (error "Instruction row failed to byte-compile: %s" row))
+      (with-temp-buffer
+        (let* ((text (make-string 4000 ?x))
+               (object (and string-case text)))
+          (unless string-case (insert text))
+          (dotimes (i 1000)
+            (let ((p (+ start (* i 4))))
+              (put-text-property p (+ p 4) 'sample
+                                 (if (= (% i 2) 0) 'even 'odd) object)))
+          (let* ((result (funcall step object start end n))
+                 (expect (cond
+                          ((string-prefix-p "tprop1-previous-" row) (- end (* n 4)))
+                          ((string-prefix-p "tprop1-get-" row) n)
+                          (t (+ start (* n 4))))))
+            (unless (= result expect)
+              (error "Unexpected %s result %S" row result))
+            (when (string-prefix-p "tprop1-put-" row)
+              (unless (eq (get-text-property (if (= n 0) start (- result 3)) 'sample object)
+                          (if (= n 0) 'even 'changed))
+                (error "Unexpected %s property" row))))))
+      (princ "IR-ROW-COMPLETE\n")))
+  (dolist (suffix '("put-buffer" "put-string" "next-buffer" "next-string"
+                    "previous-buffer" "previous-string" "get-buffer" "get-string"))
+    (defalias (intern (concat "selfgate-tprop1-" suffix)) #'selfgate-tprop1)))
