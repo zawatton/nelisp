@@ -1645,11 +1645,23 @@
                          0))))))
            0)
          (if (= v 0) (nl_gb_slow_w 82 args env) v))))
-    ;; set-match-data natively: fixnum and nil pairs with an optional trailing buffer
-    ;; (GNU search.c Fset_match_data).  `nl_smd_count' answers the number of
-    ;; registers times two, plus one when a trailing buffer is there, or -1 for any other shape (a marker, a wrong type, an improper or
-    ;; long list), which the Lisp reference owns.  No collection can start before
-    ;; the next poll, so the new objects need no root of their own.
+;; set-match-data natively: fixnum, marker and nil pairs with an optional
+    ;; trailing buffer (GNU search.c Fset_match_data).  `nl_smd_count' answers
+    ;; the number of registers times two, plus one when a trailing buffer is
+    ;; there, or -1 for any other shape (a wrong type, an odd marker record, an
+    ;; improper or long list), which the Lisp reference owns.  It writes
+    ;; nothing, so every decline happens before the first change.  No collection
+    ;; can start before the next poll, so the new objects need no root of their
+    ;; own.
+    (defun nl_smd_position_p (w)
+      ;; 1 for a fixnum, or a marker whose slots can be read and detached.
+      (if (= (logand w 3) 1) 1
+        (if (/= (logand w 7) 6) 0
+          (if (/= (bf_markerp_value_w w) 7) 0
+            (let* ((buf (ptr-read-u64 (- w 6) 16)))
+              (if (/= (logand (ptr-read-u64 (- w 6) 24) 3) 1) 0
+                (if (= buf 3) 1
+                  (if (= (nl_gb_record buf) 0) 0 1))))))))
     (defun nl_smd_count (list)
       (let* ((p list) (k 0) (cells 0) (spine 0) (found 0))
         (seq
@@ -1664,40 +1676,65 @@
                     (if (= next 3) (setq p 3)
                       (if (/= (logand next 7) 2) (setq k -1)
                         (if (if (= s 3) 1
-                              (if (= (logand s 3) 1)
-                                  (= (logand (ptr-read-u64 (- next 2) 0) 3) 1) 0))
+                              (if (= (nl_smd_position_p s) 1)
+                                  (nl_smd_position_p (ptr-read-u64 (- next 2) 0)) 0))
                             (seq (setq k (+ k 1)) (setq p (ptr-read-u64 (- next 2) 8)))
                           (setq k -1))))))))))
          (if (< k 0) -1 (+ (* k 2) found)))))
-    ;; The trailing buffer of a LIST `nl_smd_count' accepted, else nil.
-    (defun nl_smd_buffer (list)
-      (let* ((p list) (buf 3))
-        (seq
-         (while (/= p 3)
-           (let* ((s (ptr-read-u64 (- p 2) 0)) (next (ptr-read-u64 (- p 2) 8)))
-             (if (if (= (logand s 7) 6) (= (bf_bufferp_value_w s) 7) 0)
-                 (seq (setq buf s) (setq p 3))
-               (if (= next 3) (setq p 3)
-                 (setq p (ptr-read-u64 (- next 2) 8))))))
-         buf)))
-    ;; The capture vector of N > 0 registers: (START . END), or nil for a nil or
-    ;; negative start.
-    (defun nl_smd_caps (list n)
+    ;; The position of the list element in CELL (fixnum word): a marker without
+    ;; a buffer counts as 0.  With RESEAT the marker leaves its buffer's chain
+    ;; (the routine `remhash' ends in) and the cell is cleared, as GNU does.
+    ;; SOURCE is stored with the buffer of a marker that has one.
+    (defun nl_smd_read (cell reseat source)
+      (let* ((w (ptr-read-u64 (- cell 2) 0)))
+        (if (= (logand w 3) 1) w
+          (let* ((r (- w 6)) (buf (ptr-read-u64 r 16))
+                 (pos (if (= buf 3) 1 (ptr-read-u64 r 24))))
+            (seq
+             (if (= buf 3) 0 (if (= source 0) 0 (ptr-write-u64 source 0 buf)))
+             (if (= reseat 3) 0
+               (seq
+                (if (= buf 3) 0
+                  (let* ((table (ptr-read-u64 (- buf 6) 48)))
+                    (seq
+                     (if (= table 3) 0 (nl_ht_rem_key w table))
+                     (wf_dirty_escape)
+                     (ptr-write-u64 r 16 3))))
+                (wf_dirty_fx_object cell)
+                (ptr-write-u64 (- cell 2) 0 3)))
+             pos)))))
+    ;; The capture vector of the N > 0 register pairs of LIST: (START . END), or
+    ;; nil for a nil or negative start.  SOURCE receives the buffer of the last
+    ;; start marker.
+    (defun nl_smd_caps (list n reseat source)
       (let* ((box (alloc-bytes (+ 8 (* n 8)) 8)) (p list) (i 0))
         (seq
          (ptr-write-u64 box 0 (+ 8 (* n 256)))
          (while (< i n) (seq (ptr-write-u64 box (+ 8 (* i 8)) 3) (setq i (+ i 1))))
          (setq i 0)
          (while (< i n)
-           (let* ((s (ptr-read-u64 (- p 2) 0)) (next (ptr-read-u64 (- p 2) 8)))
+           (let* ((next (ptr-read-u64 (- p 2) 8)))
              (seq
-              (if (if (= s 3) 0 (>= s 0))
-                  (ptr-write-u64 box (+ 8 (* i 8))
-                                 (nelisp_cons_construct_w s (ptr-read-u64 (- next 2) 0) 0))
-                0)
+              (if (= (ptr-read-u64 (- p 2) 0) 3) 0
+                (let* ((s (nl_smd_read p reseat source))
+                       (e (nl_smd_read next reseat 0)))
+                  (if (< s 0) 0
+                    (ptr-write-u64 box (+ 8 (* i 8))
+                                   (nelisp_cons_construct_w s e 0)))))
               (setq p (ptr-read-u64 (- next 2) 8))
               (setq i (+ i 1)))))
          (+ box 6))))
+    ;; The trailing buffer of a LIST `nl_smd_count' accepted, after its N
+    ;; register pairs, else BUF.
+    (defun nl_smd_tail (list n buf)
+      (let* ((p list) (i 0))
+        (seq
+         (while (< i n)
+           (seq (setq p (ptr-read-u64 (- (ptr-read-u64 (- p 2) 8) 2) 8))
+                (setq i (+ i 1))))
+         (if (= p 3) buf
+           (let* ((s (ptr-read-u64 (- p 2) 0)))
+             (if (if (= (logand s 7) 6) (= (bf_bufferp_value_w s) 7) 0) s buf))))))
 ;; The register variables are written in place only while both are plain:
     ;; redirect and trapped-write bits clear (no alias, buffer-local binding,
     ;; constant or watcher) in a direct env.  A `let' binds the value cell
@@ -1737,22 +1774,35 @@
           1
         (nl_smd_symbols_refetch 0)))
     ;; The word nil after storing the registers of LIST, or 0 with nothing done.
-    (defun nl_smd_leaf (list env)
+    (defun nl_smd_store (list reseat shape env)
+      (let* ((n (sar shape 1))
+             (caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
+             (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8)))
+        (if (if (= (nl_smd_plain_p caps-sym) 1) (= (nl_smd_plain_p buf-sym) 1) 0)
+            (let* ((source (alloc-bytes 8 8)))
+              (seq
+               (ptr-write-u64 source 0 3)
+               (nl_sym_set_w env caps-sym
+                             (if (= n 0) 3 (nl_smd_caps list n reseat source)))
+               ;; A marker under RESEAT has left its cell by now, but the pair
+               ;; spine that `nl_smd_tail' walks has not changed.
+               (nl_sym_set_w env buf-sym
+                             (if (= (logand shape 1) 1)
+                                 (nl_smd_tail list n (ptr-read-u64 source 0))
+                               (ptr-read-u64 source 0)))
+               3))
+          0)))
+    (defun nl_smd_leaf (list reseat env)
       (let* ((shape (nl_smd_count list)))
         (if (< shape 0) 0
           (if (= (nl_sym_direct_env_p env) 0) 0
             (if (= (nl_smd_symbols 0) 0) 0
-              (let* ((n (sar shape 1))
-                     (caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
-                     (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8)))
-                (if (if (= (nl_smd_plain_p caps-sym) 1) (= (nl_smd_plain_p buf-sym) 1) 0)
-                    (seq (nl_sym_set_w env caps-sym (if (= n 0) 3 (nl_smd_caps list n)))
-                         (nl_sym_set_w env buf-sym
-                                       (if (= (logand shape 1) 1) (nl_smd_buffer list) 3))
-                         3)
-                  0)))))))
+              (nl_smd_store list reseat shape env))))))
     (defun nl_smd_w (args env)
-      (let* ((v (nl_smd_leaf (wf_arg_word args 0) env)))
+      (let* ((argc (m5_list_len args 0))
+             (v (if (if (< argc 1) 1 (> argc 2)) 0
+                  (nl_smd_leaf (wf_arg_word args 0)
+                               (if (= argc 2) (wf_arg_word args 1) 3) env))))
         (if (= v 0)
             (let* ((buf (alloc-bytes 40 8)))
               (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 7166460028595234163) (ptr-write-u64 (+ buf 16) 0 8227339246753820008) (ptr-write-u64 (+ buf 24) 0 7305804402515076709)

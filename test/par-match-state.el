@@ -164,6 +164,32 @@
                 (list (marker-position a) (marker-buffer a)
                       (marker-position b) (marker-buffer b) (par-ms-md)))))
 
+;; Marker lists: repeated objects, other buffers and the cells RESEAT clears.
+(par-ms-set "set-markers-same-twice" (lambda () (let ((m (copy-marker 3))) (list m m))))
+(par-ms-set "reseat-same-twice" (lambda () (let ((m (copy-marker 3))) (list m m))) t)
+(par-ms-set "reseat-shared-pairs"
+            (lambda () (let ((a (copy-marker 2)) (b (copy-marker 7))) (list a b a b))) t)
+(par-ms-set "reseat-other-buffer"
+            (lambda () (with-current-buffer par-ms-b
+                         (list (copy-marker 2) (copy-marker 7)))) t)
+(par-ms-set "reseat-nil-buffer-pairs"
+            (lambda () (list (copy-marker 2) (make-marker) nil nil (make-marker) 9)) t)
+(par-ms-row "reseat-objects" "abcdefghij"
+            (lambda ()
+              (let* ((a (copy-marker 2)) (b (copy-marker 7)) (c (copy-marker 5))
+                     (list (list a b)))
+                (set-match-data list 'evaporate)
+                (goto-char 1) (insert "XX")
+                (list list (marker-buffer a) (marker-buffer b)
+                      (marker-position c) (par-ms-md)))))
+(par-ms-row "set-markers-after-kill" "abcdefghij"
+            (lambda ()
+              (let ((list (list (copy-marker 2) (copy-marker 7))))
+                (kill-buffer par-ms-a)
+                (set-buffer par-ms-b)
+                (set-match-data list)
+                (list (par-ms-md)))))
+
 ;; The registers do not move with the buffer unless asked through markers.
 (par-ms-row "set-then-insert" "abcdefghij"
             (lambda ()

@@ -54,6 +54,13 @@ reseat-integers (nil (1 2 3 4) (1 2 3 4) (1 2 3 4 nil nil)) (1 2 3 4) 1
 reseat-nil-pairs (nil (nil nil 7 9 buffer-a) (nil nil nil 9) (nil nil 7 9 nil nil)) (nil nil 7 9 buffer-a) 1
 reseat-dead (nil (0 3) (nil 3) (0 3 nil nil nil nil)) (0 3) 1
 reseat-marker-after (nil nil nil nil (2 7 buffer-a)) (2 7 buffer-a) 3
+set-markers-same-twice (nil (3 3 buffer-a) ((marker 3 buffer-a) (marker 3 buffer-a)) (3 3 nil nil nil nil)) (3 3 buffer-a) 1
+reseat-same-twice (nil (3 0 buffer-a) (nil nil) (3 0 nil nil nil nil)) (3 0 buffer-a) 1
+reseat-shared-pairs (nil (2 7 0 0 buffer-a) (nil nil nil nil) (2 7 0 0 nil nil)) (2 7 0 0 buffer-a) 1
+reseat-other-buffer (nil (2 7 buffer-b) (nil nil) (2 7 nil nil nil nil)) (2 7 buffer-b) 1
+reseat-nil-buffer-pairs (nil (2 0 nil nil 0 9 buffer-a) (nil nil nil nil nil 9) (2 0 nil nil 0 9)) (2 0 nil nil 0 9 buffer-a) 1
+reseat-objects ((nil nil) nil nil 7 (2 7 buffer-a)) (2 7 buffer-a) 3
+set-markers-after-kill ((0 0)) (0 0) other-buffer
 set-then-insert (2 4) (2 4) 3
 search-then-replace-md ((5 8 6 8 buffer-a) ((marker 5 buffer-a) (marker 8 buffer-a) (marker 6 buffer-a) (marker 8 buffer-a))) (5 8 6 8 buffer-a) 3
 md-integers (2 6 3 5 5 6 buffer-a) (2 6 3 5 5 6 buffer-a) 6
