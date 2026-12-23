@@ -339,3 +339,13 @@
     (par-call1-report (list 'fx-apply-spread args)
                       (condition-case err (par-call1-fx-spread target args)
                         (wrong-type-argument err)))))
+
+
+(let ((run (byte-compile
+            '(lambda (input)
+               (mapcar (lambda (x) (garbage-collect) x) input))))
+      (input (list 'a 'b 'c)))
+  (let ((output (funcall run input)))
+    (garbage-collect)
+    (setcar (cdr output) 'changed)
+    (par-call1-report 'mapcar-fresh (list input output))))

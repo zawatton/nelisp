@@ -82,3 +82,4 @@
 ((fx-apply-spread (1 2)) (1 2))
 ((fx-apply-spread (1 . 2)) (wrong-type-argument listp 2))
 ((fx-apply-spread 42) (wrong-type-argument listp 42))
+(mapcar-fresh ((a b c) (a changed c)))
