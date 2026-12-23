@@ -1606,3 +1606,26 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-atcf (n)
   "aset on a vector."
   (let ((v (make-vector 4 0)) (r 0)) (dotimes (i n) (aset v 1 i)) (setq selfgate-sink (aref v 1))))
+
+
+;; The Flock1 fixtures and byte-compiled callers are shared with the timing probe.
+(when (member (getenv "SELFGATE_ROW")
+              '("flock-font" "flock-comment" "flock-indent" "flock-org"))
+  (load (expand-file-name "flock1-workloads.el" (file-name-directory load-file-name))
+        nil t t))
+
+(defun selfgate-flock-font (n)
+  (selfgate-flock-workload 'font n)
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-flock-comment (n)
+  (selfgate-flock-workload 'comment n)
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-flock-indent (n)
+  (selfgate-flock-workload 'indent n)
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-flock-org (n)
+  (selfgate-flock-workload 'org n)
+  (princ "IR-ROW-COMPLETE\n"))
