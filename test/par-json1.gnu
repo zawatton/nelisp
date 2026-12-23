@@ -25,4 +25,7 @@
 (reader-depth ((10000 0) (json-object-too-deep 1 nil 10002)))
 (reader-outside-token-and-error-positions ([] (json-trailing-content 2 nil 5) (json-parse-error 3 nil 14) (json-parse-error 1 nil 4) (json-parse-error 1 nil 8) (json-parse-error 2 nil 8) (json-parse-error 1 nil 5) (json-parse-error 1 nil 1) (json-parse-error 1 nil 2) (json-parse-error 1 nil 1) (json-end-of-file 1 nil 0)))
 (reader-collection-with-objects (t 4000 "é😀" "é😀"))
+(reader-buffer-spans ((t 28 ((:日本 ("é😀" empty 0 42)) 30 t 35)) (nil 36 ((:日本 ("é😀" empty 0 42)) 38 t 43))))
+(reader-buffer-utf8-error (((json-utf8-decode-error 2 nil 3) 3) ((json-end-of-file 1 nil 3) 3) ((json-utf8-decode-error 1 nil 3) 3)))
+(reader-buffer-options-and-nonstrict-tail ((0 ((x . 4) (x . 5)) 1.5) 30 2 31 (json-parse-error 1 nil 1) 31))
 PAR-JSON1-COMPLETE

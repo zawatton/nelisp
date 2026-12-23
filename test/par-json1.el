@@ -332,4 +332,65 @@
      (list collected (length value) (gethash "k" (aref value 0))
            (gethash "k" (aref value 3999))))))
 
+(par-json1-report
+ 'reader-buffer-spans
+ (lambda ()
+   (let* ((doc "{\"日本\":[\"é😀\",null,false,42]}")
+          (bytes (encode-coding-string doc 'utf-8)))
+     (mapcar
+      (lambda (multibyte)
+        (let* ((input (if multibyte doc bytes))
+               (n (length input))
+               (outcomes
+                (mapcar
+                 (lambda (gap)
+                   (with-temp-buffer
+                     (set-buffer-multibyte multibyte)
+                     (insert "xx" input " true !")
+                     (goto-char (+ 3 gap))
+                     (insert "x")
+                     (delete-char -1)
+                     (narrow-to-region 3 (point-max))
+                     (goto-char 3)
+                     (let* ((result (json-parse-buffer :object-type 'plist :array-type 'list
+                                                        :null-object 'empty :false-object 0))
+                            (next (point)))
+                       (list result next (json-parse-buffer) (point)))))
+                 (number-sequence 0 n))))
+          (unless (equal (delete-dups (copy-sequence outcomes)) (list (car outcomes)))
+            (error "Gap changes the Unicode parse"))
+          (list multibyte (1+ n) (car outcomes))))
+      '(t nil)))))
+
+(par-json1-report
+ 'reader-buffer-utf8-error
+ (lambda ()
+   (mapcar
+    (lambda (bytes)
+      (with-temp-buffer
+        (set-buffer-multibyte nil)
+        (insert "xx" (apply #'unibyte-string bytes) " suffix")
+        (narrow-to-region 3 (+ 3 (length bytes)))
+        (goto-char 5)
+        (insert "x")
+        (delete-char -1)
+        (goto-char 3)
+        (let ((result (condition-case err (json-parse-buffer) (error err))))
+          (list result (point)))))
+    '((34 195 10 34) (34 240 159) (34 192 128 34)))))
+
+(par-json1-report
+ 'reader-buffer-options-and-nonstrict-tail
+ (lambda ()
+   (with-temp-buffer
+     (insert "前[0,{\"x\":null,\"x\":false},1.5]2suffix")
+     (goto-char 2)
+     (let* ((value (json-parse-buffer :object-type 'alist :array-type 'list
+                                      :null-object 4 :false-object 5))
+            (first-point (point))
+            (second (json-parse-buffer))
+            (second-point (point))
+            (third (condition-case err (json-parse-buffer) (error err))))
+       (list value first-point second second-point third (point))))))
+
 (princ "PAR-JSON1-COMPLETE\n")

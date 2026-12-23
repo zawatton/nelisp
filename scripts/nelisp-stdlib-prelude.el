@@ -33340,30 +33340,20 @@ that requires the general JSON encoder."
 
 (defun json-parse-buffer (&rest args)
   "Parse one JSON value at point and advance point only on success."
-  (let* ((default (or (not args)
-                      (and (eq (car args) :object-type)
-                           (let ((tail (cdr args)))
-                             (and (eq (car tail) 'hash-table) (not (cdr tail)))))))
-         (options (if default nelisp--json-default-parse-options
+  (let* ((options (if (not args) nelisp--json-default-parse-options
                     (nelisp--w302-json-options args t)))
-         (start (point))
-         (end (point-max))
-         (prefix (and default (nelisp--json-integer-prefix (current-buffer) start end))))
-    (if (and prefix (< (cdr prefix) 0))
-        (progn (goto-char (- start (cdr prefix))) (car prefix))
-      (let* ((text (buffer-substring start end))
-             (fast (if prefix (nelisp--json-parse-prefix-tail text options prefix)
-                     (nelisp--json-parse-fast text options))))
-        (if fast
-            (progn (goto-char (+ start (cdr fast))) (car fast))
-          (if prefix
-              (let ((rest (nelisp--json-prefix-reference text options prefix nil)))
-                (goto-char (+ start (cdr rest)))
-                (car rest))
-            (let* ((state (vector text 0 options))
-                   (value (nelisp--w302-json-value state)))
-              (goto-char (+ start (aref state 1)))
-              value)))))))
+         (native (and (fboundp 'nelisp--json-reader)
+                      (nelisp--json-reader (current-buffer) options 'equal))))
+    (if native
+        (let ((result (nelisp--json-reader-result native)))
+          (goto-char (cdr result))
+          (car result))
+      (let* ((start (point))
+             (text (buffer-substring-no-properties start (point-max)))
+             (state (vector text 0 options))
+             (value (nelisp--w302-json-value state)))
+        (goto-char (+ start (aref state 1)))
+        value))))
 
 (defun process-contact (process &optional key _no-block)
   "Return PROCESS's contact information, or the field specified by KEY."
