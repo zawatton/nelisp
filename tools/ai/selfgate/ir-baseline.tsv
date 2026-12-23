@@ -458,3 +458,14 @@ flock-font	1	561745312	verify
 flock-comment	1	145038443	verify
 flock-indent	1	558956255	verify
 flock-org	1	249068617	window
+
+# evaltop1 lexical top-level loops.
+evaltop-empty	10000	11586	verify
+evaltop-push	10000	35906	verify
+evaltop-while	10000	3291	verify
+evaltop-string	10000	13501	verify
+evaltop-hash	10000	16222	verify
+evaltop-word	10000	32610	verify
+evaltop-load-empty	10000	11645	verify
+evaltop-load-push	10000	36071	verify
+evaltop-load-while	10000	3279	verify
