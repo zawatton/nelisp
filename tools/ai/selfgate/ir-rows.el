@@ -1606,3 +1606,66 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-atcf (n)
   "aset on a vector."
   (let ((v (make-vector 4 0)) (r 0)) (dotimes (i n) (aset v 1 i)) (setq selfgate-sink (aref v 1))))
+
+(when (member (getenv "SELFGATE_ROW")
+              '("rxcls-word" "rxcls-boundary" "rxcls-symbol" "rxcls-category"
+                "rxcls-break" "rxcls-alnum" "rxcls-range" "rxcls-fill-en" "rxcls-fill-ja"))
+  (defun selfgate-rxcls-scan (n regexp sample expected)
+    (let ((scan
+           (byte-compile
+            '(lambda (regexp)
+               (goto-char (point-min))
+               (let ((hits 0))
+                 (while (and (not (eobp)) (re-search-forward regexp nil t))
+                   (setq hits (1+ hits))
+                   (when (= (match-beginning 0) (match-end 0))
+                     (forward-char 1)))
+                 hits)))))
+      (with-temp-buffer
+        (dotimes (_ 32) (insert sample))
+        (unless (= (funcall scan regexp) expected)
+          (error "Unexpected regexp warm-up count for %S" regexp))
+        (dotimes (_ n) (setq selfgate-sink (funcall scan regexp)))
+        (when (and (> n 0) (/= selfgate-sink expected))
+          (error "Unexpected regexp count for %S" regexp))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rxcls-word (n)
+    (selfgate-rxcls-scan n "\\w+" "日本語の文章 と word 混在\n" 128))
+
+  (defun selfgate-rxcls-boundary (n)
+    (selfgate-rxcls-scan n "\\<" "日本語の文章 と word 混在\n" 160))
+
+  (defun selfgate-rxcls-symbol (n)
+    (selfgate-rxcls-scan n "\\_<" "日本語の文章 と word 混在\n" 128))
+
+  (defun selfgate-rxcls-category (n)
+    (selfgate-rxcls-scan n "\\cj+" "あ語 1 い" 33))
+
+  (defun selfgate-rxcls-break (n)
+    (selfgate-rxcls-scan n "\\c|" "あ。字" 96))
+
+  (defun selfgate-rxcls-alnum (n)
+    (selfgate-rxcls-scan n "[[:alnum:]]" "Ω あ 1 !" 96))
+
+  (defun selfgate-rxcls-range (n)
+    (selfgate-rxcls-scan n "[あ-ん]+" "日本語の文章 と word 混在\n" 64))
+
+  (defun selfgate-rxcls-fill (n sample expected)
+    (dotimes (_ n)
+      (with-temp-buffer
+        (let ((fill-column 30))
+          (dotimes (_ 14) (insert sample))
+          (goto-char (point-min))
+          (fill-region (point-min) (point-max)))
+        (unless (= (count-lines (point-min) (point-max)) expected)
+          (error "Unexpected fill-region line count"))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rxcls-fill-en (n)
+    (selfgate-rxcls-fill
+     n "The quick brown fox jumps over the lazy dog. This paragraph has enough words to exercise the line breaking code. " 56))
+
+  (defun selfgate-rxcls-fill-ja (n)
+    (selfgate-rxcls-fill
+     n "日本語の文章を編集するとき、行の途中で改行します。括弧（日本語）や句読点の位置を調べます。" 42)))
