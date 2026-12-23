@@ -410,4 +410,3 @@ nlre--nat-pending-search
 nlre--nat-pending-looking-at
 nlre--nat-unsafe-p
 nlre--nat-unsafe-note
-nelisp--syntax-propertize-at
