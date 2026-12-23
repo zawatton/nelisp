@@ -1,0 +1,30 @@
+selfgate-receipt v1
+status: FAIL
+tree: edfbea5f02e9ce0df060d6b67413fcd1daf80163
+commit: caf92aa67b8e49f463be922ac501cf3e85878a0c
+base: 82acc15d173bacb182c4224993a3d6b549076c66
+targets: clenv-explicit
+date: 2026-12-23T17:45Z
+binary-sha256: 8cbd10962d3f92a338453fff6b7e635dcdb02a9b51e6ee50f2ab522744eb2af2
+dump-sha256: 57f3a661fc64c5dcdd1b6e2a88dd9e02d58856e52713de51e711aff356fa9933
+ok tier-static (tier-precheck: PASS callees checked=4 base=origin/lane/speed-base-r178)
+ok vendor
+ok rust
+ok pins
+tier: FAIL (see retained .lane-tmp/tier.* maps, check.log and stderr)
+ok goldens (1 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-native-comp-async-responsive par-native-loop-gc par-time-encode-components
+ok owed (184 tests)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok bundle specials (files=382 functions=9387 without-source=0 lost=0)
+FAIL size: payload 12275448 bytes > base 12142181 + 128
+ok unsafe (4 <= base 4)
+ir backend: pmc (vcd/prw/ldsw/pf-insert retain Callgrind)
+ir reference: historical ir-baseline.tsv
+ir rows use the shared measure-ir.sh runner
+FAIL ir: shared measurement helper failed
+work: /workspace/clenv1-work/final-pmc-fixtures
+FAIL ir: shared measurement helper did not return the complete ordered baseline row set
+FAIL ir: target clenv-explicit is not a row in ir-baseline.tsv
+ir rows: 
+ir-table:
