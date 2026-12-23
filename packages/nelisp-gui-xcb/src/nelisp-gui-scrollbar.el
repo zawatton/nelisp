@@ -449,11 +449,14 @@ argument block per prepared CIF instead of allocating one on every call."
       nelisp-gui-scrollbar--width 0))
 
 (defun nelisp-gui-scrollbar-window-width (&optional window)
-  "Return the realized scrollbar width for WINDOW in pixels."
-  (plist-get (nelisp-gui-pango--window-decorations
-              (or window (emacs-window-selected-window))
-              (emacs-frame-selected-frame))
-             :scrollbar-width))
+  "Return the realized scrollbar width for WINDOW in pixels.
+A window outside the shared window model has no settings of its own."
+  (if (and window (not (emacs-window-p window)))
+      (nelisp-gui-scrollbar-frame-width)
+    (plist-get (nelisp-gui-pango--window-decorations
+                (or window (emacs-window-selected-window))
+                (emacs-frame-selected-frame))
+               :scrollbar-width)))
 
 (defun nelisp-gui-scrollbar-window-bars (&optional window)
   "Return WINDOW's public scrollbar metrics using the measured GTK width."
