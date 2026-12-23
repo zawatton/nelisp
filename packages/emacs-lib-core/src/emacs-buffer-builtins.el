@@ -1080,10 +1080,20 @@ Return nil, with nothing done, when that does not apply."
          (null emacs-buffer-builtins--indirect-made)
          (null (gethash string nelisp--tp-string-properties))
          (nelisp--tp-bare-p buffer (point) (point))
-         (let ((tick (nelisp-buffer-tick buffer))
-               (pos (1- (point)))
-               (len (length string)))
-           (when (nelisp--gb-insert-node buffer (nelisp--tp-node len nil) string)
+         (let* ((tick (nelisp-buffer-tick buffer))
+                (pos (1- (point)))
+                (len (length string))
+                (node (nelisp--tp-node len nil)))
+           (when (or (nelisp--gb-insert-node buffer node string)
+                     ;; Point is inside an interval: cut it first.  The boundary
+                     ;; is GNU's whichever path inserts.
+                     ;; It also declines an empty string, which must not cut.
+                     (and
+                      (> len 0)
+                      (progn
+                       (setf (nelisp-buffer-text-properties buffer)
+                             (nelisp--tp-cut (nelisp-buffer-text-properties buffer) pos))
+                       (nelisp--gb-insert-node buffer node string))))
              (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
                    emacs-buffer-builtins--interval-insert-in-front-hooks nil)
              (nelisp--syntax-keys-shift buffer tick pos len)
@@ -1529,7 +1539,16 @@ The native deletion updates the native intervals but not the sidecar that
         (symbol-function 'delete-char)))
     (defun emacs-buffer-builtins--delete-char-wrapper (n &optional killflag)
       "`delete-char' running the change hooks."
-      (if (and (null killflag) (fixnump n)
+      (cond
+       ;; cmds.c Fdelete_char: with KILLFLAG it is `kill-forward-chars', which
+       ;; kills PT..PT+N (`args-out-of-range' outside the accessible text).
+       ((and killflag (fixnump n))
+        (when (and (< -2 n 2) (fboundp 'undo-auto-amalgamate))
+          (undo-auto-amalgamate))
+        (kill-region (point) (+ (point) n))
+        nil)
+       (t
+        (if (and (null killflag) (fixnump n)
                (emacs-buffer-builtins--plain-edit-p))
           (progn
             ;; The command-loop bookkeeping can affect other buffers' undo
@@ -1544,7 +1563,7 @@ The native deletion updates the native intervals but not the sidecar that
            (if emacs-buffer-builtins--indirect-made
                #'emacs-buffer-builtins--shared-delete-char
              #'emacs-buffer-builtins--delete-char-next)
-           n killflag))))
+           n killflag))))))
     (defalias 'delete-char
       (symbol-function 'emacs-buffer-builtins--delete-char-wrapper))))
 

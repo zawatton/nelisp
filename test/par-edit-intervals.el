@@ -216,3 +216,14 @@
  (with-temp-buffer (insert "1234abc89") (goto-char 1) (set-match-data (list 5 8)) (goto-char pt) (setq buffer-undo-list '((2 . 5)))
   (replace-match "ZyZyZ" t t)
   (princ (format "%S %S %d\n" (mapcar (lambda (e) (if (eq (car-safe e) t) 'fc e)) buffer-undo-list) (buffer-string) (point)))))
+;; An empty insertion makes no boundary, even in the middle of an interval.
+(with-temp-buffer (insert "0123456789") (setq buffer-undo-list t) (put-text-property 3 9 'zz 1)
+  (goto-char 6) (insert "") (princ (format "%S\n" (object-intervals (current-buffer)))))
+(with-temp-buffer (insert "0123456789") (setq buffer-undo-list t) (put-text-property 1 3 'zz 1)
+  (goto-char 6) (insert "") (insert "ab") (princ (format "%S\n" (object-intervals (current-buffer)))))
+;; `delete-char' with KILLFLAG is `kill-region'.
+(dolist (n '(2 -3 0 9))
+  (with-temp-buffer (insert "0123456789") (goto-char 5)
+    (let ((kill-ring nil) (kill-ring-yank-pointer nil) (this-command 'none) (last-command 'none))
+      (let ((r (condition-case e (progn (delete-char n t) 'ok) (error (car e)))))
+        (princ (format "kill %S %S %S %S %S %d\n" n r (mapcar #'substring-no-properties kill-ring) this-command (buffer-string) (point)))))))

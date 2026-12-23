@@ -3574,3 +3574,9 @@ nil "1234abc89" 5
 (("abc" . 5) (8 . 13) (2 . 5)) "1234ZyZyZ89" 10
 (("abc" . -5) (8 . 13) (2 . 5)) "1234ZyZyZ89" 10
 (("abc" . 5) (8 . 13) (2 . 5)) "1234ZyZyZ89" 10
+((0 2 nil) (2 8 (zz 1)) (8 10 nil))
+((0 2 (zz 1)) (2 5 nil) (5 7 nil) (7 12 nil))
+kill 2 ok ("45") kill-region "01236789" 5
+kill -3 ok ("123") kill-region "0456789" 2
+kill 0 ok ("") kill-region "0123456789" 5
+kill 9 args-out-of-range nil none "0123456789" 5
