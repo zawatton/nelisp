@@ -332,3 +332,9 @@ fbcf	2000	1262
 cbcf	2000	1594
 ptcf	2000	4073
 atcf	2000	1524
+
+# Hash and sort on 2ef581a7a, median of three Callgrind 3.24.0 pairs.
+hs1-hash	10000	1853	verify
+hs1-sort	5	33053689	verify
+hs1-lines	5	235374659	verify
+hs1-rem	10000	3680	verify

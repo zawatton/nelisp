@@ -1606,3 +1606,71 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-atcf (n)
   "aset on a vector."
   (let ((v (make-vector 4 0)) (r 0)) (dotimes (i n) (aset v 1 i)) (setq selfgate-sink (aref v 1))))
+
+;; Load the hash/sort fixtures only in their own processes.
+(when (member (getenv "SELFGATE_ROW")
+              '("hs1-hash" "hs1-sort" "hs1-lines"))
+  (defun selfgate-hs1-hash (n)
+    "Insert and look up N distinct fixnums in a pre-sized eql table."
+    (let* ((table (make-hash-table :test 'eql :size 10000))
+           (run (byte-compile
+                 '(lambda (table n)
+                    (let ((sum 0))
+                      (dotimes (i n)
+                        (puthash i i table)
+                        (setq sum (+ sum (gethash i table))))
+                      sum))))
+           (sum (funcall run table n)))
+      (unless (and (= (hash-table-count table) n)
+                   (= sum (/ (* n (1- n)) 2)))
+        (error "Incorrect hash table count or contents")))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-hs1-sort-input (n)
+    (let (input)
+      (dotimes (i n input)
+        (push (% (+ (* i 7919) 104729) n) input))))
+
+  (defun selfgate-hs1-sort (n)
+    "Sort N lists of 10000 permuted integers through a byte-compiled caller."
+    (let* ((input (selfgate-hs1-sort-input 10000))
+           (expected (number-sequence 0 9999))
+           (run (byte-compile '(lambda (xs) (sort (copy-sequence xs) #'<))))
+           (result expected))
+      (dotimes (_ n) (setq result (funcall run input)))
+      (unless (equal result expected)
+        (error "Incorrect numeric sort")))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-hs1-lines (n)
+    "Sort N buffers of 1000 permuted lines through a byte-compiled caller."
+    (require 'sort)
+    (let* ((line (lambda (i) (format "%05d\n" i)))
+           (input (mapconcat line (selfgate-hs1-sort-input 1000) ""))
+           (expected (mapconcat line (number-sequence 0 999) ""))
+           (run (byte-compile '(lambda () (sort-lines nil (point-min) (point-max)))))
+           (result expected))
+      (with-temp-buffer
+        (dotimes (_ n)
+          (erase-buffer)
+          (insert input)
+          (funcall run))
+        (when (> n 0) (setq result (buffer-string))))
+      (unless (string= result expected)
+        (error "Incorrect sort-lines result")))
+    (princ "IR-ROW-COMPLETE\n")))
+
+(when (equal (getenv "SELFGATE_ROW") "hs1-rem")
+  (defun selfgate-hs1-rem (n)
+    "Remove N fixnums from a populated eql table in a byte-compiled loop."
+    (let ((table (make-hash-table :test 'eql :size 10000))
+          (fill (byte-compile '(lambda (table)
+                                 (dotimes (i 10000) (puthash i i table)))))
+          (run (byte-compile '(lambda (table n)
+                                (dotimes (i n) (remhash i table))))))
+      (funcall fill table)
+      (funcall run table n)
+      (unless (and (= (hash-table-count table) (- 10000 n))
+                   (eq (gethash 0 table 'missing) (if (> n 0) 'missing 0)))
+        (error "Incorrect removal result")))
+    (princ "IR-ROW-COMPLETE\n")))
