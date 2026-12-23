@@ -48,7 +48,10 @@ def prove(manifest, metadata, directory, data_owner, source_root, roots=ROOTS):
     # not an ABI slot count: records/functions are lists, live ELF owners
     # are hash tables, and the serializer's 4096 buckets hold EQ chains.
     # Keep the 640 KiB text, 98,304-node evidence and 32 MiB unit bounds.
-    result = prelink.prove(metadata, directory, roots, data_owner, max_functions=416, evaluator_boundary=("nl_apply_function", "nl_apply_function_w"))
+    result = prelink.prove(
+        metadata, directory, roots, data_owner, max_functions=416,
+        evaluator_boundary=("nl_apply_function", "nl_apply_function_w",
+                            "wf_bytecode_word_call"))
     if digest != prelink.verify_manifest(manifest, metadata, directory, data_owner, source_root):
         raise ValueError("Constructor active build changed during proof")
     result.update(domain="nelisp-compiler-f1-prelink-v1",
