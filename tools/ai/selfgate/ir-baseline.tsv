@@ -450,3 +450,5 @@ hs1-lines	5	235374659	verify
 hs1-rem	10000	3680	verify
 # valplan1 clean init fixture, r178 same-host Callgrind control.
 valrep-init	1	4797947174	verify
+# Cached native compiler availability (r178 Callgrind control).
+natentry-available	20000	16266	window
