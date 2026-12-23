@@ -53,6 +53,7 @@
  (list (replace-regexp-in-string "cat" "dog" "CAT Cat cat")
        (replace-regexp-in-string "cat" "dog" "CAT Cat cat" t)
        (replace-regexp-in-string "\\(a\\)b" "<\\&>-\\1" "zab" t)
+       (replace-regexp-in-string "\\(a\\)\\(b\\)" "<\\&>-\\2" "zab" t nil 1)
        (replace-regexp-in-string "a" "\\&" "zaa" t t nil 2)
        (replace-regexp-in-string "x*" "-" "ab")
        (replace-regexp-in-string "x*" "-" "")))

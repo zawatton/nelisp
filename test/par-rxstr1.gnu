@@ -5,7 +5,7 @@
 (trim ("a" "b"))
 (fold-and-point (("aX" "b") ("a" "b") 2))
 (bad-separator invalid-regexp)
-(replacement-options ("DOG Dog dog" "dog dog dog" "z<ab>-a" "\\&" "-a-b" ""))
+(replacement-options ("DOG Dog dog" "dog dog dog" "z<ab>-a" "z<a>-bb" "\\&" "-a-b" ""))
 (replacement-callback ("x x" (("a1" (0 2 0 1) "a") ("b2" (0 2 0 1) "b")) (1 2)))
 (replacement-and-capture-properties ("α!β" (left replacement right) "β" right nil))
 (split-string (redefined advised))
