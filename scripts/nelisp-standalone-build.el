@@ -83817,7 +83817,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                             (+ (* (+ (* generation 32) answer 2) 4) 1)) 0)
          answer)))
     ;; SM points at capture slot 204. Slot 465 roots the syntax context
-    ;; [ROOT LAST-BYTE LAST-CHARACTER TABLE DEFAULT ASCII-CODES GENERATION], or tagged -1 disables properties.
+    ;; [ROOT LAST-BYTE LAST-CHARACTER TABLE DEFAULT ASCII-CODES GENERATION DONE ASKED], or tagged -1 disables properties.
+    ;; A read at character DONE or later stores ASKED and answers -4: the run declines at once.
     ;; Only the byte range since the last query is decoded, including rewind.
     (defun m5_rx_syntax_at (tp pos b sm huni sc)
       (let* ((base (m5_rx_syntax sm b sc))
@@ -83839,12 +83840,15 @@ retains the checkout default. Application outputs still go to OUTPUT."
                   ;; The cursor fields are fixnums, so no new heap edge is stored.
                   (ptr-write-u64 slots (* 1 8) (+ (* pos 4) 1))
                   (ptr-write-u64 slots (* 2 8) (+ (* character 4) 1)))))
-             (nl_syntax_at_pos (nl_vector_slot_word state 0) character b base
-                               (nl_vector_slot_word state 3)
-                               (nl_vector_slot_word state syntax-default-slot)
-                               (nl_vector_slot_word state syntax-codes-slot)
-                               (nl_word_payload (nl_vector_slot_word state syntax-generation-slot))
-                               (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)))))))
+             (if (< character (nl_word_payload (nl_vector_slot_word state 7)))
+                 (nl_syntax_at_pos (nl_vector_slot_word state 0) character b base
+                                   (nl_vector_slot_word state 3)
+                                   (nl_vector_slot_word state syntax-default-slot)
+                                   (nl_vector_slot_word state syntax-codes-slot)
+                                   (nl_word_payload (nl_vector_slot_word state syntax-generation-slot))
+                                   (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))
+               (seq (ptr-write-u64 (+ (nl_word_payload state) 8) (* 8 8) (+ (* character 4) 1))
+                    -4)))))))
     (defun m5_rx_gap_find (tp needle bytes sb last)
       (let* ((i sb) (answer -1))
         (seq
@@ -83986,7 +83990,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                                   (ptr-read-u64 sm ,(* (- nelisp-rx-context-combining-slot nelisp-rx-context-map-slot) 8))
                                                                   (ptr-read-u64 sm ,(* (- nelisp-rx-context-separating-slot nelisp-rx-context-map-slot) 8))
                                                                   (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)) 0)))
-                          (if (< split 0) -2
+                          (if (if (< split 0) 1 (if (= bc -4) 1 (= ac -4))) -2
                         (if (if (= op 16) 1 (= op 20))
                                 (if (if (= a1 1) (or (= b1 0) (= split 1)) 0) 1 0)
                           (if (if (= op 17) 1 (= op 21))
@@ -84000,16 +84004,17 @@ retains the checkout default. Application outputs still go to OUTPUT."
           (if (if (>= bb 128) 1 (>= ab 128))
                   (m5_rx_bnd_wide tp n pos op sm huni sc)
             (let* ((wb (if (< bb 0) 0 (let* ((code (m5_rx_syntax_at tp (- pos 1) bb sm huni sc)))
-                                         (if (= code 2) 1 (if (= code 3) 2 0)))))
+                                         (if (= code 2) 1 (if (= code 3) 2 (if (= code -4) -4 0))))))
                    (wa (if (< ab 0) 0 (let* ((code (m5_rx_syntax_at tp pos ab sm huni sc)))
-                                         (if (= code 2) 1 (if (= code 3) 2 0)))))
-                   (b1 (if (< op 20) (if (= wb 1) 1 0) (if (> wb 0) 1 0)))
-                   (a1 (if (< op 20) (if (= wa 1) 1 0) (if (> wa 0) 1 0))))
-              (if (if (= op 16) 1 (= op 20))
-                  (if (if (= a1 1) (= b1 0) 0) 1 0)
-                (if (if (= op 17) 1 (= op 21))
-                    (if (if (= b1 1) (= a1 0) 0) 1 0)
-                  (if (= op 18) (if (= b1 a1) 0 1) (if (= b1 a1) 1 0)))))))))
+                                         (if (= code 2) 1 (if (= code 3) 2 (if (= code -4) -4 0)))))))
+              (if (< (logior wb wa) 0) -2
+                (let* ((b1 (if (< op 20) (if (= wb 1) 1 0) (if (> wb 0) 1 0)))
+                       (a1 (if (< op 20) (if (= wa 1) 1 0) (if (> wa 0) 1 0))))
+                  (if (if (= op 16) 1 (= op 20))
+                      (if (if (= a1 1) (= b1 0) 0) 1 0)
+                    (if (if (= op 17) 1 (= op 21))
+                        (if (if (= b1 1) (= a1 0) 0) 1 0)
+                      (if (= op 18) (if (= b1 a1) 0 1) (if (= b1 a1) 1 0)))))))))))
     ;; SYNCLS MASK NEG at byte POS (op 22): ASCII uses the cached class map;
     ;; wide characters read the selected live syntax table. Return byte width,
     ;; zero for no match, or -2 for an unsupported table/class.
@@ -85481,12 +85486,14 @@ Byte access, folding, opcodes and other low-level helpers remain shared."
    ;; The assertion helper maps a syntax code to word (1) or symbol (2); the
    ;; global word/symbol map already holds that class, as in the r151 matcher.
    ((and (not dispatch) (eq (car form) 'let*)
-         (equal (nth 2 form) '(if (= code 2) 1 (if (= code 3) 2 0)))
+         (equal (nth 2 form) '(if (= code 2) 1 (if (= code 3) 2 (if (= code -4) -4 0))))
          (consp (cadr form)) (null (cdr (cadr form)))
          (eq (car (car (cadr form))) 'code)
          (eq (car (cadr (car (cadr form)))) 'm5_rx_syntax_at))
     (let ((call (cadr (car (cadr form)))))
       (list 'm5_rx_sy (nth 4 call) (nth 3 call))))
+   ;; The plain copies never read a pending position.
+   ((and (not dispatch) (equal form '(< (logior wb wa) 0))) 0)
    ((and (not dispatch) (eq (car form) 'm5_rx_syntax_at))
     (list 'm5_rx_syntax (nth 4 form) (nth 3 form) (nth 6 form)))
    ((assq (car form) mapping)

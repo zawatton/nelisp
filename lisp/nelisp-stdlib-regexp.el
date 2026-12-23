@@ -4773,9 +4773,16 @@ Only syntax atoms and assertions need the live interval lookup."
 
 (defconst nlre--nat-syntax-generation-slot 6)
 
-(defvar nlre--nat-syntax-state (vector nil 0 0 nil nil (make-vector 128 nil) 0)
-  "Native syntax context: [ROOT LAST-BYTE LAST-CHARACTER TABLE DEFAULT ASCII-CODES GENERATION].
-The two cursor fields hold tagged fixnums and are reset for each subject.")
+(defconst nlre--nat-syntax-no-limit (ash 1 40))
+
+(defvar nlre--nat-syntax-state
+  (vector nil 0 0 nil nil (make-vector 128 nil) 0 nlre--nat-syntax-no-limit nil)
+  "Native syntax context:
+[ROOT LAST-BYTE LAST-CHARACTER TABLE DEFAULT ASCII-CODES GENERATION DONE ASKED].
+The two cursor fields hold tagged fixnums and are reset for each subject.
+DONE is the first character index whose syntax is not known yet; the matcher
+stores in ASKED a position at or beyond it that it needed.  Only
+`nlre--nat-pending-run' lowers DONE, and it restores both.")
 
 (defun nlre--nat-prepare-syntax-subject (string &optional buffer)
   "Borrow the live syntax context for one callback-free native call."
@@ -5328,6 +5335,47 @@ programs use `nlre--nat-run' with their live context instead."
         (nlre--nat-run-properties entry string start limit (* 2 n)))
     t))
 
+(defconst nlre--nat-rootless (vector nil nil nil nil nil nil nil nil nil t)
+  "Stands for a buffer without property tree, so that a context is built.")
+
+(defvar nlre--nat-asked nil
+  "Buffer position whose syntax the last pending native run asked for.")
+
+(defun nlre--nat-pending-run (entry buffer start limit anchored)
+  "Run ENTRY on BUFFER while part of it is still to be propertized.
+Return `pending' when the matcher needed syntax at or beyond
+`syntax-propertize--done' (then `nlre--nat-asked' says where), t when this
+route does not apply, else nil (no match) or the packed span."
+  (let ((program (car entry))
+        (done syntax-propertize--done))
+    (if (not (and syntax-propertize-function (integerp done)
+                  parse-sexp-lookup-properties
+                  (not (= 0 (logand (aref program 8) 48)))
+                  (= 0 (logand (aref program 9) 64))
+                  (>= (length nlre--nat-caps) nelisp-rx-context-length)
+                  (not (and (boundp 'char-property-alias-alist)
+                            (assq 'syntax-table char-property-alias-alist)))
+                  (null (nelisp-buffer-overlays nelisp--current-buffer))))
+        t
+      (nlre--nat-cls-fill)
+      (nlre--nat-prepare-syntax-subject
+       nil (if (aref buffer 9) buffer nlre--nat-rootless))
+      (aset nlre--nat-syntax-state 7 (1- done))
+      (aset nlre--nat-syntax-state 8 nil)
+      (let ((answer (nelisp--rx-exec
+                     program buffer start limit (if anchored -2 -1) nlre--nat-caps
+                     (or nlre--nat-scratch
+                         (setq nlre--nat-scratch (make-string 3200000 0)))))
+            (asked (aref nlre--nat-syntax-state 8)))
+        (aset nlre--nat-syntax-state 7 nlre--nat-syntax-no-limit)
+        (aset nlre--nat-caps nelisp-rx-context-syntax-state-slot -1)
+        (aset nlre--nat-syntax-state 0 nil)
+        (aset nlre--nat-syntax-state 3 nil)
+        (aset nlre--nat-syntax-state nlre--nat-syntax-default-slot nil)
+        (if (not asked) answer
+          (setq nlre--nat-asked (1+ asked))
+          'pending)))))
+
 (defun nlre--nat-props-run-buffer (entry buffer text start limit anchored &optional end)
   "Decline arm for a buffer subject; END is the search end position, or nil."
   (if (and (if syntax-propertize-function
@@ -5338,7 +5386,12 @@ programs use `nlre--nat-run' with their live context instead."
       (progn
         (unless (= 0 (logand (aref (car entry) 8) 48)) (nlre--nat-cls-fill))
         (nlre--nat-run-properties entry buffer start limit (if anchored 1 0) text buffer))
-    t))
+    ;; A backward search (negative LIMIT) reads nothing past its start, which
+    ;; the caller has propertized; anything else declines.
+    (if (< limit 0)
+        (let ((answer (nlre--nat-pending-run entry buffer start limit anchored)))
+          (if (eq answer 'pending) t answer))
+      t)))
 
 (defun nlre--nat-props-sm-cls (entry string start max-end &optional width)
   "Decline arm of `nlre--nat-sm-cls', and with WIDTH of `nlre--nat-sm-cls-window'."
@@ -7281,12 +7334,86 @@ A backward match reads nothing past point, so one step serves."
     (when (and pending (>= at pending))
       (nelisp--syntax-propertize-step at))))
 
+(defun nlre--nat-pending-advance (pending)
+  "Propertize past `nlre--nat-asked'.  Return the new pending position.
+PENDING is the old one; a result which did not move means give up."
+  (nelisp--syntax-propertize-step (max nlre--nat-asked pending)))
+
+(defun nlre--nat-pending-entry (regexp)
+  "The native program for REGEXP on the pending route, or nil."
+  (let ((b nelisp--current-buffer)
+        (fold (and case-fold-search t)))
+    (and b nlre--nat-have (stringp regexp) (> (length regexp) 0)
+         (nlre--nat-layout-ok b) (not (aref b 7)) (not (aref b 8))
+         (not search-spaces-regexp)
+         (or (nlre--nat-program-syn regexp fold)
+             (and nlre--nat-cls-enable (nlre--nat-program-cls regexp fold))))))
+
+(defun nlre--nat-pending-search (regexp bound)
+  "One forward search from point while text is still to be propertized.
+Return t when declined, `pending', nil (no match; nothing moved) or the new
+point, with the match data set."
+  (let ((entry (and (or (null bound)
+                        (and (integerp bound) (>= bound (point))))
+                    (nlre--nat-pending-entry regexp))))
+    (if (not entry) t
+      (let* ((b nelisp--current-buffer)
+             (blen (aref b 13))
+             (pt (or (aref b 12) (1+ blen)))
+             (pmax (1+ (aref b 14)))
+             (lim (if bound (min bound pmax) pmax)))
+        (if (not (nlre--nat-forward-text b regexp entry pt lim)) t
+          (let ((r (nlre--nat-pending-run entry b (1- pt) (1- lim) nil)))
+            (if (or (null r) (eq r t) (eq r 'pending)) r
+              (let ((np (1+ (aref nlre--nat-caps 1))))
+                (unless inhibit-changing-match-data
+                  (if (and (eq (cdr entry) 1) (<= r #x1fffffff7ffffffe))
+                      (setq nlre--last-caps (+ r #x80000001))
+                    (nlre--nat-publish (cdr entry) 1))
+                  (setq nlre--last-buffer b))
+                (aset b 12 (if (= np (1+ blen)) nil np))
+                np))))))))
+
+(defun nlre--nat-pending-looking-at (regexp inhibit-modify pending)
+  "`looking-at' on the pending route.  Return t when declined.
+PENDING is the current `syntax-propertize--done'."
+  (let ((answer 'pending))
+    (while (eq answer 'pending)
+      (let* ((b nelisp--current-buffer)
+             (fold (and case-fold-search t))
+             (entry (and b nlre--nat-have (stringp regexp)
+                         (nlre--nat-layout-ok b) (not (aref b 7)) (not (aref b 8))
+                         (not search-spaces-regexp)
+                         (nlre--nat-anchored-program regexp fold))))
+        (if (not (and entry (nlre--nat-searchable-text b regexp :probe)))
+            (setq answer t)
+          (setq answer (nlre--nat-pending-run
+                        entry b (1- (or (aref b 12) (1+ (aref b 13))))
+                        (aref b 14) t))
+          (cond
+           ((eq answer 'pending)
+            (let ((next (nlre--nat-pending-advance pending)))
+              (if (and next (> next pending)) (setq pending next)
+                (setq answer t))))
+           ((and answer (not (eq answer t)))
+            (unless (or inhibit-modify inhibit-changing-match-data)
+              (if (and (eq (cdr entry) 1) (< (aref b 14) #x40000000))
+                  (setq nlre--last-caps (+ answer #x80000001))
+                (nlre--nat-publish (cdr entry) 1))
+              (setq nlre--last-buffer b))
+            (setq answer 'yes))))))
+    answer))
+
 (defun nlre--syntax-looking-at (regexp inhibit-modify)
   "`looking-at' for a buffer with a syntax propertizer."
   (let ((pending (nlre--syntax-pending regexp))
         (nlre--syntax-trying t))
     (when (and pending (< pending (min (point-max) (+ (point) 512))))
       (setq pending (nelisp--syntax-propertize-step (max (point) pending))))
+    (let ((native (if pending
+                      (nlre--nat-pending-looking-at regexp inhibit-modify pending)
+                    t)))
+    (if (not (eq native t)) (eq native 'yes)
     (if (not pending) (nlre--looking-at regexp inhibit-modify)
       (let* ((caps nlre--last-caps)
              (buffer nlre--last-buffer)
@@ -7299,12 +7426,13 @@ A backward match reads nothing past point, so one step serves."
             (setq nlre--last-caps caps nlre--last-buffer buffer
                   pending (nelisp--syntax-propertize-step end)
                   value (nlre--looking-at regexp inhibit-modify))))
-        value))))
+        value))))))
 
 (defun nlre--syntax-search-forward (regexp bound noerror count)
   "`re-search-forward' for a buffer with a syntax propertizer.
-A match which ends in propertized text stands.  Otherwise propertize to its
-end, or twice as far from point when there is none, and search again."
+The native pending route stops where it needs unknown syntax.  Otherwise a
+match which ends in propertized text stands, else propertize to its end, or
+twice as far from point when there is none, and search again."
   (let ((nlre--syntax-trying t)
         (pending (nlre--syntax-pending regexp))
         (origin (point))
@@ -7313,21 +7441,39 @@ end, or twice as far from point when there is none, and search again."
                      ((and (markerp bound) (marker-position bound))
                       (min (point-max) (marker-position bound)))
                      (t (point-max))))
+        (native (or (null count) (eq count 1)))
+        (answered nil)
         (result nil))
     (when (and pending (< pending (min limit (+ origin 512))))
       (setq pending (nelisp--syntax-propertize-step (max origin pending))))
-    (while (and pending (< pending limit))
-      (let ((caps nlre--last-caps) (buffer nlre--last-buffer)
-            (end (nlre--re-search-forward-cls regexp bound t count)))
-        (if (and end (< end pending))
-            (setq result end pending nil)
-          (goto-char origin)
-          (setq nlre--last-caps caps nlre--last-buffer buffer
-                pending (nelisp--syntax-propertize-step
-                         (if end (max end pending)
-                           (min (1- limit)
-                                (+ pending (- pending origin)))))))))
-    (or result (nlre--re-search-forward-cls regexp bound noerror count))))
+    (while (and pending (or (< pending limit) (and native (= pending limit))))
+      (let ((r (if native (nlre--nat-pending-search regexp bound) t)))
+        (cond
+         ((eq r 'pending)
+          (let ((next (nlre--nat-pending-advance pending)))
+            (goto-char origin)
+            (when (and next (<= next pending)) (setq native nil))
+            (setq pending next)))
+         ((not (eq r t)) (setq answered t result r pending nil))
+         (t
+          (setq native nil)
+          (when (< pending limit)
+            (let ((caps nlre--last-caps) (buffer nlre--last-buffer)
+                  (end (nlre--re-search-forward-cls regexp bound t count)))
+              (if (and end (< end pending))
+                  (setq answered t result end pending nil)
+                (goto-char origin)
+                (setq nlre--last-caps caps nlre--last-buffer buffer
+                      pending (nelisp--syntax-propertize-step
+                               (if end (max end pending)
+                                 (min (1- limit)
+                                      (+ pending (- pending origin)))))))))))))
+    (cond
+     (result result)
+     ((not answered) (nlre--re-search-forward-cls regexp bound noerror count))
+     ((null noerror) (signal 'search-failed (list regexp)))
+     ((eq noerror t) nil)
+     (t (goto-char limit) nil))))
 
 (defun nlre--looking-at (regexp &optional inhibit-modify)
   (cond
