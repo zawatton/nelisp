@@ -1,0 +1,58 @@
+Round-two regexp call profiles
+
+Round two profiles use the same byte-compiled loop on both engines.
+Self instructions below are (N=1200 minus N=200) / 1,000 trips.
+The NeLisp image is round one at 601bfd19a. GNU is Emacs 31.1.
+
+looking-at miss self instructions per trip
+Function                                                  GNU 31.1      NeLisp
+m5_rx_buffer_search                                           0.00      429.00
+nl_la_row                                                     0.00      321.00
+m5_rx_plain_scan                                              0.00      286.00
+exec_byte_code                                              261.04        0.00
+re_match_2_internal                                         221.00        0.00
+nl_la_leaf                                                    0.00      195.00
+wf_vmproto_run                                                0.00      182.02
+wf_bytecode_call                                              0.00      141.00
+wf_bytecode_w_local_cell                                      0.00      126.00
+unbind_to                                                   106.00        0.00
+looking_at_1                                                105.00        0.00
+nl_sym_find_value_general_s                                   0.00      100.00
+nl_directcall_invoke_id                                       0.00       95.00
+compile_pattern                                              90.00        0.00
+wf_vl_call20                                                  0.00       73.00
+wf_bytecode_call_leaf                                         0.00       65.00
+Other                                                       262.08      401.17
+Total                                                      1045.12     2414.19
+
+string-match miss self instructions per trip
+Function                                                  GNU 31.1      NeLisp
+nlre--nat-sm [nc_4944]                                        0.00     1293.00
+nlre--string-match-entry [nc_4985]                            0.00      862.00
+nl_gv_fast_s                                                  0.00      822.00
+re_match_2_internal                                         765.00        0.00
+m5_rx_plain_run                                               0.00      674.00
+m5_rx_plain_scan                                              0.00      581.00
+re_search_2                                                 560.00        0.00
+wf_bytecode_w_varref                                          0.00      473.00
+m5_rx_search                                                  0.00      286.00
+exec_byte_code                                              274.04        0.00
+nc_enter                                                      0.00      246.00
+nlre--nat-sm [nc_d_4944]                                      0.00      233.00
+wf_eqd                                                        0.00      192.00
+wf_vmproto_run                                                0.00      191.02
+nl_directcall_run                                             0.00      179.00
+nl_bi_strlen                                                  0.00      178.00
+Other                                                       551.12     2258.66
+Total                                                      2150.16     8468.68
+
+Isolated looking-at trips with the same three-character subject
+
+                         Miss       Hit
+Pushed round one         2490      3766
+Deferred match state     2463      3930
+Epoch-only variant       2473      3930
+
+The isolated samples count the byte-compiled loop and exclude startup.
+The whole-process counts above use the same number of trips on GNU.
+Both variants increase the hit cost, so neither is in the source changes.
