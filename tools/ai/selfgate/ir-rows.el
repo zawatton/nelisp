@@ -2094,3 +2094,26 @@ Setup is the same at every N and cancels in the N minus 0 difference."
                             '(tool-bar-lines . 0)))
           (error "Unexpected init fixture result"))))
     (princ "IR-ROW-COMPLETE\n")))
+
+
+;; The Flock1 fixtures and byte-compiled callers are shared with the timing probe.
+(when (member (getenv "SELFGATE_ROW")
+              '("flock-font" "flock-comment" "flock-indent" "flock-org"))
+  (load (expand-file-name "flock1-workloads.el" (file-name-directory load-file-name))
+        nil t t))
+
+(defun selfgate-flock-font (n)
+  (selfgate-flock-workload 'font n)
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-flock-comment (n)
+  (selfgate-flock-workload 'comment n)
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-flock-indent (n)
+  (selfgate-flock-workload 'indent n)
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-flock-org (n)
+  (selfgate-flock-workload 'org n)
+  (princ "IR-ROW-COMPLETE\n"))

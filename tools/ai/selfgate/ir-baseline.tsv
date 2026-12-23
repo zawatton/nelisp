@@ -452,3 +452,9 @@ hs1-rem	10000	3680	verify
 valrep-init	1	4797947174	verify
 # Cached native compiler availability (r178 Callgrind control).
 natentry-available	20000	16266	window
+
+# Flock1 editing workloads on untouched r178, Callgrind 3.24.0.
+flock-font	1	569234618	verify
+flock-comment	1	165560481	verify
+flock-indent	1	628609878	verify
+flock-org	1	1252277505	window
