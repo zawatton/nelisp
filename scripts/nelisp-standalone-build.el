@@ -22699,21 +22699,34 @@ eval applyfn.")
               2)
           (if (< no 0) 2 (nl_ht_dbytes_eq hk ho nk no)))))
     (defun nl_ht_symbol_hash (p)
-      ;; The canonical name's offset in the permanent intern arena is a
-      ;; stable id, including across image relocation. Object +40 records
-      ;; its intern slot; views already contain the canonical buffer. Do
-      ;; not use the object's name String: its bytes may be a separate copy.
-      ;; Plain overflow views retain their historical name-based equality.
-      (let* ((base (heap-read-u64 268436288 0))
-             (buf (if (= (logand p 7) 6)
-                      (let ((meta (heap-read-u64 (- p 6) 40)))
-                        (if (= meta 0) 0
-                          (heap-read-u64 base (+ (* (logand meta 1048575) 16) 8))))
-                    (heap-read-u64 p 16))))
-        (if (and (> base 0) (> buf (+ base 16777224))
-                 (< buf (heap-read-u64 268436296 0)))
-            (logand (sar (- buf base) 3) 1073741823)
-          (nl_ht_str_hash p))))
+      ;; A symbol hashes by its name, never by where the name sits in the
+      ;; intern arena, so a new name interned earlier moves no bucket.  An
+      ;; interned object keeps its name's FNV-1a hash in bits 32-63 of +40
+      ;; (`nl_symobj_meta_h').  A canonical view reads it through the object of
+      ;; its buffer's cell, so both always answer alike; a view with no object
+      ;; yet computes the same FNV-1a.  Uninterned symbols and plain overflow
+      ;; names (no stored hash, no canonical buffer) hash their name bytes.
+      (if (= (logand p 7) 6)
+          (let ((meta (heap-read-u64 (- p 6) 40)))
+            (if (= meta 0) (nl_ht_str_hash p)
+              (logand (sar meta 32) 1073741823)))
+        (let* ((base (heap-read-u64 268436288 0))
+               (buf (heap-read-u64 p 16)))
+          (if (and (> base 0) (> buf (+ base 16777224))
+                   (< buf (heap-read-u64 268436296 0)))
+              (let* ((mp (nl_symcells_mirror))
+                     (e (if (= mp 0) 0 (nl_symcell_entry mp p)))
+                     (obj (if (= (logand e 7) 6) (- e 6) 0))
+                     (meta (if (= obj 0) 0 (heap-read-u64 obj 40))))
+                (if (/= meta 0) (logand (sar meta 32) 1073741823)
+                  ;; A named object with no stored hash answers for its name
+                  ;; bytes; a lazily made one with no name yet (+8 is nil)
+                  ;; gets the hash it will be filled with.
+                  (if (if (= obj 0) 0 (/= (heap-read-u64 obj 8) 3))
+                      (nl_ht_str_hash p)
+                    (logand (nl_intern_hash buf 0 (heap-read-u64 p 24) 2166136261)
+                            1073741823))))
+            (nl_ht_str_hash p)))))
     ;; GNU sxhash_float consumes the double's words; reduce_emacs_uint_to_hash_hash
     ;; folds a 64-bit result to 32 bits. Fold BEFORE our nonnegative 30-bit
     ;; storage mask, or short mantissas all hash to zero. No Lisp allocation.
@@ -47483,7 +47496,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; Doc 201 §6.17: the hash that goes with `bf_eq2' -- it hashes exactly
     ;; what `eq' compares, so `(eq a b)' implies equal hashes and two
     ;; equal-content strings hash apart, as `sxhash-eq' does in Emacs.
-    ;; Symbols use their permanent intern-arena id (overflow names use bytes);
+    ;; Symbols hash their name (`nl_ht_symbol_hash');
     ;; inline Int/Float hash their payload bits; every boxed type hashes its
     ;; box pointer. Canonical Strings use their fixed header, including
     ;; compatibility views; their sdata moves independently of the arena
