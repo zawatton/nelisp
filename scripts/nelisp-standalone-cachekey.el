@@ -353,6 +353,9 @@ scanner without being listed here fails the ERT (and the key refuses).")
     (nelisp-standalone--unit-cache-key . fboundp)
     ;; FUNCALL of a local `cl-labels' walker.
     (nelisp-standalone--inline-wrapper-initializers . funcall)
+    ;; FUNCALL of the callback argument: every caller passes the literal
+    ;; #'walk of its own `cl-labels', whose text is in the closure.
+    (nelisp-standalone--map-list-spine . funcall)
     ;; INTERN derives `NAME_w' style names from the defun name text.
     (nelisp-standalone--abi-box-split-defun . intern)
     (nelisp-standalone--abi-box-split-source . intern)
