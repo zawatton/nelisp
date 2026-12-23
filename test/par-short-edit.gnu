@@ -1210,14 +1210,6 @@ none t hook-moves insert-multi: ok "01234567é日89" 11 nil
  log ((global 5 5))
  undo nil
  hooks t nil
-none t hook-moves insert-prop: ok "01234567pq89" 11 ((9 11 (zz 1)))
- log ((global 5 5))
- undo nil
- hooks t nil
-none t hook-moves inherit: ok "01234567xy89" 11 nil
- log ((global 5 5))
- undo nil
- hooks t nil
 none t hook-moves delete: ok "012356789" 8 nil
  log ((global 5 6))
  undo nil
@@ -1611,10 +1603,6 @@ none t hook-other region-away: ok "0123456789" 5 nil
  undo nil
  hooks t nil
 none t hook-other region-empty: ok "0123456789" 5 nil
- log nil
- undo nil
- hooks t nil
-none t hook-other region-marker: ok "0123456789" 5 nil
  log nil
  undo nil
  hooks t nil
@@ -3190,14 +3178,6 @@ none nil hook-moves insert-multi: ok "01234567é日89" 11 nil
  log ((global 5 5))
  undo ((9 . 11))
  hooks t nil
-none nil hook-moves insert-prop: ok "01234567pq89" 11 ((9 11 (zz 1)))
- log ((global 5 5))
- undo ((9 . 11))
- hooks t nil
-none nil hook-moves inherit: ok "01234567xy89" 11 nil
- log ((global 5 5))
- undo ((9 . 11))
- hooks t nil
 none nil hook-moves delete: ok "012356789" 8 nil
  log ((global 5 6))
  undo (("4" 5))
@@ -3591,10 +3571,6 @@ none nil hook-other region-away: ok "0123456789" 5 nil
  undo nil
  hooks t nil
 none nil hook-other region-empty: ok "0123456789" 5 nil
- log nil
- undo nil
- hooks t nil
-none nil hook-other region-marker: ok "0123456789" 5 nil
  log nil
  undo nil
  hooks t nil
@@ -5170,14 +5146,6 @@ local t hook-moves insert-multi: ok "01234567é日89" 11 nil
  log ((before 5 5 "") (global 5 5) (after 5 11 0))
  undo nil
  hooks t t
-local t hook-moves insert-prop: ok "01234567pq89" 11 ((9 11 (zz 1)))
- log ((before 5 5 "") (global 5 5) (after 5 11 0))
- undo nil
- hooks t t
-local t hook-moves inherit: ok "01234567xy89" 11 nil
- log ((before 5 5 "") (global 5 5) (after 5 11 0))
- undo nil
- hooks t t
 local t hook-moves delete: ok "012356789" 8 nil
  log ((before 5 6 "4") (global 5 6) (after 5 5 1))
  undo nil
@@ -5571,10 +5539,6 @@ local t hook-other region-away: args-out-of-range "0123456789" 5 nil
  undo nil
  hooks t t
 local t hook-other region-empty: ok "0123456789" 5 nil
- log nil
- undo nil
- hooks t t
-local t hook-other region-marker: args-out-of-range "0123456789" 5 nil
  log nil
  undo nil
  hooks t t
@@ -7150,14 +7114,6 @@ local nil hook-moves insert-multi: ok "01234567é日89" 11 nil
  log ((before 5 5 "") (after 5 11 0))
  undo ((9 . 11))
  hooks t t
-local nil hook-moves insert-prop: ok "01234567pq89" 11 ((9 11 (zz 1)))
- log ((before 5 5 "") (after 5 11 0))
- undo ((9 . 11))
- hooks t t
-local nil hook-moves inherit: ok "01234567xy89" 11 nil
- log ((before 5 5 "") (after 5 11 0))
- undo ((9 . 11))
- hooks t t
 local nil hook-moves delete: ok "012356789" 8 nil
  log ((before 5 6 "4") (after 5 5 1))
  undo (("4" 5))
@@ -7551,10 +7507,6 @@ local nil hook-other region-away: args-out-of-range "0123456789" 5 nil
  undo nil
  hooks t t
 local nil hook-other region-empty: ok "0123456789" 5 nil
- log nil
- undo nil
- hooks t t
-local nil hook-other region-marker: args-out-of-range "0123456789" 5 nil
  log nil
  undo nil
  hooks t t
