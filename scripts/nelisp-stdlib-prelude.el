@@ -28575,8 +28575,8 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
   ;; this failure: the result is a plausible string.  The walk below is the
   ;; one in Emacs's `subr.el': match, keep the unmatched prefix, expand the
   ;; replacement, advance -- with the empty-match guard that stops it looping.
-  (defun nelisp--rris-expand (rep string literal)
-    "Expand \\N / \\& / \\\\ in REP against the current match on STRING."
+  (defun nelisp--rris-expand (rep string literal matched)
+    "Expand references in REP using STRING captures and the selected MATCHED text."
     ;; Rebuilding unescaped text character by character loses its properties
     ;; and can change an unibyte replacement into a multibyte string.
     (if (or literal (not (string-search "\\" rep)))
@@ -28588,8 +28588,7 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
                 (let ((d (aref rep (1+ i))))
                   (cond
                    ((= d ?&)
-                    (setq out (concat out (substring string (match-beginning 0)
-                                                     (match-end 0))))
+                    (setq out (concat out matched))
                     (setq i (+ i 2)))
                    ((and (>= d ?0) (<= d ?9))
                     (let ((g (- d ?0)))
@@ -28622,12 +28621,12 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
         (while (and (< from l) (string-match regexp string from))
           (let* ((whole-b (match-beginning 0))
                  (whole-match-end (match-end 0))
-                 (mb (match-beginning (or subexp 0)))
-                 (me (match-end (or subexp 0)))
+                 (mb (if subexp (match-beginning subexp) whole-b))
+                 (me (if subexp (match-end subexp) whole-match-end))
                  (whole-e whole-match-end)
                  (matched (substring string mb me))
                  (text (if (stringp rep)
-                           (nelisp--rris-expand rep string literal)
+                           (nelisp--rris-expand rep string literal matched)
                          (let ((replacement
                                 ;; GNU translates match data to the matched
                                 ;; substring while calling a functional REP.
@@ -28664,7 +28663,7 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
                            ;; unless LITERAL requests verbatim insertion.
                            ;; The function may reuse and change its string
                            ;; later: keep the value it has now.
-                           (let ((new (nelisp--rris-expand replacement string literal)))
+                           (let ((new (nelisp--rris-expand replacement string literal matched)))
                              (if (eq new replacement) (copy-sequence new) new))))))
             (when (= whole-e whole-b)
               (setq whole-e (min l (1+ whole-b))))
