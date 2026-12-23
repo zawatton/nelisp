@@ -1333,6 +1333,84 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
   "Search the subr.el buffer for leading defun forms with captures."
   (selfgate-regexp-parity "P9" n))
 
+;; Keep these definitions out of the registration state of other rows.
+(when (string-prefix-p "rxcall-" (or (getenv "SELFGATE_ROW") ""))
+  ;; Keep the literal regexp object stable across calls. Warm each runner
+  ;; before measuring it so the rows measure repeated dispatch and matching.
+  (defun selfgate-rxcall-buffer (n text start runner expected)
+    (with-temp-buffer
+      (insert text)
+      (funcall runner 1 start)
+      (unless (equal selfgate-sink expected)
+        (error "Unexpected regexp buffer result: %S" selfgate-sink))
+      (funcall runner n start)
+      (unless (equal selfgate-sink expected)
+        (error "Unexpected regexp buffer result: %S" selfgate-sink))
+      (princ "IR-ROW-COMPLETE\n")))
+
+  (defun selfgate-rxcall-forward (n)
+    "Search forward once from the same point on each iteration."
+    (selfgate-rxcall-buffer
+     n "  word more" 1
+     (byte-compile (lambda (count start)
+                     (dotimes (_ count)
+                       (goto-char start)
+                       (setq selfgate-sink (re-search-forward "[a-z]+" nil t)))))
+     7))
+
+  (defun selfgate-rxcall-backward (n)
+    "Search backward once from the same point on each iteration."
+    (selfgate-rxcall-buffer
+     n "  abc-def xx" 13
+     (byte-compile (lambda (count start)
+                     (dotimes (_ count)
+                       (goto-char start)
+                       (setq selfgate-sink (re-search-backward "[a-z]+-" nil t)))))
+     5))
+
+  (defun selfgate-rxcall-looking-at (n)
+    "Match a short line at point and record the span."
+    (selfgate-rxcall-buffer
+     n "a short line" 1
+     (byte-compile (lambda (count start)
+                     (goto-char start)
+                     (dotimes (_ count)
+                       (setq selfgate-sink (looking-at "[^\n]*")))))
+     t))
+
+  (defun selfgate-rxcall-string (n runner expected)
+    (funcall runner 1)
+    (unless (equal selfgate-sink expected)
+      (error "Unexpected regexp string result: %S" selfgate-sink))
+    (funcall runner n)
+    (unless (equal selfgate-sink expected)
+      (error "Unexpected regexp string result: %S" selfgate-sink))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rxcall-string-hit (n)
+    "Search a short string and record a subexpression."
+    (selfgate-rxcall-string
+     n (byte-compile (lambda (count)
+                       (dotimes (_ count)
+                         (setq selfgate-sink (string-match "b\\(c+\\)d" "xxabccdyy")))))
+     3))
+
+  (defun selfgate-rxcall-string-miss (n)
+    "Miss a short regexp in a short string."
+    (selfgate-rxcall-string
+     n (byte-compile (lambda (count)
+                       (dotimes (_ count)
+                         (setq selfgate-sink (string-match "b\\(c+\\)e" "xxabccdyy")))))
+     nil))
+
+  (defun selfgate-rxcall-string-p (n)
+    "Search a short string without recording a match."
+    (selfgate-rxcall-string
+     n (byte-compile (lambda (count)
+                       (dotimes (_ count)
+                         (setq selfgate-sink (string-match-p "\\.el\\'" "/usr/share/emacs/foo.el")))))
+     20)))
+
 (defvar selfgate-native-comp-fixture)
 
 (defun selfgate-native-comp-workload (n name input expected)

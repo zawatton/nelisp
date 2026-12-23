@@ -332,3 +332,10 @@ fbcf	2000	1262
 cbcf	2000	1594
 ptcf	2000	4073
 atcf	2000	1524
+# rxcall1, measured on 2ef581a7a with Callgrind 3.24.0.
+rxcall-forward	20000	14770	verify
+rxcall-backward	20000	33082	verify
+rxcall-looking-at	20000	6584	verify
+rxcall-string-hit	20000	12324	verify
+rxcall-string-miss	20000	8474	verify
+rxcall-string-p	20000	8274	verify
