@@ -332,3 +332,10 @@ fbcf	2000	1258
 cbcf	2000	1594
 ptcf	2000	4077
 atcf	2000	1519
+
+# Interpreted closure creation on r178 (82acc15d1), median of three Callgrind 3.24.0 pairs.
+clenv-zero	2000	8220	verify
+clenv-one	2000	18792	verify
+clenv-five	2000	56727	verify
+clenv-loop	2000	10907	verify
+clenv-explicit	2000	27055	verify

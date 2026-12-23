@@ -1606,3 +1606,52 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-atcf (n)
   "aset on a vector."
   (let ((v (make-vector 4 0)) (r 0)) (dotimes (i n) (aset v 1 i)) (setq selfgate-sink (aref v 1))))
+
+(defun selfgate-closure-env-run (n form env expected)
+  "Create an interpreted closure N times from pre-read FORM."
+  (let ((closure (eval form env)))
+    (unless (equal (funcall closure) expected)
+      (error "Unexpected closure warm-up value"))
+    (dotimes (_ n)
+      (setq closure (eval form env)))
+    (unless (equal (funcall closure) expected)
+      (error "Unexpected closure value"))
+    (setq selfgate-sink closure))
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-clenv-zero (n)
+  "Create a closure with no captures in a t environment."
+  (selfgate-closure-env-run n '(lambda () 1) t 1))
+
+(defun selfgate-clenv-one (n)
+  "Create a closure capturing one binding in a t environment."
+  (selfgate-closure-env-run n '(let ((a 1)) (lambda () a)) t 1))
+
+(defun selfgate-clenv-five (n)
+  "Create a closure capturing five bindings in a t environment."
+  (selfgate-closure-env-run
+   n '(let ((a 1) (b 2) (c 3) (d 4) (e 5)) (lambda () (+ a b c d e))) t 15))
+
+(defvar selfgate-clenv-count)
+(defun selfgate-clenv-loop (n)
+  "Create closures inside an interpreted loop in a t environment."
+  (let ((form '(let ((i 0) closure)
+                 (while (< i selfgate-clenv-count)
+                   (setq closure (lambda () i)
+                         i (1+ i)))
+                 closure)))
+    (let ((selfgate-clenv-count 1))
+      (unless (= (funcall (eval form t)) 1)
+        (error "Unexpected loop warm-up value")))
+    (let ((selfgate-clenv-count n))
+      (setq selfgate-sink (eval form t)))
+    (when (> n 0)
+      (unless (= (funcall selfgate-sink) n)
+        (error "Unexpected loop closure value"))))
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-clenv-explicit (n)
+  "Create a closure in an explicit environment with unused pairs and names."
+  (selfgate-closure-env-run
+   n '(lambda () 1)
+   '((a . 1) (b . 2) (c . 3) (d . 4) (e . 5) q1 q2 t) 1))
