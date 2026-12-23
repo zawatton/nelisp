@@ -38,14 +38,9 @@ class ProjectDistribution(unittest.TestCase):
             self.assertEqual(live.stdout.read(8), b'nelisp> ')
             result = subprocess.run(
                 ["bash", "tools/build-standalone-tarball.sh", version, "linux-x86_64", "--project-cli"],
-                # 600 s: the CI runner needed more than 300 s for this build
-                # on the macroexpand branch (run 44862242742 timed out at 300 s;
-                # the base's whole test took 480 s, run 44838464898).  Locally
-                # the build is 114 s on both the base and the branch with a warm
-                # unit cache, and the cold standalone reader build is 258 s
-                # (base) vs 281 s (branch), about 9% slower.  600 s is 2x the
-                # observed CI limit.
-                cwd=ROOT, capture_output=True, text=True, timeout=600)
+                # The distribution provisions both the reader and the application
+                # template. Keep their toolchain build outside the app build budget.
+                cwd=ROOT, capture_output=True, text=True, timeout=1800)
             self.assertIsNone(live.poll(), 'release build preserves the live development process')
             self.assertEqual(hashlib.sha256(development_runtime.read_bytes()).hexdigest(), before)
         finally:
@@ -280,12 +275,15 @@ class ProjectDistribution(unittest.TestCase):
             self.assertTrue(any(item['uri'] == 'untitled:builtin-args.nl'
                                 and item['range']['start'] == {'line': 0, 'character': len('(let ((builtin-local 1)) (')}
                                 for item in next(row for row in replies if row.get('id') == 18)['result']))
-            command("new", "hello")
+            isolated_path = home / "without-gnu-emacs"
+            isolated_path.mkdir()
+            (isolated_path / "dirname").symlink_to(shutil.which("dirname"))
+            absent_emacs = {"EMACS": str(home / "absent-emacs"), "PATH": str(isolated_path)}
+            command("new", "hello", extra=absent_emacs)
             project = home / "hello"
-            absent_emacs = {"EMACS": str(home / "absent-emacs")}
             self.assertEqual(command("run", cwd=project, extra=absent_emacs).stdout, "Hello, world!\n")
             self.assertIn("1 passed, 0 failed", command("test", cwd=project, extra=absent_emacs).stdout)
-            discovered = json.loads(command("test", "--list", "--json", cwd=project).stdout)
+            discovered = json.loads(command("test", "--list", "--json", cwd=project, extra=absent_emacs).stdout)
             self.assertEqual(discovered["tests"][0]["name"], "greeting-returns-message")
             exact = json.loads(command("test", "--exact", "greeting-returns-message", "--json",
                                        cwd=project, extra=absent_emacs).stdout)
@@ -299,24 +297,20 @@ class ProjectDistribution(unittest.TestCase):
                                           cwd=project, extra=absent_emacs).stdout)
             self.assertEqual((selected["status"], selected["total"]), ("passed", 1))
             command("fmt", "--check", cwd=project)
-            self.assertEqual(json.loads(command("check", "--json", cwd=project).stdout)["status"], "ok")
+            self.assertEqual(json.loads(command("check", "--json", cwd=project, extra=absent_emacs).stdout)["status"], "ok")
             command("doc", cwd=project)
             started = time.monotonic()
-            # A fresh installation's first build compiles every runtime unit
-            # into the empty user cache (docs/project-cli.md: "First builds
-            # can take longer"); about 15-18 minutes on a 2026-11 checkout.
-            # The warm rebuild below keeps the 300 s budget and must
-            # recompile no runtime unit.
-            command("build", cwd=project, timeout=1800)
+            command("build", cwd=project, extra=absent_emacs, timeout=30)
             cold_seconds = time.monotonic() - started
             first = (project / "target/hello").read_bytes()
-            self.assertTrue(list((home / "user-cache/nelisp/build-v1").rglob("*.unit")))
+            self.assertFalse((home / "user-cache/nelisp/build-v1").exists())
             self.assertFalse((installed / "target").exists())
             started = time.monotonic()
-            command("build", cwd=project,
-                    extra={"NELISP_BUILD_CACHE": str(home / "user-cache/nelisp/build-v1")})
+            command("build", cwd=project, extra=absent_emacs, timeout=30)
             warm_seconds = time.monotonic() - started
             self.assertEqual((project / "target/hello").read_bytes(), first)
+            metadata = json.loads((project / "target/hello.build.json").read_text())
+            self.assertEqual(metadata["packaging"], "payload-v1")
             self.assertIn("0 runtime units recompiled", (project / "target/hello.build.log").read_text())
             print(json.dumps({"installed_build_cold_seconds": cold_seconds,
                               "installed_build_warm_seconds": warm_seconds,

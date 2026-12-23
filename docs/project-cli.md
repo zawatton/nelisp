@@ -87,11 +87,11 @@ installation of system prerequisites or prove first-time user onboarding.
 The bundled `tools/ai` development tools retain their own working-directory
 requirements; the read-only contract here covers project commands.
 
-From the repository root, build the runtime once and put the checkout's
+From the repository root, provision the runtimes once and put the checkout's
 frontend on PATH:
 
 ```sh
-make standalone-reader
+make standalone-reader project-runtime
 export PATH="$PWD/bin:$PATH"
 nelisp new hello
 cd hello
@@ -581,10 +581,10 @@ check deployment. The process working directory remains the caller's directory.
 Successful entry return exits zero without printing a Lisp return value.
 Explicit use of the runtime's legacy `exit` form inside application code retains
 the `--eval` runtime behavior; use `nelisp--exit-process` for immediate process
-termination. Runtime errors are not build-time errors: this first builder checks
-source syntax and linking, and does not execute user code as part of a build.
+termination. A build checks source syntax and validates the executable template
+before packaging. Application code runs when the packaged executable starts.
 
-Run the integration suite against an already built runtime:
+Run the integration suite after provisioning the runtime and application template:
 
 ```sh
 python3 test/nelisp-project-cli-test.py
