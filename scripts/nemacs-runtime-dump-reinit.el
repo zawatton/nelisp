@@ -452,6 +452,9 @@ paths, so a bare executable cannot silently search the current directory."
 This includes the random seed (a string argument reseeds this runtime) and
 the evaluator's variable-watcher fast-path flag, which is not restored with
 the Lisp watcher registry."
+  ;; The compiler and linker search paths belong to the current process.
+  (when (boundp 'nelisp-comp--available)
+    (setq nelisp-comp--available 'unprobed))
   ;; Addresses resolved in the process that saved the image are stale here.
   (when (boundp 'emacs-process-windows--fn-cache)
     (setq emacs-process-windows--fn-cache nil))

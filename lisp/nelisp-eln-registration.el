@@ -104,6 +104,22 @@ the same length; a fixture built with a stale, smaller length is exactly
 what made `nelisp-eln-registration--cleanup''s unconditional `(aset owner
 19 ...)' signal `args-out-of-range' on an unrelated, pre-existing test.")
 (defvar nelisp-eln-registration--owners nil)
+(defun nelisp-eln-registration-subr-info (subr)
+  "Return (UNIT . NAME) for the admitted native SUBR, or nil.
+Find it by callable identity so redefining or aliasing the symbol does
+not change the reported unit or its export name."
+  (catch 'info
+    (dolist (owner nelisp-eln-registration--owners)
+      (let* ((metadata (aref owner 18))
+             (lambdas (plist-get metadata :lambda-callables))
+             (name (cond ((eq subr (aref owner 9))
+                          (symbol-name (aref owner 3)))
+                         ((eq subr (cdr (aref owner 19)))
+                          (symbol-name (plist-get metadata :name2)))
+                         ((or (memq subr lambdas) (rassq subr lambdas))
+                          "anonymous-lambda"))))
+        (when name (throw 'info (cons (aref owner 1) name)))))))
+
 (defvar nelisp-eln-registration--active-owner nil)
 (defvar nelisp-eln-registration--registered-word nil)
 (defvar nelisp-eln-registration--registered-callable nil)
