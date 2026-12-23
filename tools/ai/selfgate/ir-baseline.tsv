@@ -512,3 +512,6 @@ js1-num	3	88860177	checked
 js1-lsp	2	504037490	checked
 ji1-num	3	102717780	checked
 ji1-lsp	2	779297456	checked
+rxscan-backward-hyphen	3	354050289	verify
+rxscan-negated-line	64	2112724	verify
+rxscan-string-suffix	64	302169	verify

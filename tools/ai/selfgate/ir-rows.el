@@ -1449,6 +1449,33 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
 (defun selfgate-rxscan-backward-bol (n)
   (selfgate-rxscan n 'backward "^(def" 474))
 
+(defun selfgate-rxscan-backward-hyphen (n)
+  (selfgate-rxscan n 'backward "[a-z]+-" 7335))
+
+(defun selfgate-rxscan-negated-line (n)
+  "Measure the bytes consumed by the negated-class looking-at benchmark."
+  (with-temp-buffer
+    (insert (make-string 8192 ?x) "\n")
+    (goto-char (point-min))
+    (let ((run (byte-compile (lambda () (looking-at "[^\n]*")))))
+      (unless (and (funcall run) (= (match-end 0) 8193))
+        (error "Unexpected negated repeat warm-up endpoint"))
+      (dotimes (_ n)
+        (unless (and (funcall run) (= (match-end 0) 8193))
+          (error "Unexpected negated repeat endpoint")))))
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-rxscan-string-suffix (n)
+  "Measure a short absolute-end suffix after a long, prepared string."
+  (let* ((subject (concat (make-string 8192 ?!) "/file.el"))
+         (run (byte-compile (lambda () (string-match-p "\\.el\\'" subject)))))
+    (unless (= (funcall run) 8197)
+      (error "Unexpected string suffix warm-up position"))
+    (dotimes (_ n)
+      (unless (= (funcall run) 8197)
+        (error "Unexpected string suffix position"))))
+  (princ "IR-ROW-COMPLETE\n"))
+
 (defun selfgate-rxscan-range (n)
   (selfgate-rxscan n 'forward "[a-z]+" 47441))
 ;; Keep these definitions out of the registration state of other rows.
