@@ -336,6 +336,7 @@ by `nelisp-comp-async--queue-late'."
               ((symbol-function 'native--compile-async-skip-p)
                (lambda (file load predicate)
                  (or (funcall skip file load predicate)
+                     (gethash (expand-file-name file) comp-no-native-file-h)
                      ;; Late loading still uses the deferred leaf registrar.
                      (and (eq load 'late)
                           (nelisp-comp-async--skip-unsupported file)))))
