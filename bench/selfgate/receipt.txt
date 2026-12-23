@@ -1,0 +1,153 @@
+selfgate-receipt v1
+status: FAIL
+tree: 4a49678403b97fbbaa42ab3e89c0360f7459ef41
+commit: b83011bd287898de598d0e43dcee4d8bc5ceeaa1
+base: 82acc15d173bacb182c4224993a3d6b549076c66
+targets: prim1-ptr-read prim1-ptr-aref prim1-ptr-substring prim1-ash-right prim1-ash-left prim1-logand prim1-logior prim1-logxor prim1-lognot prim1-logcount prim1-lsh
+date: 2026-12-23T16:55Z
+binary-sha256: fc0cdd391f369e825e46430e9466ceea606fc8977dd50a7aa606bbf4bb581c67
+dump-sha256: b3b6ffe3c8aed4771e572c5dd7f7bc83d3ff61f5270ae7459ec97df8ba14ac73
+ok tier-static (tier-precheck: PASS callees checked=0 base=origin/lane/speed-base-r178)
+ok vendor
+ok rust
+ok pins
+tier: PASS (GATE-COUNT checked=21552 findings=0 promotions=1 allowed=0)
+tier base artifacts: 95b79375e329a61986cba30365ff1c9e1b54a973210dd9e7a567d2615863b02d fd9e6045a81e27bb55f0363d54931c13ad700c8bbec109249cb1cd56c6dc037a 
+tier candidate artifacts: fc0cdd391f369e825e46430e9466ceea606fc8977dd50a7aa606bbf4bb581c67 b3b6ffe3c8aed4771e572c5dd7f7bc83d3ff61f5270ae7459ec97df8ba14ac73 
+ok goldens (1 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-compiled-core par-elc-load par-native-comp-async-responsive par-r96-dired-timestamps par-time-encode-components
+ok owed (184 tests)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok bundle specials (files=382 functions=9372 without-source=0 lost=0)
+FAIL size: payload 12261626 bytes > base 12142181 + 128
+ok unsafe (4 <= base 4)
+ir backend: callgrind (vcd/prw/ldsw/pf-insert retain Callgrind)
+ir reference: historical ir-baseline.tsv
+ir rows use the shared measure-ir.sh runner
+FAIL ir: shared measurement helper failed
+ok Japanese Org scaling (11568546434 to 40467703441 Ir, 4.4x limit)
+ok bcm fixture compiled with /workspace/nelisp-toolchain/emacs-31.1/bin/emacs-31.1
+==50479== Callgrind, a call-graph generating cache profiler
+==50479== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==50479== Using Valgrind-3.24.0 and LibVEX; rerun with -h for copyright info
+==50479== Command: target/nelisp --cold-load-from build/nemacs-runtime.dump --eval (progn\ (nemacs-runtime-dump-reinit)\ (load\ "/workspace/prim1-bit-check/tools/ai/selfgate/ir-rows.el"\ nil\ t\ t)\ (selfgate-run))
+==50479== 
+==50479== For interactive control, run 'callgrind_control -h'.
+nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): error: ("Expected byte-compiled Tramp")
+backtrace (innermost first):
+  8: error
+  7: selfgate-tramp-reload
+  6: funcall
+  5: selfgate-trl
+  4: funcall
+  3: selfgate-run
+  2: progn
+  1: progn
+  0: let
+==50479== 
+==50479== Events    : Ir
+==50479== Collected : 4386521122
+==50479== 
+==50479== I   refs:      4,386,521,122
+FAIL ir: trl control run failed
+FAIL ir: shared measurement helper did not return the complete ordered baseline row set
+FAIL ir: obarray-empty +0.65% (40762543 vs 40498530 Ir), limit +0.3%
+FAIL ir: flpy +1.58% (31384450540 vs 30896466873 Ir), limit +0.3%
+FAIL ir: apr +0.83% (10165237 vs 10081950 Ir), limit +0.3%
+FAIL ir: dcl +95.68% (2061706 vs 1053603 Ir), limit +0.3%
+FAIL ir: dcl-eval +127.89% (3548195 vs 1556967 Ir), limit +0.3%
+FAIL ir: dcl-elc +255.37% (132001250 vs 37144893 Ir), limit +0.3%
+FAIL ir: cic +0.51% (8698542 vs 8654014 Ir), limit +0.3%
+FAIL ir: target prim1-ptr-read is not a row in ir-baseline.tsv
+FAIL ir: target prim1-ptr-aref is not a row in ir-baseline.tsv
+FAIL ir: target prim1-ptr-substring is not a row in ir-baseline.tsv
+FAIL ir: target prim1-ash-right is not a row in ir-baseline.tsv
+FAIL ir: target prim1-ash-left is not a row in ir-baseline.tsv
+FAIL ir: target prim1-logand is not a row in ir-baseline.tsv
+FAIL ir: target prim1-logior is not a row in ir-baseline.tsv
+FAIL ir: target prim1-logxor is not a row in ir-baseline.tsv
+FAIL ir: target prim1-lognot is not a row in ir-baseline.tsv
+FAIL ir: target prim1-logcount is not a row in ir-baseline.tsv
+FAIL ir: target prim1-lsh is not a row in ir-baseline.tsv
+ir rows: obarray-empty +0.65% vertico-empty +0.29% completion-files -2.94% mapc -0.16% la -0.27% vp -0.94% hp -1.00% sm -1.15% dv -1.83% fa +0.26% sl -0.69% pe -0.16% native-fx -0.36% df +0.01% rd -0.00% ri -0.00% sf -0.01% mc +0.04% bs -0.45% pp -3.48% fs -4.26% fl -0.35% jp +0.00% js +0.07% sk -0.06% cs -0.11% fw -1.07% bw -1.06% cap -0.06% wtb +0.00% blv -0.10% dfv -0.05% wlp -0.12% to -0.54% spp -0.14% cmps -0.57% csv -1.90% gcp -0.02% cup -0.02% ucj -0.17% pbs -4.12% pbb -0.86% ac -0.36% ap -0.66% cb -2.93% fx -0.34% sps -0.32% spsb -0.37% flel -0.67% flpy +1.58% aca +0.02% apr +0.83% fne -0.10% smf -0.10% smg -0.07% dcl +95.68% dcl-eval +127.89% dcl-elc +255.37% tadd -0.22% tsub -0.22% cpt -0.13% cpl -0.18% cic +0.51% cob -0.05% rmj +0.00% rmj4 +0.01% rcj -1.93% pps -3.78% ppc -2.76% dvr -0.07% dcn -0.07% sfa -0.03% fss +0.04% fxw +0.04% tbi -0.01% fxi -0.29% ad -0.04% cdv -0.02% cdf +0.05% cdl -0.20% 
+ir-table:
+  obarray-empty	40498530	40762543	+0.65
+  vertico-empty	342368619	343344889	+0.29
+  completion-files	24273185	23560229	-2.94
+  mapc	78182	78058	-0.16
+  la	46468	46343	-0.27
+  vp	1273	1261	-0.94
+  hp	1301	1288	-1.00
+  sm	10392	10273	-1.15
+  dv	6783	6659	-1.83
+  fa	115294	115597	+0.26
+  sl	1894	1881	-0.69
+  pe	304708	304233	-0.16
+  native-fx	3346	3334	-0.36
+  df	473570	473629	+0.01
+  rd	27483373463	27483371528	-0.00
+  ri	1511293587	1511266152	-0.00
+  sf	572819186	572783329	-0.01
+  mc	362709591	362856726	+0.04
+  bs	4071903	4053696	-0.45
+  pp	6218270	6001855	-3.48
+  fs	64204292	61470328	-4.26
+  fl	232856473	232048209	-0.35
+  jp	119667776	119669058	+0.00
+  js	64855588	64899874	+0.07
+  sk	601483083	601112571	-0.06
+  cs	10517	10505	-0.11
+  fw	22701	22458	-1.07
+  bw	23024	22779	-1.06
+  cap	434039	433767	-0.06
+  wtb	1005218	1005230	+0.00
+  blv	12268	12256	-0.10
+  dfv	11615	11609	-0.05
+  wlp	10367	10355	-0.12
+  to	2239	2227	-0.54
+  spp	8776	8764	-0.14
+  cmps	26054	25905	-0.57
+  csv	67156	65878	-1.90
+  gcp	27319	27313	-0.02
+  cup	30039	30033	-0.02
+  ucj	7015	7003	-0.17
+  pbs	274394	263091	-4.12
+  pbb	6198100	6144977	-0.86
+  ac	3627	3614	-0.36
+  ap	1807	1795	-0.66
+  cb	444	431	-2.93
+  fx	3514	3502	-0.34
+  sps	40630	40501	-0.32
+  spsb	38651	38508	-0.37
+  flel	1564286256	1553790604	-0.67
+  flpy	30896466873	31384450540	+1.58
+  aca	239412400	239469591	+0.02
+  apr	10081950	10165237	+0.83
+  fne	64415	64352	-0.10
+  smf	11802	11790	-0.10
+  smg	19337	19324	-0.07
+  dcl	1053603	2061706	+95.68
+  dcl-eval	1556967	3548195	+127.89
+  dcl-elc	37144893	132001250	+255.37
+  tadd	57634	57505	-0.22
+  tsub	55865	55743	-0.22
+  cpt	19610352	19585393	-0.13
+  cpl	13990579	13965926	-0.18
+  cic	8654014	8698542	+0.51
+  cob	39332127	39312421	-0.05
+  rmj	22849288	22850293	+0.00
+  rmj4	91309087	91316263	+0.01
+  rcj	1220666	1197163	-1.93
+  pps	16002842	15397695	-3.78
+  ppc	31636774	30762737	-2.76
+  dvr	18348	18336	-0.07
+  dcn	18443	18430	-0.07
+  sfa	123642	123602	-0.03
+  fss	336341	336471	+0.04
+  fxw	10076291	10080626	+0.04
+  tbi	13748970	13748180	-0.01
+  fxi	103531660	103227111	-0.29
+  ad	30993	30980	-0.04
+  cdv	97140	97121	-0.02
+  cdf	407236	407427	+0.05
+  cdl	46196972	46104290	-0.20
