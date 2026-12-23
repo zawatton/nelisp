@@ -67309,6 +67309,59 @@ SIG_IGN so a caller that handles the failure can continue safely."
 	       (defun nl_os_syscall_nr_fcntl () 72)
 	       (defun nl_os_syscall_nr_exit () 231)))))
 
+(defun nelisp-standalone--cold-intern-reader-form (name restore-slots)
+  "Generate NAME for sparse intern data, writing slots when RESTORE-SLOTS.
+Both paths restore names and validate every sparse index before building
+the occupancy array. The fixed-base path gets its slot words from the file."
+  `(defun ,name (fd ib isz ,(if restore-slots 'oldib '_oldib))
+      (let* ((scratch (+ ib ,(nelisp-intern-layout :scratch)))
+             (tabb (if (> isz ,(nelisp-intern-layout :table-bytes)) ,(nelisp-intern-layout :table-bytes) isz))
+             (nslots (/ tabb ,(nelisp-intern-layout :slot-bytes)))
+             (nbytes (- isz (* nslots ,(nelisp-intern-layout :slot-bytes))))
+             (nrec 0) (ok 1) (i 0))
+        (seq
+         (if (> isz ,(nelisp-intern-layout :scratch)) (setq ok 0) 0)
+         (if (= ok 1)
+             (if (= (nl_fa_read_all fd scratch 16 0) 16)
+                 (if (= (ptr-read-u64 scratch 0) 1397773107)
+                     (seq (setq nrec (ptr-read-u64 scratch 8))
+                          (if (or (< nrec 0) (> nrec nslots)) (setq ok 0)
+                            (if (= (nl_fa_read_all fd (+ scratch 16) (* nrec 24) 0)
+                                   (* nrec 24))
+                                0 (setq ok 0))))
+                   (setq ok 0))
+               (setq ok 0))
+           0)
+         (if (= ok 1)
+             (if (= (nl_fa_read_all fd (+ ib (* nslots ,(nelisp-intern-layout :slot-bytes))) nbytes 0) nbytes)
+                 0 (setq ok 0))
+           0)
+         (if (= ok 1)
+             (seq
+              ;; the 64-byte header was read into the first slots
+              (nl_cold_zero ib 128)
+              (while (and (= ok 1) (< i nrec))
+                (let* ((r (+ scratch (+ 16 (* i 24))))
+                       (idx (ptr-read-u64 r 0)))
+                  (nl_seq2
+                   (if (or (< idx 0) (>= idx nslots)) (setq ok 0)
+                     (let ((w0 (ptr-read-u64 r 8)) (sl (+ ib (* idx ,(nelisp-intern-layout :slot-bytes)))))
+                         (seq
+                          ,@(when restore-slots
+                              '((ptr-write-u64 sl 0 w0)
+                                ;; Keep the canonical buffer, including for
+                                ;; the tombstone of an uninterned symbol.
+                                (ptr-write-u64 sl 8
+                                               (if (= w0 0) (ptr-read-u64 r 16)
+                                                 (+ (ptr-read-u64 r 16) (- ib oldib))))))
+                            (if (and (> w0 0) (= (logand w0 4611686018427387904) 0))
+                                (nl_intern_set_occupied ib sl 1) 0))))
+                   (setq i (+ i 1))))))
+           0)
+         (nl_cold_zero scratch
+                       (+ 16 (* (if (or (< nrec 0) (> nrec nslots)) 0 nrec) 24)))
+         ok))))
+
 (defun nelisp-standalone--reader-cold-source-forms ()
   "Return cold-loader definitions without generating the bundled prelude.
 Keep this source-only boundary usable by Windows preflight and host controls."
@@ -67623,53 +67676,9 @@ Keep this source-only boundary usable by Windows preflight and host controls."
     ;; names straight to their place, records via the scratch and then written
     ;; at their slot index.  Returns 1 on success, 0 on any malformed or
     ;; non-version-3 (e.g. dense version 2) section; the caller then scrubs.
-    (defun nl_cold_read_intern (fd ib isz oldib)
-      (let* ((scratch (+ ib ,(nelisp-intern-layout :scratch)))
-             (tabb (if (> isz ,(nelisp-intern-layout :table-bytes)) ,(nelisp-intern-layout :table-bytes) isz))
-             (nslots (/ tabb ,(nelisp-intern-layout :slot-bytes)))
-             (nbytes (- isz (* nslots ,(nelisp-intern-layout :slot-bytes))))
-             (nrec 0) (ok 1) (i 0))
-        (seq
-         (if (> isz ,(nelisp-intern-layout :scratch)) (setq ok 0) 0)
-         (if (= ok 1)
-             (if (= (nl_fa_read_all fd scratch 16 0) 16)
-                 (if (= (ptr-read-u64 scratch 0) 1397773107)
-                     (seq (setq nrec (ptr-read-u64 scratch 8))
-                          (if (or (< nrec 0) (> nrec nslots)) (setq ok 0)
-                            (if (= (nl_fa_read_all fd (+ scratch 16) (* nrec 24) 0)
-                                   (* nrec 24))
-                                0 (setq ok 0))))
-                   (setq ok 0))
-               (setq ok 0))
-           0)
-         (if (= ok 1)
-             (if (= (nl_fa_read_all fd (+ ib (* nslots ,(nelisp-intern-layout :slot-bytes))) nbytes 0) nbytes)
-                 0 (setq ok 0))
-           0)
-         (if (= ok 1)
-             (seq
-              ;; the 64-byte header was read into the first slots
-              (nl_cold_zero ib 128)
-              (while (and (= ok 1) (< i nrec))
-                (let* ((r (+ scratch (+ 16 (* i 24))))
-                       (idx (ptr-read-u64 r 0)))
-                  (nl_seq2
-                   (if (or (< idx 0) (>= idx nslots)) (setq ok 0)
-                     (let ((w0 (ptr-read-u64 r 8)) (sl (+ ib (* idx ,(nelisp-intern-layout :slot-bytes)))))
-                       (seq (ptr-write-u64 sl 0 w0)
-                            ;; word1 is the dumping run's absolute name pointer: rebase
-                            ;; it to THIS process's name buffer (occupied slots only,
-                            ;; i.e. what the former full-table walk did).
-                            (ptr-write-u64 sl 8
-                                           (if (= w0 0) (ptr-read-u64 r 16)
-                                             (+ (ptr-read-u64 r 16) (- ib oldib))))
-                            (if (and (> w0 0) (= (logand w0 4611686018427387904) 0))
-                                (nl_intern_set_occupied ib sl 1) 0))))
-                   (setq i (+ i 1))))))
-           0)
-         (nl_cold_zero scratch
-                       (+ 16 (* (if (or (< nrec 0) (> nrec nslots)) 0 nrec) 24)))
-         ok)))
+    ,(nelisp-standalone--cold-intern-reader-form 'nl_cold_read_intern t)
+    ,@(when (nelisp-standalone--cold-mapped-p)
+        (list (nelisp-standalone--cold-intern-reader-form 'nl_cold_index_intern nil)))
     (defun nl_cold_diag_bad_intern ()
       (let* ((buf ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                         '(+ (data-addr nl_win_cold_io) 32)
@@ -67860,13 +67869,19 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           ;; MAP_FIXED at BASE+4096 (file offset FCO+3072 is page aligned), the
           ;; remaining tail is read.  FAST = 0: one read.  The file size must cover
           ;; FCO+SLEN, so no mapped page lies beyond EOF.  1 = ok, 0 = failed.
-          (defun nl_cold_read_content (fd base ds slen fco fast image-end)
+          (defun nl_cold_read_content (fd base ds slen fco fast image-end ib)
             (let* ((sz (syscall-direct 8 fd 0 2 0 0 0)) (ok 1)
                    (head (if (< slen 3072) slen 3072))
                    (r (- slen head))
                    (l (* (/ r 4096) 4096)))
               (seq
-               (if (or (/= sz image-end) (< sz (+ fco slen))) (setq ok 0) 0)
+               ;; Substrate images have one additional, sealed footer. The
+               ;; artifact bootstrap checks its checksum before this restore.
+               (if (and (>= image-end (+ fco slen))
+                        (or (= sz image-end)
+                            (and (= sz (+ image-end 32))
+                                 (= (nl_artifact_image_footer_p fd ib image-end) 1))))
+                   0 (setq ok 0))
                (if (= ok 1)
                    (if (< (syscall-direct 8 fd fco 0 0 0 0) 0) (setq ok 0) 0)
                  0)
@@ -67919,6 +67934,11 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                             (setq p (+ p ,(nelisp-intern-layout :slot-bytes)))))
                      (syscall-direct 11 m len 0 0 0 0)
                      1))))))
+          ;; A writable private view leaves the file and other processes
+          ;; untouched. The file descriptor pins the inode even across rename.
+          (defun nl_cold_map_slots (fd ib off)
+            (if (= (syscall-direct 9 ib ,(nelisp-intern-layout :table-bytes) 3 18 fd off) ib)
+                1 0))
           (defun nl_cold_slots_follow_p (end slots-off)
             (if (and (> end 0) (= (nl_align_up end 4096) slots-off)) 1 0))
           (defun nl_cold_read_mapped_relocations (fd tbl tlen slots-off fast)
@@ -68061,8 +68081,9 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                               (bad-layout
                                (if (or (/= (heap-read-u64 ib0 64) ,nelisp-standalone--cold-mapped-magic)
                                        (/= fco ,nelisp-standalone--cold-content-off)
-                                       (/= fixi oldib) (<= fixb 0)
-                                       (/= (logand fixb 4095) 0)
+                                       (/= fixi oldib)
+                                       (/= fixi ,nelisp-standalone--cold-fixed-ib)
+                                       (/= fixb ,nelisp-standalone--cold-fixed-base)
                                        (/= slots-len ,(nelisp-intern-layout :table-bytes))
                                        (/= (logand slots-off 4095) 0)
                                        (<= slots-off (+ fco slen))
@@ -68136,8 +68157,11 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                          ;; table in the chunk-0 scratch; `trl_n' < 48 means
                          ;; the file has no (or a truncated) trailer.
                          (let* (,@(if (nelisp-standalone--cold-mapped-p)
-                                   `((dok (nl_cold_read_content fd base ds slen fco fast (+ slots-off slots-len)))
-                                     (iok (if (= dok 1) (nl_cold_read_intern fd ib isz oldib) 0))
+                                   `((dok (nl_cold_read_content fd base ds slen fco fast (+ slots-off slots-len) ib))
+                                     (iok (if (= dok 0) 0
+                                            (if (= fast 1)
+                                                (nl_cold_index_intern fd ib isz 0)
+                                              (nl_cold_read_intern fd ib isz oldib))))
                                      (trl (if (= fast 1) tbl (+ tbl (+ (* tlen 8) 16))))
                                      (trl_n (if (= iok 1) (nl_fa_read_all fd trl 48 0) 0))
                                      (rok (if (= trl_n 48)
@@ -68159,6 +68183,17 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                 (liveonly (if (= (heap-read-u64 trl 8) 4) 1 0))))
                            )
                            (seq
+                            ,@(when (nelisp-standalone--cold-mapped-p)
+                                '((if (and (= fast 1) (= iok 1) (= rok 1)
+                                           (= (nl_cold_trailer_valid_p trl trl_n) 1))
+                                      (if (= (nl_cold_map_slots fd ib slots-off) 1) 0
+                                        ;; A failed single mmap leaves the
+                                        ;; anonymous slot array available.
+                                        (let ((section (+ fco slen)))
+                                          (setq iok
+                                                (if (= (syscall-direct 8 fd section 0 0 0 0) section)
+                                                    (nl_cold_read_intern fd ib isz oldib) 0))))
+                                    0)))
                             (nl_os_close_handle fd)
                             (if (= rok 2)
                                 (seq (nl_cold_reject_scrub ds slen tbl tlen ib isz)
