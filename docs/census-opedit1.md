@@ -19,6 +19,7 @@ time per 500-line indentation or Dired open/refresh, respectively.
 GNU's byte compiler emits the same loop as the control for the discarded
 results of `last` and `current-indentation`. Their timing deltas are
 noise around zero. They give no per-call GNU latency target.
+
 | Form | NeLisp Ir | GNU Ir | NeLisp ns | GNU ns | Ratio | Largest NeLisp self Ir owners (Ir per call) |
 |---|---:|---:|---:|---:|---:|---|
 | `control` | 249 | 235 | 49.6 | 16.5 | — | nl_buf_leaf_more 105.0, wf_vmproto_run 103.0, nl_buf_leaf_run 97.0 |
