@@ -121,7 +121,9 @@ pending
 * S5 Unwind info before real-Windows validation
 
 ** S5.1 DLL output emits .pdata/.xdata for every exported and callback function
+#+NOTE: binlib1 emits entries for every compiled Win64 library function. Existing COM hand-written callback stubs still need unwind coverage.
 pending
 
 ** S5.2 E2E - an access violation raised inside a DLL function is caught by an SEH handler in the host EXE under wine
-pending
+#+NOTE: The MinGW client verifies RtlLookupFunctionEntry and RtlVirtualUnwind in its SEH filter. Removing the DLL exception directory makes the client exit 14.
+cmd: command -v wine && command -v x86_64-w64-mingw32-gcc && command -v x86_64-w64-mingw32-dlltool && bash test/binlib1/windows.sh

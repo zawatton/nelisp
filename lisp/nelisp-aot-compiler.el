@@ -30564,6 +30564,13 @@ is ready."
          buf (cdr p) 'rbp (nelisp-aot-compiler--vm-reg-save-disp i))
         (setq i (1+ i))))))
 
+(defvar nelisp-aot-compiler-win64-unwind-function nil
+  "Optional sink for Win64 function prologue information.
+Called with the function symbol, fixed frame size, end offset of the stack
+allocation, a reverse-ordered list of (register-number stack-offset
+instruction-end-offset) saves, and the end offset of frame setup.
+Instruction offsets are relative to the function entry.")
+
 (defun nelisp-aot-compiler--emit-defun-1 (defun-ir buf)
   "Emit a single function definition into BUF.
 The function's label is defined at the entry point; the prologue
@@ -30635,6 +30642,11 @@ return reg, untouched by epilogue)."
                             (1+ rt-slot-count)))
          (win64-callee-save-slot-base
           (+ param-slot-rounded rt-slot-rounded))
+         (unwind-frame-size
+          (and nelisp-aot-compiler-win64-unwind-function
+               (eq nelisp-aot-compiler--abi 'win64)
+               (+ (* 8 win64-callee-save-slot-base) 48)))
+         unwind-start unwind-alloc-end
          ;; Track this defun's arity for `--emit-extern-call' (Doc 111
          ;; §111.E #19-#26 stack alignment fix).  Inner emit helpers
          ;; bound under this `let*' see the param count via the dynvar
@@ -30685,13 +30697,15 @@ return reg, untouched by epilogue)."
           (or (nelisp-aot-compiler--x86-leaf-entry-plan defun-ir)
               (nelisp-aot-compiler--x86-terminal-entry-plan defun-ir)))
          (nelisp-aot-compiler--x86-shrink-wrap-state
-          (and (not nelisp-aot-compiler--x86-leaf-entry-state)
+          (and (not unwind-frame-size)
+               (not nelisp-aot-compiler--x86-leaf-entry-state)
                (nelisp-aot-compiler--x86-shrink-wrap-plan defun-ir)))
          (nelisp-aot-compiler--zero-init-done nil)
          (nelisp-aot-compiler--vm-reg-owner defun-ir)
          (nelisp-aot-compiler--vm-reg-base-slots (+ param-slot-rounded rt-slot-rounded))
          (nelisp-aot-compiler--vm-reg-pairs
-          (nelisp-aot-compiler--vm-reg-plan defun-ir))
+          (unless unwind-frame-size
+            (nelisp-aot-compiler--vm-reg-plan defun-ir)))
          ;; regraw: call-free regions inside a vm-register function use what the map left over.
          (nelisp-aot-compiler--x86-loop-regs
           (if (and nelisp-aot-compiler-regraw nelisp-aot-compiler--vm-reg-pairs)
@@ -30717,7 +30731,8 @@ return reg, untouched by epilogue)."
       (nelisp-aot-compiler--stackmap-begin
        defun-ir body param-class variadic
        (+ param-slot-rounded rt-slot-rounded)))
-    (if (plist-get nelisp-aot-compiler--x86-leaf-entry-state :frameless)
+    (if (and (not unwind-frame-size)
+             (plist-get nelisp-aot-compiler--x86-leaf-entry-state :frameless))
         (progn
           ;; GCC -fomit-frame-pointer removes an unnecessary leaf frame.
           ;; Every accessed slot is in the existing CG3 plan; RBX joins
@@ -30795,8 +30810,17 @@ return reg, untouched by epilogue)."
         (nelisp-aot-compiler--emit-shrink-wrap-prefix-x86
          nelisp-aot-compiler--x86-shrink-wrap-state buf))
       ;; Prologue: push rbp; mov rbp, rsp; spill each param reg.
+      (when unwind-frame-size
+        (setq unwind-start (nelisp-asm-x86_64-buffer-pos buf)))
       (nelisp-asm-x86_64--push-inline buf 'rbp)
       (nelisp-asm-x86_64--mov-reg-reg-inline buf 'rbp 'rsp)
+      (when unwind-frame-size
+        ;; Allocate the full frame before any spills. R15 will describe
+        ;; its fixed base to the unwinder even during outgoing calls.
+        (unless (< unwind-frame-size 4096)
+          (error "Win64 unwind frame requires stack probing: %S" name))
+        (nelisp-asm-x86_64--sub-imm32-inline buf 'rsp unwind-frame-size)
+        (setq unwind-alloc-end (- (nelisp-asm-x86_64-buffer-pos buf) unwind-start)))
       (if (eq nelisp-aot-compiler--abi 'win64)
           (progn
             ;; ---- Win64 ABI prologue ----
@@ -30837,7 +30861,7 @@ return reg, untouched by epilogue)."
                      (frame-bytes (* 8 param-slot-rounded))
                      (win64-arg-regs nelisp-asm-x86_64--abi-win64-arg-regs))
                 ;; Probe large spill frames in both deterministic passes.
-                (when (> arity 0)
+                (when (and (> arity 0) (not unwind-frame-size))
                   (nelisp-aot-compiler--win64-reserve-stack-frame buf frame-bytes))
                 (let ((i 0))
                   (dolist (preg param-regs)
@@ -30859,7 +30883,7 @@ return reg, untouched by epilogue)."
               (let* ((arity (length param-regs))
                      (frame-bytes (* 8 param-slot-rounded))
                      (slot-idx -1))
-                (when (> arity 0)
+                (when (and (> arity 0) (not unwind-frame-size))
                   (nelisp-aot-compiler--win64-reserve-stack-frame buf frame-bytes))
                 (dolist (xreg param-regs)
                   (setq slot-idx (1+ slot-idx))
@@ -30879,7 +30903,7 @@ return reg, untouched by epilogue)."
               (let* ((arity (length param-regs))
                      (frame-bytes (* 8 param-slot-rounded))
                      (slot-idx -1))
-                (when (> arity 0)
+                (when (and (> arity 0) (not unwind-frame-size))
                   (nelisp-aot-compiler--win64-reserve-stack-frame buf frame-bytes))
                 (cl-mapc
                  (lambda (preg cls)
@@ -30909,15 +30933,28 @@ return reg, untouched by epilogue)."
             ;; Reserve runtime let-rt slots, then four private Win64
             ;; callee-save slots for RBX/RDI/RSI plus one alignment pad
             ;; below every public frame slot.
-            (when (> rt-slot-rounded 0)
-              (nelisp-aot-compiler--win64-reserve-stack-frame buf (* 8 rt-slot-rounded)))
-            (nelisp-asm-x86_64--sub-imm32-inline buf 'rsp 32)
-            (nelisp-asm-x86_64-mov-mem-reg-disp8
-             buf 'rbp (- (* 8 (1+ win64-callee-save-slot-base))) 'rbx)
-            (nelisp-asm-x86_64-mov-mem-reg-disp8
-             buf 'rbp (- (* 8 (+ 2 win64-callee-save-slot-base))) 'rdi)
-            (nelisp-asm-x86_64-mov-mem-reg-disp8
-             buf 'rbp (- (* 8 (+ 3 win64-callee-save-slot-base))) 'rsi)
+            (if unwind-frame-size
+                (let (saves)
+                  (cl-loop for (reg . number) in '((rbx . 3) (rdi . 7) (rsi . 6) (r15 . 15))
+                           for distance in (list 40 32 24 0)
+                           do (nelisp-asm-x86_64-mov-mem-reg-disp8
+                               buf 'rbp (- distance unwind-frame-size) reg)
+                           do (push (list number distance
+                                          (- (nelisp-asm-x86_64-buffer-pos buf) unwind-start))
+                                    saves))
+                  (nelisp-asm-x86_64--mov-reg-reg-inline buf 'r15 'rsp)
+                  (funcall nelisp-aot-compiler-win64-unwind-function
+                           name unwind-frame-size unwind-alloc-end saves
+                           (- (nelisp-asm-x86_64-buffer-pos buf) unwind-start)))
+              (when (> rt-slot-rounded 0)
+                (nelisp-aot-compiler--win64-reserve-stack-frame buf (* 8 rt-slot-rounded)))
+              (nelisp-asm-x86_64--sub-imm32-inline buf 'rsp 32)
+              (nelisp-asm-x86_64-mov-mem-reg-disp8
+               buf 'rbp (- (* 8 (1+ win64-callee-save-slot-base))) 'rbx)
+              (nelisp-asm-x86_64-mov-mem-reg-disp8
+               buf 'rbp (- (* 8 (+ 2 win64-callee-save-slot-base))) 'rdi)
+              (nelisp-asm-x86_64-mov-mem-reg-disp8
+               buf 'rbp (- (* 8 (+ 3 win64-callee-save-slot-base))) 'rsi))
             ;; XMM6-15 are callee-saved too, but this compiler never writes
             ;; them, so no function saves them.
             (when nelisp-aot-compiler--vm-reg-pairs
@@ -31103,7 +31140,12 @@ return reg, untouched by epilogue)."
                  (not (eq nelisp-aot-compiler--abi 'win64)))
         (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8
          buf 'rbx 'rbp (- (* 8 (1+ (+ param-slot-rounded rt-slot-rounded))))))
-      (nelisp-asm-x86_64--mov-reg-reg-inline buf 'rsp 'rbp)
+      (if unwind-frame-size
+          (progn
+            (nelisp-asm-x86_64-mov-reg-mem-rsp-disp buf 'r15 0)
+            ;; An ADD/POP/RET sequence is a recognized Win64 epilogue.
+            (nelisp-asm-x86_64-add-imm32 buf 'rsp unwind-frame-size))
+        (nelisp-asm-x86_64--mov-reg-reg-inline buf 'rsp 'rbp))
       (nelisp-asm-x86_64--pop-inline buf 'rbp)
       (nelisp-asm-x86_64--ret-inline buf)
       (when (nelisp-aot-compiler--ir-get defun-ir :internal-entry)
