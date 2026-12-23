@@ -11,8 +11,13 @@
   (cl-find-if (lambda (f) (and (eq (car-safe f) 'defun) (eq (cadr f) name))) forms))
 
 (defun ndc--contains (symbol form)
-  (or (eq form symbol) (and (consp form) (or (ndc--contains symbol (car form))
-                                           (ndc--contains symbol (cdr form))))))
+  "Non-nil if SYMBOL occurs in FORM.
+Walks list tails in a loop, so long bodies do not exhaust the eval depth."
+  (let (found)
+    (while (and (not found) (consp form))
+      (setq found (ndc--contains symbol (car form))
+            form (cdr form)))
+    (or found (eq form symbol))))
 
 (defvar ndc--descriptors nil)
 

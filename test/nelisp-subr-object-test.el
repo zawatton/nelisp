@@ -164,19 +164,54 @@
     (should (ndc--contains 'nelisp_env_lookup_function_raw_w f))
     (should-not (ndc--contains 'nelisp_env_lookup_function_w f)))
   (let ((forms (nelisp-standalone--directcall-defuns)))
-    (dolist (name '(nl_directcall_list_words nl_directcall_apply_words))
-      (let ((f (ndc--find name forms)))
+    ;; The WORD entries delegate to the status bodies, which do the lookup.
+    (dolist (pair '((nl_directcall_list_words . nl_directcall_list_words_s)
+                    (nl_directcall_apply_words . nl_directcall_apply_words_s)))
+      (let ((entry (ndc--find (car pair) forms))
+            (f (ndc--find (cdr pair) forms)))
+        (should entry)
+        (should (ndc--contains (cdr pair) entry))
         (should f)
-        (should (ndc--contains 'nelisp_env_lookup_function_raw_w f))
-        (should-not (ndc--contains 'nelisp_env_lookup_function_w f))))))
+        (should (ndc--contains 'nelisp_env_lookup_function_raw_s f))
+        (dolist (def (list entry f))
+          (should-not (ndc--contains 'nelisp_env_lookup_function_w def))
+          (should-not (ndc--contains 'nelisp_env_lookup_function_s def)))))))
 
 (ert-deftest w2s-other-readers-get-the-legacy-list ()
-  (dolist (file '("nelisp-cc-env-lookup-function.el" "nelisp-cc-fx-call-primitives.el"))
-    (with-temp-buffer
-      (insert-file-contents (locate-library file))
-      (should (>= (w2s--count "(= (logand (heap-read-u8 (- w\\(?:0\\)? 6) 0) 63) 20)"
-                              (buffer-string))
-                  1)))))
+  ;; The public lookups answer through the one legacy-form.
+  (require 'nelisp-cc-env-lookup-function)
+  (let ((legacy (nelisp-cc-env-lookup-function--legacy-form 'w)))
+    (dolist (name '(nelisp_env_lookup_function_s
+                    nelisp_env_lookup_function_w
+                    nelisp_env_lookup_function))
+      (should (w2s--has legacy
+                        (ndc--find name (cdr nelisp-cc-env-lookup-function--source))))))
+  ;; Run that form and the site cache's reader on a Subr object and on a cons.
+  (require 'nelisp-cc-fx-call-primitives)
+  (let ((mem (make-hash-table :test #'eql))
+        (public (eval (ndc--host
+                       `(lambda (w) ,(nelisp-cc-env-lookup-function--legacy-form 'w)))
+                      t))
+        (cached (eval (ndc--host
+                       (cons 'lambda
+                             (cddr (ndc--find 'm5_fx_cached_function
+                                              (cdr nelisp-cc-fx-call-primitives--source)))))
+                      t))
+        (cell nil))
+    (puthash 5000 (+ 20 (ash 7 8)) mem)    ; header of the Subr object 5006
+    (puthash 5008 7002 mem)                ; its legacy list
+    (cl-letf (((symbol-function 'ptr-read-u8)
+               (lambda (p i) (logand (gethash (+ p i) mem 0) 255)))
+              ((symbol-function 'ptr-read-u64) (lambda (p i) (gethash (+ p i) mem)))
+              ((symbol-function 'nelisp_mirror_lookup_entry_owned) (lambda (&rest _) 100))
+              ((symbol-function 'nl_record_slot_word) (lambda (&rest _) cell))
+              ((symbol-function 'm5_fx_word_cons_p) (lambda (&rest _) 1)))
+      (should (= (funcall public 5006) 7002))
+      (should (= (funcall public 7002) 7002))
+      (setq cell 5006)
+      (should (= (funcall cached 8 0) 7002))
+      (setq cell 7002)
+      (should (= (funcall cached 8 0) 7002)))))
 
 (ert-deftest w2s-windows-forms-still-carry-no-data-blob ()
   (dolist (target '(windows-x86_64 macos-aarch64 linux-aarch64))
