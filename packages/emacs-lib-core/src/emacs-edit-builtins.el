@@ -3028,34 +3028,20 @@ has no `field' property, so field constraints leave motion unchanged."
   (if (and (boundp 'inhibit-field-text-motion) inhibit-field-text-motion)
       position
     (let* ((low (point-min))
-           (high (point-max))
            (overlays (and (fboundp 'get-char-property)
                           (not (get 'get-char-property 'emacs-stub-bulk))
                           (or (not (fboundp 'nelisp--repr))
                               (nelisp-buffer-overlays nelisp--current-buffer))))
            (at (emacs-edit--word-field-at start overlays))
            (before (and (> start low)
-                        (emacs-edit--word-field-at (1- start) overlays)))
-           ;; At an edge, motion belongs to the field before point.
-           (field (if (> start low) before at))
-           (edge start))
-      ;; GNU checks the endpoint properties before searching for an edge.
-      ;; Equal fields at both endpoints can span an intervening field.
+                        (emacs-edit--word-field-at (1- start) overlays))))
+      ;; Equal properties at both endpoints need no field search.
       (if (and (eq at before)
                (eq at (emacs-edit--word-field-at position overlays))
                (eq at (and (> position low)
                            (emacs-edit--word-field-at (1- position) overlays))))
           position
-        (if (> position start)
-            (progn
-              (while (and (< edge high)
-                          (eq (emacs-edit--word-field-at edge overlays) field))
-                (setq edge (1+ edge)))
-              (min position edge))
-          (while (and (> edge low)
-                      (eq (emacs-edit--word-field-at (1- edge) overlays) field))
-            (setq edge (1- edge)))
-          (max position edge))))))
+        (constrain-to-field position start)))))
 
 ;; The prelude's native-first `forward-word' ignores fields,
 ;; `words-include-escapes' and syntax-table text properties; GNU's scan_words
@@ -3146,7 +3132,7 @@ if all requested words were traversed, nil at a buffer or field edge."
     (if (and (bound-and-true-p emacs-edit--forward-word-native)
              (not emacs-edit--word-retrying-native)
              (bound-and-true-p emacs-buffer--char-props-seen)
-             buffer (nelisp-buffer-text-properties buffer)
+             buffer
              (or (null ext) (null (emacs-buffer--ext-text-props ext)))
              (null (nelisp-buffer-overlays buffer))
              (not words-include-escapes)
@@ -3244,6 +3230,13 @@ the emacs-buffer sidecar; text properties are checked in both stores."
     (fset 'forward-word
           (setq emacs-edit--forward-word-wrapper
                 (symbol-function 'emacs-edit--forward-word-perbuf))))))
+;; The `forward-word' opcode calls its own frozen provider, which was taken
+;; before the wrapper existed.  Without the wrapper the native scan declines
+;; as soon as any buffer has had a property, and every byte-compiled caller
+;; ran the Lisp scan.
+(when (and emacs-edit--forward-word-wrapper
+           (fboundp 'nelisp--bytecode-forward-word))
+  (fset 'nelisp--bytecode-forward-word emacs-edit--forward-word-wrapper))
 
 (when (emacs-edit-builtins--install-function-p 'backward-word)
   (defun backward-word (&optional arg)
