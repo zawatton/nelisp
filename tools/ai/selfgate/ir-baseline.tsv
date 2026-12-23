@@ -442,3 +442,9 @@ type1-insert-fundamental	500	275855	verify
 type1-insert-elisp	500	596828	verify
 type1-kill-yank-fundamental	200	1033626	verify
 type1-kill-yank-elisp	200	2214983	verify
+
+# Hash and sort on 2ef581a7a, median of three Callgrind 3.24.0 pairs.
+hs1-hash	10000	1853	verify
+hs1-sort	5	33053689	verify
+hs1-lines	5	235374659	verify
+hs1-rem	10000	3680	verify
