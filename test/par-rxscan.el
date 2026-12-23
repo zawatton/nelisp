@@ -114,3 +114,18 @@
     (condition-case err
         (re-search-forward pattern 12)
       (search-failed (prin1 (list (car err) (point))) (terpri)))))
+(with-temp-buffer
+  (insert "a\né\n(def\n\n(def\n")
+  (goto-char 14)
+  (set-match-data '(1 1))
+  (let ((hit (re-search-backward "^(def" 6 t)))
+    (prin1 (list 'multibyte-backward-bound hit (point) (match-data t)))
+    (terpri)))
+
+(with-temp-buffer
+  (insert "x\n語tail\n")
+  (goto-char (point-max))
+  (let* ((case-fold-search nil)
+         (hit (re-search-backward "^語" nil t)))
+    (prin1 (list 'wide-backward-bol hit (point) (match-beginning 0) (match-end 0)))
+    (terpri)))
