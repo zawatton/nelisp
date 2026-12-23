@@ -1,0 +1,31 @@
+selfgate-receipt v1
+status: FAIL
+tree: 6b7b0181c33df2c52d19ee75a24a9210f4219579
+commit: b71c4de21a53e6fa7c31f7781bb85b772ac99cf1
+base: 82acc15d173bacb182c4224993a3d6b549076c66
+targets: none
+date: 2026-12-23T22:43Z
+binary-sha256: 3e6d1f4b26bc31747c33634d96bf7b05140437d8534c818ffcbb36a4413f8c40
+dump-sha256: 1794f53a93f90b646e69f0d1cd7cc11ca1242cdf27bbf7a6e480d54a511a73ea
+ok tier-static (tier-precheck: PASS callees checked=0 base=origin/lane/speed-base-r178)
+ok vendor
+ok rust
+ok pins
+tier: PASS (GATE-COUNT checked=21552 findings=0 promotions=0 allowed=0)
+tier base artifacts: 3e6d1f4b26bc31747c33634d96bf7b05140437d8534c818ffcbb36a4413f8c40 1794f53a93f90b646e69f0d1cd7cc11ca1242cdf27bbf7a6e480d54a511a73ea 
+tier candidate artifacts: 3e6d1f4b26bc31747c33634d96bf7b05140437d8534c818ffcbb36a4413f8c40 1794f53a93f90b646e69f0d1cd7cc11ca1242cdf27bbf7a6e480d54a511a73ea 
+ok goldens (2 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-compiled-core par-native-comp-async-cleanup par-native-comp-async-internal-error par-native-comp-async-queue par-native-comp-async-responsive par-native-comp-jit-redefinition par-native-loop-gc par-time-encode-components
+FAIL owed: st-procargs(no-result,exit=124) st-midform(no-result,exit=124) st-rest(no-result,exit=124)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok bundle specials (files=382 functions=9372 without-source=0 lost=0)
+FAIL size: could not read the payload ([binary-size-ratchet] SKIP: ./target/nelisp is stale (lisp/nelisp-cc-nlstr-utf8-direct.el changed af)
+ok unsafe (4 <= base 4)
+ir backend: pmc (vcd/prw/ldsw/pf-insert retain Callgrind)
+ir reference: historical ir-baseline.tsv
+ir rows use the shared measure-ir.sh runner
+FAIL ir: shared measurement helper failed
+work: /workspace/scratch/tprop1/census-only-pmc-work
+FAIL ir: shared measurement helper did not return the complete ordered baseline row set
+ir rows: 
+ir-table:
