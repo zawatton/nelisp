@@ -1606,3 +1606,19 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-atcf (n)
   "aset on a vector."
   (let ((v (make-vector 4 0)) (r 0)) (dotimes (i n) (aset v 1 i)) (setq selfgate-sink (aref v 1))))
+
+;; Only the syntax-motion cohort loads its benchmark and compiles its loop.
+(when (let ((row (getenv "SELFGATE_ROW")))
+        (and row (string-prefix-p "sexp1-" row)))
+  (load (expand-file-name "../../../bench/sexp1-census.el"
+                          (file-name-directory load-file-name))
+        nil t t)
+  (let* ((name (getenv "SELFGATE_ROW"))
+         (mode (if (string= (substring name 6 8) "el")
+                   'emacs-lisp-mode
+                 'text-mode))
+         (row (intern (substring name 9))))
+    (fset (intern (concat "selfgate-" name))
+          (lambda (n)
+            (selfgate-syntax-motion-run mode row n)
+            (princ "IR-ROW-COMPLETE\n")))))

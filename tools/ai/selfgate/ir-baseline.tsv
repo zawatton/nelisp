@@ -332,3 +332,26 @@ fbcf	2000	1262
 cbcf	2000	1594
 ptcf	2000	4073
 atcf	2000	1524
+# sexp1 checked bytecode loops on the untouched r178s control.
+sexp1-el-forward-word	2000	204755	verify
+sexp1-el-backward-word	2000	179878	verify
+sexp1-el-forward-sexp	2000	216859	verify
+sexp1-el-backward-sexp	2000	340219	verify
+sexp1-el-scan-lists	2000	218564	verify
+sexp1-el-scan-sexps	2000	213748	verify
+sexp1-el-skip-syntax-forward	2000	98141	verify
+sexp1-el-skip-syntax-backward	2000	96317	verify
+sexp1-el-skip-chars-forward	2000	19304	verify
+sexp1-el-skip-chars-backward	2000	18511	verify
+sexp1-el-forward-comment	2000	63151	verify
+sexp1-tx-forward-word	2000	140615	verify
+sexp1-tx-backward-word	2000	119918	verify
+sexp1-tx-forward-sexp	2000	108465	verify
+sexp1-tx-backward-sexp	2000	141671	verify
+sexp1-tx-scan-lists	2000	110166	verify
+sexp1-tx-scan-sexps	2000	105362	verify
+sexp1-tx-skip-syntax-forward	2000	24029	verify
+sexp1-tx-skip-syntax-backward	2000	22893	verify
+sexp1-tx-skip-chars-forward	2000	19303	verify
+sexp1-tx-skip-chars-backward	2000	18508	verify
+sexp1-tx-forward-comment	2000	43828	verify
