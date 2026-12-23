@@ -77,7 +77,7 @@ def prove(metadata, directory, roots, data_owner, claimed=None, max_functions=12
                   else tuple(evaluator_boundary or ()))
     allowed = {"nl_apply_function", "nl_apply_function_w"}
     if max_functions == 416 and "nl_native_funcall_v2" in roots:
-        allowed.add("wf_bytecode_word_call")
+        allowed.update(("wf_bytecode_word_call", "wf_native_rooted_word_call"))
     if not set(boundaries) <= allowed:
         raise ValueError("Unknown evaluator boundary")
     if max_functions not in (128, 192, 200, 272, 280, 288, 296, 304, 320, 352, 384, 416):

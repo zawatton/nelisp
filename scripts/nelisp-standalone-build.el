@@ -26948,52 +26948,64 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (seq (ptr-write-u64 env 96 depth)
                   (if (= word 0) 0 (ptr-write-u64 result 0 word))
                   (nl_abi_word_to_rc word out)))))))
-    (defun wf_native_call_bytecode_words (env function slots first argc out)
-      ;; Evaluator entry (minimal-native clause 2). Only take the lexical
-      ;; bytecode path when the live cell and its fixed argument template
-      ;; have been checked. The gateway still owns aliases, arity errors
-      ;; and bytecode whose JIT or AOT entry might run.
+    (defun wf_native_rooted_word_call (env roots argv args argc out)
+      ;; The descriptor's native entry takes the authenticated boxed bank.
+      ;; The backtrace reads the parallel rooted words only if inspected.
+      (let* ((frame (nl_n4_push_words env (ptr-read-u64 roots 0) argv argc)))
+        (if (= frame 0) 2
+          (let* ((rc (nl_apply_rooted_subr_frame
+                      (ptr-read-u64 roots 8) args argc env out)))
+            (nl_n4_finish rc env out frame)))))
+    (defun wf_native_bytecode_argv_p (record header argc)
+      (if (or (/= (logand header 127) 17) (< (sar header 8) 4)) 0
+        (let* ((template (ptr-read-u64 record 16))
+               (stack (ptr-read-u64 record 40))
+               (shape (sar template 2))
+               (maxargs (sar shape 8)))
+          (if (or (/= (logand template 3) 1) (/= (logand stack 3) 1)
+                  (/= (logand shape -32768) 0) (/= (logand shape 128) 0)
+                  (< argc (logand shape 127)) (> argc maxargs)
+                  (< (sar stack 2) maxargs) (> (sar stack 2) 131063))
+              0 1))))
+    (defun wf_native_call_words (env function slots first argc out)
+      ;; Evaluator entry (minimal-native clause 2). The gateway still owns
+      ;; aliases, exotic bytecode templates and the JIT or AOT routes.
       (let* ((depth (ptr-read-u64 env 96))
              (tag (ptr-read-u8 function 0))
              (operator
               (if (= tag 4) (nl_symview_object function)
-                (if (= tag 17) (+ (ptr-read-u64 function 8) 6) 0)))
+                (if (or (= tag 17) (= tag 18)) (+ (ptr-read-u64 function 8) 6) 0)))
              (target (if (= operator 0) 0
-                       (if (= tag 17) operator
+                       (if (/= tag 4) operator
                          (nelisp_env_lookup_function_raw_w env (+ env 64) operator 0)))))
         (if (or (< target 4096) (/= (logand target 7) 6)
                 (>= depth 100) (/= (logand (ptr-read-u64 env 112) 4) 0)
                 (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
             2
           (let* ((record (- target 6))
-                 (header (ptr-read-u64 record 0)))
-            (if (or (/= (logand header 127) 17) (< (sar header 8) 4))
+                 (header (ptr-read-u64 record 0))
+                 (native (if (= (logand header 63) 18) (= (sar header 8) 10) 0)))
+            (if (and (= native 0) (= (wf_native_bytecode_argv_p record header argc) 0))
                 2
-              (let* ((template (ptr-read-u64 record 16))
-                     (stack (ptr-read-u64 record 40))
-                     (shape (sar template 2))
-                     (maxargs (sar shape 8)))
-                (if (or (/= (logand template 3) 1) (/= (logand stack 3) 1)
-                        (/= (logand shape -32768) 0) (/= (logand shape 128) 0)
-                        (< argc (logand shape 127)) (> argc maxargs)
-                        (< (sar stack 2) maxargs) (> (sar stack 2) 131063))
-                    2
-                  (let* ((mark (nl_root_mark env))
-                         (roots (nl_root_frame env (+ argc 3))))
-                    (if (= roots 0) 2
-                      (let* ((argv (+ roots 24)) (i 0))
-                        (seq
-                         (ptr-write-u64 roots 0 operator)
-                         (ptr-write-u64 roots 8 target)
-                         (while (< i argc)
-                           (seq (nl_val_clone_into (+ slots (* (+ first i) 32))
-                                                   (+ argv (* i 8)))
-                                (setq i (+ i 1))))
-                         ;; Keep the F1 evaluator boundary visible in the
-                         ;; machine code even when both bodies share a unit.
-                         (let* ((rc (extern-call wf_bytecode_word_call
-                                                 env roots argv argc depth out)))
-                           (seq (nl_root_release env mark) rc)))))))))))))
+              (let* ((mark (nl_root_mark env))
+                     (roots (nl_root_frame env (+ argc 3))))
+                (if (= roots 0) 2
+                  (let* ((args (+ slots (* first 32)))
+                         (argv (+ roots 24)) (i 0))
+                    (seq
+                     (ptr-write-u64 roots 0
+                                    (if (= tag 18) (nl_record_slot_word target 0) operator))
+                     (ptr-write-u64 roots 8 target)
+                     (while (< i argc)
+                       (seq (nl_val_clone_into (+ args (* i 32)) (+ argv (* i 8)))
+                            (setq i (+ i 1))))
+                     ;; Preserve the evaluator boundaries in the F1 proof.
+                     (let* ((rc (if (= native 1)
+                                   (extern-call wf_native_rooted_word_call
+                                                env roots argv args argc out)
+                                 (extern-call wf_bytecode_word_call
+                                              env roots argv argc depth out))))
+                       (seq (nl_root_release env mark) rc)))))))))))
     ;; Evaluator entry (minimal-native clause 2). All words are authenticated
     ;; indices. The caller's roots remain published while the gateway stages
     ;; private roots; no heap value is carried in an unrooted machine local.
@@ -27053,7 +27065,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  (kind (+ result 32))
                  (tag (+ result 64))
                  (value (+ result 96))
-                 (fast (wf_native_call_bytecode_words env function marker a n result))
+                 (fast (wf_native_call_words env function marker a n result))
                  (rc (if (= fast 2)
                          (wf_bytecode_call_gateway env function marker a n result)
                        fast))
