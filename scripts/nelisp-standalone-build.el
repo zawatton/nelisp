@@ -79005,17 +79005,32 @@ two flag bits 20 and 21."
               (nl_cons_root_finish env mark (seq (wf_bytecode_root_exhausted) 0))
             (if (/= (nl_eic_let_values_w bindings env base) 0)
                 (nl_cons_root_finish env mark (nl_abi_fail 1 0))
-              (let* ((scratch (alloc-bytes 32 8)))
-                (seq
-                 (nelisp_frame_push_direct (+ env 32) (nl_frame_push_sym0_ptr)
-                                           (nl_frame_push_sym1_ptr) scratch)
-                 (if (= (nl_eic_let_bind_w bindings env base) 0)
-                     (seq (nl_root_release env mark)
-                          (nl_eic_let_finish_w
-                           (nl_eic_body_w (ptr-read-u64 tail 6) env) env))
-                   (seq (nl_env_pop_frame env)
-                        (nl_root_release env mark)
-                        (nl_abi_fail 1 0)))))))))
+              (if (and (= n 1)
+                       (let* ((body (ptr-read-u64 tail 6)))
+                         (or (= body 3)
+                             (and (= (logand body 7) 2)
+                                  (= (ptr-read-u64 (- body 2) 0) 3)
+                                  (= (ptr-read-u64 body 6) 3))))
+                       (= (logand (ptr-read-u64 (+ env 112) 0) 2097152) 0)
+                       (let* ((binding (ptr-read-u64 (- bindings 2) 0))
+                              (var (if (= (logand binding 7) 6) binding
+                                     (ptr-read-u64 (- binding 2) 0))))
+                         (and (= (nl_eic_let_plain_p var) 1)
+                              (= (nl_eic_let_scope_clean_short env) 1))))
+                  ;; The initializer ran in the outer scope, as usual.  The
+                  ;; body yields nil without reading or capturing this lexical binding.
+                  (nl_cons_root_finish env mark 3)
+                (let* ((scratch (alloc-bytes 32 8)))
+                  (seq
+                   (nelisp_frame_push_direct (+ env 32) (nl_frame_push_sym0_ptr)
+                                             (nl_frame_push_sym1_ptr) scratch)
+                   (if (= (nl_eic_let_bind_w bindings env base) 0)
+                       (seq (nl_root_release env mark)
+                            (nl_eic_let_finish_w
+                             (nl_eic_body_w (ptr-read-u64 tail 6) env) env))
+                     (seq (nl_env_pop_frame env)
+                          (nl_root_release env mark)
+                          (nl_abi_fail 1 0))))))))))
       ;; `nl_let_eval_values' on the shape `nl_eic_let_shape' admits: each value WORD is
       ;; published in BASE before the next form is evaluated (a symbol alone is nil, an
       ;; immediate form is its own value).  0 when all are evaluated, 1 after a signal.
@@ -79165,6 +79180,31 @@ two flag bits 20 and 21."
                                (setq i -1)
                              (setq i (- i 1)))))))))
                ok)
+            0)))
+      ;; The empty-body path only speculates across the three frames a
+      ;; top-level dotimes needs.  A frame with declaration metadata goes
+      ;; straight to the regular binder, which classifies the variable once.
+      (defun nl_eic_let_scope_clean_short (env)
+        (let* ((stack (ptr-read-u64 env 40))
+               (backing (ptr-read-u64 stack 16))
+               (i (- (sar (ptr-read-u64 stack 24) 2) 1))
+               (limit (if (> i 2) (- i 2) 0))
+               (clean 0))
+          (if (= (logand backing 7) 6)
+              (seq
+               (while (>= i limit)
+                 (let* ((frame (ptr-read-u64 (+ backing 2) (* i 8))))
+                   (if (= (logand frame 7) 6)
+                       (let* ((header (ptr-read-u64 (- frame 6) 0)))
+                         (if (and (= (logand header 63) 12)
+                                  (if (< header 1024) 1 (= (ptr-read-u64 frame 34) 3)))
+                             (if (or (= i 0)
+                                     (and (>= header 768) (/= (ptr-read-u64 frame 26) 3)))
+                                 (seq (setq clean 1) (setq i -1))
+                               (setq i (- i 1)))
+                           (setq i -1)))
+                     (setq i -1))))
+               clean)
             0)))
       ;; A head that is no special form goes straight to the function call.
       (defun nl_eval_inner_cons_w (form_ptr head_ptr tail_ptr env _pad)
