@@ -533,27 +533,30 @@ lifetime of a Sexp value.  No `let' binding needed.")
             (nl_intern_probe table (logand (+ idx 1) 1048575) p n (+ k 1))))))
     ;; 1 when N more bytes (1 for an empty name) still fit in the name
     ;; arena [base+16MiB, base+64MiB).  The bump pointer used to advance
-    ;; past the end of the mapping unchecked.  The 24 extra bytes cover the
-    ;; one-time cell-index counter, the header alignment and the header.
+    ;; past the end of the mapping unchecked.  The 32 extra bytes cover the
+    ;; one-time cell-index counter, the header alignment and the two header
+    ;; words.
     (defun nl_intern_arena_fits (n)
-      (if (<= (+ (heap-read-u64 268436296 0) (+ 24 (if (= n 0) 1 n)))
+      (if (<= (+ (heap-read-u64 268436296 0) (+ 32 (if (= n 0) 1 n)))
               (+ (heap-read-u64 268436288 0) 67104768))
           1
         0))
     ;; GNU lisp.h:786-822: a symbol owns its value and function cells.  A
     ;; NeLisp symbol box is a per-occurrence view of one canonical interned
     ;; name buffer, so that buffer stands for the symbol: an 8-aligned
-    ;; 8-byte header just before its bytes holds the symbol's cell index
-    ;; (0 = none yet; see `nl_symcell_assign').  The arena's first word is
-    ;; the dense index counter.  Both live in the dumped [base, bump) span.
+    ;; 16-byte header just before its bytes holds the name's FNV-1a hash
+    ;; (BUF-16, `nl_intern_insert'; what `nl_ht_symbol_hash' reads) and the
+    ;; symbol's cell index (BUF-8, 0 = none yet; see `nl_symcell_assign').
+    ;; The arena's first word is the dense index counter.  All live in the
+    ;; dumped [base, bump) span.
     (defun nl_intern_bump (n)
       (let* ((arena (+ (heap-read-u64 268436288 0) 16777216))
              (b0 (heap-read-u64 268436296 0))
              (b1 (if (= b0 arena) (+ arena 8) b0))
              (hdr (logand (+ b1 7) -8)))
-        (seq (ptr-write-u64 hdr 0 0)
-             (ptr-write-u64 268436296 0 (+ (+ hdr 8) (if (= n 0) 1 n)))
-             (+ hdr 8))))
+        (seq (ptr-write-u64 (+ hdr 8) 0 0)
+             (ptr-write-u64 268436296 0 (+ (+ hdr 16) (if (= n 0) 1 n)))
+             (+ hdr 16))))
     (defun nl_intern_write_sexp (dest-slot buf n)
       (and (ptr-write-u8  dest-slot 0  4)
            (ptr-write-u64 dest-slot 8  (if (= n 0) 1 n))
@@ -566,6 +569,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
       (ptr-write-u8 (+ base 67108864) (sar (- slot base) 4) live))
     (defun nl_intern_insert (slot p n dest-slot buf)
       (and (nl_alloc_str_copy_loop p buf 0 n)
+           (seq (ptr-write-u64 (- buf 16) 0 (nl_intern_hash buf 0 n 2166136261)) 1)
            (ptr-write-u64 slot 0 (+ n 1))
            (ptr-write-u64 slot 8 buf)
            (seq (nl_intern_set_occupied (heap-read-u64 268436288 0) slot 1)
