@@ -4605,9 +4605,9 @@ necessarily provide `file-newer-than-file-p'."
 
   (defvar comp-eln-to-el-h (make-hash-table :test 'equal)
     "Map native artifact basenames found by `load' to their source files.")
-  (defvar nelisp-load-eln-swap t
+  (defvar nelisp-load-eln-swap nil
     "When non-nil, prefer eligible NeLisp native files in `load' and `require'.
-The first swap in a process initializes the native artifact loader.")
+Explicit .eln loads work with either setting.")
   (defvar emacs-load--eln-cache-path t)
   (defvar emacs-load--eln-cache-directories nil)
   (defvar emacs-load--eln-source-name nil
@@ -5298,6 +5298,16 @@ Unlike `load', this never searches `load-path' or adds a suffix."
 
 (unless (fboundp 'define-short-documentation-group)
   (autoload 'define-short-documentation-group "shortdoc" nil nil 'macro))
+
+(when (fboundp 'nelisp--native-subr-create)
+  (autoload 'nelisp-emacs-lisp-native-compile-and-load "nelisp-comp")
+  (with-eval-after-load 'elisp-mode
+    (defalias 'emacs-lisp-native-compile-and-load
+      (byte-compile
+       (lambda ()
+         "Compile the current buffer's file and load its native artifact."
+         (interactive nil emacs-lisp-mode)
+         (nelisp-emacs-lisp-native-compile-and-load))))))
 
 (provide 'emacs-load)
 

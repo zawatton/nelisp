@@ -1,3 +1,4 @@
+nelisp-emacs-lisp-native-compile-and-load
 macroexpand--all-toplevel
 read
 read-from-string

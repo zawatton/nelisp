@@ -38,11 +38,13 @@ and its true path. =native-comp-eln-load-path= can select other cache
 roots. NeLisp's ABI differs from GNU Emacs's, and the default caches live
 in separate directories.
 
-An ordinary =(load "my-library")= can use the current native artifact
-when it resolves an eligible =.elc=. A missing source, changed source,
+With =nelisp-load-eln-swap= set to t, an ordinary =(load "my-library")=
+can use the current native artifact when it resolves an eligible =.elc=.
+=nelisp-load-eln-swap= defaults to nil. A missing source, changed source,
 older artifact, or mismatched ABI leaves bytecode eligible. To request
 bytecode explicitly, specify the =.elc= suffix or bind =load-no-native=.
-An explicit =.eln= filename loads that artifact. NeLisp also searches
+An explicit =.eln= filename and =emacs-lisp-native-compile-and-load=
+load native code with either setting. NeLisp also searches
 =native-comp-eln-load-path= for relative names that include =.eln=.
 
 =native-comp-jit-compilation= defaults to nil. Loading an =.elc= does not
