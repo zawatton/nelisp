@@ -67,7 +67,10 @@ LATE-LOAD has to be non-nil when loading for deferred compilation."
           (set-buffer-multibyte nil)
           (insert-file-contents-literally filename nil 0 4)
           (equal (buffer-string) (unibyte-string 127 ?E ?L ?F)))
-        (native-comp-available-p)
+        (require 'emacs-parity-core-vars)
+        (unless (nelisp--native-loader-p)
+          (signal 'native-lisp-load-failed
+                  (list filename "Native Lisp loader unavailable")))
         (if late-load
             ;; Admit in a private namespace, then publish only definitions
             ;; still equal to their deferred bytecode candidates.
@@ -79,7 +82,6 @@ LATE-LOAD has to be non-nil when loading for deferred compilation."
               (when second
                 (comp--late-register-subr second nil nil nil nil nil registration))
               registration)
-          (require 'emacs-parity-core-vars)
           (nelisp--initialize-eln-abi)
           (require 'nelisp-eln-registration)
           ;; Admit the complete unit before changing any existing definition.
