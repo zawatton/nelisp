@@ -8522,9 +8522,10 @@ it does not bounce through `nlre--string-match-entry'."
 
 ;; Memo of the native `looking-at' (`nl_la_leaf'): 256 rows of 8 slots,
 ;; [REGEXP-COPY FOLD PROGRAM KIND ...], and the row the leaf missed.  Each
-;; row has a second way, the row with the lowest bit flipped.
+;; row has a second way, the row with the lowest bit flipped. Four trailing
+;; slots retain the last regexp identity, fold, row offset and mutation epoch.
 
-(defvar nlre--la-memo (make-vector 2049 nil))
+(defvar nlre--la-memo (make-vector 2053 nil))
 
 (defun nlre--la-note (row regexp)
   "Fill memo ROW for REGEXP under the current case folding.
