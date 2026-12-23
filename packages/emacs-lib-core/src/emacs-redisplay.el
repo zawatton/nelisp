@@ -1390,6 +1390,79 @@ still inspect the unresolved value."
       (error spec)))
    (t spec)))
 
+(defun emacs-redisplay--space-align-sum (form)
+  "Return the column named by FORM, a `(+ TERM...)' of `:align-to', or nil.
+A TERM is a number or a variable holding one, as in the column
+specs `tabulated-list-mode' builds from `header-line-indent-width'."
+  (when (eq (car-safe form) '+)
+    (let ((sum 0) (terms (cdr form)))
+      (while (and sum terms)
+        (let* ((term (car terms))
+               (value (cond ((numberp term) term)
+                            ((and (symbolp term) (boundp term))
+                             (symbol-value term)))))
+          (setq sum (and (numberp value) (+ sum value))
+                terms (cdr terms))))
+      sum)))
+
+(defun emacs-redisplay--expand-space-spans (spans buffer)
+  "Replace `(space ...)' display runs in mode or header line SPANS by blanks.
+SPANS are (TEXT . FACE) pairs of one line of BUFFER."
+  (if (not (cl-some (lambda (span)
+                      (text-property-not-all 0 (length (car span))
+                                             'display nil (car span)))
+                    spans))
+      spans
+   (let ((column 0))
+    (mapcar
+     (lambda (span)
+       (let* ((text (car span))
+              (length (length text))
+              (start 0)
+              (index 0)
+              (pieces nil))
+         (while (< index length)
+           (let* ((display (get-text-property index 'display text))
+                  (end (if display
+                           (next-single-property-change index 'display text length)
+                         (1+ index)))
+                  (align (and (eq (car-safe display) 'space)
+                              (plist-get (cdr display) :align-to)))
+                  (cells (and display
+                              (if (buffer-live-p buffer)
+                                  (with-current-buffer buffer
+                                    (emacs-redisplay--space-display-width
+                                     display column))
+                                (emacs-redisplay--space-display-width
+                                 display column)))))
+             ;; A blank reaching no further than COLUMN has no width.
+             (let ((target (if (numberp align) align
+                             (and align
+                                  (if (buffer-live-p buffer)
+                                      (with-current-buffer buffer
+                                        (emacs-redisplay--space-align-sum align))
+                                    (emacs-redisplay--space-align-sum align))))))
+               (when (and target (<= target column))
+                 (setq cells 0)))
+             (if (not (integerp cells))
+                 (while (< index end)
+                   (setq column (+ column (max 1 (emacs-redisplay--char-width
+                                                  (aref text index))))
+                         index (1+ index)))
+               (let ((blank (make-string cells ?\s)))
+                 (set-text-properties 0 cells (text-properties-at index text) blank)
+                 (remove-text-properties 0 cells '(display nil) blank)
+                 (push (substring text start index) pieces)
+                 (push blank pieces)
+                 (setq column (+ column cells)
+                       index end
+                       start end)))))
+         (if pieces
+             (cons (apply #'concat (nreverse (cons (substring text start) pieces)))
+                   (cdr span))
+           span)))
+     spans))))
+
 (defun emacs-redisplay--space-display-width
     (spec col &optional pixel-col cell-width source-char source-face)
   "Cell width of a `(space ...)' display SPEC at column COL, or nil.
@@ -1412,6 +1485,7 @@ cell-based behavior."
                  (truncate (/ emacs-redisplay--pixel-row-capacity cell-width))))
            (align-column
             (cond ((numberp raw-align) raw-align)
+                  ((emacs-redisplay--space-align-sum raw-align))
                   ((eq raw-align 'center)
                    (and logical-row-capacity
                         (/ logical-row-capacity 2)))
@@ -4908,7 +4982,9 @@ without allocating one glyph structure for each terminal cell."
          (base (or (emacs-redisplay--face-resolve-spec face 0 nil)
                    (and (memq face '(mode-line mode-line-inactive)) '(:inverse-video t))))
          (realized (emacs-redisplay-realize-face base))
-         (remaining (or spans (emacs-redisplay--ml-spans format buffer face width 0))))
+         (remaining (emacs-redisplay--expand-space-spans
+                     (or spans (emacs-redisplay--ml-spans format buffer face width 0))
+                     buffer)))
     ;; Render only cells that can fit.  Mode-line values may contain a long
     ;; propertized string even though the painter displays only WIDTH columns.
     (while (and remaining (< col width))
@@ -6378,7 +6454,18 @@ changes.  Source positions remain absolute even when display text shrinks."
                             (when emacs-redisplay--token-pixel-x
                               (setq emacs-redisplay--token-pixel-x
                                     (+ emacs-redisplay--token-pixel-x pixel-advance)))
-                            (cons (list glyph) (+ col space-width)))
+                            (if (or emacs-redisplay--pixel-cell-width
+                                    (< space-width 2))
+                                (cons (list glyph) (+ col space-width))
+                              ;; A terminal paints one cell per glyph.
+                              (setf (emacs-redisplay-glyph-width glyph) 1)
+                              (let ((blanks (list glyph)))
+                                (dotimes (_ (1- space-width))
+                                  (let ((blank (emacs-redisplay--make-text-glyph
+                                                ?\s pos face display buffer active)))
+                                    (setf (emacs-redisplay-glyph-width blank) 1)
+                                    (push blank blanks)))
+                                (cons blanks (+ col space-width)))))
                         (emacs-redisplay--string-tokens
                          replacement pos face display buffer active col))))
                 (setq out (append (car laid) out) col (cdr laid)
@@ -8185,6 +8272,7 @@ only such a value is shown without further evaluation."
          (realized (emacs-redisplay-realize-face base))
          (vector (make-vector (max 0 width) nil))
          (column 0))
+    (setq spans (emacs-redisplay--expand-space-spans spans buffer))
     (while (and spans (< column width))
       (let* ((run (emacs-redisplay--cached-line-span-glyphs
                    (car spans) buffer width face))

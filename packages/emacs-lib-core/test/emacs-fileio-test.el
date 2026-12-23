@@ -175,30 +175,6 @@
         (when (buffer-live-p original)
           (set-buffer original))))))
 
-(ert-deftest emacs-fileio-list-buffers-runtime ()
-  (emacs-fileio-test--with-fresh-world
-    (let ((original (current-buffer))
-          (first nil)
-          (second nil)
-          (list-buffer nil))
-      (unwind-protect
-          (progn
-            (setq first (switch-to-buffer "runtime-list-a"))
-            (insert "a")
-            (setq second (switch-to-buffer "runtime-list-b"))
-            (insert "b")
-            (setq list-buffer (list-buffers))
-            (should (equal "*Buffer List*" (buffer-name list-buffer)))
-            (let ((text (with-current-buffer list-buffer
-                          (buffer-string))))
-              (should (string-match-p "runtime-list-a" text))
-              (should (string-match-p "runtime-list-b" text))))
-        (dolist (buffer (list first second list-buffer))
-          (when (buffer-live-p buffer)
-            (kill-buffer buffer)))
-        (when (buffer-live-p original)
-          (set-buffer original))))))
-
 (ert-deftest emacs-fileio-gui-find-file-backend ()
   (emacs-fileio-test--with-fresh-world
     (let ((calls nil))

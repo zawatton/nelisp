@@ -756,6 +756,12 @@ def run_nw_edit(args):
         step('M-x', b'\x1bxwhat-cursor-position\r', lambda: 'point=' in shown())
         step('C-h f', b'\x08fcar\r', lambda: mode('*Help*'), 90)
         step('q closes *Help*', b'\x18oq', lambda: not mode('*Help*') and mode('*scratch*'))
+        # GNU's buffer menu in a second window, its header over its columns.
+        step('M-x list-buffers', b'\x1bxlist-buffers\r',
+             lambda: mode('*Buffer List*') and mode('*scratch*')
+             and re.search(r'^CRM Buffer +Size Mode +File$', shown(), re.M) is not None)
+        step('q closes *Buffer List*', b'\x18oq',
+             lambda: not mode('*Buffer List*') and mode('*scratch*'))
         step('C-x k', b'\x18k\r', lambda: not mode('*scratch*'))
         step('C-x C-c', b'\x18\x03', lambda: status is not None)
     finally:

@@ -130,12 +130,9 @@
                     nemacs-main-info-next-interactive
                     nemacs-main-info-prev-interactive
                     nemacs-main-info-up-interactive
-                    nemacs-main-kill-buffer-interactive
-                    nemacs-main-list-buffers-interactive
                     nemacs-main-query-replace-interactive
                     nemacs-main-save-buffer-interactive
-                    nemacs-main-shell-command-interactive
-                    nemacs-main-switch-to-buffer-interactive))
+                    nemacs-main-shell-command-interactive))
       (when (commandp name) (push name leaks))))
   (prin1 (list 'tui-private-command-leaks (nreverse leaks)))
   (terpri))

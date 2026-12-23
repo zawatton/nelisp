@@ -50,9 +50,6 @@
                  nemacs-main--dispatch-printable-self-insert-direct
                  nemacs-main--sync-selected-window-buffer
                  nemacs-main--insert-repaint-hint-p
-                 nemacs-main-switch-to-buffer-interactive
-                 nemacs-main-list-buffers-interactive
-                 nemacs-main-kill-buffer-interactive
                  nemacs-main-execute-extended-command
                  nemacs-main--standalone-batch-p
                  nemacs-main--startup nemacs-main--quit
@@ -2348,11 +2345,11 @@ last defined."
               (lookup-key nemacs-main--global-keymap (kbd "C-x C-f"))))
   (should (eq 'nemacs-main-save-buffer-interactive
               (lookup-key nemacs-main--global-keymap (kbd "C-x C-s"))))
-  (should (eq 'nemacs-main-switch-to-buffer-interactive
+  (should (eq 'switch-to-buffer
               (lookup-key nemacs-main--global-keymap (kbd "C-x b"))))
-  (should (eq 'nemacs-main-kill-buffer-interactive
+  (should (eq 'kill-buffer
               (lookup-key nemacs-main--global-keymap (kbd "C-x k"))))
-  (should (eq 'nemacs-main-list-buffers-interactive
+  (should (eq 'list-buffers
               (lookup-key nemacs-main--global-keymap (kbd "C-x C-b"))))
   (should (eq 'nemacs-main-execute-extended-command
               (lookup-key nemacs-main--global-keymap
@@ -2362,9 +2359,6 @@ last defined."
 (ert-deftest nemacs-main-test/track-c-find-file-interactive-defined ()
   (should (fboundp 'nemacs-main-find-file-interactive))
   (should (fboundp 'nemacs-main-save-buffer-interactive))
-  (should (fboundp 'nemacs-main-switch-to-buffer-interactive))
-  (should (fboundp 'nemacs-main-list-buffers-interactive))
-  (should (fboundp 'nemacs-main-kill-buffer-interactive))
   (should (fboundp 'nemacs-main-execute-extended-command)))
 
 (ert-deftest nemacs-main-test/track-c-read-line-blocking-defined ()
@@ -2465,73 +2459,6 @@ last defined."
                        visited)))
             (should (eq (nemacs-main-find-file-interactive) visited)))
           (should (eq (emacs-window-window-buffer w) visited))
-          (should-not nemacs-main--repaint-hint))
-      (when (fboundp 'emacs-window-reset)
-        (emacs-window-reset)))))
-
-(ert-deftest nemacs-main-test/track-c-switch-to-buffer-updates-window ()
-  "C-x b should switch both current-buffer and the selected TUI window."
-  (let ((nelisp-ec--buffers nil)
-        (nelisp-ec--current-buffer nil)
-        (nemacs-main--repaint-hint 'current-line))
-    (unwind-protect
-        (let* ((alpha (nelisp-ec-generate-new-buffer "alpha"))
-               (beta (nelisp-ec-generate-new-buffer "beta"))
-               (w (emacs-window-selected-window)))
-          (nelisp-ec-set-buffer alpha)
-          (emacs-window-set-window-buffer w alpha)
-          (cl-letf (((symbol-function 'nemacs-main--read-line-blocking)
-                     (lambda (_prompt) "beta")))
-            (should (eq (nemacs-main-switch-to-buffer-interactive) beta)))
-          (should (eq (nelisp-ec-current-buffer) beta))
-          (should (eq (emacs-window-window-buffer w) beta))
-          (should-not nemacs-main--repaint-hint))
-      (when (fboundp 'emacs-window-reset)
-        (emacs-window-reset)))))
-
-(ert-deftest nemacs-main-test/track-c-list-buffers-updates-window ()
-  "C-x C-b should display the generated *Buffer List* buffer."
-  (let ((nelisp-ec--buffers nil)
-        (nelisp-ec--current-buffer nil)
-        (nemacs-main--repaint-hint 'current-line))
-    (unwind-protect
-        (let* ((alpha (nelisp-ec-generate-new-buffer "alpha"))
-               (w (emacs-window-selected-window))
-               (emitted nil))
-          (nelisp-ec-set-buffer alpha)
-          (emacs-window-set-window-buffer w alpha)
-          (cl-letf (((symbol-function 'nemacs-main--emit-screen-text)
-                     (lambda (text) (setq emitted text))))
-            (let ((out (nemacs-main-list-buffers-interactive)))
-              (should (equal "*Buffer List*" (nelisp-ec-buffer-name out)))
-              (should (eq (nelisp-ec-current-buffer) out))
-              (should (eq (emacs-window-window-buffer w) out))
-              (should (= (emacs-window-window-start w)
-                         (nelisp-ec-with-current-buffer out
-                           (nelisp-ec-point-min))))
-              (should (string-match-p "^name[[:space:]]+size[[:space:]]+mode[[:space:]]+file$"
-                                      emitted))
-              (should-not nemacs-main--repaint-hint))))
-      (when (fboundp 'emacs-window-reset)
-        (emacs-window-reset)))))
-
-(ert-deftest nemacs-main-test/track-c-kill-buffer-retargets-window ()
-  "C-x k should kill the selected buffer and leave the window live."
-  (let ((nelisp-ec--buffers nil)
-        (nelisp-ec--current-buffer nil)
-        (nemacs-main--repaint-hint 'current-line))
-    (unwind-protect
-        (let* ((alpha (nelisp-ec-generate-new-buffer "alpha"))
-               (beta (nelisp-ec-generate-new-buffer "beta"))
-               (w (emacs-window-selected-window)))
-          (nelisp-ec-set-buffer alpha)
-          (emacs-window-set-window-buffer w alpha)
-          (cl-letf (((symbol-function 'nemacs-main--read-line-blocking)
-                     (lambda (_prompt) "")))
-            (should (eq t (nemacs-main-kill-buffer-interactive))))
-          (should-not (memq alpha (emacs-buffer-buffer-list)))
-          (should (eq (nelisp-ec-current-buffer) beta))
-          (should (eq (emacs-window-window-buffer w) beta))
           (should-not nemacs-main--repaint-hint))
       (when (fboundp 'emacs-window-reset)
         (emacs-window-reset)))))
@@ -2914,6 +2841,11 @@ realised, and tolerates the absence of `terminal-current-winsize'."
         (should-not nemacs-main--frame)
         (should-not nemacs-main--redisplay)
         (should-not nemacs-main--event-handle)))))
+
+(ert-deftest nemacs-main-test/mx-runs-gnu-buffer-commands ()
+  "M-x must not replace GNU's buffer commands with terminal versions."
+  (dolist (command '(switch-to-buffer list-buffers kill-buffer))
+    (should-not (assq command nemacs-main--mx-handlers))))
 
 (provide 'nemacs-main-test)
 

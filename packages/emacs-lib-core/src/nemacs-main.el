@@ -53,14 +53,6 @@
 
 (defvar menu-bar-mode)
 
-(declare-function emacs-buffer-ui-confirm-kill-buffer "emacs-buffer-ui"
-                  (buffer name read-confirmation-function))
-(declare-function emacs-buffer-ui-run-switch-buffer-command "emacs-buffer-ui"
-                  (&rest plist))
-(declare-function emacs-buffer-ui-run-list-buffers-command "emacs-buffer-ui"
-                  (&rest plist))
-(declare-function emacs-buffer-ui-run-kill-buffer-command "emacs-buffer-ui"
-                  (&rest plist))
 (declare-function emacs-fileio-buffer-file-direct "emacs-fileio-builtins"
                   (&optional buffer))
 (declare-function emacs-fileio-run-find-file-command "emacs-fileio-builtins"
@@ -658,12 +650,6 @@ keys."
               (lambda () (interactive) (nemacs-main-find-file-interactive)))
              (save-buffer-callback
               (lambda () (interactive) (nemacs-main-save-buffer-interactive)))
-             (switch-to-buffer-callback
-              (lambda () (interactive) (nemacs-main-switch-to-buffer-interactive)))
-             (list-buffers-callback
-              (lambda () (interactive) (nemacs-main-list-buffers-interactive)))
-             (kill-buffer-callback
-              (lambda () (interactive) (nemacs-main-kill-buffer-interactive)))
              (mx-callback
               (lambda (&optional prefixarg)
                 (interactive "P")
@@ -671,8 +657,7 @@ keys."
              (shell-command-callback
               (lambda () (interactive) (nemacs-main-shell-command-interactive)))
              (callbacks (list find-file-callback save-buffer-callback
-                              switch-to-buffer-callback list-buffers-callback
-                              kill-buffer-callback shell-command-callback))
+                              shell-command-callback))
              (m
               (emacs-command-loop-build-standard-keymap
               :make-full-keymap #'nemacs-main--make-full-keymap
@@ -683,9 +668,9 @@ keys."
               (list
                (cons 'find-file find-file-callback)
                (cons 'save-buffer save-buffer-callback)
-               (cons 'switch-to-buffer switch-to-buffer-callback)
-               (cons 'list-buffers list-buffers-callback)
-               (cons 'kill-buffer kill-buffer-callback)
+               (cons 'switch-to-buffer 'switch-to-buffer)
+               (cons 'list-buffers 'list-buffers)
+               (cons 'kill-buffer 'kill-buffer)
                (cons 'quit quit-callback)
                (cons 'split-window-below 'split-window-below)
                (cons 'split-window-right 'split-window-right)
@@ -1116,9 +1101,6 @@ the local pure-Elisp keymap substrate is available."
 (defvar nemacs-main--direct-tui-commands
   '(nemacs-main-find-file-interactive
     nemacs-main-save-buffer-interactive
-    nemacs-main-list-buffers-interactive
-    nemacs-main-switch-to-buffer-interactive
-    nemacs-main-kill-buffer-interactive
     nemacs-main-dired-interactive
     nemacs-main-info-interactive
     nemacs-main-shell-command-interactive
@@ -1669,49 +1651,6 @@ and `after-save-hook' exactly as in GNU Emacs."
    :file-function #'emacs-fileio-buffer-file-direct
    :message-function #'message))
 
-(defun nemacs-main--require-buffer-ui ()
-  "Load and return non-nil when the buffer UI layer is available."
-  (or (featurep 'emacs-buffer-ui)
-      (condition-case err
-          (progn
-            (require 'emacs-buffer-ui)
-            t)
-        (error
-         (when (fboundp 'message)
-           (message "buffer UI unavailable: %S" err))
-         nil))))
-
-(defun nemacs-main-switch-to-buffer-interactive ()
-  "Run the TUI switch-buffer command through the shared BUF UI helper."
-  (when (nemacs-main--require-buffer-ui)
-    (emacs-buffer-ui-run-switch-buffer-command
-     :read-string #'nemacs-main--read-line-blocking
-     :sync-window #'nemacs-main--sync-selected-window-buffer
-     :after-success (lambda (_buffer)
-                      (setq nemacs-main--repaint-hint nil))
-     :message-function #'message)))
-
-(defun nemacs-main-list-buffers-interactive ()
-  "Run the TUI list-buffers command through the shared BUF UI helper."
-  (when (nemacs-main--require-buffer-ui)
-    (emacs-buffer-ui-run-list-buffers-command
-     :sync-window #'nemacs-main--sync-selected-window-buffer
-     :emit-text #'nemacs-main--emit-screen-text
-     :after-success (lambda (_buffer)
-                      (setq nemacs-main--repaint-hint nil))
-     :message-function #'message)))
-
-(defun nemacs-main-kill-buffer-interactive ()
-  "Run the TUI kill-buffer command through the shared BUF UI helper."
-  (when (nemacs-main--require-buffer-ui)
-    (emacs-buffer-ui-run-kill-buffer-command
-     :read-string #'nemacs-main--read-line-blocking
-     :sync-window (lambda (_buffer)
-                    (nemacs-main--sync-selected-window-buffer))
-     :after-success (lambda (_buffer)
-                      (setq nemacs-main--repaint-hint nil))
-     :message-function #'message)))
-
 (defvar nemacs-main--mx-command-feature-hints
   '((dired . dired)
     (shell-command . emacs-shell-command)
@@ -1998,9 +1937,6 @@ and `after-save-hook' exactly as in GNU Emacs."
 
 (defvar nemacs-main--mx-handlers
   '((find-file . nemacs-main-find-file-interactive)
-    (switch-to-buffer . nemacs-main-switch-to-buffer-interactive)
-    (list-buffers . nemacs-main-list-buffers-interactive)
-    (kill-buffer . nemacs-main-kill-buffer-interactive)
     (dired . nemacs-main-dired-interactive)
     (shell-command . nemacs-main-shell-command-interactive)
     (async-shell-command . nemacs-main-shell-command-interactive)
