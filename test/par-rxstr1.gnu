@@ -14,3 +14,7 @@
 (replace-regexp-in-string (redefined advised))
 (replace-match (redefined advised))
 (match-string (redefined advised))
+(set-match-data (redefined advised))
+(restore-string-registers (((0 0) (0 0) 0 0) ((3 7) (3 7) 3 7) ((3 7 4 6) (3 7 4 6) 3 7) ((nil 3) nil nil nil) ((-1 4) nil nil nil) ((2 -1) (2 -1) 2 -1) ((1073741823 2147483647) (1073741823 2147483647) 1073741823 2147483647) ((1073741824 4) (1073741824 4) 1073741824 4) ((2 2147483648) (2 2147483648) 2 2147483648)))
+(restore-markers ((nil 4) nil t))
+(restore-origin t)
