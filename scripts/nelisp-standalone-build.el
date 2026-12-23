@@ -48636,6 +48636,11 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "arrayp")   :word . (bf_arrayp_value_w (wf_arg_word args 0)))
     ((:lit "sequencep") :word . (bf_sequencep_value_w (wf_arg_word args 0)))
     ((:lit "bufferp")  :word . (bf_bufferp_value_w (wf_arg_word args 0)))
+    ((:lit "nelisp--read-variable-cell") :word .
+     (let* ((mode (wf_arg_word args 0)))
+       (if (and (= (logand mode 3) 1) (>= mode 1) (<= mode 13))
+           (nl_pa_read_cell_w env (wf_arg_word args 1) (wf_arg_word args 2) (sar mode 2))
+         (nl_abi_fail (bf_wrong_type_fixnump (wf_word_view mode)) 0))))
     ((:lit "markerp")  :word . (bf_markerp_value_w (wf_arg_word args 0)))
     ((:lit "listp")    :word . (let* ((tg (heap-sexp-tag-word (wf_arg_word args 0))))
                            (if (= tg 7) 7 (if (= tg 0) 7 3))))
@@ -50475,6 +50480,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       alist-get nelisp--readdir-scan-raw)
     ((3 . 3)
       nelisp--local-file-test nelisp--region-u8-set nelisp--region-i64-set
+      nelisp--read-variable-cell
       nelisp--make-native-sub-char-table
       put aset byte-code make-record nelisp--fmt-float nelisp--native-pin-copy
       nelisp--native-unbox-reference nelisp--raw-aset nelisp--symbol-position-op
@@ -57820,6 +57826,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; Globals shim bridge for user-loaded .el files (`defvar' / `defconst'
     ;; in the standalone prelude lower through this entry).
     "nelisp--env-globals-op"
+    "nelisp--read-variable-cell"
     ;; M4 hash tables
     "make-hash-table" "puthash" "gethash" "remhash" "hash-table-count" "maphash"
     "nelisp--hash-table-make-raw" "hash-table-p" "nelisp--hash-table-p" "nelisp--hash-meta" "nelisp--hash-index" "nelisp--hash-set-index" "nelisp--hash-make" "nelisp--closure-p" "nelisp--closure-cons" "nelisp--closure-make" "nelisp--make-lisp-primitive" "nelisp--lisp-primitive-p" "nelisp--lisp-primitive-name" "nelisp--cell-value" "nelisp--assoc-raw"

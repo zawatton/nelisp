@@ -32,6 +32,8 @@ pending
 #+NOTE: intended check: bash dev/nelisp/tools/ai/preflight.sh (verify a json/summary option, else parse per-gate exit codes); includes parens-check emacs-compat ns-gate ns-inventory fallback-inventory substrate-presence-corpus-check.
 pending
 
+#+NOTE: opstate1 adds one private native reader under clause 1 for a symbol's tagged default and buffer-local cells. The Lisp reference is in lisp/nelisp-buffer-local.el. Best of five byte-compiled 2,000-call loops after empty-loop subtraction, in r178 cold / candidate cold / GNU 31.1 ns per call: buffer-local-value 11565.1 / 1092.0 / 12.6, local-variable-p 6059.5 / 673.1 / 22.8, default-value 1253.0 / 748.5 / 11.0, default-boundp 5741.0 / 731.5 / 11.6. Both binaries printed DOC211-BOOT-OK loading the same r178 source bundle under the 55 s timeout (24.358 s and 25.884 s).
+
 ** S1.5 Timing baseline recorded: bare start 3.6 s, bundle load (S1.4 cmd) 38.4 s, eln S6.x direct runs, make test wall time
 #+WEIGHT: 1
 #+NOTE: intended check: cmd runs the S1.4 command under time and writes target/progress/doc211-timings.json; the first two numbers were measured 2026-09-30 on nelisp-head37.

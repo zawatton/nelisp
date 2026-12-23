@@ -44,6 +44,76 @@
         result))
     (defun nl_pa_canonical (env name)
       (nl_pa_terminal env (nelisp_mirror_lookup_entry env name) name 0))
+    (defun nl_pa_read_cell_w (env name buffer mode)
+      ;; Modes 0/1 read or test the default. Modes 2/3 read or test the
+      ;; binding in BUFFER. Keep the original name for void-variable.
+      (let ((tag (nl_val_tag name)))
+        (cond
+         ;; GNU local-variable-p resolves its optional buffer before
+         ;; checking the variable. buffer-local-value checks the symbol first.
+         ((and (= mode 3) (/= (nl_val_tag buffer) 0)
+               (/= (bf_bufferp_value_w buffer) 7))
+          (nl_abi_fail (bf_wrong_type_named (wf_word_view buffer)
+                                           31650977226847586 0 0 7) 0))
+         ((and (/= tag 0) (/= tag 1) (/= tag 4) (/= tag 16))
+          (if (and (= tag 19) (= (nl_positioned_flag 0) 1))
+              (nl_pa_read_cell_w env (heap-read-u64 (wf_word_view name) 8) buffer mode)
+            (nl_abi_fail (bf_wrong_type_symbolp (wf_word_view name)) 0)))
+         ((and (= mode 2) (/= (bf_bufferp_value_w buffer) 7))
+          (nl_abi_fail (bf_wrong_type_named (wf_word_view buffer)
+                                           31650977226847586 0 0 7) 0))
+         ((or (= tag 0) (= tag 1) (= (bf_keyword_raw name) 1))
+          (if (= mode 3) 3 (if (= mode 1) 7 name)))
+         (t
+          (let* ((entry (nelisp_mirror_lookup_entry_owned env name))
+                 (canonical
+                  (if (and (/= entry 0) (/= (nelisp_env_alias_slot_candidate entry 0) 3))
+                      (nl_pa_terminal env entry name 0)
+                    name)))
+            (if (= canonical 0) 0
+              (nl_pa_read_selected_cell env name canonical
+               (if (= canonical name) entry (nelisp_mirror_lookup_entry_owned env canonical))
+               buffer mode)))))))
+    (defun nl_pa_read_selected_cell (env name canonical entry buffer mode)
+      (let* ((redirect (if (and (>= mode 2) (/= entry 0) (> (nl_ent_n entry) 5))
+                           (nl_ent_w entry 5) 3))
+             (localized (and (= (nl_val_tag redirect) 8) (>= (vector-len redirect) 2)))
+             (local (if (= localized 1) (nl_pa_read_local_cell env redirect buffer) 0)))
+        (if (= mode 3)
+            (if (or (/= local 0)
+                    (and (= (nl_val_tag canonical) 4)
+                         (= (sexp-name-eq canonical "enable-multibyte-characters") 1)))
+                7 3)
+          (let ((value (if (= local 0) (nl_pa_read_default_cell env canonical entry)
+                         (nl_sym_find_value_w env local 0))))
+            (if (= value 0) 0
+              (if (or (= value 2) (= (wf_bytecode_w_unbound_p env value) 1))
+                  (if (= mode 1) 3
+                    ;; A localized symbol without a cell in BUFFER uses
+                    ;; the canonical name when its default is void.
+                    (seq (nl_stash_void_variable env
+                          (if (and (= localized 1) (= local 0)) canonical name))
+                         0))
+                (if (= mode 1) 7 value)))))))
+    (defun nl_pa_read_default_cell (env name entry)
+      (let ((cell (nelisp_frame_stack_find_kind (+ env 32) name 1 0)))
+        (if (/= cell 0) (nl_cell_get_value_w cell 0)
+          (if (= entry 0) 2 (nl_ent_w entry 0)))))
+    (defun nl_pa_read_local_cell (env redirect buffer)
+      ;; Look in the requested buffer without selecting it. With a nil
+      ;; buffer only the predicate can get here; use the redirect's
+      ;; dynamically bound current buffer.
+      (let ((selected (if (= (nl_val_tag buffer) 0)
+                          (nl_sym_find_value_w env (nl_vector_slot_word redirect 0) 0)
+                        buffer))
+            (locals (nl_vector_slot_word redirect 1))
+            (cell 0))
+        (while (and (= (nl_val_tag locals) 7) (= cell 0))
+          (let ((pair (nl_cons_car_word locals)))
+            (if (and (= (nl_val_tag pair) 7) (= (bf_eq2 (nl_cons_car_word pair) selected) 1))
+                (setq cell (nl_cons_cdr_word pair))
+              (setq locals (nl_cons_cdr_word locals)))))
+        cell))
     (defun nl_pa_public_name (name _pad)
       (if (and (= (nl_val_tag name) 4) (= (sexp-name-eq name "nil") 1)) 3
         (if (and (= (nl_val_tag name) 4) (= (sexp-name-eq name "t") 1)) 7 name)))

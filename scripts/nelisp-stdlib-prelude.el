@@ -16302,27 +16302,13 @@ Unlike `line-beginning-position', which computes without moving, Emacs's
          (let ((nelisp--current-buffer ,b)
                (nelisp-buffer--current ,b))
            ,@body)))))
-;; This only reads VARIABLE's value while BUFFER is current -- it does
-;; not give VARIABLE a value that is local TO buffer-local-value's own
-;; buffer if there isn't one already, unlike `make-local-variable'/
-;; `setq-local' making the binding itself per-buffer.  Those are a
-;; separate, unimplemented subsystem this one function does not
-;; attempt (`setq-local' here is presently only an alias for `setq').
 (unless (fboundp 'buffer-local-value)
   (defun buffer-local-value (variable buffer)
     "Return VARIABLE's value in BUFFER, without selecting BUFFER.
 GNU buffer.c: BUFFER's own binding when it has one, else the default value.
 
 (fn VARIABLE BUFFER)"
-    (unless (symbolp variable) (signal 'wrong-type-argument (list 'symbolp variable)))
-    (unless (bufferp buffer) (signal 'wrong-type-argument (list 'bufferp buffer)))
-    (let* ((redirect (nelisp-buffer-local--redirect variable))
-           (pair (and redirect (assq buffer (aref redirect 1)))))
-      (if pair
-          (if (boundp (cdr pair))
-              (symbol-value (cdr pair))
-            (signal 'void-variable (list variable)))
-        (default-value variable)))))
+    (nelisp--read-variable-cell 2 variable buffer)))
 (unless (fboundp 'buffer-local-boundp)
   (defun buffer-local-boundp (symbol buffer)
     "Return non-nil if SYMBOL is bound in BUFFER."

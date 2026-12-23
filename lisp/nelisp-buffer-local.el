@@ -191,9 +191,7 @@ change the native multibyte table."
     target))
 (defun nelisp-buffer-local-p (variable &optional buffer)
   "Return non-nil for an explicit local cell in BUFFER, including void cells."
-  (or (eq (indirect-variable variable) 'enable-multibyte-characters)
-      (let ((redirect (nelisp-buffer-local--redirect variable)))
-        (and redirect (and (assq (or buffer (current-buffer)) (aref redirect 1)) t)))))
+  (nelisp--read-variable-cell 3 variable buffer))
 (defun nelisp-buffer-local-default (operation variable &optional value)
   "Perform OPERATION on the default binding without selecting a local cell."
   (unless (symbolp variable) (signal 'wrong-type-argument (list 'symbolp variable)))
@@ -216,6 +214,29 @@ change the native multibyte table."
                (if (eq operation 'set) (set variable value)
                  (funcall operation variable)))
       (when redirect (aset redirect 1 locals))))))
+
+;; Lisp reference for runtimes without the private symbol-cell reader.
+(unless (fboundp 'nelisp--read-variable-cell)
+  (defalias 'nelisp--read-variable-cell
+    (lambda (mode variable buffer)
+      (when (and (= mode 3) buffer (not (bufferp buffer)))
+        (signal 'wrong-type-argument (list 'bufferp buffer)))
+      (unless (symbolp variable)
+        (signal 'wrong-type-argument (list 'symbolp variable)))
+      (when (and (= mode 2) (not (bufferp buffer)))
+        (signal 'wrong-type-argument (list 'bufferp buffer)))
+      (if (< mode 2)
+          (nelisp-buffer-local-default (if (= mode 0) 'symbol-value 'boundp) variable)
+        (let* ((redirect (nelisp-buffer-local--redirect variable))
+               (pair (and redirect (assq (or buffer (current-buffer))
+                                        (aref redirect 1)))))
+          (cond
+           ((= mode 3)
+            (and (or pair (eq (indirect-variable variable) 'enable-multibyte-characters)) t))
+           ((null pair) (nelisp-buffer-local-default
+                         'symbol-value (if redirect (indirect-variable variable) variable)))
+           ((boundp (cdr pair)) (symbol-value (cdr pair)))
+           (t (signal 'void-variable (list variable)))))))))
 (defun nelisp-buffer-local-kill (variable)
   "Remove VARIABLE's current local redirect, revealing its default binding."
   ;; GNU keeps this always-local built-in, including when named by an alias.
@@ -237,15 +258,9 @@ change the native multibyte table."
   (fset 'make-local-variable #'nelisp-buffer-local-make)
   (fset 'local-variable-p #'nelisp-buffer-local-p)
   (fset 'default-value
-        (lambda (variable)
-          (if (and (symbolp variable)
-                   (not (memq variable '(nil t)))
-                   (not (keywordp variable))
-                   (boundp 'nelisp--native-variable-aliases)
-                   nelisp--native-variable-aliases)
-              (nelisp--env-globals-op 'variable-default-value variable)
-            (nelisp-buffer-local-default 'symbol-value variable))))
-  (fset 'default-boundp (lambda (variable) (nelisp-buffer-local-default 'boundp variable)))
+        (lambda (variable) (nelisp--read-variable-cell 0 variable nil)))
+  (fset 'default-boundp
+        (lambda (variable) (nelisp--read-variable-cell 1 variable nil)))
   (fset 'set-default (lambda (variable value) (nelisp-buffer-local-default 'set variable value)))
   (fset 'kill-local-variable #'nelisp-buffer-local-kill))
 (provide 'nelisp-buffer-local)
