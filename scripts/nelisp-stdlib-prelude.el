@@ -33133,28 +33133,28 @@ When WHOLE is non-nil, also check for trailing content."
         (nelisp--w302-json-error state 'json-trailing-content)))
     (cons value (aref state 1))))
 
+(defconst nelisp--json-reader-errors
+  [nil json-end-of-file json-parse-error json-escape-sequence-error
+   json-utf8-decode-error json-invalid-surrogate-error
+   json-number-out-of-range-error json-object-too-deep
+   json-out-of-memory json-error json-trailing-content])
+
+(defun nelisp--json-reader-result (result)
+  "Return the native result pair or signal the error recorded in RESULT."
+  (cond ((consp result) result)
+        ((vectorp result)
+         (signal (aref nelisp--json-reader-errors (aref result 0))
+                 (list (aref result 1) nil (aref result 2))))
+        (t (signal 'json-out-of-memory '(1 nil 0)))))
+
 (defun json-parse-string (string &rest args)
   "Parse JSON STRING using the representation and sentinel options in ARGS."
   (unless (stringp string) (signal 'wrong-type-argument (list 'stringp string)))
-  (if (or (not args)
-          (and (eq (car args) :object-type)
-               (let ((tail (cdr args)))
-                 (and (eq (car tail) 'hash-table) (not (cdr tail))))))
-      (let* ((options nelisp--json-default-parse-options)
-             (prefix (nelisp--json-integer-prefix string 0 nil))
-             (fast (cond ((not prefix) (nelisp--json-parse-fast string options))
-                         ((< (cdr prefix) 0) (cons (car prefix) (- (cdr prefix))))
-                         (t (nelisp--json-parse-prefix-tail string options prefix)))))
-        (if (and fast (nelisp--jp-trailing-ws-p string (cdr fast)))
-            (car fast)
-          (if prefix
-              (car (nelisp--json-prefix-reference string options prefix t))
-            (nelisp--w302-json-parse-reference string args))))
-    (let* ((options (nelisp--w302-json-options args t))
-           (fast (nelisp--json-parse-fast string options)))
-      (if (and fast (nelisp--jp-trailing-ws-p string (cdr fast)))
-          (car fast)
-        (nelisp--w302-json-parse-reference string args)))))
+  (let ((options (if (not args) nelisp--json-default-parse-options
+                   (nelisp--w302-json-options args t))))
+    (if (fboundp 'nelisp--json-reader)
+        (car (nelisp--json-reader-result (nelisp--json-reader string options 'equal)))
+      (nelisp--w302-json-parse-reference string options))))
 
 ;; ---- encoder ----
 
@@ -33328,9 +33328,9 @@ that requires the general JSON encoder."
                                  0))
       (nelisp--jf-decline nil))))
 
-(defun nelisp--w302-json-parse-reference (string args)
-  "Reference parser behind `json-parse-string'; ARGS are its option arguments."
-  (let* ((state (vector string 0 (nelisp--w302-json-options args t)))
+(defun nelisp--w302-json-parse-reference (string options)
+  "Reference parser behind `json-parse-string'; OPTIONS are the validated representation and sentinel settings."
+  (let* ((state (vector string 0 options))
          (value (nelisp--w302-json-value state)))
     (nelisp--w302-json-space state)
     (when (nelisp--w302-json-peek state)

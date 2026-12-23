@@ -205,4 +205,131 @@
                       '("[1" . 1)))
     (error "Native JSON writer returned the wrong prefix")))
 
+(par-json1-report
+ 'reader-representations-and-duplicates
+ (lambda ()
+   (let ((text "[{\"x\":1,\"y\":null,\"x\":2,\"z\":false},{},[],true]"))
+     (mapcar
+      (lambda (object-type)
+        (mapcar
+         (lambda (array-type)
+           (let* ((value (json-parse-string text :object-type object-type
+                                           :array-type array-type
+                                           :null-object 'missing :false-object 'off))
+                  (items (append value nil)))
+             (list object-type array-type
+                   (if (hash-table-p (car items))
+                       (let ((table (car items)))
+                         (list (hash-table-count table)
+                               (mapcar (lambda (key) (gethash key table)) '("x" "y" "z"))))
+                     (car items))
+                   (if (hash-table-p (nth 1 items)) (hash-table-count (nth 1 items))
+                     (nth 1 items))
+                   (nth 2 items) (nth 3 items))))
+         '(array list)))
+      '(hash-table alist plist)))))
+
+(par-json1-report
+ 'reader-option-priority
+ (lambda ()
+   (json-parse-string "[{\"x\":null,\"y\":false}]"
+                      :array-type 'list :array-type 'array
+                      :null-object 41 :null-object 42
+                      :object-type 'plist :object-type 'alist
+                      :false-object 43 :false-object 44)))
+
+(par-json1-report
+ 'reader-interns-in-current-obarray
+ (lambda ()
+   (let ((obarray (obarray-make))
+         (read-symbol-shorthands '(("example-" . "wrong-"))))
+     (let* ((key (caar (json-parse-string "{\"example-key\":0}" :object-type 'alist)))
+            (plist (json-parse-string "{\"é\":1}" :object-type 'plist)))
+       (let ((read-symbol-shorthands nil))
+         (list (symbol-name key) (eq key (intern-soft "example-key" obarray))
+               (symbol-name (car plist)) (eq (car plist) (intern-soft ":é" obarray))))))))
+
+(par-json1-report
+ 'reader-escapes
+ (lambda ()
+   (mapcar (lambda (text)
+             (condition-case err
+                 (let ((value (json-parse-string text)))
+                   (list (append value nil) (multibyte-string-p value)))
+               (error err)))
+           '("\"eé😀\"" "\"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u0000\\u00E9\\uD83D\\uDE00\""
+             "\"\\uDC00\"" "\"\\uD800\"" "\"\\uD800\\u0000\""
+             "\"\\uD800\\x\"" "\"\\u12\"" "\"\\u0gFF\"" "\"\\q\""))))
+
+(par-json1-report
+ 'reader-utf8-validation
+ (lambda ()
+   (mapcar (lambda (bytes)
+             (condition-case err
+                 (let ((value (json-parse-string (apply #'unibyte-string bytes))))
+                   (list (append value nil) (multibyte-string-p value)))
+               (error err)))
+           '((34 195 169 34) (34 240 159 152 128 34) (34 192 175 34)
+             (34 224 128 175 34) (34 237 160 128 34) (34 244 144 128 128 34)
+             (34 240 159) (34 255 128 34) (34 195 10 34)))))
+
+(par-json1-report
+ 'reader-number-boundaries
+ (lambda ()
+   (mapcar (lambda (text)
+             (condition-case err
+                 (let ((value (json-parse-string text)))
+                   (list value (type-of value)))
+               (error err)))
+           '("0" "-0" "-0.0" "-0e-400" "23.500e-1" "1e400" "1e-400" "+2"
+             "00" "-01" "0x10" "2305843009213693951" "2305843009213693952"
+             "-2305843009213693952" "-2305843009213693953"
+             "18446744073709551615" "18446744073709551616" "-99999999999999999999999999999"))))
+
+(par-json1-report
+ 'reader-long-decimals
+ (lambda ()
+   (let ((zeros (make-string 10000 ?0)))
+     (mapcar #'json-parse-string
+             (list (concat "1" zeros "e-10000")
+                   (concat "0." zeros "1e10001")
+                   (concat "0." zeros "1e10000")
+                   (concat "-0." zeros "e1000000000"))))))
+
+(par-json1-report
+ 'reader-depth
+ (lambda ()
+   (mapcar (lambda (depth)
+             (condition-case err
+                 (let ((value (json-parse-string
+                               (concat (make-string depth ?\[) "0" (make-string depth ?\]))))
+                       (n 0))
+                   (while (vectorp value)
+                     (setq n (1+ n) value (aref value 0)))
+                   (list n value))
+               (error err)))
+           '(10000 10001))))
+
+(par-json1-report
+ 'reader-outside-token-and-error-positions
+ (lambda ()
+   (mapcar (lambda (text)
+             (condition-case err (json-parse-string text) (error err)))
+           '("[]   \r\n" "{}\n false" "{\"é\":\n \"]\", \nx}"
+             "[1,]" "{\"x\":1,}" "[\n \"é\" \"é\"]" "truetrue" "t" "[t" "é[]" ""))))
+
+(par-json1-report
+ 'reader-collection-with-objects
+ (lambda ()
+   (let* ((document (concat "[" (mapconcat (lambda (_) "{\"k\":\"é\\uD83D\\uDE00\"}")
+                                           (make-list 4000 t) ",") "]"))
+          (gc-cons-threshold 4096)
+          (gc-cons-percentage 0.01)
+          (before gcs-done)
+          (value (json-parse-string document))
+          (collected (> gcs-done before)))
+     (garbage-collect)
+     (list collected (length value) (gethash "k" (aref value 0))
+           (gethash "k" (aref value 3999))))))
+
 (princ "PAR-JSON1-COMPLETE\n")
