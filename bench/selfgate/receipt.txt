@@ -1,32 +1,37 @@
 selfgate-receipt v1
 status: FAIL
-tree: 8bdd6a4ba153b127487bb4a812b46e94ddc46a80
-commit: b5b637e8cce1adb854775fe48f9b3e92e21d0a4d
+tree: 2f6a80b387d46c21ad14a799fbfecb3421a833ee
+commit: 5b60918af42d4d1e1b96fd5c00989a3662412aaf
 base: 82acc15d173bacb182c4224993a3d6b549076c66
-targets: none
-date: 2026-12-23T21:29Z
-binary-sha256: e2a2e5402c2db0a23932dad8caec100cbdb00ed43006f086250b14b3b5c82552
-dump-sha256: 8d5bdc45c24949f1e3450871ab9d839856162e15ae8be2cdf8bfc6319842a26c
+targets: drd ofv cfe opstate1-buffer-local-value opstate1-default-value opstate1-local-variable-p
+date: 2026-12-23T22:31Z
+binary-sha256: 4fc74b17016a387f72c728472577d3b485aba372afef329f782e2b01e5f34aae
+dump-sha256: d44974f5de8ae8bd5c417793812f4ca8b39b8ece91f8cb61bf259e56c8f8b755
 ok tier-static (tier-precheck: PASS callees checked=0 base=origin/lane/speed-base-r178)
 ok vendor
 ok rust
 ok pins
 tier: PASS (GATE-COUNT checked=21564 findings=0 promotions=0 allowed=0)
-tier base artifacts: e2a2e5402c2db0a23932dad8caec100cbdb00ed43006f086250b14b3b5c82552 8d5bdc45c24949f1e3450871ab9d839856162e15ae8be2cdf8bfc6319842a26c 
-tier candidate artifacts: e2a2e5402c2db0a23932dad8caec100cbdb00ed43006f086250b14b3b5c82552 8d5bdc45c24949f1e3450871ab9d839856162e15ae8be2cdf8bfc6319842a26c 
+tier base artifacts: 4fc74b17016a387f72c728472577d3b485aba372afef329f782e2b01e5f34aae d44974f5de8ae8bd5c417793812f4ca8b39b8ece91f8cb61bf259e56c8f8b755 
+tier candidate artifacts: 4fc74b17016a387f72c728472577d3b485aba372afef329f782e2b01e5f34aae d44974f5de8ae8bd5c417793812f4ca8b39b8ece91f8cb61bf259e56c8f8b755 
 ok goldens (1 checked with GNU Emacs 31.1)
-FAIL par: rows failing that pass on the base: par-comp-limple-unit par-comp-subr-x-census par-compiled-core par-elc-load par-native-comp-jit-redefinition par-native-comp-load-swap par-native-loop-gc par-opstate1 par-process-environment par-process-spawn par-r96-dired-timestamps par-time-encode-components
+FAIL par: rows failing that pass on the base: par-bytecode-image-after-load par-comp-limple-unit par-comp-subr-x-census par-compiled-core par-elc-load par-native-comp-async-cleanup par-native-comp-async-responsive par-native-comp-jit-redefinition par-native-comp-load-swap par-native-loop-gc par-opstate1 par-process-adaptive par-process-environment par-process-spawn par-r96-dired-timestamps par-time-encode-components
 ok owed (184 tests)
 ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
-ok bundle specials (files=382 functions=9381 without-source=0 lost=0)
-FAIL size: payload 12256287 bytes > base 12142181 + 128
+ok bundle specials (files=381 functions=9318 without-source=1 lost=0)
+FAIL size: could not read the payload ([binary-size-ratchet] SKIP: ./target/nelisp is stale (lisp/nelisp-cc-evalport-combiner-apply.el chan)
 ok unsafe (4 <= base 4)
 ir backend: callgrind (vcd/prw/ldsw/pf-insert retain Callgrind)
 ir reference: historical ir-baseline.tsv
 ir rows use the shared measure-ir.sh runner
 FAIL ir: shared measurement helper failed
-ok Japanese Org scaling (11573727252 to 40484271434 Ir, 4.4x limit)
-work: /workspace/nelisp/.lane-tmp/irref.1MDo
+measure-ir: skn/skjs require staged SELFGATE_DDSKK; see tools/ai/selfgate/stage-skn.sh
 FAIL ir: shared measurement helper did not return the complete ordered baseline row set
+FAIL ir: target drd is not a row in ir-baseline.tsv
+FAIL ir: target ofv is not a row in ir-baseline.tsv
+FAIL ir: target cfe is not a row in ir-baseline.tsv
+FAIL ir: target opstate1-buffer-local-value is not a row in ir-baseline.tsv
+FAIL ir: target opstate1-default-value is not a row in ir-baseline.tsv
+FAIL ir: target opstate1-local-variable-p is not a row in ir-baseline.tsv
 ir rows: 
 ir-table:
