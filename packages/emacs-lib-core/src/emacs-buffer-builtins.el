@@ -784,6 +784,38 @@ the siblings' positions."
   (defalias 'erase-buffer
     (symbol-function 'emacs-buffer-builtins--shared-erase-buffer)))
 
+;; `delete-char' and `insert-char' reach native leaves that do not publish.
+;; Their wrappers pass these as the next definition once an indirect buffer
+;; has been made, so buffers without one pay nothing.
+(defun emacs-buffer-builtins--shared-delete-char (n &optional killflag)
+  "`delete-char' below the wrapper, publishing to indirect siblings."
+  (let ((peers (emacs-buffer-builtins--peer-points (current-buffer))))
+    (if (null peers)
+        (emacs-buffer-builtins--delete-char-next n killflag)
+      (let ((pt (point))
+            (size (buffer-size)))
+        (prog1 (emacs-buffer-builtins--delete-char-next n killflag)
+          (when (/= size (buffer-size))
+            (emacs-buffer-builtins--adjust-peers
+             peers 'delete (min pt (+ pt n)) (max pt (+ pt n)) (- (buffer-size) size))
+            (emacs-buffer-builtins--share-current-text)))))))
+
+(defun emacs-buffer-builtins--shared-insert-char (char &optional count inherit)
+  "`insert-char' below the wrapper, publishing to indirect siblings."
+  (let ((peers (emacs-buffer-builtins--peer-points (current-buffer))))
+    (if (null peers)
+        (emacs-buffer-builtins--insert-char-next char count inherit)
+      (let ((start (point))
+            (size (buffer-size))
+            ;; An inheriting insert takes the Lisp path, which would publish too.
+            (emacs-buffer-builtins--indirect-insert-owner (current-buffer)))
+        (unwind-protect
+            (emacs-buffer-builtins--insert-char-next char count inherit)
+          (let ((added (- (buffer-size) size)))
+            (when (> added 0)
+              (emacs-buffer-builtins--adjust-peers peers 'insert start start added)
+              (emacs-buffer-builtins--share-current-text))))))))
+
 ;;;; --- change hooks for the user-visible edit primitives ------------------
 ;; GNU runs `before-change-functions' / `after-change-functions' from the C
 ;; edit primitives themselves.  Here the public primitives are not built on
@@ -1485,7 +1517,10 @@ The native deletion updates the native intervals but not the sidecar that
     (defun emacs-buffer-builtins--insert-char-wrapper (char &optional count inherit)
       "`insert-char' running the change hooks."
       (emacs-buffer-builtins--public-insert-char
-       #'emacs-buffer-builtins--insert-char-next char count inherit))
+       (if emacs-buffer-builtins--indirect-made
+           #'emacs-buffer-builtins--shared-insert-char
+         #'emacs-buffer-builtins--insert-char-next)
+       char count inherit))
     (defalias 'insert-char
       (symbol-function 'emacs-buffer-builtins--insert-char-wrapper)))
   (when (fboundp 'delete-char)
@@ -1506,7 +1541,10 @@ The native deletion updates the native intervals but not the sidecar that
                  (emacs-buffer-builtins--bare-delete-p n))
             (emacs-buffer-builtins--delete-bare-char n)
           (emacs-buffer-builtins--public-delete-char
-           #'emacs-buffer-builtins--delete-char-next n killflag))))
+           (if emacs-buffer-builtins--indirect-made
+               #'emacs-buffer-builtins--shared-delete-char
+             #'emacs-buffer-builtins--delete-char-next)
+           n killflag))))
     (defalias 'delete-char
       (symbol-function 'emacs-buffer-builtins--delete-char-wrapper))))
 
@@ -3860,6 +3898,13 @@ representation (UTF-8, raw bytes as two bytes), a unibyte one as its bytes."
 ;; native conversion run unchecked.
 (defun emacs-buffer-builtins--case-region-around (orig start end &rest more)
   "Run ORIG, a native region case command, after GNU's read-only check."
+  (prog1 (emacs-buffer-builtins--case-region-checked orig start end more)
+    (when (and emacs-buffer-builtins--indirect-made
+               (emacs-buffer-builtins--indirect-family (current-buffer)))
+      (emacs-buffer-builtins--share-current-text))))
+
+(defun emacs-buffer-builtins--case-region-checked (orig start end more)
+  "Run ORIG on START, END and MORE with GNU's check and change hooks."
   (if (or (car more) (not (integerp (emacs-buffer-builtins--public-position start)))
           (not (integerp (emacs-buffer-builtins--public-position end))))
       (apply orig start end more)
