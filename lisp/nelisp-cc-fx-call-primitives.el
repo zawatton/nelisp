@@ -3084,10 +3084,15 @@
                 (asked (if (= context 3) 3 (ptr-read-u64 slots 64))))
            (seq
             (if (= context 3) 0
-              (seq (ptr-write-u64 slot 0 -3)
-                   (ptr-write-u64 slots 0 3)
-                   (ptr-write-u64 slots 24 3)
-                   (ptr-write-u64 slots 56 (+ (* 1099511627776 4) 1))))
+              (seq
+               ;; The matcher releases a context it borrowed. If it declined
+               ;; before borrowing this one, release it here.
+               (if (= (ptr-read-u64 slot 0) -3) 0
+                 (seq (ptr-write-u64 slot 0 -3)
+                      (ptr-write-u64 slots 0 3)
+                      (ptr-write-u64 slots 24 3)
+                      (ptr-write-u64 slots 32 3)))
+               (ptr-write-u64 slots 56 (+ (* 1099511627776 4) 1))))
             (if (/= asked 3) 0
               (if (= found -1) 3
                 (if (< found 0) 0

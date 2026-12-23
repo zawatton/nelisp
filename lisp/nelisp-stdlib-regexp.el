@@ -5107,19 +5107,22 @@ Only buffers with a `syntax-propertize-function' are remembered.")
            nlre--nat-unsafe)
   nil)
 
-(defun nlre--nat-class-properties-safe-p (program &optional search-end from)
+(defun nlre--nat-class-properties-safe-p (program &optional search-end from buffer)
   "Whether the native class program can use buffer-global syntax.
 SEARCH-END and FROM bound the text the proof covers, as for
-`nlre--nat-syntax-properties-safe-p'; without them it covers the buffer."
+`nlre--nat-syntax-properties-safe-p'; without them it covers the buffer.
+BUFFER has already passed the native layout check, when supplied."
   (or (not parse-sexp-lookup-properties)
       (and (not (and (boundp 'syntax-propertize-function) syntax-propertize-function))
-           (or (and (boundp 'nelisp--current-buffer)
-                    nelisp--current-buffer
-                    (nlre--nat-layout-ok nelisp--current-buffer)
-                    (null (aref nelisp--current-buffer 9)))
+           (or (if buffer
+                   (null (aref buffer 9))
+                 (and (boundp 'nelisp--current-buffer)
+                      (let ((current nelisp--current-buffer))
+                        (and current (nlre--nat-layout-ok current)
+                             (null (aref current 9))))))
                (nlre--nat-syntax-keys-absent-p)))
       (and (stringp program)
-           (let* ((buffer nelisp--current-buffer)
+           (let* ((buffer (or buffer nelisp--current-buffer))
                   (end (and buffer (or (and (integerp search-end) search-end)
                                        (1+ (aref buffer 14))))))
              (and (not (and buffer (nlre--nat-unsafe-p buffer program end)))
@@ -5133,14 +5136,15 @@ SEARCH-END and FROM bound the text the proof covers, as for
                            (null (nelisp-buffer-overlays buffer))
                            (nlre--nat-unsafe-note buffer program end))))))))
 
-(defun nlre--nat-cls-ensure (entry &optional search-end from)
+(defun nlre--nat-cls-ensure (entry &optional search-end from buffer)
   "Ready the syntax maps ENTRY reads; POSIX uses its validated cache owner.
-SEARCH-END and FROM bound the text the property proof covers."
+SEARCH-END and FROM bound the text the property proof covers.
+BUFFER has already passed the native layout check, when supplied."
   (if (nlre--nat-property-independent-p (car entry))
       ;; Compilation installed the owner; cache validation refreshes its key.
       t
     (and (>= (length nlre--nat-caps) 460)
-         (nlre--nat-class-properties-safe-p (car entry) search-end from)
+         (nlre--nat-class-properties-safe-p (car entry) search-end from buffer)
          (progn (nlre--nat-cls-fill) t))))
 
 (defun nlre--nat-string-properties-safe-p (program string)
@@ -6420,17 +6424,18 @@ match on the region copy would, or t when declined."
 ;; F418: `nlre--nat-bsearch' declines class atoms, so the route below
 ;; handles them with the same preconditions and result protocol.
 
-(defun nlre--nat-entry-ready (entry &optional search-end from)
+(defun nlre--nat-entry-ready (entry &optional search-end from buffer)
   "Ready the syntax maps ENTRY reads; nil when it must not run natively.
 SEARCH-END is the search limit and FROM the first position the search can
-read, which bound the property proof; each defaults to the buffer's edge."
+read, which bound the property proof; each defaults to the buffer's edge.
+BUFFER has already passed the native layout check, when supplied."
   (let ((program (car entry)))
     (if (= 0 (logand (aref program 8) 32))
         (if (= 0 (logand (aref program 8) 16)) t
           (and (or (not parse-sexp-lookup-properties)
-                   (nlre--nat-class-properties-safe-p program search-end from))
+                   (nlre--nat-class-properties-safe-p program search-end from buffer))
                (progn (nlre--nat-syn-ensure) t)))
-      (nlre--nat-cls-ensure entry search-end from))))
+      (nlre--nat-cls-ensure entry search-end from buffer))))
 
 (defun nlre--nat-bsearch-cls (regexp bound noerror)
   "Native forward search from point for a class program.  Return t when declined."
@@ -6455,7 +6460,7 @@ read, which bound the property proof; each defaults to the buffer's edge."
           'syntax)
          (t
           (let* ((ready (nlre--nat-entry-ready
-                         entry bound (1- (or (aref b 12) (1+ (aref b 13))))))
+                         entry bound (1- (or (aref b 12) (1+ (aref b 13)))) b))
                  (blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
                  (pmax (1+ (aref b 14)))
