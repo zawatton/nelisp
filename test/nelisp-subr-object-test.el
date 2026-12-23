@@ -87,11 +87,26 @@
          ;; the descriptor is never read for a negative count.
          (should (= (nl_directcall_id 40006 1 -1) 0)))))))
 
+(defun w2s--subforms (head form)
+  "Return every subform of FORM whose car is HEAD."
+  (when (consp form)
+    (if (eq (car form) head)
+        (list form)
+      (append (w2s--subforms head (car form)) (w2s--subforms head (cdr form))))))
+
+(defun w2s--words-into (buf form)
+  "Return the words FORM writes into the name buffer BUF, in order."
+  (mapcar (lambda (w) (nth 3 w))
+          (cl-remove-if-not (lambda (w) (eq (nth 1 w) buf))
+                            (w2s--subforms 'ptr-write-u64 form))))
+
 (ert-deftest w2s-installer-wraps-exactly-the-directcall-primitives ()
   (let* ((forms (nelisp-standalone--reader-install-builtins-forms))
          (subr (cl-remove-if-not (lambda (f) (ndc--contains 'nl_install_subr f)) forms))
+         ;; Private names whose Subr carries the public name in its list.
+         (renamed (cl-remove-if-not (lambda (f) (ndc--contains 'nl_install_subr_as f)) forms))
          (one (cl-remove-if-not (lambda (f) (ndc--contains 'nl_install_one f)) forms)))
-    (should (= (+ (length subr) (length one)) (length forms)))
+    (should (= (+ (length subr) (length renamed) (length one)) (length forms)))
     (should (>= (length subr) 21))
     ;; subr1: every builtin with arity metadata (all reader builtins) gets one.
     (should (null one))
@@ -102,8 +117,35 @@
                                         (nelisp-standalone--name-words (car sp)))
                               (w2s--has (nelisp-standalone--subr-desc (car sp)) f)))
                        (nelisp-standalone--builtin-arities)))
-      (should-not (ndc--contains 'nl_install_one f)))
+      (should-not (ndc--contains 'nl_install_one f))
+      ;; A private name never goes through the plain installer.
+      (dolist (pair nelisp-standalone--subr-public-names)
+        (should-not (equal (w2s--words-into 'b f)
+                           (nelisp-standalone--name-words (car pair))))))
+    ;; The renaming installer serves each listed pair once and nothing else.
+    (should (= (length renamed) (length nelisp-standalone--subr-public-names)))
+    (dolist (pair nelisp-standalone--subr-public-names)
+      (let* ((private (car pair))
+             (public (cdr pair))
+             (mine (cl-remove-if-not
+                    (lambda (f) (equal (w2s--words-into 'b f)
+                                       (nelisp-standalone--name-words private)))
+                    renamed)))
+        (should (= (length mine) 1))
+        (let* ((calls (w2s--subforms 'nl_install_subr_as (car mine)))
+               (call (car calls)))
+          (should (= (length calls) 1))
+          ;; (nl_install_subr_as LIST LIST-LEN GLOBALS UNBOUND NAME NAME-LEN SYM DESC ARGV)
+          (should (equal (w2s--words-into 'p (nth 1 call))
+                         (nelisp-standalone--name-words public)))
+          (should (= (nth 2 call) (string-bytes public)))
+          (should (eq (nth 5 call) 'b))
+          (should (= (nth 6 call) (string-bytes private)))
+          ;; The descriptor is that of the installed (private) implementation.
+          (should (nelisp-standalone--subr-desc private))
+          (should (equal (nth 8 call) (nelisp-standalone--subr-desc private))))))
     (should (ndc--find 'nl_install_subr (nelisp-standalone--directcall-defuns)))
+    (should (ndc--find 'nl_install_subr_as (nelisp-standalone--directcall-defuns)))
     (should (ndc--find 'nelisp_env_lookup_function_raw_w (nelisp-standalone--directcall-defuns)))))
 
 (ert-deftest w2s-walkers-trace-the-subr-child-like-a-cell ()
