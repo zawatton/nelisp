@@ -120,7 +120,9 @@
                     (error (car e)))))
 (par-type1-case 'advice #'ignore
                 (lambda ()
-                  (advice-add 'self-insert-command :around #'par-type1-advise)
+                  ;; GNU with native compilation builds a trampoline here.
+                  (save-match-data
+                    (advice-add 'self-insert-command :around #'par-type1-advise))
                   (unwind-protect (command-execute 'self-insert-command)
                     (advice-remove 'self-insert-command #'par-type1-advise))))
 (par-type1-case 'redefinition #'ignore

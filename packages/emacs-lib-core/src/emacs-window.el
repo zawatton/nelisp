@@ -148,6 +148,8 @@ Slots:
 ;;; Module state
 
 ;; Not reset: a cached value keeps its tick, and a tick is never reused.
+(defvar emacs-redisplay--pixel-cell-width)
+
 (defvar emacs-window--layout-tick 0
   "Count of changes to window or frame layout.
 Every split, deletion, resize, configuration restore, frame layout and frame
