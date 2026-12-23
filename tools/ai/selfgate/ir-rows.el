@@ -1982,6 +1982,22 @@ Setup is the same at every N and cancels in the N minus 0 difference."
           (lambda (n)
             (selfgate-syntax-motion-run mode row n)
             (princ "IR-ROW-COMPLETE\n")))))
+;; Keep the property-free cohort and the new entry points out of other rows.
+(when (let ((row (getenv "SELFGATE_ROW")))
+        (and row (string-prefix-p "synentry-" row)))
+  (load (expand-file-name "../../../bench/sexp1-census.el"
+                          (file-name-directory load-file-name))
+        nil t t)
+  (let* ((name (getenv "SELFGATE_ROW"))
+         (mode (if (string= (substring name 9 11) "el")
+                   'emacs-lisp-mode
+                 'text-mode))
+         (no-properties (eq (aref name 11) ?0))
+         (operation (intern (substring name 13))))
+    (fset (intern (concat "selfgate-" name))
+          (lambda (n)
+            (selfgate-syntax-motion-run mode operation n nil no-properties)
+            (princ "IR-ROW-COMPLETE\n")))))
 ;; Load the checked byte-compiled command loops only for these rows.  Other
 ;; rows keep their existing startup and function-registration sequence.
 (when (member (getenv "SELFGATE_ROW")

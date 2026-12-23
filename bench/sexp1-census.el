@@ -23,20 +23,29 @@
     (syntax-ppss-uncached
      (let ((syntax-ppss-wide nil)) (car (syntax-ppss 15))) 1 (1 15) (1 15))))
 
+(defconst selfgate-synentry-extra-cases
+  '((parse-partial-sexp (car (parse-partial-sexp 12 15)) 1 (1 15) (1 15)))
+  "Additional syntax entry points measured by the synentry census.")
+
 (defun selfgate-syntax-motion-propertize (start end)
   (when (and (<= start 13) (< 13 end))
     (put-text-property 13 14 'syntax-table (string-to-syntax "w"))))
 
-(defun selfgate-syntax-motion-run (mode row n &optional census)
+(defun selfgate-syntax-motion-run (mode row n &optional census no-properties padding)
   (with-temp-buffer
     (funcall mode)
+    (when no-properties
+      (setq-local parse-sexp-lookup-properties nil)
+      (setq-local syntax-propertize-function nil))
     (insert "alpha-beta (gamma delta) ; remark\n  omega\n")
-    (when (eq mode 'emacs-lisp-mode)
+    (when padding (insert (make-string padding ?\s)))
+    (when (and (not no-properties) (eq mode 'emacs-lisp-mode))
       (setq-local parse-sexp-lookup-properties t)
       (setq-local syntax-propertize-function
                   #'selfgate-syntax-motion-propertize)
       (syntax-propertize (point-max)))
-    (let* ((case (assq row selfgate-syntax-motion-cases))
+    (let* ((case (or (assq row selfgate-syntax-motion-cases)
+                     (assq row selfgate-synentry-extra-cases)))
            (position (nth 2 case))
            (expected (nth (if (eq mode 'emacs-lisp-mode) 3 4) case))
            (loop (byte-compile
@@ -66,10 +75,15 @@
         (* best (/ 1000000.0 n))))))
 
 (unless (getenv "SELFGATE_ROW")
-  (let ((n (string-to-number (or (getenv "SEXP1_ITERATIONS") "1000"))))
-    (dolist (case selfgate-syntax-motion-cases)
+  (let ((n (string-to-number (or (getenv "SEXP1_ITERATIONS") "1000")))
+        (no-properties (equal (getenv "SEXP1_PROPERTIES") "off"))
+        (padding (getenv "SEXP1_PADDING")))
+    (dolist (case (append selfgate-syntax-motion-cases selfgate-synentry-extra-cases))
       (dolist (mode '(emacs-lisp-mode text-mode))
         (condition-case data
             (princ (format "%s\t%s\t%.3f\n" (car case) mode
-                           (selfgate-syntax-motion-run mode (car case) n t)))
+                           (selfgate-syntax-motion-run mode (car case) n t
+                                                       no-properties
+                                                       (and padding
+                                                            (string-to-number padding)))))
           (error (princ (format "%s\t%s\t%S\n" (car case) mode data))))))))
