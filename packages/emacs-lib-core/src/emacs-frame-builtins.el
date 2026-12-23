@@ -419,7 +419,10 @@ value is returned, and the copy shares it."
           (push (cons parameter nil) result))))
     result))
 
-(defconst emacs-frame-builtins--private-parameters '(minibuffer-window)
+(defconst emacs-frame-builtins--private-parameters
+  '(minibuffer-window char-width char-height pixel-width pixel-height
+    pixel-extra-width pixel-provider menu-bar-pixel-height
+    display-color-cells display-depth)
   "Shared frame record entries that GNU frames do not have as parameters.
 Internal code reads them with `emacs-frame-parameters'; the public
 `frame-parameter' and `frame-parameters' leave them out.")

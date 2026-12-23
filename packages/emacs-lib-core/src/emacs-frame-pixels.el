@@ -191,9 +191,24 @@ that is smaller than the frame's text grid."
     (setf (emacs-frame-pixel-width frame) pixel-width
           (emacs-frame-pixel-height frame)
           (max 0 (- pixel-height top-pixels)))
-    (emacs-window-layout-frame
-     cols layout-lines top minibuffer-lines pixel-width
-     (emacs-frame-frame-char-width frame))
+    ;; As in GNU, a graphic window's total width includes its fringes and
+    ;; scroll bar, so the root covers the native width, not the text grid.
+    (let* ((cw (emacs-frame-frame-char-width frame))
+           (total (if (> horizontal-insets 0)
+                      (max cols (/ (+ pixel-width cw -1) cw))
+                    cols)))
+      (emacs-window-layout-frame
+       total layout-lines top minibuffer-lines pixel-width cw)
+      ;; The frame keeps a minibuffer window of its own beside the one the
+      ;; layout above sized.
+      (let ((own (cdr (assq 'minibuffer-window (emacs-frame-parameters frame)))))
+        (when (emacs-window-p own)
+          (setf (emacs-window-total-cols own) total))
+        (dolist (window (cons own (cons (and (boundp 'emacs-minibuffer--window)
+                                             emacs-minibuffer--window)
+                                        (emacs-window--all-leaves))))
+          (when (emacs-window-p window)
+            (setf (emacs-window-decoration-cols window) (- total cols))))))
     (cons cols frame-lines)))
 
 (defun emacs-frame-pixels-query (operation &rest args)

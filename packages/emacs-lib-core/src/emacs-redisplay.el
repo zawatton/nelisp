@@ -10167,7 +10167,9 @@ COLUMN-MOVE-P permits equal-width digit damage on same-row cursor moves."
                         (> height (+ header-index (if mode-p 2 1)))
                         (emacs-redisplay--header-line-enabled-p buffer window)))
          (numbers (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
-         (footer-width (max 1 (- width (if (emacs-redisplay--right-divider-p window) 1 0))))
+         ;; As in GNU the mode and header lines span the window's total width.
+         (footer-width (max 1 (- (+ width (emacs-window-decoration-cols window))
+                                 (if (emacs-redisplay--right-divider-p window) 1 0))))
          (emacs-redisplay--mode-line-window window)
          (emacs-redisplay--mode-line-end
           (emacs-window-window-parameter window 'emacs-redisplay-window-end)))
@@ -13036,10 +13038,12 @@ The window's cached layout state is left as it was."
        (emacs-window-set-window-parameter window 'emacs-redisplay-token-cache tokens)))))
 
 (defun emacs-redisplay--right-divider-p (window)
-  "Whether WINDOW has another leaf to its right in the same frame tree."
+  "Whether WINDOW needs a divider column against a leaf to its right.
+A graphic window keeps its fringes and scroll bar between the two texts."
   (let ((right (nth 2 (emacs-window-window-edges window))) (found nil))
-    (dolist (w (emacs-window-window-list))
-      (when (> (nth 2 (emacs-window-window-edges w)) right) (setq found t)))
+    (when (= (emacs-window-decoration-cols window) 0)
+      (dolist (w (emacs-window-window-list))
+        (when (> (nth 2 (emacs-window-window-edges w)) right) (setq found t))))
     found))
 
 (defvar emacs-redisplay--property-spans-inherited nil
@@ -15732,8 +15736,9 @@ replacement ranges render once, and overlay strings contribute to row width."
           (let ((value (emacs-window-window-parameter
                         window 'emacs-redisplay-native-body-columns-reserved)))
             (if (and (integerp value) (> value 0)) value 0)))
-         (footer-width (max 1 (- width (if divider 1 0))))
-         (body-width (max 1 (- footer-width native-body-reservation)))
+         (footer-width (max 1 (- (+ width (emacs-window-decoration-cols window))
+                                 (if divider 1 0))))
+         (body-width (max 1 (- width (if divider 1 0) native-body-reservation)))
          (minibuffer-p (emacs-window-window-parameter window 'minibuffer))
          (mode-p (and (not minibuffer-p) emacs-redisplay-paint-mode-line-p (> height 1)
                       (emacs-redisplay--mode-line-format buffer window)))

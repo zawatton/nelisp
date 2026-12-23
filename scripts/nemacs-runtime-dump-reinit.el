@@ -793,6 +793,12 @@ REQUIRED means the package policy selected this source over bytecode."
 
 (defun nemacs-runtime-dump-reinit-prepare (root)
   "Byte-compile runtime helpers and record the load path for ROOT."
+  ;; GNU -Q frames have no `tabs' parameter until the tab bar is used, but
+  ;; preloading leaves one in the initial frame.
+  (dolist (frame (bound-and-true-p emacs-frame--runtime-registry))
+    (let ((cell (assq 'parameters frame)))
+      (when cell
+        (setcdr cell (assq-delete-all 'tabs (cdr cell))))))
   ;; Dynamic writes also probe this registry for unwatched symbols. Keep
   ;; headroom across changes in the dump's intern layout. Grow only while
   ;; baking: the runtime store path and watcher lists remain unchanged.

@@ -35,14 +35,46 @@ when no frame record has either bar the answer is 0 without it; otherwise
       (unless (window-valid-p win)
         (signal 'wrong-type-argument (list 'window-valid-p win)))
       (* (emacs-window-total-lines win) (frame-char-height (window-frame win))))))
+(defvar emacs-window--layout-tick)
+(defun emacs-cc-window-5--band (window)
+  "Return (LEFT . WIDTH) in pixels of WINDOW, or nil off a graphic frame.
+The painter's geometry is computed once per layout and stored in WINDOW:
+redisplay and motion read these values many times between layout changes."
+  (let ((cache (emacs-window-pixel-band window)))
+    (if (eq (car cache) emacs-window--layout-tick)
+        (cdr cache)
+      (let ((band (emacs-cc-window-5--layout-band window)))
+        (setf (emacs-window-pixel-band window)
+              (cons emacs-window--layout-tick band))
+        band))))
+(defun emacs-cc-window-5--layout-band (window)
+  "Return (LEFT . WIDTH) in pixels of WINDOW as the XCB painter lays it out.
+Return nil for a window of another kind of frame.  An internal window spans
+from its first leaf to its last one."
+  (when (and (fboundp 'nelisp-gui-pango--window-geometry)
+             (fboundp 'emacs-redisplay--window-xcb-p))
+    (let ((first window) (last window))
+      (while (emacs-window-children first)
+        (setq first (car (emacs-window-children first))))
+      (while (emacs-window-children last)
+        (setq last (car (last (emacs-window-children last)))))
+      (when (emacs-redisplay--window-xcb-p first)
+        (let* ((frame (nelisp-gui-pango--current-frame))
+               (start (nelisp-gui-pango--window-geometry first frame))
+               (end (if (eq first last) start
+                      (nelisp-gui-pango--window-geometry last frame)))
+               (border (nelisp-gui-pango--frame-internal-border-width frame)))
+          (cons (- (plist-get start :box-left) border)
+                (- (plist-get end :box-right) (plist-get start :box-left))))))))
 (unless (fboundp 'window-pixel-left)
   (defun window-pixel-left (&optional window)
     "Return left pixel edge of window WINDOW."
     (let ((win (or window (selected-window))))
       (unless (window-valid-p win)
         (signal 'wrong-type-argument (list 'window-valid-p win)))
-      (* (car (emacs-window-window-edges win))
-         (frame-char-width (window-frame win))))))
+      (or (car (emacs-cc-window-5--band win))
+          (* (car (emacs-window-window-edges win))
+             (frame-char-width (window-frame win)))))))
 (unless (fboundp 'window-pixel-top)
   (defun window-pixel-top (&optional window)
     "Return top pixel edge of window WINDOW."
@@ -61,7 +93,9 @@ when no frame record has either bar the answer is 0 without it; otherwise
     (let ((win (or window (selected-window))))
       (unless (window-valid-p win)
         (signal 'wrong-type-argument (list 'window-valid-p win)))
-      (* (emacs-window-total-cols win) (frame-char-width (window-frame win))))))
+      (or (cdr (emacs-cc-window-5--band win))
+          (* (emacs-window-total-cols win)
+             (frame-char-width (window-frame win)))))))
 (unless (fboundp 'window-prev-sibling)
   (defun window-prev-sibling (&optional window)
     "Return the previous sibling window of window WINDOW."
@@ -71,6 +105,22 @@ when no frame record has either bar the answer is 0 without it; otherwise
         (signal 'wrong-type-argument (list 'window-valid-p win)))
       (let ((before (memq win siblings)))
         (and before (not (eq before siblings)) (nth (1- (- (length siblings) (length before))) siblings))))))
+(defun emacs-cc-window-5--balance-cols (node)
+  "Make the columns of NODE's descendants add up to NODE's columns.
+Pixel widths that add up to the parent's need not do so once each is rounded
+to columns: in a side-by-side combination the last child takes the rest."
+  (let ((rest (emacs-window-children node))
+        (left (emacs-window-total-cols node))
+        (beside (eq (emacs-window-direction node) 'horizontal)))
+    (while rest
+      (let ((child (car rest)))
+        (cond ((not beside)
+               (setf (emacs-window-total-cols child) left))
+              ((cdr rest)
+               (setq left (- left (emacs-window-total-cols child))))
+              (t (setf (emacs-window-total-cols child) (max 1 left))))
+        (emacs-cc-window-5--balance-cols child))
+      (setq rest (cdr rest)))))
 (defun emacs-cc-window-5--apply-new-sizes (frame horizontal parameter unit)
   "Give every window of FRAME's tree the size its PARAMETER asks for.
 PARAMETER is `new-pixel' or `new-total'; UNIT is the size of a cell in its
@@ -88,6 +138,8 @@ units.  Windows without a requested size keep theirs.  Return t."
                   (setf (emacs-window-total-cols node) cells)
                 (setf (emacs-window-total-lines node) cells))))
           (setq nodes (append (emacs-window-children node) nodes)))))
+    (when horizontal
+      (emacs-cc-window-5--balance-cols (frame-root-window f)))
     t))
 
 (unless (fboundp 'window-resize-apply)
