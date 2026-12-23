@@ -1709,7 +1709,9 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
               (ptr-write-u64 slot 0 3)
               (while (= (nl_val_tag layout) 7)
                 (let* ((entry (nl_cons_car_word layout))
-                       (cell (if (= (logand entry 3) 1)
+                       ;; Match the Lisp constructor's natnump test. The
+                       ;; explicit context order marker is a negative fixnum.
+                       (cell (if (and (= (logand entry 3) 1) (>= entry 0))
                                  (ptr-read-u64 stk (* (+ 2 (sar entry 2)) 8))
                                entry)))
                   (seq

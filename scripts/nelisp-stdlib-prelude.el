@@ -34346,6 +34346,10 @@ nil (dynamic binding), or a list of `t' and symbols without value pairs."
   "Names of the (NAME . VALUE) pairs of ENV when ENV is a shape S4d takes, else nil.
 Bare `t'/symbol entries are allowed; a non-pair, non-symbol entry, a repeated
 name, or more than `nelisp--fx-cap-max' pairs yield nil."
+  ;; Explicit contexts have a private ordering marker before their entries.
+  ;; Only inspect the entries here. Records must retain the original shape.
+  (when (eq (car-safe env) -1)
+    (setq env (cdr env)))
   (let ((names nil) (ok t) (n 0))
     (while (and ok (consp env))
       (let ((e (car env)))
