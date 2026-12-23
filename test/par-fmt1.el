@@ -57,6 +57,8 @@
 (par-fmt1-line 'large-width (lambda () (length (format "%300d" 1))))
 (par-fmt1-line 'template-props
                (lambda () (format (propertize "x%5s" 'face 'bold) "abc")))
+(par-fmt1-line 'template-props-unpadded
+               (lambda () (format (propertize "x%s" 'face 'bold) "abc")))
 (par-fmt1-line 'arg-props
                (lambda () (format "x%-5s" (propertize "abc" 'face 'bold))))
 (par-fmt1-line 'column-width (lambda () (format "%5.3s" "漢字")))
