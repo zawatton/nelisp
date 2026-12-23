@@ -1610,10 +1610,15 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 ;; rows keep their existing startup and function-registration sequence.
 (when (member (getenv "SELFGATE_ROW")
               '("type1-insert-fundamental" "type1-insert-elisp"
+                "type1-direct-insert-fundamental" "type1-direct-insert-elisp"
                 "type1-kill-yank-fundamental" "type1-kill-yank-elisp"))
+  (setq-default lexical-binding t)
   (load (expand-file-name "type1-probe.el"
                           (file-name-directory load-file-name)) nil t t)
   (fset 'type1-loop (byte-compile (symbol-function 'type1-loop)))
+  (when (member (getenv "SELFGATE_ROW")
+                '("type1-direct-insert-fundamental" "type1-direct-insert-elisp"))
+    (fset 'type1-direct-insert (byte-compile (symbol-function 'type1-direct-insert))))
 
   (defun selfgate-type1-edit (n mode command)
     (type1-sample mode 'command-execute command n t)
@@ -1624,6 +1629,16 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 
   (defun selfgate-type1-insert-elisp (n)
     (selfgate-type1-edit n 'emacs-lisp-mode 'self-insert-command))
+
+  (defun selfgate-type1-direct-insert (n mode)
+    (type1-sample mode #'type1-direct-insert 'self-insert-command n t)
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-type1-direct-insert-fundamental (n)
+    (selfgate-type1-direct-insert n 'fundamental-mode))
+
+  (defun selfgate-type1-direct-insert-elisp (n)
+    (selfgate-type1-direct-insert n 'emacs-lisp-mode))
 
   (defun selfgate-type1-kill-yank-fundamental (n)
     (selfgate-type1-edit n 'fundamental-mode 'kill-yank))
