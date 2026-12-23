@@ -74078,7 +74078,12 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
     (if (or (= (nl_subr_argv_arity_p fn offset argc) 0)
             (and (/= mode 0)
                  (or (/= mode 1048576)
-                     (and (= (symbol-name-eq name "intern") 0)
+                     (and ;; A variable read cannot notify a watcher. Use
+                          ;; the live Subr's argv entry, which still resolves
+                          ;; the variable in the current dynamic environment.
+                          (or (/= (ptr-read-u8 fn -5) 105) ; symbol-value (88 + 17)
+                              (= (ptr-read-u64 (data-addr nl_prof_state) 8) env))
+                          (= (symbol-name-eq name "intern") 0)
                           (= (symbol-name-eq name "intern-soft") 0)))))
         3
       (let* ((mark (nl_root_mark env))
