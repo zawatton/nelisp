@@ -84696,7 +84696,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
                       (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset (nl_vector_slot_word capw 464))))
                                        (if (= data 0) 0 (nl_gb_cache r start sb))
                                        ;; Share the forward scan dispatch for bits 512, 1024 and 4096.
-                                       (if (if (= (logand pflags 5632) 0) 0
+                                       (if (if (= (logand pflags 5632) 0)
+                                               (if (>= (- lb sb) 64)
+                                                   (and (< lower 0) (= (logand flags 1) 0)
+                                                        (let* ((op (m5_rx_w pp (m5_rx_w pp 3))))
+                                                          (or (= op 1) (= op 2))))
+                                                 0)
                                              (if (and (< lower 0) (= (logand flags 1) 0))
                                                  (if (/= (logand pflags 512) 0)
                                                      (let* ((first (m5_rx_next_high tp sb lb)))
@@ -84923,8 +84928,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (op (m5_rx_w pp entry))
              (pflags (m5_rx_w pp 2))
              (literal (if (and (= (logand pflags 1) 0)
-                               (= (logand (m5_rx_w pp 4) 67108864) 0)
-                               (or (= huni 1) (/= data 0)))
+                               (= (logand (m5_rx_w pp 4) 67108864) 0))
                           (if (= op 1)
                               (let* ((byte (m5_rx_w pp (+ entry 1))))
                                 (if (< byte 128) byte -1))
@@ -84935,12 +84939,15 @@ retains the checkout default. Application outputs still go to OUTPUT."
                         -1)))
         (if (< literal 0)
             (m5_rx_scan pp tp hnb start sb lb flags capw sc -2 r data huni)
-          (let* ((i (m5_rx_next_literal tp sb lb literal)) (answer -1))
+          (let* ((i (m5_rx_next_literal tp sb lb literal)) (answer -1)
+                 ;; Preserve the original byte origin for string offsets.
+                 ;; Gap buffers recover the start through the live buffer.
+                 (origin (if (and (= huni 0) (= data 0)) (- -3 sb) -2)))
             (seq
              (while (and (< i lb) (= answer -1))
                (seq
                 (setq answer (m5_rx_scan pp tp hnb start i lb (+ flags 1)
-                                        capw sc -2 r data huni))
+                                        capw sc origin r data huni))
                 (if (= answer -1) (setq i (m5_rx_next_literal tp (+ i 1) lb literal)) 0)))
              answer)))))
     (defun m5_rx_prev (tp pos huni)
@@ -85361,7 +85368,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
          (if (< found 0) found
            (let* ((cs (if (= back 1) c
                        (if (= huni 1) found
-                         (if (= data 0) (+ start (nl_gb_leads tp sb found))
+                         (if (= data 0)
+                             (+ start (nl_gb_leads tp (if (< lower -2) (- -3 lower) sb) found))
                            (nl_gb_b2c r data found))))))
              (if (= capw 3) cs
                (let* ((ce (m5_rx_cp tp huni found cs endb)))
