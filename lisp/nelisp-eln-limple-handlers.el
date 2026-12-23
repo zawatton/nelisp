@@ -440,6 +440,8 @@
       (_ (error "ELN LIMPLE: unknown cleanup kind %S" kind)))
     (let ((record nelisp-eln-runtime-services--specpdl))
       (lambda ()
+        ;; This activation-local callback is built on every specbind.
+        :closure-dont-trim-context
         (let ((nelisp-eln-runtime-services--specpdl record))
           (nelisp-eln-runtime-services-helper-unbind-n 1))))))
 
