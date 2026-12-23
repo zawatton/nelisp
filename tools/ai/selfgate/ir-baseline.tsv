@@ -332,3 +332,5 @@ fbcf	2000	1258
 cbcf	2000	1594
 ptcf	2000	4077
 atcf	2000	1519
+# Cached native compiler availability (r178 Callgrind control).
+natentry-available	20000	16266	window

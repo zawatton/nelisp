@@ -1335,6 +1335,18 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
 
 (defvar selfgate-native-comp-fixture)
 
+(when (equal (getenv "SELFGATE_ROW") "natentry-available")
+  (defvar selfgate-natentry-available-value)
+  (defun selfgate-natentry-available (n)
+    "Measure repeated public native compiler availability queries."
+    (let ((available selfgate-natentry-available-value))
+      (pcf-ir-request 0)
+      (dotimes (_ n)
+        (unless (eq (native-comp-available-p) available)
+          (error "Native compiler availability changed")))
+      (pcf-ir-request 1))
+    (princ "IR-ROW-COMPLETE\n")))
+
 (defun selfgate-native-comp-workload (n name input expected)
   "Measure NAME from a native unit or the explicit control bytecode."
   (let* ((directory (make-temp-file "selfgate-native-comp-" t))
