@@ -175,3 +175,16 @@ sidecars the untouched base measured 37.09 million instructions for
 dcl-elc, 311.18 million for oep, and 11.89 million per iteration for orgjp.
 The corresponding Round 1 controls were 131.97 million, 945.75 million,
 and 35.29 million.
+
+The control-form extensions use the same checked byte-compiled loops.
+The save-current-buffer case selects the current buffer again, and the
+with-current-buffer case switches to another live buffer. Both verify
+that the original buffer is current on exit. The restriction cases
+widen the buffer inside the scope, with and without an initial narrowing.
+
+| Control form | Base Ir | Base µs | GNU 31.1 µs |
+| --- | ---: | ---: | ---: |
+| save-current-buffer, same buffer | 1,910.05 | 0.266 | 0.038 |
+| with-current-buffer, buffer switch | 9,224.18 | 2.029 | 0.067 |
+| save-restriction, initially widened | 1,437.05 | 0.184 | 0.138 |
+| save-restriction, initially narrowed | 24,479.35 | 6.451 | 0.414 |

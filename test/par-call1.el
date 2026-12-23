@@ -159,12 +159,15 @@
     (dolist (action (pcase (car scope)
                       ('excursion '(move edit switch kill))
                       ('current-buffer '(switch kill))
-                      ('restriction '(narrow widen))
+                      ('restriction '(narrow widen edit switch kill))
                       ('match-data '(match))))
       (dolist (exit '(normal throw signal))
         (par-call1-report
          (list (car scope) action exit)
-         (par-call1-control-state fixture action exit (eq action 'widen)))))))
+         (par-call1-control-state fixture action exit
+                                  (and (eq (car scope) 'restriction)
+                                       (not (eq action 'narrow)))))))))
+
 
 (defvar par-call1-cleanup-log nil)
 
