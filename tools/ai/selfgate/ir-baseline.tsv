@@ -494,3 +494,5 @@ call1-advised-around	10000	7510	verify
 call1-dolist	12	3230245	verify
 call1-seq-do	12	7503284	verify
 call1-cl-loop-list	12	6726024	verify
+rxstr-match-data	3000	2409	verify
+rxstr-replace-match	3000	76859	verify
