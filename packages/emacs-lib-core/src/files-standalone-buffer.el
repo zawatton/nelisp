@@ -692,14 +692,24 @@ That is the start of the current command, or the last `undo-boundary'."
   (and (not undo-inhibit-record-point)
        (or emacs-command-loop--undo-point files--undo-boundary-point)))
 
-(defun files--record-insert (beg end unmodified)
-  "Record insertion from BEG to END, preserving UNMODIFIED state for undo."
+(defun files--record-edit (beg end deleted point-before unmodified markers)
+  "Record the successful edit of BEG..END in the current undo list.
+DELETED is the captured text and MARKERS its undo adjustments for deletion.
+When DELETED is nil, extend an adjacent insertion or record a new one."
   (when (and (< beg end) (not (eq buffer-undo-list t)))
     (files--note-undoable-change)
     ;; Do not let one buffer's history become another buffer's default.
-    (unless (local-variable-p 'buffer-undo-list)
-      (make-local-variable 'buffer-undo-list))
-    (let* ((boundary (null (car-safe buffer-undo-list)))
+    (let ((redirect (and (bound-and-true-p nelisp--native-variable-aliases)
+                         (nelisp--env-globals-op 'variable-entry-slot 'buffer-undo-list 5))))
+      (unless (if (vectorp redirect)
+                  ;; This is the same cell map as `local-variable-p' reads.
+                  ;; Write through the special below so dynamic bindings still
+                  ;; select their own cell.
+                  (assq (current-buffer) (aref redirect 1))
+                (local-variable-p 'buffer-undo-list))
+        (make-local-variable 'buffer-undo-list)))
+    (let* ((boundary (or (not (consp buffer-undo-list))
+                         (null (car buffer-undo-list))))
            (context (and boundary (files--undo-point-context))))
       (when unmodified
         (setq buffer-undo-list
@@ -710,12 +720,21 @@ That is the start of the current command, or the last `undo-boundary'."
       (when (and boundary context (eq (car context) (current-buffer))
                  (/= (cdr context) beg))
         (push (cdr context) buffer-undo-list)))
-    (let ((head (car-safe buffer-undo-list)))
-      (if (and (consp head) (integerp (car head))
-               (integerp (cdr head)) (= (cdr head) beg))
-          (setcdr head end)
-        (setq buffer-undo-list
-              (cons (cons beg end) buffer-undo-list))))))
+    (if deleted
+        (progn
+          (dolist (marker markers) (push marker buffer-undo-list))
+          (push (cons deleted (if (= point-before end) (- beg) beg))
+                buffer-undo-list))
+      (let ((head (and (consp buffer-undo-list) (car buffer-undo-list))))
+        (if (and (consp head) (integerp (car head))
+                 (integerp (cdr head)) (= (cdr head) beg))
+            (setcdr head end)
+          (push (cons beg end) buffer-undo-list))))))
+
+(defun files--record-insert (beg end unmodified)
+  "Record insertion from BEG to END, preserving UNMODIFIED state for undo."
+  (when (and (< beg end) (not (eq buffer-undo-list t)))
+    (files--record-edit beg end nil nil unmodified nil)))
 
 ;; undo.c record_delete.  Callers capture STRING (with properties), the
 ;; point and the modified state before the deletion and call this after it
@@ -733,24 +752,10 @@ That is the start of the current command, or the last `undo-boundary'."
   "Record deletion of STRING from BEG, as undo.c record_delete does.
 POINT-BEFORE is point before the deletion; MARKERS are the marker
 adjustment records captured before it."
-  (when (and (> (length string) 0) (not (eq buffer-undo-list t)))
-    (files--note-undoable-change)
-    (unless (local-variable-p 'buffer-undo-list)
-      (make-local-variable 'buffer-undo-list))
-    (let* ((boundary (null (car-safe buffer-undo-list)))
-           (context (and boundary (files--undo-point-context))))
-      (when unmodified
-        (setq buffer-undo-list
-              (cons (cons t (if (fboundp 'visited-file-modtime)
-                                (visited-file-modtime)
-                              0))
-                    buffer-undo-list)))
-      (when (and boundary context (eq (car context) (current-buffer))
-                 (/= (cdr context) beg))
-        (push (cdr context) buffer-undo-list)))
-    (dolist (m markers) (push m buffer-undo-list))
-    (push (cons string (if (= point-before (+ beg (length string))) (- beg) beg))
-          buffer-undo-list)))
+  (let ((count (length string)))
+    (when (and (> count 0) (not (eq buffer-undo-list t)))
+      (files--record-edit beg (+ beg count) string point-before
+                          unmodified markers))))
 
 (defun files--insert-recorded-string (string)
   "Insert STRING and record it when the undo record is one cons.

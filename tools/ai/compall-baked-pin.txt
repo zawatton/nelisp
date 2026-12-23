@@ -488,3 +488,6 @@ emacs-buffer-builtins--run-change-hook
 emacs-buffer-builtins--delete-char-other
 files--insert-checked
 emacs-buffer-builtins--short-delete-hooked
+
+# undo2: native recorder shared by insertion and deletion.
+files--record-edit

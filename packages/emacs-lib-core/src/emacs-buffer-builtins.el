@@ -1658,7 +1658,7 @@ which `graft_intervals_into_buffer' then clears, recording each property."
   "Insert STRING at POS, point of BUFFER: edit, undo record, after hooks."
   (let ((root (aref buffer 9))
         (unmodified (and (not (eq buffer-undo-list t))
-                         (not (files--buffer-modified-value))))
+                         (not (files--current-native-buffer-modified-p))))
         (cleared nil)
         (end nil))
     (when (and root (not (eq buffer-undo-list t)))
@@ -1680,17 +1680,7 @@ which `graft_intervals_into_buffer' then clears, recording each property."
             (emacs-buffer-builtins--insert-next string)))))
     (setq end (point))
     (unless (eq buffer-undo-list t)
-      ;; undo.c record_insert: a modified buffer whose list is local and does
-      ;; not end in a boundary only extends the last record or adds one.
-      (if (and (not unmodified) (car-safe buffer-undo-list)
-               (local-variable-p 'buffer-undo-list))
-          (let ((head (car buffer-undo-list)))
-            (files--note-undoable-change)
-            (if (and (consp head) (integerp (car head))
-                     (integerp (cdr head)) (= (cdr head) pos))
-                (setcdr head end)
-              (setq buffer-undo-list (cons (cons pos end) buffer-undo-list))))
-        (files--record-insert pos end unmodified)))
+      (files--record-edit pos end nil nil unmodified nil))
     (when cleared
       (emacs-buffer-builtins--record-cleared cleared pos end))
     (when (and after-change-functions (not inhibit-modification-hooks))
@@ -1761,17 +1751,11 @@ nil with nothing done when the short path does not apply."
                       (buffer-substring beg end)
                     (buffer-substring-no-properties beg end)))
           (point (point))
-          (unmodified (not (files--buffer-modified-value)))
+          (unmodified (not (files--current-native-buffer-modified-p)))
           (before buffer-undo-list))
       (emacs-buffer-builtins--short-delete-text buffer beg end count)
       (when (eq buffer-undo-list before)
-        (if (and (not unmodified) (car-safe before)
-                 (local-variable-p 'buffer-undo-list))
-            (progn
-              (files--note-undoable-change)
-              (setq buffer-undo-list
-                    (cons (cons string (if (= point end) (- beg) beg)) buffer-undo-list)))
-          (files--record-delete beg string point unmodified nil))))))
+        (files--record-edit beg end string point unmodified nil)))))
   (when (and after-change-functions (not inhibit-modification-hooks))
     (emacs-buffer-builtins--run-after-change beg beg (- end beg))))
 
