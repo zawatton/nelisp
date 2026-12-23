@@ -85208,7 +85208,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (i sb) (c start) (back (if (>= lower 0) 1 0))
              (done 0) (found -1) (endb 0) (rr 0) (j 0)
              (entry (m5_rx_w pp 3)) (first-op (m5_rx_w pp entry))
-             (forward-bol (if (= lower -2) (= first-op 5) 0))
+             (forward-bol (if (= back 0) (= first-op 5) 0))
              (ascii-literal (if (= first-op 1) (< (m5_rx_w pp (+ entry 1)) 128) 0))
              (probe (if (= huni 1) (m5_rx_w pp 4) 0))
              (probe-count (logand (/ probe 16777216) 3))
@@ -85217,7 +85217,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (fold (if (= (logand pflags 4) 0) 0 1))
              (sm (+ (nl_word_payload capw) 1640))
              (usef (if (or (= (logand pflags 2) 0) (/= (logand flags 1) 0)) 0 1))
-             (anch (if (= (- flags (* (/ flags 2) 2)) 1) 1 (logand pflags 1))))
+             (anch (if (= (- flags (* (/ flags 2) 2)) 1) 1 (logand pflags 1)))
+             (backward-bol
+              (if (and (= back 1) (= first-op 5))
+                  (and (= usef 1) (/= (logand pflags 256) 0)
+                       (= (logand pflags 163840) 0) (or (= huni 1) (= lower 0)))
+                0)))
         (seq
          (if (= suffix 0) 0
            (if (if (< lb hnb) 1
@@ -85252,6 +85257,35 @@ retains the checkout default. Application outputs still go to OUTPUT."
                         (if (>= special 0)
                             (seq (setq found (ptr-read-u64 rb 0)) (setq endb special))
                           (if (= special -2) (setq found -2) 0)))) 0)))
+         ;; The compiler's BOL proof excludes wide starting characters.
+         ;; Use byte bounds only when the subject is byte-indexed or the
+         ;; lower bound is its beginning. Resolve the character index on a hit.
+         (if (= backward-bol 1)
+             (while (= done 0)
+               (seq
+                (if (and (< i lb) (if (= i 0) 1 (= (heap-read-u8 tp (- i 1)) 10))
+                         (let* ((byte (heap-read-u8 tp i)))
+                           (if (< byte 128) (/= (heap-read-u8 pp (+ 20 byte)) 0) 0)))
+                    (seq
+                     (setq rr (m5_rx_run pp tp hnb lb entry i sc sm huni))
+                     (if (>= rr 0) (seq (setq found i) (setq endb rr) (setq done 1))
+                       (if (= rr -2) (seq (setq found -2) (setq done 1)) 0)))
+                  0)
+                (if (= done 0)
+                    (if (= i lower) (setq done 1)
+                      (let* ((end (- i 1)))
+                        (seq
+                         (while (if (>= (- end 8) lower)
+                                    (let* ((x (logxor (ptr-read-u64 tp (- end 8)) 723401728380766730)))
+                                      (= (logand (logand (- x 72340172838076673) (logxor x -1))
+                                                 -9187201950435737472) 0))
+                                  0)
+                           (setq end (- end 8)))
+                         (while (if (> end lower) (/= (heap-read-u8 tp (- end 1)) 10) 0)
+                           (setq end (- end 1)))
+                         (setq i end))))
+                  0)))
+           0)
          (while (if (= back 1) (= done 0) 0)
            (seq
             (if (if (if (= first-op 5)
@@ -85335,7 +85369,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                           (if (= rr -2) (seq (setq found -2) (setq done 1))
                             (if (= anch 1) (setq done 1) (setq i (+ i (if (or (= huni 1) (>= i lb)) 1 (nl_u8_clen_at (heap-read-u8 tp i)))))))))))))))
          (if (< found 0) found
-           (let* ((cs (if (= back 1) c
+           (let* ((cs (if (= back 1)
+                           (if (= backward-bol 0) c
+                             (if (= huni 1) found
+                               (if (= data 0) (- start (nl_gb_leads tp found sb))
+                                 (nl_gb_b2c r data found))))
                        (if (= huni 1) found
                          (if (= data 0)
                              (+ start (nl_gb_leads tp (if (< lower -2) (- -3 lower) sb) found))

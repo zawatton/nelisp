@@ -363,3 +363,5 @@
 (redefined replacement 1)
 (advice advised 1)
 (search-failed 1)
+(multibyte-backward-bound nil 14 (1 1))
+(wide-backward-bol 3 3 3 4)
