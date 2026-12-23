@@ -27587,6 +27587,27 @@ Windows drive path keeps `C:', and a relative path stays relative."
       (when (< rc 0)
         (nelisp--signal-file-errno "Renaming" rc (list source target))))
     nil))
+(defun nelisp--copy-file-times (times path)
+  "Give PATH the access and modification times TIMES with utimensat(2).
+TIMES is a list of four integers: seconds and nanoseconds of each."
+  (let* ((bytes (string-as-unibyte path))
+         (size (length bytes))
+         (room (+ size 4096))
+         ;; mmap: anonymous private memory for two timespecs and the path.
+         (page (syscall-direct 9 0 room 3 34 -1 0)))
+    (when (< page 0)
+      (nelisp--signal-file-errno "Setting file times" page (list path)))
+    (let ((rc (unwind-protect
+                  (let ((offset 0))
+                    (dolist (field times)
+                      (ptr-write-u64 page offset field)
+                      (setq offset (+ offset 8)))
+                    (ptr-write-bytes (+ page 32) bytes)
+                    (ptr-write-u8 (+ page 32) size 0)
+                    (syscall-direct 280 -100 (+ page 32) page 0 0 0))
+                (syscall-direct 11 page room 0 0 0 0))))
+      (when (< rc 0)
+        (nelisp--signal-file-errno "Setting file times" rc (list path))))))
 (unless (fboundp 'copy-file)
   (defun copy-file (file newname &optional ok-if-already-exists keep-time
                          preserve-uid-gid preserve-permissions)
@@ -27597,8 +27618,8 @@ existing NEWNAME signals `file-already-exists'; an existing directory
 NEWNAME is never replaced.  Copying a file onto itself signals
 `file-error' before anything is written.
 Unsupported options are refused with a plain `error' before anything
-is read or written, never ignored: a non-nil KEEP-TIME (no
-`set-file-times'), PRESERVE-UID-GID (no chown) or PRESERVE-PERMISSIONS
+is read or written, never ignored: a non-nil KEEP-TIME outside
+x86_64 GNU/Linux, PRESERVE-UID-GID (no chown) or PRESERVE-PERMISSIONS
 (`set-file-modes' fails on the Windows standalone binary, and probing it
 would chmod FILE).  An integer
 OK-IF-ALREADY-EXISTS asks GNU to prompt, which has no answerer in this
@@ -27610,8 +27631,10 @@ through an undecoded unibyte buffer, so every byte value survives.
     (nelisp--check-string newname)
     (when (integerp ok-if-already-exists)
       (error "copy-file: integer OK-IF-ALREADY-EXISTS (interactive confirmation) is not supported"))
-    (when keep-time
-      (error "copy-file: KEEP-TIME is not supported (no set-file-times primitive)"))
+    (when (and keep-time
+               (not (and (eq system-type 'gnu/linux)
+                         (string-prefix-p "x86_64" system-configuration))))
+      (error "copy-file: KEEP-TIME is not supported on this system"))
     (when preserve-uid-gid
       (error "copy-file: PRESERVE-UID-GID is not supported (no chown primitive)"))
     (when preserve-permissions
@@ -27639,11 +27662,18 @@ through an undecoded unibyte buffer, so every byte value survives.
       (when (or (string= src dst)
                 (and (file-exists-p dst) (file-equal-p src dst)))
         (signal 'file-error (list "Input and output files are the same" src dst)))
-      (with-temp-buffer
-        (set-buffer-multibyte nil)
-        (insert-file-contents-literally src)
-        (let ((coding-system-for-write 'no-conversion))
-          (write-region (point-min) (point-max) dst nil 'silent)))
+      ;; Like GNU, take the times before reading changes the access time.
+      (let ((times (and keep-time
+                        (mapcar (lambda (field)
+                                  (nelisp--syscall-stat-field src field))
+                                '(72 80 88 96)))))
+        (with-temp-buffer
+          (set-buffer-multibyte nil)
+          (insert-file-contents-literally src)
+          (let ((coding-system-for-write 'no-conversion))
+            (write-region (point-min) (point-max) dst nil 'silent)))
+        (when times
+          (nelisp--copy-file-times times dst)))
       nil)))
 (unless (fboundp 'make-symbolic-link)
   (defun make-symbolic-link (target linkname &optional ok-if-already-exists)
