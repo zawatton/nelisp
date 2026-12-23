@@ -332,3 +332,12 @@ fbcf	2000	1258
 cbcf	2000	1594
 ptcf	2000	4077
 atcf	2000	1519
+rxcls-word	20	5366694	verify
+rxcls-boundary	20	7716894	verify
+rxcls-symbol	20	5656338	verify
+rxcls-category	20	1373017	verify
+rxcls-break	20	3521998	verify
+rxcls-alnum	20	1702963	verify
+rxcls-range	20	1287088	verify
+rxcls-fill-en	4	112860458	verify
+rxcls-fill-ja	4	170270623	verify
