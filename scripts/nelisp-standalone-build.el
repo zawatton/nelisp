@@ -27950,30 +27950,37 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; Function handlers use bcall0 semantics. Other handlers are a list
       ;; of forms evaluated as a PROGN, like Emacs's prog_ignore callback.
       ;; The popped event roots CLEANUP until we return.
-      (let* ((tag (wf_bytecode_w_tag cleanup))
-             (cursor cleanup) (rc 0)
-             (func
-              (cond
-               ((or (= tag 17) (= tag 23)) cleanup)
-               ((= tag 4)
-                (let* ((fw (nelisp_env_lookup_function_w (+ env 0) (+ env 64) cleanup 0)))
-                  (if (or (= fw 2) (= (wf_bytecode_w_tag fw) 0)) 0 fw)))
-               ((= tag 7)
-                (let* ((head (nl_cons_car_word cleanup)))
-                  (if (if (= (wf_bytecode_w_tag head) 4)
-                          (or (= (symbol-eq head 'lambda) 1)
-                              (= (symbol-eq head 'closure) 1)
-                              (= (symbol-eq head 'builtin) 1))
-                        0)
-                      cleanup 0)))
-               (t 0))))
-        (if (/= func 0)
-            (if (= (nl_apply_function_w func 3 env 0) 0) 1 0)
-          (seq
-           (while (if (= rc 0) (= (wf_bytecode_w_consp cursor) 1) 0)
-             (seq (setq rc (if (= (nelisp_eval_call_w (nl_cons_car_word cursor) env 0) 0) 1 0))
-                  (setq cursor (nl_cons_cdr_word cursor))))
-           rc))))
+      (let* ((tag (wf_bytecode_w_tag cleanup)))
+        (if (= tag 17)
+            ;; This is the byte-code arm of nl_n4_named_apply_w. Retain
+            ;; its evaluated nil-argument frame and the normal VM entry,
+            ;; including the latter's dynamic-caller mode transition.
+            (let* ((frame (nl_n4_push env cleanup 3 1))
+                   (result (wf_bytecode_function_w cleanup 3 env 0)))
+              (if (= (nl_n4_finish_w result env 0 frame) 0) 1 0))
+          (let* ((cursor cleanup) (rc 0)
+                 (func
+                  (cond
+                   ((= tag 23) cleanup)
+                   ((= tag 4)
+                    (let* ((fw (nelisp_env_lookup_function_w (+ env 0) (+ env 64) cleanup 0)))
+                      (if (or (= fw 2) (= (wf_bytecode_w_tag fw) 0)) 0 fw)))
+                   ((= tag 7)
+                    (let* ((head (nl_cons_car_word cleanup)))
+                      (if (if (= (wf_bytecode_w_tag head) 4)
+                              (or (= (symbol-eq head 'lambda) 1)
+                                  (= (symbol-eq head 'closure) 1)
+                                  (= (symbol-eq head 'builtin) 1))
+                            0)
+                          cleanup 0)))
+                   (t 0))))
+            (if (/= func 0)
+                (if (= (nl_apply_function_w func 3 env 0) 0) 1 0)
+              (seq
+               (while (if (= rc 0) (= (wf_bytecode_w_consp cursor) 1) 0)
+                 (seq (setq rc (if (= (nelisp_eval_call_w (nl_cons_car_word cursor) env 0) 0) 1 0))
+                      (setq cursor (nl_cons_cdr_word cursor))))
+               rc))))))
     (defun wf_bytecode_legacy (env mem sp opcode argc)
       ;; Evaluator entry only: all legacy semantics live in frozen Lisp.
       ;; The registry precedes user code; never use a public cell.  The
