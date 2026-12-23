@@ -337,3 +337,5 @@ atcf	2000	1524
 rxstr-replace	3000	281481	verify
 rxstr-split	3000	84391	verify
 rxstr-match	3000	37658	verify
+rxstr-match-data	3000	2409	verify
+rxstr-replace-match	3000	76859	verify

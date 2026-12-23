@@ -1609,7 +1609,8 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 
 ;; Register these only for their own rows so unrelated workloads keep their setup.
 (when (member (getenv "SELFGATE_ROW")
-              '("rxstr-replace" "rxstr-split" "rxstr-match"))
+              '("rxstr-replace" "rxstr-split" "rxstr-match"
+                "rxstr-match-data" "rxstr-replace-match"))
   (defun selfgate-rxstr-replace (n)
     "Replace whitespace runs in a short string."
     (replace-regexp-in-string "[ \t]+" "-" "a b  c   d e")
@@ -1638,4 +1639,22 @@ Setup is the same at every N and cancels in the N minus 0 difference."
     (unless (or (= n 0)
                 (equal-including-properties selfgate-sink (propertize "b" 'face 'bold)))
       (error "Unexpected match-string result"))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rxstr-match-data (n)
+    "Save and restore one pair of string match registers."
+    (string-match "[ ]+" "a  b")
+    (dotimes (_ n)
+      (set-match-data (match-data) t))
+    (unless (equal (match-data) '(1 3))
+      (error "Unexpected match-data after restore"))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rxstr-replace-match (n)
+    "Replace a string match with case adjustment and expansion enabled."
+    (string-match "[ ]+" "a  b")
+    (dotimes (_ n)
+      (setq selfgate-sink (replace-match "-" nil nil "a  b")))
+    (unless (or (= n 0) (equal selfgate-sink "a-b"))
+      (error "Unexpected replace-match result"))
     (princ "IR-ROW-COMPLETE\n")))
