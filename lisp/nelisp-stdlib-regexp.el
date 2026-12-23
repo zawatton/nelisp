@@ -8546,12 +8546,14 @@ The former occupant of ROW moves to the second way."
       (aset nlre--la-memo (+ base 1) fold)
       (aset nlre--la-memo (+ base 2) program)
       ;; Kind 1 reads no syntax (flag bits 16 and 32), syntax bitmap (64) or
-      ;; category (byte 9).
+      ;; category (byte 9).  Kind 2 reads syntax, without bitmap or category.
       (aset nlre--la-memo (+ base 3)
-            (if (and program (eq (logand (aref program 8) 112) 0)
-                     (< (aref program 9) 64))
-                1
-              0)))
+            (cond ((null program) 0)
+                  ((or (>= (aref program 9) 64)
+                       (not (eq (logand (aref program 8) 64) 0)))
+                   0)
+                  ((eq (logand (aref program 8) 48) 0) 1)
+                  (t 2))))
     (setq nlre--last-caps caps nlre--last-buffer buffer)))
 
 (defun nlre--la-call (regexp &optional inhibit-modify)

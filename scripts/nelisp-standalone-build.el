@@ -1134,7 +1134,7 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; `nl_smd_cache': the match-state leaves' symbol words and their
      ;; compaction epoch; from +64 those of `looking-at'.  Zero-fresh on every
      ;; start.
-     256
+     384
      ;; Write masks indexed by a hash of each watched cons address.
      (ash 1 nelisp-standalone--fx-cons-filter-bits)
      ;; FX table storage validated and watched for a structural epoch.
