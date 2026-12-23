@@ -175,17 +175,41 @@ LINES is a count, which leaves point at the row's start, or (COLS . COUNT)."
       (let* ((start (point))
              (next (emacs-window-builtins--gui-row-motion start 1 window))
              (limit (if (= (cdr next) 1)
-                        (if (eq (char-before (car next)) ?\n)
-                            ;; Stay before the line's newline, hidden text
-                            ;; before the next row included.
-                            (line-end-position)
-                          (1- (car next)))
+                        ;; Stay before the next row: before the line's
+                        ;; newline, hidden text before it included.
+                        (1- (car next))
                       (point-max))))
         ;; Columns count from the left edge of a window scrolled sideways.
         (move-to-column (+ (current-column) (truncate cols) (emacs-redisplay--window-hscroll window)))
         (when (> (point) limit) (goto-char limit))
         (when (< (point) start) (goto-char start))))
     (cdr motion)))
+
+(defun emacs-cc-indent-1--past-shown-text (column)
+  "Move point past hidden text when COLUMN lies beyond the shown line.
+As in GNU, a column at or inside the ellipsis of hidden text leaves point
+after the hidden text."
+  (when (and (eq (char-after) ?\n)
+             (invisible-p (point))
+             (< (current-column) column))
+    (let ((next (emacs-cc-indent-1--visible-line-step
+                 (emacs-cc-indent-1--line-start) 1 (point-min) (point-max))))
+      (when (and next (> next (1+ (point))))
+        (goto-char (1- next))))))
+
+(defun emacs-cc-indent-1--shown-lines (n)
+  "Return the start of the Nth shown line from point's line."
+  (let ((position (emacs-cc-indent-1--line-start))
+        (direction (if (< n 0) -1 1))
+        (count (abs n)))
+    (while (> count 0)
+      (let ((next (emacs-cc-indent-1--visible-line-step
+                   position direction (point-min) (point-max))))
+        (if (or (null next) (= next position))
+            (setq count 0)
+          (setq position next
+                count (1- count)))))
+    position))
 
 (defun emacs-cc-indent-1--rows-may-differ-p (n window &optional shown-only)
   "Whether the N lines from point may take other than N screen rows in WINDOW.
@@ -197,8 +221,17 @@ itself, and only a line that can wrap or carries a prefix or display text
 needs rows."
   (or (> (abs n) 2)
       (save-excursion
-        (let* ((start (progn (forward-line (min n 0)) (point)))
-               (end (progn (goto-char start) (forward-line (1+ (abs n))) (point)))
+        ;; With SHOWN-ONLY the lines looked at are the shown ones: hidden
+        ;; lines lie between a heading and the wrapping one before it.
+        (let* ((start (if shown-only
+                          (emacs-cc-indent-1--shown-lines (min n 0))
+                        (forward-line (min n 0))
+                        (point)))
+               (end (progn (goto-char start)
+                           (if shown-only
+                               (emacs-cc-indent-1--shown-lines (1+ (abs n)))
+                             (forward-line (1+ (abs n)))
+                             (point))))
                (width (window-body-width window)))
           (or (bound-and-true-p line-prefix) (bound-and-true-p wrap-prefix)
               (and (not shown-only) (overlays-in start end))
@@ -347,6 +380,8 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
                              (max 1 (or (and (fboundp 'char-width)
                                              (char-width (char-after))) 1)))))
           (forward-char 1))))
+    (when (and cols (> cols 0))
+      (emacs-cc-indent-1--past-shown-text cols))
     moved))
 
 (unless (fboundp 'vertical-motion)

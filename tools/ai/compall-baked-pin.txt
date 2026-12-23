@@ -554,3 +554,5 @@ emacs-window--decoration-excess
 nelisp-gui-pango--window-decorations
 nelisp-gui-pango--split-shares
 nelisp-gui-pango--realize-default-face-font
+emacs-cc-indent-1--shown-lines
+emacs-cc-indent-1--past-shown-text
