@@ -418,3 +418,9 @@ nelisp--json-parse-prefix-tail
 nelisp--jp-array-tail
 nelisp--json-integer-prefix-reference
 nelisp--json-prefix-reference
+
+# JSON integer vector writer
+json-serialize
+nelisp--json-serialize-prefix
+nelisp--json-encode-integer-prefix-reference
+nelisp--json-serialize-prefix-reference

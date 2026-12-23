@@ -10,4 +10,9 @@
 (string-callers ((advised [1 2]) redefined))
 (buffer-callers (((advised [1 2]) redefined) 6 (1 2)))
 (collection (17000 0 459 16999))
+(integer-output ("[0,-1,2305843009213693951,-2305843009213693952]" "[1,2,\"é\",-1,null,false]" "[1,null,false,-1,99999999999999999999999,\"x\",[4,5]]"))
+(insert-hooks ("x[1,2,3]y" 9 ((2 9 0))))
+(insert-errors ((wrong-type-argument json-value-p arbitrary) buffer-read-only "xy" 2))
+(writer-callers (((advised "[1,2]") redefined) ((advised nil) redefined) "[1,2]"))
+(writer-collection (30004 "[-2,-2" "-2,-2]" nil))
 PAR-JSON1-COMPLETE

@@ -1218,6 +1218,86 @@
                             (nl_json_integer_prefix_copy source start limit gap skip env))
                         3))
                   3)))))))
+    ;; Encode the leading integer elements of a Lisp vector as JSON bytes.
+    ;; A sentinel or another kind of value belongs to the ordinary emitter.
+    (defun nl_json_integer_output_size (v count null false)
+      (let* ((i 0) (bytes 1) (running 1))
+        (seq
+         (while (and (< i count) (= running 1))
+           (let* ((word (ptr-read-u64 (- v 6) (+ 8 (* i 8)))))
+             (if (and (= (logand word 3) 1) (/= word null) (/= word false))
+                 (let* ((n (sar word 2)))
+                   (seq
+                    (setq bytes (+ bytes (if (= i 0) 0 1)
+                                   (if (< n 0) (+ 1 (nl_json_decimal_digits (- 0 n))) (nl_json_decimal_digits n))))
+                    (setq i (+ i 1))))
+               (setq running 0))))
+         (+ (shl i 32) bytes))))
+    (defun nl_json_write_integer_output (v count data)
+      (let* ((i 0) (pos 1))
+        (seq
+         (ptr-write-u8 data 0 91)
+         (while (< i count)
+           (let* ((n (sar (ptr-read-u64 (- v 6) (+ 8 (* i 8))) 2)))
+             (seq
+              (if (= i 0) 0
+                (seq (ptr-write-u8 data pos 44) (setq pos (+ pos 1))))
+              (if (>= n 0)
+                  (setq pos (nl_json_write_decimal n data pos))
+                (seq
+                 (ptr-write-u8 data pos 45)
+                 (setq pos (nl_json_write_decimal (- 0 n) data (+ pos 1)))))
+              (setq i (+ i 1)))))
+         pos)))
+    (defun nl_json_decimal_digits (n)
+      (if (< n 100)
+          (if (< n 10) 1 2)
+        (if (< n 10000)
+            (if (< n 1000) 3 4)
+          (m5_idigits n))))
+    (defun nl_json_write_decimal (n data start)
+      (if (< n 10000)
+          (let* ((width (nl_json_decimal_digits n))
+                 (pos (+ start width))
+                 (value n))
+            (seq
+             (while (> pos start)
+               ;; For unsigned 16-bit values this is exactly floor(value/10).
+               (let* ((quotient (shr (* value 52429) 19)))
+                 (seq
+                  (setq pos (- pos 1))
+                  (ptr-write-u8 data pos (+ 48 (- value (* quotient 10))))
+                  (setq value quotient))))
+             (+ start width)))
+        (m5_declead n data start)))
+    (defun nl_json_encode_integer_prefix_w (args env)
+      (let* ((v (wf_arg_word args 0)))
+        (if (and (= (logand v 7) 6) (> v 4096)
+                 (= (logand (ptr-read-u8 (- v 6) 0) 63) 8))
+            (let* ((length (sar (ptr-read-u64 (- v 6) 0) 8)))
+              (if (or (<= length 0) (>= length 100000000)) 3
+                (let* ((scan (nl_json_integer_output_size v length (wf_arg_word args 1) (wf_arg_word args 2)))
+                       (count (shr scan 32)))
+                  (if (= count 0) 3
+                    (let* ((mark (nl_root_mark env)) (roots (nl_root_frame env 2)))
+                      (if (= roots 0) 3
+                        (seq
+                         (ptr-write-u64 roots 0 v)
+                         (ptr-write-u64 roots 8 (wf_bytecode_w_cons2 3 (+ (shl count 2) 1)))
+                         (let* ((size (logand scan 4294967295))
+                                (closed (if (= count length) 1 0))
+                                (text (nl_string_new 0 (+ size closed) 1)))
+                           (if (= text 0)
+                               (seq (nl_root_release env mark) 3)
+                             (let* ((result (ptr-read-u64 roots 8))
+                                    (data (ptr-read-u64 (- text 4) 24)))
+                               (seq
+                                (nl_json_write_integer_output (ptr-read-u64 roots 0) count data)
+                                (if (= closed 1) (ptr-write-u8 data size 93) 0)
+                                (ptr-write-u64 (- result 2) 0 text)
+                                (nl_root_release env mark)
+                                result)))))))))))
+          3)))
     ;; The store operations as builtins on the argument list ARGS (ids 70-80): GNU's
     ;; BUF_CHAR/move_gap/make_gap/insert/del_range/make_buffer_string/find_newline.  They answer
     ;; the value WORD, or 0 for an argument shape or state the Lisp reference owns.

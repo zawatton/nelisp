@@ -28845,11 +28845,17 @@ Return the decoded unibyte string, or nil for invalid base64 data."
 (unless (fboundp 'json-serialize)
   (defun json-serialize (object &rest args)
     "Encode OBJECT as JSON with configurable null and false objects."
-    (let* ((options (nelisp--w302-json-options args nil))
+    (let* ((options (if args (nelisp--w302-json-options args nil)
+                      nelisp--json-default-parse-options))
            (float-output-format nil)
-           (text (or (nelisp--json-serialize-fast object options)
-                     (nelisp--w302-json-encode object options nil))))
-      (string-as-unibyte (substring-no-properties text)))))
+           (prefix (and (not args) (vectorp object)
+                        (nelisp--json-encode-integer-prefix object :null :false))))
+      (if (and prefix (= (cdr prefix) (length object)))
+          (car prefix)
+        (let ((text (if prefix (nelisp--json-serialize-prefix object options prefix)
+                      (or (nelisp--json-serialize-fast object options)
+                          (nelisp--w302-json-encode object options nil)))))
+          (string-as-unibyte (substring-no-properties text)))))))
 
 ;; ---- Doc 22 reader-core gap fixes (A1/A2/A3/A5/A10/A12) ----
 ;;
@@ -33192,6 +33198,27 @@ When WHOLE is non-nil, also check for trailing content."
     (maphash (lambda (key value) (setq pairs (cons (cons key value) pairs))) table)
     (nreverse pairs)))
 
+(unless (fboundp 'nelisp--json-encode-integer-prefix)
+  (defun nelisp--json-encode-integer-prefix-reference (object null false)
+    "Return (TEXT . COUNT) for the leading fixnums of the vector OBJECT.
+TEXT starts with an opening bracket and ends with a closing bracket
+if all elements were encoded.  Stop before NULL, FALSE or any value
+that requires the general JSON encoder."
+    (let ((i 0) (length (if (vectorp object) (length object) 0)) (pieces (list "["))
+          (scan t))
+      (while (and scan (< i length))
+        (let ((value (aref object i)))
+          (if (and (fixnump value) (not (eq value null)) (not (eq value false)))
+              (progn
+                (when (> i 0) (push "," pieces))
+                (push (number-to-string value) pieces)
+                (setq i (1+ i)))
+            (setq scan nil))))
+      (when (> i 0)
+        (when (= i length) (push "]" pieces))
+        (cons (nelisp--jc pieces) i))))
+  (defalias 'nelisp--json-encode-integer-prefix #'nelisp--json-encode-integer-prefix-reference))
+
 (defun nelisp--json-emit-value (o pieces ctx depth)
   "Add the JSON text of O to the reversed piece list PIECES."
   (cond
@@ -33262,6 +33289,33 @@ When WHOLE is non-nil, also check for trailing content."
   (nelisp--json-emit-value object pieces
                           (if (= (length context) 4) (vconcat context [nil nil]) context)
                           depth))
+
+(defun nelisp--json-serialize-prefix-reference (object options prefix)
+  "Finish writing PREFIX when the ordinary emitter declines."
+  (let ((i (cdr prefix))
+        (n (length object))
+        (parents (list object))
+        (pieces (list (car prefix))))
+    (while (< i n)
+      (setq pieces (cons (nelisp--w302-json-encode (aref object i) options parents)
+                         (cons "," pieces))
+            i (1+ i)))
+    (nelisp--jc (cons "]" pieces))))
+
+(defun nelisp--json-serialize-prefix (object options prefix)
+  "Finish the JSON vector OBJECT with OPTIONS after writing PREFIX."
+  (condition-case nil
+      (let ((i (cdr prefix))
+            (n (length object))
+            (pieces (list (car prefix)))
+            (ctx (vector (aref options 2) (aref options 3)
+                         (make-hash-table :test 'eq) (make-hash-table :test 'eq) nil nil)))
+        (while (< i n)
+          (setq pieces (nelisp--json-emit-value (aref object i) (cons "," pieces) ctx 1)
+                i (1+ i)))
+        (nelisp--jc (cons "]" pieces)))
+    (nelisp--jf-decline
+     (nelisp--json-serialize-prefix-reference object options prefix))))
 
 (defun nelisp--json-serialize-fast (object &optional options)
   "Encode OBJECT with OPTIONS ([OBJECT ARRAY NULL FALSE]); the text, or nil to decline."

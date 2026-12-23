@@ -141,4 +141,68 @@
        (garbage-collect)
        (list (length result) (aref result 0) (aref result 459) (aref result 16999))))))
 
+(par-json1-report
+ 'integer-output
+ (lambda ()
+   (list (json-serialize [0 -1 2305843009213693951 -2305843009213693952])
+         (decode-coding-string (json-serialize [1 2 "é" -1 :null :false]) 'utf-8)
+         (json-serialize [1 2 0 -1 99999999999999999999999 "x" [4 5]]
+                         :null-object 2 :false-object 0))))
+
+(par-json1-report
+ 'insert-hooks
+ (lambda ()
+   (with-temp-buffer
+     (insert "xy")
+     (goto-char 2)
+     (let* ((calls nil)
+            (after-change-functions
+             (list (lambda (beg end old) (push (list beg end old) calls)))))
+       (json-insert [1 2 3])
+       (list (buffer-string) (point) calls)))))
+
+(par-json1-report
+ 'insert-errors
+ (lambda ()
+   (with-temp-buffer
+     (insert "xy")
+     (goto-char 2)
+     (let ((invalid (condition-case err (json-insert [1 2 arbitrary]) (error err)))
+           (buffer-read-only t))
+       (list invalid
+             (condition-case err (json-insert [1 2]) (error (car err)))
+             (buffer-string) (point))))))
+
+(par-json1-report
+ 'writer-callers
+ (lambda ()
+   (with-temp-buffer
+     (let ((encode (byte-compile '(lambda (value) (json-serialize value))))
+           (insert-value (byte-compile '(lambda (value) (json-insert value)))))
+       (list
+        (par-json1-callers 'json-serialize (lambda () (funcall encode [1 2])))
+        (par-json1-callers 'json-insert (lambda () (funcall insert-value [1 2])))
+        (buffer-string))))))
+
+(par-json1-report
+ 'writer-collection
+ (lambda ()
+   (let ((values (make-vector 10001 -2))
+         (gc-cons-threshold 1))
+     (let ((text (json-serialize values)))
+       (garbage-collect)
+       (list (length text) (substring text 0 6) (substring text -6)
+             (multibyte-string-p text))))))
+
+(when (fboundp 'nelisp--json-encode-integer-prefix)
+  (unless (and (equal (nelisp--json-encode-integer-prefix [1 2 3] :null :false)
+                      '("[1,2,3]" . 3))
+               (equal (nelisp--json-encode-integer-prefix [1 -2 "rest"] :null :false)
+                      '("[1,-2" . 2))
+               (equal (nelisp--json-encode-integer-prefix [1 2 3] 2 :false)
+                      '("[1" . 1))
+               (equal (nelisp--json-encode-integer-prefix [1 2 3] :null 2)
+                      '("[1" . 1)))
+    (error "Native JSON writer returned the wrong prefix")))
+
 (princ "PAR-JSON1-COMPLETE\n")
