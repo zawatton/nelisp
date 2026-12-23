@@ -37,8 +37,8 @@ def inspect(binary_path, name=None):
     """Verify both artifacts before returning any source location or text."""
     binary_path = Path(binary_path)
     binary = binary_path.read_bytes()
-    if binary[:7] != b"\x7fELF\x02\x01\x01" or binary[16:20] != b"\x02\x00\x3e\x00":
-        raise ValueError("debug-info requires a Linux x86_64 executable")
+    if binary[:2] != b"MZ" and (binary[:7] != b"\x7fELF\x02\x01\x01" or binary[16:20] != b"\x02\x00\x3e\x00"):
+        raise ValueError("debug-info requires a NeLisp ELF or PE executable")
     record = json.loads(Path(str(binary_path) + ".debug.json").read_text(encoding="utf-8"))
     if not isinstance(record, dict) or set(record) != {"map", "map_sha256", "binary_sha256"}:
         raise ValueError("invalid debug map envelope")

@@ -428,7 +428,7 @@ embed dependency docs, or implement the full self-hosted documentation system.
 `python3 test/nelisp-project-doc-test.py` exercises the generation contract;
 the generated search UI was also checked in a real browser.
 
-### Executable build contract (Linux x86_64)
+### Executable build contract
 
 `nelisp build` produces `target/<package-name>`, a standalone ELF containing
 the native reader/runtime and the application's source. The source is evaluated
@@ -437,7 +437,7 @@ The executable needs neither Python, Emacs, a separate NeLisp binary, nor the
 source checkout to start. Files or libraries explicitly opened by the application
 remain application dependencies; the builder embeds the manifest's source file
 and every locked package source, in dependency order. Executable arguments are
-forwarded to `command-line-args-left` in every build mode; cross-compilation remains open.
+forwarded to `command-line-args-left` in every build mode.
 
 The default `dev` build retains native symbols. `nelisp build --release` writes
 `target/release/<package-name>` and adjacent metadata and logs, preserving the dev
@@ -520,6 +520,28 @@ builds the frontend adds `-release` to that path.
 `nelisp build --legacy-link` invokes the existing GNU Emacs-backed compiler and
 linker, preserving the runtime-unit cache and build modes. Its compiler is
 selected with `EMACS`.
+
+#### Windows x86-64 packages from Linux
+
+Provision `make project-runtime-windows` once, or set
+`NELISP_WINDOWS_RUNTIME` to a trusted, payload-capable Win64 template with
+its adjacent `.sha256`. The GNU Emacs-backed NeLisp PE writer builds the
+template. The Linux frontend prepares application source on NeLisp and
+packages PE bytes without a cross-linker.
+
+```sh
+nelisp build --target windows-x86_64
+nelisp build --target windows-x86_64 --subsystem gui --icon app.ico
+```
+
+The default console build writes `target/<package-name>.exe`. The GUI build
+sets the Windows GUI subsystem. Both include a version resource from the
+package manifest. `--icon` adds an ICO file as Windows icon and group-icon
+resources. Use an unsigned Win64 template with room for a section header
+and an empty resource directory. Its launcher obtains the executable path
+from the wide Windows module path and passes arguments through the
+runtime's UTF-16 to UTF-8 conversion. Use `debug-info --binary FILE.exe`
+to inspect a Windows debug artifact.
 
 #### Application payload v1
 
