@@ -1696,8 +1696,8 @@ nil with nothing done when the short path does not apply."
            (or (null root) (emacs-buffer-builtins--tame-text-p buffer root beg end)))
          (progn
            ;; cmds.c Fdelete_char amalgamates before the change is prepared.
-           (when (and count (< -2 count 2) (fboundp 'undo-auto-amalgamate))
-             (undo-auto-amalgamate))
+           (when (and count (< -2 count 2))
+             (files--undo-auto-amalgamate))
            (if (and before-change-functions (not inhibit-modification-hooks))
                (emacs-buffer-builtins--short-delete-hooked buffer beg end count)
              (emacs-buffer-builtins--short-delete-do buffer beg end count))
@@ -1852,8 +1852,8 @@ nil with nothing done when the short path does not apply."
           (progn
             ;; The command-loop bookkeeping can affect other buffers' undo
             ;; histories even when the current buffer has undo disabled.
-            (when (and (< -2 n 2) (fboundp 'undo-auto-amalgamate))
-              (undo-auto-amalgamate))
+            (when (< -2 n 2)
+              (files--undo-auto-amalgamate))
             (emacs-buffer-builtins--delete-char-next n))
         (emacs-buffer-builtins--delete-char-other n killflag)))
     (defalias 'delete-char
