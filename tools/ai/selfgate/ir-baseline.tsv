@@ -332,3 +332,9 @@ fbcf	2000	1258
 cbcf	2000	1594
 ptcf	2000	4077
 atcf	2000	1519
+
+# Checked typing and kill/yank with undo, through command-execute.
+type1-insert-fundamental	500	275855	verify
+type1-insert-elisp	500	596828	verify
+type1-kill-yank-fundamental	200	1033626	verify
+type1-kill-yank-elisp	200	2214983	verify

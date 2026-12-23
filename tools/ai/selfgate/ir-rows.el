@@ -1606,3 +1606,27 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-atcf (n)
   "aset on a vector."
   (let ((v (make-vector 4 0)) (r 0)) (dotimes (i n) (aset v 1 i)) (setq selfgate-sink (aref v 1))))
+;; Load the checked byte-compiled command loops only for these rows.  Other
+;; rows keep their existing startup and function-registration sequence.
+(when (member (getenv "SELFGATE_ROW")
+              '("type1-insert-fundamental" "type1-insert-elisp"
+                "type1-kill-yank-fundamental" "type1-kill-yank-elisp"))
+  (load (expand-file-name "type1-probe.el"
+                          (file-name-directory load-file-name)) nil t t)
+  (fset 'type1-loop (byte-compile (symbol-function 'type1-loop)))
+
+  (defun selfgate-type1-edit (n mode command)
+    (type1-sample mode 'command-execute command n t)
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-type1-insert-fundamental (n)
+    (selfgate-type1-edit n 'fundamental-mode 'self-insert-command))
+
+  (defun selfgate-type1-insert-elisp (n)
+    (selfgate-type1-edit n 'emacs-lisp-mode 'self-insert-command))
+
+  (defun selfgate-type1-kill-yank-fundamental (n)
+    (selfgate-type1-edit n 'fundamental-mode 'kill-yank))
+
+  (defun selfgate-type1-kill-yank-elisp (n)
+    (selfgate-type1-edit n 'emacs-lisp-mode 'kill-yank)))

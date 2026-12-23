@@ -1,0 +1,44 @@
+# Untouched 82acc15d1 and GNU Emacs 31.1 on the same Cloud host.
+# Each sample checks point and text. Undo is enabled for both modes.
+# Callgrind 3.24 Ir/call subtracts the N=0 profile. Time is best of three.
+mode	entry	command	iterations	r178_ir	gnu_ir	r178_us	gnu_us
+emacs-lisp-mode	call-interactively	delete-backward-char	200	673213	27451	268.480	2.586
+emacs-lisp-mode	call-interactively	kill-line	200	1060921	55804	397.660	4.787
+emacs-lisp-mode	call-interactively	kill-word	200	1544675	70989	622.220	6.882
+emacs-lisp-mode	call-interactively	kill-yank	200	2217021	108522	899.720	21.400
+emacs-lisp-mode	call-interactively	newline	200	2678010	142266	1337.585	15.432
+emacs-lisp-mode	call-interactively	open-line	200	2058365	87983	495.441	10.704
+emacs-lisp-mode	call-interactively	self-insert-command	500	589315	36418	347.962	6.315
+emacs-lisp-mode	call-interactively	undo	200	1113620	126512	256.400	6.816
+emacs-lisp-mode	call-interactively	yank	200	1559543	89197	467.476	8.572
+emacs-lisp-mode	command-execute	delete-backward-char	200	678699	29464	242.290	5.139
+emacs-lisp-mode	command-execute	kill-line	200	1066227	57968	503.875	8.433
+emacs-lisp-mode	command-execute	kill-word	200	1550619	72942	652.655	12.902
+emacs-lisp-mode	command-execute	kill-yank	200	2227739	112653	814.375	23.115
+emacs-lisp-mode	command-execute	newline	200	2685064	144227	950.515	23.438
+emacs-lisp-mode	command-execute	open-line	200	2064300	89939	527.295	18.588
+emacs-lisp-mode	command-execute	self-insert-command	500	594694	38583	310.462	6.499
+emacs-lisp-mode	command-execute	undo	200	1119266	128892	295.144	11.008
+emacs-lisp-mode	command-execute	yank	200	1564949	91154	413.290	14.527
+emacs-lisp-mode	type1-direct	kill-yank	200	2128930	103345	816.150	27.412
+emacs-lisp-mode	type1-direct	self-insert-command	500	548951	28354	204.190	6.094
+fundamental-mode	call-interactively	delete-backward-char	200	121811	8528	28.875	0.927
+fundamental-mode	call-interactively	kill-line	200	437234	22054	164.990	5.774
+fundamental-mode	call-interactively	kill-word	200	511371	18568	141.635	4.358
+fundamental-mode	call-interactively	kill-yank	200	1042790	53476	364.130	12.190
+fundamental-mode	call-interactively	newline	200	1067202	46552	395.474	8.693
+fundamental-mode	call-interactively	open-line	200	685593	25902	329.551	6.388
+fundamental-mode	call-interactively	self-insert-command	500	271870	16083	93.758	1.616
+fundamental-mode	call-interactively	undo	200	359850	42234	116.050	5.348
+fundamental-mode	call-interactively	yank	200	449130	27395	157.955	4.873
+fundamental-mode	command-execute	delete-backward-char	200	126569	10538	21.415	2.078
+fundamental-mode	command-execute	kill-line	200	441856	24218	137.490	6.483
+fundamental-mode	command-execute	kill-word	200	515914	20525	127.940	4.647
+fundamental-mode	command-execute	kill-yank	200	1052077	57595	371.435	10.607
+fundamental-mode	command-execute	newline	200	1072571	48514	448.774	11.812
+fundamental-mode	command-execute	open-line	200	690136	27858	295.069	5.631
+fundamental-mode	command-execute	self-insert-command	500	276564	18247	92.114	3.817
+fundamental-mode	command-execute	undo	200	364734	44612	73.695	5.804
+fundamental-mode	command-execute	yank	200	453765	29353	161.901	6.167
+fundamental-mode	type1-direct	kill-yank	200	960281	48288	272.884	5.883
+fundamental-mode	type1-direct	self-insert-command	500	234104	8015	65.080	0.595
