@@ -2401,6 +2401,8 @@ strings or comments, and calls with any non-literal argument, are kept."
      process-lines-handling-status process-lines process-lines-ignore-status
      call-process-shell-command
      subst-char-in-string combine-and-quote-strings split-string-and-unquote
+     ;; GNU's word motion that ignores `find-word-boundary-function-table'.
+     word-move-empty-char-table forward-word-strictly backward-word-strictly
      ;; GNU's own backward-search wrapper; the byte-compiled early source serves.
      looking-back
      event--posn-at-point event-start event-end posnp posn-window posn-area
