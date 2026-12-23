@@ -72,6 +72,12 @@
 (par-fmt1-line 'fixnum-limits
                (lambda () (mapcar #'number-to-string
                                   (list most-negative-fixnum most-positive-fixnum))))
+(par-fmt1-line 'number-fresh-string
+               (lambda ()
+                 (let ((a (number-to-string 42)) (b (number-to-string 42)))
+                   (aset a 0 ?3)
+                   (list a b))))
+(par-fmt1-line 'number-type (lambda () (number-to-string "42")))
 (par-fmt1-line 'bignum (lambda () (number-to-string (expt 2 100))))
 (par-fmt1-line 'float-variable
                (lambda () (let ((float-output-format "%.3f")) (number-to-string 1.25))))
@@ -123,3 +129,22 @@
                          (fset 'format (lambda (_template &rest _args) "redefined"))
                          (funcall step 12))
                      (fset 'format original)))))
+
+(par-fmt1-line 'number-advice
+               (lambda ()
+                 (let ((step (byte-compile '(lambda (x) (number-to-string x)))))
+                   (unwind-protect
+                       (progn
+                         (advice-add 'number-to-string :around #'par-fmt1-advice)
+                         (funcall step 12))
+                     (advice-remove 'number-to-string #'par-fmt1-advice)))))
+
+(par-fmt1-line 'number-redefinition
+               (lambda ()
+                 (let ((step (byte-compile '(lambda (x) (number-to-string x))))
+                       (original (symbol-function 'number-to-string)))
+                   (unwind-protect
+                       (progn
+                         (fset 'number-to-string (lambda (_x) "redefined"))
+                         (funcall step 12))
+                     (fset 'number-to-string original)))))

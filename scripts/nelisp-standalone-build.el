@@ -15687,21 +15687,22 @@ argument (reachability + in-arena bounds checks).")
                                       (nl_u8_decode (wf_arg_ptr args 0) 0))))
                           (nl_abi_fail (bf_wrong_type_stringp (wf_arg_ptr args 0)) 0)))
     ((:lit "string-to-number") :word . (wf_write_int_w 0 (m5_s2n (wf_arg_ptr args 0))))
-    ;; Doc 190 Phase A: accepts tag 13 (Bignum) too, via `m5_push_bignum'.
-    ((:lit "number-to-string") :word . (if (if (= (sexp-tag (wf_arg_ptr args 0)) 2) 1 (if (= (sexp-tag (wf_arg_ptr args 0)) 3) 1 (if (= (sexp-tag (wf_arg_ptr args 0)) 13) 1 0)))
-                            (let* ((arg (wf_arg_ptr args 0)))
-                                   (let ((sb (alloc-bytes 32 8))) (seq (m5_make_builder sb 16 1)
-                                        (if (= (heap-read-u64 arg 0) 3)
-                                            (m5_push_float_format sb arg
-                                             (nl_env_lookup_val_w 'float-output-format env 0))
-                                          (if (= (heap-read-u64 arg 0) 13)
-                                              (m5_push_bignum sb arg)
-                                            (m5_push_dec sb (heap-read-u64 arg 8))))
-                                        (mut-str-finalize sb sb) sb)))
-                          ;; `numberp', not `number-or-marker-p': this
-                          ;; converts a number, it does not do arithmetic
-                          ;; on one, and Emacs names the narrower predicate.
-                          (nl_abi_fail (bf_wrong_type_numberp (wf_arg_ptr args 0)) 0)))
+    ;; Fixnums render directly from their signed word. Floats and bignums
+    ;; retain the normal number printer, including float-output-format.
+    ((:lit "number-to-string") :word .
+     (let* ((a (wf_arg_word args 0)) (fast (bf_fmt1_decimal_if_fixnum a 1)))
+       (if (/= fast 0) fast
+         (let* ((arg (wf_arg_ptr args 0)) (tag (sexp-tag arg)))
+           (if (or (= tag 3) (= tag 13) (= tag 2))
+               (let* ((sb (alloc-bytes 32 8)))
+                 (seq (m5_make_builder sb 16 1)
+                      (cond
+                       ((= tag 3)
+                        (m5_push_float_format sb arg (nl_env_lookup_val_w 'float-output-format env 0)))
+                       ((= tag 13) (m5_push_bignum sb arg))
+                       (t (m5_push_dec sb (heap-read-u64 arg 8))))
+                      (mut-str-finalize sb sb) sb))
+             (nl_abi_fail (bf_wrong_type_numberp arg) 0))))))
     ;; (nelisp--fmt-float FLOAT CONV-CODE PREC) -> string (Doc 159 §4):
     ;; precision-aware %f/%e/%g body for `format'.  FLOAT is a Float Sexp.
     ((:lit "nelisp--fmt-float") :word . (let* ((buf (alloc-bytes 512 1))
@@ -41355,6 +41356,25 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (if (= conv 88) (m5_push_uhex_up ms mag)
           (if (= conv 111) (m5_push_uoct ms mag)
             (m5_push_udec ms mag)))))
+    ;; fmt1: render a tagged fixnum backwards into a decimal scratch buffer,
+    ;; then allocate its exact string. A signed 62-bit value needs at most
+    ;; 20 bytes, including the sign.
+    (defun bf_fmt1_decimal_if_fixnum (value unibyte)
+      (if (/= (logand value 3) 1) 0
+        (let* ((n (sar value 2)) (negative (< n 0))
+               (magnitude (if (= negative 1) (- 0 n) n))
+               (bytes (alloc-bytes 24 8)) (pos 23))
+          (seq
+           (while (>= magnitude 10)
+             (let* ((quotient (/ magnitude 10)))
+               (seq (ptr-write-u8 bytes pos (+ 48 (- magnitude (* quotient 10))))
+                    (setq magnitude quotient)
+                    (setq pos (- pos 1)))))
+           (ptr-write-u8 bytes pos (+ 48 magnitude))
+           (if (= negative 1)
+               (seq (setq pos (- pos 1)) (ptr-write-u8 bytes pos 45))
+             0)
+           (nl_string_new (+ bytes pos) (- 24 pos) unibyte)))))
     ;; fmt1: count a validated field without emitting its padding or digits.
     ;; The count builder has no backing character storage and cannot call out.
     (defun bf_fmt1_count_field (builder bytes)
@@ -41581,9 +41601,18 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                          ;; A bare %S needs no format parsing, padding or
                          ;; counting pass. Grow its print buffer as needed.
                          (if (/= (nl_val_tag argl) 7) 3
-                           (seq (m5_make_builder builder 128 unibyte)
-                                (if (= (bf_pf_top builder (nl_cons_car_word argl) 1 env st) 0) 3
-                                  (m5_finish_string_w builder 0 (- 1 unibyte)))))
+                           (let* ((arg (nl_cons_car_word argl)))
+                             (if (= (logand arg 3) 1)
+                                 ;; This is the only printer option that affects
+                                 ;; an immediate integer. The reference printer
+                                 ;; owns that mode and handles allocation failure.
+                                 (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-integers-as-characters env 0)) 0)
+                                     3
+                                   (let* ((number (bf_fmt1_decimal_if_fixnum arg unibyte)))
+                                     (if (= number 0) 3 number)))
+                               (seq (m5_make_builder builder 128 unibyte)
+                                    (if (= (bf_pf_top builder arg 1 env st) 0) 3
+                                      (m5_finish_string_w builder 0 (- 1 unibyte)))))))
                        (let* ((spec (alloc-bytes 32 8)))
                          (seq (m5_count_builder builder unibyte)
                               (if (= (bf_fx_loop_w builder fmt n argl env spec st) 0) 3
