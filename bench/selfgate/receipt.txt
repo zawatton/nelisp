@@ -1,0 +1,144 @@
+selfgate-receipt v1
+status: FAIL
+tree: 9d2e86003224a37521a04b953d69db3ff88df8ca
+commit: e26925512b86d400c97a5664e17db416e5eb471d
+base: 2ef581a7ac545f6a64b1f26ff4afc03c5ce335ed
+targets: rxcls-boundary rxcls-symbol rxcls-category rxcls-range
+date: 2026-12-23T11:45Z
+binary-sha256: a5d61b9609a6f0efb8efc3cb4751eea3524201f99ecc2bb1afbd5f912322f821
+dump-sha256: 36f05c9c968f36b43f616fd658c9378218c1b320c68eda7a12127417b1d76123
+ok tier-static (tier-precheck: PASS callees checked=0 base=origin/lane/cloud-base-r178s)
+ok vendor
+ok rust
+ok pins
+tier: PASS (GATE-COUNT checked=21523 findings=0 promotions=0 allowed=0)
+tier base artifacts: a9d3595772dd98be966b503519ee27039f579bf44de49786c5f50b40ac63d374 a439773c51f7a6a58466a29bea2562662d2015d6f568f89a93350f01d4757108 
+tier candidate artifacts: a5d61b9609a6f0efb8efc3cb4751eea3524201f99ecc2bb1afbd5f912322f821 36f05c9c968f36b43f616fd658c9378218c1b320c68eda7a12127417b1d76123 
+ok goldens (1 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-compiled-core par-elc-load par-r96-dired-timestamps par-time-encode-components
+ok owed (184 tests)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok bundle specials (files=382 functions=9372 without-source=0 lost=0)
+FAIL size: payload 12215316 bytes > base 12142181 + 128
+ok unsafe (4 <= base 4)
+ir backend: callgrind (vcd/prw/ldsw/pf-insert retain Callgrind)
+ir reference: historical ir-baseline.tsv
+ir rows use the shared measure-ir.sh runner
+FAIL ir: shared measurement helper failed
+ok Japanese Org scaling (11573309542 to 40483389499 Ir, 4.4x limit)
+ok bcm fixture compiled with /workspace/nelisp-toolchain/emacs-31.1/bin/emacs-31.1
+FAIL ir: ldsw measured run failed
+work: /workspace/scratch/rxcls1/rx-work
+FAIL ir: shared measurement helper did not return the complete ordered baseline row set
+FAIL ir: obarray-empty +0.69% (40712242 vs 40431290 Ir), limit +0.3%
+FAIL ir: flpy +1.27% (31388052626 vs 30994064914 Ir), limit +0.3%
+FAIL ir: dcl +95.66% (2061575 vs 1053626 Ir), limit +0.3%
+FAIL ir: dcl-eval +127.87% (3547809 vs 1556946 Ir), limit +0.3%
+FAIL ir: dcl-elc +255.39% (131999313 vs 37142185 Ir), limit +0.3%
+FAIL ir: cic +0.53% (8694571 vs 8649007 Ir), limit +0.3%
+FAIL ir: dfr +1.88% (948979 vs 931422 Ir), limit +0.3%
+FAIL ir: maw +0.98% (37659154 vs 37294413 Ir), limit +0.3%
+FAIL ir: rqtr +199.06% (1681148076 vs 562152323 Ir), limit +0.3%
+FAIL ir: target rxcls-boundary is not a row in ir-baseline.tsv
+FAIL ir: target rxcls-symbol is not a row in ir-baseline.tsv
+FAIL ir: target rxcls-category is not a row in ir-baseline.tsv
+FAIL ir: target rxcls-range is not a row in ir-baseline.tsv
+ir rows: obarray-empty +0.69% vertico-empty +0.24% completion-files +0.03% mapc -0.16% la -0.26% vp -0.86% hp -0.92% sm -1.18% dv -1.84% fa +0.26% sl -0.63% pe -0.15% native-fx -0.36% df -0.05% rd -0.00% ri -0.00% sf -0.01% mc -0.01% bs -0.16% pp -0.07% fs -0.04% fl -0.96% jp -0.01% js +0.06% sk -0.06% cs -0.11% fw -1.07% bw -1.07% cap -0.06% wtb -0.01% blv -0.10% dfv -0.10% wlp -0.12% to -0.54% spp -0.14% cmps -0.59% csv -1.79% gcp -0.04% cup -0.04% ucj -0.19% pbs -0.09% pbb -0.40% ac -0.33% ap -0.66% cb -2.70% fx -0.34% sps -0.36% spsb -0.41% flel -6.34% flpy +1.27% aca +0.01% apr -0.15% fne -0.09% smf -0.11% smg -0.07% dcl +95.66% dcl-eval +127.87% dcl-elc +255.39% tadd -0.22% tsub -0.23% cpt -0.13% cpl -0.17% cic +0.53% cob -0.06% rmj -0.82% rmj4 -0.84% rcj -2.23% pps +0.01% ppc -0.00% dvr -0.07% dcn -0.07% sfa -0.10% fss -0.03% fxw +0.05% tbi -0.01% fxi +0.00% ad -0.04% cdv -0.05% cdf -0.00% cdl -0.23% trl -0.78% rhk -0.07% efd -0.26% efh -0.23% ftr -20.13% dfr +1.88% sle -0.08% eld -0.41% cdr -0.00% md5l -0.00% maw +0.98% cmdp -0.42% fsx -0.00% mle -0.07% ld400 -0.21% ld1 -8.23% rqtr +199.06% 
+ir-table:
+  obarray-empty	40431290	40712242	+0.69
+  vertico-empty	342206254	343042028	+0.24
+  completion-files	24274604	24281551	+0.03
+  mapc	78184	78055	-0.16
+  la	46465	46345	-0.26
+  vp	1272	1261	-0.86
+  hp	1301	1289	-0.92
+  sm	10397	10274	-1.18
+  dv	6783	6658	-1.84
+  fa	115293	115598	+0.26
+  sl	1894	1882	-0.63
+  pe	304695	304231	-0.15
+  native-fx	3346	3334	-0.36
+  df	473565	473338	-0.05
+  rd	27483361135	27483360881	-0.00
+  ri	1511293097	1511266477	-0.00
+  sf	572828413	572784325	-0.01
+  mc	362722391	362669193	-0.01
+  bs	4089348	4082848	-0.16
+  pp	6223105	6218581	-0.07
+  fs	64233092	64207760	-0.04
+  fl	235094471	232841158	-0.96
+  jp	119670233	119664008	-0.01
+  js	64859419	64900030	+0.06
+  sk	601471298	601137276	-0.06
+  cs	10517	10505	-0.11
+  fw	22689	22446	-1.07
+  bw	23023	22777	-1.07
+  cap	434033	433787	-0.06
+  wtb	1005301	1005176	-0.01
+  blv	12269	12257	-0.10
+  dfv	11615	11603	-0.10
+  wlp	10367	10355	-0.12
+  to	2239	2227	-0.54
+  spp	8777	8765	-0.14
+  cmps	26059	25904	-0.59
+  csv	67113	65915	-1.79
+  gcp	27318	27306	-0.04
+  cup	30038	30026	-0.04
+  ucj	7015	7002	-0.19
+  pbs	274323	274074	-0.09
+  pbb	6198433	6173525	-0.40
+  ac	3627	3615	-0.33
+  ap	1806	1794	-0.66
+  cb	444	432	-2.70
+  fx	3514	3502	-0.34
+  sps	40629	40483	-0.36
+  spsb	38651	38491	-0.41
+  flel	1670109792	1564298401	-6.34
+  flpy	30994064914	31388052626	+1.27
+  aca	239411355	239435305	+0.01
+  apr	10076862	10062085	-0.15
+  fne	64372	64312	-0.09
+  smf	11802	11789	-0.11
+  smg	19337	19324	-0.07
+  dcl	1053626	2061575	+95.66
+  dcl-eval	1556946	3547809	+127.87
+  dcl-elc	37142185	131999313	+255.39
+  tadd	57631	57503	-0.22
+  tsub	55869	55739	-0.23
+  cpt	19610884	19585964	-0.13
+  cpl	13990442	13966242	-0.17
+  cic	8649007	8694571	+0.53
+  cob	39330608	39307781	-0.06
+  rmj	22847821	22659892	-0.82
+  rmj4	91313266	90549498	-0.84
+  rcj	1220821	1193581	-2.23
+  pps	16000362	16002045	+0.01
+  ppc	31638170	31637500	-0.00
+  dvr	18348	18336	-0.07
+  dcn	18442	18430	-0.07
+  sfa	123641	123522	-0.10
+  fss	336346	336231	-0.03
+  fxw	10077749	10083012	+0.05
+  tbi	13748962	13747413	-0.01
+  fxi	103528364	103531950	+0.00
+  ad	30993	30981	-0.04
+  cdv	97149	97102	-0.05
+  cdf	407216	407201	-0.00
+  cdl	46197406	46090716	-0.23
+  trl	195765719	194241827	-0.78
+  rhk	184511	184391	-0.07
+  efd	22904	22844	-0.26
+  efh	26721	26659	-0.23
+  ftr	104744	83664	-20.13
+  dfr	931422	948979	+1.88
+  sle	929839	929077	-0.08
+  eld	13312845	13257876	-0.41
+  cdr	92135	92131	-0.00
+  md5l	42574522	42572885	-0.00
+  maw	37294413	37659154	+0.98
+  cmdp	5797946	5773761	-0.42
+  fsx	199939150	199936953	-0.00
+  mle	6126836	6122634	-0.07
+  ld400	22935977	22888188	-0.21
+  ld1	694356	637240	-8.23
+  rqtr	562152323	1681148076	+199.06
