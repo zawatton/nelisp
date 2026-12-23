@@ -282,6 +282,7 @@ STAGED_RUNTIME_PATH="bin/$STAGED_BIN_NAME"
 if [ "$PROJECT_CLI" -eq 1 ]; then
   mkdir -p "$STAGE_DIR/libexec"
   mv "$STAGE_DIR/bin/nelisp" "$STAGE_DIR/libexec/nelisp-runtime"
+  cp "$STANDALONE_BIN.cold" "$STAGE_DIR/libexec/nelisp-runtime.cold"
   STAGED_RUNTIME_PATH="libexec/nelisp-runtime"
   bash tools/build-project-runtime.sh "$EMACS_BIN" "$STAGE_DIR/libexec/nelisp-app-runtime"
   python3 tools/nelisp_project_payload.py "$STAGE_DIR/libexec"

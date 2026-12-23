@@ -69,7 +69,8 @@ Application outputs remain in the project's own `target/`.
 The installation can be moved as a directory; the
 frontend resolves `libexec/nelisp-runtime` and support sources relative to its
 own location. `NELISP_BIN` still takes precedence when explicitly set.
-The bundle stores the application templates as byte deltas from its reader.
+The bundle includes the reader's matching cold image for fast CLI startup.
+It stores the application templates as byte deltas from its reader.
 The CLI reconstructs the selected template in memory and checks its SHA-256.
 The reader and templates support the same Emacs-free commands as a provisioned
 checkout. `fmt` and `doc` still use GNU Emacs.
