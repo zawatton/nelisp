@@ -2142,3 +2142,82 @@ Setup is the same at every N and cancels in the N minus 0 difference."
           (when (> n 0)
             (natcall-census-check row n result))
           (princ "IR-ROW-COMPLETE\n"))))))
+
+;; Keep these definitions out of unrelated rows' load and FX registration.
+(when (member (getenv "SELFGATE_ROW")
+              '("undo2-plain" "undo2-undo" "undo2-hook" "undo2-properties" "undo2-font-lock"))
+  (defvar selfgate-undo2-changes 0)
+
+  (defun selfgate--undo2 (n undo hook properties fontify)
+    "Check N insert/delete pairs with the given edit features.
+Return the elapsed seconds for the byte-compiled loop, excluding setup
+and validation.  Fontification is done once before the loop; font-lock
+and syntax invalidation then run on each edit."
+    (let ((step (byte-compile
+                 (lambda (count)
+                   (dotimes (_ count)
+                     (insert "x")
+                     (delete-char -1)))))
+          (selfgate-undo2-changes 0))
+      (with-temp-buffer
+        (when fontify (emacs-lisp-mode))
+        (insert "(message \"hi\")\n")
+        (when properties
+          (put-text-property 2 9 'face 'bold))
+        (when fontify
+          ;; The public mode command skips initialization in batch.
+          (require 'font-lock)
+          (setq-local font-lock-mode t)
+          (font-lock-mode-internal t)
+          (font-lock-ensure)
+          (syntax-ppss (point-max))
+          (unless (and (memq 'syntax-ppss-flush-cache before-change-functions)
+                       (memq 'jit-lock-after-change after-change-functions)
+                       (get-text-property 11 'face))
+            (error "Font Lock did not install change hooks")))
+        (goto-char 5)
+        (when hook
+          (add-hook 'before-change-functions
+                    (byte-compile
+                     (lambda (_beg _end)
+                       (setq selfgate-undo2-changes (1+ selfgate-undo2-changes))))
+                    nil t))
+        (if undo (buffer-enable-undo) (buffer-disable-undo))
+        (set-buffer-modified-p nil)
+        (let* ((start (float-time))
+               (_ (funcall step n))
+               (seconds (- (float-time) start)))
+          (unless (and (= (point) 5)
+                       (equal (buffer-substring-no-properties (point-min) (point-max))
+                              "(message \"hi\")\n")
+                       (if undo
+                           (if (= n 0)
+                               (null buffer-undo-list)
+                             (equal (car buffer-undo-list) '("x" . -5)))
+                         (eq buffer-undo-list t))
+                       (= selfgate-undo2-changes (if hook (* 2 n) 0))
+                       (or (not properties) (eq (get-text-property 5 'face) 'bold))
+                       (or (= n 0) (buffer-modified-p)))
+            (error "Unexpected edit result"))
+          (princ "IR-ROW-COMPLETE\n")
+          seconds))))
+
+  (defun selfgate-undo2-plain (n)
+    "Check N plain insert/delete pairs."
+    (selfgate--undo2 n nil nil nil nil))
+
+  (defun selfgate-undo2-undo (n)
+    "Check N insert/delete pairs with undo recording."
+    (selfgate--undo2 n t nil nil nil))
+
+  (defun selfgate-undo2-hook (n)
+    "Check N insert/delete pairs with a local before-change hook."
+    (selfgate--undo2 n nil t nil nil))
+
+  (defun selfgate-undo2-properties (n)
+    "Check N insert/delete pairs inside a face interval with undo and a hook."
+    (selfgate--undo2 n t t t nil))
+
+  (defun selfgate-undo2-font-lock (n)
+    "Check N insert/delete pairs in a fontified Emacs Lisp buffer with undo."
+    (selfgate--undo2 n t nil nil t)))

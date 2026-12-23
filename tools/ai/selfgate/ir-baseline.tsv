@@ -470,3 +470,9 @@ natcall-nativecall	20000	7693	window
 natcall-cons	20000	5947	window
 natcall-bind	20000	275481	window
 natcall-handler	20000	56312	window
+# undo2: r178, Callgrind 3.24.0, matched 500-pair and zero-pair runs.
+undo2-plain	500	17824
+undo2-undo	500	126327
+undo2-hook	500	92714
+undo2-properties	500	233759
+undo2-font-lock	500	772308
