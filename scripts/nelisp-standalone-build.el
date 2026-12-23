@@ -11420,7 +11420,7 @@ REPL-facing module it feeds."
             (nl_gc_mark_cons sp)
           (if (= tag 8)
               (nl_gc_mark_vectorlike (heap-read-u64 sp 8))
-            (if (or (= tag 12) (= tag 17) (= tag 18) (= tag 22) (= tag 23) (= tag 24))
+            (if (or (= tag 12) (= tag 17) (= tag 18) (= tag 20) (= tag 22) (= tag 23) (= tag 24))
                 (nl_gc_mark_vectorlike (heap-read-u64 sp 8))
               (if (= tag 11)
                   ;; Cell (Doc 216 S5): header @ box+0, value WORD @ box+8,
@@ -14083,7 +14083,7 @@ REPL-facing module it feeds."
         (if (= tag 7) (nl_compact_rw_cons sp)
           (if (= tag 8)
               (nl_compact_rw_vectorlike (nl_compact_rw_edge (+ sp 8)))
-            (if (or (= tag 12) (= tag 17) (= tag 18) (= tag 22) (= tag 23) (= tag 24))
+            (if (or (= tag 12) (= tag 17) (= tag 18) (= tag 20) (= tag 22) (= tag 23) (= tag 24))
                 (nl_compact_rw_vectorlike (nl_compact_rw_edge (+ sp 8)))
               (if (= tag 11)
                   ;; Cell (Doc 147 P1): value WORD @ box+0 (8B tagged).
@@ -21445,7 +21445,7 @@ list groups retain the original leaves/default exactly."
                     (nl_fa_slot box ds span dest cin cout dir))))
             (if (= tag 7)
                 (nl_fa_cons sp ds span dest cin cout dir)
-              (if (or (= tag 8) (= tag 12) (= tag 17) (= tag 18) (= tag 22) (= tag 23) (= tag 24))
+              (if (or (= tag 8) (= tag 12) (= tag 17) (= tag 18) (= tag 20) (= tag 22) (= tag 23) (= tag 24))
                   (let ((box (heap-read-u64 sp 8)))
                     (nl_seq2 (nl_fa_field (+ sp 8) box ds span dest cin cout dir)
                       (if (= (nl_gc_mark_block box) 0) 0
