@@ -411,6 +411,12 @@ load evaluates them.")
       (syntax-ppss-flush-cache (point-min))
       (font-lock-ensure))))
 
+(let ((row (getenv "SELFGATE_ROW")))
+  (when (and row (>= (length row) 4)
+             (member (substring row 0 4) '("jp1-" "jb1-" "js1-" "ji1-")))
+    (load (expand-file-name "ir-json1-rows.el" (file-name-directory load-file-name))
+          nil t t)))
+
 (defun selfgate-jp (n)
   "Parse a JSON array of 2,000 small objects."
   (let ((text (concat "[" (mapconcat #'identity

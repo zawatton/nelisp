@@ -35,6 +35,15 @@ fl	1	231298617
 jp	3	117873536
 js	3	63827133
 sk	1	603673069
+# JSON public entry points with checked byte-compiled callers (cloud-base-r178s).
+jp1-num	3	107426456	checked
+jp1-lsp	2	387947714	checked
+jb1-num	3	107533169	checked
+jb1-lsp	2	389600718	checked
+js1-num	3	88860177	checked
+js1-lsp	2	504037490	checked
+ji1-num	3	102717780	checked
+ji1-lsp	2	779297456	checked
 # Word syntax on r67 (cd6e90d50), Callgrind 3.24.0.
 # Medians of three fresh N=0/N=iterations pairs, pinned to CPU 0.
 # cs repeat range 15987..15987.
