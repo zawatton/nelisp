@@ -350,3 +350,7 @@ call1-fib	6	70650249	verify
 rxstr-replace	3000	281481	verify
 rxstr-split	3000	84391	verify
 rxstr-match	3000	37658	verify
+
+# orgline1, measured on untouched 2ef581a7a with Callgrind.
+orgline-positions	20000	54646	verify
+orgline-substitute	1	113483204	verify
