@@ -28,6 +28,8 @@
 (defconst nelisp-rx-scratch-env-offset 3160016)
 (defconst nelisp-rx-scratch-category-wide-offset 3160024)
 (defconst nelisp-rx-scratch-canonical-offset 3160032)
+;; Three words: the last syntax interval read [START END VALUE].
+(defconst nelisp-rx-scratch-interval-offset 3160040)
 (defconst nelisp-rx-scratch-prefix-stamp-offset 3160080)
 (defconst nelisp-rx-scratch-gap-offset 3160100)
 (defconst nelisp-rx-scratch-decline-opcode-offset 3160200)

@@ -6240,7 +6240,12 @@ When END is nil the scanner may traverse the entire accessible buffer."
         (parse-sexp-lookup-properties t))
     ;; GNU syntax.c calls the vendored helper with the position just after
     ;; the character being classified.  It extends the request by a chunk.
-    (internal--syntax-propertize (min (point-max) (1+ pos)))
+    ;; GNU syntax.c parse_sexp_propertize uses safe_calln: an error in the
+    ;; propertizer is logged and the scan goes on.
+    (condition-case err
+        (internal--syntax-propertize (min (point-max) (1+ pos)))
+      (error (let ((inhibit-message t))
+               (message "Error during syntax propertization: %S" err))))
     (unless (= tick (buffer-chars-modified-tick))
       (error "internal--syntax-propertize modified the buffer!"))
     (setq nelisp--syntax-propertize-limit (nelisp--syntax-pending-propertize))
@@ -13172,6 +13177,74 @@ new text.  Point ends after TEXT."
   (nelisp-ov--adjust-replace b from (- to from) (length text))
   (nelisp-ov--after-change b from (- to from) (length text)))
 
+(defun nelisp--replace-match-region (b e replacement)
+  "Replace the buffer text [B, E) with REPLACEMENT for `replace-match'.
+The text goes through a deletion and an insertion; markers and the undo list
+are then left as GNU `replace_range' leaves them.  Point ends after it."
+  (let* ((buffer nelisp--current-buffer)
+         (size (buffer-size))
+         (point (point))
+         (new (length replacement))
+         (delta (- new (- e b)))
+         (undo buffer-undo-list)
+         (unmodified (not (buffer-modified-p)))
+         (tick (nelisp-buffer-tick buffer))
+         (moves nil))
+    (when (nelisp-buffer-markers buffer)
+      (nelisp-buffer--do-markers (marker buffer)
+        (let ((pos (aref marker 2)))
+          (when (and (<= b pos) (<= pos e))
+            (push (cons marker (cond ((>= pos e) (+ b new)) (t b))) moves)))))
+    (if (nelisp-buffer-overlays buffer)
+        (nelisp-ov--replace-range buffer b e replacement)
+      (goto-char b)
+      (delete-region b e)
+      (insert replacement))
+    ;; A change function that edited the buffer leaves both as they are.
+    (when (and (eq buffer nelisp--current-buffer)
+               (= (buffer-size) (+ size delta)))
+      (while moves
+        (aset (car (car moves)) 2 (cdr (car moves)))
+        (setq moves (cdr moves)))
+      ;; insdel.c replace_range makes one increment for the deleted and the
+      ;; inserted characters together.  The new tick can equal the one between
+      ;; the two edits, so drop the text cached under it.
+      (when (or (< b e) (> new 0))
+        (let ((now (nelisp-buffer-tick buffer)))
+          (setf (nelisp-buffer-tick buffer)
+                (+ tick (nelisp--case-modiff-ticks (+ (- e b) new))))
+          (setf (nelisp-buffer-tcache buffer) nil)
+          (nelisp--syntax-keys-shift buffer now 0 0)))
+      (when (and (listp undo) (listp buffer-undo-list) (or (< b e) (> new 0)))
+        (nelisp--replace-match-undo b e new point undo unmodified)))))
+
+(defun nelisp--replace-match-undo (b e new point tail unmodified)
+  "Rewrite the records above TAIL for the replacement of [B, E) by NEW characters.
+GNU records the insertion after the old text, then the deletion of the old
+text, with no marker adjustments.  Other records leave the list alone."
+  (let ((list buffer-undo-list) (text nil) (stamp nil) (other nil))
+    (while (and (consp list) (not (eq list tail)))
+      (let ((entry (car list)))
+        (cond ((null entry))
+              ((integerp entry))
+              ((not (consp entry)) (setq other t))
+              ((eq (car entry) t) (setq stamp entry))
+              ((stringp (car entry)) (if text (setq other t) (setq text (car entry))))
+              ((integerp (car entry)))
+              ((markerp (car entry)))
+              (t (setq other t))))
+      (setq list (cdr list)))
+    (unless (or other (not (eq list tail)) (and (< b e) (null text)))
+      (let ((head (car tail))
+            (records tail))
+        (when (and unmodified stamp) (push stamp records))
+        (if (and (not unmodified) (consp head) (integerp (car head)) (eql (cdr head) e))
+            (setq records (cons (cons (car head) (+ e new)) (cdr records)))
+          (push (cons e (+ e new)) records))
+        (when (and unmodified stamp) (push stamp records))
+        (push (cons (or text "") (if (and (= point e) (< b e)) (- b) b)) records)
+        (setq buffer-undo-list records)))))
+
 (defun nelisp-ov--case-after (b low ohigh nhigh old)
   "Report the change a case operation made to [LOW, OHIGH), now [LOW, NHIGH)."
   (let* ((new (nelisp-buffer-substring low nhigh b))
@@ -14054,9 +14127,10 @@ tree and are grafted by `nelisp-buffer--tp-after-insert'."
         (when (nelisp-buffer-narrow-end b)
           (setf (nelisp-buffer-narrow-end b)
                 (+ (nelisp-buffer-narrow-end b) n)))
-        (setf (nelisp-buffer-modified b) t)
-        (setf (nelisp-buffer-tick b)
-              (+ tick (nelisp--case-modiff-ticks n)))
+        (unless (= n 0)
+          (setf (nelisp-buffer-modified b) t)
+          (setf (nelisp-buffer-tick b)
+                (+ tick (nelisp--case-modiff-ticks n))))
         ;; Empty metadata is the common case; skip the interpreted helpers then.
         (when (nelisp-buffer-markers b)
           (nelisp-buffer--shift-markers-on-insert b at n))
@@ -15318,32 +15392,32 @@ the new text inheriting by stickiness.  ROOT must be non-nil."
           (nelisp--tp-join (nelisp--tp-join (car p) (nelisp--tp-node len nil))
                            (cdr p)))))))
 
+(defun nelisp--tp-bare-p (buffer beg end)
+  "Non-nil when the intervals at BEG..END of BUFFER carry no property at all.
+BEG = END asks about the neighbours of an insertion.  Then no `read-only' or
+modification hook property can apply to the edit."
+  (let ((root (aref buffer 9)))
+    (or (null root)
+        (let ((size (aref root 4)) (s (1- beg)) (e (1- end)))
+          ;; `default-text-properties' applies to intervals with a nil plist too.
+          (and (null default-text-properties)
+               (= size (aref buffer 14))
+               (if (= s e)
+                   (and (or (= s 0) (null (aref (nelisp--tp-find root (1- s) nil) 3)))
+                        (or (= s size) (null (aref (nelisp--tp-find root s nil) 3))))
+                 (let ((node (nelisp--tp-find root s nelisp--tp-fsbox)))
+                   (and (null (aref node 3))
+                        (<= e (+ (aref nelisp--tp-fsbox 0) (aref node 2)))))))))))
+
 (defun nelisp--tp-split-in (n k len)
   "Insert LEN characters without properties at offset K of the tree N.
 K lies strictly inside one interval, which is cut in two around the new one,
-GNU split_interval_left/right with copy_properties.  Return the new root; the
-nodes made here get priorities below the node they were cut from, so the
-treap order holds without rebalancing."
-  (let* ((l (aref n 0)) (lt (if l (aref l 4) 0)) (nl (aref n 2)) (r (aref n 1)))
-    (cond ((< k lt)
-           (aset n 0 (nelisp--tp-split-in l k len))
-           (aset n 4 (+ (aref n 4) len))
-           n)
-          ((>= k (+ lt nl))
-           (aset n 1 (nelisp--tp-split-in r (- k lt nl) len))
-           (aset n 4 (+ (aref n 4) len))
-           n)
-          (t (let* ((c (- k lt)) (pn (aref n 5)) (q (if r (aref r 5) 0))
-                    (rn (nelisp--tp-node (- nl c) (copy-sequence (aref n 3))))
-                    (x (nelisp--tp-node len nil)))
-               (aset rn 5 (if (> pn q) (+ q (% (aref rn 5) (- pn q))) pn))
-               (aset x 5 (% (aref x 5) (1+ (aref rn 5))))
-               (aset n 1 nil)
-               (aset n 2 c)
-               (nelisp--tp-fix n)
-               (aset rn 1 r)
-               (nelisp--tp-fix rn)
-               (nelisp--tp-join (nelisp--tp-join n x) rn))))))
+GNU split_interval_left/right with copy_properties.  Return the new root.
+Both new nodes get random priorities, so scattered edits keep the treap
+balanced."
+  (let ((p (nelisp--tp-split (nelisp--tp-cut n k) k)))
+    (nelisp--tp-join (nelisp--tp-join (car p) (nelisp--tp-node len nil))
+                     (cdr p))))
 
 (defun nelisp--tp-graft (root pos src len inherit)
   "GNU graft_intervals_into_buffer: the LEN characters at offset POS of ROOT get
@@ -16364,8 +16438,10 @@ point advances past TEXT instead of consulting its own
       (when (nelisp-buffer-narrow-end b)
         (setf (nelisp-buffer-narrow-end b)
               (+ (nelisp-buffer-narrow-end b) n)))
-      (setf (nelisp-buffer-modified b) t)
-      (nelisp-buffer--bump-tick b)
+      (unless (= n 0)
+        (setf (nelisp-buffer-modified b) t)
+        (setf (nelisp-buffer-tick b)
+              (+ (nelisp-buffer-tick b) (nelisp--case-modiff-ticks n))))
       (nelisp-buffer--shift-markers-on-insert-before-markers b at n)
       (when ovt
         (nelisp-buffer--shift-overlays-on-insert b at n t)
@@ -20968,11 +21044,7 @@ With STRING, return an edited copy; otherwise edit the current buffer."
              (replacement (nelisp--cc03-expand-replacement newtext literal string action)))
         (if string
             (concat (substring string 0 b) replacement (substring string e))
-          (if (nelisp-buffer-overlays nelisp--current-buffer)
-              (nelisp-ov--replace-range nelisp--current-buffer b e replacement)
-            (goto-char b)
-            (delete-region b e)
-            (insert replacement))
+          (nelisp--replace-match-region b e replacement)
           nil))))))
 
 (unless (fboundp 'check-parens)

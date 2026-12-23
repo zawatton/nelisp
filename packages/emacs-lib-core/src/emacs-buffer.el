@@ -2656,18 +2656,7 @@ Checks read-only text and shifts/shrinks text-property intervals."
     (if (emacs-buffer--native-buffer-p target)
         (progn
           (emacs-buffer--barf-if-read-only s e target)
-          ;; The plain gap-buffer primitive can count a bulk edit as one
-          ;; tick.  Keep its existing indirect-buffer edit path and supply
-          ;; the logarithmic increment only when the primitive used one.
-          (if (and (> (- e s) 1)
-                   (null (nelisp-buffer-text-properties target))
-                   (null (nelisp-buffer-overlays target)))
-              (let ((tick (nelisp-buffer-tick target)))
-                (prog1 (funcall orig start end)
-                  (when (= (nelisp-buffer-tick target) (1+ tick))
-                    (dotimes (_ (1- (nelisp--case-modiff-ticks (- e s))))
-                      (nelisp-buffer--bump-tick target)))))
-            (funcall orig start end)))
+          (funcall orig start end))
 
       (let* ((b (emacs-buffer--current))
              (ext (emacs-buffer--ensure-ext b)))

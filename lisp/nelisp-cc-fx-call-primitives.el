@@ -723,6 +723,160 @@
                          (and (= pos at) (= (nl_word_length (ptr-read-u64 m 8)) 17)))
                      (ptr-write-u64 m 24 (+ pos delta)) 0)))
              (setq off (+ off 16)))))))
+    ;; Text-property tree changes of the native edits (node layout as at `nl_tp_find_run').
+    ;; Every function checks a whole path before the first write; stores go through
+    ;; `nl_tp_vset'.  Depth is bounded by 64.
+    (defun nl_gb_tp_node_ok (n)
+      (if (/= (nl_tp_vec_len n) 6) 0
+        (if (/= (logand (nl_tp_slot n 2) 3) 1) 0
+          (if (/= (logand (nl_tp_slot n 4) 3) 1) 0
+            (if (/= (logand (nl_tp_slot n 5) 3) 1) 0
+              (if (< (nl_tp_left_total (nl_tp_slot n 0)) 0) 0
+                (if (< (nl_tp_left_total (nl_tp_slot n 1)) 0) 0 1)))))))
+    ;; The nodes along the CHILD slot chain of N, which a join walks.
+    (defun nl_gb_tp_spine_ok (n child depth)
+      (if (= n 3) 1
+        (if (> depth 64) 0
+          (if (= (nl_gb_tp_node_ok n) 0) 0
+            (nl_gb_tp_spine_ok (nl_tp_slot n child) child (+ depth 1))))))
+    ;; How [K, K+CNT) of the tree N can be deleted: 1 inside one longer interval, 2 as one
+    ;; whole interval, 0 otherwise.
+    (defun nl_gb_tp_del_kind (n k cnt depth)
+      (if (> depth 64) 0
+        (if (= (nl_gb_tp_node_ok n) 0) 0
+          (let* ((lt (nl_tp_left_total (nl_tp_slot n 0))) (len (sar (nl_tp_slot n 2) 2)))
+            (if (< k lt) (nl_gb_tp_del_kind (nl_tp_slot n 0) k cnt (+ depth 1))
+              (if (>= k (+ lt len))
+                  (nl_gb_tp_del_kind (nl_tp_slot n 1) (- (- k lt) len) cnt (+ depth 1))
+                (if (< cnt len) (if (<= (+ (- k lt) cnt) len) 1 0)
+                  (if (if (= cnt len) (= k lt) 0)
+                      (if (= (nl_gb_tp_spine_ok (nl_tp_slot n 0) 1 depth) 0) 0
+                        (if (= (nl_gb_tp_spine_ok (nl_tp_slot n 1) 0 depth) 0) 0 2))
+                    0))))))))
+    ;; The whole tree may not become empty; the Lisp path clears the slot.
+    (defun nl_gb_tp_del_ok (root s cnt len)
+      (if (= root 3) 1
+        (if (/= (nl_tp_vec_len root) 6) 0
+          (if (/= (nl_tp_left_total root) len) 0
+            (if (>= cnt len) 0 (nl_gb_tp_del_kind root s cnt 0))))))
+    ;; `nelisp--tp-join' of the adjacent trees A and B.
+    (defun nl_gb_tp_join (a b)
+      (if (= a 3) b
+        (if (= b 3) a
+          (if (> (nl_tp_slot a 5) (nl_tp_slot b 5))
+              (seq (nl_tp_vset a 1 (nl_gb_tp_join (nl_tp_slot a 1) b)) (nl_tp_fix a) a)
+            (seq (nl_tp_vset b 0 (nl_gb_tp_join a (nl_tp_slot b 0))) (nl_tp_fix b) b)))))
+    ;; Delete [K, K+CNT) as `nl_gb_tp_del_kind' allowed: shrink the interval, or remove the
+    ;; whole one as `nelisp--tp-remove-node' does.  Return the new subtree.
+    (defun nl_gb_tp_del (n k cnt)
+      (let* ((l (nl_tp_slot n 0)) (lt (nl_tp_left_total l)) (len (sar (nl_tp_slot n 2) 2)))
+        (if (< k lt)
+            (seq (nl_tp_vset n 0 (nl_gb_tp_del l k cnt)) (nl_tp_fix n) n)
+          (if (>= k (+ lt len))
+              (seq (nl_tp_vset n 1 (nl_gb_tp_del (nl_tp_slot n 1) (- (- k lt) len) cnt))
+                   (nl_tp_fix n) n)
+            (if (< cnt len)
+                (seq (nl_tp_vset n 2 (+ (shl (- len cnt) 2) 1)) (nl_tp_fix n) n)
+              (nl_gb_tp_join l (nl_tp_slot n 1)))))))
+    ;; May a node go in at offset K of the tree N?  K must be an interval boundary.
+    (defun nl_gb_tp_attach_ok (n k depth)
+      (if (= n 3) 1
+        (if (> depth 64) 0
+          (if (= (nl_gb_tp_node_ok n) 0) 0
+            (let* ((lt (nl_tp_left_total (nl_tp_slot n 0))) (end (+ lt (sar (nl_tp_slot n 2) 2))))
+              (if (<= k lt) (nl_gb_tp_attach_ok (nl_tp_slot n 0) k (+ depth 1))
+                (if (>= k end) (nl_gb_tp_attach_ok (nl_tp_slot n 1) (- k end) (+ depth 1))
+                  0)))))))
+    ;; Attach the single node M at the boundary K: a treap insertion that rotates M up while
+    ;; its priority beats its parent's, as `nelisp--tp-attach-reference' does.
+    (defun nl_gb_tp_attach (n k m)
+      (if (= n 3) m
+        (let* ((l (nl_tp_slot n 0)) (lt (nl_tp_left_total l)) (end (+ lt (sar (nl_tp_slot n 2) 2))))
+          (if (<= k lt)
+              (let* ((c (nl_gb_tp_attach l k m)))
+                (seq
+                 (nl_tp_vset n 0 c)
+                 (if (if (= c m) (> (nl_tp_slot m 5) (nl_tp_slot n 5)) 0)
+                     (seq (nl_tp_vset n 0 (nl_tp_slot m 1)) (nl_tp_fix n)
+                          (nl_tp_vset m 1 n) (nl_tp_fix m) m)
+                   (seq (nl_tp_fix n) n))))
+            (let* ((c (nl_gb_tp_attach (nl_tp_slot n 1) (- k end) m)))
+              (seq
+               (nl_tp_vset n 1 c)
+               (if (if (= c m) (> (nl_tp_slot m 5) (nl_tp_slot n 5)) 0)
+                   (seq (nl_tp_vset n 1 (nl_tp_slot m 0)) (nl_tp_fix n)
+                        (nl_tp_vset m 0 n) (nl_tp_fix m) m)
+                 (seq (nl_tp_fix n) n))))))))
+    ;; Store ROOT as the tree of the buffer record R.
+    (defun nl_gb_tp_set_root (r root)
+      (if (= (ptr-read-u64 r 80) root) 0
+        (seq (wf_dirty_fx_vector_header (ptr-read-u64 r 0))
+             (ptr-write-u64 r 80 (nl_word_canon root)))))
+    ;; (nelisp--gb-delete-interval BUFFER N): `delete-char' for a BUFFER with a tree, for a
+    ;; caller that knows it has no indirect buffers.  t when done; nil with nothing changed
+    ;; when the range needs more than one interval shrunk or removed, or the leaf declines.
+    (defun nl_gb_delete_interval_prim_w (args env)
+      (if (/= (m5_list_len args 0) 2) 3
+        (let* ((b (nl_gb_record (wf_arg_word args 0))))
+          (if (= b 0) 3
+            (let* ((r (- b 6)) (h (nl_gb_ok r)))
+              (if (= h 0) 3
+                (nl_gb_delete_interval r h (wf_arg_word args 1))))))))
+    (defun nl_gb_delete_interval (r h x)
+      (let* ((blen (sar (ptr-read-u64 r 112) 2)) (len (sar (ptr-read-u64 r 120) 2))
+             (pend (ptr-read-u64 r 104)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+             (tick (ptr-read-u64 r 96))
+             (pt (if (= pend 3) (+ blen 1) (if (= (logand pend 3) 1) (sar pend 2) -9)))
+             (lo (if (= ns 3) 1 (if (= (logand ns 3) 1) (sar ns 2) -9)))
+             (hi (if (= ne 3) (+ len 1) (if (= (logand ne 3) 1) (sar ne 2) -9))))
+        (if (if (/= (ptr-read-u64 r 56) 3) 1
+              (if (/= (logand x 3) 1) 1 (/= (logand tick 3) 1))) 3
+          (if (if (< pt 1) 1 (if (< lo 1) 1 (if (> hi (+ len 1)) 1 (if (> pt hi) 1 (< pt lo))))) 3
+            (let* ((pos (+ pt (sar x 2))))
+              (if (if (< pos lo) 1 (> pos hi)) 3
+                (let* ((res (alloc-bytes 8 8)))
+                  (if (/= (nl_gb_delete_core res r h blen len pt (if (< pt pos) pt pos) (if (< pt pos) pos pt) tick) 0)
+                      3
+                    7))))))))
+    ;; (nelisp--gb-insert-node BUFFER NODE STRING): the plain native insertion of STRING at
+    ;; point of a BUFFER with a tree, NODE (made by the caller, no plist) becoming its interval.
+    ;; t when done; nil with nothing changed when point is inside an interval or any other
+    ;; condition of the leaf fails.
+    (defun nl_gb_insert_node_prim_w (args env)
+      (if (/= (m5_list_len args 0) 3) 3
+        (let* ((b (nl_gb_record (wf_arg_word args 0))))
+          (if (= b 0) 3
+            (let* ((r (- b 6)) (h (nl_gb_ok r)) (m (wf_arg_word args 1)))
+              (if (= h 0) 3
+                (nl_gb_insert_node r h m (wf_arg_word args 2)))))))) 
+    (defun nl_gb_insert_node (r h m s0)
+      (let* ((s (nl_gb_strw s0)) (root (ptr-read-u64 r 80))
+             (ne (ptr-read-u64 r 72)) (tick (ptr-read-u64 r 96)) (pend (ptr-read-u64 r 104))
+             (len (sar (ptr-read-u64 r 120) 2)))
+        (if (/= (logand s 7) 4) 3
+          (let* ((n (logand (ptr-read-u64 (- s 4) 0) 9223372036854775807))
+                 (p (if (= pend 3) (sar (ptr-read-u64 r 112) 2) (- (sar pend 2) 1))))
+            (if (if (/= (ptr-read-u64 r 56) 3) 1
+                  (if (/= (logand tick 3) 1) 1 (if (= ne 3) 0 (/= (logand ne 3) 1)))) 3
+              (if (if (= n 0) 1 (if (< p 0) 1 (> p len))) 3
+                (if (= (nl_gb_tp_node_ok m) 0) 3
+                  (if (if (/= (nl_tp_slot m 0) 3) 1
+                        (if (/= (nl_tp_slot m 1) 3) 1
+                          (if (/= (nl_tp_slot m 3) 3) 1 (/= (sar (nl_tp_slot m 2) 2) n)))) 3
+                    (if (if (/= (nl_tp_vec_len root) 6) 1 (/= (nl_tp_left_total root) len)) 3
+                      (if (= (nl_gb_tp_attach_ok root p 0) 0) 3
+                        (let* ((stk (alloc-bytes 8 8)) (res (alloc-bytes 8 8)))
+                          (seq
+                           (ptr-write-u64 stk 0 s)
+                           (if (/= (nl_gb_insert_run stk 1 1 res r h ne tick pend) 0) 3
+                             (seq (nl_gb_tp_set_root r (nl_gb_tp_attach root p m)) 7))))))))))))))
+    ;; What a change of N characters adds to the tick word: insdel.c modiff_incr,
+    ;; elogb (N) + 1, shifted as a fixnum.  Nothing for no characters.
+    (defun nl_gb_modiff (n)
+      (let* ((v n) (inc 0))
+        (seq
+         (while (> v 0) (seq (setq inc (+ inc 4)) (setq v (sar v 1))))
+         inc)))
     ;; Plain string insert: overlays, intervals, and gap growth use Lisp.
     (defun nl_gb_insert_leaf (stk sp argc resw r h)
       (let* ((ne (ptr-read-u64 r 72)) (tick (ptr-read-u64 r 96))
@@ -758,14 +912,15 @@
                          (ptr-write-u64 r 104 3)))
                   (let* ((d (ptr-read-u64 h 24)) (p (sar (ptr-read-u64 r 144) 2))
                          (blen (sar (ptr-read-u64 r 112) 2))
-                         (k 0) (kc 0) (j 0) (bad 0) (wd 0))
+                         (k 0) (kc 0) (j 0) (bad 0) (wd 0) (mt 0))
                     (seq
                      (while (if (= bad 0) (< j argc) 0)
                        (let* ((w (heap-read-u64 (+ stk (* (+ (- sp argc) j) 8)) 0))
                               (n (nl_gb_put d (+ p k) (- w 4) uni)))
                          (if (< n 0) (setq bad 1)
                            (seq (setq k (+ k n))
-                                (setq kc (+ kc (logand (ptr-read-u64 (- w 4) 0) 9223372036854775807)))
+                                (let* ((nc (logand (ptr-read-u64 (- w 4) 0) 9223372036854775807)))
+                                  (seq (setq kc (+ kc nc)) (setq mt (+ mt (nl_gb_modiff nc)))))
                                 (setq j (+ j 1))
                                 (if (= uni 1) 0 (if (= (nl_gb_wide_p (- w 4)) 1) (setq wd 1) 0))))))
                      (if (= bad 1) -3
@@ -784,7 +939,7 @@
                             (ptr-write-u64 r 152 (+ (shl (+ zb k) 2) 1))
                             (if (= ne 3) 0 (ptr-write-u64 r 72 (+ ne (shl kc 2))))
                             (ptr-write-u64 r 40 7)
-                            (ptr-write-u64 r 96 (+ tick (shl argc 2)))
+                            (ptr-write-u64 r 96 (+ tick mt))
                             (ptr-write-u64 resw 0 3)
                             0))))))))))))
     ;; Line start and line end positions (the bodies of ids 54, 55) for the forward-line loops.
@@ -931,11 +1086,14 @@
             -3
           (if (= s e)
               (seq (ptr-write-u64 resw 0 3) 0)
+            (if (= (nl_gb_tp_del_ok (ptr-read-u64 r 80) (- s 1) (- e s) len) 0) -3
             (let* ((delta (- e s)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
                    (np (if (<= pt s) pt (if (>= pt e) (- pt delta) s))))
               (seq
                (wf_dirty_escape)
                (nl_gb_delete_text r h (- s 1) (- e 1))
+               (if (= (ptr-read-u64 r 80) 3) 0
+                 (nl_gb_tp_set_root r (nl_gb_tp_del (ptr-read-u64 r 80) (- s 1) delta)))
                (if (= ns 3) 0
                  (let* ((om (sar ns 2)))
                    (ptr-write-u64 r 64 (+ (shl (if (<= om s) om (if (>= om e) (- om delta) s)) 2) 1))))
@@ -943,10 +1101,10 @@
                  (let* ((om (sar ne 2)))
                    (ptr-write-u64 r 72 (+ (shl (if (<= om s) om (if (>= om e) (- om delta) s)) 2) 1))))
                (ptr-write-u64 r 40 7)
-               (ptr-write-u64 r 96 (+ tick 4))
+               (ptr-write-u64 r 96 (+ tick (nl_gb_modiff delta)))
                (ptr-write-u64 r 104 (if (= np s) 3 (+ (shl np 2) 1)))
                (ptr-write-u64 resw 0 3)
-               0))))))
+               0)))))))
     ;; Delete the characters at indexes [S, E) of the valid store H of record R: the gap moves to
     ;; E and grows over the range; the cache follows the text.
     (defun nl_gb_delete_text (r h s e)
@@ -1050,7 +1208,7 @@
                                             (ptr-write-u64 r 152 (+ (shl (+ zb nb) 2) 1))
                                             (if (= ne 3) 0 (ptr-write-u64 r 72 (+ ne (shl count 2))))
                                             (ptr-write-u64 r 40 7)
-                                            (ptr-write-u64 r 96 (+ tick 4))
+                                            (ptr-write-u64 r 96 (+ tick (nl_gb_modiff count)))
                                             (ptr-write-u64 resw 0 3)
                                             0)))))))))))))))))))))
     ;; Whether the three bytes at I (first byte X) are a character that is certainly two
@@ -2073,7 +2231,8 @@
     ;; hash of the regexp's bytes and the fold setting, so equal fresh strings
     ;; share a row.  A regexp is in that row or, after a later one took it, in
     ;; the row with the lowest bit flipped.  KIND 1 is a program that reads no
-    ;; syntax; any other kind declines.
+    ;; syntax, KIND 2 one which reads it (`nl_la_syntax_row'); any other
+    ;; kind declines.
     ;; `nl_smd_cache' +64 holds the symbols' compaction epoch, +72.. the symbols.
     (defun nl_la_name0 (_pad)
       ;; `nlre--la-memo'
@@ -2160,6 +2319,76 @@
       (let* ((name (alloc-bytes 16 1)))
         (seq (ptr-write-u64 name 0 7020035592162536558) (ptr-write-u64 name 8 465674789677)
              (nl_smd_word name 13))))
+    (defun nl_la_name18 (_pad)
+      ;; `parse-sexp-lookup-properties'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 7310236533904269680) (ptr-write-u64 name 8 8460978849292578936) (ptr-write-u64 name 16 8243118316935196016) (ptr-write-u64 name 24 1936025972)
+             (nl_smd_word name 28))))
+    (defun nl_la_name19 (_pad)
+      ;; `syntax-propertize-function'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 8083249266160466291) (ptr-write-u64 name 8 8820709379858788210) (ptr-write-u64 name 16 7598807797348052325) (ptr-write-u64 name 24 28271)
+             (nl_smd_word name 26))))
+    (defun nl_la_name20 (_pad)
+      ;; `syntax-propertize--done'
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 8083249266160466291) (ptr-write-u64 name 8 8820709379858788210) (ptr-write-u64 name 16 28550397348883813)
+             (nl_smd_word name 23))))
+    (defun nl_la_name21 (_pad)
+      ;; `char-property-alias-alist'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 8030604426049841251) (ptr-write-u64 name 8 7809573228505097584) (ptr-write-u64 name 16 8316297351546495337) (ptr-write-u64 name 24 116)
+             (nl_smd_word name 25))))
+    (defun nl_la_name22 (_pad)
+      ;; `default-text-properties'
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 3275362080406267236) (ptr-write-u64 name 8 8030604426084902260) (ptr-write-u64 name 16 32481125921351024)
+             (nl_smd_word name 23))))
+    (defun nl_la_name23 (_pad)
+      ;; `emacs-syntax-table--current'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 8751388474522824037) (ptr-write-u64 name 8 7089075027099874414) (ptr-write-u64 name 16 8246782936488961388) (ptr-write-u64 name 24 7630437)
+             (nl_smd_word name 27))))
+    (defun nl_la_name24 (_pad)
+      ;; `emacs-syntax-table--buffer-local'
+      (let* ((name (alloc-bytes 40 1)))
+        (seq (ptr-write-u64 name 0 8751388474522824037) (ptr-write-u64 name 8 7089075027099874414) (ptr-write-u64 name 16 7378714104018330988) (ptr-write-u64 name 24 7809632559044588133)
+             (nl_smd_word name 32))))
+    (defun nl_la_name25 (_pad)
+      ;; `emacs-syntax-table--standard-char-table'
+      (let* ((name (alloc-bytes 40 1)))
+        (seq (ptr-write-u64 name 0 8751388474522824037) (ptr-write-u64 name 8 7089075027099874414) (ptr-write-u64 name 16 7953766454941017452) (ptr-write-u64 name 24 7018969065866813796) (ptr-write-u64 name 32 28548142445374834)
+             (nl_smd_word name 39))))
+    (defun nl_la_name26 (_pad)
+      ;; `nlre--nat-cls-key'
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 7020598542115957870) (ptr-write-u64 name 8 7307984794101689716) (ptr-write-u64 name 16 121)
+             (nl_smd_word name 17))))
+    (defun nl_la_name27 (_pad)
+      ;; `nlre--nat-cls-gen'
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 7020598542115957870) (ptr-write-u64 name 8 7306858894194847092) (ptr-write-u64 name 16 110)
+             (nl_smd_word name 17))))
+    (defun nl_la_name28 (_pad)
+      ;; `nlre--syntax-cache-generation'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 8751388173909781614) (ptr-write-u64 name 8 7161113929440130158) (ptr-write-u64 name 16 8243116074773341544) (ptr-write-u64 name 24 474315584609)
+             (nl_smd_word name 29))))
+    (defun nl_la_name29 (_pad)
+      ;; `nlre--ct-seen'
+      (let* ((name (alloc-bytes 16 1)))
+        (seq (ptr-write-u64 name 0 8386596604092771438) (ptr-write-u64 name 8 474147549997)
+             (nl_smd_word name 13))))
+    (defun nl_la_name30 (_pad)
+      ;; `nelisp--chartab-lisp-epoch'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 3255381746650998126) (ptr-write-u64 name 8 3270283432187488355) (ptr-write-u64 name 16 8030029381436139884) (ptr-write-u64 name 24 26723)
+             (nl_smd_word name 26))))
+    (defun nl_la_name31 (_pad)
+      ;; `nlre--nat-syntax-state'
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 7020598542115957870) (ptr-write-u64 name 8 8674342375125101940) (ptr-write-u64 name 16 111550525633325)
+             (nl_smd_word name 22))))
     (defun nl_la_refetch (_pad)
       (seq
              (ptr-write-u64 (data-addr nl_smd_cache) 72 (nl_la_name0 0))
@@ -2179,6 +2408,20 @@
              (ptr-write-u64 (data-addr nl_smd_cache) 184 (nl_la_name14 0))
              (ptr-write-u64 (data-addr nl_smd_cache) 192 (nl_la_name15 0))
              (ptr-write-u64 (data-addr nl_smd_cache) 200 (nl_la_name16 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 216 (nl_la_name18 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 224 (nl_la_name19 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 232 (nl_la_name20 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 240 (nl_la_name21 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 248 (nl_la_name22 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 256 (nl_la_name23 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 264 (nl_la_name24 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 272 (nl_la_name25 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 280 (nl_la_name26 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 288 (nl_la_name27 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 296 (nl_la_name28 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 304 (nl_la_name29 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 312 (nl_la_name30 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 320 (nl_la_name31 0))
              (ptr-write-u64 (data-addr nl_smd_cache) 64 (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
              1))
     (defun nl_la_symbols (_pad)
@@ -2336,10 +2579,119 @@
                             (nl_la_match inhibit env buffer (ptr-read-u64 box (+ base 16)))
                           (nl_la_narrow inhibit env buffer (ptr-read-u64 box (+ base 16))))
                       0)))))))))
+    ;; A row of kind 2 is a program which reads syntax.  Everything the Lisp
+    ;; path would consult is read live here, so nothing is stamped or cached.
+    ;; 1 when value word V is that of a bound variable.
+    (defun nl_la_bound (env v)
+      (if (if (= v 0) 1 (= v 2)) 0
+        (if (= (wf_bytecode_w_unbound_p env v) 1) 0 1)))
+    ;; 1 when the class maps in the capture vector are those of the current
+    ;; buffer's syntax table and nothing moved since `nlre--nat-cls-fill'.
+    ;; The table is chosen as `emacs-syntax-table-current' chooses it.
+    (defun nl_la_maps_current (env)
+      (if (/= (nl_la_value env 23) 3) 0
+        (let* ((local (nl_la_value env 24))
+               (table (if (= (nl_la_bound env local) 1) local (nl_la_value env 25))))
+          (if (if (= table 3) 1 (= (nl_la_bound env table) 0)) 0
+            (if (/= (nl_la_value env 26) table) 0
+              (if (/= (nl_la_value env 27) (nl_la_value env 28)) 0
+                (let* ((lisp (nl_la_value env 30)))
+                  (if (/= (logand lisp 3) 1) 0
+                    (if (= (nl_la_value env 29)
+                           (nl_imm_int (+ (logand (atomic-fetch-add 268436312 0) 1099511627775)
+                                          (sar lisp 2))))
+                        table 0)))))))))
+    ;; 3 when BUFFER needs no syntax context, the context vector filled for
+    ;; one run when it does, 0 to leave the question to Lisp.
+    (defun nl_la_context (env buffer table)
+      (if (= (nl_la_value env 18) 3) 3
+        (let* ((r (- buffer 6))
+               (root (ptr-read-u64 r 80))
+               (function (nl_la_value env 19)))
+          (if (/= (nl_la_value env 21) 3) 0
+            (if (/= (nl_la_value env 22) 3) 0
+              (if (if (= function 3) (= root 3) 0) 3
+                (if (/= (ptr-read-u64 r 56) 3) 0
+                  (let* ((done (if (= function 3) 3 (nl_la_value env 20)))
+                         (state (nl_la_value env 31)))
+                    (if (if (= function 3) 0 (/= (logand done 3) 1)) 0
+                      (if (/= (nl_la_vector_p state) 1) 0
+                        (if (< (sar (ptr-read-u64 (- state 6) 0) 8) 9) 0
+                          (let* ((slots (+ (- state 6) 8))
+                                 (generation (+ (sar (ptr-read-u64 slots 48) 2) 1)))
+                            (if (>= generation 16777215) 0
+                              (seq
+                               ;; A buffer without a tree is t, as in Lisp.
+                               (ptr-write-u64 slots 0 (if (= root 3) 7 root))
+                               (ptr-write-u64 slots 24 table)
+                               (ptr-write-u64 slots 32 3)
+                               (ptr-write-u64 slots 48 (+ (* generation 4) 1))
+                               (ptr-write-u64 slots 56 (if (= function 3)
+                                                           (+ (* 1099511627776 4) 1)
+                                                         (- done 4)))
+                               (ptr-write-u64 slots 64 3)
+                               state))))))))))))))
+    ;; As `nl_la_match', after the class maps and the context are ready.
+    ;; A run which needed unpropertized text declines.
+    (defun nl_la_syntax_run (inhibit env buffer program context)
+      (let* ((caps (nl_la_value env 1))
+             (scratch (nl_la_value env 2))
+             (r (- buffer 6))
+             (chars (sar (ptr-read-u64 r 120) 2))
+             (pend (ptr-read-u64 r 104))
+             (start (if (= pend 3) (sar (ptr-read-u64 r 112) 2) (- (sar pend 2) 1)))
+             (slot (+ (+ (- caps 6) 8) (* 8 471)))
+             (slots (if (= context 3) 0 (+ (- context 6) 8))))
+        (seq
+         ;; Without a context the slot is written too: an earlier run may
+         ;; have left its context there (-3 is the fixnum -1, none).
+         (ptr-write-u64 slot 0 (if (= context 3) -3 context))
+         (let* ((found (m5_rx_buffer_search program buffer start chars
+                                            (+ (* 2 chars) 1) caps scratch env))
+                (asked (if (= context 3) 3 (ptr-read-u64 slots 64))))
+           (seq
+            (if (= context 3) 0
+              (seq (ptr-write-u64 slot 0 -3)
+                   (ptr-write-u64 slots 0 3)
+                   (ptr-write-u64 slots 24 3)
+                   (ptr-write-u64 slots 56 (+ (* 1099511627776 4) 1))))
+            (if (/= asked 3) 0
+              (if (= found -1) 3
+                (if (< found 0) 0
+                  (if (if (= inhibit 3) (= (nl_la_value env 6) 3) 0)
+                      (nl_la_publish env found (m5_rx_w (nl_bi_strptr program) 1)
+                                     chars caps buffer)
+                    7)))))))))
+    (defun nl_la_syntax_row (inhibit env box base)
+      (let* ((fold (ptr-read-u64 box (+ base 8))))
+        (if (/= (nl_la_value env 5) 3) 0
+          (if (/= (nl_la_value env 7) 7) 0
+            (if (= (nl_la_value env 8) 3) 0
+              (let* ((table (nl_la_maps_current env)))
+                (if (= table 0) 0
+                  (let* ((caps (nl_la_value env 1))
+                         (buffer (nl_la_value env 3)))
+                    (if (/= (nl_la_vector_p caps) 1) 0
+                      (if (< (sar (ptr-read-u64 (- caps 6) 0) 8) 472) 0
+                        (if (/= (m5_string_tag_p (nl_val_tag (nl_la_value env 2))) 1) 0
+                          (if (= (nl_gb_record buffer) 0) 0
+                            (let* ((r (- buffer 6)))
+                              (if (if (= (ptr-read-u64 r 64) 3) (= (ptr-read-u64 r 72) 3) 0)
+                                  (if (if (= fold 3) 1 (= (nl_la_fold_ok env buffer) 1))
+                                      (let* ((context (nl_la_context env buffer table)))
+                                        (if (= context 0) 0
+                                          (nl_la_syntax_run inhibit env buffer
+                                                            (ptr-read-u64 box (+ base 16))
+                                                            context)))
+                                    0)
+                                0))))))))))))))
     (defun nl_la_kind (inhibit env box base)
-      (if (= (ptr-read-u64 box (+ base 24)) 5)
-          (nl_la_row inhibit env box base)
-        0))
+      (let* ((kind (ptr-read-u64 box (+ base 24))))
+        (if (= kind 5)
+            (nl_la_row inhibit env box base)
+          (if (= kind 9)
+              (nl_la_syntax_row inhibit env box base)
+            0))))
     ;; 7 or nil (3) when answered; 0 to run the Lisp definition; 1 to run it
     ;; and fill the memo row.  Nothing is stored before a match.
     (defun nl_la_leaf (regexp inhibit env)

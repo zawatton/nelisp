@@ -403,3 +403,14 @@ nlre--nat-unicode-set-p
 nlre--nat-ascii-ranges-p
 nlre--nat-capture-wide-p
 nlre--nat-syntax-properties-safe-p
+nlre--nat-pending-run
+nlre--nat-pending-advance
+nlre--nat-pending-entry
+nlre--nat-pending-search
+nlre--nat-pending-looking-at
+nlre--nat-unsafe-p
+nlre--nat-unsafe-note
+# r178e: replace-match and the bare interval test
+nelisp--tp-bare-p
+nelisp--replace-match-region
+nelisp--replace-match-undo

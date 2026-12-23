@@ -778,32 +778,49 @@ Return nil, with nothing done, when another case applies."
                 (cons (cons beg end) buffer-undo-list)))))
     t))
 
+(defun files--insert-checked (strings)
+  "`insert' of STRINGS when the plain native insertion does not apply.
+Apart from `insert', so that its variables do not enlarge the frame that
+every plain insertion sets up."
+  (let ((first (car strings)))
+    (cond
+     ;; Change hooks, undo or intervals, and nothing unusual: the short path.
+     ((and (null (cdr strings)) (stringp first)
+           (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
+           (emacs-buffer-builtins--short-insert first))
+      nil)
+     ((and (null (cdr strings)) (stringp first) (consp buffer-undo-list)
+           (files--insert-recorded-string first))
+      nil)
+     ((or (not (boundp 'buffer-undo-list)) (eq buffer-undo-list t))
+      (files--insert-strings strings))
+     (t
+      (let ((beg (point))
+            (unmodified (not (files--buffer-modified-value)))
+            (cleared (and (null (cdr strings)) (stringp first)
+                          (not nelisp--tp-inherit)
+                          (null (gethash first nelisp--tp-string-properties))
+                          (fboundp 'emacs-buffer-builtins--insert-cleared)
+                          (emacs-buffer-builtins--insert-cleared (point)))))
+        ;; Earlier arguments can be inserted before a later one signals.
+        (unwind-protect
+            (files--insert-strings strings)
+          (files--record-insert beg (point) unmodified)
+          (when (and cleared (> (point) beg))
+            (emacs-buffer-builtins--record-cleared cleared beg (point)))))))))
+
 (when (files--install-fallback-function-p 'insert)
   (defun insert (&rest strings)
     "Insert any number of strings and characters at point."
     (let ((first (car strings)))
-      (cond
-       ((and (null (cdr strings)) (stringp first)
-             (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
-             (emacs-buffer-builtins--plain-edit-p)
-             (null (gethash first nelisp--tp-string-properties)))
-        ;; The native buffer maintains its own tick and modified state.
-        (unless (= (length first) 0)
-          (emacs-buffer--native-insert first)))
-       ;; In a function of its own: its variables would enlarge the frame
-       ;; that every plain insertion above sets up.
-       ((and (null (cdr strings)) (stringp first) (consp buffer-undo-list)
-             (files--insert-recorded-string first))
-        nil)
-       ((or (not (boundp 'buffer-undo-list)) (eq buffer-undo-list t))
-        (files--insert-strings strings))
-       (t
-        (let ((beg (point))
-              (unmodified (not (files--buffer-modified-value))))
-          ;; Earlier arguments can be inserted before a later one signals.
-          (unwind-protect
-              (files--insert-strings strings)
-            (files--record-insert beg (point) unmodified))))))
+      (if (and (null (cdr strings)) (stringp first)
+               (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
+               (emacs-buffer-builtins--plain-edit-p)
+               (null (gethash first nelisp--tp-string-properties)))
+          ;; The native buffer maintains its own tick and modified state.
+          (unless (= (length first) 0)
+            (emacs-buffer--native-insert first))
+        (files--insert-checked strings)))
     nil))
 
 (when (files--install-fallback-function-p 'buffer-modified-p)

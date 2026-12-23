@@ -92,8 +92,8 @@ independent of the production decoder (GNU character.h STRING_CHAR)."
     nl_gb_at nl_gb_hasb nl_gb_rscan nl_gb_fscan nl_gb_rfindb nl_gb_ffindb nl_gb_span nl_gb_rfind nl_gb_ffind nl_gb_hiscan nl_gb_fnonascii nl_gb_nonascii_w
     nl_gb_marker_pairs nl_gb_marker_address nl_gb_delete_markers_clear nl_gb_wide3 nl_gb_pcount nl_gb_count nl_gb_copy nl_gb_mcopy nl_gb_move nl_gb_grow nl_gb_dec nl_gb_strw nl_gb_highs nl_gb_need
     nl_gb_put nl_gb_wide_p nl_gb_enclen nl_gb_enc nl_gb_ascii_p nl_gb_cache_ins nl_gb_substring
-    nl_gb_insert_w nl_gb_overwrite_w nl_gb_insert_leaf nl_gb_insert_run nl_gb_bol nl_gb_eol
-    nl_gb_forward_line nl_gb_fast nl_gb_leaf_run nl_gb_delete_core nl_gb_delete_text nl_gb_delete_run
+    nl_gb_modiff nl_gb_insert_w nl_gb_overwrite_w nl_gb_insert_leaf nl_gb_insert_run nl_gb_bol nl_gb_eol
+    nl_gb_forward_line nl_gb_fast nl_gb_leaf_run nl_gb_tp_del_ok nl_gb_delete_core nl_gb_delete_text nl_gb_delete_run
     nl_gb_delete_char nl_gb_insert_char nl_gb_column nl_gb_record nl_gb_wprim nl_gb_wprim_more
     nl_gb_bufsub_w nl_gb_slow_w nl_gb_prim_w nl_gb_wprim_w
     nl_gb_cont nl_gb_utf8_chars nl_gb_insert_file_done nl_gb_insert_file_read nl_gb_insert_file))

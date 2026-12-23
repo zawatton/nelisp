@@ -22,8 +22,9 @@ Limits (text search, not a call graph): top-level forms are found by a column-0
 "(defun|defsubst|cl-defun|cl-defsubst"; strings and comments are blanked, then
 callers are matched by whole-symbol tokens, so a quoted symbol or a funcall
 target counts as a call, and calls built dynamically or through macros are
-missed.  Callers that are themselves new have no known tier and are skipped, as
-are callers outside the scanned files.  Overloaded names defined twice use the
+missed, as are callers outside the scanned files.  For ADDED functions a second
+pass follows new callers transitively and also reads defuns inside (when ...)
+and wrappers installed by top-level forms.  Overloaded names defined twice use the
 last definition.
 """
 import re
@@ -57,6 +58,73 @@ def defuns(text):
     return out
 
 
+def blank(text):
+    """TEXT with strings, comments and character literals blanked, same length."""
+    return SKIP.sub(lambda m: re.sub(r'[^\n]', ' ', m.group(0)), text)
+
+
+def inner_regions(text):
+    """(name, tokens) of indented defuns, and (None, tokens) of the rest of
+    every column-0 form that is not itself a defun (defalias, when ...)."""
+    text = blank(text)
+    tops = [m.start() for m in re.finditer(r'^\(', text, re.M)] + [len(text)]
+    for a, b in zip(tops, tops[1:]):
+        form = text[a:b]
+        if DEF.match(form) or re.match(r'\((defvar|defconst|defcustom|defmacro|provide|require|declare)', form):
+            continue
+        rest = form
+        for m in re.finditer(r'\((?:cl-)?defun\s+(\S+)', form):
+            depth, i = 0, m.start()
+            while i < len(form):
+                depth += (form[i] == '(') - (form[i] == ')')
+                i += 1
+                if depth == 0:
+                    break
+            yield m.group(1), set(TOKEN.findall(form[m.start():i])) - {m.group(1)}
+            rest = rest[:m.start()] + ' ' * (i - m.start()) + rest[i:]
+        yield None, set(TOKEN.findall(rest))
+
+
+def hot_new_callees(head, where, callees, pinned, tiers, allow, cells, known):
+    """Added functions without a pin that hot code reaches: from a pinned or
+    fast caller, an installed wrapper, or another such new function."""
+    added = {n for n, k in callees.items() if k == 'added'}
+    if not added:
+        return []
+    refs = {}  # caller -> added names it mentions
+    seeds = {}  # added name -> (caller, tier)
+    for f, d in head.items():
+        for caller, (_, toks, _) in d.items():
+            hit = toks & added
+            if hit:
+                refs.setdefault(caller, set()).update(hit)
+        for caller, toks in inner_regions((ROOT / f).read_text(errors='replace')):
+            hit = toks & added
+            if caller is not None and hit:
+                refs.setdefault(caller, set()).update(hit)
+            elif hit:
+                for n in hit:
+                    seeds.setdefault(n, ('(top-level form)', f))
+    for caller, names in refs.items():
+        if caller in pinned or tiers.get(caller) in FAST:
+            for n in names:
+                seeds.setdefault(n, (caller, 'pinned' if caller in pinned else tiers[caller]))
+    todo, reached = list(seeds), dict(seeds)
+    while todo:
+        n = todo.pop()
+        for m in refs.get(n, ()):
+            if m not in reached:
+                reached[m] = (n, 'new')
+                todo.append(m)
+    out = []
+    for n in sorted(reached):
+        if n in pinned or n in allow or n in known or cells.get(n) in ('bytecode', 'subr'):
+            continue
+        caller, tier = reached[n]
+        out.append((n, caller, tier, '%s:%d' % where[n]))
+    return out
+
+
 def main():
     if len(sys.argv) != 2:
         print('usage: tier-precheck.py BASE_REF', file=sys.stderr)
@@ -66,7 +134,9 @@ def main():
         print(f'tier-precheck: unknown base {base}', file=sys.stderr)
         return 2
     files = sorted({str(p.relative_to(ROOT)) for g in GLOBS for p in ROOT.glob(g)})
-    pinned = {l.strip() for l in (ROOT / 'tools/ai/compall-baked-pin.txt').read_text().splitlines()
+    # Both harvests: compall2-pin.txt (boot image) and compall-baked-pin.txt.
+    pinned = {l.strip() for name in ('compall-baked-pin.txt', 'compall2-pin.txt')
+              for l in (ROOT / 'tools/ai' / name).read_text().splitlines()
               if l.strip() and not l.startswith('#')}
     cells = {}
     for l in (ROOT / 'test/nelisp-prelude-bytecode-parity-fixtures.tsv').read_text().splitlines():
@@ -136,6 +206,12 @@ def main():
                 seen.add(caller)
                 cf, cl = where[callee]
                 suspects.append((callee, caller, tier, f'{cf}:{cl}'))
+    # Second pass: a NEW function reached only through other new functions, a
+    # function defined inside (when ...) or an anonymous wrapper has no known
+    # caller tier.  2026-12-23: the whole short edit path (short-insert-do,
+    # short-delete-text ...) ran in the FX interpreter and nothing said so.
+    suspects += hot_new_callees(head, where, callees, pinned, tiers, allow, cells,
+                                {x[0] for x in suspects})
     for s in suspects:
         print('\t'.join(s))
     if suspects:
