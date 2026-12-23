@@ -1268,11 +1268,21 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
     (selfgate-prim1-repeat n "a\\.b\\[cd]\\?"
       (regexp-quote "a.b[cd]?"))))
 
+(when (string-prefix-p "fmt-" (or (getenv "SELFGATE_ROW") ""))
+  (load (expand-file-name "../../../bench/census/fmt1.el"
+                          (file-name-directory load-file-name))
+        nil t t))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
-  (funcall (intern (concat "selfgate-" (getenv "SELFGATE_ROW")))
-           (string-to-number (getenv "SELFGATE_N"))))
+  (let ((row (getenv "SELFGATE_ROW"))
+        (n (string-to-number (getenv "SELFGATE_N"))))
+    (if (string-prefix-p "fmt-" row)
+        (progn
+          (fmt1-run (intern row) n)
+          (princ "IR-ROW-COMPLETE\n"))
+      (funcall (intern (concat "selfgate-" row)) n))))
 
 (defun selfgate-tadd (n)
   "Add a list4 timestamp and a one-second list4 timestamp."
