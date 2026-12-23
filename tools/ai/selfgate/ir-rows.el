@@ -1669,3 +1669,10 @@ Setup is the same at every N and cancels in the N minus 0 difference."
   (defun selfgate-rxcls-fill-ja (n)
     (selfgate-rxcls-fill
      n "日本語の文章を編集するとき、行の途中で改行します。括弧（日本語）や句読点の位置を調べます。" 42)))
+(when (member (getenv "SELFGATE_ROW") '("call1-bc1" "call1-bc3" "call1-fib"))
+  (load (expand-file-name "../../../bench/callpath/call1.el"
+                          (file-name-directory load-file-name))
+        nil t t)
+  (defun selfgate-call1-bc1 (n) (call1-gate 'bc1 n))
+  (defun selfgate-call1-bc3 (n) (call1-gate 'bc3 n))
+  (defun selfgate-call1-fib (n) (call1-gate 'fib n)))

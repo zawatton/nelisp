@@ -341,3 +341,9 @@ rxcls-alnum	20	1702963	verify
 rxcls-range	20	1287088	verify
 rxcls-fill-en	4	112860458	verify
 rxcls-fill-ja	4	170270623	verify
+ptcf	2000	4073
+atcf	2000	1524
+# Byte-code call entries on 2ef581a7a (Cloud CPU 4, Callgrind).
+call1-bc1	50000	310	verify
+call1-bc3	50000	333	verify
+call1-fib	6	70650249	verify
