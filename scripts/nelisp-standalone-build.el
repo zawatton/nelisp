@@ -4032,7 +4032,7 @@ twice appears twice; readers keep the last occurrence of each unit."
          (defuns (nelisp-aot-compiler--collect-defuns ir))
          (unit-data
           (when (and (memq (nelisp-standalone-arena-rewrite-target)
-                           '(linux-x86_64 macos-aarch64 linux-aarch64))
+                           '(linux-x86_64 macos-aarch64 linux-aarch64 windows-x86_64))
                      (eq (car-safe source) 'seq)
                      (cl-some (lambda (form) (eq (car-safe form) 'data-blob))
                               (cdr source)))
