@@ -36,6 +36,7 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
 
 (defvar nelisp--initial-obarray)
 (defvar nelisp--apropos-mapatoms-owner)
+(defvar nelisp-eln-system-loader--private-copy-root)
 (declare-function nelisp--intern-table-symbols nil (&rest arguments))
 
 (define-hash-table-test 'nelisp-comp--lambda-equal #'equal #'sxhash-equal)
@@ -64,7 +65,8 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
     (unwind-protect
         ;; This private check precedes publishing the availability feature.
         (cl-letf (((symbol-function 'comp-ensure-native-compiler) #'ignore))
-          (let* ((path (setq output (expand-file-name "probe.eln" directory)))
+          (let* ((nelisp-eln-system-loader--private-copy-root directory)
+                 (path (setq output (expand-file-name "probe.eln" directory)))
                  (function (comp--native-compile 'nelisp-comp--probe-leaf nil path)))
             (and (native-comp-function-p function)
                  (eq function (symbol-function 'nelisp-comp--probe-leaf))
