@@ -39,6 +39,7 @@ class Controls(unittest.TestCase):
 
     def test_identity_and_digest(self):
         r = accept.diff.compare(self.a, self.b)
+        self.assertEqual(len(r['sections']), 5)
         self.assertTrue(all(s['equal'] for s in r['sections']))
         self.assertEqual(r['image_sha256'][0], r['image_sha256'][1])
         self.assertEqual([], accept.validate(r, r))
@@ -64,6 +65,23 @@ class Controls(unittest.TestCase):
         struct.pack_into('<Q', data, 24, 1)
         self.b.write_bytes(data)
         with self.assertRaisesRegex(ValueError, 'relocation count'):
+            accept.diff.compare(self.a, self.b)
+
+    def test_mapped_slots_and_exact_file_end(self):
+        data = fixture()
+        slots_off = (len(data) + 4095) & -4096
+        struct.pack_into('<Q', data, 64, 0x36425553)
+        struct.pack_into('<2Q', data, 96, slots_off, 1 << 24)
+        struct.pack_into('<Q', data, 5176, 6)
+        self.b.write_bytes(data)
+        with self.b.open('r+b') as stream:
+            stream.truncate(slots_off + (1 << 24))
+        result = accept.diff.compare(self.a, self.b)
+        self.assertEqual(result['sections'][-1]['name'], 'slots')
+        self.assertEqual(result['sections'][-1]['length_delta'], 1 << 24)
+        with self.b.open('r+b') as stream:
+            stream.truncate(self.b.stat().st_size - 1)
+        with self.assertRaisesRegex(ValueError, 'mapped intern extent'):
             accept.diff.compare(self.a, self.b)
 
     def test_code_comparison_is_streamed_and_exact(self):

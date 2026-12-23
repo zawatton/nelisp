@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record Linux r178 startup timings, end-of-startup page residency, or image occupancy."""
+"""Record Linux startup timings, end-of-startup residency, or image occupancy."""
 
 import argparse
 import ctypes
@@ -26,9 +26,34 @@ def check_status(status):
         raise RuntimeError(f"process exit status {os.waitstatus_to_exitcode(status)}")
 
 
-def timings(command, count):
+def evict(path):
+    """Advise away a file's clean cache and count any pages still resident."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.mmap.restype = ctypes.c_void_p
+    with open(path, "rb") as stream:
+        fd = stream.fileno()
+        length = os.fstat(fd).st_size
+        if not length:
+            return 0
+        os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+        mapped = libc.mmap(None, ctypes.c_size_t(length), 1, 2, fd, 0)
+        if mapped == ctypes.c_void_p(-1).value:
+            raise OSError(ctypes.get_errno(), f"mmap {path}")
+        try:
+            residency = ctypes.create_string_buffer((length + PAGE - 1) // PAGE)
+            if libc.mincore(ctypes.c_void_p(mapped), ctypes.c_size_t(length), residency):
+                raise OSError(ctypes.get_errno(), f"mincore {path}")
+            return sum(value & 1 for value in residency.raw)
+        finally:
+            libc.munmap(ctypes.c_void_p(mapped), ctypes.c_size_t(length))
+
+
+def timings(command, count, eviction_files=()):
     rows = []
+    before_start = {path: [] for path in eviction_files}
     for _ in range(count):
+        for path, pages in before_start.items():
+            pages.append(evict(path))
         start = time.monotonic_ns()
         with subprocess.Popen(command, stdout=subprocess.DEVNULL) as child:
             _, status, usage = os.wait4(child.pid, 0)
@@ -38,6 +63,8 @@ def timings(command, count):
                      usage.ru_minflt, usage.ru_majflt, usage.ru_maxrss))
     print("wall_ms sys_ms minflt majflt maxrss_KiB")
     print(*(round(statistics.median(column), 3) for column in zip(*rows)))
+    for path, pages in before_start.items():
+        print(f"resident before exec {path}: median={statistics.median(pages)} max={max(pages)}")
 
 
 def image(path):
@@ -45,8 +72,8 @@ def image(path):
         magic, heap_bytes = struct.unpack("<2Q", stream.read(16))
         stream.seek(64)
         submagic, _, _, heap_offset = struct.unpack("<4Q", stream.read(32))
-        if magic != 1179407692 or submagic != 0x35425553:
-            raise ValueError(f"{path}: expected a version 5 cold image")
+        if magic != 1179407692 or submagic not in (0x35425553, 0x36425553):
+            raise ValueError(f"{path}: expected a Linux v5 or v6 cold image")
         stream.seek(heap_offset + heap_bytes)
         sentinel, count = struct.unpack("<2Q", stream.read(16))
         if sentinel != 1397773107:
@@ -103,7 +130,7 @@ def pagemap(pid):
             for word0, _ in struct.iter_unpack("<2Q", memory.read(PAGE)):
                 live += 0 < word0 < TOMBSTONE
                 removed += bool(word0 & TOMBSTONE)
-    print(f"live={live} removed={removed}")
+    print(f"resident_live={live} resident_removed={removed}")
 
 
 def at_exit(command):
@@ -167,10 +194,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["time", "pages", "image"])
     parser.add_argument("--runs", type=int, default=31)
+    parser.add_argument("--evict", action="append", default=[], metavar="FILE",
+                        help="advise away FILE from the page cache before each timed run")
     parser.add_argument("args", nargs="+")
     args = parser.parse_intermixed_args()
     if args.mode == "time":
-        timings(args.args, args.runs)
+        timings(args.args, args.runs, args.evict)
     elif args.mode == "pages":
         at_exit(args.args)
     else:

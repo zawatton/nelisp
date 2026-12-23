@@ -60,7 +60,7 @@
              ;; The source text: header size (64, or the cold-image dense/sparse
              ;; choice), table bytes RW, payload, trailer ESZ and the 48 bytes.
              (regexp-quote
-              (concat "(wf_write_int_w 0 (+ ,(if (nelisp-standalone--cold-v5-p) "
+              (concat "(wf_write_int_w 0 (+ ,(if (nelisp-standalone--cold-mapped-p) "
                       "'(if (= dense 1) 64 5120) 64) "
                       "(+ rw (+ ctotal (+ esz 48)))))"))
              body))

@@ -106,10 +106,10 @@ def image(path):
     if u(trailer) != 1195655758 or u(trailer + 8) != version or u(reloc) != 1380732980:
         raise ValueError('invalid trailer/relocations')
     reloc_end = reloc + 16 + u(reloc + 8)
-    slots_off = reloc_end
     if version == 6:
         slots_off, slots_size = u(96), u(104)
-        if (slots_size != 1 << 24 or slots_off != (reloc_end + 4095) & -4096
+        aligned_end = (reloc_end + 4095) & -4096
+        if (slots_size != 1 << 24 or slots_off != aligned_end
                 or slots_off + slots_size != len(data)):
             raise ValueError('invalid mapped intern extent')
     elif reloc_end != len(data):
@@ -136,8 +136,10 @@ def image(path):
         raise ValueError('invalid relocation count')
     sections = [('header', 0, 5120), ('arena', 5120, end),
                 ('intern', end, trailer), ('trailer', trailer, reloc),
-                ('relocations', reloc, reloc_end),
-                ('slot-padding', reloc_end, slots_off), ('slots', slots_off, len(data))]
+                ('relocations', reloc, reloc_end)]
+    if version == 6:
+        sections.extend([('slot-padding', reloc_end, slots_off),
+                         ('slots', slots_off, len(data))])
     return data, sections, pointers, count
 
 
@@ -164,6 +166,10 @@ def compare(left, right, regions=None):
     ca, cb = (collections.Counter(x[0] for x in blocks(data, ptrs))
               for data, ptrs in ((a, pa), (b, pb)))
     ka, kb = layout(a, pa), layout(b, pb)
+    if len(sa) < len(sb):
+        sa.extend((name, len(a), len(a)) for name, _, _ in sb[len(sa):])
+    elif len(sb) < len(sa):
+        sb.extend((name, len(b), len(b)) for name, _, _ in sa[len(sb):])
     def digest(data):
         h = hashlib.sha256()
         for off in range(0, len(data), 65536):
