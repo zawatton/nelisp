@@ -253,7 +253,9 @@
      (nelisp--native-loader-p
       (let ((system-type 'windows-nt)) (nelisp--native-loader-p)))
      (nelisp-comp--find-linker
-      (let ((process-environment '("PATH="))) (nelisp-comp--find-linker t)))))
+      (let ((process-environment '("PATH="))) (nelisp-comp--find-linker t)))
+     (nelisp-comp--check-availability
+      (let ((nelisp-comp--available t)) (nelisp-comp--check-availability)))))
   "One deterministic, meaningful invocation for each selected prelude defun.")
 
 (defun nelisp-prelude-bytecode-parity--host-source-defuns ()

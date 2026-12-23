@@ -22465,43 +22465,47 @@ When ANY is non-nil, only a usable pathname is needed, not search order."
 (defvar nelisp-comp--loading nil)
 (defvar after-load-alist nil)
 
+(defun nelisp-comp--check-availability ()
+  "Settle an uncached or unavailable native compiler capability."
+  (when (eq nelisp-comp--available 'unprobed)
+    (setq nelisp-comp--available
+          (let ((saved-match-data (match-data)))
+            (unwind-protect
+                (save-excursion
+                  (condition-case nil
+                      (when (nelisp--native-loader-p)
+                        (let* ((home (getenv "NELISP_HOME"))
+                               (dir (expand-file-name
+                                     "lisp" (if (and home (not (equal home "")))
+                                                home
+                                              (expand-file-name ".." invocation-directory))))
+                               (source (concat dir "/nelisp-comp.el"))
+                               (suffixes (get-load-suffixes)))
+                          ;; Only existence matters. Check the installed
+                          ;; library first if its directory is on load-path.
+                          (when (or (and (or (member dir load-path)
+                                             (member (file-name-as-directory dir) load-path))
+                                         (member ".el" suffixes)
+                                         (file-regular-p source)
+                                         (file-readable-p source))
+                                    (locate-file "nelisp-comp" load-path suffixes))
+                            (if (nelisp-comp--find-linker t) t 'no-linker))))
+                    (error nil)))
+              (set-match-data saved-match-data)))))
+  ;; GNU's guard calls this before the first compiler pass. Give that
+  ;; guard the linker diagnostic while ordinary capability queries return nil.
+  (when (and (eq nelisp-comp--available 'no-linker)
+             (featurep 'comp-common)
+             (backtrace-frame 0 'comp-ensure-native-compiler))
+    (signal 'native-compiler-error '("Cannot find linker program ld")))
+  (eq nelisp-comp--available t))
+
 (unless (fboundp 'native-comp-available-p)
   (defun native-comp-available-p ()
     "Return non-nil if this process has the tools for native compilation."
     (if (eq nelisp-comp--available t)
         t
-      (when (eq nelisp-comp--available 'unprobed)
-        (setq nelisp-comp--available
-              (let ((saved-match-data (match-data)))
-                (unwind-protect
-                    (save-excursion
-                      (condition-case nil
-                          (when (nelisp--native-loader-p)
-                            (let* ((home (getenv "NELISP_HOME"))
-                                   (dir (expand-file-name
-                                         "lisp" (if (and home (not (equal home "")))
-                                                    home
-                                                  (expand-file-name ".." invocation-directory))))
-                                   (source (concat dir "/nelisp-comp.el"))
-                                   (suffixes (get-load-suffixes)))
-                              ;; Only existence matters. Check the installed
-                              ;; library first if its directory is on load-path.
-                              (when (or (and (or (member dir load-path)
-                                                 (member (file-name-as-directory dir) load-path))
-                                             (member ".el" suffixes)
-                                             (file-regular-p source)
-                                             (file-readable-p source))
-                                        (locate-file "nelisp-comp" load-path suffixes))
-                                (if (nelisp-comp--find-linker t) t 'no-linker))))
-                        (error nil)))
-                  (set-match-data saved-match-data)))))
-      ;; GNU's guard calls this before the first compiler pass. Give that
-      ;; guard the linker diagnostic while ordinary capability queries return nil.
-      (when (and (eq nelisp-comp--available 'no-linker)
-                 (featurep 'comp-common)
-                 (backtrace-frame 0 'comp-ensure-native-compiler))
-        (signal 'native-compiler-error '("Cannot find linker program ld")))
-      (eq nelisp-comp--available t)))
+      (nelisp-comp--check-availability)))
   (autoload 'comp-ensure-native-compiler "comp-common")
   (autoload 'native--compile-async-skip-p "nelisp-comp")
   (autoload 'native-elisp-load "emacs-cc-comp-2")

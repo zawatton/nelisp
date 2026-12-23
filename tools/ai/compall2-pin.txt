@@ -417,4 +417,5 @@ nelisp--replace-match-region
 nelisp--replace-match-undo
 nelisp-comp--spill-lap
 nelisp-comp--find-linker
+nelisp-comp--check-availability
 nelisp-eln-registration-subr-info
