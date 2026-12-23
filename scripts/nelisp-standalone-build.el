@@ -15578,6 +15578,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--json-integer-prefix") :word . (nl_json_integer_prefix_w args env))
     ((:lit "nelisp--json-reader") :word . (nl_json_reader_w args env))
     ((:lit "nelisp--json-writer") :word . (nl_json_writer_w args env))
+    ((:lit "nelisp--json-insert-bytes") :word . (nl_json_insert_bytes_w args env))
     ((:lit "nelisp--json-encode-integer-prefix") :word . (nl_json_encode_integer_prefix_w args env))
     ((:lit "nelisp--gb-find-nonascii") :word . (nl_gb_nonascii_w args env))
     ((:lit "set-match-data") :word . (nl_smd_w args env))
@@ -50467,6 +50468,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--syscall-statx-buf nelisp-process-write
       nelisp-socket-recv nelisp-socket-send nelisp-spin-until
       nelisp-thread-atomic-add nelisp-thread-join
+      nelisp--json-insert-bytes
       nelisp--native-sub-char-table-slot nelisp--expand-clean-file-name nelisp--file-name-slice nelisp--file-attribute-list
       nl--nthcdr nl-write-file nth nthcdr ptr-read-bytes ptr-read-u32 ptr-read-u64
       ptr-read-u8 ptr-write-bytes rassoc remhash set set-char-table-parent setcar setcdr
@@ -57843,7 +57845,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--gb-char" "nelisp--gb-move" "nelisp--gb-reserve" "nelisp--gb-insert" "nelisp--gb-delete"
     "nelisp--gb-substring" "nelisp--gb-find-char" "nelisp--gb-count-nl" "nelisp--gb-overwrite" "nelisp--gb-insert-file"
     "nelisp--gb-find-nonascii"
-    "nelisp--json-integer-prefix" "nelisp--json-encode-integer-prefix" "nelisp--json-reader" "nelisp--json-writer"
+    "nelisp--json-integer-prefix" "nelisp--json-encode-integer-prefix" "nelisp--json-reader" "nelisp--json-writer" "nelisp--json-insert-bytes"
     ;; match state
     "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at"
     ;; List search hot paths

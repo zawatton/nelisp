@@ -36,4 +36,13 @@
 (writer-collection-with-objects (t 212001 t))
 (writer-sentinel-identity ("[null,1.25,false,\"x\"]" ("[null]" "{\"a\":7}")))
 (writer-many-duplicate-symbol-keys (70 1 1 1 t))
+(insert-gap-markers-and-representation (("X[\"é日本😀\",{},null,false]YZz" 33 33 2 36 (2 3 33 35)) ("X[\"é日本😀\",{},null,false]YZz" 25 33 2 28 (2 3 25 27))))
+(insert-hook-point-and-error ((wrong-type-argument json-value-p unexpected) ("abcd" 3 nil nil) "ab\"€😀\"cd" 7 ((before 3 3 3) (after 3 7 0 3))))
+(insert-read-only-and-undo ((wrong-type-argument json-value-p unexpected) buffer-read-only "ab{}cd" 5 ((3 . 5))))
+(insert-float-format-in-hooks ("1.234" (nil "%.4f") "%.7f"))
+(insert-before-hook-moves-point ("a\"é\"bcd" 5 ((2 5 0 2))))
+(insert-combined-change-hooks ("x1\"€\"2y" 7 ((2 6 0 6))))
+(insert-inherits-sticky-properties ("a\"é\"b" 5 (bold bold bold bold nil)))
+(insert-unbinds-float-format-before-after-hooks ("[1.235]" "%.2e" ((let nil) (before nil) (set "%.3e") (unlet "%.3e") (after "%.3e") (set "%.2e"))))
+(insert-change-hook-error-state ((before-change-functions (error "change") nil nil "abcdef" 3) (after-change-functions (error "change") nil t "ab[1]cdef" 3)))
 PAR-JSON1-COMPLETE

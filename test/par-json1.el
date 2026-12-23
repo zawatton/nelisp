@@ -505,4 +505,144 @@
      (list (hash-table-count result) (gethash "k0" result) (gethash "k17" result)
            (gethash "k69" result) (string-prefix-p "{\"k0\":1," bytes)))))
 
+(par-json1-report
+ 'insert-gap-markers-and-representation
+ (lambda ()
+   (mapcar
+    (lambda (mode)
+      (with-temp-buffer
+        (set-buffer-multibyte mode)
+        (insert "aXYZz")
+        (goto-char 3)
+        (insert "x")
+        (delete-char -1)
+        (let ((before (copy-marker 2)) (plain (copy-marker 3))
+              (moving (copy-marker 3 t)) (after (copy-marker 5)))
+          (narrow-to-region 2 6)
+          (json-insert ["é日本😀" nil :x :y] :null-object :x :false-object :y)
+          (list (if mode (buffer-string) (decode-coding-string (buffer-string) 'utf-8))
+                (point) (position-bytes (point)) (point-min) (point-max)
+                (mapcar #'marker-position (list before plain moving after))))))
+    '(nil t))))
+
+(par-json1-report
+ 'insert-hook-point-and-error
+ (lambda ()
+   (with-temp-buffer
+     (insert "abcd")
+     (goto-char 3)
+     (set-buffer-modified-p nil)
+     (let* ((events nil)
+            (before-change-functions
+             (list (lambda (beg end) (push (list 'before beg end (point)) events))))
+            (after-change-functions
+             (list (lambda (beg end old) (push (list 'after beg end old (point)) events))))
+            (failure (condition-case err (json-insert [unexpected]) (error err)))
+            (untouched (list (buffer-string) (point) (buffer-modified-p) events)))
+       (json-insert "€😀")
+       (list failure untouched (buffer-string) (point) (nreverse events))))))
+
+(par-json1-report
+ 'insert-read-only-and-undo
+ (lambda ()
+   (with-temp-buffer
+     (buffer-enable-undo)
+     (insert "abcd")
+     (goto-char 3)
+     (setq buffer-undo-list nil)
+     (let* ((buffer-read-only t)
+            (invalid (condition-case err (json-insert 'unexpected) (error err)))
+            (read-only (condition-case err (json-insert 1) (error (car err))))
+            (inhibit-read-only t))
+       (json-insert nil)
+       (list invalid read-only (buffer-string) (point) buffer-undo-list)))))
+
+(par-json1-report
+ 'insert-float-format-in-hooks
+ (lambda ()
+   (with-temp-buffer
+     (let* ((float-output-format "%.4f")
+            (events nil)
+            (before-change-functions
+             (list (lambda (&rest _) (push float-output-format events))))
+            (after-change-functions
+             (list (lambda (&rest _)
+                     (push float-output-format events)
+                     (setq float-output-format "%.7f")))))
+       (json-insert 1.234)
+       (list (buffer-string) (nreverse events) float-output-format)))))
+
+(par-json1-report
+ 'insert-before-hook-moves-point
+ (lambda ()
+   (with-temp-buffer
+     (insert "abcd")
+     (goto-char 3)
+     (let ((events nil)
+           (before-change-functions (list (lambda (&rest _) (garbage-collect) (goto-char 2)))))
+       (let ((after-change-functions
+              (list (lambda (beg end old) (push (list beg end old (point)) events)))))
+         (json-insert "é"))
+       (list (buffer-string) (point) events)))))
+
+(par-json1-report
+ 'insert-combined-change-hooks
+ (lambda ()
+   (with-temp-buffer
+     (insert "xy")
+     (goto-char 2)
+     (let* ((events nil)
+            (after-change-functions
+             (list (lambda (beg end old) (push (list beg end old (point)) events)))))
+       (combine-after-change-calls
+         (json-insert 1)
+         (json-insert "€"))
+       (let ((inhibit-modification-hooks t)) (json-insert 2))
+       (list (buffer-string) (point) events)))))
+
+(par-json1-report
+ 'insert-inherits-sticky-properties
+ (lambda ()
+   (with-temp-buffer
+     (insert "ab")
+     (put-text-property 1 2 'face 'bold)
+     (goto-char 2)
+     (json-insert "é")
+     (list (buffer-substring-no-properties (point-min) (point-max))
+           (point)
+           (mapcar (lambda (pos) (get-text-property pos 'face)) '(1 2 3 4 5))))))
+
+(par-json1-report
+ 'insert-unbinds-float-format-before-after-hooks
+ (lambda ()
+   (with-temp-buffer
+     (let* ((float-output-format "%.3e")
+           events
+           (watch (lambda (_symbol new operation _where)
+                    (push (list operation new) events))))
+       (setq-local before-change-functions
+                   (list (lambda (&rest _) (push (list 'before float-output-format) events))))
+       (setq-local after-change-functions
+                   (list (lambda (&rest _)
+                           (push (list 'after float-output-format) events)
+                           (setq float-output-format "%.2e"))))
+       (add-variable-watcher 'float-output-format watch)
+       (unwind-protect
+           (progn (json-insert [1.235])
+                  (list (buffer-string) float-output-format (nreverse events)))
+         (remove-variable-watcher 'float-output-format watch))))))
+
+
+(par-json1-report
+ 'insert-change-hook-error-state
+ (lambda ()
+   (mapcar
+    (lambda (hook)
+      (with-temp-buffer
+        (insert "abcdef") (goto-char 3)
+        (let ((deactivate-mark nil))
+          (set (make-local-variable hook) (list (lambda (&rest _) (error "change"))))
+          (list hook (condition-case err (json-insert [1]) (error err))
+                (symbol-value hook) deactivate-mark (buffer-string) (point)))))
+    '(before-change-functions after-change-functions))))
 (princ "PAR-JSON1-COMPLETE\n")

@@ -463,3 +463,11 @@ nelisp--syntax-ready-before
 nelisp--syntax-skip-forward
 nelisp--gb-find-nonascii-reference
 nelisp--syntax-propertize-at
+
+# JSON insertion
+emacs-cc-json-1-insert
+emacs-cc-json-1--insert-native
+emacs-cc-json-1--change
+emacs-cc-json-1--prepare
+emacs-cc-json-1--insert-with-format
+emacs-cc-json-1--write-gap

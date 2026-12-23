@@ -302,9 +302,47 @@
               (nl_json_write_room j (+ (* (ptr-read-u64 view 24) 10) 1))
               (m5_push_bignum (ptr-read-u64 j 8) view))))
           (t (nl_json_write_error j 1 object))))))
+    ;; Transfer ownership of the builder's bytes to a rooted byte carrier.
+    ;; The bit vector is private to the insertion wrapper and is never
+    ;; returned by json-insert.  Writing into the gap performs the only copy.
+    (defun nl_json_write_packet (j)
+      (let* ((box (nl_json_write_box j))
+             (size (ptr-read-u64 box 16))
+             (body (nl_bv_write_sexp_w
+                    0 (nl_bv_write_box (alloc-bytes 32 8) (ptr-read-u64 box 8)
+                                       size (* size 8))))
+             (n (- size (ptr-read-u64 j 32))))
+        (wf_bytecode_w_cons2 body (+ (shl n 2) 1))))
+    (defun nl_json_insert_bytes_w (args _env)
+      (let* ((buffer (nl_gb_record (wf_arg_word args 0)))
+             (packet (wf_arg_word args 1)))
+        (if (or (= buffer 0) (/= (nl_val_tag packet) 7)) 3
+          (let* ((r (- buffer 6)) (body (nl_cons_car_word packet))
+                 (chars (nl_cons_cdr_word packet)))
+            (if (or (/= (nl_val_tag body) 10) (/= (logand chars 3) 1)
+                    (= (nl_gb_ok r) 0) (/= (ptr-read-u64 r 104) 3)) 3
+              (let* ((bytes (nl_word_payload body)) (size (ptr-read-u64 bytes 16))
+                     (unicode (sar chars 2))
+                     (uni (if (= (ptr-read-u64 r 32) 3) 0 1))
+                     (n (if (= uni 1) size unicode)))
+                (if (or (<= unicode 0) (> unicode size) (= (nl_gb_grow r size) 0)) 3
+                  (let* ((h (nl_gb_ok r)) (d (ptr-read-u64 h 24))
+                         (at (sar (ptr-read-u64 r 112) 2))
+                         (gb (sar (ptr-read-u64 r 144) 2)))
+                    (seq
+                     (nl_gb_mcopy (ptr-read-u64 bytes 8) (+ d gb) size)
+                     (wf_dirty_escape)
+                     (if (and (= uni 0) (< n size)) (ptr-write-u64 r 136 7) 0)
+                     (nl_gb_cache_ins r at n size)
+                     (ptr-write-u64 r 112 (+ (ptr-read-u64 r 112) (shl n 2)))
+                     (ptr-write-u64 r 120 (+ (ptr-read-u64 r 120) (shl n 2)))
+                     (ptr-write-u64 r 144 (+ (ptr-read-u64 r 144) (shl size 2)))
+                     (ptr-write-u64 r 152 (+ (ptr-read-u64 r 152) (shl size 2)))
+                     (+ (shl n 2) 1))))))))))
     (defun nl_json_writer_w (args env)
       (let* ((object (nl_word_canon (wf_arg_word args 0)))
              (options (wf_arg_word args 1))
+             (packet (= (wf_arg_word args 2) 7))
              (mark (nl_root_mark env))
              (roots (nl_root_frame env 4))
              (slot (if (= roots 0) 0 (nl_root_reserve_checked env))))
@@ -326,7 +364,8 @@
              (nl_json_write_value j object)
              (let* ((result
                      (if (= (ptr-read-u64 j 16) 0)
-                         (m5_finish_string_w slot 0 0)
+                         (if (= packet 1) (nl_json_write_packet j)
+                           (m5_finish_string_w slot 0 0))
                        (let* ((failure (nl_alloc_vector_uninit 2)))
                          (seq
                           (ptr-write-u64 failure 8 (+ (shl (ptr-read-u64 j 16) 2) 1))
