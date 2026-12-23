@@ -206,3 +206,28 @@
           (let ((hit (re-search-forward pattern nil t)))
             (prin1 (list 'terminal-range gap fold pattern hit (point) (match-data t)))
             (terpri)))))))
+
+(dolist (fold '(nil t))
+  (let ((case-fold-search fold))
+    (dolist (pattern '("\\(foo\\|when\\|unless\\)" "\\(.a\\|when\\|unless\\)"
+                       "\\(foo\\|語\\|unless\\)" "\\(foo\\|when\\|\\)"))
+      (dolist (padding '(63 64 65))
+        (par-rxscan-search pattern
+                           (concat "é" (make-string padding ?!) "a語!!!unless") 0)))))
+
+(with-temp-buffer
+  (insert "あ" (make-string 68 ?!) " whEN unless foo")
+  (dolist (gap '(2 64 71 74 81))
+    (goto-char gap)
+    (insert "!")
+    (delete-char -1)
+    (dolist (fold '(nil t))
+      (let ((case-fold-search fold))
+        (dolist (pattern '("\\(foo\\|when\\|unless\\)" "when\\|unless"
+                           "\\(.h\\|unless\\)" "\\(when\\|\\)"
+                           "\\(あ\\|when\\|unless\\)"))
+          (goto-char 1)
+          (set-match-data '(1 1))
+          (let ((hit (re-search-forward pattern nil t)))
+            (prin1 (list 'block-alternation-gap gap fold pattern hit (point) (match-data t)))
+            (terpri)))))))
