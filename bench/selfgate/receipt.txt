@@ -1,0 +1,32 @@
+selfgate-receipt v1
+status: FAIL
+tree: 6cd02ed45a47aee710970ce4d950fb877974c6f8
+commit: 5c4fa3ee3d97b5bc304aec6c1dfbf7188a028e34
+base: 82acc15d173bacb182c4224993a3d6b549076c66
+targets: none
+date: 2026-12-23T16:33Z
+binary-sha256: 3444aaa26c99d56ec6689aa3c9c111bc32b2d971aab97752b108370f5c3dde6e
+dump-sha256: 72791b8d583f2958cc1121ebdf5dd35ee73d434d57ccbe9edbd636a84673e40e
+ok tier-static (tier-precheck: PASS callees checked=32 base=origin/lane/speed-base-r178)
+ok vendor
+ok rust
+ok pins
+tier: PASS (GATE-COUNT checked=21564 findings=0 promotions=0 allowed=0)
+tier base artifacts: a146e0f0ec2a1821c1d2d88ba93d25c35716a3e6fb4d291ef218aa2932ab2ab9 c15e0409c3769fc318fb376c24b31cff59d78ed9d13338fec994a5cd1a0a2045 
+tier candidate artifacts: 3444aaa26c99d56ec6689aa3c9c111bc32b2d971aab97752b108370f5c3dde6e 72791b8d583f2958cc1121ebdf5dd35ee73d434d57ccbe9edbd636a84673e40e 
+ok goldens (0 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-comp-limple-unit par-comp-subr-x-census par-compiled-core par-elc-load par-native-comp-jit-redefinition par-native-comp-load-swap par-native-loop-gc par-process-environment par-process-spawn par-time-encode-components
+ok owed (184 tests)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok bundle specials (files=382 functions=9381 without-source=0 lost=0)
+FAIL size: payload 12256351 bytes > base 12142181 + 128
+ok unsafe (4 <= base 4)
+ir backend: callgrind (vcd/prw/ldsw/pf-insert retain Callgrind)
+ir reference: historical ir-baseline.tsv
+ir rows use the shared measure-ir.sh runner
+FAIL ir: shared measurement helper failed
+ok Japanese Org scaling (11522471003 to 40434080089 Ir, 4.4x limit)
+work: /workspace/nelisp-binlib1/.lane-tmp/irref.p5ut
+FAIL ir: shared measurement helper did not return the complete ordered baseline row set
+ir rows: 
+ir-table:
