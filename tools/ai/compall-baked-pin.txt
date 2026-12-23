@@ -498,6 +498,9 @@ nelisp-ec-current-buffer
 undo-auto-amalgamate
 undo-auto--last-boundary-amalgamating-number
 
+# Preserve the pending dirty interval while ordinary editing extends it.
+emacs-font-lock-mark-dirty-region
+
 # Compile the retained GNU kill and yank policy around the buffer primitives.
 kill-new
 insert-for-yank
