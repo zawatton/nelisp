@@ -1466,12 +1466,25 @@ adjustments as it shifts the native buffer's markers."
         (emacs-buffer-builtins--barf-if-buffer-read-only (point)))
       (cond
        ((emacs-buffer-builtins--public-quiet-p)
-        (setq inherit (and inherit emacs-buffer-builtins--indirect-made
-                           (emacs-buffer-builtins--indirect-family nelisp--current-buffer)))
-        (if inhibit-modification-hooks
-            (emacs-buffer-builtins--insert-char-recording orig char count inherit)
-          (let ((inhibit-modification-hooks t))
-            (emacs-buffer-builtins--insert-char-recording orig char count inherit))))
+        ;; cmds.c sends one encoded character straight to the edit protocol.
+        ;; Reuse the short edit when the caller selected the unshared buffer
+        ;; implementation and this quiet change can insert one byte.
+        (if (and (eq orig 'emacs-buffer-builtins--insert-char-next)
+                 (= n 1) (< char #x80))
+            (progn
+              (if inhibit-modification-hooks
+                  (emacs-buffer-builtins--short-insert-do
+                   nelisp--current-buffer (unibyte-string char) (point))
+                (let ((inhibit-modification-hooks t))
+                  (emacs-buffer-builtins--short-insert-do
+                   nelisp--current-buffer (unibyte-string char) (point))))
+              nil)
+          (setq inherit (and inherit emacs-buffer-builtins--indirect-made
+                             (emacs-buffer-builtins--indirect-family nelisp--current-buffer)))
+          (if inhibit-modification-hooks
+              (emacs-buffer-builtins--insert-char-recording orig char count inherit)
+            (let ((inhibit-modification-hooks t))
+              (emacs-buffer-builtins--insert-char-recording orig char count inherit)))))
        ((<= n 0)
         (let ((inhibit-modification-hooks t))
           (emacs-buffer-builtins--insert-char-recording orig char count inherit)))
