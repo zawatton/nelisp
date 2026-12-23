@@ -1,0 +1,6 @@
+(same-unit [local])
+((first [(outside . [outside])] t) (outside . [outside]))
+((replacement [(changed . [changed])]) (changed . [changed]))
+((advised replacement [(advice . [advice])]) (advice . [advice]))
+(error [(signal . [signal])])
+(wrong-number-of-arguments 1)

@@ -95,7 +95,7 @@
                    (if (= offset 16) stash (gethash offset words 0)))))
               ((symbol-function 'ptr-write-u64) (lambda (_ offset value) (when (= offset 16) (setq stash value))))
               ((symbol-function 'seq) (lambda (&rest values) (car (last values))))
-              ((symbol-function 'wf_native_call_bytecode_words) (lambda (&rest _) 2))
+              ((symbol-function 'wf_native_call_words) (lambda (&rest _) 2))
               ((symbol-function 'wf_bytecode_call_gateway)
                (lambda (_ function marker first argc out)
                  (setq calls (1+ calls))
