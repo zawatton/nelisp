@@ -1,0 +1,10 @@
+(plain (face bold tag first) (face bold tag first) nil nil)
+(intervals (face bold payload (shared) tag new) (tag new face bold) (face bold tag new) t nil)
+(ownership #("abcdef" 0 2 (payload (shared) tag left) 4 6 (tag right)) left changed new)
+(encoding (233 955 128578) t (240 65) nil bold bold)
+(empty-and-no-arguments 0 nil nil (tag 5))
+(wide-plist 66 32)
+(error wrong-type-argument stringp 42)
+(error wrong-number-of-arguments propertize 2)
+(dispatch advised (face bold))
+par-tprop1-propertize done

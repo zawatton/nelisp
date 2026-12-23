@@ -50,6 +50,7 @@
 # 0-3), SELFGATE_IR_BACKEND=pmc (default) or callgrind, and SELFGATE_EMACS
 # for the GNU oracle (default emacs-31.1, then emacs),
 # SELFGATE_KEEP_WORK=1 to retain the printed evidence directories and raw Ir logs,
+# SELFGATE_IR_OUTLIERS_ONLY=1 to display only changes outside ±0.3% in the receipt,
 # SELFGATE_IR_CONTROL_TSV, SELFGATE_IR_CONTROL_MANIFEST and
 # SELFGATE_IR_CONTROL_ROOT to compare every row with a fresh pinned control.
 # The manifest names the base commit and pin_artifacts (relative path: SHA256),
@@ -362,7 +363,12 @@ while IFS=$'\t' read -r repeat row n baseline per seconds a b; do
   fi
 done < "$irraw"
 for t in $targets; do grep -q "^$t	" "$irtab" || fail "ir: target $t is not a row in ir-baseline.tsv"; done
-note "ir rows: $(awk -F'\t' '{printf "%s %s%% ", $1, $4}' "$irtab")"
+display_ir=$irtab
+if [ "${SELFGATE_IR_OUTLIERS_ONLY:-0}" = 1 ]; then
+  display_ir=$work/ir-outliers.tsv
+  awk -F'\t' '$2 != "new" && ($3 * 1000 > $2 * 1003 || $3 * 1000 < $2 * 997)' "$irtab" > "$display_ir"
+fi
+note "ir rows: $(awk -F'\t' '{printf "%s %s%% ", $1, $4}' "$display_ir")"
 if [ -n "${SELFGATE_CONTROL_IR:-}" ]; then
   if [ "$control_sha" != "$(sha256sum "$SELFGATE_CONTROL_IR" | cut -d' ' -f1)" ] ||
      ! python3 tools/ai/selfgate/control-ir.py validate "$SELFGATE_CONTROL_IR" "$base" > "$work/control-rechecked.tsv" ||
@@ -401,7 +407,7 @@ fi
     echo "ir-control-evidence: $(cat "$work/control.json")"
   fi
   echo "ir-table:"
-  sed 's/^/  /' "$irtab"
+  sed 's/^/  /' "$display_ir"
 } > "$receipt"
 echo "receipt: $receipt ($status)"
 if [ "${SELFGATE_KEEP_WORK:-0}" = 1 ]; then

@@ -15543,6 +15543,9 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--tp-attach") :word . (nl_tp_attach_prim_w args env))
     ((:lit "nelisp--gb-insert-node") :word . (nl_gb_insert_node_prim_w args env))
     ((:lit "nelisp--gb-delete-interval") :word . (nl_gb_delete_interval_prim_w args env))
+    ((:lit "nelisp--tp-propertize") :word .
+     (let* ((word (nl_tp_propertize (wf_arg_word args 0) (wf_arg_word args 1) (wf_arg_word args 2))))
+       (if (= word 0) 3 word)))
     ((:lit "nelisp--tp-span") :word . (nl_tp_span_prim_w args env))
     ((:lit "nelisp--tp-seek") :word . (nl_tp_seek_prim_w args env))
     ;; bufedit: the gap buffer text (see `nl_gb_leaf_run' and `nl_gb_wprim').
@@ -36489,7 +36492,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  0)))))))
     (defun nl_fl_value (id base argc env)
       (if (= id 142) (nl_fl_assoc base argc)
-        (if (= id 143) (nl_fl_copyseq base env) 0)))
+        (if (= id 143) (nl_fl_copyseq base env)
+          (if (= id 222)
+              (let* ((word (nl_tp_propertize (ptr-read-u64 base 0)
+                             (ptr-read-u64 base 8) (ptr-read-u64 base 16))))
+                (if (= word 0) 3 word))
+            0))))
     (defun nl_directcall_leaf_value (id a b env)
       ;; The caller validates the Subr, arity and debug policy. These leaves
       ;; return a WORD or zero before any callout or mutation.
@@ -50481,7 +50489,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--string-search nelisp--string-search-chars nelisp--casify-fast nelisp--base64-decode
       nelisp--syscall-path-int nelisp--syscall-path2 nelisp--syscall-utimes
       nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines
-      nelisp--gb-find-nonascii nelisp--tp-find nelisp--tp-attach
+      nelisp--gb-find-nonascii nelisp--tp-find nelisp--tp-attach nelisp--tp-propertize
       nelisp--gb-insert-node
       nelisp-socket-poll ptr-write-u32 ptr-write-u64 ptr-write-u8 puthash
       set-char-table-extra-slot set-char-table-range)
@@ -57829,7 +57837,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; bufnative: buffer read path
     "point" "point-min" "point-max" "goto-char" "buffer-size" "bobp" "eobp"
     "narrow-to-region" "widen"
-    "nelisp--tp-find" "nelisp--tp-attach" "nelisp--tp-span" "nelisp--tp-seek"
+    "nelisp--tp-find" "nelisp--tp-attach" "nelisp--tp-propertize" "nelisp--tp-span" "nelisp--tp-seek"
     "nelisp--gb-insert-node" "nelisp--gb-delete-interval"
     ;; bufedit: the gap buffer text
     "char-after" "char-before" "following-char" "preceding-char" "line-beginning-position"
@@ -76577,6 +76585,7 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     ;; bufnative: the buffer read path (WORD bodies in `nl_buf_leaf_run').
     ("point" 40) ("point-min" 41) ("point-max" 42) ("goto-char" 43)
     ("buffer-size" 45) ("bobp" 46) ("eobp" 47) ("narrow-to-region" 48) ("widen" 49)
+    ("nelisp--tp-propertize" 222)
     ("nelisp--tp-find" 69) ("nelisp--tp-attach" 70) ("nelisp--tp-span" 71) ("nelisp--tp-seek" 72)
     ;; bufedit: the gap buffer text (WORD bodies in `nl_gb_leaf_run').
     ("char-after" 50) ("char-before" 51) ("following-char" 52) ("preceding-char" 53)
@@ -77818,7 +77827,7 @@ remains the reference. No production hit/fallback counters are emitted."
             2
            (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                         (or (<= id 114) (= id 116) (and (>= id 122) (<= id 134))
-                            (and (>= id 136) (<= id 146))))
+                            (and (>= id 136) (<= id 146)) (= id 222)))
                    (let* ((state (ptr-read-u64 env 176)))
                      (if (= state 0) 0 (< (ptr-read-u64 state 0) 32768)))
                  0)

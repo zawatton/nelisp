@@ -342,3 +342,5 @@ tprop1-previous-buffer	1000	14892	verify
 tprop1-previous-string	1000	14766	verify
 tprop1-get-buffer	1000	3635	verify
 tprop1-get-string	1000	5669	verify
+tprop1-propertize-plain	2000	21084	verify
+tprop1-propertize-runs	32	23681485	verify

@@ -3332,6 +3332,123 @@
                  (heap-read-u64 res 0)
                (nl_tp_attach_slow_w args env)))
           (nl_tp_attach_slow_w args env))))
+    ;; Only canonical pairs are read through raw cons payloads below.
+    (defun nl_tp_direct_plist_p (plist)
+      (let* ((cur plist) (ok 1) (remaining 32))
+        (seq
+         (while (and (= ok 1) (/= cur 3) (> remaining 0))
+           (if (/= (logand cur 7) 2) (setq ok 0)
+             (let* ((value (ptr-read-u64 (- cur 2) 8)))
+               (if (/= (logand value 7) 2) (setq ok 0)
+                 (seq
+                  (setq cur (ptr-read-u64 (- value 2) 8))
+                  (setq remaining (- remaining 1)))))))
+         (and (= cur 3) (= ok 1)))))
+    ;; A failed copy returns 0, distinct from the empty plist word (3).
+    (defun nl_tp_clone_plist (plist)
+      (let* ((cell plist) (head 3) (tail 3))
+        (seq
+         (while (= (logand cell 7) 2)
+           (let* ((copy (nelisp_cons_construct_w (ptr-read-u64 (- cell 2) 0) 3 0)))
+             (seq
+              (if (= head 3) (setq head copy)
+                (ptr-write-u64 (- tail 2) 8 copy))
+              (setq tail copy)
+              (setq cell (ptr-read-u64 (- cell 2) 8)))))
+         (if (= cell 3) head 0))))
+    (defun nl_tp_make_node (left right len plist total priority)
+      (let* ((node (nl_alloc_vector_uninit 6)))
+        (seq
+         (ptr-write-u64 node 8 left)
+         (ptr-write-u64 node 16 right)
+         (ptr-write-u64 node 24 len)
+         (ptr-write-u64 node 32 plist)
+         (ptr-write-u64 node 40 total)
+         (ptr-write-u64 node 48 priority)
+         (+ node 6))))
+    ;; Merge into a fresh plist. The argument pairs are already in GNU's
+    ;; reversed order; existing keys retain their positions in the plist.
+    (defun nl_tp_merge_fresh (plist props)
+      (let* ((pair props) (head plist))
+        (seq
+         (while (/= pair 3)
+           (let* ((vc (ptr-read-u64 (- pair 2) 8))
+                  (key (ptr-read-u64 (- pair 2) 0))
+                  (val (ptr-read-u64 (- vc 2) 0))
+                  (cur head) (found 0))
+             (seq
+              (while (and (= found 0) (/= cur 3))
+                (let* ((old (ptr-read-u64 (- cur 2) 8)))
+                  (if (= (nl_ht_key_match key (ptr-read-u64 (- cur 2) 0) 1) 1)
+                      (seq (ptr-write-u64 (- old 2) 0 val) (setq found 1))
+                    (setq cur (ptr-read-u64 (- old 2) 8)))))
+              (if (= found 0)
+                  (setq head (nelisp_cons_construct_w
+                              key (nelisp_cons_construct_w val head 0) 0))
+                0)
+              (setq pair (ptr-read-u64 (- vc 2) 8)))))
+         head)))
+    ;; Preserve treap priorities and physical interval boundaries. All
+    ;; allocation is private until the resulting string is published below.
+    (defun nl_tp_clone_add (node props depth)
+      (if (= node 3) 3
+        (if (or (> depth 64) (/= (nl_tp_vec_len node) 6)) 0
+          (let* ((old (nl_tp_slot node 3)))
+            (if (= (nl_tp_direct_plist_p old) 0) 0
+              (let* ((left (nl_tp_clone_add (nl_tp_slot node 0) props (+ depth 1))))
+                (if (= left 0) 0
+                  (let* ((right (nl_tp_clone_add (nl_tp_slot node 1) props (+ depth 1))))
+                    (if (= right 0) 0
+                      (nl_tp_make_node left right (nl_tp_slot node 2)
+                        (nl_tp_merge_fresh (nl_tp_clone_plist old) props)
+                        (nl_tp_slot node 4) (nl_tp_slot node 5)))))))))))
+    (defun nl_tp_reverse_pairs (props)
+      (let* ((cur props) (out 3))
+        (seq
+         (while (/= cur 3)
+           (let* ((val (ptr-read-u64 (- cur 2) 8)))
+             (seq
+              (setq out (nelisp_cons_construct_w (ptr-read-u64 (- cur 2) 0)
+                          (nelisp_cons_construct_w (ptr-read-u64 (- val 2) 0) out 0) 0))
+              (setq cur (ptr-read-u64 (- val 2) 8)))))
+         out)))
+    (defun nl_tp_propertize (string table props)
+      ;; Direct strings with core intervals only. The editor sidecar, unusual
+      ;; hash tables, and unvalidated argument lists use the Lisp reference.
+      (if (or (/= (logand string 7) 4) (= props 3)) 0
+        (let* ((source (- string 4)) (size (ptr-read-u64 source 0))
+               (flags (ptr-read-u64 source 16)) (header (nl_ht_fast_hdr table)))
+          (if (or (= size 0) (> flags 1) (= header 0)
+                  (/= (ptr-read-u64 header 48) -407)
+                  (= (nl_tp_direct_plist_p props) 0))
+              0
+            ;; A zero header marker is the same empty-interval test used by
+            ;; copy-sequence. The new string cannot already be in the table.
+            (let* ((index (if (= flags 0) -1 (nl_ht_fast_find header table string 1))))
+              (if (< index -1) 0
+                (let* ((old (if (< index 0) 3 (nl_ht_entry_value table (+ index 1))))
+                       (len (+ (shl size 2) 1))
+                       (reversed (if (= (ptr-read-u64 (- (ptr-read-u64 (- props 2) 8) 2) 8) 3)
+                                     props (nl_tp_reverse_pairs props)))
+                       (root (if (= old 3)
+                                 (nl_tp_make_node 3 3 len (nl_tp_merge_fresh 3 reversed) len 5)
+                               (if (and (= (nl_tp_vec_len old) 6) (= (nl_tp_slot old 4) len))
+                                   (nl_tp_clone_add old reversed 0) 0))))
+                  (if (= root 0) 0
+                    (let* ((bytes (ptr-read-u64 source 8))
+                           (count (if (< bytes 0) size bytes))
+                           (copy (nl_string_new 0 count (if (< bytes 0) 1 0)))
+                           (target (- copy 4)))
+                      (if (= copy 0) 0
+                        (seq
+                         (ptr-write-u64 target 0 size)
+                         (ptr-write-u64 target 8 bytes)
+                         (nl_string_copy_bytes (ptr-read-u64 source 24)
+                                               (ptr-read-u64 target 24) count)
+                         (wf_dirty_escape)
+                         (nl_ht_hash_put table copy root (nl_ht_identity_key_hash copy 1))
+                         (ptr-write-u64 target 16 1)
+                         copy)))))))))))
     (defun nl_tp_span_slow_w (args env)
       (let* ((buf (alloc-bytes 48 8)))
         (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126)

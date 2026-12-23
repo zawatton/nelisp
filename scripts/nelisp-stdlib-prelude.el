@@ -23713,29 +23713,35 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
   (defun text-properties-at (position &optional object)
     (nelisp--tp-at-form position object)))
 
+(unless (fboundp 'nelisp--tp-propertize)
+  (defun nelisp--tp-propertize (_string _table _properties) nil))
+
 (unless (fboundp 'propertize)
   (defun propertize (string &rest properties)
     "Return a copy of STRING with PROPERTIES added (GNU Fpropertize)."
-    (unless (= (% (length properties) 2) 0)
-      (signal 'wrong-number-of-arguments (list 'propertize (1+ (length properties)))))
-    (unless (stringp string) (signal 'wrong-type-argument (list 'stringp string)))
-    (let* ((new (copy-sequence string))
-           (size (length new)))
-      (when (and properties (> size 0))
-        (let ((root (gethash new nelisp--tp-string-properties)))
-          (if (and (null root) (null (cddr properties)))
-              (nelisp--tp-set-intervals
-               new (nelisp--tp-node size (list (car properties) (cadr properties))))
-            (let ((rev nil) (tail properties))
-              (while tail
-                (setq rev (cons (car tail) (cons (cadr tail) rev))
-                      tail (cddr tail)))
-              (if root
-                  (add-text-properties 0 size rev new)
-                (let ((node (nelisp--tp-node size nil)))
-                  (nelisp--tp-add-props rev node)
-                  (nelisp--tp-set-intervals new node)))))))
-      new)))
+    (or (and (boundp 'nelisp--tp-string-properties)
+             (nelisp--tp-propertize string nelisp--tp-string-properties properties))
+        (progn
+          (unless (= (% (length properties) 2) 0)
+            (signal 'wrong-number-of-arguments (list 'propertize (1+ (length properties)))))
+          (unless (stringp string) (signal 'wrong-type-argument (list 'stringp string)))
+          (let* ((new (copy-sequence string))
+                 (size (length new)))
+            (when (and properties (> size 0))
+              (let ((root (gethash new nelisp--tp-string-properties)))
+                (if (and (null root) (null (cddr properties)))
+                    (nelisp--tp-set-intervals
+                     new (nelisp--tp-node size (list (car properties) (cadr properties))))
+                  (let ((rev nil) (tail properties))
+                    (while tail
+                      (setq rev (cons (car tail) (cons (cadr tail) rev))
+                            tail (cddr tail)))
+                    (if root
+                        (add-text-properties 0 size rev new)
+                      (let ((node (nelisp--tp-node size nil)))
+                        (nelisp--tp-add-props rev node)
+                        (nelisp--tp-set-intervals new node)))))))
+            new)))))
 
 (defun nelisp--tp-apply-mutation (operation object root start end payload value)
   "Apply OPERATION over validated offsets START..END in OBJECT.
