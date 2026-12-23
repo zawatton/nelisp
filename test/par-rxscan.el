@@ -129,3 +129,19 @@
          (hit (re-search-backward "^語" nil t)))
     (prin1 (list 'wide-backward-bol hit (point) (match-beginning 0) (match-end 0)))
     (terpri)))
+
+(with-temp-buffer
+  (insert "ééa-xyz\n" (make-string 83 ?!) "ab-- é- abc- 🙂- A-!")
+  (dolist (gap '(3 6 83 94 98))
+    (goto-char gap)
+    (insert "!")
+    (delete-char -1)
+    (dolist (pattern '("[a-z]+-" "[a-z]+--" "[a-z]\\{2,4\\}-"
+                       "\\([a-z]+\\)-" "[a-z]*-" "[a-z]+-xyz"))
+      (dolist (bounds (list (cons (point-max) 1) (cons 7 5)))
+        (goto-char (car bounds))
+        (set-match-data '(1 1))
+        (prin1 (list 'backward-repeat gap pattern bounds
+                     (re-search-backward pattern (cdr bounds) t)
+                     (point) (match-data t)))
+        (terpri)))))
