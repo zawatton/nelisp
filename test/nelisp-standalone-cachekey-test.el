@@ -648,7 +648,11 @@ Each FROM must occur exactly once: an edit that misses is a test error."
     ;; Build orchestration (pre-key or scheduling only).
     "NELISP_STANDALONE_JOBS" "NELISP_STANDALONE_JOB_WRAPPER"
     "NELISP_STANDALONE_BUILD_TRACE" "NELISP_STANDALONE_BUILD_TRACE_FNS"
-    "NELISP_STANDALONE_READER_OUTPUT")
+    "NELISP_STANDALONE_READER_OUTPUT"
+    ;; Where the byte-compiled build tools live; the key hashes their sources.
+    "NELISP_STANDALONE_TOOLCHAIN_ELC" "NELISP_STANDALONE_TOOLCHAIN_ELC_DIR"
+    ;; Boot image written after the link, not a unit compile input.
+    "NELISP_STANDALONE_ARTIFACT_IMAGE")
   "Reviewed NELISP_STANDALONE_* getenv names that are deliberately not in the key.")
 
 (ert-deftest nelisp-cachekey-no-unkeyed-standalone-getenv ()
@@ -673,7 +677,10 @@ Each FROM must occur exactly once: an edit that misses is a test error."
     ;; Memo/accumulator caches reset around producers; units are keyed by source after them.
     nelisp-native-load--running-binary-sha256-cache nelisp-argframe-generated
     ;; Startup-source assembly, not a unit compile.
-    nelisp-native-load--build-target)
+    nelisp-native-load--build-target
+    ;; Host byte compiler settings while startup sources are assembled; the
+    ;; assembled source is what the key hashes.
+    byte-compile-warnings byte-compile-verbose byte-optimize--dynamic-vars)
   "Library variables a script def outside the key closure may bind, besides the keyed ones.")
 
 (ert-deftest nelisp-cachekey-lib-defvar-binders-are-keyed-or-reviewed ()

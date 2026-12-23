@@ -1,4 +1,7 @@
 ;;; ir-rows.el --- public Ir rows for the lane self-gate  -*- lexical-binding: t; -*-
+;; Rows compile their loops at run time.  The saved image has GNU's nil
+;; default, which would turn every loop variable into a dynamic one.
+(setq-default lexical-binding t)
 
 ;; Each row is a function `selfgate-ROW' taking an iteration count N.
 ;; lane-selfgate.sh runs every row twice under callgrind, with N = 0 and
@@ -1268,11 +1271,21 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
     (selfgate-prim1-repeat n "a\\.b\\[cd]\\?"
       (regexp-quote "a.b[cd]?"))))
 
+(when (string-prefix-p "fmt-" (or (getenv "SELFGATE_ROW") ""))
+  (load (expand-file-name "../../../bench/census/fmt1.el"
+                          (file-name-directory load-file-name))
+        nil t t))
+
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."
   (setq gc-cons-threshold most-positive-fixnum)
-  (funcall (intern (concat "selfgate-" (getenv "SELFGATE_ROW")))
-           (string-to-number (getenv "SELFGATE_N"))))
+  (let ((row (getenv "SELFGATE_ROW"))
+        (n (string-to-number (getenv "SELFGATE_N"))))
+    (if (string-prefix-p "fmt-" row)
+        (progn
+          (fmt1-run (intern row) n)
+          (princ "IR-ROW-COMPLETE\n"))
+      (funcall (intern (concat "selfgate-" row)) n))))
 
 (defun selfgate-tadd (n)
   "Add a list4 timestamp and a one-second list4 timestamp."
@@ -1333,7 +1346,156 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
   "Search the subr.el buffer for leading defun forms with captures."
   (selfgate-regexp-parity "P9" n))
 
+(defun selfgate-rxscan (n kind regexp expected)
+  "Scan the regexp benchmark corpus N times with KIND."
+  (let ((scan
+         (byte-compile
+          (lambda (kind regexp n subject)
+            (let ((total 0))
+              (dotimes (_ n)
+                (cond
+                 ((eq kind 'string)
+                  (when (string-match regexp subject)
+                    (setq total (1+ total))))
+                 ((eq kind 'backward)
+                  (goto-char (point-max))
+                  (while (re-search-backward regexp nil t)
+                    (setq total (1+ total))))
+                 ((eq kind 'lines)
+                  (goto-char (point-min))
+                  (while (and (not (eobp)) (re-search-forward regexp nil t))
+                    (setq total (1+ total))
+                    (forward-char 1)))
+                 (t
+                  (goto-char (point-min))
+                  (while (re-search-forward regexp nil t)
+                    (setq total (1+ total))))))
+              total)))))
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name "vendor/emacs-lisp/subr.el"))
+      (fundamental-mode)
+      (let* ((subject (when (eq kind 'string) (buffer-string)))
+             ;; Prime the same regexp and subject caches used in the timed calls.
+             (warm (funcall scan kind regexp 1 subject))
+             (result (funcall scan kind regexp n subject)))
+        (unless (and (= warm expected) (= result (* n expected)))
+          (error "Unexpected scan count for %S: %S, %S" regexp warm result))))
+    (princ "IR-ROW-COMPLETE\n")))
+
+(defun selfgate-rxscan-buffer-miss (n)
+  (selfgate-rxscan n 'forward "qqzzx[0-9]" 0))
+
+(defun selfgate-rxscan-string-miss (n)
+  (selfgate-rxscan n 'string "qqzzx[0-9]" 0))
+
+(defun selfgate-rxscan-nested-miss (n)
+  (selfgate-rxscan n 'forward "\\([a-z]+-\\)*[a-z]+@@" 0))
+
+(defun selfgate-rxscan-alternation (n)
+  (selfgate-rxscan n 'forward "\\(foo\\|when\\|unless\\)" 336))
+
+(defun selfgate-rxscan-defun (n)
+  (selfgate-rxscan n 'forward "(defun \\([^ ]+\\)" 283))
+
+(defun selfgate-rxscan-lines (n)
+  (selfgate-rxscan n 'lines "^.*$" 8099))
+
+(defun selfgate-rxscan-backward-bol (n)
+  (selfgate-rxscan n 'backward "^(def" 474))
+
+(defun selfgate-rxscan-range (n)
+  (selfgate-rxscan n 'forward "[a-z]+" 47441))
+;; Keep these definitions out of the registration state of other rows.
+(when (string-prefix-p "rxcall-" (or (getenv "SELFGATE_ROW") ""))
+  ;; Keep the literal regexp object stable across calls. Warm each runner
+  ;; before measuring it so the rows measure repeated dispatch and matching.
+  (defun selfgate-rxcall-buffer (n text start runner expected)
+    (with-temp-buffer
+      (insert text)
+      (funcall runner 1 start)
+      (unless (equal selfgate-sink expected)
+        (error "Unexpected regexp buffer result: %S" selfgate-sink))
+      (funcall runner n start)
+      (unless (equal selfgate-sink expected)
+        (error "Unexpected regexp buffer result: %S" selfgate-sink))
+      (princ "IR-ROW-COMPLETE\n")))
+
+  (defun selfgate-rxcall-forward (n)
+    "Search forward once from the same point on each iteration."
+    (selfgate-rxcall-buffer
+     n "  word more" 1
+     (byte-compile (lambda (count start)
+                     (dotimes (_ count)
+                       (goto-char start)
+                       (setq selfgate-sink (re-search-forward "[a-z]+" nil t)))))
+     7))
+
+  (defun selfgate-rxcall-backward (n)
+    "Search backward once from the same point on each iteration."
+    (selfgate-rxcall-buffer
+     n "  abc-def xx" 13
+     (byte-compile (lambda (count start)
+                     (dotimes (_ count)
+                       (goto-char start)
+                       (setq selfgate-sink (re-search-backward "[a-z]+-" nil t)))))
+     5))
+
+  (defun selfgate-rxcall-looking-at (n)
+    "Match a short line at point and record the span."
+    (selfgate-rxcall-buffer
+     n "a short line" 1
+     (byte-compile (lambda (count start)
+                     (goto-char start)
+                     (dotimes (_ count)
+                       (setq selfgate-sink (looking-at "[^\n]*")))))
+     t))
+
+  (defun selfgate-rxcall-string (n runner expected)
+    (funcall runner 1)
+    (unless (equal selfgate-sink expected)
+      (error "Unexpected regexp string result: %S" selfgate-sink))
+    (funcall runner n)
+    (unless (equal selfgate-sink expected)
+      (error "Unexpected regexp string result: %S" selfgate-sink))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rxcall-string-hit (n)
+    "Search a short string and record a subexpression."
+    (selfgate-rxcall-string
+     n (byte-compile (lambda (count)
+                       (dotimes (_ count)
+                         (setq selfgate-sink (string-match "b\\(c+\\)d" "xxabccdyy")))))
+     3))
+
+  (defun selfgate-rxcall-string-miss (n)
+    "Miss a short regexp in a short string."
+    (selfgate-rxcall-string
+     n (byte-compile (lambda (count)
+                       (dotimes (_ count)
+                         (setq selfgate-sink (string-match "b\\(c+\\)e" "xxabccdyy")))))
+     nil))
+
+  (defun selfgate-rxcall-string-p (n)
+    "Search a short string without recording a match."
+    (selfgate-rxcall-string
+     n (byte-compile (lambda (count)
+                       (dotimes (_ count)
+                         (setq selfgate-sink (string-match-p "\\.el\\'" "/usr/share/emacs/foo.el")))))
+     20)))
+
 (defvar selfgate-native-comp-fixture)
+
+(when (equal (getenv "SELFGATE_ROW") "natentry-available")
+  (defvar selfgate-natentry-available-value)
+  (defun selfgate-natentry-available (n)
+    "Measure repeated public native compiler availability queries."
+    (let ((available selfgate-natentry-available-value))
+      (pcf-ir-request 0)
+      (dotimes (_ n)
+        (unless (eq (native-comp-available-p) available)
+          (error "Native compiler availability changed")))
+      (pcf-ir-request 1))
+    (princ "IR-ROW-COMPLETE\n")))
 
 (defun selfgate-native-comp-workload (n name input expected)
   "Measure NAME from a native unit or the explicit control bytecode."
@@ -1606,3 +1768,352 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-atcf (n)
   "aset on a vector."
   (let ((v (make-vector 4 0)) (r 0)) (dotimes (i n) (aset v 1 i)) (setq selfgate-sink (aref v 1))))
+
+(when (member (getenv "SELFGATE_ROW")
+              '("rxcls-word" "rxcls-boundary" "rxcls-symbol" "rxcls-category"
+                "rxcls-break" "rxcls-alnum" "rxcls-range" "rxcls-fill-en" "rxcls-fill-ja"))
+  (defun selfgate-rxcls-scan (n regexp sample expected)
+    (let ((scan
+           (byte-compile
+            '(lambda (regexp)
+               (goto-char (point-min))
+               (let ((hits 0))
+                 (while (and (not (eobp)) (re-search-forward regexp nil t))
+                   (setq hits (1+ hits))
+                   (when (= (match-beginning 0) (match-end 0))
+                     (forward-char 1)))
+                 hits)))))
+      (with-temp-buffer
+        (dotimes (_ 32) (insert sample))
+        (unless (= (funcall scan regexp) expected)
+          (error "Unexpected regexp warm-up count for %S" regexp))
+        (dotimes (_ n) (setq selfgate-sink (funcall scan regexp)))
+        (when (and (> n 0) (/= selfgate-sink expected))
+          (error "Unexpected regexp count for %S" regexp))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rxcls-word (n)
+    (selfgate-rxcls-scan n "\\w+" "日本語の文章 と word 混在\n" 128))
+
+  (defun selfgate-rxcls-boundary (n)
+    (selfgate-rxcls-scan n "\\<" "日本語の文章 と word 混在\n" 160))
+
+  (defun selfgate-rxcls-symbol (n)
+    (selfgate-rxcls-scan n "\\_<" "日本語の文章 と word 混在\n" 128))
+
+  (defun selfgate-rxcls-category (n)
+    (selfgate-rxcls-scan n "\\cj+" "あ語 1 い" 33))
+
+  (defun selfgate-rxcls-break (n)
+    (selfgate-rxcls-scan n "\\c|" "あ。字" 96))
+
+  (defun selfgate-rxcls-alnum (n)
+    (selfgate-rxcls-scan n "[[:alnum:]]" "Ω あ 1 !" 96))
+
+  (defun selfgate-rxcls-range (n)
+    (selfgate-rxcls-scan n "[あ-ん]+" "日本語の文章 と word 混在\n" 64))
+
+  (defun selfgate-rxcls-fill (n sample expected)
+    (dotimes (_ n)
+      (with-temp-buffer
+        (let ((fill-column 30))
+          (dotimes (_ 14) (insert sample))
+          (goto-char (point-min))
+          (fill-region (point-min) (point-max)))
+        (unless (= (count-lines (point-min) (point-max)) expected)
+          (error "Unexpected fill-region line count"))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rxcls-fill-en (n)
+    (selfgate-rxcls-fill
+     n "The quick brown fox jumps over the lazy dog. This paragraph has enough words to exercise the line breaking code. " 56))
+
+  (defun selfgate-rxcls-fill-ja (n)
+    (selfgate-rxcls-fill
+     n "日本語の文章を編集するとき、行の途中で改行します。括弧（日本語）や句読点の位置を調べます。" 42)))
+(when (member (getenv "SELFGATE_ROW") '("call1-bc1" "call1-bc3" "call1-fib"))
+  (load (expand-file-name "../../../bench/callpath/call1.el"
+                          (file-name-directory load-file-name))
+        nil t t)
+  (defun selfgate-call1-bc1 (n) (call1-gate 'bc1 n))
+  (defun selfgate-call1-bc3 (n) (call1-gate 'bc3 n))
+  (defun selfgate-call1-fib (n) (call1-gate 'fib n)))
+;; Register these only for their own rows so unrelated workloads keep their setup.
+(when (member (getenv "SELFGATE_ROW")
+              '("rxstr-replace" "rxstr-split" "rxstr-match"))
+  (defun selfgate-rxstr-replace (n)
+    "Replace whitespace runs in a short string."
+    (replace-regexp-in-string "[ \t]+" "-" "a b  c   d e")
+    (dotimes (_ n)
+      (setq selfgate-sink
+            (replace-regexp-in-string "[ \t]+" "-" "a b  c   d e")))
+    (unless (or (= n 0) (equal selfgate-sink "a-b-c-d-e"))
+      (error "Unexpected regexp replacement"))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rxstr-split (n)
+    "Split a short string on a regexp matching whitespace runs."
+    (split-string "a b  c   d e" "[ ]+")
+    (dotimes (_ n)
+      (setq selfgate-sink (split-string "a b  c   d e" "[ ]+")))
+    (unless (or (= n 0) (equal selfgate-sink '("a" "b" "c" "d" "e")))
+      (error "Unexpected regexp split"))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rxstr-match (n)
+    "Extract a capture from a propertized string."
+    (let ((source (propertize "ab cd" 'face 'bold)))
+      (string-match "\\([a-z]+\\)" source 1)
+      (dotimes (_ n)
+        (setq selfgate-sink (match-string 1 source))))
+    (unless (or (= n 0)
+                (equal-including-properties selfgate-sink (propertize "b" 'face 'bold)))
+      (error "Unexpected match-string result"))
+    (princ "IR-ROW-COMPLETE\n")))
+(defun selfgate-orgline-positions (n)
+  "Query the start and end of the next short line through a byte-compiled caller."
+  (with-temp-buffer
+    (insert "heading\nA short body line.\nnext heading\n")
+    (goto-char 16)
+    (let ((query (byte-compile '(lambda ()
+                                  (cons (line-beginning-position 2)
+                                        (line-end-position 2))))))
+      (unless (equal (funcall query) '(28 . 40))
+        (error "Unexpected line boundaries"))
+      (dotimes (_ n) (setq selfgate-sink (funcall query))))
+    (princ "IR-ROW-COMPLETE\n")))
+
+
+(defun selfgate-orgline-substitute (n)
+  "Run the three global-map substitutions performed by org-agenda."
+  (dotimes (_ n)
+    (let ((map (make-sparse-keymap)))
+      (substitute-key-definition #'undo #'org-agenda-undo map global-map)
+      (substitute-key-definition #'next-line #'org-agenda-next-line map global-map)
+      (substitute-key-definition #'previous-line #'org-agenda-previous-line map global-map)
+      (unless (and (eq (lookup-key map [24 117]) 'org-agenda-undo)
+                   (eq (lookup-key map [14]) 'org-agenda-next-line)
+                   (eq (lookup-key map [16]) 'org-agenda-previous-line))
+        (error "Unexpected Org key substitutions"))))
+  (princ "IR-ROW-COMPLETE\n"))
+;; Scope the definitions to these rows so their registration does not change
+;; the startup of unrelated rows.
+(when (member (getenv "SELFGATE_ROW")
+              '("prim1-ash-right" "prim1-ash-left" "prim1-logand"
+                "prim1-logior" "prim1-logxor" "prim1-lognot"
+                "prim1-logcount" "prim1-lsh"
+                "prim1-ptr-read" "prim1-ptr-aref" "prim1-ptr-substring"
+                "prim1-ptr-search" "prim1-concat-aref"
+                "prim1-concat-substring" "prim1-concat-search"))
+  (defun selfgate-prim1-bit (n form expected)
+    (let ((loop (byte-compile
+                 `(lambda (count a)
+                    (let ((i 0) result)
+                      (while (< i count)
+                        (setq result ,form i (1+ i)))
+                      result)))))
+      (unless (eql (funcall loop 9 170) expected)
+        (error "Unexpected prim1 bit result for %S" form))
+      (setq selfgate-sink (funcall loop n 170))))
+
+  (defun selfgate-prim1-ash-right (n)
+    (selfgate-prim1-bit n '(ash i -3) 1))
+  (defun selfgate-prim1-ash-left (n)
+    (selfgate-prim1-bit n '(ash i 3) 64))
+  (defun selfgate-prim1-logand (n)
+    (selfgate-prim1-bit n '(logand i 255) 8))
+  (defun selfgate-prim1-logior (n)
+    (selfgate-prim1-bit n '(logior a i) 170))
+  (defun selfgate-prim1-logxor (n)
+    (selfgate-prim1-bit n '(logxor a i) 162))
+  (defun selfgate-prim1-lognot (n)
+    (selfgate-prim1-bit n '(lognot i) -9))
+  (defun selfgate-prim1-logcount (n)
+    (selfgate-prim1-bit n '(logcount i) 1))
+  (defun selfgate-prim1-lsh (n)
+    (selfgate-prim1-bit n '(lsh i 3) 64))
+
+  (defun selfgate-prim1-bytes (n ptr-input form expected)
+    (let* ((size 1000000)
+           (source (make-string size ?a))
+           (address (alloc-bytes size 8))
+           (loop (byte-compile
+                  `(lambda (count address size input)
+                     (let ((i 0) result)
+                       (while (< i count)
+                         (setq result ,form i (1+ i)))
+                       result)))))
+      (aset source 21 0)
+      (aset source (1- size) ?z)
+      (unless (= (ptr-write-bytes address source) size)
+        (error "Could not write prim1 fixture"))
+      (let* ((input (if ptr-input (ptr-read-bytes address size) (concat source)))
+             (answer (if (eq expected 'source) source expected)))
+        (unless (equal (funcall loop 1 address size input) answer)
+          (error "Unexpected prim1 string result for %S" form))
+        (setq selfgate-sink (funcall loop n address size input)))))
+
+  (defun selfgate-prim1-ptr-read (n)
+    (selfgate-prim1-bytes n nil '(ptr-read-bytes address size) 'source))
+  (defun selfgate-prim1-ptr-aref (n)
+    (selfgate-prim1-bytes n t '(aref input 21) 0))
+  (defun selfgate-prim1-ptr-substring (n)
+    (selfgate-prim1-bytes n t '(substring input 20 23) "a\0a"))
+  (defun selfgate-prim1-ptr-search (n)
+    (selfgate-prim1-bytes n t '(string-search "az" input) 999998))
+  (defun selfgate-prim1-concat-aref (n)
+    (selfgate-prim1-bytes n nil '(aref input 21) 0))
+  (defun selfgate-prim1-concat-substring (n)
+    (selfgate-prim1-bytes n nil '(substring input 20 23) "a\0a"))
+  (defun selfgate-prim1-concat-search (n)
+    (selfgate-prim1-bytes n nil '(string-search "az" input) 999998)))
+;; Only the syntax-motion cohort loads its benchmark and compiles its loop.
+(when (let ((row (getenv "SELFGATE_ROW")))
+        (and row (string-prefix-p "sexp1-" row)))
+  (load (expand-file-name "../../../bench/sexp1-census.el"
+                          (file-name-directory load-file-name))
+        nil t t)
+  (let* ((name (getenv "SELFGATE_ROW"))
+         (mode (if (string= (substring name 6 8) "el")
+                   'emacs-lisp-mode
+                 'text-mode))
+         (row (intern (substring name 9))))
+    (fset (intern (concat "selfgate-" name))
+          (lambda (n)
+            (selfgate-syntax-motion-run mode row n)
+            (princ "IR-ROW-COMPLETE\n")))))
+;; Load the checked byte-compiled command loops only for these rows.  Other
+;; rows keep their existing startup and function-registration sequence.
+(when (member (getenv "SELFGATE_ROW")
+              '("type1-insert-fundamental" "type1-insert-elisp"
+                "type1-kill-yank-fundamental" "type1-kill-yank-elisp"))
+  (load (expand-file-name "type1-probe.el"
+                          (file-name-directory load-file-name)) nil t t)
+  (fset 'type1-loop (byte-compile (symbol-function 'type1-loop)))
+
+  (defun selfgate-type1-edit (n mode command)
+    (type1-sample mode 'command-execute command n t)
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-type1-insert-fundamental (n)
+    (selfgate-type1-edit n 'fundamental-mode 'self-insert-command))
+
+  (defun selfgate-type1-insert-elisp (n)
+    (selfgate-type1-edit n 'emacs-lisp-mode 'self-insert-command))
+
+  (defun selfgate-type1-kill-yank-fundamental (n)
+    (selfgate-type1-edit n 'fundamental-mode 'kill-yank))
+
+  (defun selfgate-type1-kill-yank-elisp (n)
+    (selfgate-type1-edit n 'emacs-lisp-mode 'kill-yank)))
+;; Load the hash/sort fixtures only in their own processes.
+(when (member (getenv "SELFGATE_ROW")
+              '("hs1-hash" "hs1-sort" "hs1-lines"))
+  (defun selfgate-hs1-hash (n)
+    "Insert and look up N distinct fixnums in a pre-sized eql table."
+    (let* ((table (make-hash-table :test 'eql :size 10000))
+           (run (byte-compile
+                 '(lambda (table n)
+                    (let ((sum 0))
+                      (dotimes (i n)
+                        (puthash i i table)
+                        (setq sum (+ sum (gethash i table))))
+                      sum))))
+           (sum (funcall run table n)))
+      (unless (and (= (hash-table-count table) n)
+                   (= sum (/ (* n (1- n)) 2)))
+        (error "Incorrect hash table count or contents")))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-hs1-sort-input (n)
+    (let (input)
+      (dotimes (i n input)
+        (push (% (+ (* i 7919) 104729) n) input))))
+
+  (defun selfgate-hs1-sort (n)
+    "Sort N lists of 10000 permuted integers through a byte-compiled caller."
+    (let* ((input (selfgate-hs1-sort-input 10000))
+           (expected (number-sequence 0 9999))
+           (run (byte-compile '(lambda (xs) (sort (copy-sequence xs) #'<))))
+           (result expected))
+      (dotimes (_ n) (setq result (funcall run input)))
+      (unless (equal result expected)
+        (error "Incorrect numeric sort")))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-hs1-lines (n)
+    "Sort N buffers of 1000 permuted lines through a byte-compiled caller."
+    (require 'sort)
+    (let* ((line (lambda (i) (format "%05d\n" i)))
+           (input (mapconcat line (selfgate-hs1-sort-input 1000) ""))
+           (expected (mapconcat line (number-sequence 0 999) ""))
+           (run (byte-compile '(lambda () (sort-lines nil (point-min) (point-max)))))
+           (result expected))
+      (with-temp-buffer
+        (dotimes (_ n)
+          (erase-buffer)
+          (insert input)
+          (funcall run))
+        (when (> n 0) (setq result (buffer-string))))
+      (unless (string= result expected)
+        (error "Incorrect sort-lines result")))
+    (princ "IR-ROW-COMPLETE\n")))
+
+(when (equal (getenv "SELFGATE_ROW") "hs1-rem")
+  (defun selfgate-hs1-rem (n)
+    "Remove N fixnums from a populated eql table in a byte-compiled loop."
+    (let ((table (make-hash-table :test 'eql :size 10000))
+          (fill (byte-compile '(lambda (table)
+                                 (dotimes (i 10000) (puthash i i table)))))
+          (run (byte-compile '(lambda (table n)
+                                (dotimes (i n) (remhash i table))))))
+      (funcall fill table)
+      (funcall run table n)
+      (unless (and (= (hash-table-count table) (- 10000 n))
+                   (eq (gethash 0 table 'missing) (if (> n 0) 'missing 0)))
+        (error "Incorrect removal result")))
+    (princ "IR-ROW-COMPLETE\n")))
+
+;; Keep this init fixture out of the registration state of other rows.
+(when (equal (getenv "SELFGATE_ROW") "valrep-init")
+  (defun selfgate-valrep-init (n)
+    "Load one isolated source init and a fixed set of stock libraries."
+    (dotimes (_ n)
+      (let ((initial-scratch-message nil)
+            (default-frame-alist nil)
+            (inhibit-message t))
+        (load (expand-file-name
+               "apps/nemacs-next/fixtures/init-smoke/early-init.el") nil t t)
+        (load (expand-file-name
+               "apps/nemacs-next/fixtures/init-smoke/init.el") nil t t)
+        (require 'savehist)
+        (require 'recentf)
+        (require 'org)
+        (unless (and (equal initial-scratch-message "fixture scratch message\n")
+                     (equal (assq 'tool-bar-lines default-frame-alist)
+                            '(tool-bar-lines . 0)))
+          (error "Unexpected init fixture result"))))
+    (princ "IR-ROW-COMPLETE\n")))
+
+
+;; The Flock1 fixtures and byte-compiled callers are shared with the timing probe.
+(when (member (getenv "SELFGATE_ROW")
+              '("flock-font" "flock-comment" "flock-indent" "flock-org"))
+  (load (expand-file-name "flock1-workloads.el" (file-name-directory load-file-name))
+        nil t t))
+
+(defun selfgate-flock-font (n)
+  (selfgate-flock-workload 'font n)
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-flock-comment (n)
+  (selfgate-flock-workload 'comment n)
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-flock-indent (n)
+  (selfgate-flock-workload 'indent n)
+  (princ "IR-ROW-COMPLETE\n"))
+
+(defun selfgate-flock-org (n)
+  (selfgate-flock-workload 'org n)
+  (princ "IR-ROW-COMPLETE\n"))

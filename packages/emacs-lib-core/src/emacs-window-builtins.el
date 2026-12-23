@@ -249,6 +249,7 @@ know the shared frame records this bridge resolves frames to."
             (emacs-window-total-cols node) (emacs-window-total-cols copy)
             (emacs-window-total-lines node) (emacs-window-total-lines copy)
             (emacs-window-top-line node) (emacs-window-top-line copy)
+            (emacs-window-decoration-cols node) (emacs-window-decoration-cols copy)
             (emacs-window-leaf-p node) (emacs-window-leaf-p copy)
             (emacs-window-direction node) (emacs-window-direction copy)
             (emacs-window-deleted-p node) nil
@@ -872,7 +873,12 @@ Batch windows have an initial end distance of zero from the buffer end."
               (set-window-dedicated-p w nil))
             (when (buffer-live-p old)
               (set-window-prev-buffers
-               w (cons (list old (emacs-window-start w) (emacs-window-point w))
+               w (cons (list old (emacs-window-start w)
+                             ;; The selected window's point is the point of
+                             ;; its buffer (GNU `record-window-buffer').
+                             (if (eq w (emacs-window-selected-window))
+                                 (with-current-buffer old (point))
+                               (emacs-window-point w)))
                        (assq-delete-all old (window-prev-buffers w)))))
             (set-window-next-buffers w nil)
             (setf (emacs-window-buffer w) buffer
@@ -926,6 +932,7 @@ Batch windows have an initial end distance of zero from the buffer end."
     "Restore windows from CONFIGURATION and return t for a live frame."
     (unless (window-configuration-p configuration)
       (signal 'wrong-type-argument (list 'window-configuration-p configuration)))
+    (emacs-window--layout-changed)
     (setq emacs-window--root
           (emacs-window-builtins--restore
            (emacs-window-configuration-root configuration) nil))

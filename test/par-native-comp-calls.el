@@ -5,11 +5,15 @@
     (prin1 (list name (condition-case err (funcall call) (error err))))
     (terpri)))
 
+(defconst par-native-comp-nelisp (fboundp 'nelisp--native-subr-create))
+
 (par-native-comp-row 'native-comp-eln-load-path
                      (lambda ()
-                       (mapcar (lambda (path)
-                                 (file-name-nondirectory (directory-file-name path)))
-                               native-comp-eln-load-path)))
+                       (equal (mapcar (lambda (path)
+                                        (file-name-nondirectory (directory-file-name path)))
+                                      native-comp-eln-load-path)
+                              (list (if par-native-comp-nelisp "nelisp-eln-cache" "eln-cache")
+                                    "native-lisp"))))
 (par-native-comp-row 'comp-native-version-dir
                      (lambda ()
                        (and (stringp comp-native-version-dir)
@@ -23,7 +27,13 @@
 (dolist (name '(native-comp-async-jobs-number native-comp-speed
                 native-comp-jit-compilation native-comp-deferred-compilation
                 no-native-compile native-comp-enable-subr-trampolines))
-  (par-native-comp-row name (lambda () (default-value name))))
+  (par-native-comp-row name
+                       (lambda ()
+                         (let ((value (default-value name)))
+                           (if (memq name '(native-comp-jit-compilation
+                                            native-comp-deferred-compilation))
+                               (eq value (not par-native-comp-nelisp))
+                             value)))))
 (par-native-comp-row 'deferred-alias
                      (lambda () (indirect-variable 'native-comp-deferred-compilation)))
 

@@ -332,3 +332,129 @@ fbcf	2000	1258
 cbcf	2000	1594
 ptcf	2000	4077
 atcf	2000	1519
+rxcls-word	20	5366694	verify
+rxcls-boundary	20	7716894	verify
+rxcls-symbol	20	5656338	verify
+rxcls-category	20	1373017	verify
+rxcls-break	20	3521998	verify
+rxcls-alnum	20	1702963	verify
+rxcls-range	20	1287088	verify
+rxcls-fill-en	4	112860458	verify
+rxcls-fill-ja	4	170270623	verify
+# Byte-code call entries on 2ef581a7a (Cloud CPU 4, Callgrind).
+call1-bc1	50000	310	verify
+call1-bc3	50000	333	verify
+call1-fib	6	70650249	verify
+
+# Regexp string operations on untouched 2ef581a7a (Callgrind 3.24.0).
+rxstr-replace	3000	281481	verify
+rxstr-split	3000	84391	verify
+rxstr-match	3000	37658	verify
+
+# orgline1, measured on untouched 2ef581a7a with Callgrind.
+orgline-positions	20000	54646	verify
+orgline-substitute	1	113483204	verify
+# rxscan1, warmed searches of vendor/emacs-lisp/subr.el
+rxscan-buffer-miss	8	12391880	verify
+rxscan-string-miss	8	12350324	verify
+rxscan-nested-miss	2	378448940	verify
+rxscan-alternation	8	29317484	verify
+rxscan-defun	8	22204715	verify
+rxscan-lines	3	128188482	verify
+rxscan-backward-bol	8	26108863	verify
+rxscan-range	2	699706900	verify
+# fmt1 census through byte-compiled callers on 2ef581a7a (Callgrind).
+fmt-s-string	5000	3521	verify
+fmt-s-symbol	5000	3748	verify
+fmt-s-number	5000	6596	verify
+fmt-d	5000	3978	verify
+fmt-f	5000	111433	verify
+fmt-f-plain	5000	27563	verify
+fmt-f-decline	5000	109826	verify
+fmt-fields	5000	13061	verify
+fmt-S	5000	48299	verify
+fmt-S-number	5000	44926	verify
+fmt-percent	5000	3409	verify
+fmt-c	5000	5462	verify
+fmt-x	5000	5632	verify
+fmt-o	5000	5797	verify
+fmt-order	5000	179707	verify
+fmt-template-props	5000	192610	verify
+fmt-arg-props	5000	253802	verify
+fmt-message	5000	5619	verify
+fmt-number	5000	4919	verify
+fmt-prin-number	5000	46211	verify
+fmt-prin-string	5000	46382	verify
+fmt-prin-symbol	5000	47268	verify
+fmt-prin-list	5000	50332	verify
+fmt-concat	5000	914	verify
+fmt-pad	5000	5422	verify
+# rxcall1, measured on 2ef581a7a with Callgrind 3.24.0.
+rxcall-forward	20000	14770	verify
+rxcall-backward	20000	33082	verify
+rxcall-looking-at	20000	6584	verify
+rxcall-string-hit	20000	12324	verify
+rxcall-string-miss	20000	8474	verify
+rxcall-string-p	20000	8274	verify
+
+# prim1: untouched r178, paired Callgrind counts on Linux x86-64.
+prim1-ptr-read	30	77106305
+prim1-ptr-aref	20000	4246
+prim1-concat-aref	20000	130
+prim1-ptr-substring	20000	26512
+prim1-concat-substring	20000	614
+prim1-ptr-search	3	135000367
+prim1-concat-search	3	135001999
+prim1-ash-right	20000	4245
+prim1-ash-left	20000	4451
+prim1-logand	20000	1281
+prim1-logior	20000	3051
+prim1-logxor	20000	3051
+prim1-lognot	20000	2623
+prim1-logcount	20000	9828
+prim1-lsh	20000	3236
+# sexp1 checked bytecode loops on the untouched r178s control.
+sexp1-el-forward-word	2000	204755	verify
+sexp1-el-backward-word	2000	179878	verify
+sexp1-el-forward-sexp	2000	216859	verify
+sexp1-el-backward-sexp	2000	340219	verify
+sexp1-el-scan-lists	2000	218564	verify
+sexp1-el-scan-sexps	2000	213748	verify
+sexp1-el-skip-syntax-forward	2000	98141	verify
+sexp1-el-skip-syntax-backward	2000	96317	verify
+sexp1-el-skip-chars-forward	2000	19304	verify
+sexp1-el-skip-chars-backward	2000	18511	verify
+sexp1-el-forward-comment	2000	63151	verify
+sexp1-tx-forward-word	2000	140615	verify
+sexp1-tx-backward-word	2000	119918	verify
+sexp1-tx-forward-sexp	2000	108465	verify
+sexp1-tx-backward-sexp	2000	141671	verify
+sexp1-tx-scan-lists	2000	110166	verify
+sexp1-tx-scan-sexps	2000	105362	verify
+sexp1-tx-skip-syntax-forward	2000	24029	verify
+sexp1-tx-skip-syntax-backward	2000	22893	verify
+sexp1-tx-skip-chars-forward	2000	19303	verify
+sexp1-tx-skip-chars-backward	2000	18508	verify
+sexp1-tx-forward-comment	2000	43828	verify
+
+# Checked typing and kill/yank with undo, through command-execute.
+type1-insert-fundamental	500	275855	verify
+type1-insert-elisp	500	596828	verify
+type1-kill-yank-fundamental	200	1033626	verify
+type1-kill-yank-elisp	200	2214983	verify
+
+# Hash and sort on 2ef581a7a, median of three Callgrind 3.24.0 pairs.
+hs1-hash	10000	1853	verify
+hs1-sort	5	33053689	verify
+hs1-lines	5	235374659	verify
+hs1-rem	10000	3680	verify
+# valplan1 clean init fixture, r178 same-host Callgrind control.
+valrep-init	1	4797947174	verify
+# Cached native compiler availability (r178 Callgrind control).
+natentry-available	20000	16266	window
+
+# Flock1 editing workloads on untouched r178, Callgrind 3.24.0.
+flock-font	1	569234618	verify
+flock-comment	1	165560481	verify
+flock-indent	1	628609878	verify
+flock-org	1	1252277505	window

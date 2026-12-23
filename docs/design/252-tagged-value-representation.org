@@ -1,16 +1,18 @@
 #+TITLE: 252. One tagged Lisp value word
 #+STATUS: PROPOSED
-#+BASE: origin/lane/speed-base-r58 (5ba1637bce82c268bfda7ce3120220d0d6199262)
+#+BASE: origin/lane/speed-base-r178 (82acc15d173bacb182c4224993a3d6b549076c66)
 
 * Decision
 
-Go on removing proven slot round trips on the existing WORD ABI, starting
-with tree special binding. Defer the tag-number cutover until the remaining slot population and
-the cost of changing tags are measured separately. This is the successor to
-Doc 146 item 4. Cons cells already have two 8-byte fields with no reference
-count word. No per-cons payload reduction is available. Doc 229 describes
-the compiler transition. The audit below describes the mixed ABI that
-actually ships at r58.
+Keep v1 as the published encoding. Start with emission-time helpers and
+retire measured view round trips one boundary at a time. Defer the new
+tag map until the box, image, native, FFI and GC preparations pass
+independently and the remaining benefit justifies an atomic cutover.
+The current census, instruction attribution, per-commit plan and
+reconsideration criteria are in
+[[file:../../bench/census/valrep-r178.md][the r178 report]]. This is the successor to
+Doc 146 item 4. Cons cells already have two 8-byte fields. Doc 229
+describes the compiler transition and Doc 253 defines the width profiles.
 
 * What a value is at r58
 
@@ -225,15 +227,18 @@ either savings estimate.
 
 Every implementation stage needs its own clean build with no user
 configuration, full par against the current accepted corpus, and a matched
-speed gate with aggregate Ir regression at most 0.3%. Reject fresh
-correctness failures and report critical per-workload regressions even
-when the aggregate passes. Run =make binary-size-ratchet= on its pinned
+speed gate with at most +0.3% Ir on every row against the untouched base
+measured on the same host. Reject fresh correctness failures and report
+the measured control when a historical row is already red. Run =make binary-size-ratchet= on its pinned
 target without skips, plus =make unsafe-inventory=. Require zero new unsafe
 sites unless offset by removals within the existing budget and reviewed
 individually. Record before/after =.text=, payload, cold image, and unsafe
 counts. Verify zero Rust in the build closure and staged diff. Run the
 same gates after integrating the owning lanes. Roll back a failed stage
 independently.
+
+The following rows describe the original r58 program. For pending work,
+use the r178 steps below.
 
 | Stage | Scope and extra gate |
 |-------+----------------------|
@@ -263,9 +268,30 @@ bytecode, native rows and cold restores, and reject a deliberately
 mismatched image/ABI or a malformed tag. Require completion markers and
 zero unexpected diagnostic output.
 
+** r178 sequencing for stages 5–9
+
+| Stage | Independently integrable v1 preparation |
+|-------+------------------------------------------|
+| 5 | First name the classifier's semantic results in the existing emitter. Move other immediate encodings through named helpers in owner-sized batches that preserve emitted code. Then remove one measured OUT/view boundary at a time. Keep public error, rebinding, advice, binding and root lifetimes intact. |
+| 6 | Separate status, address, value and relocation fields, one ownership family per commit. Prepare reader admission and relocation validation while writing the current format. Test relocated batch, GUI and terminal dumps. Coordinate the intern table with its owner. |
+| 7 | Prepare native ABI identification, literal relocation, roots, loader admission and interpreted recovery separately. Keep GNU's producer profile and bridge. Exercise =.eln= admission and callback unwind before changing any executable ABI. |
+| 8 | Prepare typed FFI handling by signature family. Preserve C ABI registers and scalar widths, borrow lifetime and callback unwind. Version any changed Lisp-facing ABI. |
+| 9 | Prepare the symbol base and the strong, weak, conservative and relocation walkers independently while v1 remains active. Remove integer-address roots only after explicit ownership is proved. Activate the tag map, format v6 and new internal value ABI together in one atomic commit. |
+
+Every v1 preparation can be reverted on its own. The atomic commit
+requires a matching executable, batch/GUI/terminal/application and user
+images, prelink rows, native caches, and recompiled internal artifacts.
+Reject old raw images and old NeLisp executable artifacts before
+publishing roots or dispatching code. Logical images may retain their
+schema when rebuilt semantically. Carry the same layout to arm64 and
+Win64 after each backend proves its own relocation, roots, unwind and
+FFI contracts. Roll back a switched target with its coherent v1 release
+set. The scratch profile must keep rejecting standalone builds until
+all preparation and atomic acceptance gates are ready.
+
 * Instruction evidence and savings model
 
-[[file:../../tools/ai/valrep-ir.py][The Ir probe]] runs FX-disabled tree
+The historical =tools/ai/valrep-ir.py= probe at =d7833c7ca= ran FX-disabled tree
 and GNU 31.1-produced bytecode loops on the same freshly built r58 reader.
 After warm-up and explicit GC it uses the return from =bf_arena_stats_w=
 as a Callgrind boundary. The probe checks operation results and rejects a
@@ -339,7 +365,7 @@ startup. The synthetic bytecode results alone cannot settle that ranking.
 
 - Built the r58 Linux reader and cold images. The source-level equality,
   overflow and print/read probe matched GNU 31.1 with its completion
-  marker and empty stderr. [[file:../../tools/ai/valrep-semantics.el][Source probe]]
+  marker and empty stderr. Historical probe =tools/ai/valrep-semantics.el= at =d7833c7ca=
 - Both Ir runs passed the checked outputs for both execution routes.
   No tracked Rust sources, Cargo manifest or lockfile were present.
 - The r58 size ratchet is red in this default build. The binary is

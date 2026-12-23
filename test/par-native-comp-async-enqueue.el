@@ -11,13 +11,11 @@
         (with-temp-file file (insert "(defun par-enqueue-leaf () 17)\n"))
         ;; Fill the worker slots so GNU also leaves the job in the queue.
         (cl-letf (((symbol-function 'comp--async-runnings) (lambda () 1)))
-          (let* ((local (fboundp 'nelisp--native-subr-create))
-                 (available-before (and local (native-comp-available-p)))
-                 (value (native-compile-async file)))
-            (when (and local
-                       (or (featurep 'comp) (featurep 'nelisp-comp)
-                           (not (eq available-before (native-comp-available-p)))))
-              (error "The first enqueue initialized the compiler"))
+          (let ((value (native-compile-async file)))
+            (unless (and (native-comp-available-p)
+                         (or (not (fboundp 'nelisp--native-subr-create))
+                             (featurep 'nelisp-comp)))
+              (error "The first enqueue failed to initialize the compiler"))
             (prin1 (list value
                          (mapcar (lambda (job)
                                    (cons (file-name-nondirectory (car job)) (cdr job)))

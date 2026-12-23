@@ -1,3 +1,4 @@
+nelisp-emacs-lisp-native-compile-and-load
 macroexpand--all-toplevel
 read
 read-from-string
@@ -414,3 +415,11 @@ nlre--nat-unsafe-note
 nelisp--tp-bare-p
 nelisp--replace-match-region
 nelisp--replace-match-undo
+
+# Reuse the core extraction primitive from the kill path.
+delete-and-extract-region
+nelisp-comp--spill-lap
+nelisp--copy-file-times
+nelisp-backtrace--hidden-p
+nelisp-backtrace--select
+backtrace-frame--internal

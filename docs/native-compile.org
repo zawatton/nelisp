@@ -1,0 +1,99 @@
+#+TITLE: Native-compiling Emacs Lisp with NeLisp
+
+* Compile and load a file
+
+Use the baked Linux x86-64 NeLisp runtime with the dynamic loader and GNU =ld=.
+The public compiler loads on demand. Its first availability check compiles
+and calls a small native function, then caches the answer for the process.
+The check returns nil if the linker or dynamic loader is unavailable.
+
+Run this in NeLisp, with an absolute path to your source file.
+
+#+begin_src emacs-lisp
+(when (native-comp-available-p)
+  (let ((artifact (native-compile "/path/to/my-library.el")))
+    (load artifact nil t t)))
+#+end_src
+
+For ahead-of-time builds, call =native-compile= with a second argument to
+select an output file, or compile a list of source files in batch.
+
+#+begin_src sh
+nemacs --driver=nelisp --runtime-dump build/nemacs-runtime.dump \
+  -Q --batch -f batch-native-compile /path/to/my-library.el
+#+end_src
+
+=native-compile-async= accepts a file, a directory, or a list of either.
+Use its LOAD argument to load a compiled file on completion. A call to
+=native-compile= with an interpreted function symbol or lambda can also
+return a native function directly. Start from source to recompile an
+already byte-compiled function.
+
+* Native artifacts and bytecode
+
+By default, NeLisp stores ELF =.eln= files under =nelisp-eln-cache/= in
+=user-emacs-directory=. Each cache entry is under NeLisp's own
+=comp-native-version-dir=. The filename incorporates hashes of the source
+and its true path. =native-comp-eln-load-path= can select other cache
+roots. NeLisp's ABI differs from GNU Emacs's, and the default caches live
+in separate directories.
+
+With =nelisp-load-eln-swap= set to t, an ordinary =(load "my-library")=
+can use the current native artifact when it resolves an eligible =.elc=.
+=nelisp-load-eln-swap= defaults to nil. A missing source, changed source,
+older artifact, or mismatched ABI leaves bytecode eligible. To request
+bytecode explicitly, specify the =.elc= suffix or bind =load-no-native=.
+An explicit =.eln= filename and =emacs-lisp-native-compile-and-load=
+load native code with either setting. NeLisp also searches
+=native-comp-eln-load-path= for relative names that include =.eln=.
+
+=native-comp-jit-compilation= defaults to nil. Loading an =.elc= does not
+start native compilation by default. Ahead-of-time artifact selection
+works with that setting. GNU Emacs enables deferred compilation by default.
+An explicit opt-in to deferred JIT uses NeLisp's limited late-registration
+path.
+
+* Compatibility
+
+NeLisp uses GNU Emacs 31.1's Lisp compiler front end and its own LIMPLE
+backend. The backend determines which source forms can be compiled.
+Supported native calls include optional and rest arguments, closures,
+dynamic bindings, unwind cleanup, and non-local exits. Loaded definitions
+can carry documentation and interactive specs and participate in ordinary
+Lisp advice. The Linux dynamic loader and binutils linker replace GNU
+Emacs's libgccjit dependency for this backend.
+
+* Cold images containing user native code
+
+On r178, a user image containing a loaded native function saved and cold
+loaded successfully. The function returned 37 before the dump. After
+~--cold-load-from~, =native-comp-function-p= still returned t, and calling
+the function exited with SIGSEGV.
+
+The heap image writer serializes Lisp objects and applies heap
+relocations. A loaded ELN also owns process-local state. Its Subr
+descriptors contain machine entry addresses, and its unit owns a dynamic
+loader handle, import tables, guard tables and direct-call targets.
+The existing cold loader has no operation for reopening that unit and
+reconnecting its native function objects. Keep user ELNs beside the
+application and load them after cold startup.
+
+A format-preserving design would store ordinary Lisp records for the
+artifact identity, ABI, export and persistent data. The dump preparation
+would remove process-local addresses. Cold startup would reopen and
+validate each artifact, rebuild its tables without replaying top-level
+forms, and rebind every reachable native Subr in place. Rebinding must
+cover anonymous functions and closures, aliases and advised functions,
+as well as the symbol cells of named functions. If a file has changed or
+is missing, cold loading must report the failure before permitting a
+call through any old address.
+
+- Track unit and export identity and prepare dumpable records (55–75 lines).
+- Separate ELN admission and table construction from top-level execution
+  for cold relinking (110–140 lines).
+- Reconnect reachable Subrs, closure prototypes, metadata and target
+  tables across cold restore (120–155 lines).
+- Cover redefinitions, relocated applications and missing or changed
+  artifacts (50–65 lines).
+
+The estimate is 335–435 lines. The design uses the existing image format.

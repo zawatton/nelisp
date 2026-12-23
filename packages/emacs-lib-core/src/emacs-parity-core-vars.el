@@ -109,8 +109,8 @@ A string specifies a directory for trampoline artifacts.")
 
   (advice-add 'advice--normalize :before #'nelisp-comp--before-advice-normalize)
   (with-eval-after-load 'comp-run
-    (advice-add 'comp-subr-trampoline-install
-                :override #'nelisp-comp--install-subr-trampoline)))
+    (defalias 'comp-subr-trampoline-install
+      #'nelisp-comp--install-subr-trampoline)))
 
 (defun nelisp--native-loader-p ()
   ;; Both readers publish nl-ffi-call, but only the dynamic reader runs it.
@@ -128,8 +128,8 @@ A string specifies a directory for trampoline artifacts.")
   (when (or (not (boundp 'native-comp-eln-load-path))
             (eq native-comp-eln-load-path nelisp--default-eln-load-path))
     (setq nelisp--default-eln-load-path
-          (list (expand-file-name "eln-cache/" (or (bound-and-true-p user-emacs-directory)
-                                                  "~/.emacs.d/"))
+          (list (expand-file-name "nelisp-eln-cache/"
+                                  (or (bound-and-true-p user-emacs-directory) "~/.emacs.d/"))
                 (let ((tree (expand-file-name "../vendor/" invocation-directory)))
                   (if (file-directory-p tree)
                       (expand-file-name "native-lisp/" tree)

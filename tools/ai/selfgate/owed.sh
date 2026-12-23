@@ -19,6 +19,7 @@ jobs=(
   "directcall|nelisp-directcall-test|t"
   "gap-buffer-leaf|nelisp-gap-buffer-leaf-test|(quote (not \"^ndc-\"))"
   "subr-object|nelisp-subr-object-test|(quote (not \"^ndc-\"))"
+  "cachekey|nelisp-standalone-cachekey-test|t"
   "st-procargs|nelisp-standalone-target-test|(quote (member $slow1))"
   "st-midform|nelisp-standalone-target-test|(quote (member $slow2))"
   "st-rest|nelisp-standalone-target-test|(quote (not (member $slow1 $slow2)))"

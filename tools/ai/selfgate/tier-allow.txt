@@ -19,3 +19,74 @@ window-system	The public name aliases the byte-compiled runtime accessor. The de
 emacs-frame-builtins--public-frame-parameter-1	FX-backed fallback split out of the shared-frame parameter dispatcher for geometry, display overrides, validation and native fallback. Live shared-frame alist queries can return before reaching it.
 nemacs-runtime-defer-byte-compile	Image construction helper that queues preload functions until bytecomp is loaded or compiles them immediately when it is already available. Runtime frame queries do not call it.
 emacs-frame-builtins--public-frame-parameter-0	FX-backed body split out of the public frame-parameter dispatcher so that private entries and GNU graphic defaults are handled around it. frame-parameter on the default terminal frame is unchanged from r169 (32517 -> 32520 Ir for background-color, 31753 -> 31754 for width).
+called-interactively-p	GNU 31.1 subr.el definition, verbatim, replacing two flag-reading approximations. It walks backtrace frames and runs once when a command asks how it was called, not in a loop; a compiled copy has not been verified against test/par-called-interactively.el.
+emacs-redisplay--space-align-sum	Walks the few terms of one (+ ...) :align-to spec, only for space display specs whose target is not a number.
+emacs-redisplay--expand-space-spans	Runs once per mode or header line format; a line without display properties is returned unchanged after one property search per span.
+emacs-redisplay-core--apply-insert-hint	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--blank-row-p	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--buffer-name	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--buffer-size	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--buffer-string	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--buffer-text-tick	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--cache-key	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--cell	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--check-handle	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--cursor-for	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--direct-cursor-if-changed	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--direct-draw-row	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--direct-draw-row-and-cursor	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--dirty-rows	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--ensure-matrix	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--fit	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core-flush-frame	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--get	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--get-matrix	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--insert-hint-p	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--insert-hint-text	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--line-end	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--make-handle	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--make-matrix	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--matrix-state	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--mode-line	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--pad-row	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--paint-text	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--passwd	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--printable-ascii-p	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--put-matrix	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--render-state	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--render-state-cacheable-p	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core-repaint	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core-repaint-current-line	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--row-at-point	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--row-width	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--same-render-state-p	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--same-row-p	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--set	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--set-alive-p	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--set-backend	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--set-cursor-if-changed	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--set-window-cache	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-core--uid	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-force-mode-line-update	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-glyph-matrix	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-glyph-matrix-cursor	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-glyph-matrix-height	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-glyph-matrix-rows	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-glyph-matrix-width	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-handle-alive-p	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-handle-id	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-handlep	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-handle-window-cache	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-init	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-redisplay-window	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-redisplay-redraw-display	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-tui-backend-frame-cursor-col--inliner	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+emacs-tui-backend-frame-cursor-row--inliner	The small terminal engine emacs-redisplay-core.el was dropped (b15d0dfb4): GUI and terminal use emacs-redisplay.el; key echo on the terminal is 4.0 ms.
+nemacs-main--adopt-blank-frame	Runs once when the terminal frame starts.
+nemacs-main--read-line-erase	Runs once when a terminal prompt ends.
+nemacs-main--report-error	Runs only when redisplay signals, once per distinct error.
+nelisp--bytecode-forward-word	Provider of the forward-word opcode: now the same wrapper as forward-word itself, which runs the native scan first; the old native entry always chose the Lisp scan.
+nemacs-main--require-buffer-ui	Dropped: the terminal runs the GNU command (kill-buffer, list-buffers, switch-to-buffer) instead.
+nemacs-main-kill-buffer-interactive	Dropped: the terminal runs the GNU command (kill-buffer, list-buffers, switch-to-buffer) instead.
+nemacs-main-list-buffers-interactive	Dropped: the terminal runs the GNU command (kill-buffer, list-buffers, switch-to-buffer) instead.
+nemacs-main-switch-to-buffer-interactive	Dropped: the terminal runs the GNU command (kill-buffer, list-buffers, switch-to-buffer) instead.

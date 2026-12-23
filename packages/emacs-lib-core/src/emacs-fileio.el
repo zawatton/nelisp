@@ -606,34 +606,6 @@ NEWNAME must be a nonempty string."
       (delete-window))
     result))
 
-;;;###autoload
-(defun list-buffers (&optional files-only)
-  "Create and select a `*Buffer List*' buffer.
-FILES-ONLY limits rows to buffers visiting files."
-  (interactive "P")
-  (let ((current (current-buffer))
-        (out "Buffer\tFile\n"))
-    (dolist (buffer (buffer-list))
-      (when (emacs-fileio--buffer-live-p buffer)
-        (let ((file (or (emacs-fileio-buffer-file-name buffer) ""))
-              (name (or (emacs-fileio--buffer-name buffer) "")))
-          (when (or (not files-only) (not (equal file "")))
-            (setq out
-                  (concat out
-                          (if (eq buffer current) "* " "  ")
-                          name
-                          "\t"
-                          file
-                          "\n"))))))
-    (let ((buffer (emacs-fileio--get-buffer-create "*Buffer List*")))
-      (with-current-buffer buffer
-        (erase-buffer)
-        (insert out)
-        (set-buffer-modified-p nil))
-      (switch-to-buffer buffer)
-      buffer)))
-
-
 ;; `find-file', `save-buffer' and `write-file' and their C-x bindings come
 ;; from GNU files.el (emacs-files-gnu.el).
 

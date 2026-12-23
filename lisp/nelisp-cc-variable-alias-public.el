@@ -85,6 +85,13 @@
     (defun nl_pa_binding_name (env frames name)
       (let ((entry (nelisp_mirror_lookup_entry env name)))
         (if (= entry 0) name
+          (if (if (= (nl_so_p entry) 1)
+                  (if (= (nl_sym_redirect entry) 2) (= (nl_sym_direct_env_p env) 1) 0) 0)
+              ;; A localized symbol is neither an alias nor a constant.
+              (let ((selected (nl_sb_private_cell entry
+                                (nl_sym_find_value_w env
+                                  (nl_vector_slot_word (nl_ent_w entry 5) 0) 0))))
+                (if (= selected 0) name selected))
           (let* ((address (alloc-bytes 8 8))
                  (status (nelisp_env_variable_canonicalize env frames entry name address 0))
                  (canonical (if (or (= status 0) (= status 3))
@@ -92,7 +99,7 @@
             (seq (dealloc-bytes address 8 8)
                  (if (= canonical 0) 0
                    (if (= (nelisp_mirror_is_constant env canonical) 1)
-                       (seq (bf_setting_constant (nl_pa_public_name canonical 0)) 0) canonical)))))))
+                       (seq (bf_setting_constant (nl_pa_public_name canonical 0)) 0) canonical))))))))
     (defun nl_pa_source_kind (env name)
       ;; 1=let-bound source, 2=buffer-local source, 0=ordinary variable.
       (let* ((frames (+ env 32)) (entry (nelisp_mirror_lookup_entry env name))

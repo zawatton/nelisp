@@ -12,7 +12,8 @@
                     ((= kind 2) (seq (ptr-write-u64 buf 0 3255381746650998126) (ptr-write-u64 buf 8 7809653166436413299) (ptr-write-u64 buf 16 7594869302536988021) (ptr-write-u64 buf 24 121424789662062) (nl_alloc_symbol_w buf 30 0)))
                     ((= kind 3) (seq (ptr-write-u64 buf 0 8461750672133419639) (ptr-write-u64 buf 8 3271424420314702445) (ptr-write-u64 buf 16 8389754676633367137) (ptr-write-u64 buf 24 115) (nl_alloc_symbol_w buf 25 0)))
                     ((= kind 4) (seq (ptr-write-u64 buf 0 1953656691) (nl_alloc_symbol_w buf 4 0)))
-                    ((= kind 5) (seq (ptr-write-u64 buf 0 8316298228659157364) (ptr-write-u64 buf 8 448345170285) (nl_alloc_symbol_w buf 13 0)))))))
+                    ((= kind 5) (seq (ptr-write-u64 buf 0 8316298228659157364) (ptr-write-u64 buf 8 448345170285) (nl_alloc_symbol_w buf 13 0)))
+                    ((= kind 6) (seq (ptr-write-u64 buf 0 8751735924676977769) (nl_alloc_symbol_w buf 8 0)))))))
     (defun m5_sort_call (name data argc env)
       (wf_callback_fallback_w env name data argc (+ data 32)))
     (defun m5_sort_reference (args env)
@@ -166,31 +167,6 @@
               (ptr-write-u64 data (* lo 16) value) (ptr-write-u64 data (+ (* lo 16) 8) key)
               (setq run (+ run 1)))))
          ok)))
-    (defun m5_sort_merge (data temp lo hi pred mode env ca)
-      (if (<= (- hi lo) 1) 1
-        (let* ((mid (/ (+ lo hi) 2)) (i lo) (j mid) (k lo)
-               (ok (m5_sort_merge data temp lo mid pred mode env ca)))
-          (seq
-           (if (= ok 1) (setq ok (m5_sort_merge data temp mid hi pred mode env ca)) 0)
-           (while (and (= ok 1) (< k hi))
-             (let* ((take i) (order 3))
-               (seq
-                (if (>= i mid) (setq take j)
-                  (if (< j hi)
-                      (seq (setq order (m5_sort_before (heap-read-u64 data (+ (* j 16) 8))
-                                                      (heap-read-u64 data (+ (* i 16) 8)) pred mode env ca))
-                           (if (= order 0) (setq ok 0)
-                             (if (/= (nl_val_tag order) 0) (setq take j) 0))) 0))
-                (ptr-write-u64 temp (* k 16) (heap-read-u64 data (* take 16)))
-                (ptr-write-u64 temp (+ (* k 16) 8) (heap-read-u64 data (+ (* take 16) 8)))
-                (if (= take j) (setq j (+ j 1)) (setq i (+ i 1)))
-                (setq k (+ k 1)))))
-           (setq k lo)
-           (while (< k hi)
-             (seq (ptr-write-u64 data (* k 16) (heap-read-u64 temp (* k 16)))
-                  (ptr-write-u64 data (+ (* k 16) 8) (heap-read-u64 temp (+ (* k 16) 8)))
-                  (setq k (+ k 1))))
-           ok))))
     (defun m5_sort_size (sequence)
       (if (= (nl_val_tag sequence) 8) (vector-len sequence)
         (if (= (nl_val_tag sequence) 0) 0
@@ -215,7 +191,7 @@
             (let* ((cur sequence) (i 0) (invalidated 0))
               (seq
                (wf_dirty_escape)
-               (while (< i n)
+               (while (and (< i n) (= (nl_val_tag cur) 7))
                  (let* ((address (nl_word_payload cur))
                         (value (heap-read-u64 data (* i 16))))
                    (seq
@@ -233,33 +209,12 @@
               (seq (while (>= i 0)
                      (seq (setq result (nelisp_cons_construct_w (heap-read-u64 data (* i 16)) result 0))
                           (ptr-write-u64 root 0 result) (setq i (- i 1)))) result))))))
-    ;; GNU's sort_list copies the elements into a Lisp vector (SAFE_ALLOCA_LISP
-    ;; above its stack limit), so the working array is a heap object that the
-    ;; collector traces and whose size is bounded only by memory.  The root
-    ;; stack is a fixed 4 MiB BSS region: two 16-byte-per-element frames
-    ;; overflowed it at n = 131072, m5_fx_arg_words answered 0 with memory-full
-    ;; stashed, and the stores through DATA = 0 raised SIGSEGV.  Above
-    ;; 4096 elements the array is one 4n-slot vector (DATA is
-    ;; slots 0..2n-1 as [value key] pairs, TEMP slots 2n..4n-1) rooted by one
-    ;; frame slot; allocation never collects and the collector does not move
-    ;; objects while a native frame is live, so the payload address is stable.
-    ;; A failed root frame answers 0 with its condition already stashed.
-    (defun m5_sort_execute (sequence n key pred reverse inplace env)
-      (let* ((big (if (> n 4096) 1 0))
-             (root (if (= big 1) (m5_fx_arg_words env 1) 0))
-             (store (if (= root 0) 0 (nl_w_vector_make (* n 4) 0)))
-             (data (if (= big 1) (+ (nl_word_payload store) 8)
-                     (m5_fx_arg_words env (* n 2))))
-             (temp (if (= big 1) (+ data (* n 16))
-                     (if (>= n 64) (m5_fx_arg_words env (* n 2)) 0)))
+    (defun m5_sort_execute_small (sequence n key pred reverse inplace env)
+      (let* ((data (m5_fx_arg_words env (* n 2)))
              (ca (m5_fx_arg_words env 7)) (cur sequence) (i 0) (ok 1)
              (fn 3) (mode 0))
-        (if (if (= ca 0) 1
-              (if (= big 1) (if (= store 0) 1 0)
-                (if (> n 0) (if (= data 0) 1 (if (>= n 64) (if (= temp 0) 1 0) 0)) 0)))
-            0
+        (if (or (= ca 0) (and (> n 0) (= data 0))) 0
         (seq
-         (if (= big 1) (ptr-write-u64 root 0 store) 0)
          (if (> n 1)
              (seq
               (setq fn (m5_sort_resolve pred env))
@@ -290,8 +245,7 @@
                       (if (= word 0) (setq ok 0) (ptr-write-u64 data (+ (* i 16) 8) word)))
                     (setq i (+ i 1)))) 0)
          (if (and (= ok 1) (> n 1))
-             (setq ok (if (< n 64) (m5_sort_small data n pred mode env ca)
-                        (m5_sort_merge data temp 0 n pred mode env ca))) 0)
+             (setq ok (m5_sort_small data n pred mode env ca)) 0)
          (if (= ok 0) 0
            (seq (if (= reverse 1) (m5_sort_reverse data n) 0)
                 (m5_sort_result sequence data n inplace env)))))))
@@ -320,7 +274,13 @@
                           (if (or (= (nl_val_tag pred) 4) (= (nl_val_tag pred) 16)) (sexp-name-eq pred "value<") 0))
                       (let* ((entry (nelisp_mirror_lookup_entry env (m5_sort_symbol env 2))))
                         (setq pred (if (= entry 0) (m5_sort_symbol env 1) (nl_ent_w entry 0)))) 0)
-                  (m5_sort_execute sequence n key pred reverse inplace env)))))))
+                  (when (and (or (= (nl_val_tag key) 4) (= (nl_val_tag key) 16))
+                             (= (sexp-name-eq key "identity") 1)
+                             (= (wf_bytecode_w_eqw key (m5_sort_symbol env 6)) 1))
+                    (setq key 3))
+                  (if (and (< n 64) (if (= inplace 1) (/= (nl_val_tag sequence) 8) 1))
+                      (m5_sort_execute_small sequence n key pred reverse inplace env)
+                    (nl_sort_execute sequence n key pred reverse inplace env))))))))
     (defun m5_sort_w (args env)
       (let* ((mark (nl_root_mark env))
              (word (if (/= (nl_val_tag args) 7)
@@ -331,7 +291,7 @@
                            (nelisp_cons_construct_w 1 3 0) 0) 3 0) 0) 0)
                      (m5_sort_dispatch args env))))
         (seq (nl_root_release env mark) word))))
-  "Native WORD stable merge sort; Lisp interface reference is retained.")
+  "Native WORD sorting interface and short-run path.")
 
 (provide 'nelisp-cc-sort)
 ;;; nelisp-cc-sort.el ends here

@@ -53,6 +53,9 @@
 (defvar nelisp-gui-pango--row-y-offset nil)
 (defvar nelisp-gui-pango--current-row-height nil)
 (defvar nelisp-gui-pango--mode-line-run nil)
+(defvar nelisp-gui-pango--box-span nil
+  "Pixel (LEFT . RIGHT) of the mode line being painted, or nil.
+Its runs share one box, so vertical box lines belong to these edges only.")
 (defvar nelisp-gui-pango-diagnose-families nil
   "When non-nil, inspect actual Pango font fallback runs during shaping.")
 (defvar nelisp-gui-pango--font-family-run-cache (make-hash-table :test #'equal))
@@ -1933,7 +1936,14 @@ pixels as four edge strips with half the scalar calls."
          (y (+ (* row nelisp-gui-pango-line-height)
                nelisp-gui-pango--body-y-offset
                (or nelisp-gui-pango--row-y-offset 0)))
-         (width (or pixel-advance (* cells nelisp-gui-pango-cell-width)))
+         (width (let ((cells-width
+                       (or pixel-advance (* cells nelisp-gui-pango-cell-width))))
+                  ;; The last run of a mode line reaches its right edge.
+                  (if (and nelisp-gui-pango--box-span
+                           (> (+ x cells-width nelisp-gui-pango-cell-width)
+                              (cdr nelisp-gui-pango--box-span)))
+                      (max cells-width (- (cdr nelisp-gui-pango--box-span) x))
+                    cells-width)))
          (default-bg
           (or (cdr nelisp-gui-pango--paint-colors)
               (nelisp-gui-pango--configured-color
@@ -1972,16 +1982,8 @@ pixels as four edge strips with half the scalar calls."
         (nelisp-gui-pango--source r bg)
         (nelisp-gui-xcb-fast-call "cairo_paint" [:void :pointer] cr))
       (when box
-        (let* ((box-color (nelisp-gui-pango--echo-box-color box fg))
-               (edge (max 1 (if (and (listp box) (numberp (plist-get box :line-width)))
-                                (plist-get box :line-width)
-                              1))))
-          (nelisp-gui-pango--source r box-color)
-          (nelisp-gui-pango--rect r x y width edge)
-          (nelisp-gui-pango--rect r x (+ y (max 0 (- row-height edge))) width edge)
-          (nelisp-gui-pango--rect r x y edge row-height)
-          (nelisp-gui-pango--rect r (+ x (max 0 (- width edge))) y edge row-height)
-          (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] cr)))
+        (nelisp-gui-pango--run-box r box fg bg x y width row-height)
+        (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] cr))
       (nelisp-gui-pango--source r fg)
       ;; Baseline is aligned across fonts, rather than each fallback top edge.
       (let* ((baseline (aref entry 2))
@@ -2008,6 +2010,37 @@ pixels as four edge strips with half the scalar calls."
         (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] cr))
       (unless plain-default
         (nelisp-gui-xcb-fast-call "cairo_restore" [:void :pointer] cr)))))
+
+(defun nelisp-gui-pango--run-box (r box fg bg x y width height)
+  "Add the lines of BOX around a run of R at X, Y of size WIDTH by HEIGHT.
+FG and BG are the run's colors.  A button style shades the top and left
+lines lighter and the others darker than the background, as xterm.c does;
+a pressed button swaps them.  The last lines are left for the caller to fill."
+  (let* ((line-width (and (listp box) (plist-get box :line-width)))
+         (edge (if (numberp line-width) (max 1 (abs line-width)) 1))
+         (style (and (listp box) (plist-get box :style)))
+         (span nelisp-gui-pango--box-span)
+         (left-p (or (null span) (<= x (car span))))
+         (right-p (or (null span) (>= (+ x width) (cdr span))))
+         (color (if style
+                    (let ((named (plist-get box :color)))
+                      (if named (nelisp-gui-pango--echo-box-color box fg) bg))
+                  (nelisp-gui-pango--echo-box-color box fg)))
+         (light color) (dark color))
+    (when style
+      (setq light (mapcar (lambda (c) (min 255 (/ (* c 6) 5))) color)
+            dark (mapcar (lambda (c) (/ (* c 3) 5)) color))
+      (when (eq style 'pressed-button)
+        (setq color light light dark dark color)))
+    (nelisp-gui-pango--source r light)
+    (nelisp-gui-pango--rect r x y width edge)
+    (when left-p (nelisp-gui-pango--rect r x y edge height))
+    (when style
+      (nelisp-gui-xcb-fast-call "cairo_fill" [:void :pointer] (aref r 1))
+      (nelisp-gui-pango--source r dark))
+    (nelisp-gui-pango--rect r x (+ y (max 0 (- height edge))) width edge)
+    (when right-p
+      (nelisp-gui-pango--rect r (+ x (max 0 (- width edge))) y edge height))))
 
 (defun nelisp-gui-pango-glyph-text (glyph)
   (apply #'string (cons (emacs-redisplay-glyph-char glyph)
@@ -2757,6 +2790,49 @@ POINT on MATRIX's current rows."
      ((and (consp type) (eq (car type) 'hbar))
       (list 'hbar (max 1 (or (cdr type) 2))))
      (t '(box 0)))))
+
+(defvar nelisp-gui-pango--ghost-cursors (make-hash-table :test 'eq :weakness 'key)
+  "Cursor last painted in each window that is not selected, as (ROW COL SHAPE).")
+
+(defun nelisp-gui-pango--ghost-cursor-shape (frame buffer)
+  "Return the drawing mode of BUFFER's cursor in a non-selected window of FRAME.
+As in xdisp.c `get_window_cursor_type': with
+`cursor-in-non-selected-windows' t, a box turns hollow and a bar loses
+one pixel; any other value is the cursor type to use."
+  (let ((other (buffer-local-value 'cursor-in-non-selected-windows buffer))
+        (shape (nelisp-gui-pango--cursor-shape frame buffer)))
+    (cond
+     ((or (null other) (eq (car shape) 'none)) '(none 0))
+     ((eq other t)
+      (cond ((eq (car shape) 'box) '(hollow 1))
+            ((and (memq (car shape) '(bar hbar)) (> (cadr shape) 1))
+             (list (car shape) (1- (cadr shape))))
+            (t shape)))
+     ((memq other '(box hollow)) (list other (if (eq other 'box) 0 1)))
+     ((memq other '(bar hbar)) (list other 2))
+     ((memq (car-safe other) '(bar hbar))
+      (list (car other) (max 1 (or (cdr other) 2))))
+     (t '(box 0)))))
+
+(defun nelisp-gui-pango--ghost-cursor (w selected matrix frame buffer cache dirty)
+  "Return the cursor to paint in window W when it is not SELECTED, or nil.
+The result has the form of the selected window's cursor state.  When the
+cursor painted earlier moved or left, damage its row of MATRIX in CACHE
+and DIRTY so that the row is painted again."
+  (let* ((old (gethash w nelisp-gui-pango--ghost-cursors))
+         (cursor (and (not (eq w selected))
+                      (nelisp-gui-pango--cursor-cell-for-point
+                       matrix (emacs-window-window-point w) buffer)))
+         (shape (and cursor (nelisp-gui-pango--ghost-cursor-shape frame buffer)))
+         (new (and shape (not (eq (car shape) 'none))
+                   (list (car cursor) (cdr cursor) shape))))
+    (when (and old (not (equal old new)) (< (car old) (length cache)))
+      (aset cache (car old) nil)
+      (when dirty (aset dirty (car old) t)))
+    (if new
+        (puthash w new nelisp-gui-pango--ghost-cursors)
+      (when old (remhash w nelisp-gui-pango--ghost-cursors)))
+    (and new (list w (car cursor) cursor matrix shape))))
 
 (defun nelisp-gui-pango--restore-old-cursor-cell
     (renderer rows height cursor old-cursor edges text-left text-right body-top
@@ -4721,6 +4797,7 @@ With TEXT-BOTTOM, a row of its own height is cut off there like a full paint."
          (left (car edges))
          (grid-row (+ (nth 1 edges) index))
          (nelisp-gui-pango--row-input nil)
+         (nelisp-gui-pango--box-span band)
          (nelisp-gui-pango--row-inset
           (- (car band) (* left nelisp-gui-pango-cell-width)))
          (damage (emacs-redisplay-glyph-row-mode-line-damage row)))
@@ -5251,7 +5328,7 @@ The per-row cell maps survive unchanged paints and their positions shift
 lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
   (nelisp-gui-xcb-check (aref r 7))
   (setq nelisp-gui-pango--trace-fields
-        (and (or (getenv "NELISP_REDISPLAY_TRACE")
+        (and (or (getenv-internal "NELISP_REDISPLAY_TRACE")
                  (bound-and-true-p nemacs-main--startup-trace-on))
              (let ((frame (nelisp-gui-pango--current-frame)))
                (vector 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
@@ -5260,7 +5337,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                        0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
                        0 nil 0 0 0 0.0 0.0)))
         nelisp-gui-pango--trace-paint-start
-        (and (or (getenv "NELISP_REDISPLAY_TRACE")
+        (and (or (getenv-internal "NELISP_REDISPLAY_TRACE")
                  (bound-and-true-p nemacs-main--startup-trace-on))
              (float-time))
         nelisp-gui-pango--trace-preflight-start
@@ -5384,7 +5461,8 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
          (old-cursor (cadr previous))
          (selected (emacs-window-selected-window))
          (painted 0) (total 0) (new-cursor nil)
-         (cursor-redraw nil) (paint-fingerprints nil) (paint-overlays nil))
+         (cursor-redraw nil) (paint-fingerprints nil) (paint-overlays nil)
+         (ghost-cursors nil))
     (let ((clear-start (and nelisp-gui-pango--trace-fields (float-time))))
       (when full
         (setq nelisp-gui-pango--cells-dirty t)
@@ -5509,6 +5587,9 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                (cache (aref cache-state 0))
                (cache-rebuilt (aref cache-state 1))
                (cached-window (assq (emacs-window-id w) (aref r 8)))
+               (ghost-cursor
+                (nelisp-gui-pango--ghost-cursor
+                 w selected m frame buffer cache dirty))
                (matrix-fingerprint (emacs-redisplay-glyph-matrix-fingerprint m))
                (saved-fingerprint
                 (nelisp-gui-pango--cached-matrix-fingerprint
@@ -5586,6 +5667,7 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
           (when nelisp-gui-pango--startup-window-setup-start
             (setq nelisp-gui-pango--startup-window-setup-start nil))
           (when next-cursor (setq new-cursor next-cursor))
+          (when ghost-cursor (push ghost-cursor ghost-cursors))
           (when window-overlays (push (cons w window-overlays) paint-overlays))
           (when cursor-changed (setq cursor-redraw t))
           (push (cons (emacs-window-id w)
@@ -5875,9 +5957,11 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                              r row old number-field number-columns text-left text-right edges i
                              y display-height row-y-offset text-inset)
                           (progn
-                            (nelisp-gui-pango--paint-mode-line-cells
-                             r row partial-mode-line-damage (nth 0 edges)
-                             (+ (nth 1 edges) i) display-height row-y-offset)
+                            (let ((nelisp-gui-pango--box-span
+                                   (nelisp-gui-pango--window-band geometry)))
+                              (nelisp-gui-pango--paint-mode-line-cells
+                               r row partial-mode-line-damage (nth 0 edges)
+                               (+ (nth 1 edges) i) display-height row-y-offset))
                             (nelisp-gui-pango--mode-line-hover
                              r row (car (nelisp-gui-pango--window-band geometry)) y)
                             (emacs-redisplay--set-mode-line-row-damage row nil)))
@@ -5915,7 +5999,10 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                           (nelisp-gui-pango--row-y-offset row-y-offset)
                           (nelisp-gui-pango--current-row-height display-height)
                           (nelisp-gui-pango--mode-line-run
-                           (eq (car-safe row-input) :mode)))
+                           (eq (car-safe row-input) :mode))
+                          (nelisp-gui-pango--box-span
+                           (and (eq (car-safe row-input) :mode)
+                                (nelisp-gui-pango--window-band geometry))))
                       (nelisp-gui-pango-row r row (nth 0 edges) (+ (nth 1 edges) i)
                                             (emacs-redisplay-glyph-row-used row)))
                     (when (and full number-field)
@@ -6044,6 +6131,9 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
     (let ((cursor-start (and nelisp-gui-pango--trace-fields (float-time))))
       (when (and new-cursor cursor-redraw)
         (nelisp-gui-pango--draw-cursor r new-cursor (assq (car new-cursor) window-scenes) frame))
+      ;; Painting an unchanged outline or bar again does not change pixels.
+      (dolist (ghost ghost-cursors)
+        (nelisp-gui-pango--draw-cursor r ghost (assq (car ghost) window-scenes) frame))
       (nelisp-gui-pango--trace-add-ms 9 cursor-start))
     (let ((echo-start (and nelisp-gui-pango--trace-fields (float-time))))
       (when echo-dirty

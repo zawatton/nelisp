@@ -146,7 +146,8 @@ must use the same spelling, including for deferred Custom initializers."
                       ;; `nemacs-tramp-setup' calls `require' dynamically
                       ;; after session start.
                       (concat repo-root "/vendor/emacs-lisp/net")
-                      (concat repo-root "/vendor/emacs-lisp/calendar"))
+                      (concat repo-root "/vendor/emacs-lisp/calendar")
+                      (concat repo-root "/lisp"))
                 load-path))
   t)
 
@@ -1051,7 +1052,7 @@ output into ec-buffers correctly."
   (nemacs-runtime-image-preload-batch repo-root bootstrap-file)
   (require 'emacs-tui-backend)
   (require 'emacs-tui-event)
-  (require 'emacs-redisplay-core)
+  (require 'emacs-redisplay)
   (nemacs-main--init-keymap)
   (nemacs-main--prepare-tui-state)
   t)
@@ -1720,7 +1721,7 @@ image startup."
                                  (cons 'left 0)
                                  (cons 'top 0)
                                  (cons 'visible t)
-                                 (cons 'parameters nil)
+                                 (cons 'parameters (list (cons 'tab-bar-lines 0)))
                                  (cons 'dead nil))))
                (when parameters
                  (emacs-frame--runtime-apply-parameters frame parameters))
@@ -1893,10 +1894,6 @@ image startup."
                (append
                 (list (cons 'width (emacs-frame--runtime-ref target 'width))
                       (cons 'height (emacs-frame--runtime-ref target 'height))
-                      (cons 'pixel-width
-                            (emacs-frame--runtime-ref target 'pixel-width))
-                      (cons 'pixel-height
-                            (emacs-frame--runtime-ref target 'pixel-height))
                       (cons 'left (emacs-frame--runtime-ref target 'left))
                       (cons 'top (emacs-frame--runtime-ref target 'top))
                       (cons 'name (emacs-frame--runtime-ref target 'name))

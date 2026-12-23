@@ -1,8 +1,6 @@
 ;;; par-native-comp-load-swap.el --- Native loads retain the ELc history key -*- lexical-binding: t; -*-
 
-(defvar nelisp-load-eln-swap)
-
-(defun par-native-load-swap--run (local request root cache eln)
+(defun par-native-load-swap--run (local request root cache eln &optional no-native default-swap)
   "Load REQUEST in a fresh process of the same engine and print its result."
   (let* ((argv (and local (split-string
                            (nelisp--syscall-read-file "/proc/self/cmdline" t) "\0" t)))
@@ -12,8 +10,12 @@
          (home (make-temp-file (expand-file-name "home-" root) t))
          (process-environment (copy-sequence process-environment))
          (form `(let ((user-emacs-directory ,(expand-file-name "emacs/" home))
-                      (nelisp-load-eln-swap t)
+                      (load-no-native ,no-native)
                       (native-comp-eln-load-path ',(list cache)))
+                  (when ,local
+                    (unless (null nelisp-load-eln-swap)
+                      (error "ELN replacement was enabled by default"))
+                    (setq nelisp-load-eln-swap (not ,default-swap)))
                   (load ,request nil t)
                   (let ((elc ,(expand-file-name "ncp-only.elc" root))
                         (native (subr-native-elisp-p (symbol-function 'ncp-only))))
@@ -58,26 +60,43 @@
       (progn
         (make-directory home t)
         (setenv "HOME" home)
-        (when local
-          (require 'nelisp-comp)
-          (unless (nelisp-comp--initialize-backend)
-            (error "NeLisp native compiler unavailable")))
         (require 'bytecomp)
         (write-region contents nil source nil 'silent)
         (unless (byte-compile-file source) (error "Byte compilation failed"))
         (let ((eln (native-compile source))
               (older '(26000 0))
               (newer '(26000 1)))
-          (dolist (test '(suffixless explicit newer-elc newer-eln missing-source edited-source))
+          (dolist (test '(default suffixless explicit no-native newer-elc newer-eln
+                          missing-source edited-source other-abi))
             (set-file-times elc (if (eq test 'newer-elc) newer older))
             (set-file-times eln (if (eq test 'newer-elc) older newer))
             (pcase test
               ('missing-source (rename-file source (concat source ".saved")))
               ('edited-source (write-region (concat contents "; renamed hash\n")
-                                            nil source nil 'silent)))
+                                            nil source nil 'silent))
+              ('other-abi
+               (write-region contents nil source nil 'silent)
+               (let ((parent (file-name-directory eln)))
+                 (rename-file (directory-file-name parent)
+                              (concat (directory-file-name parent) "-other-abi")))))
             (prin1 (cons test (par-native-load-swap--run
-                               local (if (eq test 'explicit) elc base) root cache eln)))
+                               local (if (eq test 'explicit) elc base) root cache eln
+                               (or (eq test 'no-native) (and (not local) (eq test 'default)))
+                               (eq test 'default))))
             (terpri)
             (when (eq test 'missing-source)
-              (rename-file (concat source ".saved") source)))))
+              (rename-file (concat source ".saved") source))))
+        (let* ((file (expand-file-name "command.el" root))
+               (nelisp-load-eln-swap nil)
+               (buffer (find-file-noselect file)))
+          (unwind-protect
+              (with-current-buffer buffer
+                (insert ";;; -*- lexical-binding: t; -*-\n(defun ncp-command () 37)\n")
+                (save-buffer)
+                (emacs-lisp-native-compile-and-load)
+                (prin1 (list 'compile-and-load
+                             (native-comp-function-p (symbol-function 'ncp-command))
+                             (ncp-command)))
+                (terpri))
+            (kill-buffer buffer))))
     (delete-directory root t)))

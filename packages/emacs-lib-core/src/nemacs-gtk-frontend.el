@@ -1374,7 +1374,7 @@ without crashing."
       (t
        (condition-case err
            (let* ((form (read input))
-                  (result (eval form lexical-binding)))
+                  (result (eval form t)))
              (setq nemacs-gtk--last-key-text
                    (format "%S" result)))
          (error

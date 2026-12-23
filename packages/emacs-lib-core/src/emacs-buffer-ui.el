@@ -64,9 +64,6 @@ See the identical `featurep' rationale on the foundation feature loader."
 (require 'emacs-minibuffer)
 (require 'emacs-window)
 
-(defconst emacs-buffer-ui--list-buffer-name "*Buffer List*"
-  "Buffer name used by `emacs-buffer-ui-list-buffers'.")
-
 (defun emacs-buffer-ui--find-buffer (name)
   "Return the live NeLisp buffer named NAME, or nil."
   (cl-find-if (lambda (buf)
@@ -331,31 +328,6 @@ Modified buffers require explicit `yes-or-no-p' confirmation."
     (emacs-buffer-ui--retarget-windows buf)
     (nelisp-ec-kill-buffer buf)))
 
-;;;###autoload
-(defun emacs-buffer-ui-list-buffers ()
-  "Render a plain-text *Buffer List* buffer and display it."
-  (interactive)
-  (let ((out (or (emacs-buffer-ui-find-buffer emacs-buffer-ui--list-buffer-name)
-                 (nelisp-ec-generate-new-buffer emacs-buffer-ui--list-buffer-name))))
-    (nelisp-ec-with-current-buffer out
-      (nelisp-ec-erase-buffer)
-      (nelisp-ec-insert "name\tsize\tmode\tfile\n")
-      (dolist (buf (emacs-buffer-buffer-list))
-        (nelisp-ec-insert
-         (concat (nelisp-ec-buffer-name buf)
-                 "\t"
-                 (number-to-string (nelisp-ec-buffer-size buf))
-                 "\t"
-                 (emacs-buffer-ui--buffer-mode-name buf)
-                 "\t"
-                 (or (emacs-buffer-ui--buffer-file-name buf) "")
-                 "\n")))
-      (emacs-buffer-ui-move-to-buffer-start)
-      (emacs-buffer-set-buffer-modified-p nil out))
-    (emacs-window-set-window-buffer (emacs-window-selected-window) out)
-    (nelisp-ec-set-buffer out)
-    out))
-
 (defun emacs-buffer-ui-run-switch-buffer-command (&rest plist)
   "Run a frontend-provided switch-buffer command.
 PLIST accepts `:read-string', `:current-name', `:sync-window',
@@ -417,40 +389,6 @@ concrete buffer selection and display-state updates."
         (funcall finish (funcall read-string prompt)))
        (t
         (funcall finish nil))))))
-
-(defun emacs-buffer-ui-run-list-buffers-command (&rest plist)
-  "Run a frontend-provided list-buffers command.
-PLIST accepts `:sync-window', `:emit-text', `:after-success', and
-`:message-function'."
-  (let ((sync-window (plist-get plist :sync-window))
-        (emit-text (plist-get plist :emit-text))
-        (after-success (plist-get plist :after-success))
-        (message-function (plist-get plist :message-function)))
-    (condition-case err
-        (let ((buffer (emacs-buffer-ui-list-buffers)))
-          (when sync-window
-            (funcall sync-window buffer))
-          (when (and (fboundp 'emacs-window-selected-window)
-                     (fboundp 'emacs-window-set-window-start)
-                     (fboundp 'nelisp-ec-with-current-buffer)
-                     (fboundp 'nelisp-ec-point-min))
-            (emacs-window-set-window-start
-             (emacs-window-selected-window)
-             (nelisp-ec-with-current-buffer buffer
-               (nelisp-ec-point-min))))
-          (when (and emit-text
-                     (fboundp 'nelisp-ec-with-current-buffer)
-                     (fboundp 'nelisp-ec-buffer-string))
-            (funcall emit-text
-                     (nelisp-ec-with-current-buffer buffer
-                       (nelisp-ec-buffer-string))))
-          (when after-success
-            (funcall after-success buffer))
-          buffer)
-      (error
-       (when message-function
-         (funcall message-function "list-buffers failed: %S" err))
-       nil))))
 
 (defun emacs-buffer-ui-run-kill-buffer-command (&rest plist)
   "Run a frontend-provided kill-buffer command.
@@ -545,13 +483,9 @@ PLIST accepts `:current-name', `:protected-name', `:fallback-name',
 
 (defalias 'switch-to-buffer-interactive #'emacs-buffer-ui-switch-to-buffer)
 (defalias 'kill-buffer-interactive #'emacs-buffer-ui-kill-buffer-interactive)
-(defalias 'list-buffers-interactive #'emacs-buffer-ui-list-buffers)
 
 (unless (fboundp 'switch-to-buffer)
   (defalias 'switch-to-buffer #'emacs-buffer-ui-switch-to-buffer))
-
-(unless (fboundp 'list-buffers)
-  (defalias 'list-buffers #'emacs-buffer-ui-list-buffers))
 
 (provide 'emacs-buffer-ui)
 

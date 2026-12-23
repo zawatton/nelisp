@@ -1390,6 +1390,79 @@ still inspect the unresolved value."
       (error spec)))
    (t spec)))
 
+(defun emacs-redisplay--space-align-sum (form)
+  "Return the column named by FORM, a `(+ TERM...)' of `:align-to', or nil.
+A TERM is a number or a variable holding one, as in the column
+specs `tabulated-list-mode' builds from `header-line-indent-width'."
+  (when (eq (car-safe form) '+)
+    (let ((sum 0) (terms (cdr form)))
+      (while (and sum terms)
+        (let* ((term (car terms))
+               (value (cond ((numberp term) term)
+                            ((and (symbolp term) (boundp term))
+                             (symbol-value term)))))
+          (setq sum (and (numberp value) (+ sum value))
+                terms (cdr terms))))
+      sum)))
+
+(defun emacs-redisplay--expand-space-spans (spans buffer)
+  "Replace `(space ...)' display runs in mode or header line SPANS by blanks.
+SPANS are (TEXT . FACE) pairs of one line of BUFFER."
+  (if (not (cl-some (lambda (span)
+                      (text-property-not-all 0 (length (car span))
+                                             'display nil (car span)))
+                    spans))
+      spans
+   (let ((column 0))
+    (mapcar
+     (lambda (span)
+       (let* ((text (car span))
+              (length (length text))
+              (start 0)
+              (index 0)
+              (pieces nil))
+         (while (< index length)
+           (let* ((display (get-text-property index 'display text))
+                  (end (if display
+                           (next-single-property-change index 'display text length)
+                         (1+ index)))
+                  (align (and (eq (car-safe display) 'space)
+                              (plist-get (cdr display) :align-to)))
+                  (cells (and display
+                              (if (buffer-live-p buffer)
+                                  (with-current-buffer buffer
+                                    (emacs-redisplay--space-display-width
+                                     display column))
+                                (emacs-redisplay--space-display-width
+                                 display column)))))
+             ;; A blank reaching no further than COLUMN has no width.
+             (let ((target (if (numberp align) align
+                             (and align
+                                  (if (buffer-live-p buffer)
+                                      (with-current-buffer buffer
+                                        (emacs-redisplay--space-align-sum align))
+                                    (emacs-redisplay--space-align-sum align))))))
+               (when (and target (<= target column))
+                 (setq cells 0)))
+             (if (not (integerp cells))
+                 (while (< index end)
+                   (setq column (+ column (max 1 (emacs-redisplay--char-width
+                                                  (aref text index))))
+                         index (1+ index)))
+               (let ((blank (make-string cells ?\s)))
+                 (set-text-properties 0 cells (text-properties-at index text) blank)
+                 (remove-text-properties 0 cells '(display nil) blank)
+                 (push (substring text start index) pieces)
+                 (push blank pieces)
+                 (setq column (+ column cells)
+                       index end
+                       start end)))))
+         (if pieces
+             (cons (apply #'concat (nreverse (cons (substring text start) pieces)))
+                   (cdr span))
+           span)))
+     spans))))
+
 (defun emacs-redisplay--space-display-width
     (spec col &optional pixel-col cell-width source-char source-face)
   "Cell width of a `(space ...)' display SPEC at column COL, or nil.
@@ -1412,6 +1485,7 @@ cell-based behavior."
                  (truncate (/ emacs-redisplay--pixel-row-capacity cell-width))))
            (align-column
             (cond ((numberp raw-align) raw-align)
+                  ((emacs-redisplay--space-align-sum raw-align))
                   ((eq raw-align 'center)
                    (and logical-row-capacity
                         (/ logical-row-capacity 2)))
@@ -3941,7 +4015,7 @@ NELISP_REDISPLAY_TRACE_FNS, one function name per line.  Without it,
 every index is -1."
   (when (eq emacs-redisplay--trace-public-fn-index-table :unloaded)
     (let ((table (make-hash-table :test #'equal))
-          (path (getenv "NELISP_REDISPLAY_TRACE_FNS")))
+          (path (getenv-internal "NELISP_REDISPLAY_TRACE_FNS")))
       (when (and path (> (length path) 0) (file-readable-p path))
         (with-temp-buffer
           (insert-file-contents path)
@@ -4908,7 +4982,9 @@ without allocating one glyph structure for each terminal cell."
          (base (or (emacs-redisplay--face-resolve-spec face 0 nil)
                    (and (memq face '(mode-line mode-line-inactive)) '(:inverse-video t))))
          (realized (emacs-redisplay-realize-face base))
-         (remaining (or spans (emacs-redisplay--ml-spans format buffer face width 0))))
+         (remaining (emacs-redisplay--expand-space-spans
+                     (or spans (emacs-redisplay--ml-spans format buffer face width 0))
+                     buffer)))
     ;; Render only cells that can fit.  Mode-line values may contain a long
     ;; propertized string even though the painter displays only WIDTH columns.
     (while (and remaining (< col width))
@@ -6378,7 +6454,18 @@ changes.  Source positions remain absolute even when display text shrinks."
                             (when emacs-redisplay--token-pixel-x
                               (setq emacs-redisplay--token-pixel-x
                                     (+ emacs-redisplay--token-pixel-x pixel-advance)))
-                            (cons (list glyph) (+ col space-width)))
+                            (if (or emacs-redisplay--pixel-cell-width
+                                    (< space-width 2))
+                                (cons (list glyph) (+ col space-width))
+                              ;; A terminal paints one cell per glyph.
+                              (setf (emacs-redisplay-glyph-width glyph) 1)
+                              (let ((blanks (list glyph)))
+                                (dotimes (_ (1- space-width))
+                                  (let ((blank (emacs-redisplay--make-text-glyph
+                                                ?\s pos face display buffer active)))
+                                    (setf (emacs-redisplay-glyph-width blank) 1)
+                                    (push blank blanks)))
+                                (cons blanks (+ col space-width)))))
                         (emacs-redisplay--string-tokens
                          replacement pos face display buffer active col))))
                 (setq out (append (car laid) out) col (cdr laid)
@@ -7448,8 +7535,9 @@ so their movement and property changes can invalidate retained rows."
                   (setq j (1+ j)))
                 (when (< j length)
                   (when (memq (aref format j) '(?p ?P ?l ?c ?C))
-                    (cl-pushnew (aref format j) codes))
-                  (setq i (1+ j))))
+                    (cl-pushnew (aref format j) codes)))
+                ;; "-%-" ends inside the construct: leave it in any case.
+                (setq i (1+ j)))
             (setq i (1+ i))))
         codes))
      ((symbolp format)
@@ -8184,6 +8272,7 @@ only such a value is shown without further evaluation."
          (realized (emacs-redisplay-realize-face base))
          (vector (make-vector (max 0 width) nil))
          (column 0))
+    (setq spans (emacs-redisplay--expand-space-spans spans buffer))
     (while (and spans (< column width))
       (let* ((run (emacs-redisplay--cached-line-span-glyphs
                    (car spans) buffer width face))
@@ -10167,7 +10256,9 @@ COLUMN-MOVE-P permits equal-width digit damage on same-row cursor moves."
                         (> height (+ header-index (if mode-p 2 1)))
                         (emacs-redisplay--header-line-enabled-p buffer window)))
          (numbers (emacs-redisplay--ml-local 'display-line-numbers buffer nil))
-         (footer-width (max 1 (- width (if (emacs-redisplay--right-divider-p window) 1 0))))
+         ;; As in GNU the mode and header lines span the window's total width.
+         (footer-width (max 1 (- (+ width (emacs-window-decoration-cols window))
+                                 (if (emacs-redisplay--right-divider-p window) 1 0))))
          (emacs-redisplay--mode-line-window window)
          (emacs-redisplay--mode-line-end
           (emacs-window-window-parameter window 'emacs-redisplay-window-end)))
@@ -10916,7 +11007,7 @@ marked so the XCB painter can repaint only their number columns."
   (when emacs-redisplay--trace-enabled
     (let ((old (assq window emacs-redisplay--trace-pending)))
       (when old
-        (emacs-redisplay--trace-write (getenv "NELISP_REDISPLAY_TRACE")
+        (emacs-redisplay--trace-write (getenv-internal "NELISP_REDISPLAY_TRACE")
                                       (cdr old) 0.0 0)
         (setq emacs-redisplay--trace-pending
               (delq old emacs-redisplay--trace-pending))))
@@ -10925,8 +11016,8 @@ marked so the XCB painter can repaint only their number columns."
 (defun emacs-redisplay--trace-finish-paint (paint-ms shaped &optional paint-fields)
   "Flush pending trace records with the measured GUI paint time."
   (when (and emacs-redisplay--trace-pending
-             (getenv "NELISP_REDISPLAY_TRACE"))
-    (let ((path (getenv "NELISP_REDISPLAY_TRACE")))
+             (getenv-internal "NELISP_REDISPLAY_TRACE"))
+    (let ((path (getenv-internal "NELISP_REDISPLAY_TRACE")))
       (dolist (entry emacs-redisplay--trace-pending)
         (emacs-redisplay--trace-write path (cdr entry) paint-ms shaped paint-fields))
       (setq emacs-redisplay--trace-pending nil))))
@@ -11437,7 +11528,7 @@ face registry) must invoke
               (not (emacs-redisplay--window-xcb-p window))
               (emacs-redisplay--ascii-buffer-p (emacs-window-buffer window)))
     (emacs-redisplay--tall-fallback-p))
-  (let* ((trace-path (getenv "NELISP_REDISPLAY_TRACE"))
+  (let* ((trace-path (getenv-internal "NELISP_REDISPLAY_TRACE"))
          (trace-window-start (and trace-path (float-time)))
          (emacs-redisplay--trace-enabled trace-path)
          (emacs-redisplay--trace-rows-built 0)
@@ -13036,10 +13127,12 @@ The window's cached layout state is left as it was."
        (emacs-window-set-window-parameter window 'emacs-redisplay-token-cache tokens)))))
 
 (defun emacs-redisplay--right-divider-p (window)
-  "Whether WINDOW has another leaf to its right in the same frame tree."
+  "Whether WINDOW needs a divider column against a leaf to its right.
+A graphic window keeps its fringes and scroll bar between the two texts."
   (let ((right (nth 2 (emacs-window-window-edges window))) (found nil))
-    (dolist (w (emacs-window-window-list))
-      (when (> (nth 2 (emacs-window-window-edges w)) right) (setq found t)))
+    (when (= (emacs-window-decoration-cols window) 0)
+      (dolist (w (emacs-window-window-list))
+        (when (> (nth 2 (emacs-window-window-edges w)) right) (setq found t))))
     found))
 
 (defvar emacs-redisplay--property-spans-inherited nil
@@ -15732,8 +15825,9 @@ replacement ranges render once, and overlay strings contribute to row width."
           (let ((value (emacs-window-window-parameter
                         window 'emacs-redisplay-native-body-columns-reserved)))
             (if (and (integerp value) (> value 0)) value 0)))
-         (footer-width (max 1 (- width (if divider 1 0))))
-         (body-width (max 1 (- footer-width native-body-reservation)))
+         (footer-width (max 1 (- (+ width (emacs-window-decoration-cols window))
+                                 (if divider 1 0))))
+         (body-width (max 1 (- width (if divider 1 0) native-body-reservation)))
          (minibuffer-p (emacs-window-window-parameter window 'minibuffer))
          (mode-p (and (not minibuffer-p) emacs-redisplay-paint-mode-line-p (> height 1)
                       (emacs-redisplay--mode-line-format buffer window)))
@@ -16632,6 +16726,31 @@ selected window once and emitting one observable row write."
                text))))
   (emacs-redisplay-flush-frame handle frame)
   t)
+
+;;;; --- current-handle slot -------------------------------------------
+
+(defvar emacs-redisplay--current-handle nil
+  "Active redisplay handle for unprefixed trigger functions.
+Set via `emacs-redisplay-set-current-handle'; nil means no
+trigger fires (= early bootstrap or after shutdown).")
+
+(defun emacs-redisplay-set-current-handle (handle)
+  "Bind the substrate's current redisplay handle to HANDLE.
+
+HANDLE must satisfy `emacs-redisplay-handlep' or be nil.  Returns
+HANDLE.  After this call, the unprefixed trigger functions
+(`force-mode-line-update' etc.) will operate on HANDLE."
+  (cond
+   ((null handle)
+    (setq emacs-redisplay--current-handle nil))
+   ((emacs-redisplay-handlep handle)
+    (setq emacs-redisplay--current-handle handle))
+   (t (signal 'emacs-redisplay-bad-handle (list handle))))
+  handle)
+
+(defun emacs-redisplay-current-handle ()
+  "Return the currently-bound redisplay handle, or nil."
+  emacs-redisplay--current-handle)
 
 (provide 'emacs-redisplay)
 (when (fboundp 'nelisp--repr) (require 'emacs-redisplay-builtins))

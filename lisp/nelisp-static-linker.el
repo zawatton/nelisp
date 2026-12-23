@@ -1187,6 +1187,7 @@ IMPORTS is as for `nelisp-link-units-pe32'.  OPTIONS is a plist:
   :dll-name    export directory DLL name (default \"nelisp.dll\")
   :entry       DllMain symbol (default none: writer appends a TRUE stub)
   :no-reloc    omit .reloc (negative-control hook)
+  :unwind      sorted (BEGIN END UNWIND-INFO) triples relative to linked .text
 Every `abs64' relocation site in UNITS gets an IMAGE_REL_BASED_DIR64 entry.
 Exported functions use the Win64 ABI (rcx, rdx, r8, r9 -> rax) as written by
 the units; the linker does not translate calling conventions."
@@ -1249,6 +1250,7 @@ the units; the linker does not translate calling conventions."
            :abs64-relocs (nelisp-link--pe-abs64-site-rvas
                           all-units combined layout base)
            :entry-rva (and entry (cadr (funcall resolve entry :entry)))
+           :unwind (plist-get options :unwind)
            :dll-name (plist-get options :dll-name)
            :image-base base
            :no-reloc (plist-get options :no-reloc)))

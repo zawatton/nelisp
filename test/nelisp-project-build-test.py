@@ -16,6 +16,37 @@ CLI = ROOT / "tools" / "nelisp-project.py"
 
 
 class ProjectBuild(unittest.TestCase):
+    def test_workflow_without_gnu_emacs(self):
+        with tempfile.TemporaryDirectory(prefix="nelisp-no-emacs-") as directory:
+            root = Path(directory)
+            path = root / "empty-path"
+            path.mkdir()
+            env = dict(os.environ, PATH=str(path), EMACS=str(root / "no-emacs"))
+
+            def invoke(cwd, *args):
+                return subprocess.run([sys.executable, str(CLI), *args], cwd=cwd, env=env,
+                                      capture_output=True, text=True, timeout=30)
+
+            created = invoke(root, "new", "hello")
+            self.assertEqual(created.returncode, 0, created.stderr)
+            project = root / "hello"
+            for args, output in ((("run",), "Hello, world!"),
+                                 (("test",), "1 passed"),
+                                 (("test", "--list"), "greeting-returns-message"),
+                                 (("test", "--jobs", "2"), "1 passed"),
+                                 (("check",), "0 errors"),
+                                 (("build",), "Built ")):
+                result = invoke(project, *args)
+                self.assertEqual(result.returncode, 0, (args, result.stderr))
+                self.assertIn(output, result.stdout)
+            legacy = invoke(project, "build", "--legacy-link")
+            self.assertNotEqual(legacy.returncode, 0)
+            self.assertIn("requires GNU Emacs", legacy.stderr)
+            (project / "src/main.nl").write_text("(defun broken (\n", encoding="utf-8")
+            bad = invoke(project, "check", "--json")
+            self.assertEqual(bad.returncode, 1)
+            self.assertEqual(json.loads(bad.stdout)["diagnostics"][0]["code"], "NELISP-SYNTAX")
+
     def test_build_relocate_rebuild_and_preserve(self):
         with tempfile.TemporaryDirectory(prefix="nelisp build 日本語 ") as directory:
             root = Path(directory)
@@ -62,6 +93,17 @@ class ProjectBuild(unittest.TestCase):
             self.assertEqual((result.returncode, result.stdout, result.stderr),
                              (0, "Hello, world!\n", ""))
             self.assertEqual((isolated / "executed").read_text(), "ran")
+            # Detect both changed bytes and a truncated trailer before any top-level Lisp runs.
+            marker = isolated / "executed"
+            marker.unlink()
+            for damage in (first[:-1], first[:-161] + bytes([first[-161] ^ 1]) + first[-160:]):
+                moved.write_bytes(damage)
+                damaged = subprocess.run([str(moved)], cwd=isolated, env=env,
+                                         capture_output=True, text=True, timeout=10)
+                self.assertNotEqual(damaged.returncode, 0)
+                self.assertIn("NeLisp application payload", damaged.stderr)
+                self.assertFalse(marker.exists())
+            moved.write_bytes(first)
             result = subprocess.run([str(moved)], cwd=isolated,
                                     env=dict(env, NELISP_BUILD_SMOKE_ERROR="1"),
                                     capture_output=True, text=True, timeout=10)

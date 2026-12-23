@@ -332,8 +332,7 @@ TUI event parser, so they stay lazy until `nemacs-main' actually
 realises an interactive frame.  Keep this core loader smaller than
 `emacs-init-load-editor-features' so interactive startup does not pay
 font-lock / mode setup before the first frame exists."
-  ;; Share mode-line formatting while retaining the fast row painter.
-  (require 'emacs-redisplay-core)
+  (require 'emacs-redisplay)
   (emacs-init-load-command-features)
   (require 'emacs-tui-backend)
   ;; `emacs-tui-event' provides the byte-stream -> key event parser

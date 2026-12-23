@@ -127,22 +127,25 @@ The caller owns type validation and nil/error handling."
       `(if ,(nelisp-value-layout-word-test :view word)
            ,(nelisp-value-layout-slot-tag word)
          (if (= (logand ,word 1) 1)
-             (if ,(nelisp-value-layout-word-test :fixnum word) 2
-               (if ,(nelisp-value-layout-word-test :nil word) 0 1))
+             (if ,(nelisp-value-layout-word-test :fixnum word) ,(nelisp-value-layout-kind 'int)
+               (if ,(nelisp-value-layout-word-test :nil word)
+                   ,(nelisp-value-layout-kind 'nil) ,(nelisp-value-layout-kind 't)))
            (if ,(nelisp-value-layout-word-test :vectorlike word)
                (logand (heap-read-u8 ,(nelisp-value-layout-word-address :vectorlike word) 0) 63)
-             (if ,(nelisp-value-layout-word-test :cons word) 7
-               (if (< (heap-read-u64 ,(nelisp-value-layout-word-address :string word) 8) 0) 14 5)))))
-    `(if ,(nelisp-value-layout-word-test :fixnum word) 2
-       (if ,(nelisp-value-layout-word-test :nil word) 0
-         (if ,(nelisp-value-layout-word-test :t word) 1
-           (if ,(nelisp-value-layout-word-test :symbol word) 4
-             (if ,(nelisp-value-layout-word-test :cons word) 7
+             (if ,(nelisp-value-layout-word-test :cons word) ,(nelisp-value-layout-kind 'cons)
+               (if (< (heap-read-u64 ,(nelisp-value-layout-word-address :string word) 8) 0)
+                   ,(nelisp-value-layout-kind 'unibyte-str) ,(nelisp-value-layout-kind 'str))))))
+    `(if ,(nelisp-value-layout-word-test :fixnum word) ,(nelisp-value-layout-kind 'int)
+       (if ,(nelisp-value-layout-word-test :nil word) ,(nelisp-value-layout-kind 'nil)
+         (if ,(nelisp-value-layout-word-test :t word) ,(nelisp-value-layout-kind 't)
+           (if ,(nelisp-value-layout-word-test :symbol word) ,(nelisp-value-layout-kind 'symbol)
+             (if ,(nelisp-value-layout-word-test :cons word) ,(nelisp-value-layout-kind 'cons)
                (if ,(nelisp-value-layout-word-test :string word)
-                   (if (< (heap-read-u64 ,(nelisp-value-layout-word-address :string word) 8) 0) 14 5)
+                   (if (< (heap-read-u64 ,(nelisp-value-layout-word-address :string word) 8) 0)
+                       ,(nelisp-value-layout-kind 'unibyte-str) ,(nelisp-value-layout-kind 'str))
                  (if ,(nelisp-value-layout-word-test :vectorlike word)
                      (logand (heap-read-u8 ,(nelisp-value-layout-word-address :vectorlike word) 0) 63)
-                   3)))))))))
+                   ,(nelisp-value-layout-kind 'float))))))))))
 
 (defun nelisp-value-layout-require-runtime-v1 ()
   "Refuse a switched runtime until the status and collector migrations land."

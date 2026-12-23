@@ -226,7 +226,7 @@
                              (cons 'left 0)
                              (cons 'top 0)
                              (cons 'visible t)
-                             (cons 'parameters nil)
+                             (cons 'parameters (list (cons 'tab-bar-lines 0)))
                              (cons 'dead nil))))
            (if parameters
                (emacs-frame--runtime-apply-parameters frame parameters)
@@ -422,10 +422,6 @@
            (append
             (list (cons 'width (emacs-frame--runtime-ref target 'width))
                   (cons 'height (emacs-frame--runtime-ref target 'height))
-                  (cons 'pixel-width
-                        (emacs-frame--runtime-ref target 'pixel-width))
-                  (cons 'pixel-height
-                        (emacs-frame--runtime-ref target 'pixel-height))
                   (cons 'left (emacs-frame--runtime-ref target 'left))
                   (cons 'top (emacs-frame--runtime-ref target 'top))
                   (cons 'name (emacs-frame--runtime-ref target 'name))

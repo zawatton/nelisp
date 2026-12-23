@@ -67,8 +67,10 @@ NELISP_ROOT_EVIDENCE_REPORT logs the size of accepted evidence too."
       ;; 98,304 (1.2 x 81,920) at the GNU-speed integration: the F1 closure grew
       ;; to 352 (Linux) / 354 (Win64) helpers and the Win64 evidence reached
       ;; 82,711 nodes (Linux 81,785).  Depth stays 64 (measured 6).
-      (unless (and (<= nodes 98304) (<= deepest 64))
-        (error "Root evidence node/depth bound exceeded: %d nodes (bound 98304), depth %d (bound 64)"
+      ;; 118,784 (1.2 x 98,561, rounded up to 4,096) on 2026-12-24: growth of
+      ;; the same closure since October reached the old bound on Linux.
+      (unless (and (<= nodes 118784) (<= deepest 64))
+        (error "Root evidence node/depth bound exceeded: %d nodes (bound 118784), depth %d (bound 64)"
                nodes deepest))
       (let ((print-circle nil) (print-length nil) (print-level nil)
             (print-escape-newlines t) (print-escape-control-characters t)

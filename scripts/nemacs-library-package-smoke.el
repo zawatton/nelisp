@@ -25,7 +25,7 @@
     nemacs-loaddefs
     emacs-elisp-eval
     emacs-ielm
-    emacs-redisplay-core
+    emacs-redisplay
     files-standalone-buffer
     emacs-redisplay
     emacs-font-lock-builtins
@@ -49,7 +49,7 @@
     "nemacs-loaddefs.el"
     "emacs-elisp-eval.el"
     "emacs-ielm.el"
-    "emacs-redisplay-core.el"
+    "emacs-redisplay.el"
     "files-standalone-buffer.el"
     "emacs-redisplay.el"
     "emacs-font-lock-builtins.el"

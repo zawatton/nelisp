@@ -233,6 +233,58 @@ The result contains `:status', `:message', and `:edit'."
           :message (format "quoted-insert: %c (#%d)" char char)
           :edit edit)))
 
+(defvar undo-auto--this-command-amalgamating)
+
+(defun emacs-edit--self-insert-overwrite (beg c n)
+  "Clear and pad the columns for N copies of C to overwrite at BEG."
+  (let ((end beg)
+        (padding 0))
+    (if (eq overwrite-mode 'overwrite-mode-binary)
+        (setq end (min (+ beg n) (point-max)))
+      ;; Preserve newlines and tabs that extend past the target column.
+      ;; Fill the unused columns of a partially covered wide character.
+      (unless (eq c ?\n)
+        (let* ((column (current-column))
+               (target (+ column
+                          (if (eq c ?\t)
+                              (+ (- tab-width (% column tab-width))
+                                 (* (1- n) tab-width))
+                            (* n (char-width c)))))
+               (scanning t))
+          (while (and scanning (< end (point-max)) (< column target))
+            (let* ((next (char-after end))
+                   (width (if (eq next ?\t)
+                              (- tab-width (% column tab-width))
+                            (char-width next))))
+              (if (or (eq next ?\n)
+                      (and (eq next ?\t) (> (+ column width) target)))
+                  (setq scanning nil)
+                (setq end (1+ end)
+                      column (+ column width))
+                (when (> column target)
+                  (setq padding (- column target)))))))))
+    (let ((deleted (buffer-substring beg end)))
+      (delete-region beg end)
+      (when (fboundp 'emacs-undo-record-delete)
+        (emacs-undo-record-delete deleted beg)))
+    (when (> padding 0)
+      (insert-char ?\s padding t)
+      (when (fboundp 'emacs-undo-record-insert)
+        (emacs-undo-record-insert beg (point))))
+    (goto-char beg)))
+
+(defmacro emacs-edit--modification-tick ()
+  "Read the current text and property tick for abbrev amalgamation."
+  ;; MODIFF includes property changes. The native buffer's text counter is
+  ;; separate from the property delta, which belongs to the base buffer.
+  '(let ((buffer (bound-and-true-p nelisp--current-buffer)))
+     (if buffer
+         (let* ((ext (gethash buffer emacs-buffer--state))
+                (base (and ext (aref ext 7)))
+                (owner (if base (gethash base emacs-buffer--state) ext)))
+           (+ (nelisp-buffer-tick buffer) (if owner (aref owner 9) 0)))
+       (buffer-modified-tick))))
+
 (defun emacs-edit--self-insert-command (n char)
   "Insert CHAR N times in the current buffer, running insertion hooks."
   (unless (fixnump n)
@@ -241,81 +293,54 @@ The result contains `:status', `:message', and `:edit'."
     (setq last-command-event char))
   (when (< n 0)
     (error "Negative repetition argument %d" n))
-  ;; cmds.c Fself_insert_command.
+  ;; cmds.c calls this even when N is zero or the event isn't a character.
   (when (and (< n 2) (fboundp 'undo-auto-amalgamate))
     (undo-auto-amalgamate))
-  (let ((c (or char last-command-event)))
-    (if (not (characterp c))
-        (ding)
-      (if (emacs-edit--pure-buffer-p)
-          (let ((remaining n))
-            (while (> remaining 0)
-              (emacs-edit-self-insert-direct c)
-              (setq remaining (1- remaining))))
-        (progn
-	  (when (and (> n 0) (not inhibit-read-only))
-            (barf-if-buffer-read-only))
-	  (when (and (boundp 'abbrev-mode) abbrev-mode
-                     (not (eq (char-syntax c) ?w))
-                     (eq (char-syntax (preceding-char)) ?w))
-            (expand-abbrev))
-	  (let ((beg (point)))
-            (when (and (emacs-edit-overwrite-mode-active-p) (> n 0))
-              (let ((end beg)
-                    (padding 0))
-		(if (eq overwrite-mode 'overwrite-mode-binary)
-                    (setq end (min (+ beg n) (point-max)))
-		  ;; Text overwrite preserves newlines and tabs extending past
-		  ;; the insertion's target column.  A partially covered wide
-		  ;; character is replaced by spaces for its remaining columns.
-		  (unless (eq c ?\n)
-                    (let* ((column (current-column))
-			   (target (+ column
-                                      (if (eq c ?\t)
-					  (+ (- tab-width (% column tab-width))
-                                             (* (1- n) tab-width))
-					(* n (char-width c)))))
-			   (scanning t))
-                      (while (and scanning (< end (point-max))
-				  (< column target))
-			(let* ((next (char-after end))
-                               (width (if (eq next ?\t)
-					  (- tab-width (% column tab-width))
-					(char-width next))))
-			  (cond
-			   ((or (eq next ?\n)
-				(and (eq next ?\t) (> (+ column width) target)))
-                            (setq scanning nil))
-			   (t
-                            (setq end (1+ end)
-				  column (+ column width))
-                            (when (> column target)
-                              (setq padding (- column target))))))))))
-		(let ((deleted (buffer-substring beg end)))
-		  (delete-region beg end)
-		  (when (fboundp 'emacs-undo-record-delete)
-                    (emacs-undo-record-delete deleted beg)))
-		(when (> padding 0)
-		  (insert-char ?\s padding t)
-		  (when (fboundp 'emacs-undo-record-insert)
-                    (emacs-undo-record-insert beg (point)))
-		  (goto-char beg))))
-            (insert-char c n t)
-            (when (fboundp 'emacs-undo-record-insert)
-              (emacs-undo-record-insert beg (point)))
-            ;; cmds.c internal_self_insert: after a newline, fill the
-            ;; previous line with point before the newline, then step over it.
-            (when (and (boundp 'auto-fill-function) auto-fill-function
-                       (if (and (boundp 'auto-fill-chars) (char-table-p auto-fill-chars))
-                           (aref auto-fill-chars c)
-                         (memq c '(?\s ?\n))))
-              (when (eq c ?\n) (goto-char (1- (point))))
-              (internal-auto-fill)
-              (when (and (eq c ?\n) (< (point) (point-max)))
-                (goto-char (1+ (point)))))
-            (when (fboundp 'emacs-font-lock-mark-dirty-region)
-              (emacs-font-lock-mark-dirty-region beg (point))))))
-      (run-hooks 'post-self-insert-hook)))
+  (let ((c (or char last-command-event))
+        (boundary nil)
+        (skip nil))
+    (cond
+     ((not (characterp c)) (ding))
+     ((emacs-edit--pure-buffer-p)
+      (let ((remaining n))
+        (while (> remaining 0)
+          (emacs-edit-self-insert-direct c)
+          (setq remaining (1- remaining)))))
+     (t
+      (when (and (> n 0) buffer-read-only (not inhibit-read-only))
+        (barf-if-buffer-read-only))
+      (when (and (bound-and-true-p abbrev-mode)
+                 (not (eq (char-syntax c) ?w))
+                 (eq (char-syntax (preceding-char)) ?w))
+        (let* ((tick (emacs-edit--modification-tick))
+               (abbrev (expand-abbrev))
+               (hook (and abbrev (symbolp abbrev) (symbol-function abbrev))))
+          (setq skip (and hook (symbolp hook) (get hook 'no-self-insert))
+                boundary (not (= (emacs-edit--modification-tick) tick)))))
+      (unless skip
+        (let ((beg (point)))
+          (when (and (> n 0) (< beg (point-max))
+                     (emacs-edit-overwrite-mode-active-p))
+            (emacs-edit--self-insert-overwrite beg c n)
+            (setq boundary t))
+          (insert-char c n t)
+          (when (fboundp 'emacs-undo-record-insert)
+            (emacs-undo-record-insert beg (point)))
+          ;; Fill on the previous line when the inserted character is LF.
+          (when (and (bound-and-true-p auto-fill-function)
+                     (if (and (boundp 'auto-fill-chars) (char-table-p auto-fill-chars))
+                         (aref auto-fill-chars c)
+                       (memq c '(?\s ?\n))))
+            (when (eq c ?\n) (goto-char (1- (point))))
+            (when (internal-auto-fill) (setq boundary t))
+            (when (and (eq c ?\n) (< (point) (point-max)))
+              (goto-char (1+ (point)))))
+          (when (fboundp 'emacs-font-lock-mark-dirty-region)
+            (emacs-font-lock-mark-dirty-region beg (point)))))))
+    (when (and (characterp c) (not skip) (bound-and-true-p post-self-insert-hook))
+      (run-hooks 'post-self-insert-hook))
+    (when (and boundary (not skip))
+      (setq undo-auto--this-command-amalgamating nil)))
   nil)
 
 (when (emacs-edit-builtins--install-function-p 'self-insert-command)
@@ -3003,34 +3028,20 @@ has no `field' property, so field constraints leave motion unchanged."
   (if (and (boundp 'inhibit-field-text-motion) inhibit-field-text-motion)
       position
     (let* ((low (point-min))
-           (high (point-max))
            (overlays (and (fboundp 'get-char-property)
                           (not (get 'get-char-property 'emacs-stub-bulk))
                           (or (not (fboundp 'nelisp--repr))
                               (nelisp-buffer-overlays nelisp--current-buffer))))
            (at (emacs-edit--word-field-at start overlays))
            (before (and (> start low)
-                        (emacs-edit--word-field-at (1- start) overlays)))
-           ;; At an edge, motion belongs to the field before point.
-           (field (if (> start low) before at))
-           (edge start))
-      ;; GNU checks the endpoint properties before searching for an edge.
-      ;; Equal fields at both endpoints can span an intervening field.
+                        (emacs-edit--word-field-at (1- start) overlays))))
+      ;; Equal properties at both endpoints need no field search.
       (if (and (eq at before)
                (eq at (emacs-edit--word-field-at position overlays))
                (eq at (and (> position low)
                            (emacs-edit--word-field-at (1- position) overlays))))
           position
-        (if (> position start)
-            (progn
-              (while (and (< edge high)
-                          (eq (emacs-edit--word-field-at edge overlays) field))
-                (setq edge (1+ edge)))
-              (min position edge))
-          (while (and (> edge low)
-                      (eq (emacs-edit--word-field-at (1- edge) overlays) field))
-            (setq edge (1- edge)))
-          (max position edge))))))
+        (constrain-to-field position start)))))
 
 ;; The prelude's native-first `forward-word' ignores fields,
 ;; `words-include-escapes' and syntax-table text properties; GNU's scan_words
@@ -3121,7 +3132,7 @@ if all requested words were traversed, nil at a buffer or field edge."
     (if (and (bound-and-true-p emacs-edit--forward-word-native)
              (not emacs-edit--word-retrying-native)
              (bound-and-true-p emacs-buffer--char-props-seen)
-             buffer (nelisp-buffer-text-properties buffer)
+             buffer
              (or (null ext) (null (emacs-buffer--ext-text-props ext)))
              (null (nelisp-buffer-overlays buffer))
              (not words-include-escapes)
@@ -3219,28 +3230,18 @@ the emacs-buffer sidecar; text properties are checked in both stores."
     (fset 'forward-word
           (setq emacs-edit--forward-word-wrapper
                 (symbol-function 'emacs-edit--forward-word-perbuf))))))
+;; The `forward-word' opcode calls its own frozen provider, which was taken
+;; before the wrapper existed.  Without the wrapper the native scan declines
+;; as soon as any buffer has had a property, and every byte-compiled caller
+;; ran the Lisp scan.
+(when (and emacs-edit--forward-word-wrapper
+           (fboundp 'nelisp--bytecode-forward-word))
+  (fset 'nelisp--bytecode-forward-word emacs-edit--forward-word-wrapper))
 
 (when (emacs-edit-builtins--install-function-p 'backward-word)
   (defun backward-word (&optional arg)
     "Phase E polyfill: equivalent to `(forward-word (- ARG))'."
     (forward-word (- (or arg 1)))))
-
-(defvar word-move-empty-char-table nil
-  "Char table used to suppress language-specific word boundary callbacks.")
-
-(when (emacs-edit-builtins--install-function-p 'forward-word-strictly)
-  (defun forward-word-strictly (&optional arg)
-    "Move by ARG words, ignoring find-word-boundary-function-table."
-    (let ((find-word-boundary-function-table
-           (if (char-table-p word-move-empty-char-table)
-               word-move-empty-char-table
-             (setq word-move-empty-char-table (make-char-table nil)))))
-      (forward-word (or arg 1)))))
-
-(when (emacs-edit-builtins--install-function-p 'backward-word-strictly)
-  (defun backward-word-strictly (&optional arg)
-    "Move backward by ARG words without language-specific word callbacks."
-    (forward-word-strictly (- (or arg 1)))))
 
 (when (emacs-edit-builtins--install-function-p 'kill-word)
   (defun kill-word (&optional arg)

@@ -86,7 +86,7 @@ features remain behind `emacs-init' and its explicit loader functions."))
                      emacs-elisp-mode
                      emacs-font-lock
                      emacs-ielm
-                     emacs-redisplay-core
+                     emacs-redisplay
                      emacs-syntax-table
                      emacs-tui-backend
                      emacs-tui-event

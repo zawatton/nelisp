@@ -38,7 +38,7 @@ need_bin() {
 
 # extract_def DEST : cut the one guarded copy-file form out of the prelude.
 extract_def() {
-    awk '/^\(unless \(fboundp .copy-file\)/{p=1} /^\(unless \(fboundp .make-symbolic-link\)/{p=0} p' "$PRELUDE" > "$1"
+    awk '/^\(defun nelisp--copy-file-times /{p=1} /^\(unless \(fboundp .make-symbolic-link\)/{p=0} p' "$PRELUDE" > "$1"
     [ -s "$1" ] && grep -q "defun copy-file" "$1" || { echo "cannot extract copy-file from the prelude" >&2; exit 2; }
 }
 
@@ -97,10 +97,10 @@ focused)
 
     # Refusals this runtime makes on purpose: fixed expectations, not GNU's.
     nl=$OUT/focused.nl
-    for want in 'flag-keep-time => (refused error "copy-file: KEEP-TIME")' 'flag-keep-time-nothing-written => nil'                 'flag-uid-gid => (refused error "copy-file: PRESERVE-UID-GID")' 'flag-uid-gid-nothing-written => nil'                 'flag-perm => (refused error "copy-file: PRESERVE-PERMISSIONS")' 'flag-perm-nothing-written => nil'                 'flag-perm-overwrite => (refused error "copy-file: PRESERVE-PERMISSIONS")' 'flag-perm-overwrite-untouched => "old"'                 'flag-perm-source-modes-unchanged => t'                 'flag-integer-ok => (refused error "copy-file: integer OK-IF-ALREADY-EXISTS (interactive confirmation)")' 'flag-integer-ok-untouched => "hi"'; do
+    for want in 'flag-uid-gid => (refused error "copy-file: PRESERVE-UID-GID")' 'flag-uid-gid-nothing-written => nil'                 'flag-perm => (refused error "copy-file: PRESERVE-PERMISSIONS")' 'flag-perm-nothing-written => nil'                 'flag-perm-overwrite => (refused error "copy-file: PRESERVE-PERMISSIONS")' 'flag-perm-overwrite-untouched => "old"'                 'flag-perm-source-modes-unchanged => t'                 'flag-integer-ok => (refused error "copy-file: integer OK-IF-ALREADY-EXISTS (interactive confirmation)")' 'flag-integer-ok-untouched => "hi"'; do
         grep -qxF "$want" "$nl" || { echo "FAIL expected refusal line missing: $want"; grep '^flag-' "$nl"; exit 1; }
     done
-    perm="unsupported options refused before writing (keep-time, uid-gid, permissions, integer ok)"
+    perm="unsupported options refused before writing (uid-gid, permissions, integer ok)"
     echo "ok: $n GNU-compared lines identical (GNU ran no flag cases); $perm"
 
     # Control 2: broken definitions must turn the transcript RED.  (a) the same-file

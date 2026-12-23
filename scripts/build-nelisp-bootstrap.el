@@ -509,8 +509,7 @@ is relative to `nelisp-bootstrap-repo-root'."
     ;; `file-coding-system-alist' (emacs-cc-coding-2).
     "jka-cmpr-hook.el"
     ;; Interactive TTY glyph rendering must follow the mode/default variables.
-    "emacs-redisplay.el"
-    "emacs-redisplay-core.el")
+    "emacs-redisplay.el")
   "Local src files inserted after buffer/face substrates are available.")
 
 (defvar nelisp-bootstrap-vendor-extra-files
@@ -821,9 +820,12 @@ autoloads the macro expander, so preload these at the same bundle boundary.")
 ;; Owner policy (2026-12-21): a definition with valid bytecode should run on
 ;; the bytecode VM.  The bulk move (slow1b) broke 12 par rows and slowed gate
 ;; rows, so providers move one family at a time: only names listed here are
-;; dropped from the catalogue (their bytecode definition is kept).  Empty now.
+;; dropped from the catalogue (their bytecode definition is kept).
 ;; Never list macros: a dropped macro provider falls to the tree evaluator.
-(defconst nelisp-bootstrap--fx-provider-to-bytecode '()
+(defconst nelisp-bootstrap--fx-provider-to-bytecode
+  '(;; Harvesting move-to-column can discover indent-to as a source provider.
+    ;; Keep its existing bytecode for callers such as lisp-indent-region.
+    indent-to)
   "Names whose source FX provider no longer replaces their bytecode definition.")
 
 (defun nelisp-bootstrap--read-fx-providers ()
@@ -1683,12 +1685,6 @@ local path; other names with a directory part are vendor files."
           (setq anchor file))))
     ;; Keep standalone bootstrap providers ahead of the consumers that
     ;; still load them at top level.
-    (let ((redisplay-core (nelisp-bootstrap--package-file "emacs-redisplay-core.el"))
-          (window (nelisp-bootstrap--package-file "emacs-window.el")))
-      (when (and (member redisplay-core out)
-                 (member window out))
-        (setq out (nelisp-bootstrap--insert-before
-                   window redisplay-core (delete window out)))))
     (let ((compat (nelisp-bootstrap--package-file "nelisp-emacs-compat.el"))
           (window (nelisp-bootstrap--package-file "emacs-window.el")))
       (when (and (member compat out)
@@ -2401,6 +2397,8 @@ strings or comments, and calls with any non-literal argument, are kept."
      process-lines-handling-status process-lines process-lines-ignore-status
      call-process-shell-command
      subst-char-in-string combine-and-quote-strings split-string-and-unquote
+     ;; GNU's word motion that ignores `find-word-boundary-function-table'.
+     word-move-empty-char-table forward-word-strictly backward-word-strictly
      ;; GNU's own backward-search wrapper; the byte-compiled early source serves.
      looking-back
      event--posn-at-point event-start event-end posnp posn-window posn-area
