@@ -28,3 +28,11 @@
    (list :name "arith" :target target :kind 'shared :output output :sources (list source)
          :imports imports :version "1.2.3"
          :exports '((:name evaluate :args (i64) :return i64)))))
+
+(defun binlib1-build-dll (output)
+  (nelisp-library-build
+   (list :name "arith" :target 'windows-x86_64 :kind 'shared :output output
+         :sources (list (expand-file-name "windows-shared.el" (getenv "BINLIB1_FIXTURES")))
+         :imports '(("KERNEL32.dll" GetCurrentProcessId))
+         :exports '((:name evaluate :args (i64) :return i64)
+                    (:name fault :args (pointer) :return u64)))))
