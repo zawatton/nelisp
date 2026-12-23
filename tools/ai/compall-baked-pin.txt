@@ -552,3 +552,4 @@ emacs-window--set-scroll-bars
 emacs-window--apply-buffer-decorations
 emacs-window--decoration-excess
 nelisp-gui-pango--window-decorations
+nelisp-gui-pango--split-shares

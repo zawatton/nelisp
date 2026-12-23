@@ -3240,6 +3240,38 @@ the region."
     t))
 
 
+;; GNU keeps a pixel width for each window: a split gives the new window a
+;; whole number of columns and leaves the rest to the old one.  The tree
+;; here counts columns only, and they can add up to one more cell than the
+;; pixels hold.
+(defun nelisp-gui-pango--split-shares (children horizontal span total)
+  "Return the pixel extents of CHILDREN sharing SPAN, TOTAL units in all."
+  (let* ((units (mapcar (if horizontal #'emacs-window-total-cols
+                          #'emacs-window-total-lines)
+                        children))
+         (cell (and horizontal (emacs-frame-frame-char-width
+                                (nelisp-gui-pango--current-frame))))
+         (excess (if cell (- (* (apply #'+ units) cell) span) 0))
+         (count (length units))
+         (largest (apply #'max units)))
+    (cond
+     ;; No whole number of cells to keep: proportional shares.
+     ((or (<= excess 0) (>= excess cell) (< count 2))
+      (mapcar (lambda (size) (floor (* span size) total)) units))
+     ;; `balance-windows' on three or more: equal pixels, the rest first.
+     ((and (> count 2) (= largest (apply #'min units)))
+      (let ((each (/ span count)))
+        (cons (- span (* each (1- count))) (make-list (1- count) each))))
+     ;; The first window holds the odd pixels, as the one the others were
+     ;; split from; of two, the second does when it is the wider one.
+     (t
+      (let ((holder (if (and (= count 2) (> (nth 1 units) (nth 0 units))) 1 0))
+            (index -1))
+        (mapcar (lambda (size)
+                  (setq index (1+ index))
+                  (- (* size cell) (if (= index holder) excess 0)))
+                units))))))
+
 (defun nelisp-gui-pango--collect-window-boxes (node left right &optional realized)
   "Return physical X boxes for NODE and its descendants within LEFT..RIGHT."
   (if (emacs-window-leaf-p node)
@@ -3249,6 +3281,8 @@ the region."
            (span (- right left))
            (total (max 1 (if horizontal (emacs-window-total-cols node)
                            (emacs-window-total-lines node))))
+           (shares (nelisp-gui-pango--split-shares
+                    children horizontal span total))
            (remaining span)
            (offset 0)
            (rest children)
@@ -3262,7 +3296,7 @@ the region."
                     (or (and horizontal realized
                              (emacs-window-window-parameter
                               child 'emacs-window--realized-pixel-width))
-                        (floor (* span units) total))
+                        (nth (- (length children) (length rest)) shares))
                   remaining)))
           (setq boxes
                 (append boxes
