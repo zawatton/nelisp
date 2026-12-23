@@ -3,6 +3,7 @@
 (empty-fields (("" "a" "") ("a") nil nil ("" "a" "b" "c" "")))
 (no-separator t)
 (trim ("a" "b"))
+(split-captured-separator (("a" "b" "c") (4 7 4 7)))
 (fold-and-point (("aX" "b") ("a" "b") 2))
 (bad-separator invalid-regexp)
 (replacement-options ("DOG Dog dog" "dog dog dog" "z<ab>-a" "z<a>-bb" "\\&" "-a-b" ""))

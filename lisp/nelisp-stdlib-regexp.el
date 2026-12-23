@@ -8671,7 +8671,12 @@ An empty match splits between characters and leaves the empty first and last
 pieces that GNU keeps; the next search starts one character after the last."
   (let ((len (length string)) (next 0) (start 0) (parts nil) sep)
     (while (and (setq sep (nlre-string-match separators string next))
-                (let ((sep-end (nlre-match-end 0)))
+                ;; The matcher has already published a whole-match register.
+                (let* ((caps nlre--last-caps)
+                       (sep-end (if (fixnump caps)
+                                    (logand caps #x7fffffff)
+                                  (and caps (< 0 (length caps))
+                                       (cdr (aref caps 0))))))
                   (when (or (not omit-nulls) (< start sep))
                     (push (substring string start sep) parts))
                   (setq next (max (1+ next) sep-end) start sep-end)
