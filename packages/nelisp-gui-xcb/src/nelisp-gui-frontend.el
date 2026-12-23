@@ -72,6 +72,7 @@
 (defvar nelisp-gui-frontend--startup-face-pass-complete nil
   "Whether the full XCB face-spec pass ran after the first event-loop paint.")
 (defvar nelisp-gui-frontend--tool-bar-cache-dirty nil)
+(defvar emacs-redisplay-frontend-function)
 (defvar nelisp-gui-frontend--logged-echo nil
   "Echo-area text last reported on the GUI diagnostic stream.")
 (defvar nelisp-gui-frontend--paint-deadline nil)
@@ -1965,22 +1966,17 @@ Return non-nil when the frame is open."
                         #'nelisp-gui-frontend--child-buffer-changed)
             (advice-add 'emacs-window-set-window-parameter :after
                         #'nelisp-gui-frontend--child-buffer-changed)
-            (advice-add 'modify-frame-parameters :after
-                        #'nelisp-gui-frontend--frame-parameters-changed)
             ;; GNU's setters reach `emacs-frame-builtins--modify-frame-parameters',
             ;; which reports explicit names.
             (add-hook 'emacs-frame-builtins-explicit-name-functions
                       #'nelisp-gui-frontend--note-explicit-name)
-            (advice-add 'scroll-bar-mode :after
-                        #'nelisp-gui-frontend--scroll-bar-command-changed)
-            (advice-add 'toggle-scroll-bar :after
-                        #'nelisp-gui-frontend--scroll-bar-command-changed)
-            (advice-add 'menu-bar-mode :after
-                        #'nelisp-gui-frontend--menu-bar-mode-changed)
-            (advice-add 'tool-bar-mode :after
-                        #'nelisp-gui-frontend--tool-bar-mode-changed)
-            (advice-add 'tool-bar--flush-cache :after
-                        #'nelisp-gui-frontend--tool-bar-cache-flushed)
+            ;; GNU's scroll bar commands reach `modify-frame-parameters', and
+            ;; its redisplay-time tool bar reads `tool-bar-map' directly, so
+            ;; only the two bar modes need a hook: they run it last.
+            (add-hook 'menu-bar-mode-hook
+                      #'nelisp-gui-frontend--menu-bar-mode-changed)
+            (add-hook 'tool-bar-mode-hook
+                      #'nelisp-gui-frontend--tool-bar-mode-changed)
             ;; GNU's public menu-bar-mode owns the menu keymaps and frame
             ;; parameter.  Mirror that parameter into the shared frame
             ;; geometry before the first paint, then follow later toggles.
@@ -2042,7 +2038,8 @@ Return non-nil when the frame is open."
             (nelisp-gui-display-install)
             ;; Until the loop runs, redisplay requests paint here (GNU
             ;; redisplays the frame during init on these requests).
-            (advice-add 'redisplay :after #'nelisp-gui-frontend--startup-redisplay-now)
+            (setq emacs-redisplay-frontend-function
+                  #'nelisp-gui-frontend--startup-redisplay-now)
             ;; Not on `message': GNU redraws only the echo area for it, while a
             ;; full paint here re-renders (and fontifies) every window.
             (emacs-frame-pixels-install-builtins)
@@ -2212,18 +2209,13 @@ Open the frame first unless startup already did (`nelisp-gui-frontend-open')."
                        #'nelisp-gui-frontend--child-buffer-changed)
         (advice-remove 'emacs-window-set-window-parameter
                        #'nelisp-gui-frontend--child-buffer-changed)
-        (advice-remove 'modify-frame-parameters
-                       #'nelisp-gui-frontend--frame-parameters-changed)
-        (advice-remove 'scroll-bar-mode
-                       #'nelisp-gui-frontend--scroll-bar-command-changed)
-        (advice-remove 'toggle-scroll-bar
-                       #'nelisp-gui-frontend--scroll-bar-command-changed)
-        (advice-remove 'menu-bar-mode
-                       #'nelisp-gui-frontend--menu-bar-mode-changed)
-        (advice-remove 'tool-bar-mode
-                       #'nelisp-gui-frontend--tool-bar-mode-changed)
-        (advice-remove 'tool-bar--flush-cache
-                       #'nelisp-gui-frontend--tool-bar-cache-flushed)
+        (remove-hook 'menu-bar-mode-hook
+                     #'nelisp-gui-frontend--menu-bar-mode-changed)
+        (remove-hook 'tool-bar-mode-hook
+                     #'nelisp-gui-frontend--tool-bar-mode-changed)
+        (when (eq emacs-redisplay-frontend-function
+                  #'nelisp-gui-frontend--startup-redisplay-now)
+          (setq emacs-redisplay-frontend-function nil))
         (when (and nelisp-gui-frontend--native-modify-frame-parameters
                    (eq (symbol-function 'modify-frame-parameters)
                        #'nelisp-gui-frontend--modify-frame-parameters))

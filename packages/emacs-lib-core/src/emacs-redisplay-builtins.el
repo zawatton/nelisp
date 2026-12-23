@@ -176,6 +176,11 @@ The optional FRAME argument is accepted for API parity but ignored
 in the MVP (= one global handle covers all frames)."
   (emacs-redisplay-redraw-display))
 
+(defvar emacs-redisplay-frontend-function nil
+  "Function a display frontend installs to implement redisplay, or nil.
+While non-nil it is called with no arguments in place of the pass on the
+current handle.")
+
 (defun emacs-redisplay-trigger-redisplay (&optional _force)
   "Phase 3 close-gate trigger: run a redisplay pass on the current handle.
 
@@ -184,8 +189,11 @@ Otherwise calls `emacs-redisplay-redisplay-window' on the
 selected window and returns the resulting glyph-matrix.  FORCE is
 accepted for API parity.  Renamed from the unprefixed shape to
 avoid clobbering the existing substrate `emacs-redisplay-redisplay'."
-  (let ((handle (emacs-redisplay-current-handle)))
+  (let ((handle (and (not emacs-redisplay-frontend-function)
+                     (emacs-redisplay-current-handle))))
     (cond
+     (emacs-redisplay-frontend-function
+      (funcall emacs-redisplay-frontend-function))
      ((null handle) nil)
      (t
       (let ((w (and (fboundp 'emacs-window-selected-window)
