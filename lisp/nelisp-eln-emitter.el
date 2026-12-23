@@ -216,8 +216,10 @@ Keep the incoming argument in RDI while every expression result uses RAX."
   "Write and link one ELF unit at OUTPUT."
   (let* ((output (expand-file-name output))
          (dir (file-name-directory output))
-         (ld (or (executable-find "ld")
-                 (error "ELN emitter: GNU ld is required")))
+         (ld (or (if (fboundp 'nelisp-comp--find-linker)
+                     (nelisp-comp--find-linker)
+                   (executable-find "ld"))
+                 (signal 'native-compiler-error '("Cannot find linker program ld"))))
          object linked)
     (when (file-exists-p output)
       (error "ELN emitter: refusing to overwrite %s" output))
@@ -233,11 +235,19 @@ Keep the incoming argument in RDI while every expression result uses RAX."
                  :text text :rodata rodata :data data
                  :symbols symbols :relocs relocs))
           (with-temp-buffer
-            (unless (eq 0 (call-process ld nil t nil
-                                        "-shared" "-Bsymbolic" "-z" "noexecstack"
-                                        "--build-id=none"
-                                        "-o" linked object))
-              (error "ELN emitter: ld -shared failed: %s" (buffer-string))))
+            (let ((status (condition-case err
+                              (call-process ld nil t nil
+                                            "-shared" "-Bsymbolic" "-z" "noexecstack"
+                                            "--build-id=none"
+                                            "-o" linked object)
+                            (file-error
+                             (signal 'native-compiler-error
+                                     (list (format "Cannot run linker %s: %s"
+                                                   ld (error-message-string err))))))))
+              (unless (eq status 0)
+                (signal 'native-compiler-error
+                        (list (format "Linker %s failed (%s): %s"
+                                      ld status (buffer-string)))))))
           (rename-file linked output nil)
           (setq linked nil)
           output)

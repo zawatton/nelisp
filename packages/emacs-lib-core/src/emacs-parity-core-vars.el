@@ -112,14 +112,6 @@ A string specifies a directory for trampoline artifacts.")
     (defalias 'comp-subr-trampoline-install
       #'nelisp-comp--install-subr-trampoline)))
 
-(defun nelisp--native-loader-p ()
-  ;; Both readers publish nl-ffi-call, but only the dynamic reader runs it.
-  (and (eq system-type 'gnu/linux)
-       (string-prefix-p "x86_64" system-configuration)
-       (fboundp 'nelisp--native-subr-create)
-       (condition-case nil (progn (nl-ffi-call "dlerror") t)
-         (error nil))))
-
 (defun nelisp--initialize-native-cache-path ()
   "Initialize native compiler settings for this process."
   (unless (eq (indirect-variable 'native-comp-deferred-compilation)

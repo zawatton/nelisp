@@ -3,9 +3,9 @@
 * Compile and load a file
 
 Use the baked Linux x86-64 NeLisp runtime with the dynamic loader and GNU =ld=.
-The public compiler loads on demand. Its first availability check compiles
-and calls a small native function, then caches the answer for the process.
-The check returns nil if the linker or dynamic loader is unavailable.
+=native-comp-available-p= checks the platform, dynamic loader, compiler
+library, and =ld= on the process's =PATH=. It caches the answer for the process. The compiler
+loads on first use, and compilation reports linker failures when they occur.
 
 Run this in NeLisp, with an absolute path to your source file.
 
