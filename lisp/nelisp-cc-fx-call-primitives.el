@@ -2499,13 +2499,16 @@
       (let* ((caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
              (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8)))
         (if (if (= (nl_smd_plain_p caps-sym) 1) (= (nl_smd_plain_p buf-sym) 1) 0)
-            (seq
-             (nl_sym_set_w env caps-sym
-                           (if (if (= ng 1) (< chars 1073741824) 0)
-                               (+ (* (+ r 2147483649) 4) 1)
-                             (nl_la_caps caps ng)))
-             (nl_sym_set_w env buf-sym buffer)
-             7)
+            (let* ((capture-word
+                    (if (if (= ng 1) (< chars 1073741824) 0)
+                        (+ (* (+ r 2147483649) 4) 1)
+                      (nl_la_caps caps ng))))
+              (seq
+               (if (= (ptr-read-u64 caps-sym 10) capture-word) 0
+                 (nl_sym_set_w env caps-sym capture-word))
+               (if (= (ptr-read-u64 buf-sym 10) buffer) 0
+                 (nl_sym_set_w env buf-sym buffer))
+               7))
           0)))
     ;; Match PROGRAM at point of the whole buffer.  7, nil (3), or 0.
     (defun nl_la_match (inhibit env buffer program)
@@ -2692,29 +2695,64 @@
           (if (= kind 9)
               (nl_la_syntax_row inhibit env box base)
             0))))
+    ;; Old memo vectors have only the 2048 row slots and the miss slot.
+    ;; The extended memo roots its last regexp across collection. The escape
+    ;; epoch covers public string writes and stores that replace a memo row.
+    (defun nl_la_identity_run (regexp inhibit env box len base fold refresh)
+      (let* ((answer (nl_la_kind inhibit env box base)))
+        (seq
+         (if (if (= len 2053) (or (= answer 3) (= answer 7)) 0)
+             (seq
+              (if (= refresh 1)
+                  (seq
+                   (wf_dirty_fx_vector_header (ptr-read-u64 box 0))
+                   (ptr-write-u64 box 16400 regexp)
+                   (ptr-write-u64 box 16408 fold)
+                   (ptr-write-u64 box 16416 (nl_imm_int base)))
+                0)
+              ;; Publication itself can advance the epoch. Cache the value
+              ;; after the run has finished.
+              (ptr-write-u64 box 16424 (nl_imm_int (ptr-read-u64 268435544 0))))
+           0)
+         answer)))
+    (defun nl_la_lookup (regexp inhibit env box len fold)
+      (let* ((saved (if (= len 2053)
+                        (if (= regexp (ptr-read-u64 box 16400))
+                            (if (= fold (ptr-read-u64 box 16408))
+                                (sar (ptr-read-u64 box 16416) 2) 0) 0) 0)))
+        (if (if (= saved 0) 0
+              (= (nl_imm_int (ptr-read-u64 268435544 0))
+                 (ptr-read-u64 box 16424)))
+            (nl_la_identity_run regexp inhibit env box len saved fold 0)
+          (let* ((data (nl_bi_strptr regexp))
+                 (n (m5_strlen regexp)))
+            ;; A point move also advances the escape epoch. In that case
+            ;; check the saved row's snapshot before hashing the pattern.
+            (if (if (= saved 0) 0 (= (nl_la_holds regexp data n box saved fold) 1))
+                (nl_la_identity_run regexp inhibit env box len saved fold 0)
+              (let* ((row (nl_la_hash data n fold))
+                     (base (+ 8 (* row 64))))
+                (if (= (nl_la_holds regexp data n box base fold) 1)
+                    (nl_la_identity_run regexp inhibit env box len base fold 1)
+                  (let* ((other (if (= (logand row 1) 0) (+ base 64) (- base 64))))
+                    (if (= (nl_la_holds regexp data n box other fold) 1)
+                        (nl_la_identity_run regexp inhibit env box len other fold 1)
+                      (seq (ptr-write-u64 box 16392 (+ (* row 4) 1)) 1))))))))))
     ;; 7 or nil (3) when answered; 0 to run the Lisp definition; 1 to run it
-    ;; and fill the memo row.  Nothing is stored before a match.
+    ;; and fill the memo row.
     (defun nl_la_leaf (regexp inhibit env)
       (if (= (nl_sym_direct_env_p env) 0) 0
         (if (/= (m5_string_tag_p (nl_val_tag regexp)) 1) 0
           (if (= (nl_smd_symbols 0) 0) 0
             (let* ((known (nl_la_symbols 0))
                    (memo (nl_la_value env 0)))
-              (if (if (= (nl_la_vector_p memo) 1)
-                      (= (sar (ptr-read-u64 (- memo 6) 0) 8) 2049) 0)
-                  (let* ((data (nl_bi_strptr regexp))
-                         (n (m5_strlen regexp))
-                         (fold (if (= (nl_la_value env 4) 3) 3 7))
-                         (row (nl_la_hash data n fold))
-                         (box (- memo 6))
-                         (base (+ 8 (* row 64))))
-                    (if (= (nl_la_holds regexp data n box base fold) 1)
-                        (nl_la_kind inhibit env box base)
-                      (let* ((other (if (= (logand row 1) 0) (+ base 64) (- base 64))))
-                        (if (= (nl_la_holds regexp data n box other fold) 1)
-                            (nl_la_kind inhibit env box other)
-                          ;; Every answer 1 names the row to fill.
-                          (seq (ptr-write-u64 box 16392 (+ (* row 4) 1)) 1)))))
+              (if (= (nl_la_vector_p memo) 1)
+                  (let* ((box (- memo 6))
+                         (len (sar (ptr-read-u64 box 0) 8)))
+                    (if (or (= len 2049) (= len 2053))
+                        (nl_la_lookup regexp inhibit env box len
+                                      (if (= (nl_la_value env 4) 3) 3 7))
+                      0))
                 0))))))
     ;; Apply the Lisp function of cached symbol I to ARGS.
     (defun nl_la_delegate (args env i)
