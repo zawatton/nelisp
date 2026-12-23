@@ -72,6 +72,9 @@
         (progn
           (advice-add 'insert :before insert-advice)
           (advice-add 'delete-char :before delete-advice)
+          ;; GNU compiles a trampoline for `insert' the first time (fresh HOME)
+          ;; and calls the advised function meanwhile.
+          (setq calls nil)
           (funcall edit 'insert 'delete-char))
       (advice-remove 'insert insert-advice)
       (advice-remove 'delete-char delete-advice))
