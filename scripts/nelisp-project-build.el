@@ -84,9 +84,9 @@
                            (apply-partially #'nelisp-project-build--windows-driver original)))
                   (nelisp-standalone--with-stackmap-unit (nelisp-standalone--reader-units))))
          (imports (copy-tree (nelisp-standalone--reader-pe-imports))))
-    (let ((kernel32 (assoc "KERNEL32.dll" imports)))
-      (unless kernel32 (error "Missing KERNEL32.dll import group"))
-      (unless (member "GetModuleFileNameW" (cdr kernel32))
+    (unless (cl-some (lambda (library) (member "GetModuleFileNameW" (cdr library))) imports)
+      (let ((kernel32 (assoc "KERNEL32.dll" imports)))
+        (unless kernel32 (error "Missing KERNEL32.dll import group"))
         (push "GetModuleFileNameW" (cdr kernel32))))
     (nelisp-link-units-pe32 output (append units (list adapter boot)) "_start" imports
                            (list :stack-reserve nelisp-standalone--windows-stack-reserve
