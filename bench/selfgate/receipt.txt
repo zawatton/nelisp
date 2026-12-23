@@ -1,34 +1,34 @@
 selfgate-receipt v1
 status: FAIL
-tree: 6c4b350db702f2e5c9a04c2d0ced0310c3a06b0e
-commit: ed3eb360d61b111942713d3fbfa1cfb22025dab9
+tree: a75e166e24f5b1db3d2ff728b86f27076f3a140a
+commit: ffbc50b7e547b5b808362b78ad17b38703d80527
 base: 82acc15d173bacb182c4224993a3d6b549076c66
-targets: natcall-bytecall natcall-nativecall natcall-cons
-date: 2026-12-23T20:23Z
-binary-sha256: c6e8e77a696ab57124911e55d1a84d77b4fc79bfcdfcefcf7ed9e29c7706c0c4
-dump-sha256: 453323adadb88734630e6aaebfdbc268f4997c5d6e7982f50687e67f800c6a5b
-ok tier-static (tier-precheck: PASS callees checked=0 base=origin/lane/speed-base-r178)
+targets: natcall-varref natcall-symbol-value natcall-varset
+date: 2026-12-23T22:50Z
+binary-sha256: 35fa3fd69e031503eaaf64466d6177f19d3ae8e9b07401d3a435f62b60d4bcab
+dump-sha256: d94b18710df38c36a7b107b2244f12ee689c773b5a56d93020e8deafd250ab2a
+ok tier-static (tier-precheck: PASS callees checked=7 base=origin/lane/speed-base-r178)
 ok vendor
 ok rust
 ok pins
 tier: PASS (GATE-COUNT checked=21552 findings=0 promotions=0 allowed=0)
 tier base artifacts: b89327820e023fb68db06c03b0453cdf9e4e0d73cc34412e7e40a7cf870bc77b 9c8c5a4797f4855bf694fcc03e002fcd6c26e5171d451543576bfd0ab7b5d2ba 
-tier candidate artifacts: c6e8e77a696ab57124911e55d1a84d77b4fc79bfcdfcefcf7ed9e29c7706c0c4 453323adadb88734630e6aaebfdbc268f4997c5d6e7982f50687e67f800c6a5b 
-ok goldens (4 checked with GNU Emacs 31.1)
+tier candidate artifacts: 35fa3fd69e031503eaaf64466d6177f19d3ae8e9b07401d3a435f62b60d4bcab d94b18710df38c36a7b107b2244f12ee689c773b5a56d93020e8deafd250ab2a 
+ok goldens (6 checked with GNU Emacs 31.1)
 FAIL par: rows failing that pass on the base: par-compiled-core par-elc-load par-time-encode-components
 ok owed (184 tests)
 ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
 ok bundle specials (files=382 functions=9372 without-source=0 lost=0)
-FAIL size: payload 12266112 bytes > base 12142181 + 128
+FAIL size: payload 12266256 bytes > base 12142181 + 128
 ok unsafe (4 <= base 4)
 ir backend: pmc (vcd/prw/ldsw/pf-insert retain Callgrind)
 ir reference: historical ir-baseline.tsv
 ir rows use the shared measure-ir.sh runner
 FAIL ir: shared measurement helper failed
-work: /workspace/scratch/natcall1/round2/ir-final-pmc
+work: /workspace/scratch/natcall1/round3/ir-final-pmc
 FAIL ir: shared measurement helper did not return the complete ordered baseline row set
-FAIL ir: target natcall-bytecall is not a row in ir-baseline.tsv
-FAIL ir: target natcall-nativecall is not a row in ir-baseline.tsv
-FAIL ir: target natcall-cons is not a row in ir-baseline.tsv
+FAIL ir: target natcall-varref is not a row in ir-baseline.tsv
+FAIL ir: target natcall-symbol-value is not a row in ir-baseline.tsv
+FAIL ir: target natcall-varset is not a row in ir-baseline.tsv
 ir rows: 
 ir-table:
