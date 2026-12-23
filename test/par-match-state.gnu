@@ -112,6 +112,14 @@ save-switch-buffer (2 "abcdefghij" (2 6 3 5 5 6 buffer-a)) (2 6 3 5 5 6 buffer-a
 save-nested ((6 8 buffer-a) "YXabcdefghij" (4 8 5 7 7 8 buffer-a)) (4 8 5 7 7 8 buffer-a) 11
 save-value ((1 2) "abcdefghij" (2 6 3 5 5 6 buffer-a)) (2 6 3 5 5 6 buffer-a) 6
 save-macro-value (b 9) (2 6 3 5 5 6 buffer-a) 9
+save-narrowed (nil "XXabcdefghij" (4 7 5 7 buffer-a)) (4 7 5 7 buffer-a) 3
+save-multibyte ((4 6 5 6 buffer-a) "う") (4 6 5 6 buffer-a) 3
+save-other-buffer-match (nil "Xabcdefghij" (2 4 3 4 buffer-b)) (2 4 3 4 buffer-b) 2
+save-gc (nil "YXXabcdefghij" (5 9 6 8 8 9 buffer-a)) (5 9 6 8 8 9 buffer-a) 2
+save-many ((2 6 3 5 5 6 buffer-a) "Zabcdefghij" (3 7 4 6 6 7 buffer-a)) (3 7 4 6 6 7 buffer-a) 2
+md-markers-edit-at-marker (((marker 1 buffer-a) (marker 6 buffer-a) (marker 3 buffer-a) (marker 5 buffer-a) (marker 5 buffer-a) (marker 6 buffer-a)) (nil nil nil nil nil nil) (t t t t t t) (marker marker marker marker marker marker)) (2 6 3 5 5 6 buffer-a) 2
+md-markers-past-end (((marker 1 buffer-a) (marker 11 buffer-a) (marker 1 buffer-a) (marker 3 buffer-a)) (1 40 0 3 buffer-a)) (1 40 0 3 buffer-a) 1
+md-after-erase (((marker 1 buffer-a) (marker 1 buffer-a) (marker 1 buffer-a) (marker 1 buffer-a) (marker 1 buffer-a) (marker 1 buffer-a))) (2 6 3 5 5 6 buffer-a) 1
 look-hit (t (1 4 buffer-a)) (1 4 buffer-a) 1
 look-miss (nil nil) nil 1
 look-middle (t (3 6 4 5 buffer-a)) (3 6 4 5 buffer-a) 3

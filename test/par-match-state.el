@@ -326,6 +326,35 @@
             (lambda () (par-ms-searched)
               (list (save-match-data (re-search-forward "h") 'a 'b) (point))))
 
+;; Markers made by match-data: narrowing, multibyte text, other buffers,
+;; collection, clamping and insertion type.
+(par-ms-save "save-narrowed" (lambda () (widen) (goto-char 1) (insert "XX") nil)
+             (lambda () (narrow-to-region 2 8) (goto-char 2) (looking-at "b\\(cd\\)")))
+(par-ms-row "save-multibyte" "\u3042\u3044\u3046\u3048\u304a"
+            (lambda () (re-search-forward "\u3044\\(\u3046\\)")
+              (save-match-data (goto-char 1) (insert "\u6f22\u5b57") (string-match "x" "x"))
+              (list (par-ms-md) (match-string 1))))
+(par-ms-save "save-other-buffer-match" (lambda () (goto-char 1) (insert "X") nil)
+             (lambda () (with-current-buffer par-ms-b (goto-char 1) (re-search-forward "1\\(2\\)"))))
+(par-ms-save "save-gc" (lambda () (goto-char 1) (insert "XX") (garbage-collect)
+                         (goto-char 1) (insert "Y") (garbage-collect) nil))
+(par-ms-save "save-many" (lambda () (dotimes (_ 40) (save-match-data nil))
+                           (goto-char 1) (insert "Z") (match-data t)))
+(par-ms-row "md-markers-edit-at-marker" "abcdefghij"
+            (lambda () (par-ms-searched)
+              (let ((m (match-data)))
+                (goto-char (match-beginning 0)) (insert "XX")
+                (delete-region 1 3)
+                (list (par-ms-norm m) (mapcar (lambda (x) (and x (marker-insertion-type x))) m)
+                      (mapcar (lambda (x) (and x (markerp x))) m)
+                      (mapcar (lambda (x) (and x (type-of x))) m)))))
+(par-ms-row "md-markers-past-end" "abcdefghij"
+            (lambda () (set-match-data (list 1 40 0 3 (current-buffer)))
+              (list (par-ms-norm (match-data)) (par-ms-md))))
+(par-ms-row "md-after-erase" "abcdefghij"
+            (lambda () (par-ms-searched) (erase-buffer)
+              (list (par-ms-norm (match-data)))))
+
 ;; looking-at.
 (defun par-ms-look (label text regexp &optional point init &rest args)
   (par-ms-row label text

@@ -1131,9 +1131,9 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; plain-head fast paths, +208+8i installed object words and +336+8i constants
      ;; data addresses (16 rows).  Zero-fresh on every start.
      464
-     ;; `nl_smd_cache': the match-state leaf's two register symbols and their
+     ;; `nl_smd_cache': the match-state leaves' symbol words and their
      ;; compaction epoch.  Zero-fresh on every start.
-     32
+     64
      ;; Write masks indexed by a hash of each watched cons address.
      (ash 1 nelisp-standalone--fx-cons-filter-bits)
      ;; FX table storage validated and watched for a structural epoch.
