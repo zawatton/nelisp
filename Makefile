@@ -777,7 +777,7 @@ PROJECT_RUNTIME_FILES := target/nelisp-app-runtime target/nelisp-app-runtime.sha
                          target/nelisp-app-runtime-release target/nelisp-app-runtime-release.sha256
 project-runtime: $(PROJECT_RUNTIME_FILES)
 
-$(PROJECT_RUNTIME_FILES) &: tools/build-project-runtime.sh scripts/nelisp-project-build.el \
+$(PROJECT_RUNTIME_FILES) &: tools/build-project-runtime.sh tools/nelisp-project-runtime.el \
                             scripts/nelisp-project-payload-start.el scripts/nelisp-standalone-build.el \
                             | $(if $(wildcard target/nelisp),,standalone-reader)
 	bash tools/build-project-runtime.sh "$(EMACS)"
