@@ -1606,3 +1606,24 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-atcf (n)
   "aset on a vector."
   (let ((v (make-vector 4 0)) (r 0)) (dotimes (i n) (aset v 1 i)) (setq selfgate-sink (aref v 1))))
+
+;; Keep this init fixture out of the registration state of other rows.
+(when (equal (getenv "SELFGATE_ROW") "valrep-init")
+  (defun selfgate-valrep-init (n)
+    "Load one isolated source init and a fixed set of stock libraries."
+    (dotimes (_ n)
+      (let ((initial-scratch-message nil)
+            (default-frame-alist nil)
+            (inhibit-message t))
+        (load (expand-file-name
+               "apps/nemacs-next/fixtures/init-smoke/early-init.el") nil t t)
+        (load (expand-file-name
+               "apps/nemacs-next/fixtures/init-smoke/init.el") nil t t)
+        (require 'savehist)
+        (require 'recentf)
+        (require 'org)
+        (unless (and (equal initial-scratch-message "fixture scratch message\n")
+                     (equal (assq 'tool-bar-lines default-frame-alist)
+                            '(tool-bar-lines . 0)))
+          (error "Unexpected init fixture result"))))
+    (princ "IR-ROW-COMPLETE\n")))

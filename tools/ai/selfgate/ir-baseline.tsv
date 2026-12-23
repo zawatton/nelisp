@@ -332,3 +332,5 @@ fbcf	2000	1258
 cbcf	2000	1594
 ptcf	2000	4077
 atcf	2000	1519
+# valplan1 clean init fixture, r178 same-host Callgrind control.
+valrep-init	1	4797947174	verify
