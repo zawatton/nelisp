@@ -77135,7 +77135,28 @@ remains the reference. No production hit/fallback counters are emitted."
       (defun nl_directcall_looking_at (base argc result env)
         (let* ((word (nl_la_leaf (ptr-read-u64 base 0)
                                  (if (> argc 1) (ptr-read-u64 base 8) 3) env)))
-          (if (or (= word 3) (= word 7)) (seq (ptr-write-u64 result 0 word) 0) -3)))
+          (if (or (= word 3) (= word 7))
+              (seq (ptr-write-u64 result 0 word) 0)
+            ;; +208: 1 when the Lisp definition can run at once; 0 when
+            ;; the generic route must run it to fill the memo row.
+            (seq (ptr-write-u64 (data-addr nl_smd_cache) 208 (if (= word 0) 1 0))
+                 -3))))
+      (defun nl_la_declined (original base argc env out)
+        ;; The `looking-at' leaf declined.  Continue as the ordinary call of
+        ;; the Lisp definition on the same operand words, under the name the
+        ;; caller used; 2 leaves the call to the generic route.
+        (if (if (= (ptr-read-u64 (data-addr nl_smd_cache) 208) 1)
+                (if (= (nl_sym_direct_env_p env) 1) (/= (nl_smd_symbols 0) 0) 0)
+              0)
+            (let* ((known (nl_la_symbols 0))
+                   (reference (ptr-read-u64 (data-addr nl_smd_cache) 192))
+                   (def (nl_cl_unwrap (ptr-read-u64 (- reference 6) 24)))
+                   (rec (m5_fx_covered def argc env 0)))
+              (if (= rec 0) 2
+                (let* ((status (m5_fx_call_words rec original base argc env 0 out 0)))
+                  (if (= status 0) 0
+                    (if (or (= status -3) (= status -2)) 2 1)))))
+          2))
       (defun nl_directcall_match_state (id base argc result env)
         ;; `match-data' (145), `set-match-data' (144) and `looking-at' (146);
         ;; -3 declines.
@@ -77799,7 +77820,10 @@ remains the reference. No production hit/fallback counters are emitted."
                                   (nl_directcall_hash_run id base argc out env)
                                 (nl_directcall_run id base argc out env))
                             fast)))
-              (if (= st 0) 0 (if (= st -3) 2 1)))
+              (if (= st 0) 0
+                (if (= st -3)
+                    (if (= id 146) (nl_la_declined original base argc env out) 2)
+                  1)))
             ;; GNU Bcall records call_args directly (bytecode.c:792-797).
             ;; Push the same lazy argv in one operation.
             (let* ((name (if (= (logand original 7) 6) original
@@ -77821,7 +77845,8 @@ remains the reference. No production hit/fallback counters are emitted."
                                 (nl_directcall_run id base argc out env))
                             fast)))
                   (if (= st -3)
-                      (seq (nl_n4_finish_w 0 env 0 frame) 2)
+                      (seq (nl_n4_finish_w 0 env 0 frame)
+                           (if (= id 146) (nl_la_declined original base argc env out) 2))
                     (let* ((w (nl_n4_finish_w (if (= st 0) (heap-read-u64 out 0) 0)
                                               env 0 frame)))
                       (if (= w 0) 1

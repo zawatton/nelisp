@@ -7337,6 +7337,14 @@ end, or twice as far from point when there is none, and search again."
     (let ((saved nlre--last-caps) (saved-buffer nlre--last-buffer))
       (prog1 (nlre--looking-at-1 regexp)
         (setq nlre--last-caps saved nlre--last-buffer saved-buffer))))
+   ;; The ordinary call runs the program here: `nlre--looking-at-1' and
+   ;; `nlre--nat-looking-at' add nothing unless REGEXP is one character.
+   ((and nlre--nat-have (null search-spaces-regexp)
+         (stringp regexp) (/= (length regexp) 1))
+    (let ((r (nlre--nat-looking-at-program regexp)))
+      (cond ((eq r t) (nlre--looking-at-lisp regexp))
+            ((eq r 'yes) t)
+            (r (nlre--syntax-looking-at regexp nil)))))
    (t (nlre--looking-at-1 regexp))))
 
 (defun nlre--looking-at-1 (regexp)
