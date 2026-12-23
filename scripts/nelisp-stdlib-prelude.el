@@ -6439,10 +6439,8 @@ recognize an unterminated comment at HI."
       (setq nelisp--syntax-comment-key (cons buffer (cons tick epoch))
             nelisp--syntax-comment-spans nil))))
 
-(defun nelisp--cc03-scan-args (from count &optional depth)
-  "Validate scan arguments and clamp FROM to the accessible buffer."
-  (dolist (value (list from count (or depth 0)))
-    (unless (integerp value) (signal 'wrong-type-argument (list 'fixnump value))))
+(defun nelisp--cc03-scan-args (from count)
+  "Clamp validated FROM to the accessible buffer and prepare backward scans."
   (let ((lo (point-min)) (hi (point-max)))
     (setq from (max lo (min hi from)))
     (when (< count 0)
@@ -19784,7 +19782,7 @@ above this section: does not skip parens inside strings/comments."
          (nelisp--syntax-plain-ascii
           (and (not parse-sexp-lookup-properties)
                (nelisp--syntax-scan-ascii (syntax-table)))))
-    (setq from (nelisp--cc03-scan-args from count depth))
+    (setq from (nelisp--cc03-scan-args from count))
     (nelisp--cc03-scan from count depth nil))))
 
 (defun nelisp--scan-string-forward (pos)
@@ -19894,6 +19892,10 @@ block comment above this section on backward scanning's limitation."
          (nelisp--syntax-plain-ascii
           (and (not parse-sexp-lookup-properties)
                (nelisp--syntax-scan-ascii (syntax-table)))))
+    (unless (integerp from)
+      (signal 'wrong-type-argument (list 'fixnump from)))
+    (unless (integerp count)
+      (signal 'wrong-type-argument (list 'fixnump count)))
     (setq from (nelisp--cc03-scan-args from count))
     (nelisp--cc03-scan from count 0 t))))
 

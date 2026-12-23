@@ -1,0 +1,66 @@
+;;; par-scan-argument-validation.el --- Scan validation parity  -*- lexical-binding: t; -*-
+
+(with-temp-buffer
+  (emacs-lisp-mode)
+  (insert "(alpha (beta))\n(gamma)\n")
+  (narrow-to-region 2 (1- (point-max)))
+  (goto-char 4)
+  (dolist (call '((scan-sexps first second)
+                  (scan-sexps 4 second)
+                  (scan-sexps 4 nil)
+                  (scan-sexps 4.0 1)
+                  (scan-lists first second third)
+                  (scan-lists 4 second third)
+                  (scan-lists 4 0 third)
+                  (scan-sexps 0 0)
+                  (scan-sexps 100 0)
+                  (scan-sexps 9 1)
+                  (scan-sexps 13 -1)
+                  (scan-lists 16 1 0)
+                  (scan-lists 23 -1 0)))
+    (prin1 (list (condition-case data
+                     (apply (car call) (cdr call))
+                   (error data))
+                 (point)))
+    (terpri)))
+
+(with-temp-buffer
+  (emacs-lisp-mode)
+  (insert "xx (alpha X")
+  (narrow-to-region 4 (point-max))
+  (setq-local parse-sexp-lookup-properties t)
+  (setq-local syntax-propertize-function
+              (lambda (beg end)
+                (when (and (<= beg 11) (< 11 end))
+                  (put-text-property 11 12 'syntax-table (string-to-syntax ")(")))))
+  (goto-char 6)
+  (prin1 (list (scan-sexps (point-max) -1) (point)))
+  (terpri))
+(with-temp-buffer
+  (emacs-lisp-mode)
+  (insert "xx (alpha")
+  (narrow-to-region 4 (point-max))
+  (goto-char 6)
+  (prin1 (list (condition-case data
+                   (scan-sexps (point-min) 1)
+                 (scan-error data))
+               (point)))
+  (terpri))
+(with-temp-buffer
+  (emacs-lisp-mode)
+  (insert "(alpha)")
+  (let ((scan (byte-compile (lambda () (scan-sexps 1 1))))
+        (original (symbol-function 'scan-sexps))
+        (wrapper (lambda (next pos count)
+                   (list pos count (funcall next pos count)))))
+    (unwind-protect
+        (progn
+          (advice-add 'scan-sexps :around wrapper)
+          (prin1 (funcall scan))
+          (terpri)
+          (advice-remove 'scan-sexps wrapper)
+          (fset 'scan-sexps (lambda (pos count) (+ pos count)))
+          (prin1 (list (funcall scan) (point)))
+          (terpri))
+      (advice-remove 'scan-sexps wrapper)
+      (fset 'scan-sexps original))))
