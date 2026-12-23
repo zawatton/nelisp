@@ -51985,23 +51985,20 @@ the shared implementations preserve all handlers within the metadata bound."
     ;; `string-as-unibyte' / `string-as-multibyte'.
     ;; Doc 215 builtin word ABI: nl_bi_ptr_read_bytes_w returns the result WORD (0 = signal stashed).
     (defun nl_bi_ptr_read_bytes_w (args _pad)
-      (let* ((out (alloc-bytes 32 8)))
-        (let* ((abi_rc (seq
-
       (let* ((src (wf_argval args 0))
              (n (wf_argval args 1))
-             (ms (alloc-bytes 32 8))
-             (i 0))
-        (seq
-         (nl_alloc_unibyte_mut_str (if (< n 0) 0 n) ms)
-         (while (< i n)
-           (seq
-            (mut-str-push-byte ms (heap-read-u8 src i))
-            (setq i (+ i 1))))
-         (mut-str-finalize ms out)
-         0))
-)))
-          (if (= abi_rc 0) out (nl_abi_fail abi_rc 0)))))
+             (word (nl_string_new 0 (if (< n 0) 0 n) 1)))
+        (if (= word 0)
+            (nl_abi_fail (bf_signal_memory_full) 0)
+          (seq
+           ;; The string allocator initialized the length and its trailing
+           ;; NUL. It charges the next GC poll without running a collection.
+           ;; Copy explicitly so a positive read from address zero faults as
+           ;; before; zero is the allocator's sentinel for unfilled storage.
+           (if (> n 0)
+               (nl_string_copy_bytes src (ptr-read-u64 (- word 4) 24) n)
+             0)
+           word))))
     ;; Doc 215 builtin word ABI: nl_bi_ptr_write_bytes_w returns the result WORD (0 = signal stashed).
     (defun nl_bi_ptr_write_bytes_w (args _pad)
       (let* ((dst (wf_argval args 0))

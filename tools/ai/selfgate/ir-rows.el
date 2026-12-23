@@ -1606,3 +1606,75 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-atcf (n)
   "aset on a vector."
   (let ((v (make-vector 4 0)) (r 0)) (dotimes (i n) (aset v 1 i)) (setq selfgate-sink (aref v 1))))
+
+;; Scope the definitions to these rows so their registration does not change
+;; the startup of unrelated rows.
+(when (member (getenv "SELFGATE_ROW")
+              '("prim1-ash-right" "prim1-ash-left" "prim1-logand"
+                "prim1-logior" "prim1-logxor" "prim1-lognot"
+                "prim1-logcount" "prim1-lsh"
+                "prim1-ptr-read" "prim1-ptr-aref" "prim1-ptr-substring"
+                "prim1-ptr-search" "prim1-concat-aref"
+                "prim1-concat-substring" "prim1-concat-search"))
+  (defun selfgate-prim1-bit (n form expected)
+    (let ((loop (byte-compile
+                 `(lambda (count a)
+                    (let ((i 0) result)
+                      (while (< i count)
+                        (setq result ,form i (1+ i)))
+                      result)))))
+      (unless (eql (funcall loop 9 170) expected)
+        (error "Unexpected prim1 bit result for %S" form))
+      (setq selfgate-sink (funcall loop n 170))))
+
+  (defun selfgate-prim1-ash-right (n)
+    (selfgate-prim1-bit n '(ash i -3) 1))
+  (defun selfgate-prim1-ash-left (n)
+    (selfgate-prim1-bit n '(ash i 3) 64))
+  (defun selfgate-prim1-logand (n)
+    (selfgate-prim1-bit n '(logand i 255) 8))
+  (defun selfgate-prim1-logior (n)
+    (selfgate-prim1-bit n '(logior a i) 170))
+  (defun selfgate-prim1-logxor (n)
+    (selfgate-prim1-bit n '(logxor a i) 162))
+  (defun selfgate-prim1-lognot (n)
+    (selfgate-prim1-bit n '(lognot i) -9))
+  (defun selfgate-prim1-logcount (n)
+    (selfgate-prim1-bit n '(logcount i) 1))
+  (defun selfgate-prim1-lsh (n)
+    (selfgate-prim1-bit n '(lsh i 3) 64))
+
+  (defun selfgate-prim1-bytes (n ptr-input form expected)
+    (let* ((size 1000000)
+           (source (make-string size ?a))
+           (address (alloc-bytes size 8))
+           (loop (byte-compile
+                  `(lambda (count address size input)
+                     (let ((i 0) result)
+                       (while (< i count)
+                         (setq result ,form i (1+ i)))
+                       result)))))
+      (aset source 21 0)
+      (aset source (1- size) ?z)
+      (unless (= (ptr-write-bytes address source) size)
+        (error "Could not write prim1 fixture"))
+      (let* ((input (if ptr-input (ptr-read-bytes address size) (concat source)))
+             (answer (if (eq expected 'source) source expected)))
+        (unless (equal (funcall loop 1 address size input) answer)
+          (error "Unexpected prim1 string result for %S" form))
+        (setq selfgate-sink (funcall loop n address size input)))))
+
+  (defun selfgate-prim1-ptr-read (n)
+    (selfgate-prim1-bytes n nil '(ptr-read-bytes address size) 'source))
+  (defun selfgate-prim1-ptr-aref (n)
+    (selfgate-prim1-bytes n t '(aref input 21) 0))
+  (defun selfgate-prim1-ptr-substring (n)
+    (selfgate-prim1-bytes n t '(substring input 20 23) "a\0a"))
+  (defun selfgate-prim1-ptr-search (n)
+    (selfgate-prim1-bytes n t '(string-search "az" input) 999998))
+  (defun selfgate-prim1-concat-aref (n)
+    (selfgate-prim1-bytes n nil '(aref input 21) 0))
+  (defun selfgate-prim1-concat-substring (n)
+    (selfgate-prim1-bytes n nil '(substring input 20 23) "a\0a"))
+  (defun selfgate-prim1-concat-search (n)
+    (selfgate-prim1-bytes n nil '(string-search "az" input) 999998)))

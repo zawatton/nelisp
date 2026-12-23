@@ -332,3 +332,20 @@ fbcf	2000	1258
 cbcf	2000	1594
 ptcf	2000	4077
 atcf	2000	1519
+
+# prim1: untouched r178, paired Callgrind counts on Linux x86-64.
+prim1-ptr-read	30	77106305
+prim1-ptr-aref	20000	4246
+prim1-concat-aref	20000	130
+prim1-ptr-substring	20000	26512
+prim1-concat-substring	20000	614
+prim1-ptr-search	3	135000367
+prim1-concat-search	3	135001999
+prim1-ash-right	20000	4245
+prim1-ash-left	20000	4451
+prim1-logand	20000	1281
+prim1-logior	20000	3051
+prim1-logxor	20000	3051
+prim1-lognot	20000	2623
+prim1-logcount	20000	9828
+prim1-lsh	20000	3236

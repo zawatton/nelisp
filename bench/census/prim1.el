@@ -1,0 +1,75 @@
+;;; prim1.el --- Time checked bit loops and raw byte reads -*- lexical-binding: t; -*-
+
+;; Run under GNU Emacs 31.1 or a freshly baked NeLisp dump. The table
+;; reports nanoseconds per byte-compiled iteration, best of three.
+(require 'bytecomp)
+
+(defun prim1-bit-loop (form)
+  (byte-compile
+   `(lambda (n a)
+      (let ((i 0) result)
+        (while (< i n)
+          (setq result ,form)
+          (setq i (1+ i)))
+        result))))
+
+(defun prim1-string-loop (form)
+  (byte-compile
+   `(lambda (n string address size)
+      (let ((i 0) result)
+        (while (< i n)
+          (setq result ,form)
+          (setq i (1+ i)))
+        result))))
+
+(defun prim1-probe-time (label loop n expected &rest args)
+  (let ((best nil))
+    (dotimes (_ 3)
+      (garbage-collect)
+      (let* ((start (current-time))
+             (result (apply loop n args))
+             (elapsed (float-time (time-subtract (current-time) start))))
+        (unless (equal result expected)
+          (error "Wrong result for %S: expected %S, got %S"
+                 label (if (stringp expected) (length expected) expected)
+                 (if (stringp result) (length result) result)))
+        (setq best (if best (min best elapsed) elapsed))))
+    (princ (format "%s %.2f ns\n" label (/ (* best 1e9) n)))))
+
+(defun prim1-probe ()
+  (let ((n 2000000))
+    (dolist (row '((empty i 1999999)
+                   (ash-right (ash i -3) 249999)
+                   (ash-left (ash i 3) 15999992)
+                   (logand (logand i 255) 127)
+                   (logxor (logxor a i) 2000085)
+                   (logior (logior a i) 2000127)
+                   (lognot (lognot i) -2000000)
+                   (logcount (logcount i) 13)
+                   (lsh (lsh i 3) 15999992)))
+      (prim1-probe-time (car row) (prim1-bit-loop (nth 1 row)) n (nth 2 row) 170)))
+  (let* ((size 1000000)
+         (source (make-string size ?a))
+         (address (and (fboundp 'ptr-read-bytes) (alloc-bytes size 8))))
+    (aset source 21 0)
+    (aset source (1- size) ?z)
+    (when address
+      (unless (= (ptr-write-bytes address source) size) (error "Write failed"))
+      (prim1-probe-time "ptr-read-1M" (prim1-string-loop '(ptr-read-bytes address size))
+                        30 source source address size)
+      (prim1-probe-time "ptr-write-1M" (prim1-string-loop '(ptr-write-bytes address string))
+                        30 size source address size))
+    (prim1-probe-time "concat-1M" (prim1-string-loop '(concat string))
+                      30 source source address size)
+    (dolist (input (if address
+                       (list (cons "ptr" (ptr-read-bytes address size))
+                             (cons "concat" (concat source)))
+                     (list (cons "concat" (concat source)))))
+      (dolist (row '((aref (aref string 21) 2000000 0)
+                     (substring (substring string 20 23) 50000 "a\0a")
+                     (string-search (string-search "az" string) 100 999998)))
+        (prim1-probe-time (format "%s-%s" (car input) (car row))
+                          (prim1-string-loop (nth 1 row))
+                          (nth 2 row) (nth 3 row) (cdr input) address size)))))
+
+(prim1-probe)
