@@ -1676,3 +1676,35 @@ Setup is the same at every N and cancels in the N minus 0 difference."
   (defun selfgate-call1-bc1 (n) (call1-gate 'bc1 n))
   (defun selfgate-call1-bc3 (n) (call1-gate 'bc3 n))
   (defun selfgate-call1-fib (n) (call1-gate 'fib n)))
+;; Register these only for their own rows so unrelated workloads keep their setup.
+(when (member (getenv "SELFGATE_ROW")
+              '("rxstr-replace" "rxstr-split" "rxstr-match"))
+  (defun selfgate-rxstr-replace (n)
+    "Replace whitespace runs in a short string."
+    (replace-regexp-in-string "[ \t]+" "-" "a b  c   d e")
+    (dotimes (_ n)
+      (setq selfgate-sink
+            (replace-regexp-in-string "[ \t]+" "-" "a b  c   d e")))
+    (unless (or (= n 0) (equal selfgate-sink "a-b-c-d-e"))
+      (error "Unexpected regexp replacement"))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rxstr-split (n)
+    "Split a short string on a regexp matching whitespace runs."
+    (split-string "a b  c   d e" "[ ]+")
+    (dotimes (_ n)
+      (setq selfgate-sink (split-string "a b  c   d e" "[ ]+")))
+    (unless (or (= n 0) (equal selfgate-sink '("a" "b" "c" "d" "e")))
+      (error "Unexpected regexp split"))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rxstr-match (n)
+    "Extract a capture from a propertized string."
+    (let ((source (propertize "ab cd" 'face 'bold)))
+      (string-match "\\([a-z]+\\)" source 1)
+      (dotimes (_ n)
+        (setq selfgate-sink (match-string 1 source))))
+    (unless (or (= n 0)
+                (equal-including-properties selfgate-sink (propertize "b" 'face 'bold)))
+      (error "Unexpected match-string result"))
+    (princ "IR-ROW-COMPLETE\n")))
