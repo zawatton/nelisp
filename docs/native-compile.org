@@ -61,3 +61,38 @@ dynamic bindings, unwind cleanup, and non-local exits. Loaded definitions
 can carry documentation and interactive specs and participate in ordinary
 Lisp advice. The Linux dynamic loader and binutils linker replace GNU
 Emacs's libgccjit dependency for this backend.
+
+* Cold images containing user native code
+
+On r178, a user image containing a loaded native function saved and cold
+loaded successfully. The function returned 37 before the dump. After
+~--cold-load-from~, =native-comp-function-p= still returned t, and calling
+the function exited with SIGSEGV.
+
+The heap image writer serializes Lisp objects and applies heap
+relocations. A loaded ELN also owns process-local state. Its Subr
+descriptors contain machine entry addresses, and its unit owns a dynamic
+loader handle, import tables, guard tables and direct-call targets.
+The existing cold loader has no operation for reopening that unit and
+reconnecting its native function objects. Keep user ELNs beside the
+application and load them after cold startup.
+
+A format-preserving design would store ordinary Lisp records for the
+artifact identity, ABI, export and persistent data. The dump preparation
+would remove process-local addresses. Cold startup would reopen and
+validate each artifact, rebuild its tables without replaying top-level
+forms, and rebind every reachable native Subr in place. Rebinding must
+cover anonymous functions and closures, aliases and advised functions,
+as well as the symbol cells of named functions. If a file has changed or
+is missing, cold loading must report the failure before permitting a
+call through any old address.
+
+- Track unit and export identity and prepare dumpable records (55–75 lines).
+- Separate ELN admission and table construction from top-level execution
+  for cold relinking (110–140 lines).
+- Reconnect reachable Subrs, closure prototypes, metadata and target
+  tables across cold restore (120–155 lines).
+- Cover redefinitions, relocated applications and missing or changed
+  artifacts (50–65 lines).
+
+The estimate is 335–435 lines. The design uses the existing image format.
