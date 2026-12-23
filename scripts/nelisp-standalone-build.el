@@ -36045,7 +36045,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (m5_push_lit_nil ms) (mut-str-push-byte ms 41))
                (m5_prin1 ms forms))
              (mut-str-push-byte ms 32)
-             (m5_prin1 ms env)
+             (m5_prin1 ms (if (= (nl_cons_car_word env) -3)
+                             (bf_closure_env_exact_w (nl_cons_cdr_word env)) env))
              (if (= (+ dp ip) 0)
                  1
                (seq (mut-str-push-byte ms 32) (m5_push_lit_nil ms)
@@ -37325,7 +37326,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                             (if (= e 7) 1
                               (if (= (logand e 7) 0)
                                   (or (= (nl_val_tag e) 1) (= (heap-sexp-tag-word e) 4))
-                                0)))
+                                (= e -3))))
                            (ptr-read-u64 w 6) 7))))
            (if (= w 3) 1
              (if (= (logand w 7) 0)
@@ -37342,7 +37343,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (if (/= (m5_fx_word_cons_p w 0) 1) (setq r 0)
                  (let* ((e (nl_cons_car_word w)))
                    (if (if (= (nl_val_tag e) 1) 1
-                         (if (= (logand e 1) 1) 0
+                         (if (= (logand e 1) 1) (= e -3)
                            (if (= (heap-sexp-tag-word e) 4) 1 0)))
                        (setq w (nl_cons_cdr_word w))
                      (setq r 0))))))
@@ -42542,9 +42543,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              ((= idx 2)
               (let* ((env (nl_closure_env_word c d2)))
                 (if (= (nl_val_tag env) 7)
-                    (if (= (bf_closure_typed_p b0) 1)
-                        (bf_closure_env_view_fwd_w env 0)
-                      (bf_closure_env_view_w env 0))
+                    (cond
+                     ((= (nl_cons_car_word env) -3)
+                      (bf_closure_env_exact_w (nl_cons_cdr_word env)))
+                     ((= (bf_closure_typed_p b0) 1)
+                      (bf_closure_env_view_fwd_w env 0))
+                     (t (bf_closure_env_view_w env 0)))
                   env)))
              ((= idx 3) 3)
              ((= idx 4)
@@ -42552,6 +42556,21 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (nl_closure_doc_value_w b0 0)
                 3))
              (t (bf_closure_iform_value_w (nl_cons_cdr_ptr (nl_cons_car_word b1)) 0)))))))
+    ;; An explicit-context closure stores its entries in GNU order after a
+    ;; private -1 marker. Project Cells without reordering or dropping names.
+    (defun bf_closure_env_exact_w (env)
+      (if (= (nl_val_tag env) 7)
+          (let* ((entry (nl_cons_car_word env))
+                 (rest (nl_cons_cdr_word env))
+                 (next (bf_closure_env_exact_w rest))
+                 (value (if (= (nl_val_tag entry) 7) (nl_cons_cdr_word entry) 3))
+                 (public (if (= (nl_val_tag value) 11)
+                             (nelisp_cons_construct_w (nl_cons_car_word entry)
+                                                     (nl_cell_get_value_w value 0) 0)
+                           entry)))
+            (if (and (= entry public) (= rest next)) env
+              (nelisp_cons_construct_w public next 0)))
+        env))
     ;; Slot 2 of a closure with captured bindings, as GNU lays out a lexical
     ;; environment: innermost binding first, each variable once.  This
     ;; runtime captures outer frames first and keeps a shadowed outer
@@ -70819,6 +70838,172 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                          (if (= (nl_n4_reflection_filter_p filter) 1) 0 1) filter roots)))
              (nl_root_release env mark)
              word)))))
+    ;; One walk finds both the scope boundary and whether there is anything
+    ;; to filter. Slot 0 holds bindings and slot 2 holds the boundary.
+    ;; An explicit boundary returns its frame index plus two.
+    (defun nl_clenv_scope (backing i)
+      (let* ((base (nl_word_payload backing)) (index i)
+             (scope 3) (bindings 0))
+        (seq
+         (while (and (>= index 0) (= scope 3))
+           (let* ((frame (ptr-read-u64 base (+ 8 (* index 8)))))
+             (seq
+              (if (= (logand frame 7) 6)
+                  (seq (setq scope (ptr-read-u64 frame 26))
+                       (if (/= (ptr-read-u64 frame 10) 3) (setq bindings 1) 0))
+                (seq (setq scope (nelisp_frame_slot_raw_word frame 2))
+                     (if (/= (nelisp_frame_slot_raw_word frame 0) 3)
+                         (setq bindings 1) 0)))
+              (if (= scope 3) (setq index (- index 1)) 0))))
+         (if (= (logand scope 7) 2) (+ index 2) bindings))))
+
+    (defun nl_clenv_marker_body (body)
+      (if (= (logand body 7) 2)
+          (let* ((tail (ptr-read-u64 body 6)))
+            (if (= (logand tail 7) 2)
+                (let* ((head (ptr-read-u64 body -2)))
+                  (if (if (= (logand head 7) 6)
+                          (if (= (logand (ptr-read-u8 head -6) 63) 4)
+                              (= (symbol-name-eq head ":closure-dont-trim-context") 1) 0) 0)
+                      tail 0))
+              0))
+        0))
+
+    ;; Leave documentation and interactive forms in place for the Lisp
+    ;; constructor. A leading symbol cannot be either kind of metadata.
+    (defun nl_clenv_marker_after_metadata_p (body)
+      (if (= (logand body 7) 2)
+          (let* ((head (ptr-read-u64 body -2)))
+            (if (or (= (logand head 7) 2) (= (logand head 7) 4)
+                    (if (= (logand head 7) 6)
+                        (/= (logand (ptr-read-u8 head -6) 63) 4) 0))
+                (let* ((after-doc (if (= (nl_closure_doc_p body) 1)
+                                      (nl_cons_cdr_word body) body))
+                       (after-iform (if (= (nl_closure_iform_p after-doc) 1)
+                                        (nl_cons_cdr_word after-doc) after-doc)))
+                  (and (/= after-iform body) (/= (nl_clenv_marker_body after-iform) 0)))
+              0))
+        0))
+
+    (defun nl_clenv_lambda_select_w (args env roots)
+      (let* ((frames (+ env 32))
+             (backing (nl_record_slot_word frames 0))
+             (i (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))
+             (scope (nl_clenv_scope backing i))
+             (body (if (= (logand args 7) 2) (ptr-read-u64 args 6)
+                     (nl_cons_cdr_word args)))
+             (marker (if (and (< scope 2) (= (logand body 7) 2)
+                              (/= (ptr-read-u64 body 6) 3))
+                         (let* ((tail (nl_clenv_marker_body body)))
+                           (if (/= tail 0) tail
+                             (if (= (nl_clenv_marker_after_metadata_p body) 1) -1 0)))
+                       0)))
+        (cond
+         ((>= scope 2) (nl_clenv_lambda_w args env roots (- scope 2)))
+         ((= marker -1) (nl_clenv_analyze_w args (nl_clenv_collect env -1) env roots))
+         ((/= marker 0) (nl_clenv_lambda_w args env roots -1))
+         (t
+          (let* ((capture (if (< i 0) 3
+                            (if (= scope 0)
+                                (nl_capture_walk_frames_rooted_w backing i 0 3 env)
+                              (nl_env_capture_filter_body_w env args backing i)))))
+            (nl_sf_lambda_captured_w capture args roots))))))
+
+    (defun nl_clenv_prepend (reverse-env env)
+      (let* ((tail reverse-env) (result env))
+        (seq
+         (while (= (logand tail 7) 2)
+           (seq (setq result (nelisp_cons_construct_w
+                              (ptr-read-u64 tail -2) result 0))
+                (setq tail (ptr-read-u64 tail 6))))
+         result)))
+
+    (defun nl_clenv_declarations (names acc)
+      (if (= (nl_val_tag names) 7)
+          (let* ((name (nl_cons_car_word names))
+                 (rest (nl_cons_cdr_word names)))
+            (cond
+             ((= (logand name 7) 2) acc)
+             ((= (logand name 3) 1)
+              (let* ((count (sar name 2)) (symbol (nl_cons_car_word rest)))
+                (seq
+                 (while (> count 0)
+                   (seq (setq acc (nelisp_cons_construct_w symbol acc 0))
+                        (setq count (- count 1))))
+                 (nl_clenv_declarations rest acc))))
+             (t (nl_clenv_declarations rest (nelisp_cons_construct_w name acc 0)))))
+        acc))
+
+    (defun nl_clenv_collect (env context)
+      (let* ((frames (+ env 32))
+             (backing (nl_record_slot_word frames 0))
+             (index (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))
+             (base (if (>= context 0) (nl_vector_slot_word backing context) 3))
+             (scope (if (= base 3) (nelisp_cons_construct_w 7 3 0)
+                      (nl_clenv_prepend
+                       (nl_clenv_declarations (nl_record_slot_word base 3) 3)
+                       (nl_record_slot_word base 2))))
+             (mark (nl_root_mark env))
+             (root (nl_root_word env))
+             (roots (+ (nl_alloc_vector 4) 6))
+             (capture 3))
+        (seq
+         (ptr-write-u64 root 0 roots)
+         (nl_capture_root_set_word roots 2 scope)
+         (nl_capture_root_set_word roots 3 backing)
+         (while (> index context)
+           (let* ((frame (nl_vector_slot_word backing index)))
+             (setq capture (nl_capture_local_declarations_w frame
+                            (nl_capture_walk_frame_w frame capture 0 3 roots) roots))
+             (setq index (if (= (nelisp_frame_scope_boundary_p frame) 1)
+                             context (- index 1)))))
+         (let* ((result (nl_clenv_prepend capture scope)))
+           (seq (nl_root_release env mark) result)))))
+
+    (defun nl_clenv_has_pairs_p (scope)
+      (let* ((tail scope) (found 0))
+        (seq
+         (while (and (= found 0) (= (logand tail 7) 2))
+           (if (= (logand (ptr-read-u64 tail -2) 7) 2)
+               (setq found 1)
+             (setq tail (ptr-read-u64 tail 6))))
+         found)))
+
+    (defun nl_clenv_lambda_w (args env roots context)
+      (let* ((scope (nl_clenv_collect env context))
+             (body (nl_cons_cdr_word args))
+             (marker (nl_clenv_marker_body body))
+             (pairs (nl_clenv_has_pairs_p scope)))
+        (seq
+         (ptr-write-u64 roots 8 scope)
+         (cond
+          ((/= marker 0)
+           (nl_sf_lambda_captured_w (nelisp_cons_construct_w -3 scope 0)
+            (nelisp_cons_construct_w (nl_cons_car_word args) marker 0) roots))
+          ((= (nl_clenv_marker_after_metadata_p body) 1)
+           (nl_clenv_analyze_w args scope env roots))
+          ((= pairs 0)
+           (nl_sf_lambda_captured_w (nelisp_cons_construct_w -3 scope 0) args roots))
+          ;; A single self-evaluating fixnum has no free variables to analyze.
+          ((and (= (logand body 7) 2)
+                (= (logand (ptr-read-u64 body -2) 3) 1)
+                (= (ptr-read-u64 body 6) 3))
+           (nl_sf_lambda_captured_w 3 args roots))
+          (t (nl_clenv_analyze_w args scope env roots))))))
+
+    (defun nl_clenv_analyze_w (args scope env roots)
+      (let* ((name (alloc-bytes 32 8))
+             (function (alloc-bytes 32 8)))
+        (seq
+         (ptr-write-u64 roots 8 scope)
+         (sexp-write-symbol-lit name "nelisp--closure-from-context")
+         (if (= (nelisp_env_lookup_function env (+ env 64) name function) 0)
+             (let* ((call (nelisp_cons_construct_w args
+                          (nelisp_cons_construct_w scope 3 0) 0))
+                    (result (seq (ptr-write-u64 roots 16 call)
+                                 (nl_n4_named_apply_w name function call env 0))))
+               result)
+           (nl_sf_lambda_captured_w (nelisp_cons_construct_w -3 scope 0) args roots)))))
     (defun nl_env_capture_lexical_filtered (env lambda-args out _pad)
   (nl_abi_word_to_rc (nl_env_capture_lexical_filtered_w env lambda-args 0 0) out))))
 
@@ -70926,6 +71111,13 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                           (seq (wf_write_nil nil_slot)
                                (if (= (nl_bf_bind_sym env name_ptr nil_slot) 0) -1 idx)))
                       (if (= (nl_bf_bind_sym env name_ptr elem_ptr) 0) -1 (+ idx 1))))))
+              ((eq (cadr form) 'nl_env_push_captured)
+               `(defun nl_env_push_captured ,(caddr form)
+                  (if (= (nl_cons_car_word alist_ptr) -3)
+                      (seq
+                       (nelisp_frame_scope_push (+ env 32))
+                       (nl_clenv_install (nl_cons_cdr_word alist_ptr) (+ env 32)))
+                    ,@(cdddr form))))
               ((eq (cadr form) 'nl_push_captured_walk)
                '(defun nl_push_captured_walk (alist_ptr mirror_ptr frames_ptr unbound_ptr)
                   ;; Answers 1 when a globally special name was skipped (see
@@ -71023,6 +71215,18 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                      (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1)) pair)
                  0))))
         0))
+    (defun nl_clenv_install (alist frames)
+      (let* ((frame (nl_vector_slot_word
+                     (nl_record_slot_word frames 0)
+                     (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))))
+        (seq
+         (nl_n3_eval_bind_pairs alist frames)
+         ;; The boundary retains the original list. Slot 3 separates later
+         ;; local defvars from the declarations installed by eval or apply.
+         (record-slot-set frame 2 alist)
+         (record-slot-set frame 3
+           (nelisp_cons_construct_w alist (nl_record_slot_word frame 3) 0))
+         0)))
     (defun nl_n3_eval_finish (rc env saved-mode root-mark)
       (seq
        (nl_env_pop_frame env)
@@ -71575,8 +71779,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
           (push
            (cl-subst
             '(if (= (logand (heap-read-u64 (+ env 112) 0) 2097152) 0)
-                 (nl_sf_lambda_captured_w
-                  (nl_env_capture_lexical_filtered_w env args 0 0) args roots)
+                 (nl_clenv_lambda_select_w args env roots)
                ;; Nil capture selects dynamic argument binding on apply.
                (nl_sf_lambda_with_tail_w (nelisp_cons_construct_w 3 args 0) roots))
             '(nl_sf_lambda_captured_w
@@ -73531,7 +73734,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
      (ptr-write-u64 env 112
        (logior (logand (heap-read-u64 env 112) -2097153)
                (if (= lex-tag 0) 2097152 0)))
-     (if (= lex-tag 7) (nl_n3_eval_bind_pairs lexw (+ env 32)) 0)
+     (if (= lex-tag 7) (nl_clenv_install lexw (+ env 32)) 0)
      (let* ((word (nelisp_eval_call_w form env 0)))
        (seq
         (if (/= word 0) (ptr-write-u64 vr 0 word) 0)

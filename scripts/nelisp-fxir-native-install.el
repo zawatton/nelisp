@@ -96,6 +96,12 @@ prepared declaration environment directly."
              (closure (nelisp--closure-cons (eval proto (append cells env))))
              (body (nthcdr 3 closure))
              (layout nil))
+        ;; The captured-argument VM expects lexical cells in the legacy
+        ;; order. Keep ordered declaration-only contexts for marker templates.
+        (when (eq (car-safe (nth 1 closure)) -1)
+          (let ((entries (cdr (nth 1 closure))))
+            (when (or (equal entries '(t)) (cl-every #'consp entries))
+              (setcar (cdr closure) (reverse entries)))))
         (dolist (entry (nth 1 closure))
           (push (if (consp entry) (cl-position (car entry) bindings) entry) layout))
         (when (and body (not (memq nil layout)))

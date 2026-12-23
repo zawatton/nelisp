@@ -56,28 +56,13 @@
                 ;; A primitive's name is the last slot in either layout.
                 (if (or (= size 2) (= size 5)) (ptr-read-u64 box (* size 8)) 0))
             0))))
-    (defun nl_sf_lambda_fill (buf s1)
-      (and (ptr-write-u8 buf 0 99)
-           (ptr-write-u8 buf 1 108)
-           (ptr-write-u8 buf 2 111)
-           (ptr-write-u8 buf 3 115)
-           (ptr-write-u8 buf 4 117)
-           (ptr-write-u8 buf 5 114)
-           (ptr-write-u8 buf 6 101)
-           (sexp-write-symbol s1 buf 7)
-           (dealloc-bytes buf 7 1)))
-
-    (defun nl_sf_lambda_alloc_sym (s1 _pad)
-      (nl_sf_lambda_fill (alloc-bytes 7 1) s1))
-
-    (defun nl_sf_lambda_with_sym_w (sym-ok tail sym roots)
-      (if sym-ok (nelisp_cons_construct_w sym tail 0) (nl_abi_fail 1 0)))
-
     (defun nl_sf_lambda_with_tail_w (tail roots)
       (let* ((sym (alloc-bytes 32 8)))
         (ptr-write-u64 roots 8 tail)
         (ptr-write-u64 roots 16 sym)
-        (nl_sf_lambda_with_sym_w (nl_sf_lambda_alloc_sym sym 0) tail sym roots)))
+        (if (sexp-write-symbol-lit sym "closure")
+            (nelisp_cons_construct_w sym tail 0)
+          (nl_abi_fail 1 0))))
 
     (defun nl_sf_lambda_captured_w (captured args roots)
       (if (= captured 0) 0

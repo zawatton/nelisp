@@ -11023,6 +11023,60 @@ replacing the elements in the beginning of the constant-vector."
         (nelisp--closure-make
          (cons 'closure (cons (if (consp env) (reverse env) env)
                               (cons args forms))))))))
+;; The evaluator supplies bindings in GNU order. Some values are internal
+;; Cells, which must survive capture but must not be passed to macros.
+(defvar nelisp--analyzing-closure-context nil)
+(defvar macroexpand-all-environment nil)
+(defvar macroexp--dynvars nil)
+(defun nelisp--closure-from-context (args env)
+  (let* ((formals (car args))
+         (body (cdr args))
+         (doc (and (cdr body)
+                   (or (stringp (car body)) (eq (car-safe (car body)) :documentation))
+                   (car body)))
+         (body (if doc (cdr body) body))
+         (iform (and (eq (car-safe (car body)) 'interactive) (car body)))
+         (body (if iform (cdr body) body))
+         (tail env)
+         lexvars dynvars)
+    (while (consp tail)
+      (let ((entry (car tail)))
+        (if (consp entry)
+            (when (car entry) (push (car entry) lexvars))
+          (when entry (when (symbolp entry) (push entry dynvars)))))
+      (setq tail (cdr tail)))
+    (cond
+     ((and (eq (car body) :closure-dont-trim-context) (cdr body))
+      (setq body (cdr body)))
+     ((and lexvars (not nelisp--analyzing-closure-context) (fboundp 'cconv-fv))
+      (let ((nelisp--analyzing-closure-context t)
+            (lexical-binding t)
+            (tail env)
+            macro-env captured)
+        (while (consp tail)
+          (let ((entry (car tail)))
+            (push (if (consp entry)
+                      (cons (car entry) (nelisp--cell-value (cdr entry)))
+                    entry)
+                  macro-env))
+          (setq tail (cdr tail)))
+        (let* ((macroexp--dynvars (nconc (nreverse macro-env) macroexp--dynvars))
+               (form (list 'function (cons 'lambda (cons formals (cons iform body)))))
+               (expanded (macroexpand-all form macroexpand-all-environment))
+               (free (funcall 'cconv-fv expanded (nreverse lexvars) (nreverse dynvars)))
+               (names (car free)))
+          (when (and (eq (car-safe expanded) 'function)
+                     (eq (car-safe (cadr expanded)) 'lambda))
+            (setq body (nthcdr 3 (cadr expanded))))
+          (while (consp names)
+            (push (assq (car names) env) captured)
+            (setq names (cdr names)))
+          (setq env (or (nconc (nreverse captured) (cdr free)) '(t)))))))
+    (cons 'closure (cons (if (equal env '(t)) env (cons -1 env))
+                         (cons formals
+                               (append (and doc (list doc))
+                                       (and iform (list iform)) body))))))
+
 ;; An intrinsic interactive spec belongs to the function object. A vector
 ;; holds the public owners and shared implementation bindings of imported
 ;; GNU C specs. The live object lookup keeps registrations tied to the
@@ -34271,7 +34325,7 @@ nil (dynamic binding), or a list of `t' and symbols without value pairs."
   (and (listp env)
        (let ((ok t))
          (while (and ok env)
-           (if (and (consp env) (car env) (symbolp (car env)))
+           (if (and (consp env) (car env) (or (symbolp (car env)) (eq (car env) -1)))
                (setq env (cdr env))
              (setq ok nil)))
          ok)))
@@ -34438,7 +34492,8 @@ Native row installation can replace FORM with a prepared closure template."
             (progn
               (while layout
                 (let ((entry (car layout)))
-                  (push (if (integerp entry) (nth entry cells) entry) captured))
+                  ;; The negative explicit-context marker is not a cell index.
+                  (push (if (natnump entry) (nth entry cells) entry) captured))
                 (setq layout (cdr layout)))
               (nelisp--closure-make (cons 'closure (cons captured (aref form 3)))))
           (eval (aref form 1) (append cells env))))
@@ -34898,7 +34953,11 @@ the variables a closure and the compiled code must share."
             (when (nelisp--fx-rebinds-p lam (car v)) (nelisp--fxc-unsupported x)))
           (push 'nelisp--fx-lambda nelisp--fx-called)
           (let* ((kf (nelisp--fxc-emit 1 (list 'function lam)))
-                 (ke (nelisp--fxc-emit 1 (reverse nelisp--fx-outer-env)))
+                 ;; Explicit contexts already store GNU order after the marker.
+                 (ke (nelisp--fxc-emit
+                      1 (if (eq (car nelisp--fx-outer-env) -1)
+                            (cdr nelisp--fx-outer-env)
+                          (reverse nelisp--fx-outer-env))))
                  (args (list (list :const ke) (list :const kf))))
             (dolist (v cells)
               (push (nelisp--fxc-capture-cell (car v) (cdr v)) args))

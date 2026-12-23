@@ -414,3 +414,5 @@ nlre--nat-unsafe-note
 nelisp--tp-bare-p
 nelisp--replace-match-region
 nelisp--replace-match-undo
+
+nelisp--closure-from-context
