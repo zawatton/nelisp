@@ -490,3 +490,8 @@ files--insert-checked
 emacs-buffer-builtins--short-delete-hooked
 emacs-cc-window-5--band
 emacs-cc-window-5--layout-band
+
+# Compile the retained GNU kill and yank policy around the buffer primitives.
+kill-new
+insert-for-yank
+insert-for-yank-1
