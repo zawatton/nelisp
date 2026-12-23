@@ -1,0 +1,200 @@
+;;; nelisp-library.el --- Restricted Lisp libraries for C -*- lexical-binding: t; -*-
+
+(require 'cl-lib)
+(require 'lisp-mode)
+(require 'nelisp-aot-compiler)
+
+(defconst nelisp-library--types
+  '((i8 . "int8_t") (u8 . "uint8_t") (i16 . "int16_t") (u16 . "uint16_t")
+    (i32 . "int32_t") (u32 . "uint32_t") (i64 . "int64_t") (u64 . "uint64_t")
+    (pointer . "void *") (double . "double") (void . "void")))
+
+(defconst nelisp-library--c-keywords
+  (split-string
+   "alignas alignof asm auto bool break case catch char char8_t char16_t char32_t class compl concept const consteval constexpr constinit const_cast continue co_await co_return co_yield decltype default delete do double dynamic_cast else enum explicit export extern false float for friend goto if inline int long mutable namespace new noexcept nullptr operator private protected public register reinterpret_cast requires restrict return short signed sizeof static static_assert static_cast struct switch template this thread_local throw true try typedef typeid typename typeof typeof_unqual union unsigned using virtual void volatile wchar_t while and and_eq bitand bitor not not_eq or or_eq xor xor_eq"))
+
+(defun nelisp-library--c-name (name)
+  "Validate NAME and return its spelling as a C/C++ identifier."
+  (let ((spelling (if (symbolp name) (symbol-name name) name))
+        (case-fold-search nil))
+    (unless (and name (stringp spelling)
+                 (string-match-p "\\`[A-Za-z_][A-Za-z0-9_]*\\'" spelling)
+                 (not (member spelling nelisp-library--c-keywords)))
+      (error "Invalid C identifier: %S" name))
+    spelling))
+
+(defun nelisp-library--plist (plist keys)
+  "Reject malformed PLIST, unknown KEYS, and duplicate keys."
+  (unless (and (proper-list-p plist) (zerop (% (length plist) 2)))
+    (error "Expected a property list: %S" plist))
+  (let (seen)
+    (while plist
+      (let ((key (pop plist)))
+        (pop plist)
+        (unless (memq key keys) (error "Unknown library property: %S" key))
+        (when (memq key seen) (error "Duplicate library property: %S" key))
+        (push key seen)))))
+
+(defun nelisp-library--read-source (path)
+  "Read restricted AOT definitions from PATH."
+  (with-temp-buffer
+    (insert-file-contents path)
+    (with-syntax-table emacs-lisp-mode-syntax-table
+      (let (forms)
+        (while (progn (forward-comment (point-max)) (not (eobp)))
+          (let ((form (read (current-buffer))))
+            (unless (and (proper-list-p form)
+                         (or (and (eq (car form) 'defun) (= (length form) 4)
+                                  (symbolp (nth 1 form)) (not (memq (nth 1 form) '(nil t)))
+                                  (not (keywordp (nth 1 form))) (proper-list-p (nth 2 form)))
+                             (eq (car form) 'data-blob)))
+              (error "Expected an AOT defun or data-blob in %s: %S" path form))
+            (push form forms)))
+        (nreverse forms)))))
+
+(defun nelisp-library--normalize-argument (type parameter)
+  "Extend a C argument PARAMETER of TYPE to an AOT machine word."
+  (pcase type
+    ((or 'i8 'i16 'i32 'u8 'u16 'u32)
+     (let ((shift (- 64 (string-to-number (substring (symbol-name type) 1)))))
+       (list (if (memq type '(i8 i16 i32)) 'sar 'shr)
+             (list 'shl parameter shift) shift)))
+    (_ parameter)))
+
+(defun nelisp-library--adapt-definition (form types)
+  "Adapt FORM's inbound integer arguments according to C TYPES."
+  (let (bindings)
+    (cl-mapc
+     (lambda (parameter type)
+       (if (eq type 'double)
+           (unless (equal (cdr-safe parameter) '(:type f64))
+             (error "Double parameter in %S requires (PARAM :type f64)" (nth 1 form)))
+         (unless (and (symbolp parameter) parameter
+                      (not (memq parameter '(t &rest &optional))))
+           (error "Expected a raw machine-word parameter in %S: %S" (nth 1 form) parameter))
+         (let ((value (nelisp-library--normalize-argument type parameter)))
+           (unless (eq value parameter)
+             (push (list parameter value) bindings)))))
+     (nth 2 form) types)
+    (if bindings
+        (list 'defun (nth 1 form) (nth 2 form)
+              (list 'let (nreverse bindings) (nth 3 form)))
+      form)))
+
+(defun nelisp-library--exports (entries definitions)
+  "Validate ENTRIES against DEFINITIONS and normalize their names."
+  (unless (and entries (proper-list-p entries))
+    (error "Library build requires a nonempty :exports list"))
+  (let ((names (make-hash-table :test 'equal))
+        (functions (make-hash-table :test 'eq)))
+    (mapcar
+     (lambda (entry)
+       (nelisp-library--plist entry '(:name :function :args :return))
+       (unless (and (plist-get entry :name)
+                    (plist-member entry :args) (plist-member entry :return))
+         (error "Export requires :name, :args, and :return: %S" entry))
+       (let* ((public (nelisp-library--c-name (plist-get entry :name)))
+              (function (or (plist-get entry :function) (intern public)))
+              (args (plist-get entry :args))
+              (result (plist-get entry :return))
+              (form (gethash function definitions)))
+         (when (gethash public names) (error "Duplicate export: %s" public))
+         (unless form (error "Export %s names an unknown function: %S" public function))
+         (unless (and (proper-list-p args)
+                      (= (length args) (length (nth 2 form)))
+                      (cl-every (lambda (type)
+                                  (and (assq type nelisp-library--types) (not (eq type 'void))))
+                                args)
+                      (assq result nelisp-library--types))
+           (error "Invalid C signature for %s: %S -> %S" public args result))
+         (let ((previous (gethash function functions)))
+           (when (and previous (not (equal (cdr previous) (cons result args))))
+             (error "Conflicting export signatures for %S" function))
+           (puthash function (cons t (cons result args)) functions))
+         (puthash public t names)
+         (list :name public :function function :args args :return result)))
+     entries)))
+
+(defun nelisp-library--public-symbols (unit exports)
+  "Localize all defined UNIT symbols and append its declared public EXPORTS."
+  (let ((by-name (make-hash-table :test 'equal)) symbols aliases)
+    (dolist (original (plist-get unit :symbols))
+      (let* ((symbol (copy-sequence original))
+             (name (plist-get symbol :name)))
+        (when (gethash name by-name) (error "Duplicate AOT symbol: %s" name))
+        (puthash name symbol by-name)
+        (unless (eq (plist-get symbol :section) 'undef)
+          (plist-put symbol :bind 'local))
+        (push symbol symbols)))
+    (dolist (export exports)
+      (let* ((public (plist-get export :name))
+             (source (symbol-name (plist-get export :function)))
+             (symbol (or (gethash source by-name)
+                         (error "Export %s was not emitted by the compiler" public))))
+        (unless (eq (plist-get symbol :type) 'func)
+          (error "Export %s does not name a function" public))
+        (if (equal public source)
+            (plist-put symbol :bind 'global)
+          (when (gethash public by-name)
+            (error "Export %s conflicts with an existing symbol" public))
+          (let ((alias (copy-sequence symbol)))
+            (plist-put alias :name public)
+            (plist-put alias :bind 'global)
+            (push alias aliases)))))
+    (plist-put unit :symbols (nconc (nreverse symbols) (nreverse aliases)))))
+
+(defun nelisp-library--compile (forms exports format)
+  "Compile FORMS using EXPORTS and the target ABI selected by FORMAT."
+  (let ((by-function (make-hash-table :test 'eq)))
+    (dolist (export exports)
+      (puthash (plist-get export :function) export by-function))
+    (let* ((adapted (mapcar
+                     (lambda (form)
+                       (let ((export (and (eq (car form) 'defun)
+                                          (gethash (nth 1 form) by-function))))
+                         (if export
+                             (nelisp-library--adapt-definition form (plist-get export :args))
+                           form)))
+                     forms))
+           (unit (nelisp-aot-compile-to-link-unit (cons 'seq adapted) :format format)))
+      (nelisp-library--public-symbols unit exports))))
+
+(defun nelisp-library--prepare (spec)
+  "Validate SPEC and return the normalized spec and its source forms."
+  (nelisp-library--plist spec '(:name :kind :target :sources :exports :imports :version :output))
+  (let* ((name (plist-get spec :name))
+         (kind (plist-get spec :kind))
+         (target (plist-get spec :target))
+         (sources (plist-get spec :sources))
+         (version (or (plist-get spec :version) "0.0.0"))
+         (output (plist-get spec :output))
+         (case-fold-search nil)
+         (definitions (make-hash-table :test 'eq)))
+    (unless (and (stringp name) (string-match-p "\\`[A-Za-z0-9_][A-Za-z0-9_.-]*\\'" name))
+      (error "Invalid library :name: %S" name))
+    (unless (memq kind '(object static shared)) (error "Invalid library :kind: %S" kind))
+    (unless (memq target '(linux-x86_64 windows-x86_64))
+      (error "Unsupported library :target: %S" target))
+    (unless (and sources (proper-list-p sources) (cl-every #'stringp sources))
+      (error "Library :sources must be a nonempty list of paths"))
+    (unless (and (stringp version) (string-match-p "\\`[A-Za-z0-9][A-Za-z0-9.+_-]*\\'" version))
+      (error "Invalid library :version: %S" version))
+    (unless (and (stringp output)
+                 (string-match-p "\\`[A-Za-z0-9_][A-Za-z0-9_.+-]*\\'"
+                                 (file-name-nondirectory output)))
+      (error "Library :output must end in an artifact filename: %S" output))
+    (let ((forms (mapcan #'nelisp-library--read-source sources)))
+      (dolist (form forms)
+        (when (eq (car form) 'defun)
+          (let ((function (nth 1 form)))
+            (when (gethash function definitions)
+              (error "Duplicate AOT definition: %S" function))
+            (puthash function form definitions))))
+      (list :name name :kind kind :target target :version version
+            :output (expand-file-name output) :source-directory default-directory
+            :imports (plist-get spec :imports)
+            :exports (nelisp-library--exports (plist-get spec :exports) definitions)
+            :forms forms))))
+
+(provide 'nelisp-library)
+;;; nelisp-library.el ends here
