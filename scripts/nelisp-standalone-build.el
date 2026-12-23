@@ -24223,16 +24223,6 @@ eval applyfn.")
     ;; stack usage stays O(1), not O(list length)) -- the same
     ;; reserve/mark/release discipline `nl_apply_do_apply' (combiner-
     ;; apply) already uses around its own call to `nl_apply_function'.
-    ;; The accumulator is built in reverse (cheap: one native `cons'
-    ;; per element) and flipped by `wf_mapcar_reverse_copy', a plain
-    ;; accumulator-reverse over FRESH cons cells -- no in-place
-    ;; `setcdr', so no interaction with cons-box refcounting.
-    (defun wf_mapcar_reverse_copy (p acc)
-      (if (= (heap-sexp-tag-word p) 7)
-          (let* ((c (alloc-bytes 32 8)))
-            (seq (nelisp_cons_construct (nl_cons_car_word p) acc c)
-                 (wf_mapcar_reverse_copy (nl_cons_cdr_ptr p) c)))
-        acc))
     (defun nl_ht_make_reference_w (args env)
       ;; User-defined tests and invalid arguments use the retained GNU-shaped
       ;; Lisp parser. This is a cold path; ordinary constructors stay native.
@@ -25047,9 +25037,9 @@ eval applyfn.")
                              (ptr-write-u64 roots 8 sqw)
                              (let* ((rc (wf_mapcar_step roots env (nl_word_payload lenw))))
                                (if (= rc 0)
-                                   ;; The reversed accumulator is the result
-                                   ;; WORD; nothing allocates before return.
-                                   (let* ((res (wf_mapcar_reverse_copy (heap-read-u64 roots 16) 3)))
+                                   ;; The accumulator cells are private. Use the
+                                   ;; cdr barrier for cells promoted by a callback.
+                                   (let* ((res (wf_bytecode_nreverse_list env (heap-read-u64 roots 16))))
                                      (seq (nl_root_release env mark) res))
                                  (seq (nl_root_release env mark) (nl_abi_fail rc 0)))))
                           (seq (nl_cons_stash_void_function env (wf_word_view fnw))
