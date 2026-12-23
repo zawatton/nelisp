@@ -1,8 +1,7 @@
 ;;; nelisp-cc-fx-call-primitives.el --- VM primitive WORD calls -*- lexical-binding: t -*-
 
 ;; SPDX-License-Identifier: GPL-3.0-or-later
-;; Evaluator transport only (native-surface clauses 1/2/5). No new Lisp
-;; primitive or native sorting implementation: sort remains ordinary Lisp.
+;; WORD entries for the evaluator and existing primitives.
 ;; Inspect the live resolved definition, retaining normal APPLY on decline.
 
 (defconst nelisp-cc-fx-call-primitives--source
@@ -32,6 +31,398 @@
             (if (= (nl_ht_fast_rem h table (ptr-read-u64 base 0) mode) 0)
                 (seq (wf_dirty_escape) (ptr-write-u64 result 0 3) 0)
               -3)))))
+
+    ;; GNU Emacs 31.1 sort.c. A run uses contiguous rooted keys and optional values.
+    ;; The merge stack holds offsets, lengths and powers, all machine integers.
+    ;; The comparison state holds the existing sort dispatch and its roots.
+    ;; Slice pointers address rooted word arrays or a vector payload directly.
+    (defun nl_sort_compare_callback (state a b)
+      (let* ((roots (ptr-read-u64 state 48))
+             (env (ptr-read-u64 state 16))
+             (called (if (= roots 0) 2
+                       (seq (ptr-write-u64 roots 32 a)
+                            (ptr-write-u64 roots 40 b)
+                            (wf_cb_call_words env roots 2 8 2)))))
+        (let* ((r (if (= called 0) (ptr-read-u64 roots 24)
+                    (if (= called 1) 0
+                      (m5_sort_before a b (ptr-read-u64 state 8) (ptr-read-u64 state 0)
+                                      env (ptr-read-u64 state 24)))))
+               (live (ptr-read-u64 state 72)))
+          (seq
+           ;; A callback can prepare a native dependency on the vector
+           ;; contents it just observed. Invalidate it before the next move.
+           (when (/= live 0) (wf_dirty_fx_vector live))
+           r))))
+
+    (defun nl_sort_run_order (state a b)
+      (let* ((mode (ptr-read-u64 state 0)))
+        (cond
+         ((and (= (logand a 3) 1) (= (logand b 3) 1)
+               (or (= mode 1) (= mode 2)))
+          (if (if (= mode 1) (< a b) (> a b)) 1 0))
+         ((and (= mode 3) (= (logand a 7) 4) (= (logand b 7) 4))
+          (if (< (m5_sort_string_order a b) 0) 1 0))
+         (t (let* ((r (nl_sort_compare_callback state a b)))
+              (if (= r 0) -1 (if (= (nl_val_tag r) 0) 0 1)))))))
+
+    (defun nl_sort_run_copy (to from count stride td fd)
+      (seq
+       (while (> count 0)
+         (seq (ptr-write-u64 to 0 (ptr-read-u64 from 0))
+              (when (/= td 0) (ptr-write-u64 to td (ptr-read-u64 from fd)))
+              (setq to (+ to stride) from (+ from stride) count (- count 1))))
+       to))
+
+    (defun nl_sort_run_reverse (data delta n)
+      (let* ((left data) (right (+ data (* (- n 1) 8))))
+        (seq
+         (while (< left right)
+           (let* ((key (ptr-read-u64 left 0)))
+             (seq (ptr-write-u64 left 0 (ptr-read-u64 right 0))
+                  (ptr-write-u64 right 0 key)
+                  (when (/= delta 0)
+                    (let* ((value (ptr-read-u64 left delta)))
+                      (seq (ptr-write-u64 left delta (ptr-read-u64 right delta))
+                           (ptr-write-u64 right delta value))))
+                  (setq left (+ left 8) right (- right 8)))))
+         0)))
+
+    (defun nl_sort_run_length (state data n)
+      (if (= n 1) 1
+        (let* ((descending (nl_sort_run_order state (ptr-read-u64 data 8)
+                                             (ptr-read-u64 data 0)))
+               (order descending) (length 2) (current (+ data 16)))
+          (seq
+           (while (and (= order descending) (>= order 0) (< length n))
+             (seq
+              (setq order (nl_sort_run_order state (ptr-read-u64 current 0)
+                                             (ptr-read-u64 current -8)))
+              (if (= order descending)
+                  (setq length (+ length 1) current (+ current 8)) 0)))
+           (if (< order 0) -1
+             (seq (if (= descending 1) (nl_sort_run_reverse data (ptr-read-u64 state 56) length) 0) length))))))
+
+    (defun nl_sort_run_extend (state data sorted n)
+      (let* ((i sorted) (ok 1) (delta (ptr-read-u64 state 56)))
+        (seq
+         (while (and (= ok 1) (< i n))
+           (let* ((pos (+ data (* i 8))) (key (ptr-read-u64 pos 0))
+                  (value (if (= delta 0) key (ptr-read-u64 pos delta)))
+                  (lo 0) (hi i))
+             (seq
+              (while (and (= ok 1) (< lo hi))
+                (let* ((mid (shr (+ lo hi) 1))
+                       (order (nl_sort_run_order state key (ptr-read-u64 data (* mid 8)))))
+                  (cond ((< order 0) (setq ok 0))
+                        ((= order 1) (setq hi mid))
+                        (t (setq lo (+ mid 1))))))
+              (when (= ok 1)
+                (nl_sort_run_copy pos (- pos 8) (- i lo) -8 delta delta)
+                (ptr-write-u64 data (* lo 8) key)
+                (when (/= delta 0) (ptr-write-u64 data (+ (* lo 8) delta) value)))
+              (setq i (+ i 1)))))
+         ok)))
+
+    (defun nl_sort_gallop_order (state key other right)
+      ;; Whether OTHER belongs before KEY's insertion point. RIGHT puts
+      ;; equal elements before KEY and reverses the comparison's arguments.
+      (if (= right 0) (nl_sort_run_order state other key)
+        (let* ((order (nl_sort_run_order state key other)))
+          (if (< order 0) -1 (- 1 order)))))
+
+    (defun nl_sort_gallop (state key data n hint right)
+      (let* ((at (+ data (* hint 8)))
+             (order (nl_sort_gallop_order state key (ptr-read-u64 at 0) right))
+             (step (if (= order 1) 1 -1))
+             (limit (if (= step 1) (- n hint) (+ hint 1)))
+             (last 0) (ofs 1) (lo 0) (hi 0) (probe order))
+        (seq
+         (while (and (= probe order) (>= probe 0) (< ofs limit))
+           (seq
+            (setq probe (nl_sort_gallop_order state key
+                        (ptr-read-u64 at (* step (* 8 ofs))) right))
+            (if (= probe order) (setq last ofs ofs (+ (* ofs 2) 1)) 0)))
+         (if (> ofs limit) (setq ofs limit) 0)
+         (if (= step 1)
+             (setq lo (+ (+ hint last) 1) hi (+ hint ofs))
+           (setq lo (+ (- hint ofs) 1) hi (- hint last)))
+         (while (and (>= probe 0) (< lo hi))
+           (let* ((mid (shr (+ lo hi) 1)))
+             (seq
+              (setq probe (nl_sort_gallop_order state key
+                          (ptr-read-u64 data (* mid 8)) right))
+              (if (= probe 1) (setq lo (+ mid 1)) (setq hi mid)))))
+         (if (< probe 0) -1 lo))))
+
+    (defun nl_sort_merge_runs (state data na nb)
+      ;; Locate the sections needing a merge before copying the smaller run.
+      (let* ((right (+ data (* na 8)))
+             (skip (nl_sort_gallop state (ptr-read-u64 right 0) data na 0 1)))
+        (if (< skip 0) 0
+          (if (= skip na) 1
+            (let* ((left (+ data (* skip 8))) (len (- na skip))
+                   (end (nl_sort_gallop state (ptr-read-u64 right -8)
+                                         right nb (- nb 1) 0)))
+              (if (< end 0) 0
+                (if (= end 0) 1 (nl_sort_merge_trimmed state left len right end))))))))
+
+    (defun nl_sort_merge_trimmed (state left na right nb)
+      ;; Merge from the low end when A fits in less scratch, otherwise
+      ;; from the high end. Ties always place the left value first.
+      (let* ((temp (ptr-read-u64 state 32)) (low (if (<= na nb) 1 0))
+             (stride (if (= low 1) 8 -8))
+             (dd (ptr-read-u64 state 56)) (tempd (ptr-read-u64 state 64))
+             (ad (if (= low 1) tempd dd)) (bd (if (= low 1) dd tempd))
+             (basea (if (= low 1) temp left)) (baseb (if (= low 1) right temp))
+             (a (if (= low 1) temp (+ left (* (- na 1) 8))))
+             (b (if (= low 1) right (+ temp (* (- nb 1) 8))))
+             (dest (if (= low 1) left (+ right (* (- nb 1) 8))))
+             (amin low) (bmin (- 1 low))
+             (threshold (ptr-read-u64 state 40))
+             (acount 0) (bcount 0) (order 0) (ok 1) (gallop 0) (k 0))
+        (seq
+         ;; GNU registers relocation on unwind only when keys or a merge
+         ;; buffer require dynamic storage. Keep that state across merges.
+         (when (and (= dd 0) (if (= low 1) (> na 256) (> nb 256)))
+           (ptr-write-u64 state 80 1))
+         (if (= low 1)
+             (seq (nl_sort_run_copy temp left na 8 tempd dd)
+                  (setq dest (nl_sort_run_copy dest b 1 stride dd bd)
+                        b (+ b stride) nb (- nb 1)))
+           (seq (nl_sort_run_copy temp right nb 8 tempd dd)
+                (setq dest (nl_sort_run_copy dest a 1 stride dd ad)
+                      a (+ a stride) na (- na 1))))
+         (while (and (= ok 1) (> na amin) (> nb bmin))
+           (seq
+            (setq acount 0 bcount 0)
+            (while (and (= ok 1) (> na amin) (> nb bmin)
+                        (< acount threshold) (< bcount threshold))
+              (seq
+               (setq order (nl_sort_run_order state (ptr-read-u64 b 0) (ptr-read-u64 a 0)))
+               (if (< order 0) (setq ok 0)
+                 (if (= order low)
+                     (seq (ptr-write-u64 dest 0 (ptr-read-u64 b 0))
+                          (when (/= dd 0) (ptr-write-u64 dest dd (ptr-read-u64 b bd)))
+                          (setq dest (+ dest stride) b (+ b stride) nb (- nb 1)
+                                acount 0 bcount (+ bcount 1)))
+                   (seq (ptr-write-u64 dest 0 (ptr-read-u64 a 0))
+                        (when (/= dd 0) (ptr-write-u64 dest dd (ptr-read-u64 a ad)))
+                        (setq dest (+ dest stride) a (+ a stride) na (- na 1)
+                              bcount 0 acount (+ acount 1)))))))
+            (if (and (= ok 1) (> na amin) (> nb bmin))
+                (seq
+                 (setq threshold (+ threshold 1) gallop 1)
+                 (while (and (= ok 1) (= gallop 1) (> na amin) (> nb bmin))
+                   (seq
+                    (if (> threshold 1) (setq threshold (- threshold 1)) 0)
+                    (ptr-write-u64 state 40 threshold)
+                    (setq k (nl_sort_gallop state (ptr-read-u64 b 0)
+                                 (if (= low 1) a basea) na (if (= low 1) 0 (- na 1)) 1))
+                    (if (< k 0) (setq ok 0)
+                      (seq
+                       (setq acount (if (= low 1) k (- na k))
+                             dest (nl_sort_run_copy dest a acount stride dd ad)
+                             a (+ a (* stride acount)) na (- na acount))
+                       (when (> na amin)
+                         (setq dest (nl_sort_run_copy dest b 1 stride dd bd)
+                               b (+ b stride) nb (- nb 1))
+                         (when (> nb bmin)
+                           (setq k (nl_sort_gallop state (ptr-read-u64 a 0)
+                                    (if (= low 1) b baseb) nb (if (= low 1) 0 (- nb 1)) 0))
+                           (if (< k 0) (setq ok 0)
+                             (seq
+                              (setq bcount (if (= low 1) k (- nb k))
+                                    dest (nl_sort_run_copy dest b bcount stride dd bd)
+                                    b (+ b (* stride bcount)) nb (- nb bcount))
+                              (when (> nb bmin)
+                                (setq dest (nl_sort_run_copy dest a 1 stride dd ad)
+                                      a (+ a stride) na (- na 1)))))))))
+                    (if (and (< acount 7) (< bcount 7)) (setq gallop 0) 0)))
+                 (if (and (= ok 1) (> na amin) (> nb bmin))
+                     (seq (setq threshold (+ threshold 1)) (ptr-write-u64 state 40 threshold)) 0)) 0)))
+         (if (= ok 1)
+             (if (= low 1)
+                 (seq (if (= na 1) (setq dest (nl_sort_run_copy dest b nb stride dd bd)) 0)
+                      (nl_sort_run_copy dest a na stride dd ad))
+               (seq (if (= nb 1) (setq dest (nl_sort_run_copy dest a na stride dd ad)) 0)
+                    (nl_sort_run_copy dest b nb stride dd bd)))
+           (when (= (ptr-read-u64 state 80) 1)
+             (if (= low 1) (nl_sort_run_copy dest a na stride dd ad)
+               (nl_sort_run_copy dest b nb stride dd bd))))
+         ok)))
+
+    (defun nl_sort_run_power (start n1 n2 n)
+      ;; Powersort compares bits of the midpoints of two adjacent runs.
+      (let* ((a (+ (* start 2) n1)) (b (+ (+ a n1) n2)) (power 1))
+        (seq
+         (while (or (>= a n) (< b n))
+           (seq (if (>= a n) (setq a (- a n) b (- b n)) 0)
+                (setq a (* a 2) b (* b 2) power (+ power 1))))
+         power)))
+
+    (defun nl_sort_merge_pending (state data stack count i)
+      (let* ((run (+ stack (* i 24))) (start (ptr-read-u64 run 0))
+             (na (ptr-read-u64 run 8)) (nb (ptr-read-u64 run 32)))
+        (seq
+         (ptr-write-u64 run 8 (+ na nb))
+         (when (= i (- count 3))
+           (ptr-write-u64 run 24 (ptr-read-u64 run 48))
+           (ptr-write-u64 run 32 (ptr-read-u64 run 56))
+           (ptr-write-u64 run 40 (ptr-read-u64 run 64)))
+         (nl_sort_merge_runs state (+ data (* start 8)) na nb))))
+
+    (defun nl_sort_timsort (data delta temp tempdelta n pred mode env ca live)
+      (let* ((state (alloc-bytes 88 8))
+             (stack (if (>= n 64) (alloc-bytes 1536 8) (alloc-bytes 24 8)))
+             (i 0) (count 0) (ok 1) (minimum n) (carry 0)
+             (roots (if (and (= mode 0) (>= pred 4096) (= (nl_val_tag pred) 17))
+                        (nl_root_frame env 9) 0)))
+        (seq
+         (ptr-write-u64 state 0 mode) (ptr-write-u64 state 8 pred)
+         (ptr-write-u64 state 16 env) (ptr-write-u64 state 24 ca)
+         (ptr-write-u64 state 32 temp) (ptr-write-u64 state 40 7)
+         (ptr-write-u64 state 48 roots)
+         (ptr-write-u64 state 56 delta) (ptr-write-u64 state 64 tempdelta)
+         (ptr-write-u64 state 72 live)
+         (ptr-write-u64 state 80 (if (and (/= delta 0) (>= n 128)) 1 0))
+         (when (/= roots 0)
+           ;; The predicate is already resolved by sort. Reserve the
+           ;; bytecode execution frame once, as the other native walkers do.
+           (ptr-write-u64 roots 0 pred)
+           (ptr-write-u64 roots 8 pred)
+           (wf_cb_reserve env roots pred))
+         (while (>= minimum 64)
+           (setq carry (logior carry (logand minimum 1)) minimum (shr minimum 1)))
+         (setq minimum (+ minimum carry))
+         (while (and (= ok 1) (< i n))
+           (let* ((current (+ data (* i 8))) (remaining (- n i))
+                  (len (nl_sort_run_length state current remaining))
+                  (force (if (< remaining minimum) remaining minimum)))
+             (if (< len 0) (setq ok 0)
+               (seq
+                (when (< len force)
+                  (setq ok (nl_sort_run_extend state current len force) len force))
+                (when (and (= ok 1) (> count 0))
+                  (let* ((previous (+ stack (* (- count 1) 24)))
+                         (power (nl_sort_run_power (ptr-read-u64 previous 0)
+                                                  (ptr-read-u64 previous 8) len n)))
+                    (seq
+                     (while (and (= ok 1) (> count 1)
+                                 (> (ptr-read-u64 stack (+ (* (- count 2) 24) 16)) power))
+                       (setq ok (nl_sort_merge_pending state data stack count (- count 2))
+                             count (- count 1)))
+                     (ptr-write-u64 stack (+ (* (- count 1) 24) 16) power))))
+                (when (= ok 1)
+                  (ptr-write-u64 stack (* count 24) i)
+                  (ptr-write-u64 stack (+ (* count 24) 8) len)
+                  (setq count (+ count 1) i (+ i len)))))))
+         (while (and (= ok 1) (> count 1))
+           (let* ((penultimate (- count 2))
+                  (index (if (and (> penultimate 0)
+                                  (< (ptr-read-u64 stack (+ (* (- penultimate 1) 24) 8))
+                                     (ptr-read-u64 stack (+ (* (+ penultimate 1) 24) 8))))
+                             (- penultimate 1) penultimate)))
+             (setq ok (nl_sort_merge_pending state data stack count index)
+                   count (- count 1))))
+         ok)))
+
+    (defun nl_sort_list_result (sequence values n inplace env)
+      (if (= inplace 1)
+          (let* ((tail sequence) (i 0) (invalidated 0))
+            (seq
+             (wf_dirty_escape)
+             (while (and (< i n) (= (nl_val_tag tail) 7))
+               (let* ((address (nl_word_payload tail)) (value (ptr-read-u64 values (* i 8))))
+                 (seq
+                  (when (and (= invalidated 0)
+                             (= (nl_fx_cons_dependency_matches address 1) 1)
+                             (/= value (ptr-read-u64 address 0)))
+                    (nl_fx_epoch_bump)
+                    (setq invalidated 1))
+                  (ptr-write-u64 address 0 value)
+                  (setq tail (nl_cons_cdr_word tail) i (+ i 1)))))
+             sequence))
+        (let* ((result 3) (root (m5_fx_arg_words env 1)) (i (- n 1)))
+          (if (= root 0) 0
+            (seq
+             (while (>= i 0)
+               (seq (setq result (nelisp_cons_construct_w (ptr-read-u64 values (* i 8)) result 0))
+                    (ptr-write-u64 root 0 result)
+                    (setq i (- i 1))))
+             result)))))
+
+    (defun nl_sort_execute (sequence n key pred reverse inplace env)
+      ;; A vector sorted in place is the values slice itself. A predicate
+      ;; sees earlier moves, and updates to future slots remain visible.
+      (let* ((vectorp (if (= (nl_val_tag sequence) 8) 1 0))
+             (live (if (and (= vectorp 1) (= inplace 1)) sequence 0))
+             (keyed (if (and (> n 1) (/= (nl_val_tag key) 0)) 1 0))
+             (value-slots (if (= vectorp 1) 0 n))
+             (key-slots (* n keyed))
+             (temp-slots (if (>= n 64) (+ n key-slots) 0))
+             (slots (+ (+ value-slots key-slots) temp-slots))
+             (roots (m5_fx_arg_words env 2)) (ca (m5_fx_arg_words env 7))
+             (big (if (> n 4096) 1 0))
+             (store 0) (data 0) (result 3) (values 0) (keys 0) (delta 0) (temp 0)
+             (i 0) (tail sequence) (ok 1) (fn 3) (mode 0))
+        (if (or (= roots 0) (= ca 0)) 0
+          (seq
+           (when (> slots 0)
+             (if (= big 1)
+                 (seq (setq store (nl_w_vector_make slots 0))
+                      (when (/= store 0)
+                        (ptr-write-u64 roots 0 store)
+                        (setq data (+ (nl_word_payload store) 8))))
+               (setq data (m5_fx_arg_words env slots))))
+           (if (and (> slots 0) (= data 0)) 0
+             (seq
+              (when (= vectorp 1)
+                (setq result (if (or (= inplace 1) (= n 0)) sequence (nl_w_vector_make n 0))))
+              (if (= result 0) 0
+                (seq
+                 (ptr-write-u64 roots 8 result)
+                 (setq values (if (= vectorp 1) (+ (nl_word_payload result) 8) data)
+                       keys (if (= keyed 1) (+ data (* value-slots 8)) values)
+                       delta (if (= keyed 1) (- values keys) 0)
+                       temp (+ data (* (+ value-slots key-slots) 8)))
+                 (when (= live 0)
+                   (while (< i n)
+                     (seq
+                      (ptr-write-u64 values (* i 8)
+                        (if (= vectorp 1) (nl_vector_slot_word sequence i) (nl_cons_car_word tail)))
+                      (when (= vectorp 0) (setq tail (nl_cons_cdr_word tail)))
+                      (setq i (+ i 1)))))
+                 (when (> n 1)
+                   (setq fn (m5_sort_resolve pred env))
+                   (setq mode (if (or (= fn 0) (= fn 2)) 0 (m5_sort_mode fn env)))
+                   (when (and (= mode 0) (/= fn 0) (/= fn 2))
+                     (let* ((entry (nelisp_mirror_lookup_entry env (m5_sort_symbol env 2))))
+                       (when (and (/= entry 0) (= (wf_bytecode_w_eqw fn (nl_ent_w entry 0)) 1))
+                         (setq mode 5))))
+                   (when (and (/= fn 0) (/= fn 2) (/= (nl_val_tag fn) 0))
+                     (ptr-write-u64 ca 16 fn)
+                     (setq pred fn))
+                   (when (/= live 0) (wf_dirty_fx_vector live))
+                   (when (= reverse 1) (nl_sort_run_reverse values 0 n))
+                   (when (= keyed 1)
+                     (when (or (= (nl_val_tag key) 4) (= (nl_val_tag key) 16))
+                       (setq key (m5_sort_resolve key env))
+                       (ptr-write-u64 ca 24 key))
+                     (setq i 0)
+                     (while (and (= ok 1) (< i n))
+                       (seq
+                        (ptr-write-u64 ca 0 (ptr-read-u64 values (* i 8)))
+                        (let* ((word (m5_sort_call key ca 1 env)))
+                          (if (= word 0) (setq ok 0) (ptr-write-u64 keys (* i 8) word)))
+                        (setq i (+ i 1))))
+                     (when (/= live 0) (wf_dirty_fx_vector live)))
+                   (when (= ok 1)
+                     (setq ok (nl_sort_timsort keys delta temp (* 8 key-slots)
+                                               n pred mode env ca live))
+                     (when (and (= ok 1) (= reverse 1))
+                       (nl_sort_run_reverse values 0 n))))
+                 (if (= ok 0) 0
+                   (if (= vectorp 1) result (nl_sort_list_result sequence values n inplace env)))))))))))
 
     ;; GNU bytecode.c:803 reads the called symbol's function cell directly.
     ;; The symbol cell (Doc 221 M02) replaces the per-site entry cache that
