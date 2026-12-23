@@ -735,6 +735,9 @@ def run_nw_edit(args):
     spawn()
     try:
         step('start', b'', lambda: painted() and '*scratch*' in shown(), 90)
+        # GNU leaves point after the message of *scratch*.
+        step('point after the *scratch* message', b'\x1bxwhat-cursor-position\r',
+             lambda: 'point=148 of 147' in shown())
         step('type in *scratch*', b'typed by the pty', lambda: 'typed by the pty' in shown())
         step('C-x C-f', b'\x18\x06' + os.fsencode(target) + b'\r',
              lambda: any('edited.txt' in line and '--' in line for line in shown().split('\n')[:-1]))
@@ -752,6 +755,7 @@ def run_nw_edit(args):
         step('C-x 1', b'\x181', lambda: not mode('edited.txt'))
         step('M-x', b'\x1bxwhat-cursor-position\r', lambda: 'point=' in shown())
         step('C-h f', b'\x08fcar\r', lambda: mode('*Help*'), 90)
+        step('q closes *Help*', b'\x18oq', lambda: not mode('*Help*') and mode('*scratch*'))
         step('C-x k', b'\x18k\r', lambda: not mode('*scratch*'))
         step('C-x C-c', b'\x18\x03', lambda: status is not None)
     finally:

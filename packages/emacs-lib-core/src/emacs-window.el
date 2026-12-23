@@ -1174,7 +1174,13 @@ Non-nil KEEP-MARGINS preserves WINDOW's current margins."
          w
          (cons (cons old
                      (list (emacs-window-start w)
-                           (emacs-window-point w)))
+                           ;; The selected window's point is the point of
+                           ;; its buffer (GNU `record-window-buffer').
+                           (if (and (eq w (emacs-window-selected-window))
+                                    (nelisp-ec-buffer-name old))
+                               (nelisp-ec-with-current-buffer old
+                                 (nelisp-ec-point))
+                             (emacs-window-point w))))
                (assq-delete-all old (emacs-window-window-prev-buffers w))))
         (emacs-window-set-window-next-buffers w nil)))
     (setf (emacs-window-buffer w) b

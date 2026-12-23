@@ -79,17 +79,6 @@
   ;; These GNU variables must remain dynamic in the standalone closures.
   (defvar noninteractive)
   (defvar executing-kbd-macro)
-  (defun called-interactively-p (&optional kind)
-    "Return non-nil when the calling command was invoked interactively.
-When KIND is `interactive', exclude batch mode and keyboard macros.
-Other KIND values include all interactive calls.  The command loop's
-dynamic flag approximates call-stack inspection."
-    (and (boundp 'emacs-command-loop--called-interactively)
-         emacs-command-loop--called-interactively
-         (or (not (eq kind 'interactive))
-             (not (or noninteractive
-                      (and (boundp 'executing-kbd-macro)
-                           executing-kbd-macro))))))
   (defun minibuffer-depth () 0)
   (defun command-line-normalize-file-name (file) file)
   (defun format-network-address (address &optional omit-port)

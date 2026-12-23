@@ -330,7 +330,7 @@ restored process then creates its own live terminal handles."
                 ;; GNU redisplays the windows before it waits for
                 ;; minibuffer input, so a command's edits (mode-line
                 ;; modified flag) show while the prompt is up.
-                (ignore-errors (nemacs-main--repaint-tui))
+                (nemacs-main--repaint-tui)
                 ;; Read through the shared event reader: its line editor
                 ;; handles C-a/C-e/C-k/M-p..., and keys the caller's
                 ;; KEYMAP (`map-y-or-n-p', completion maps, or the
@@ -499,7 +499,7 @@ is laid out.  The runtime frame layer calls this from
                (hash-table-p (symbol-value 'emacs-cc-menu-1--menu-bar-paint-cache)))
       (remhash nemacs-main--frame
                (symbol-value 'emacs-cc-menu-1--menu-bar-paint-cache)))
-    (ignore-errors (nemacs-main--repaint-tui))))
+    (nemacs-main--repaint-tui)))
 
 (defun nemacs-main--layout-tui-frame (width height)
   "Lay out the shared windows in a WIDTH by HEIGHT TTY frame."
@@ -821,6 +821,27 @@ Returns t on success, nil if the builtins are unavailable."
 
 (defvar nemacs-main--quit-flag nil
   "Set by the event loop's quit handler; checked each iteration.")
+
+(defvar nemacs-main-error-log nil
+  "Distinct errors caught on the terminal command loop path, newest first.
+Each element is (WHERE . MESSAGE); see `nemacs-main--report-error'.")
+
+(defvar nemacs-main--reporting-error nil
+  "Non-nil while `nemacs-main--report-error' is running.")
+
+(defun nemacs-main--report-error (where err)
+  "Record the error ERR caught at WHERE and show it once.
+The first occurrence of each distinct error goes to `nemacs-main-error-log',
+*Messages* and the echo area; repeats are dropped so a failing redisplay
+cannot loop.  At most 50 distinct errors are kept."
+  (unless nemacs-main--reporting-error
+    (let* ((nemacs-main--reporting-error t)
+           (entry (cons where (error-message-string err))))
+      (unless (or (member entry nemacs-main-error-log)
+                  (>= (length nemacs-main-error-log) 50))
+        (setq nemacs-main-error-log (cons entry nemacs-main-error-log))
+        (when (fboundp 'message)
+          (message "nemacs: %s error: %s" (car entry) (cdr entry)))))))
 
 (defun nemacs-main--quit ()
   "Mark the event loop for termination.  Returns t."
@@ -1390,13 +1411,13 @@ Returns non-nil when a SIGCONT was consumed."
         (let ((sz (terminal-current-winsize)))
           (when (and sz (consp sz)
                      (integerp (car sz)) (integerp (cdr sz)))
-            (condition-case _
+            (condition-case err
                 (progn
                   (emacs-tui-backend-frame-resize nemacs-main--backend
                                                   nemacs-main--frame
                                                   (car sz) (cdr sz))
                   (nemacs-main--layout-tui-frame (car sz) (cdr sz)))
-              (error nil))))))
+              (error (nemacs-main--report-error "resume resize" err)))))))
     changed))
 
 ;;;; --- minibuffer-style line read (Doc 51 Track C) ----------------------
@@ -1509,8 +1530,9 @@ the cursor ends after INPUT."
   ;; A blocking prompt does not return to the event loop, so consume a
   ;; terminal resize here (GNU redisplays the frame at the new size
   ;; while the minibuffer is active) and repaint the windows behind it.
-  (when (ignore-errors (nemacs-main--handle-winsize))
-    (ignore-errors (nemacs-main--repaint-tui)))
+  (when (condition-case err (nemacs-main--handle-winsize)
+          (error (nemacs-main--report-error "resize" err) nil))
+    (nemacs-main--repaint-tui))
   (let* ((size (nemacs-main--tui-size))
          (width (max 2 (car size)))
          (height (max 1 (cdr size)))
@@ -2159,7 +2181,8 @@ Returns non-nil when a repaint was attempted.  The event loop calls
       ;; just-dispatched edit recorded.  Cheap when nothing is dirty
       ;; (= early-exit on nil).
       (when (fboundp 'emacs-font-lock-flush-pending)
-        (condition-case _ (emacs-font-lock-flush-pending) (error nil)))
+        (condition-case err (emacs-font-lock-flush-pending)
+          (error (nemacs-main--report-error "font-lock" err))))
       ;; Doc 51 Track A — re-paint the canvas from buffer state AFTER
       ;; input dispatch, so `self-insert-command' / `delete-backward-char'
       ;; / etc. show up on the next flush.
@@ -2172,26 +2195,26 @@ Returns non-nil when a repaint was attempted.  The event loop calls
       ;; (= early bootstrap).
       (cond
        ((fboundp 'emacs-redisplay-redisplay)
-        (condition-case _
+        (condition-case err
             (emacs-redisplay-redisplay nemacs-main--redisplay)
-          (error nil)))
+          (error (nemacs-main--report-error "redisplay" err))))
        ((fboundp 'emacs-redisplay-redisplay-window)
         (let ((w (and (fboundp 'emacs-window-selected-window)
                       (emacs-window-selected-window))))
           (when w
-            (condition-case _
+            (condition-case err
                 (emacs-redisplay-redisplay-window
                  nemacs-main--redisplay w)
-              (error nil))))))
+              (error (nemacs-main--report-error "redisplay" err)))))))
       ;; Refresh the painted state after a successful activity tick.
       (when (fboundp 'emacs-redisplay-flush-frame)
-        (condition-case _
+        (condition-case err
             (progn
               (emacs-redisplay-flush-frame nemacs-main--redisplay
                                            nemacs-main--frame)
               (emacs-redisplay-set-cursor nemacs-main--redisplay
                                           nemacs-main--frame))
-          (error nil)))))
+          (error (nemacs-main--report-error "display flush" err))))))
     t))
 
 (defvar nemacs-main--idle-since nil

@@ -347,7 +347,12 @@ KEYS, when non-nil, must be a vector of invoking events."
       (apply #'funcall-interactively function args))))
 
 (when (emacs-command-loop-builtins--install-function-p 'funcall-interactively)
-  (defalias 'funcall-interactively #'emacs-command-loop-funcall-interactively))
+  (defalias 'funcall-interactively
+    (symbol-function 'emacs-command-loop-funcall-interactively)))
+
+;; GNU subr.el: `called-interactively-p' recognizes the calling frame by it.
+(defconst internal--funcall-interactively
+  (symbol-function 'funcall-interactively))
 
 (when (emacs-command-loop-builtins--install-function-p 'command-execute)
   (defalias 'command-execute #'emacs-command-loop-command-execute))

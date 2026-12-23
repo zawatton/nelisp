@@ -873,7 +873,12 @@ Batch windows have an initial end distance of zero from the buffer end."
               (set-window-dedicated-p w nil))
             (when (buffer-live-p old)
               (set-window-prev-buffers
-               w (cons (list old (emacs-window-start w) (emacs-window-point w))
+               w (cons (list old (emacs-window-start w)
+                             ;; The selected window's point is the point of
+                             ;; its buffer (GNU `record-window-buffer').
+                             (if (eq w (emacs-window-selected-window))
+                                 (with-current-buffer old (point))
+                               (emacs-window-point w)))
                        (assq-delete-all old (window-prev-buffers w)))))
             (set-window-next-buffers w nil)
             (setf (emacs-window-buffer w) buffer

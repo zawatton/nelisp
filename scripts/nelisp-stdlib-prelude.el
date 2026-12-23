@@ -33528,6 +33528,9 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
         (push (cons (aref frame 1) (cons (aref frame 2) (aref frame 3))) result))
       (nreverse result))))
 
+;; Applies without a backtrace frame: the snapshot above drops this prefix.
+(defalias 'nelisp-backtrace--apply (symbol-function 'apply))
+
 ;; GNU 31.1's subr.el helpers use the six interfaces above unchanged.
 (defun backtrace-frame (nframes &optional base)
   (backtrace-frame--internal

@@ -1720,7 +1720,7 @@ image startup."
                                  (cons 'left 0)
                                  (cons 'top 0)
                                  (cons 'visible t)
-                                 (cons 'parameters nil)
+                                 (cons 'parameters (list (cons 'tab-bar-lines 0)))
                                  (cons 'dead nil))))
                (when parameters
                  (emacs-frame--runtime-apply-parameters frame parameters))
