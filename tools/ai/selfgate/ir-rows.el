@@ -1649,7 +1649,78 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
      n (byte-compile (lambda (count)
                        (dotimes (_ count)
                          (setq selfgate-sink (string-match-p "\\.el\\'" "/usr/share/emacs/foo.el")))))
-     20)))
+     20))
+
+  (defun selfgate-rxcall-string-p-miss (n)
+    "Miss a short regexp without recording match data."
+    (selfgate-rxcall-string
+     n (byte-compile (lambda (count)
+                       (dotimes (_ count)
+                         (setq selfgate-sink (string-match-p "\\.el\\'" "/usr/share/emacs/foo.ec")))))
+     nil))
+
+  (defun selfgate-rxcall-matched-buffer (n start text form expected)
+    "Run FORM at START against 40 copies of TEXT in either engine."
+    (selfgate-rxcall-buffer
+     n (apply #'concat (make-list 40 text)) start
+     (byte-compile `(lambda (count _start)
+                      (dotimes (_ count)
+                        (goto-char ,start)
+                        (setq selfgate-sink ,form))))
+     expected))
+
+  (defun selfgate-rxcall-forward-matched (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "some words here and foo-bar there\n"
+     '(re-search-forward "[a-z]+" nil t) 5))
+
+  (defun selfgate-rxcall-backward-matched (n)
+    (selfgate-rxcall-matched-buffer
+     n 60 "some words here and foo-bar there\n"
+     '(re-search-backward "[a-z]+-" nil t) 57))
+
+  (defun selfgate-rxcall-forward-symbol (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "some words here and foo-bar there\n"
+     '(re-search-forward "\\_<[a-z-]+\\_>" nil t) 5))
+
+  (defun selfgate-rxcall-forward-word (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "some words here and foo-bar there\n"
+     '(re-search-forward "\\<\\w+\\>" nil t) 5))
+
+  (defun selfgate-rxcall-looking-at-p (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "some words here and foo-bar there\n"
+     '(looking-at-p "[a-z]+") t))
+
+  (defun selfgate-rxcall-forward-kana (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "  かなカナ 日本語\n" '(re-search-forward "[かな]+" nil t) 5))
+
+  (defun selfgate-rxcall-forward-japanese-word (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "  かなカナ 日本語\n" '(re-search-forward "\\w+" nil t) 7))
+
+  (defun selfgate-rxcall-forward-emoji-ascii (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "😀abc 日本語\n" '(re-search-forward "[a-z]+" nil t) 5))
+
+  (defun selfgate-rxcall-forward-emoji-word (n)
+    (selfgate-rxcall-matched-buffer
+     n 1 "😀abc 日本語\n" '(re-search-forward "\\w+" nil t) 5))
+
+  (defun selfgate-rxcall-replace (n)
+    "Replace one match per trip, restoring the original text for the next trip."
+    (selfgate-rxcall-buffer
+     n "some words here and foo-bar there\n" 1
+     (byte-compile (lambda (count start)
+                     (dotimes (_ count)
+                       (goto-char start)
+                       (re-search-forward "\\(some\\)" nil t)
+                       (replace-match "\\1" t)
+                       (setq selfgate-sink (point)))))
+     5)))
 
 (defvar selfgate-native-comp-fixture)
 

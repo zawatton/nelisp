@@ -546,3 +546,16 @@ evaltop-load-while	10000	3279	verify
 evaltop-load-string	10000	13577	verify
 evaltop-load-hash	10000	16313	verify
 evaltop-load-word	10000	33998	verify
+
+# rxentry1, measured on be460b2fa with Callgrind 3.24.0.
+rxcall-forward-matched	20000	14717	verify
+rxcall-backward-matched	20000	31313	verify
+rxcall-string-p-miss	20000	7147	verify
+rxcall-looking-at-p	20000	3731	verify
+rxcall-forward-symbol	20000	30756	verify
+rxcall-forward-word	20000	36398	verify
+rxcall-forward-kana	20000	16108	verify
+rxcall-forward-japanese-word	20000	43049	verify
+rxcall-forward-emoji-ascii	20000	15194	verify
+rxcall-forward-emoji-word	20000	37843	verify
+rxcall-replace	20000	157367	verify
