@@ -419,3 +419,4 @@ nelisp--replace-match-undo
 # Reuse the core extraction primitive from the kill path.
 delete-and-extract-region
 nelisp-comp--spill-lap
+nelisp--copy-file-times
