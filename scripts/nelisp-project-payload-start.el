@@ -13,7 +13,7 @@
 (defun nelisp-project-payload-start ()
   "Validate the version, bounds and digest before evaluating any application code."
   (let* ((windows (eq system-type 'windows-nt))
-         (path (if windows (car nelisp-standalone-argv) "/proc/self/exe"))
+         (path (if windows (car command-line-args) "/proc/self/exe"))
          (size (if windows (file-attribute-size (file-attributes path))
                  (nelisp--syscall-stat-field path 48)))
          (footer-start (- size 160)))

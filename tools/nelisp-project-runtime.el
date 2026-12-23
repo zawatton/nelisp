@@ -7,7 +7,7 @@
   '(seq (defun nelisp_project_windows_argv (old)
       (let* ((argc (heap-read-u64 old 0))
              (wide (extern-call VirtualAlloc 0 65536 12288 4))
-             (args (extern-call VirtualAlloc 0 (* (+ argc 5) 8) 12288 4)))
+             (args (extern-call VirtualAlloc 0 (* (+ argc 6) 8) 12288 4)))
         (if (or (= wide 0) (= args 0) (< argc 1))
             (nl_os_alloc_fail)
           (let* ((len (extern-call GetModuleFileNameW 0 wide 32768))
