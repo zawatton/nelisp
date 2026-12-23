@@ -29,5 +29,14 @@
     (error (message "nelisp build: %s" (error-message-string err))
            (kill-emacs 1))))
 
+(defun nelisp-project-build-runtime ()
+  "Provision the reusable application runtime at NELISP_PROJECT_OUTPUT."
+  (let ((nelisp-standalone--recompiled nil)
+        (file (expand-file-name "nelisp-project-payload-start.el"
+                                (file-name-directory
+                                 (locate-library "nelisp-project-build")))))
+    (nelisp-standalone-build-application
+     file "nelisp-project-payload-start" (getenv "NELISP_PROJECT_OUTPUT"))))
+
 (provide 'nelisp-project-build)
 ;;; nelisp-project-build.el ends here

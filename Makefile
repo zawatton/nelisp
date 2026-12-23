@@ -771,11 +771,16 @@ package-registry:
 artifact-service:
 	python3 test/nelisp-artifact-service-test.py
 
-# project-build, project-profile-build and project-debug each build their
-# own project executable through host Emacs (`nelisp-project-build.el'),
-# never through the shared `target/nelisp' reader, so none of them need it
-# built first.
-.PHONY: project-build project-profile-build project-debug
+# Provision application templates once for the checkout acceptance targets.
+.PHONY: project-runtime project-build project-profile-build project-debug
+project-runtime: $(if $(wildcard target/nelisp),,standalone-reader) target/nelisp-app-runtime
+
+target/nelisp-app-runtime: tools/build-project-runtime.sh scripts/nelisp-project-build.el \
+                           scripts/nelisp-project-payload-start.el scripts/nelisp-standalone-build.el
+	bash tools/build-project-runtime.sh "$(EMACS)"
+
+project-build project-profile-build project-debug: project-runtime
+
 project-build:
 	python3 test/nelisp-project-build-test.py
 
@@ -827,7 +832,7 @@ project-bench: $(if $(wildcard target/nelisp target/nelisp.exe),,standalone-read
 	fi; \
 	python3 test/nelisp-project-bench-test.py
 
-project-packages: $(if $(wildcard target/nelisp target/nelisp.exe),,standalone-reader)
+project-packages: $(if $(filter linux-x86_64,$(STANDALONE_GATE_TARGET)),project-runtime) $(if $(wildcard target/nelisp target/nelisp.exe),,standalone-reader)
 	@NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(EMACS) --batch -Q -L lisp -L src -L scripts -l nelisp-standalone-build \
 	  --eval '(kill-emacs (if (nelisp-standalone--target-runnable-on-host-p) 0 3))' \
 	  >/dev/null 2>&1; \
@@ -838,7 +843,7 @@ project-packages: $(if $(wildcard target/nelisp target/nelisp.exe),,standalone-r
 	fi; \
 	python3 test/nelisp-project-packages-test.py
 
-project-arguments: $(if $(wildcard target/nelisp target/nelisp.exe),,standalone-reader)
+project-arguments: $(if $(filter linux-x86_64,$(STANDALONE_GATE_TARGET)),project-runtime) $(if $(wildcard target/nelisp target/nelisp.exe),,standalone-reader)
 	@NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(EMACS) --batch -Q -L lisp -L src -L scripts -l nelisp-standalone-build \
 	  --eval '(kill-emacs (if (nelisp-standalone--target-runnable-on-host-p) 0 3))' \
 	  >/dev/null 2>&1; \

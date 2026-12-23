@@ -26,8 +26,9 @@ installation and ten-minute first-time onboarding exit criterion remain open.
 The existing standalone tarball builder accepts `--project-cli` for Linux
 x86_64. This packages the current frontend, runtime, compiler sources, and
 documentation together; it does not bundle Python or host Emacs. Build this
-artifact from a checkout, then install it using the existing local-artifact
-installer:
+artifact from a checkout with GNU Emacs, then install it using the existing
+local-artifact installer. To provision the same application runtimes in a
+checkout, run `make standalone-reader project-runtime`.
 
 ```sh
 bash tools/build-standalone-tarball.sh --project-cli
@@ -51,7 +52,7 @@ standalone installer as `install.sh`, replacing the obsolete host-Anvil installe
 that was previously copied there. Recipients need the archive and its adjacent
 SHA-256 file for `install.sh --from DIRECTORY --version VERSION --prefix PREFIX`.
 
-Installed project builds use `$XDG_CACHE_HOME/nelisp/build-v1/` (default
+Installed builds using `--legacy-link` use `$XDG_CACHE_HOME/nelisp/build-v1/` (default
 `~/.cache/nelisp/build-v1/`) for native units, so the installation can be
 read-only. `XDG_CACHE_HOME` must be absolute; relative values fall back to the
 default. Set `NELISP_BUILD_CACHE` to override the cache root, including for
@@ -434,23 +435,19 @@ and every locked package source, in dependency order. Executable arguments are
 forwarded to `command-line-args-left` in every build mode; cross-compilation remains open.
 
 The default `dev` build retains native symbols. `nelisp build --release` writes
-`target/release/<package-name>` and adjacent metadata/logs, preserving the dev
-artifact. Release linking resolves all references before emitting only the entry
-symbol in the ELF symbol table. This reduces distribution metadata while keeping
-the same runtime code, Lisp semantics, and interpreted application source. It
-does not remove runtime Lisp names/docstrings, generate additional optimized
-application machine code, or provide secrecy for the embedded source.
-The ELF entry and null symbol remain; this is not a completely stripped ELF.
-Application AOT optimization remains open.
+`target/release/<package-name>` and adjacent metadata and logs, preserving the dev
+artifact. It uses the smaller, prebuilt release runtime, which keeps the ELF
+entry symbol. Both variants use the same runtime code, Lisp semantics, and
+interpreted application source.
 
 `nelisp build --debug` writes `target/debug/<package-name>` with native symbols
 and an adjacent `<package-name>.debug.json`. This file stores the exact source
 snapshots used by the build, including locked dependencies, with their hashes
 and top-level declaration spans from the existing development-protocol reader.
 Paths are project-relative or logical package identities, not build-machine
-paths. The executable embeds the source map's SHA-256 in read-only data; the map
-envelope records the executable's SHA-256 too. These identify a matching pair,
-not publisher authenticity. Keep source-bearing debug artifacts accordingly.
+paths. The executable embeds the source map's SHA-256, and the map envelope records
+the executable's SHA-256. The digests identify a matching pair. Keep
+source-bearing debug artifacts with the build outputs.
 
 ```sh
 nelisp build --debug
@@ -507,12 +504,40 @@ Unicode function names, recursive counts, unchanged stdout, and partial reports
 on an error. The host suite `test/nelisp-project-profile-test.el` also checks
 backwards clock readings, return values, restoration, and live redefinition.
 
-The builder uses host Emacs (`EMACS`, default `emacs`) and the existing Lisp
-compiler/linker. It reads a source snapshot without evaluating application forms
-on the host. Runtime units use the existing content-addressed cache; the adapter
-and source data are linked into the application, without overwriting
-`target/nelisp` in the checkout or generating its artifact-command cache.
-First builds can take longer while runtime cache entries are prepared.
+The build prepares a source snapshot with the regular NeLisp runtime, verifies
+the prebuilt application runtime against its adjacent `.sha256`, and appends the
+payload. The runtime starts from its own executable and verifies the payload
+before evaluating project forms. Application builds require no linker, compiler
+cache, or GNU Emacs. To use a trusted runtime from another installation, set
+`NELISP_APP_RUNTIME` to its path and keep its checksum beside it. For release
+builds the frontend adds `-release` to that path.
+
+`nelisp build --legacy-link` invokes the existing GNU Emacs-backed compiler and
+linker, preserving the runtime-unit cache and build modes. Its compiler is
+selected with `EMACS`.
+
+#### Application payload v1
+
+The layout is runtime bytes, source bytes, then a fixed 160-byte footer. Sizes
+are in bytes, without padding between source and footer. The overlay stays
+outside the executable's mapped segments. Linux reads the running file through
+`/proc/self/exe`. A provisioned application runtime expects a valid overlay.
+
+| Footer offset | Bytes | Field |
+| --- | ---: | --- |
+| 0 | 8 | ASCII `NLAPP01` followed by LF |
+| 8 | 8 | Payload kind as lowercase hex, currently `00000001` for UTF-8 source |
+| 16 | 16 | Source size as zero-padded lowercase hex, 1 byte through 16 MiB |
+| 32 | 64 | Debug-map SHA-256 as lowercase hex or 64 ASCII zeroes |
+| 96 | 64 | Lowercase SHA-256 of footer bytes 0 through 95 followed by source bytes |
+
+Payload kind `00000002` is reserved for native units. A native payload can
+carry a directory with unit offsets, sizes, a runtime ABI identifier, and
+entry metadata after the native entry and calling convention settle.
+Version 1 readers accept only kind `00000001`. They reject a missing or
+truncated footer, unsupported kind, invalid bounds, and checksum mismatch.
+The checksum detects corruption. Obtain executable templates and checksums
+from the same trusted distribution.
 
 `target/<name>.build.json` records application source, combined bundle, and binary
 SHA-256 digests, exact dependency records, entry function,
@@ -520,8 +545,8 @@ target, profile, native-symbol policy, and `embedded-reader` execution mode.
 `target/<name>.build.log` holds
 compiler diagnostics and the count of runtime units recompiled. Syntax and
 compiler failures preserve the last executable and its metadata. New executables
-are published by an atomic file replacement after successful linking and ELF
-validation; the executable and JSON are separate file replacements, so consumers
+are published by an atomic file replacement after successful preparation and
+executable format validation; the executable and JSON are separate file replacements, so consumers
 must compare the recorded binary hash when reading across a concurrent build.
 
 Move just the generated executable to another directory and run it there to
@@ -680,3 +705,15 @@ Wine 10 ran the PE DLL loader and the COM activation, wide-buffer, registry
 and thread-frame suites. The missing-export controls failed for both PE and
 COM. The COM suites also exercised a bad IID, registration rollback and the
 shared-stack-slot negative control.
+
+### Linux overlay measurement
+
+With the toolchain provisioned, the first hello packaging run took 1.030 s.
+The next three took 0.537, 0.551 and 0.481 s, with identical output bytes.
+The seven-run median startup was 8.342 s for the isolated application and
+7.895 s for the untouched plain executable copied without sidecars (+5.7%).
+The same plain binary in the candidate checkout was byte-identical.
+The stock reader with its cold sidecar took 0.020 s and GNU Emacs took
+0.024 s for the same greeting. These timings were recorded during other
+build activity. Runtime provisioning was a separate 567.578 s operation
+against an existing unit cache. Application builds recompiled zero units.
