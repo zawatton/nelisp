@@ -73872,8 +73872,44 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                              (seq (wf_write_nil out) 0))))))
                  (seq (nl_root_release env mark) status))))))))))
 
+;; A LIMPLE binding site holds the depth before the byte-code binder's
+;; frame push. Both its ordinary cleanup and its exit edge pop that frame.
+(defun nl_native_limple_binding_v2 (env bank site name value result)
+  (let* ((frames (+ env 32))
+         (depth (sar (nl_record_slot_word frames 1) 2))
+         (slot (+ bank (* site 32)))
+         (out (+ bank (* result 32))))
+    (if (= name 0)
+        (if (or (/= (ptr-read-u8 slot 0) 2)
+                (/= (ptr-read-u64 slot 8) (- depth 1))) 2
+          (seq
+           (extern-call wf_bytecode_unbind frames 1)
+           (if (= (ptr-read-u64 (ptr-read-u64 (data-addr nl_arena_base) 0) 16) 0)
+               0 (nl_native_limple_take_exit_v2 out result))))
+      (let* ((symbol (+ bank (* name 32)))
+             (binding (+ bank (* value 32))))
+        (if (/= (ptr-read-u8 symbol 0) 4) 3
+          (let* ((mark (nl_root_mark env))
+                 (root (nl_root_frame env 1)))
+            (if (= root 0) 3
+              (seq
+               (nl_val_clone_into binding root)
+               (let ((rc (extern-call wf_bytecode_varbind env symbol (ptr-read-u64 root 0))))
+                 (seq
+                  (nl_root_release env mark)
+                  (if (= rc 0)
+                      (seq (wf_write_int slot depth) 0)
+                    (seq
+                     (if (= (sar (nl_record_slot_word frames 1) 2) (+ depth 1))
+                         (extern-call wf_bytecode_unbind frames 1)
+                       0)
+                     (nl_native_limple_take_exit_v2 out result)))))))))))))
+
 (defun nl_native_limple_subr_v2 (env bank target indexes argc result)
-  (if (= argc -1) 4 ; assignment capability probe, outside the plan's arity range
+  ;; Negative arities are installation queries, outside the plan's arity range.
+  (if (< argc 0)
+      (if (= argc -1) 4
+        (if (= argc -2) (data-addr nl_native_limple_binding_v2) 3))
     (if (/= (shr indexes 56) 0)
         (nl_native_limple_set_v2 env bank target indexes argc result)
       (if (= (ptr-read-u64 target 16) 0) 3

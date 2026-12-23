@@ -195,7 +195,9 @@ Keep the calling activation's entire argument lease for the MANY cursor."
           (if (zerop (comp-cstr-imm count))
               (and destination (list 'move destination nil-slot))
             (list 'handler-unbind (comp-cstr-imm count) destination nil-slot)))
-      (let ((slots (cons (nelisp-comp-limple--constant helper)
+      (let ((slots (cons (if (eq helper 'specbind)
+                             (nelisp-comp-limple--relocation-root '(literal . specbind))
+                           (nelisp-comp-limple--constant helper))
                          (mapcar #'nelisp-comp-limple--value args))))
         (setq nelisp-comp-limple--call-width
               (max (length slots) nelisp-comp-limple--call-width))

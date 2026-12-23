@@ -3475,6 +3475,10 @@ S7.6 pin-end fixture."
 
 (defun nelisp-eln-registration--limple-native-set-p ()
   "Check for the version of the cached-call entry that supports assignment."
+  (eql (nelisp-eln-registration--limple-probe -1) 4))
+
+(defun nelisp-eln-registration--limple-probe (operation)
+  "Query the cached-call entry with negative arity OPERATION."
   (let ((entry (ignore-errors (nelisp-native-load--symbol-addr "nl_native_limple_subr_v2")))
         (argv (ignore-errors (nelisp-native-load--symbol-addr "nl_subr_argv_call"))))
     (when (and entry (> entry 0) argv (> argv 0))
@@ -3490,9 +3494,9 @@ S7.6 pin-end fixture."
                         (and (subr-primitive-p definition)
                              (equal (subr-name definition) (symbol-name name))))
                       argv)))
-                (and (> (ptr-read-u64 target 0) 0)
-                     (= (ptr-call entry (nelisp--native-env) 0 target 0 -1 0) 4)
-                     (eq (aref owners 0) 'symbol-value)))
+                (when (> (ptr-read-u64 target 0) 0)
+                  (let ((answer (ptr-call entry (nelisp--native-env) 0 target 0 operation 0)))
+                    (and (eq (aref owners 0) 'symbol-value) answer))))
             (nelisp-eln-registration--release-load-tables (list target))))))))
 
 (defun nelisp-eln-registration--limple-function-cells (names table width predicate &optional argv-base)

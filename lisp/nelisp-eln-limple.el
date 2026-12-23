@@ -393,9 +393,14 @@
                      link nelisp-eln-limple-code-imports
                      (append (list guards targets (or direct 0) (or poll 0)
                                    (or subr 0) subr-table)
-                             (when (cl-some #'nelisp-eln-limple-handlers-catcher-p plans)
-                               (mapcar #'nelisp-native-load--symbol-addr
-                                       '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2")))))))
+                             (if (cl-some #'nelisp-eln-limple-handlers-catcher-p plans)
+                                 (mapcar #'nelisp-native-load--symbol-addr
+                                         '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"))
+                               '(0 0 0))
+                             (when (cl-some (lambda (plan) (plist-get plan :handler-start)) plans)
+                               (let ((binding
+                                      (nelisp-eln-registration--limple-probe -2)))
+                                 (list (if (and binding (> binding 4096)) binding 0))))))))
             (let ((top-plans (nelisp-eln-limple--top-plans entries (car top))))
               (dolist (plan top-plans)
                 (nelisp-eln-limple--prepare-lambdas unit plan))

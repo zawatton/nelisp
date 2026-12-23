@@ -417,3 +417,6 @@ nelisp--replace-match-undo
 # Native LIMPLE assignment capability negotiation
 nelisp-eln-registration--limple-function-cells
 nelisp-eln-registration--limple-native-set-p
+# Native LIMPLE binding stack
+nelisp-eln-registration--limple-probe
+nelisp-eln-limple-handlers--binding
