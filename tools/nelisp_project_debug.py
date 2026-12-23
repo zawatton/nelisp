@@ -3,6 +3,8 @@ import hashlib
 import json
 from pathlib import Path
 
+from nelisp_project_payload import FOOTER_SIZE, MAGIC, unpack
+
 MARKER = b"\0NELISP_DEBUG_MAP_V1:"
 
 
@@ -48,9 +50,14 @@ def inspect(binary_path, name=None):
             or not isinstance(source_map.get("symbols"), list)):
         raise ValueError("unsupported debug map schema")
     expected = digest(source_map)
+    expected_bytes = expected.encode("ascii")
+    if binary[-FOOTER_SIZE:].startswith(MAGIC):
+        _, embedded = unpack(binary)
+        matches = embedded == expected_bytes
+    else:
+        matches = binary.count(MARKER + expected_bytes + b"\0") == 1
     if (record["binary_sha256"] != hashlib.sha256(binary).hexdigest()
-            or record["map_sha256"] != expected
-            or binary.count(MARKER + expected.encode("ascii") + b"\0") != 1):
+            or record["map_sha256"] != expected or not matches):
         raise ValueError("debug map does not match the executable")
     try:
         files = {item["path"]: item["text"].encode("utf-8") for item in source_map["files"]}

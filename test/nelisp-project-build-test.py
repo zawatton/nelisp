@@ -62,6 +62,17 @@ class ProjectBuild(unittest.TestCase):
             self.assertEqual((result.returncode, result.stdout, result.stderr),
                              (0, "Hello, world!\n", ""))
             self.assertEqual((isolated / "executed").read_text(), "ran")
+            # Detect both changed bytes and a truncated trailer before any top-level Lisp runs.
+            marker = isolated / "executed"
+            marker.unlink()
+            for damage in (first[:-1], first[:-161] + bytes([first[-161] ^ 1]) + first[-160:]):
+                moved.write_bytes(damage)
+                damaged = subprocess.run([str(moved)], cwd=isolated, env=env,
+                                         capture_output=True, text=True, timeout=10)
+                self.assertNotEqual(damaged.returncode, 0)
+                self.assertIn("NeLisp application payload", damaged.stderr)
+                self.assertFalse(marker.exists())
+            moved.write_bytes(first)
             result = subprocess.run([str(moved)], cwd=isolated,
                                     env=dict(env, NELISP_BUILD_SMOKE_ERROR="1"),
                                     capture_output=True, text=True, timeout=10)
