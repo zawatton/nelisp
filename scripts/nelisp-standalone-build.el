@@ -25669,7 +25669,9 @@ eval applyfn.")
         (seq
          (if (= offset 4195440)
              (sexp-write-symbol-lit view "read-symbol-shorthands")
-           (sexp-write-symbol-lit view "obarray"))
+           (if (= offset 4195448)
+               (sexp-write-symbol-lit view "obarray")
+             (sexp-write-symbol-lit view "macroexpand-all-environment")))
          (let* ((symbol (nl_symview_canon view)))
            (seq
             (if (= (nl_so_p symbol) 1) (ptr-write-u64 cell 0 symbol) 0)
@@ -70969,6 +70971,16 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
              (setq tail (ptr-read-u64 tail 6))))
          found)))
 
+    (defun nl_clenv_plain_variable_p (env)
+      (if (/= (wf_intern_variable_w env 4195456) 3) 0
+        (let* ((name (alloc-bytes 32 8)))
+          (seq
+           (sexp-write-symbol-lit name "nelisp--analyzing-closure-context")
+           (if (/= (nl_sym_find_value_w env name 0) 3) 0
+             (seq
+              (sexp-write-symbol-lit name "cconv-fv")
+              (= (bf_fboundp_value_w name env) 7)))))))
+
     (defun nl_clenv_lambda_w (args env roots context)
       (let* ((scope (nl_clenv_collect env context))
              (body (nl_cons_cdr_word args))
@@ -70989,6 +71001,18 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                 (= (logand (ptr-read-u64 body -2) 3) 1)
                 (= (ptr-read-u64 body 6) 3))
            (nl_sf_lambda_captured_w 3 args roots))
+          ;; A lone variable with no formals cannot introduce special
+          ;; bindings. Select its original pair, as cconv-fv and assq do.
+          ((and (= (logand body 7) 2)
+                (= (ptr-read-u64 body 6) 3)
+                (= (nl_val_tag (ptr-read-u64 body -2)) 4)
+                (= (nl_cons_car_word args) 3)
+                (= (nl_clenv_plain_variable_p env) 1))
+           (let* ((pair (m5_fx_cap_find_cell (ptr-read-u64 body -2) scope)))
+             (nl_sf_lambda_captured_w
+              (if (= pair 3) 3
+                (nelisp_cons_construct_w -3 (nelisp_cons_construct_w pair 3 0) 0))
+              args roots)))
           (t (nl_clenv_analyze_w args scope env roots))))))
 
     (defun nl_clenv_analyze_w (args scope env roots)
@@ -75154,9 +75178,9 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
           ;; The activation records (64 + 32768 * 64), the zero nil view (32 bytes), the call
           ;; scratch (1 KiB), then the argument stack: its used-word count at +2098272 and
           ;; 262144 words from +2098280 (`nl_eic_prim_frame_w', `nl_eic_closure_call_w').
-          ;; The final three WORDs hold the features, read-symbol-shorthands,
-          ;; and obarray symbols, starting at +4195432.
-          (let* ((state (nl_os_alloc_chunk 4195456)))
+          ;; The final four WORDs cache features, read-symbol-shorthands,
+          ;; obarray and macroexpand-all-environment, starting at +4195432.
+          (let* ((state (nl_os_alloc_chunk 4195464)))
             (seq (ptr-write-u64 env 176 state) state))
         (heap-read-u64 env 176)))
     ;; 1 KiB of per-env scratch for the call path (a frame bind's cell view and
@@ -75472,6 +75496,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
            (nl_gc_mark_word (heap-read-u64 state 4195432))
            (nl_gc_mark_word (heap-read-u64 state 4195440))
            (nl_gc_mark_word (heap-read-u64 state 4195448))
+           (nl_gc_mark_word (heap-read-u64 state 4195456))
            (while (< i (heap-read-u64 state 0))
              (let* ((frame (nl_n4_record state i)))
                (seq (nl_gc_mark_word (heap-read-u64 frame 0))
@@ -75490,6 +75515,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
            (nl_compact_rw_word (nl_compact_rw_word_edge (+ state 4195432)))
            (nl_compact_rw_word (nl_compact_rw_word_edge (+ state 4195440)))
            (nl_compact_rw_word (nl_compact_rw_word_edge (+ state 4195448)))
+           (nl_compact_rw_word (nl_compact_rw_word_edge (+ state 4195456)))
            (while (< i (heap-read-u64 state 0))
              (let* ((frame (nl_n4_record state i)))
                (seq (nl_compact_rw_word (nl_compact_rw_word_edge frame))

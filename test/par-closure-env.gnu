@@ -2,6 +2,8 @@ explicit markers with local binding ((a . 1))
 plain lexical environment ((a . 1))
 markers only (q1 q2 t)
 unused bindings (t)
+formal shadows explicit binding (t)
+local expander overrides closure analysis (t)
 marker-only list identity t
 nonfinal literal cannot discard captures ((a . 1))
 duplicate markers without final t (q2 q1 q2)

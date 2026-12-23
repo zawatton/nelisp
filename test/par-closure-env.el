@@ -19,6 +19,12 @@
                      (par-closure-env-slot '(lambda () a) '(q1 q2 t)))
 (par-closure-env-row "unused bindings"
                      (par-closure-env-slot '(lambda () 1) '((z . 3) q1)))
+(par-closure-env-row "formal shadows explicit binding"
+                     (par-closure-env-slot '(lambda (a) a) '((a . 1) q1 t)))
+(let ((slot (let ((macroexpand-all-environment
+                   (list (cons 'function (lambda (_) 7)))))
+              (par-closure-env-slot '(let ((a 1)) (lambda () a)) '(q1 q2 t)))))
+  (par-closure-env-row "local expander overrides closure analysis" slot))
 (let ((env (list 'q1 'q2 t)))
   (par-closure-env-row "marker-only list identity"
                        (eq (par-closure-env-slot '(lambda () 1) env) env)))
