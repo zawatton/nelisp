@@ -362,6 +362,7 @@ logand	native-must-stay	fixnum/float arithmetic core (inlined by JIT later; keep
 logior	native-must-stay	fixnum/float arithmetic core (inlined by JIT later; keep until compiler owns it)
 logxor	native-must-stay	fixnum/float arithmetic core (inlined by JIT later; keep until compiler owns it)
 lognot	native-must-stay	fixnum/float arithmetic core (inlined by JIT later; keep until compiler owns it)
+nelisp--logcount-fixnum	native-must-stay	population count of a tagged fixnum (arithmetic core)
 string<	native-review	No classification row; review against Doc 211 §6.
 syscall-direct	native-review	No classification row; review against Doc 211 §6.
 atomic-fetch-add	native-review	No classification row; review against Doc 211 §6.
