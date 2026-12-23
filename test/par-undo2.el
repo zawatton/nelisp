@@ -76,6 +76,18 @@
       (advice-remove 'insert insert-advice)
       (advice-remove 'delete-char delete-advice))
     (prin1 (list 'advice (nreverse calls) (point) (buffer-string)))
+    (terpri)
+    (setq calls nil)
+    (let ((original-insert (symbol-function 'insert))
+          (original-delete (symbol-function 'delete-char)))
+      (unwind-protect
+          (progn
+            (fset 'insert (lambda (text) (push text calls)))
+            (fset 'delete-char (lambda (count) (push count calls)))
+            (funcall edit 'insert 'delete-char))
+        (fset 'insert original-insert)
+        (fset 'delete-char original-delete)))
+    (prin1 (list 'redefinition (nreverse calls) (point) (buffer-string)))
     (terpri)))
 
 (with-temp-buffer
@@ -91,5 +103,83 @@
                              record))
                          buffer-undo-list)))
     (terpri)))
+
+(with-temp-buffer
+  (insert "a")
+  (goto-char 1)
+  (let ((undo-auto--last-boundary-cause nil)
+        (undo-auto--this-command-amalgamating nil))
+    (delete-char 1)
+    (prin1 (list 'amalgamating undo-auto--this-command-amalgamating))
+    (terpri)))
+
+;; A stock no-op can be skipped, but an advised implementation must run.
+(dolist (function '(undo-auto-amalgamate
+                    undo-auto--last-boundary-amalgamating-number))
+  (with-temp-buffer
+    (insert "a")
+    (goto-char 1)
+    (let ((undo-auto--last-boundary-cause nil)
+          (undo-auto--this-command-amalgamating t)
+          (calls 0))
+      (let ((observer (lambda () (setq calls (1+ calls)))))
+        (advice-add function :before observer)
+        (unwind-protect (delete-char 1)
+          (advice-remove function observer)))
+      (prin1 (list function calls undo-auto--this-command-amalgamating))
+      (terpri))))
+
+(with-temp-buffer
+  (insert "ab")
+  (goto-char 1)
+  (let ((other (generate-new-buffer " undo2-other"))
+        (this-command 'undo2-delete)
+        (last-command 'undo2-delete))
+    (unwind-protect
+        (progn
+          (with-current-buffer other
+            (setq buffer-undo-list (list nil (cons 1 2))))
+          (let ((undo-auto--last-boundary-cause (list 1 other))
+                (undo-auto--this-command-amalgamating t))
+            (delete-char 1)
+            (prin1 (list 'amalgamate-boundary
+                         (buffer-local-value 'buffer-undo-list other)))
+            (terpri)))
+      (kill-buffer other))))
+
+(with-temp-buffer
+  (buffer-enable-undo)
+  (let ((undo-auto-current-boundary-timer nil)
+        (undo-auto--undoably-changed-buffers (list (current-buffer))))
+    (unwind-protect
+        (progn
+          (insert "x")
+          (prin1 (list 'restart-timer (timerp undo-auto-current-boundary-timer)))
+          (terpri))
+      (when (timerp undo-auto-current-boundary-timer)
+        (cancel-timer undo-auto-current-boundary-timer)))))
+
+(with-temp-buffer
+  (buffer-enable-undo)
+  (let ((undo-auto-current-boundary-timer 'disabled)
+        (undo-auto--undoably-changed-buffers nil))
+    (insert "x")
+    (prin1 (list 'register-buffer
+                 (eq (car undo-auto--undoably-changed-buffers) (current-buffer))))
+    (terpri)))
+
+(dolist (function '(undo-auto--undoable-change undo-auto--boundary-ensure-timer))
+  (with-temp-buffer
+    (buffer-enable-undo)
+    (let ((undo-auto-current-boundary-timer 'disabled)
+          (undo-auto--undoably-changed-buffers (list (current-buffer)))
+          (calls 0))
+      (let ((observer (lambda () (setq calls (1+ calls)))))
+        (advice-add function :before observer)
+        (unwind-protect
+            (progn (insert "x") (delete-char -1))
+          (advice-remove function observer)))
+      (prin1 (list function calls))
+      (terpri))))
 
 (princ "undo2 complete\n")

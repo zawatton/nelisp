@@ -491,3 +491,4 @@ emacs-buffer-builtins--short-delete-hooked
 
 # undo2: native recorder shared by insertion and deletion.
 files--record-edit
+files--note-undoable-change

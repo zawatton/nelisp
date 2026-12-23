@@ -670,14 +670,54 @@ overhead, so the fallback is skipped while the native subr is in place.")
     (files--fallback-insert-strings strings)))
 
 (defvar undo-auto--undoably-changed-buffers)
+(defvar undo-auto-current-boundary-timer nil)
+(defvar undo-auto--last-boundary-cause nil)
+(defvar undo-auto--this-command-amalgamating nil)
+
+(defvar files--undo-auto-change-definition nil)
+(defvar files--undo-auto-timer-definition nil)
+(defvar files--undo-auto-amalgamate-definition nil)
+(defvar files--undo-auto-number-definition nil)
+
+(with-eval-after-load 'simple
+  ;; Capture the original functions.  Reloads, aliases and advice must
+  ;; continue to run through the public function cells.
+  (unless files--undo-auto-change-definition
+    (setq files--undo-auto-change-definition
+          (symbol-function 'undo-auto--undoable-change)
+          files--undo-auto-timer-definition
+          (symbol-function 'undo-auto--boundary-ensure-timer)
+          files--undo-auto-amalgamate-definition
+          (symbol-function 'undo-auto-amalgamate)
+          files--undo-auto-number-definition
+          (symbol-function 'undo-auto--last-boundary-amalgamating-number))))
 
 (defun files--note-undoable-change ()
   "insdel.c run_undoable_change: tell simple.el this buffer changed.
-The `car' test keeps repeated edits of one buffer O(1)."
-  (when (and (fboundp 'undo-auto--undoable-change)
-             (boundp 'undo-auto--undoably-changed-buffers)
-             (not (eq (car-safe undo-auto--undoably-changed-buffers) (current-buffer))))
-    (condition-case nil (undo-auto--undoable-change) (error nil))))
+Skip the stock handler once the buffer and boundary timer are registered."
+  (let ((implementation (symbol-function 'undo-auto--undoable-change)))
+    (when (and implementation
+               (boundp 'undo-auto--undoably-changed-buffers)
+               (or (not (eq implementation files--undo-auto-change-definition))
+                   (not (bound-and-true-p undo-auto-current-boundary-timer))
+                   (not (memq (current-buffer) undo-auto--undoably-changed-buffers))
+                   (not (eq (symbol-function 'undo-auto--boundary-ensure-timer)
+                            files--undo-auto-timer-definition))))
+      (condition-case nil (undo-auto--undoable-change) (error nil)))))
+
+(defmacro files--undo-auto-amalgamate ()
+  "Amalgamate before a single-character deletion.
+When the previous boundary has no amalgamation state, the stock
+handler just marks the current command.  Keep that assignment
+through the active dynamic binding."
+  '(let ((implementation (symbol-function 'undo-auto-amalgamate)))
+     (when implementation
+       (if (and (eq implementation files--undo-auto-amalgamate-definition)
+                (not (consp undo-auto--last-boundary-cause))
+                (eq (symbol-function 'undo-auto--last-boundary-amalgamating-number)
+                    files--undo-auto-number-definition))
+           (setq undo-auto--this-command-amalgamating t)
+         (undo-auto-amalgamate)))))
 
 (defvar files--undo-boundary-point nil
   "Buffer and point at the last `undo-boundary' outside a command.")
