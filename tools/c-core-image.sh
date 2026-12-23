@@ -71,6 +71,11 @@ def identity(input_bundle=None):
             for chunk in iter(lambda: stream.read(1024 * 1024), b''):
                 digest.update(chunk)
         hashes.append(digest.hexdigest())
+    # The bundle names its byte code by path only: hash the contents too, or a
+    # source fix rebuilds the .elc and still restores the old image.
+    compiled = Path(str(input_bundle or bundle) + '.bytecode')
+    for path in sorted(compiled.rglob('*.elc')):
+        hashes.append(hashlib.sha256(path.read_bytes()).hexdigest())
     hashes.append(metadata_source_sha256)
     if not os.access(binary, os.X_OK):
         fail('binary is not executable: ' + str(binary))
@@ -199,6 +204,12 @@ try:
                     form = ('(progn ' + preload +
                             '(if (fboundp \'nemacs-main--prepare-image-heap) '
                             '(nemacs-main--prepare-image-heap) (garbage-collect)) '
+                            # The bundle loads with a lexical default.  The saved
+                            # session gets GNU's state (loadup.el, lread.c).
+                            '(make-variable-buffer-local \'lexical-binding) '
+                            '(setq-default lexical-binding nil) '
+                            '(with-current-buffer (get-buffer-create "*scratch*") '
+                            '(setq-local lexical-binding t)) '
                             '(unless (fboundp \'nelisp-subr-arity-finalize-trusted-providers) '
                             '(error "Missing required subr arity metadata finalizer")) '
                             '(nelisp-subr-arity-finalize-trusted-providers) '

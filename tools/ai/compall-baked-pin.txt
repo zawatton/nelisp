@@ -504,3 +504,9 @@ undo-auto--last-boundary-amalgamating-number
 kill-new
 insert-for-yank
 insert-for-yank-1
+emacs-cc-menu-1--paint-text
+window-normalize-window
+truncated-partial-width-window-p
+window-edges
+window-body-edges
+window-body-pixel-edges

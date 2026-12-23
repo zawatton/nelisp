@@ -64,7 +64,7 @@
     (base lazy-feature image-loader "src/image-loader.el")
     (interactive feature emacs-tui-backend "src/emacs-tui-backend.el")
     (interactive feature emacs-tui-event "src/emacs-tui-event.el")
-    (interactive feature emacs-redisplay-core "src/emacs-redisplay-core.el")
+    (interactive feature emacs-redisplay "src/emacs-redisplay.el")
     (vendor-core lazy-feature files-standalone-buffer "src/files-standalone-buffer.el")
     (vendor-core lazy-feature emacs-help "src/emacs-help.el")
     (vendor-core lazy-feature emacs-elisp-eval "src/emacs-elisp-eval.el")

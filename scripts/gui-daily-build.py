@@ -559,7 +559,6 @@ def main():
                          'packages/emacs-lib-core/src/emacs-mark-state.el',
                          'packages/emacs-lib-core/src/emacs-command-loop.el',
                          'packages/emacs-lib-core/src/emacs-window.el',
-                         'packages/emacs-lib-core/src/emacs-redisplay-core.el',
                          'packages/emacs-lib-core/src/emacs-mode.el',
                          'packages/emacs-lib-core/src/emacs-syntax-table.el',
                          'packages/emacs-lib-core/src/emacs-char-table.el',

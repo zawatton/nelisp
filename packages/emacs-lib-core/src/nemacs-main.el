@@ -260,6 +260,24 @@ process that owns the live terminal.  Pure keymaps can be retained."
   "Return 1, the width and height of a character in a terminal."
   1)
 
+;; `defvar' in emacs-frame-builtins.el; a saved heap may hold them already.
+(defvar emacs-frame-builtins--adopt-blank-frame-owner)
+(defvar emacs-frame-builtins--initial-geometry)
+
+(defun nemacs-main--adopt-blank-frame ()
+  "Give a standalone TTY session a real selected frame.
+A saved heap can restore the reader's headless frame accessors, where
+`selected-frame' is nil although the shared frame model is loaded; GNU's
+startup then fails on (select-frame nil).  Install the shared family again."
+  (when (and (featurep 'emacs-frame-builtins)
+             (fboundp 'selected-frame)
+             (not (selected-frame)))
+    (setq emacs-frame-builtins--adopt-blank-frame-owner t
+          emacs-frame-builtins--initial-geometry
+          (list (or (and (fboundp 'frame-width) (frame-width)) 80)
+                (or (and (fboundp 'frame-height) (frame-height)) 24)))
+    (load "emacs-frame-builtins" nil 'no-message)))
+
 (defun nemacs-main--prepare-tui-state ()
   "Ensure the pure-Elisp TUI state objects exist and return redisplay.
 This creates the current process's backend, frame, redisplay and event
@@ -270,6 +288,7 @@ restored process then creates its own live terminal handles."
       (nemacs-main--prepare-standalone-batch-tui-state)
     (nemacs-main--prepare-tui-features)
     (nemacs-main--ensure-keymap-after-feature-load)
+    (nemacs-main--adopt-blank-frame)
     (if (and nemacs-main--tui-state-prepared-p
              nemacs-main--backend
              nemacs-main--frame
@@ -340,7 +359,6 @@ restored process then creates its own live terminal handles."
                       ;; mini-window grows); give them back on exit.
                       (when (and (> nemacs-main--read-line-max-rows 1)
                                  nemacs-main--redisplay
-                                 (not (consp nemacs-main--redisplay))
                                  (fboundp 'emacs-redisplay-mark-frame-dirty))
                         (ignore-errors
                           (emacs-redisplay-mark-frame-dirty
@@ -367,6 +385,9 @@ restored process then creates its own live terminal handles."
         (aset nemacs-main--frame 7 rows)))))
   nil)
 
+(defvar nemacs-main--tui-error nil
+  "The error that kept `nemacs-main--realise-tui' from bringing up a TUI.")
+
 (defun nemacs-main--realise-tui ()
   "Bring up the TUI backend + redisplay engine for interactive use.
 
@@ -375,6 +396,7 @@ Sets the four state variables (`nemacs-main--backend', `--frame',
 bridge), and binds `*scratch*' into the selected window.  Returns
 the redisplay handle on success, nil if the TUI side failed (= the
 fallback path runs nemacs read-eval batch-style)."
+  (setq nemacs-main--tui-error nil)
   (condition-case err
       (progn
         (let ((h (nemacs-main--prepare-tui-state)))
@@ -398,6 +420,7 @@ fallback path runs nemacs read-eval batch-style)."
                   (emacs-window-set-window-buffer w b))))
             h)))
     (error
+     (setq nemacs-main--tui-error err)
      (when (fboundp 'message)
        (message "nemacs: TUI realise failed: %S" err))
      nil)))
@@ -2101,25 +2124,8 @@ Returns non-nil when a repaint was attempted.  The event loop calls
   does not continuously rebuild and flush the canvas."
   (when (and nemacs-main--redisplay nemacs-main--frame)
     (cond
-     ;; A core handle keeps the standalone painter even when the full
-     ;; formatter library is loaded.  Shared rendering visits every leaf
-     ;; without building the full engine's glyph matrix per input burst.
-     ((and (fboundp 'emacs-redisplay-core-repaint)
-           (consp nemacs-main--redisplay))
-	      (unwind-protect
-	          (condition-case _
-	              (if (and (or (eq nemacs-main--repaint-hint 'current-line)
-	                           (nemacs-main--insert-repaint-hint-p
-	                            nemacs-main--repaint-hint))
-	                       (fboundp 'emacs-redisplay-core-repaint-current-line))
-                  (emacs-redisplay-core-repaint-current-line
-                   nemacs-main--redisplay nemacs-main--frame
-                   nemacs-main--repaint-hint)
-                (emacs-redisplay-core-repaint nemacs-main--redisplay
-                                              nemacs-main--frame))
-            (error nil))
-        (setq nemacs-main--repaint-hint nil)))
      (t
+      (setq nemacs-main--repaint-hint nil)
       ;; Doc 51 Track S — re-fontify any dirty interval that the
       ;; just-dispatched edit recorded.  Cheap when nothing is dirty
       ;; (= early-exit on nil).
@@ -2846,7 +2852,9 @@ takes over and dispatches TUI events directly."
               (nemacs-main--event-loop)
               'ok)))
            (t
-            (error "nemacs: TUI not available")))
+            (if nemacs-main--tui-error
+                (error "nemacs: TUI not available: %S" nemacs-main--tui-error)
+              (error "nemacs: TUI not available"))))
         ;; Clean up only the per-process state that we installed.
         ;; Note: under interactive host driver we do NOT shutdown TUI
         ;; here, because shutdown happens when the user runs C-x C-c

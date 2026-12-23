@@ -1051,7 +1051,7 @@ output into ec-buffers correctly."
   (nemacs-runtime-image-preload-batch repo-root bootstrap-file)
   (require 'emacs-tui-backend)
   (require 'emacs-tui-event)
-  (require 'emacs-redisplay-core)
+  (require 'emacs-redisplay)
   (nemacs-main--init-keymap)
   (nemacs-main--prepare-tui-state)
   t)

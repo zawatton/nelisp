@@ -9,16 +9,9 @@
 (defvar nemacs-main--redisplay)
 (defvar nemacs-main--repaint-hint)
 
-(declare-function emacs-redisplay-core--get-matrix "emacs-redisplay-core"
-                  (handle window))
-(declare-function emacs-redisplay-glyph-matrix-height "emacs-redisplay-core"
-                  (matrix))
-(declare-function emacs-redisplay-glyph-matrix-dirty-rows
-                  "emacs-redisplay-core" (matrix))
-(declare-function emacs-redisplay-flush-frame "emacs-redisplay-core"
-                  (handle frame))
-(declare-function emacs-redisplay-core-flush-frame "emacs-redisplay-core"
-                  (handle frame))
+(declare-function emacs-tui-backend--emit "emacs-tui-backend" (string))
+(declare-function emacs-tui-backend--cup "emacs-tui-backend" (row col))
+(declare-function emacs-tui-backend--sgr-from-face "emacs-tui-backend" (face))
 (declare-function emacs-tui-backend-framep "emacs-tui-backend" (frame))
 (declare-function emacs-tui-backend-frame-width "emacs-tui-backend" (frame))
 (declare-function emacs-tui-backend-frame-height "emacs-tui-backend" (frame))
@@ -489,79 +482,47 @@ PREFIX contains parent menu events and DEPTH is zero at the top pane."
          '((:foreground . bright-yellow) (:background . red) (:bold . t)))
         (_ nil))))
 
+(defun emacs-cc-menu-1--paint-text (backend frame row col text face)
+  "Paint TEXT at its terminal column with already realized FACE."
+  (if (fboundp 'emacs-tui-backend--emit)
+      (emacs-tui-backend--emit
+       (concat (emacs-tui-backend--cup row col) "\e[0m"
+               (emacs-tui-backend--sgr-from-face face) text "\e[0m"))
+    (emacs-tui-backend-canvas-draw-text backend frame row col text face)))
+
 (defun emacs-cc-menu-1--draw (row column text face)
   "Draw TEXT at ROW and COLUMN in FACE on the active TTY frame."
   (let ((backend (and (boundp 'nemacs-main--backend) nemacs-main--backend))
         (frame (and (boundp 'nemacs-main--frame) nemacs-main--frame)))
-    (when (and backend frame (fboundp 'emacs-redisplay-core--paint-text))
-      (emacs-redisplay-core--paint-text
+    (when (and backend frame (fboundp 'emacs-tui-backend--cup))
+      (emacs-cc-menu-1--paint-text
        backend frame row column text (emacs-cc-menu-1--face face))
       t)))
 
 (defun emacs-cc-menu-1--restore-menu-region (top row-count)
-  "Restore TOP through ROW-COUNT menu rows from cached window matrices."
-  (let ((handle nemacs-main--redisplay)
-        (frame nemacs-main--frame)
-        (restored nil))
-    (if (and (consp handle)
-             (eq (car handle) 'emacs-redisplay-handle)
-             (fboundp 'emacs-redisplay-core--get-matrix)
-             (fboundp 'emacs-redisplay-core-flush-frame))
-        (progn
-          ;; Refresh the cached rows before forcing the exposed region back
-          ;; onto the terminal.  Direct menu painting does not update these
-          ;; matrices, so an unchanged render would otherwise stay clean.
-          (when (fboundp 'emacs-redisplay-redisplay)
-            (condition-case nil
-                (emacs-redisplay-redisplay handle)
-              (error nil)))
-          (dolist (window (emacs-window-window-list))
-            (when (and (emacs-window-p window)
-                       (emacs-window-leaf-p window))
-              (let* ((matrix (emacs-redisplay-core--get-matrix handle window))
-                     (edges (emacs-window-window-edges window))
-                     (window-top (nth 1 edges))
-                     (height (and matrix
-                                  (emacs-redisplay-glyph-matrix-height matrix)))
-                     (dirty (and matrix
-                                 (emacs-redisplay-glyph-matrix-dirty-rows
-                                  matrix))))
-                (when (and height dirty)
-                  (let ((first (max top window-top))
-                        (last (min (+ top row-count)
-                                   (+ window-top height))))
-                    (while (< first last)
-                      (aset dirty (- first window-top) t)
-                      (setq first (1+ first))
-                      (setq restored t)))))))
-          (emacs-redisplay-core-flush-frame handle frame)
-          (when (and (not restored) (> row-count 0)
-                     (fboundp 'nemacs-main--repaint-tui))
-            (when (boundp 'nemacs-main--repaint-hint)
-              (setq nemacs-main--repaint-hint nil))
-            (nemacs-main--repaint-tui))
-          restored)
-      (when (fboundp 'nemacs-main--repaint-tui)
-        (when (boundp 'nemacs-main--repaint-hint)
-          (setq nemacs-main--repaint-hint nil))
-        ;; Panes are emitted straight to the terminal, so the canvas still
-        ;; holds the text underneath.  Mark the covered canvas rows dirty;
-        ;; the flush then rewrites them from the canvas.
-        (when (and frame (fboundp 'emacs-tui-backend-frame-dirty-rows))
-          (let ((dirty (ignore-errors (emacs-tui-backend-frame-dirty-rows frame)))
-                (row top))
-            (when (bool-vector-p dirty)
-              (while (and (< row (+ top row-count)) (< row (length dirty)))
-                (when (>= row 0) (aset dirty row t))
-                (setq row (1+ row))))))
-        (nemacs-main--repaint-tui)
-        (when (and frame (fboundp 'emacs-tui-backend-canvas-flush)
-                   (boundp 'nemacs-main--backend) nemacs-main--backend)
-          (ignore-errors
-            (emacs-tui-backend-canvas-flush nemacs-main--backend frame)))
-        ;; The menu row is emitted directly as well; repaint it.
-        (clrhash emacs-cc-menu-1--menu-bar-paint-cache)
-        (ignore-errors (emacs-cc-menu-1--paint-menu-bar))))))
+  "Repaint the ROW-COUNT screen rows from TOP that a menu pane covered."
+  (let ((frame nemacs-main--frame))
+    (when (fboundp 'nemacs-main--repaint-tui)
+      (when (boundp 'nemacs-main--repaint-hint)
+        (setq nemacs-main--repaint-hint nil))
+      ;; Panes are emitted straight to the terminal, so the canvas still
+      ;; holds the text underneath.  Mark the covered canvas rows dirty;
+      ;; the flush then rewrites them from the canvas.
+      (when (and frame (fboundp 'emacs-tui-backend-frame-dirty-rows))
+        (let ((dirty (ignore-errors (emacs-tui-backend-frame-dirty-rows frame)))
+              (row top))
+          (when (bool-vector-p dirty)
+            (while (and (< row (+ top row-count)) (< row (length dirty)))
+              (when (>= row 0) (aset dirty row t))
+              (setq row (1+ row))))))
+      (nemacs-main--repaint-tui)
+      (when (and frame (fboundp 'emacs-tui-backend-canvas-flush)
+                 (boundp 'nemacs-main--backend) nemacs-main--backend)
+        (ignore-errors
+          (emacs-tui-backend-canvas-flush nemacs-main--backend frame)))
+      ;; The menu row is emitted directly as well; repaint it.
+      (clrhash emacs-cc-menu-1--menu-bar-paint-cache)
+      (ignore-errors (emacs-cc-menu-1--paint-menu-bar)))))
 
 (defun emacs-cc-menu-1--paint-menu-bar (&optional frame)
   "Paint the TTY menu bar row if FRAME reserves one."
@@ -679,12 +640,10 @@ PREFIX contains parent menu events and DEPTH is zero at the top pane."
                         ((plist-get item :enabled) 'tty-menu-enabled-face)
                         (t 'tty-menu-disabled-face)))
                  (available (max 0 (min pane-width (- width column))))
-                 (padded (if (fboundp 'emacs-redisplay-core--pad-row)
-                             (emacs-redisplay-core--pad-row text available)
-                           (concat text
-                                   (make-string
-                                    (max 0 (- available (string-width text)))
-                                    ?\s)))))
+                 (padded (concat text
+                                 (make-string
+                                  (max 0 (- available (string-width text)))
+                                  ?\s))))
             (emacs-cc-menu-1--draw row column padded face)))
         (setq row (1+ row) index (1+ index))))))
 

@@ -7448,8 +7448,9 @@ so their movement and property changes can invalidate retained rows."
                   (setq j (1+ j)))
                 (when (< j length)
                   (when (memq (aref format j) '(?p ?P ?l ?c ?C))
-                    (cl-pushnew (aref format j) codes))
-                  (setq i (1+ j))))
+                    (cl-pushnew (aref format j) codes)))
+                ;; "-%-" ends inside the construct: leave it in any case.
+                (setq i (1+ j)))
             (setq i (1+ i))))
         codes))
      ((symbolp format)
@@ -16637,6 +16638,31 @@ selected window once and emitting one observable row write."
                text))))
   (emacs-redisplay-flush-frame handle frame)
   t)
+
+;;;; --- current-handle slot -------------------------------------------
+
+(defvar emacs-redisplay--current-handle nil
+  "Active redisplay handle for unprefixed trigger functions.
+Set via `emacs-redisplay-set-current-handle'; nil means no
+trigger fires (= early bootstrap or after shutdown).")
+
+(defun emacs-redisplay-set-current-handle (handle)
+  "Bind the substrate's current redisplay handle to HANDLE.
+
+HANDLE must satisfy `emacs-redisplay-handlep' or be nil.  Returns
+HANDLE.  After this call, the unprefixed trigger functions
+(`force-mode-line-update' etc.) will operate on HANDLE."
+  (cond
+   ((null handle)
+    (setq emacs-redisplay--current-handle nil))
+   ((emacs-redisplay-handlep handle)
+    (setq emacs-redisplay--current-handle handle))
+   (t (signal 'emacs-redisplay-bad-handle (list handle))))
+  handle)
+
+(defun emacs-redisplay-current-handle ()
+  "Return the currently-bound redisplay handle, or nil."
+  emacs-redisplay--current-handle)
 
 (provide 'emacs-redisplay)
 (when (fboundp 'nelisp--repr) (require 'emacs-redisplay-builtins))

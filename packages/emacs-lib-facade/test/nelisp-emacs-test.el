@@ -29,7 +29,7 @@
     emacs-project
     emacs-elisp-eval
     emacs-ielm
-    emacs-redisplay-core
+    emacs-redisplay
     files-standalone-buffer
     emacs-redisplay
     emacs-font-lock-builtins
@@ -1201,7 +1201,7 @@ process (an earlier file may legitimately load a lazy feature)."
                    emacs-elisp-mode
                    emacs-font-lock
                    emacs-ielm
-                   emacs-redisplay-core
+                   emacs-redisplay
                    emacs-syntax-table
                    emacs-tui-backend
                    emacs-tui-event
@@ -1473,7 +1473,7 @@ process (an earlier file may legitimately load a lazy feature)."
                      nemacs-loaddefs
                      emacs-elisp-eval
                      emacs-ielm
-                     emacs-redisplay-core
+                     emacs-redisplay
                      files-standalone-buffer
                      emacs-redisplay
                      emacs-font-lock-builtins

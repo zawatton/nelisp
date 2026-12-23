@@ -58,31 +58,6 @@
     (defalias 'display-line-numbers-mode #'emacs-redisplay-display-line-numbers-mode)
     (put 'display-line-numbers-mode 'emacs-stub-bulk nil)))
 
-;;;; --- current-handle slot -------------------------------------------
-
-(defvar emacs-redisplay--current-handle nil
-  "Active redisplay handle for unprefixed trigger functions.
-Set via `emacs-redisplay-set-current-handle'; nil means no
-trigger fires (= early bootstrap or after shutdown).")
-
-(defun emacs-redisplay-set-current-handle (handle)
-  "Bind the substrate's current redisplay handle to HANDLE.
-
-HANDLE must satisfy `emacs-redisplay-handlep' or be nil.  Returns
-HANDLE.  After this call, the unprefixed trigger functions
-(`force-mode-line-update' etc.) will operate on HANDLE."
-  (cond
-   ((null handle)
-    (setq emacs-redisplay--current-handle nil))
-   ((emacs-redisplay-handlep handle)
-    (setq emacs-redisplay--current-handle handle))
-   (t (signal 'emacs-redisplay-bad-handle (list handle))))
-  handle)
-
-(defun emacs-redisplay-current-handle ()
-  "Return the currently-bound redisplay handle, or nil."
-  emacs-redisplay--current-handle)
-
 (defun emacs-redisplay-mark-current-buffer-windows-dirty ()
   "Invalidate cached matrices for windows showing the current buffer.
 Return nil, like GNU's `set-buffer-redisplay'.  Do not select windows or

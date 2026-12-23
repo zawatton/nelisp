@@ -509,8 +509,7 @@ is relative to `nelisp-bootstrap-repo-root'."
     ;; `file-coding-system-alist' (emacs-cc-coding-2).
     "jka-cmpr-hook.el"
     ;; Interactive TTY glyph rendering must follow the mode/default variables.
-    "emacs-redisplay.el"
-    "emacs-redisplay-core.el")
+    "emacs-redisplay.el")
   "Local src files inserted after buffer/face substrates are available.")
 
 (defvar nelisp-bootstrap-vendor-extra-files
@@ -1683,12 +1682,6 @@ local path; other names with a directory part are vendor files."
           (setq anchor file))))
     ;; Keep standalone bootstrap providers ahead of the consumers that
     ;; still load them at top level.
-    (let ((redisplay-core (nelisp-bootstrap--package-file "emacs-redisplay-core.el"))
-          (window (nelisp-bootstrap--package-file "emacs-window.el")))
-      (when (and (member redisplay-core out)
-                 (member window out))
-        (setq out (nelisp-bootstrap--insert-before
-                   window redisplay-core (delete window out)))))
     (let ((compat (nelisp-bootstrap--package-file "nelisp-emacs-compat.el"))
           (window (nelisp-bootstrap--package-file "emacs-window.el")))
       (when (and (member compat out)

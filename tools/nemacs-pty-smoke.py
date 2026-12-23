@@ -616,6 +616,134 @@ def run_scenario(args):
     return 0 if result['passed'] else 1
 
 
+def run_nw_edit(args):
+    """Drive `bin/nemacs-nw -Q' as a user does: type, visit, save and quit.
+
+    A first session starts with FILE and --eval and must show the file and
+    run the form; the second one edits and saves from *scratch*.
+
+    Every step waits for its own visible or on-disk effect, so a launcher that
+    starts no TUI, or one that accepts keys without painting, fails at the
+    step that broke.
+    """
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('redisplay_layout', args.lib / 'tools/redisplay-layout-parity.py')
+    layout = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(layout)
+    work = Path(tempfile.mkdtemp(prefix='nw-edit-', dir=args.output))
+    target, home = work / 'edited.txt', work / 'home'
+    home.mkdir()
+    target.write_bytes(b'')
+    given, marker = work / 'given.txt', work / 'evaluated'
+    given.write_bytes(b'line of the given file\n')
+    form = '(write-region "ran" nil %s)' % json.dumps(str(marker))
+    pid = master = terminal = raw = status = None
+    failure, done_steps = None, []
+
+    deadline = None
+
+    def spawn(*extra):
+        nonlocal pid, master, terminal, raw, status, deadline
+        argv = [str(args.lib / 'bin/nemacs-nw'), '-Q', *extra]
+        pid, master = pty.fork()
+        if pid == 0:
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+            resource.setrlimit(resource.RLIMIT_STACK, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
+            os.chdir(work)
+            os.environ.update(HOME=str(home), TERM='xterm-256color', LC_ALL='C.UTF-8',
+                              COLUMNS='80', LINES='24', NELISP_BIN=args.binary,
+                              NEMACS_DISABLE_COLD_CACHE='1')
+            os.execv(argv[0], argv)
+        status, deadline = None, time.monotonic() + args.timeout
+        os.set_blocking(master, False)
+        terminal, raw = layout.Screen(80, 24), bytearray()
+
+
+    def shown():
+        return '\n'.join(''.join(cell[0] for cell in row).rstrip() for row in terminal.grid)
+
+    def pump():
+        nonlocal status
+        if select.select([master], [], [], 0.02)[0]:
+            try:
+                chunk = os.read(master, 65536)
+            except OSError as error:
+                if error.errno not in (errno.EIO, errno.EAGAIN):
+                    raise
+                chunk = b''
+            if chunk:
+                raw.extend(chunk)
+                terminal.feed(chunk)
+            elif status is None:
+                time.sleep(0.02)
+        if status is None:
+            exited, value = os.waitpid(pid, os.WNOHANG)
+            if exited:
+                status = value
+
+    def step(label, keys, predicate, seconds=60):
+        nonlocal failure
+        if failure:
+            return
+        if keys:
+            os.write(master, keys)
+        limit = min(deadline, time.monotonic() + seconds)
+        while not predicate():
+            if status is not None or time.monotonic() >= limit:
+                # Collect what the editor wrote before it exited.
+                for _ in range(5):
+                    pump()
+                if predicate():
+                    break
+                failure = '%s: %s' % (label, 'editor exited' if status is not None else 'timed out')
+                return
+            pump()
+        done_steps.append(label)
+
+    painted = lambda: b'\x1b[?1049h' in raw and re.search(rb'\x1b\[\?25h\x1b\[[0-9]+;[0-9]+H', raw) is not None
+
+    def reap():
+        if status is None:
+            os.killpg(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+        os.close(master)
+
+    spawn('--eval', form, str(given))
+    try:
+        step('FILE and --eval', b'',
+             lambda: painted() and 'line of the given file' in shown() and marker.exists(), 90)
+        step('C-x C-c after FILE', b'\x18\x03', lambda: status is not None)
+        if failure:
+            print('nw-edit screen at failure:\n' + shown(), flush=True)
+    finally:
+        reap()
+    spawn()
+    try:
+        step('start', b'', lambda: painted() and '*scratch*' in shown(), 90)
+        step('type in *scratch*', b'typed by the pty', lambda: 'typed by the pty' in shown())
+        step('C-x C-f', b'\x18\x06' + os.fsencode(target) + b'\r',
+             lambda: any('edited.txt' in line and '--' in line for line in shown().split('\n')[:-1]))
+        step('insert', TEXT.replace(b'\n', b'\r'),
+             lambda: 'Hello from the real nemacs PTY.' in shown() and 'Second line.' in shown())
+        step('C-x C-s', b'\x18\x13', lambda: target.read_bytes() == TEXT)
+        step('C-x C-c', b'\x18\x03', lambda: status is not None)
+    finally:
+        reap()
+    code = None if status is None else os.waitstatus_to_exitcode(status)
+    if failure is None and code != 0:
+        failure = 'C-x C-c: exit status %s' % code
+    if failure is None and target.read_bytes() != TEXT:
+        failure = 'saved file differs'
+    (args.output / 'nw-edit.raw').write_bytes(raw)
+    result = dict(case='nw-edit', passed=failure is None, failure=failure,
+                  steps=done_steps, exit=code)
+    print(json.dumps(result, sort_keys=True), flush=True)
+    if failure:
+        print('nw-edit screen at failure:\n' + shown(), flush=True)
+    print('nemacs-pty-smoke: %s (nw-edit)' % ('PASS' if failure is None else 'FAIL'))
+    return 0 if failure is None else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--lib', type=Path, default=ROOT)
@@ -627,17 +755,19 @@ def main():
                         help='Per-editor deadline (default: 20 seconds, 180 for scenario).')
     parser.add_argument('--host-reference', action='store_true')
     parser.add_argument('--emacs', default=os.environ.get('EMACS', 'emacs'))
-    parser.add_argument('--group', choices=['wait', 'launcher', 'scenario'])
+    parser.add_argument('--group', choices=['wait', 'launcher', 'scenario', 'nw-edit'])
     parser.add_argument('--diagnostic', action='store_true')
     parser.add_argument('--case', choices=['all', 'edit-save-quit', 'timers', 'sit-for', 'process-wait', 'idle-repeat', 'sleep-pending', 'accept-timer', 'read-event', 'launcher-no-emacs', 'launcher-stale'], default='all')
     args = parser.parse_args()
     if args.timeout is None:
-        args.timeout = 180 if args.group == 'scenario' else 20
+        args.timeout = {'scenario': 180, 'nw-edit': 240}.get(args.group, 20)
     args.lib, args.output = args.lib.resolve(), args.output.resolve()
     args.binary = str(Path(args.binary).resolve())
     args.output.mkdir(parents=True, exist_ok=True)
     if args.group == 'scenario':
         return run_scenario(args)
+    if args.group == 'nw-edit':
+        return run_nw_edit(args)
     image = args.image
     if args.host_reference:
         image = args.lib / 'unused-host-image'
