@@ -83849,6 +83849,17 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                    (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))
                (seq (ptr-write-u64 (+ (nl_word_payload state) 8) (* 8 8) (+ (* character 4) 1))
                     -4)))))))
+    ;; The context's cursor (byte offset, character index) starts at START, so
+    ;; a search does not count characters from the start of the text.  SB is
+    ;; a logical byte offset of the subject, as POS in `m5_rx_syntax_at'.
+    (defun m5_rx_syntax_seed (context sb start)
+      (if (= (nl_val_tag context) 8)
+          (if (>= (nl_vector_length context) 9)
+              (let* ((slots (+ (nl_word_payload context) 8)))
+                (seq (ptr-write-u64 slots (* 1 8) (+ (* sb 4) 1))
+                     (ptr-write-u64 slots (* 2 8) (+ (* start 4) 1))))
+            0)
+        0))
     (defun m5_rx_gap_find (tp needle bytes sb last)
       (let* ((i sb) (answer -1))
         (seq
@@ -84619,7 +84630,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                        ;; The checks above proved this capture slot exists.
                                        (if (= (logand pflags 48) 0) 0
                                          (seq
-                                          (setq rx_syntax_context (nl_vector_slot_word capw ,nelisp-rx-context-syntax-state-slot))))
+                                          (setq rx_syntax_context (nl_vector_slot_word capw ,nelisp-rx-context-syntax-state-slot))
+                                          (m5_rx_syntax_seed rx_syntax_context sb start)))
                                        ;; Always written; see `m5_rx_buffer_search'.
                                        (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
                                        (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
@@ -85385,8 +85397,10 @@ for the wide repeat body, shared here and by the gap executor."
                         (setq captured t)
                         `(seq
                           (if (= (logand pflags 48) 0) 0
-                            (setq rx_syntax_context
-                                  (nl_vector_slot_word capw ,nelisp-standalone--rx-syntax-context-slot)))
+                            (seq
+                             (setq rx_syntax_context
+                                   (nl_vector_slot_word capw ,nelisp-standalone--rx-syntax-context-slot))
+                             (m5_rx_syntax_seed rx_syntax_context sb start)))
                           ,form))
                        ((eq (car form) 'quote) form)
                        (t (mapcar #'walk form)))))

@@ -5072,6 +5072,27 @@ without any writer running.  An alias or default for `syntax-table' or
        (aref nelisp--current-buffer 9) keys (1- (point-min)) (1- (point-max))))
      (t (not (text-property-not-all (point-min) (point-max) 'syntax-table nil))))))
 
+(defvar nlre--nat-unsafe (make-hash-table :test 'eq :weakness 'key)
+  "Per program, [BUFFER TICK CLASS-KEY GENERATION END] of a failed proof.
+Reusing it only selects the property route, which reads the live properties,
+so it ignores where the question starts.  Success is never remembered here.
+Only buffers with a `syntax-propertize-function' are remembered.")
+
+(defun nlre--nat-unsafe-p (buffer program end)
+  "Whether the proof for PROGRAM already failed in BUFFER up to END or less."
+  (let ((m (gethash program nlre--nat-unsafe)))
+    (and m (eq (aref m 0) buffer) (eql (aref m 1) (aref buffer 11))
+         (eq (aref m 2) nlre--nat-cls-key)
+         (eql (aref m 3) nlre--syntax-cache-generation)
+         (>= end (aref m 4)))))
+
+(defun nlre--nat-unsafe-note (buffer program end)
+  "Remember that the proof for PROGRAM failed in BUFFER up to END; return nil."
+  (puthash program (vector buffer (aref buffer 11) nlre--nat-cls-key
+                           nlre--syntax-cache-generation end)
+           nlre--nat-unsafe)
+  nil)
+
 (defun nlre--nat-class-properties-safe-p (program &optional search-end from)
   "Whether the native class program can use buffer-global syntax.
 SEARCH-END and FROM bound the text the proof covers, as for
@@ -5084,7 +5105,19 @@ SEARCH-END and FROM bound the text the proof covers, as for
                     (null (aref nelisp--current-buffer 9)))
                (nlre--nat-syntax-keys-absent-p)))
       (and (stringp program)
-           (nlre--nat-syntax-properties-safe-p program search-end from))))
+           (let* ((buffer nelisp--current-buffer)
+                  (end (and buffer (or (and (integerp search-end) search-end)
+                                       (1+ (aref buffer 14))))))
+             (and (not (and buffer (nlre--nat-unsafe-p buffer program end)))
+                  (or (nlre--nat-syntax-properties-safe-p program search-end from)
+                      ;; Remember it only where text is propertized lazily: other
+                      ;; modes (CC) get answers which depend on FROM.  A refusal
+                      ;; for narrowing, overlays or pending text is not a verdict.
+                      (and buffer syntax-propertize-function
+                           (>= syntax-propertize--done end)
+                           (not (aref buffer 7)) (not (aref buffer 8))
+                           (null (nelisp-buffer-overlays buffer))
+                           (nlre--nat-unsafe-note buffer program end))))))))
 
 (defun nlre--nat-cls-ensure (entry &optional search-end from)
   "Ready the syntax maps ENTRY reads; POSIX uses its validated cache owner.

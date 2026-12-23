@@ -170,3 +170,26 @@
                     (list (and (looking-at re) (sp-md))
                           (and (re-search-forward re nil t) (sp-md))
                           (sp-forward re)))))))))
+
+;; Matches far from the start of a multibyte buffer, with the gap in front of,
+;; inside and behind them; forward, backward and `looking-at'.
+(setq sp-mode 'word)
+(dolist (gap '(1 3000 3998 4003 4009 6000))
+  (dolist (re '("\\_<[a-z@:éö日本]+\\_>" "\\<\\sw+\\>" "h\\S-+d\\_>"))
+    (sp-try (list 'seed gap re)
+            (lambda ()
+              (with-temp-buffer
+                (dotimes (i 1000) (insert (if (= (% i 3) 0) "héllo@wörld " "日本:x@ \n")))
+                (set-syntax-table emacs-lisp-mode-syntax-table)
+                (setq-local syntax-propertize-function #'sp-propertize)
+                (setq-local parse-sexp-lookup-properties t)
+                (syntax-propertize (point-max))
+                (goto-char (min gap (point-max))) (insert "x") (delete-char -1)
+                (let (out)
+                  (goto-char 3990)
+                  (dotimes (_ 5) (and (re-search-forward re nil t) (push (sp-md) out)))
+                  (goto-char 4060)
+                  (dotimes (_ 5) (and (re-search-backward re nil t) (push (sp-md) out)))
+                  (dolist (p '(3998 4005 4008 4017 4024))
+                    (goto-char p) (push (and (looking-at re) (sp-md)) out))
+                  out))))))
