@@ -389,3 +389,10 @@ fmt-prin-symbol	5000	47268	verify
 fmt-prin-list	5000	50332	verify
 fmt-concat	5000	914	verify
 fmt-pad	5000	5422	verify
+# rxcall1, measured on 2ef581a7a with Callgrind 3.24.0.
+rxcall-forward	20000	14770	verify
+rxcall-backward	20000	33082	verify
+rxcall-looking-at	20000	6584	verify
+rxcall-string-hit	20000	12324	verify
+rxcall-string-miss	20000	8474	verify
+rxcall-string-p	20000	8274	verify
