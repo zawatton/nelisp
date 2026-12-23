@@ -84101,23 +84101,24 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; ASCII cache stores set objects, never bits: raw bool-vector edits remain
     ;; visible. Tagged-object access is the existing primitive's clause 1 work.
     (defun m5_rx_cat_bit (sc c category)
-      (let* ((table (ptr-read-u64 sc ,nelisp-rx-scratch-category-offset))
-             (set (if (< c 128)
+      (let* ((set (if (< c 128)
                       (nl_vector_slot_word (ptr-read-u64 sc ,nelisp-rx-scratch-category-ascii-offset) c)
-                    (m5_rx_category_set table (= (nl_val_tag table) 9)
-                                        (ptr-read-u64 sc ,nelisp-rx-scratch-category-wide-offset) c
-                                        (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)))))
+                    (let* ((table (ptr-read-u64 sc ,nelisp-rx-scratch-category-offset)))
+                      (m5_rx_category_set table (= (nl_val_tag table) 9)
+                                          (ptr-read-u64 sc ,nelisp-rx-scratch-category-wide-offset) c
+                                          (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))))))
         (if (= set 0) -2 (nk_chars_category_member set category))))
     (defun m5_rx_cat (pp pc tp pos lim huni sc)
       (if (>= pos lim) 0
         (let* ((b (heap-read-u8 tp pos))
-               (dec (if (= huni 1)
-                        (+ (* (if (< b 128) b (+ b 4194048)) 8) 1)
-                      (nl_gb_dec tp pos lim)))
-               (bit (if (< dec 0) -2 (m5_rx_cat_bit sc (sar dec 3) (m5_rx_w pp (+ pc 1))))))
-          (if (and (= huni 0) (>= b 128) (< b 192)) 0
-          (if (< bit 0) -2
-            (if (= bit (m5_rx_w pp (+ pc 2))) 0 (logand dec 7)))))))
+               (dec (if (< b 128) (+ (* b 8) 1)
+                      (if (= huni 1) (+ (* (+ b 4194048) 8) 1)
+                        (if (< b 192) 0 (nl_gb_dec tp pos lim))))))
+          (if (= dec 0) 0
+            (let* ((bit (if (< dec 0) -2
+                          (m5_rx_cat_bit sc (sar dec 3) (m5_rx_w pp (+ pc 1))))))
+              (if (< bit 0) -2
+                (if (= bit (m5_rx_w pp (+ pc 2))) 0 (logand dec 7))))))))
     ;; GNU filters starts through the live canonical case table. In
     ;; particular, Unicode -> ASCII mappings cannot be assumed from downcase
     ;; names or Unicode properties (GNU may leave Kelvin / long s unchanged).
@@ -84136,7 +84137,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
       (let* ((entry (m5_rx_w pp 3))
              (pc (if (= (m5_rx_w pp entry) 31) (+ entry 2) entry))
              (b (heap-read-u8 tp pos))
-             (dec (if (= huni 1) (+ (* b 8) 1) (nl_gb_dec tp pos lim)))
+             (dec (if (or (< b 128) (= huni 1)) (+ (* b 8) 1)
+                    (nl_gb_dec tp pos lim)))
              (c (sar dec 3))
              (folded (if (= (logand (m5_rx_w pp 2) 4) 0) c (m5_rx_cat_fold sc c))))
         (if (and (= huni 1) (>= b 128))
@@ -84816,9 +84818,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                 (seq
                  (while (and (< i lb) (= done 0))
                    (let* ((byte (heap-read-u8 tp i))
-                          (decoded (if (= huni 1)
-                                       (+ (* (if (< byte 128) byte (+ byte 4194048)) 8) 1)
-                                     (nl_gb_dec tp i lb)))
+                          (decoded (if (< byte 128) (+ (* byte 8) 1)
+                                     (if (= huni 1) (+ (* (+ byte 4194048) 8) 1)
+                                       (nl_gb_dec tp i lb))))
                           (set (if (< decoded 0) 0
                                  (m5_rx_category_set table legacy sets (sar decoded 3) env)))
                           (box (if (= set 0) 0 (nl_word_payload set)))
