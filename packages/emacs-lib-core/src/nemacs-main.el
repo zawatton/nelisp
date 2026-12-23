@@ -357,12 +357,9 @@ restored process then creates its own live terminal handles."
                          prompt initial default hist read keymap)
                       ;; A wrapped prompt grew over window rows (GNU's
                       ;; mini-window grows); give them back on exit.
-                      (when (and (> nemacs-main--read-line-max-rows 1)
-                                 nemacs-main--redisplay
-                                 (fboundp 'emacs-redisplay-mark-frame-dirty))
-                        (ignore-errors
-                          (emacs-redisplay-mark-frame-dirty
-                           nemacs-main--redisplay)))))))
+                      (when (> nemacs-main--read-line-max-rows 0)
+                        (nemacs-main--read-line-erase
+                         nemacs-main--read-line-max-rows))))))
               emacs-minibuffer--key-fn
               (lambda (prompt)
                 (nemacs-main--read-line-repaint (or prompt "") "")
@@ -461,7 +458,13 @@ isn't available (= test fixtures, host driver in batch mode)."
              (fboundp 'emacs-tui-backend-enter-alt-screen))
     (condition-case _
         (emacs-tui-backend-enter-alt-screen nemacs-main--backend)
-      (error nil))))
+      (error nil)))
+  ;; The terminal and the resized canvas are blank now.  Matrices cached by
+  ;; an earlier paint count as flushed, so their rows would never be written
+  ;; again.
+  (when (and nemacs-main--redisplay
+             (fboundp 'emacs-redisplay-mark-frame-dirty))
+    (emacs-redisplay-mark-frame-dirty nemacs-main--redisplay)))
 
 (defun nemacs-main--ensure-menu-bar-lines ()
   "Initialize an absent menu-bar height from menu-bar-mode."
@@ -990,7 +993,11 @@ unbound (terminal function keys such as <return>) stay."
                 (cond
                  ((and (keymapp binding) (not (symbolp binding)))
                   (when (< (length key) 3) (walk binding key)))
-                 ((and binding (symbolp binding))
+                 ;; The TUI substitutes are closures, not symbols: left
+                 ;; in place they switch legacy buffers that redisplay
+                 ;; cannot paint.
+                 ((and binding (or (symbolp binding)
+                                   (memq binding nemacs-main--keymap-tui-callbacks)))
                   (let ((theirs (lookup-key gnu key)))
                     (when (and theirs (not (integerp theirs))
                                (not (eq theirs binding))
@@ -1471,6 +1478,28 @@ column."
           (setq row "" used 0))
         (setq row (concat row (string ch)) used (+ used w))))
     (nreverse (cons row rows))))
+
+(defun nemacs-main--read-line-erase (rows)
+  "Blank the bottom ROWS rows a finished prompt covered.
+GNU empties the echo area when the minibuffer exits.  The prompt was
+written past the canvas, so mark those rows for the next flush too."
+  (let* ((size (nemacs-main--tui-size))
+         (width (car size))
+         (height (cdr size))
+         (out ""))
+    (dotimes (i (min rows height))
+      (setq out (concat out "\e[" (number-to-string (- height i)) ";1H"
+                        (make-string width ?\s)))
+      (when (and nemacs-main--frame
+                 (fboundp 'emacs-tui-backend--mark-row-dirty))
+        (emacs-tui-backend--mark-row-dirty nemacs-main--frame
+                                           (- height i 1))))
+    (if (fboundp 'emacs-tui-backend-emit)
+        (emacs-tui-backend-emit out)
+      (princ out))
+    (when (and nemacs-main--redisplay
+               (fboundp 'emacs-redisplay-mark-frame-dirty))
+      (emacs-redisplay-mark-frame-dirty nemacs-main--redisplay))))
 
 (defun nemacs-main--read-line-repaint (prompt input)
   "Paint PROMPT and INPUT at the bottom of the active TUI frame.

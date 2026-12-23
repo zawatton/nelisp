@@ -704,7 +704,11 @@ def run_nw_edit(args):
 
     def reap():
         if status is None:
-            os.killpg(pid, signal.SIGKILL)
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                # The group is already gone; the child still needs reaping.
+                os.kill(pid, signal.SIGKILL)
             os.waitpid(pid, 0)
         os.close(master)
 
@@ -712,6 +716,17 @@ def run_nw_edit(args):
     try:
         step('FILE and --eval', b'',
              lambda: painted() and 'line of the given file' in shown() and marker.exists(), 90)
+        def settled():
+            # The first paint may be followed by a screen clear: look again
+            # once the editor has been quiet.
+            quiet, length = time.monotonic(), len(raw)
+            while time.monotonic() - quiet < 1.5 and status is None:
+                pump()
+                if len(raw) != length:
+                    quiet, length = time.monotonic(), len(raw)
+            return 'line of the given file' in shown()
+
+        step('FILE stays on screen', b'', settled)
         step('C-x C-c after FILE', b'\x18\x03', lambda: status is not None)
         if failure:
             print('nw-edit screen at failure:\n' + shown(), flush=True)
@@ -726,6 +741,18 @@ def run_nw_edit(args):
         step('insert', TEXT.replace(b'\n', b'\r'),
              lambda: 'Hello from the real nemacs PTY.' in shown() and 'Second line.' in shown())
         step('C-x C-s', b'\x18\x13', lambda: target.read_bytes() == TEXT)
+        mode = lambda name: any(name in line and '--' in line for line in shown().split('\n'))
+        step('C-x b other', b'\x18b*scratch*\r',
+             lambda: mode('*scratch*') and 'typed by the pty' in shown() and 'Second line.' not in shown())
+        step('C-x b back', b'\x18b\r',
+             lambda: mode('edited.txt') and 'Second line.' in shown() and mode('(Text')
+             and 'Switch to buffer' not in shown())
+        step('C-x 2', b'\x182', lambda: shown().count('Second line.') == 2)
+        step('C-x o', b'\x18o\x18b*scratch*\r', lambda: mode('*scratch*') and mode('edited.txt'))
+        step('C-x 1', b'\x181', lambda: not mode('edited.txt'))
+        step('M-x', b'\x1bxwhat-cursor-position\r', lambda: 'point=' in shown())
+        step('C-h f', b'\x08fcar\r', lambda: mode('*Help*'), 90)
+        step('C-x k', b'\x18k\r', lambda: not mode('*scratch*'))
         step('C-x C-c', b'\x18\x03', lambda: status is not None)
     finally:
         reap()
