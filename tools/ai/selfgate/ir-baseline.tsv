@@ -340,3 +340,5 @@ natcall-nativecall	20000	7693	window
 natcall-cons	20000	5947	window
 natcall-bind	20000	275481	window
 natcall-handler	20000	56312	window
+natcall-varref	20000	8387	window
+natcall-symbol-value	20000	8395	window
