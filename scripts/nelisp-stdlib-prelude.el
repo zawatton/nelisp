@@ -15323,6 +15323,23 @@ the new text inheriting by stickiness.  ROOT must be non-nil."
           (nelisp--tp-join (nelisp--tp-join (car p) (nelisp--tp-node len nil))
                            (cdr p)))))))
 
+(defun nelisp--tp-bare-p (buffer beg end)
+  "Non-nil when the intervals at BEG..END of BUFFER carry no property at all.
+BEG = END asks about the neighbours of an insertion.  Then no `read-only' or
+modification hook property can apply to the edit."
+  (let ((root (aref buffer 9)))
+    (or (null root)
+        (let ((size (aref root 4)) (s (1- beg)) (e (1- end)))
+          ;; `default-text-properties' applies to intervals with a nil plist too.
+          (and (null default-text-properties)
+               (= size (aref buffer 14))
+               (if (= s e)
+                   (and (or (= s 0) (null (aref (nelisp--tp-find root (1- s) nil) 3)))
+                        (or (= s size) (null (aref (nelisp--tp-find root s nil) 3))))
+                 (let ((node (nelisp--tp-find root s nelisp--tp-fsbox)))
+                   (and (null (aref node 3))
+                        (<= e (+ (aref nelisp--tp-fsbox 0) (aref node 2)))))))))))
+
 (defun nelisp--tp-split-in (n k len)
   "Insert LEN characters without properties at offset K of the tree N.
 K lies strictly inside one interval, which is cut in two around the new one,

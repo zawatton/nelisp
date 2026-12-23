@@ -723,6 +723,153 @@
                          (and (= pos at) (= (nl_word_length (ptr-read-u64 m 8)) 17)))
                      (ptr-write-u64 m 24 (+ pos delta)) 0)))
              (setq off (+ off 16)))))))
+    ;; Text-property tree changes of the native edits (node layout as at `nl_tp_find_run').
+    ;; Every function checks a whole path before the first write; stores go through
+    ;; `nl_tp_vset'.  Depth is bounded by 64.
+    (defun nl_gb_tp_node_ok (n)
+      (if (/= (nl_tp_vec_len n) 6) 0
+        (if (/= (logand (nl_tp_slot n 2) 3) 1) 0
+          (if (/= (logand (nl_tp_slot n 4) 3) 1) 0
+            (if (/= (logand (nl_tp_slot n 5) 3) 1) 0
+              (if (< (nl_tp_left_total (nl_tp_slot n 0)) 0) 0
+                (if (< (nl_tp_left_total (nl_tp_slot n 1)) 0) 0 1)))))))
+    ;; The nodes along the CHILD slot chain of N, which a join walks.
+    (defun nl_gb_tp_spine_ok (n child depth)
+      (if (= n 3) 1
+        (if (> depth 64) 0
+          (if (= (nl_gb_tp_node_ok n) 0) 0
+            (nl_gb_tp_spine_ok (nl_tp_slot n child) child (+ depth 1))))))
+    ;; How [K, K+CNT) of the tree N can be deleted: 1 inside one longer interval, 2 as one
+    ;; whole interval, 0 otherwise.
+    (defun nl_gb_tp_del_kind (n k cnt depth)
+      (if (> depth 64) 0
+        (if (= (nl_gb_tp_node_ok n) 0) 0
+          (let* ((lt (nl_tp_left_total (nl_tp_slot n 0))) (len (sar (nl_tp_slot n 2) 2)))
+            (if (< k lt) (nl_gb_tp_del_kind (nl_tp_slot n 0) k cnt (+ depth 1))
+              (if (>= k (+ lt len))
+                  (nl_gb_tp_del_kind (nl_tp_slot n 1) (- (- k lt) len) cnt (+ depth 1))
+                (if (< cnt len) (if (<= (+ (- k lt) cnt) len) 1 0)
+                  (if (if (= cnt len) (= k lt) 0)
+                      (if (= (nl_gb_tp_spine_ok (nl_tp_slot n 0) 1 depth) 0) 0
+                        (if (= (nl_gb_tp_spine_ok (nl_tp_slot n 1) 0 depth) 0) 0 2))
+                    0))))))))
+    ;; The whole tree may not become empty; the Lisp path clears the slot.
+    (defun nl_gb_tp_del_ok (root s cnt len)
+      (if (= root 3) 1
+        (if (/= (nl_tp_vec_len root) 6) 0
+          (if (/= (nl_tp_left_total root) len) 0
+            (if (>= cnt len) 0 (nl_gb_tp_del_kind root s cnt 0))))))
+    ;; `nelisp--tp-join' of the adjacent trees A and B.
+    (defun nl_gb_tp_join (a b)
+      (if (= a 3) b
+        (if (= b 3) a
+          (if (> (nl_tp_slot a 5) (nl_tp_slot b 5))
+              (seq (nl_tp_vset a 1 (nl_gb_tp_join (nl_tp_slot a 1) b)) (nl_tp_fix a) a)
+            (seq (nl_tp_vset b 0 (nl_gb_tp_join a (nl_tp_slot b 0))) (nl_tp_fix b) b)))))
+    ;; Delete [K, K+CNT) as `nl_gb_tp_del_kind' allowed: shrink the interval, or remove the
+    ;; whole one as `nelisp--tp-remove-node' does.  Return the new subtree.
+    (defun nl_gb_tp_del (n k cnt)
+      (let* ((l (nl_tp_slot n 0)) (lt (nl_tp_left_total l)) (len (sar (nl_tp_slot n 2) 2)))
+        (if (< k lt)
+            (seq (nl_tp_vset n 0 (nl_gb_tp_del l k cnt)) (nl_tp_fix n) n)
+          (if (>= k (+ lt len))
+              (seq (nl_tp_vset n 1 (nl_gb_tp_del (nl_tp_slot n 1) (- (- k lt) len) cnt))
+                   (nl_tp_fix n) n)
+            (if (< cnt len)
+                (seq (nl_tp_vset n 2 (+ (shl (- len cnt) 2) 1)) (nl_tp_fix n) n)
+              (nl_gb_tp_join l (nl_tp_slot n 1)))))))
+    ;; May a node go in at offset K of the tree N?  K must be an interval boundary.
+    (defun nl_gb_tp_attach_ok (n k depth)
+      (if (= n 3) 1
+        (if (> depth 64) 0
+          (if (= (nl_gb_tp_node_ok n) 0) 0
+            (let* ((lt (nl_tp_left_total (nl_tp_slot n 0))) (end (+ lt (sar (nl_tp_slot n 2) 2))))
+              (if (<= k lt) (nl_gb_tp_attach_ok (nl_tp_slot n 0) k (+ depth 1))
+                (if (>= k end) (nl_gb_tp_attach_ok (nl_tp_slot n 1) (- k end) (+ depth 1))
+                  0)))))))
+    ;; Attach the single node M at the boundary K: a treap insertion that rotates M up while
+    ;; its priority beats its parent's, as `nelisp--tp-attach-reference' does.
+    (defun nl_gb_tp_attach (n k m)
+      (if (= n 3) m
+        (let* ((l (nl_tp_slot n 0)) (lt (nl_tp_left_total l)) (end (+ lt (sar (nl_tp_slot n 2) 2))))
+          (if (<= k lt)
+              (let* ((c (nl_gb_tp_attach l k m)))
+                (seq
+                 (nl_tp_vset n 0 c)
+                 (if (if (= c m) (> (nl_tp_slot m 5) (nl_tp_slot n 5)) 0)
+                     (seq (nl_tp_vset n 0 (nl_tp_slot m 1)) (nl_tp_fix n)
+                          (nl_tp_vset m 1 n) (nl_tp_fix m) m)
+                   (seq (nl_tp_fix n) n))))
+            (let* ((c (nl_gb_tp_attach (nl_tp_slot n 1) (- k end) m)))
+              (seq
+               (nl_tp_vset n 1 c)
+               (if (if (= c m) (> (nl_tp_slot m 5) (nl_tp_slot n 5)) 0)
+                   (seq (nl_tp_vset n 1 (nl_tp_slot m 0)) (nl_tp_fix n)
+                        (nl_tp_vset m 0 n) (nl_tp_fix m) m)
+                 (seq (nl_tp_fix n) n))))))))
+    ;; Store ROOT as the tree of the buffer record R.
+    (defun nl_gb_tp_set_root (r root)
+      (if (= (ptr-read-u64 r 80) root) 0
+        (seq (wf_dirty_fx_vector_header (ptr-read-u64 r 0))
+             (ptr-write-u64 r 80 (nl_word_canon root)))))
+    ;; (nelisp--gb-delete-interval BUFFER N): `delete-char' for a BUFFER with a tree, for a
+    ;; caller that knows it has no indirect buffers.  t when done; nil with nothing changed
+    ;; when the range needs more than one interval shrunk or removed, or the leaf declines.
+    (defun nl_gb_delete_interval_prim_w (args env)
+      (if (/= (m5_list_len args 0) 2) 3
+        (let* ((b (nl_gb_record (wf_arg_word args 0))))
+          (if (= b 0) 3
+            (let* ((r (- b 6)) (h (nl_gb_ok r)))
+              (if (= h 0) 3
+                (nl_gb_delete_interval r h (wf_arg_word args 1))))))))
+    (defun nl_gb_delete_interval (r h x)
+      (let* ((blen (sar (ptr-read-u64 r 112) 2)) (len (sar (ptr-read-u64 r 120) 2))
+             (pend (ptr-read-u64 r 104)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+             (tick (ptr-read-u64 r 96))
+             (pt (if (= pend 3) (+ blen 1) (if (= (logand pend 3) 1) (sar pend 2) -9)))
+             (lo (if (= ns 3) 1 (if (= (logand ns 3) 1) (sar ns 2) -9)))
+             (hi (if (= ne 3) (+ len 1) (if (= (logand ne 3) 1) (sar ne 2) -9))))
+        (if (if (/= (ptr-read-u64 r 56) 3) 1
+              (if (/= (logand x 3) 1) 1 (/= (logand tick 3) 1))) 3
+          (if (if (< pt 1) 1 (if (< lo 1) 1 (if (> hi (+ len 1)) 1 (if (> pt hi) 1 (< pt lo))))) 3
+            (let* ((pos (+ pt (sar x 2))))
+              (if (if (< pos lo) 1 (> pos hi)) 3
+                (let* ((res (alloc-bytes 8 8)))
+                  (if (/= (nl_gb_delete_core res r h blen len pt (if (< pt pos) pt pos) (if (< pt pos) pos pt) tick) 0)
+                      3
+                    7))))))))
+    ;; (nelisp--gb-insert-node BUFFER NODE STRING): the plain native insertion of STRING at
+    ;; point of a BUFFER with a tree, NODE (made by the caller, no plist) becoming its interval.
+    ;; t when done; nil with nothing changed when point is inside an interval or any other
+    ;; condition of the leaf fails.
+    (defun nl_gb_insert_node_prim_w (args env)
+      (if (/= (m5_list_len args 0) 3) 3
+        (let* ((b (nl_gb_record (wf_arg_word args 0))))
+          (if (= b 0) 3
+            (let* ((r (- b 6)) (h (nl_gb_ok r)) (m (wf_arg_word args 1)))
+              (if (= h 0) 3
+                (nl_gb_insert_node r h m (wf_arg_word args 2)))))))) 
+    (defun nl_gb_insert_node (r h m s0)
+      (let* ((s (nl_gb_strw s0)) (root (ptr-read-u64 r 80))
+             (ne (ptr-read-u64 r 72)) (tick (ptr-read-u64 r 96)) (pend (ptr-read-u64 r 104))
+             (len (sar (ptr-read-u64 r 120) 2)))
+        (if (/= (logand s 7) 4) 3
+          (let* ((n (logand (ptr-read-u64 (- s 4) 0) 9223372036854775807))
+                 (p (if (= pend 3) (sar (ptr-read-u64 r 112) 2) (- (sar pend 2) 1))))
+            (if (if (/= (ptr-read-u64 r 56) 3) 1
+                  (if (/= (logand tick 3) 1) 1 (if (= ne 3) 0 (/= (logand ne 3) 1)))) 3
+              (if (if (= n 0) 1 (if (< p 0) 1 (> p len))) 3
+                (if (= (nl_gb_tp_node_ok m) 0) 3
+                  (if (if (/= (nl_tp_slot m 0) 3) 1
+                        (if (/= (nl_tp_slot m 1) 3) 1
+                          (if (/= (nl_tp_slot m 3) 3) 1 (/= (sar (nl_tp_slot m 2) 2) n)))) 3
+                    (if (if (/= (nl_tp_vec_len root) 6) 1 (/= (nl_tp_left_total root) len)) 3
+                      (if (= (nl_gb_tp_attach_ok root p 0) 0) 3
+                        (let* ((stk (alloc-bytes 8 8)) (res (alloc-bytes 8 8)))
+                          (seq
+                           (ptr-write-u64 stk 0 s)
+                           (if (/= (nl_gb_insert_run stk 1 1 res r h ne tick pend) 0) 3
+                             (seq (nl_gb_tp_set_root r (nl_gb_tp_attach root p m)) 7))))))))))))))
     ;; Plain string insert: overlays, intervals, and gap growth use Lisp.
     (defun nl_gb_insert_leaf (stk sp argc resw r h)
       (let* ((ne (ptr-read-u64 r 72)) (tick (ptr-read-u64 r 96))
@@ -931,11 +1078,14 @@
             -3
           (if (= s e)
               (seq (ptr-write-u64 resw 0 3) 0)
+            (if (= (nl_gb_tp_del_ok (ptr-read-u64 r 80) (- s 1) (- e s) len) 0) -3
             (let* ((delta (- e s)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
                    (np (if (<= pt s) pt (if (>= pt e) (- pt delta) s))))
               (seq
                (wf_dirty_escape)
                (nl_gb_delete_text r h (- s 1) (- e 1))
+               (if (= (ptr-read-u64 r 80) 3) 0
+                 (nl_gb_tp_set_root r (nl_gb_tp_del (ptr-read-u64 r 80) (- s 1) delta)))
                (if (= ns 3) 0
                  (let* ((om (sar ns 2)))
                    (ptr-write-u64 r 64 (+ (shl (if (<= om s) om (if (>= om e) (- om delta) s)) 2) 1))))
@@ -946,7 +1096,7 @@
                (ptr-write-u64 r 96 (+ tick 4))
                (ptr-write-u64 r 104 (if (= np s) 3 (+ (shl np 2) 1)))
                (ptr-write-u64 resw 0 3)
-               0))))))
+               0)))))))
     ;; Delete the characters at indexes [S, E) of the valid store H of record R: the gap moves to
     ;; E and grows over the range; the cache follows the text.
     (defun nl_gb_delete_text (r h s e)

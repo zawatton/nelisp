@@ -15541,6 +15541,8 @@ argument (reachability + in-arena bounds checks).")
     ;; proptree: the text-property tree descent (see `nl_tp_find_run').
     ((:lit "nelisp--tp-find") :word . (nl_tp_prim_w args env))
     ((:lit "nelisp--tp-attach") :word . (nl_tp_attach_prim_w args env))
+    ((:lit "nelisp--gb-insert-node") :word . (nl_gb_insert_node_prim_w args env))
+    ((:lit "nelisp--gb-delete-interval") :word . (nl_gb_delete_interval_prim_w args env))
     ((:lit "nelisp--tp-span") :word . (nl_tp_span_prim_w args env))
     ((:lit "nelisp--tp-seek") :word . (nl_tp_seek_prim_w args env))
     ;; bufedit: the gap buffer text (see `nl_gb_leaf_run' and `nl_gb_wprim').
@@ -50440,6 +50442,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       / < <= = > >= apply error format funcall make-closure max min nelisp--native-format nelisp-process-call-process
       nelisp-process-start nelisp-process-start-process nl-ffi-call record sort)
     ((2 . 2)
+      nelisp--gb-delete-interval
       nelisp--hash-set-index nelisp--hash-make nelisp--make-lisp-primitive
       nelisp--region-u8-ref nelisp--region-i64-ref
       narrow-to-region nelisp--gb-column delete-region buffer-substring buffer-substring-no-properties nelisp--gb-char nelisp--gb-move nelisp--gb-reserve nelisp--gb-insert
@@ -50479,6 +50482,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--syscall-path-int nelisp--syscall-path2 nelisp--syscall-utimes
       nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines
       nelisp--gb-find-nonascii nelisp--tp-find nelisp--tp-attach
+      nelisp--gb-insert-node
       nelisp-socket-poll ptr-write-u32 ptr-write-u64 ptr-write-u8 puthash
       set-char-table-extra-slot set-char-table-range)
     ((3 . 6)
@@ -57826,6 +57830,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "point" "point-min" "point-max" "goto-char" "buffer-size" "bobp" "eobp"
     "narrow-to-region" "widen"
     "nelisp--tp-find" "nelisp--tp-attach" "nelisp--tp-span" "nelisp--tp-seek"
+    "nelisp--gb-insert-node" "nelisp--gb-delete-interval"
     ;; bufedit: the gap buffer text
     "char-after" "char-before" "following-char" "preceding-char" "line-beginning-position"
     "line-end-position" "bolp" "eolp" "insert" "pos-bol" "pos-eol" "delete-region"

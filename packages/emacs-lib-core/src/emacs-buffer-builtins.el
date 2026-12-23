@@ -818,15 +818,17 @@ Read-only text is not checked here.  Reads the caller's
   (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
         emacs-buffer-builtins--interval-insert-in-front-hooks nil)
   (when (> start end) (let ((tmp start)) (setq start end end tmp)))
-  (if (= start end)
+  (cond
+   ((nelisp--tp-bare-p nelisp--current-buffer start end))
+   ((= start end)
       (progn
         (when (> start (point-min))
           (setq emacs-buffer-builtins--interval-insert-behind-hooks
                 (get-text-property (1- start) 'insert-behind-hooks)))
         (when (< start (point-max))
           (setq emacs-buffer-builtins--interval-insert-in-front-hooks
-                (get-text-property start 'insert-in-front-hooks))))
-    (unless inhibit-modification-hooks
+                (get-text-property start 'insert-in-front-hooks)))))
+   (t (unless inhibit-modification-hooks
       (let ((pos start) (prev nil) (hooks nil))
         (while (and pos (< pos end))
           (let ((mod (get-text-property pos 'modification-hooks)))
@@ -835,7 +837,7 @@ Read-only text is not checked here.  Reads the caller's
               (setq prev mod))
             (setq pos (text-property-not-all pos end 'modification-hooks mod))))
         (dolist (h (nreverse hooks))
-          (emacs-buffer-builtins--call-mod-hooks h start end))))))
+          (emacs-buffer-builtins--call-mod-hooks h start end)))))))
 
 (defun emacs-buffer-builtins--report-interval-modification (start end)
   "GNU `report_interval_modification': run the pending insert hooks."
@@ -968,6 +970,38 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
   '(and (eq buffer-undo-list t)
         (emacs-buffer-builtins--quiet-edit-p)))
 
+(defun emacs-buffer-builtins--bare-delete-p (n)
+  "Whether deleting N characters at point needs no change protocol.
+The buffer has intervals, but the deleted text carries no property, the undo
+list is off and nothing is to be notified."
+  (and (eq buffer-undo-list t)
+       (null buffer-read-only)
+       (null combine-after-change-calls)
+       (null emacs-buffer-builtins--after-change-buffer)
+       (null emacs-buffer-builtins--indirect-made)
+       (or inhibit-modification-hooks
+           (and (null before-change-functions) (null after-change-functions)
+                (not (emacs-buffer-builtins--first-change-p))
+                (null emacs-buffer-builtins--interval-insert-behind-hooks)
+                (null emacs-buffer-builtins--interval-insert-in-front-hooks)
+                (null (nelisp-buffer-overlays nelisp--current-buffer))))
+       (nelisp-buffer-text-properties nelisp--current-buffer)
+       (let ((pos (+ (point) n)))
+         (and (/= n 0) (<= (point-min) pos) (<= pos (point-max))
+              (nelisp--tp-bare-p nelisp--current-buffer
+                                 (min pos (point)) (max pos (point)))))))
+
+(defun emacs-buffer-builtins--delete-bare-char (n)
+  "Delete N characters that `emacs-buffer-builtins--bare-delete-p' accepted."
+  (when (and (< -2 n 2) (fboundp 'undo-auto-amalgamate))
+    (undo-auto-amalgamate))
+  (let* ((buffer nelisp--current-buffer)
+         (tick (nelisp-buffer-tick buffer))
+         (lo (min (point) (+ (point) n))))
+    (if (nelisp--gb-delete-interval buffer n)
+        (nelisp--syntax-keys-shift buffer tick (1- lo) (- (abs n)))
+      (emacs-buffer-builtins--delete-char-next n))))
+
 (defun emacs-buffer-builtins--insert-arg-length (arg)
   (if (stringp arg) (length arg) 1))
 
@@ -1000,6 +1034,29 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
       (let ((inhibit-modification-hooks t)) (funcall orig arg))))
   nil)
 
+(defun emacs-buffer-builtins--insert-interval (args)
+  "Insert ARGS, one plain string, natively as an interval of its own.
+For a buffer with intervals and nothing to notify, record or inherit.
+Return nil, with nothing done, when that does not apply."
+  (let ((string (car args))
+        (buffer nelisp--current-buffer))
+    (and (eq buffer-undo-list t)
+         (null (cdr args))
+         (stringp string)
+         (nelisp-buffer-text-properties buffer)
+         (not nelisp--tp-inherit)
+         (null emacs-buffer-builtins--indirect-made)
+         (null (gethash string nelisp--tp-string-properties))
+         (nelisp--tp-bare-p buffer (point) (point))
+         (let ((tick (nelisp-buffer-tick buffer))
+               (pos (1- (point)))
+               (len (length string)))
+           (when (nelisp--gb-insert-node buffer (nelisp--tp-node len nil) string)
+             (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
+                   emacs-buffer-builtins--interval-insert-in-front-hooks nil)
+             (nelisp--syntax-keys-shift buffer tick pos len)
+             t)))))
+
 (defun emacs-buffer-builtins--public-insert-args (orig args)
   "Insert ARGS through ORIG with GNU's notifications."
   (cond
@@ -1012,16 +1069,19 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
         (and (null before-change-functions) (null after-change-functions)
              (not (emacs-buffer-builtins--first-change-p))
              (null (nelisp-buffer-overlays nelisp--current-buffer))))
-    (if (and (nelisp-buffer-text-properties nelisp--current-buffer)
-             (or (null (cdr args)) (not inhibit-modification-hooks)))
+    (cond
+     ((and (eq orig 'emacs-buffer-builtins--insert-next)
+           (emacs-buffer-builtins--insert-interval args)))
+     ((and (nelisp-buffer-text-properties nelisp--current-buffer)
+           (or (null (cdr args)) (not inhibit-modification-hooks)))
         (let ((pt (point)))
           (emacs-buffer-builtins--verify-interval-modification pt pt)
           (if (and (not inhibit-modification-hooks)
                    (or emacs-buffer-builtins--interval-insert-behind-hooks
                        emacs-buffer-builtins--interval-insert-in-front-hooks))
               (emacs-buffer-builtins--public-insert-each orig args)
-            (let ((inhibit-modification-hooks t)) (apply orig args))))
-      (emacs-buffer-builtins--public-insert-each orig args)))
+            (let ((inhibit-modification-hooks t)) (apply orig args)))))
+     (t (emacs-buffer-builtins--public-insert-each orig args))))
    (t (emacs-buffer-builtins--public-insert-each orig args))))
 
 ;; insdel.c prepare_to_modify_buffer_1 starts with Fbarf_if_buffer_read_only:
@@ -1058,7 +1118,9 @@ around START blocks it according to `front-sticky' and `rear-nonsticky'.
 Otherwise every part of START..END must be writable.  `category' supplies
 the properties too, except where GNU reads the plist directly."
   ;; No text properties at all: GNU returns at once (no intervals).
-  (when (nelisp-buffer-text-properties nelisp--current-buffer)
+  (when (and (nelisp-buffer-text-properties nelisp--current-buffer)
+             (not (nelisp--tp-bare-p nelisp--current-buffer
+                                     (min start end) (max start end))))
     (progn
       (when (> start end) (setq start (prog1 end (setq end start))))
       (let ((inhibit (and (boundp 'inhibit-read-only) inhibit-read-only)))
@@ -1440,8 +1502,11 @@ The native deletion updates the native intervals but not the sidecar that
             (when (and (< -2 n 2) (fboundp 'undo-auto-amalgamate))
               (undo-auto-amalgamate))
             (emacs-buffer-builtins--delete-char-next n))
-        (emacs-buffer-builtins--public-delete-char
-         #'emacs-buffer-builtins--delete-char-next n killflag)))
+        (if (and (null killflag) (fixnump n)
+                 (emacs-buffer-builtins--bare-delete-p n))
+            (emacs-buffer-builtins--delete-bare-char n)
+          (emacs-buffer-builtins--public-delete-char
+           #'emacs-buffer-builtins--delete-char-next n killflag))))
     (defalias 'delete-char
       (symbol-function 'emacs-buffer-builtins--delete-char-wrapper))))
 
