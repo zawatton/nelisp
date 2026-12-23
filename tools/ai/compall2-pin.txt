@@ -420,3 +420,6 @@ nelisp--replace-match-undo
 delete-and-extract-region
 nelisp-comp--spill-lap
 nelisp--copy-file-times
+nelisp-backtrace--hidden-p
+nelisp-backtrace--select
+backtrace-frame--internal

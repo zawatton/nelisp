@@ -33463,15 +33463,24 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
 ;; The private operation returns copied Lisp data plus frame handles (the index of the
 ;; activation record, which stays valid while the frame is below the current depth).
 ;; Public argument checking, BASE selection and callbacks stay in Lisp.
-(defun nelisp-backtrace--snapshot ()
-  (let ((raw (nelisp--env-globals-op 'backtrace 0 nil)) (frames nil))
-    (dolist (frame raw)
+(defun nelisp-backtrace--hidden-p (frame)
+  "Non-nil when FRAME belongs to the backtrace functions themselves."
+  (or (= (aref frame 5) 1)
       (let ((function (aref frame 2)))
-        (unless (or (= (aref frame 5) 1)
-                    (and (symbolp function)
-                     (or (eq function 'nelisp--env-globals-op)
-                         (string-prefix-p "nelisp-backtrace--" (symbol-name function)))))
-          (push frame frames))))
+        (and function (symbolp function)
+             (get function 'nelisp-backtrace--hidden)))))
+(dolist (function '(nelisp--env-globals-op nelisp-backtrace--hidden-p
+                    nelisp-backtrace--snapshot nelisp-backtrace--index
+                    nelisp-backtrace--base nelisp-backtrace--select
+                    nelisp-backtrace--require-frame nelisp-backtrace--flags
+                    nelisp-backtrace--apply))
+  (put function 'nelisp-backtrace--hidden t))
+
+(defun nelisp-backtrace--snapshot ()
+  (let ((frames nil))
+    (dolist (frame (nelisp--env-globals-op 'backtrace 0 nil))
+      (unless (nelisp-backtrace--hidden-p frame)
+        (push frame frames)))
     (nreverse frames)))
 
 (defun nelisp-backtrace--index (level)
@@ -33492,7 +33501,26 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
 
 (defun nelisp-backtrace--select (level base)
   (nelisp-backtrace--index level)
-  (nth level (nelisp-backtrace--base (nelisp-backtrace--snapshot) base)))
+  (if (consp base)
+      (nth level (nelisp-backtrace--base (nelisp-backtrace--snapshot) base))
+    ;; Look only at the frames up to the selected one.
+    (let ((frames (nelisp--env-globals-op 'backtrace 0 nil))
+          (target (and base (indirect-function base t)))
+          (searching base) (found nil))
+      (while (and frames (not found))
+        (let ((frame (car frames)))
+          (unless (nelisp-backtrace--hidden-p frame)
+            (when (and searching
+                       (let ((function (aref frame 2)))
+                         (or (eq function base)
+                             (eq target (indirect-function function t)))))
+              (setq searching nil))
+            (unless searching
+              (if (= level 0)
+                  (setq found frame)
+                (setq level (1- level))))))
+        (setq frames (cdr frames)))
+      found)))
 
 (defun nelisp-backtrace--require-frame (level base)
   (or (nelisp-backtrace--select level base)
