@@ -53,8 +53,10 @@ LATE-LOAD has to be non-nil when loading for deferred compilation."
              (equal stamp (aref previous 1))
              (eq obarray (aref previous 2)))
         ;; This admitted unit's only top-level effect is a defun. Publish it
-        ;; again so reloads still replace redefinitions and record history.
-        (emacs-cc-comp-2--publish filename (aref previous 3)))
+        ;; again through the same history-recording definer used by defalias.
+        (let ((callable (aref previous 4)))
+          (nl-afset (aref previous 3) callable)
+          (puthash filename callable comp-loaded-comp-units-h)))
        ((string-empty-p filename)
         (signal 'native-lisp-file-inconsistent (list filename)))
        ((not (file-exists-p filename))
@@ -96,7 +98,8 @@ LATE-LOAD has to be non-nil when loading for deferred compilation."
                              (equal (subr-arity function) '(0 . 0))
                              (equal stamp (emacs-cc-comp-2--leaf-stamp filename)))
                     (setq emacs-cc-comp-2--last-leaf
-                          (vector filename stamp obarray registration)))
+                          (vector filename stamp obarray
+                                  (plist-get registration :name) function)))
                   function)
               ;; A completed LIMPLE top-level run can return nil. The suffix
               ;; loader needs a success value to record the native load.

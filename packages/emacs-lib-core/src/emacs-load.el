@@ -4396,42 +4396,43 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
      ((not (emacs-load--regular-file-p resolved))
       (if noerror nil
         (signal 'file-error (list "Cannot open load file" resolved))))
-     ((and (eq (aref resolved (1- (length resolved))) ?n)
-           (string-suffix-p ".eln" resolved))
-      (emacs-load--load-eln resolved nil))
      (t
-      (let* ((elc-path (string-suffix-p ".elc" resolved))
-             ;; GNU can recognize a compiled header in a file of any name.
-             ;; Read the bytes once before deciding how to decode them.
-             (source (if (and elc-path (fboundp 'nelisp--syscall-read-file))
-                         ;; The raw reader already returns the unibyte form
-                         ;; used for compiled source and its doc offsets.
-                         (nelisp--syscall-read-file resolved t)
-                       (emacs-load--read-file-string resolved t)))
-             ;; As in GNU Fload, publish the resolved init file before
-             ;; executing it, including when evaluation subsequently fails.
-             (_init-file (when (and source (eq user-init-file t))
-                           (setq user-init-file resolved)))
-             (version (and (stringp source) (emacs-load--elc-version source)))
-             (compiled (and version (or elc-path (> version 1)
-                                        (string-suffix-p ".elc.gz" resolved)))))
-        (cond
-         ((null source)
-          (if noerror nil
-            (signal 'file-error (list "read error" resolved))))
-         (compiled
-          (if (and (not noninteractive)
-                   (bound-and-true-p after-init-time)
-                   (bound-and-true-p native-comp-jit-compilation)
-                   (not (bound-and-true-p purify-flag))
-                   (not (bound-and-true-p load-no-native))
-                   (emacs-load--jit-backend-available-p)
-                   (string-suffix-p ".elc" resolved)
-                   ;; An explicit .elc request asks for bytecode only.
-                   (not (and requested (string-suffix-p ".elc" requested))))
-              (emacs-load--eval-jit-elc source resolved version)
-            (emacs-load--eval-elc source resolved version)))
-         (t (nelisp--load-resolved-source source resolved)))))))
+      (let ((elc-path (string-suffix-p ".elc" resolved)))
+        (if (and (not elc-path)
+                 (eq (aref resolved (1- (length resolved))) ?n)
+                 (string-suffix-p ".eln" resolved))
+            (emacs-load--load-eln resolved nil)
+          (let* (;; GNU can recognize a compiled header in a file of any name.
+                 ;; Read the bytes once before deciding how to decode them.
+                 (source (if (and elc-path (fboundp 'nelisp--syscall-read-file))
+                             ;; The raw reader already returns the unibyte form
+                             ;; used for compiled source and its doc offsets.
+                             (nelisp--syscall-read-file resolved t)
+                           (emacs-load--read-file-string resolved t)))
+                 ;; As in GNU Fload, publish the resolved init file before
+                 ;; executing it, including when evaluation subsequently fails.
+                 (_init-file (when (and source (eq user-init-file t))
+                               (setq user-init-file resolved)))
+                 (version (and (stringp source) (emacs-load--elc-version source)))
+                 (compiled (and version (or elc-path (> version 1)
+                                            (string-suffix-p ".elc.gz" resolved)))))
+            (cond
+             ((null source)
+              (if noerror nil
+                (signal 'file-error (list "read error" resolved))))
+             (compiled
+              (if (and (not noninteractive)
+                       (bound-and-true-p after-init-time)
+                       (bound-and-true-p native-comp-jit-compilation)
+                       (not (bound-and-true-p purify-flag))
+                       (not (bound-and-true-p load-no-native))
+                       (emacs-load--jit-backend-available-p)
+                       (string-suffix-p ".elc" resolved)
+                       ;; An explicit .elc request asks for bytecode only.
+                       (not (and requested (string-suffix-p ".elc" requested))))
+                  (emacs-load--eval-jit-elc source resolved version)
+                (emacs-load--eval-elc source resolved version)))
+             (t (nelisp--load-resolved-source source resolved)))))))))
 
   (defun nelisp--load-resolved-source (source resolved)
     "Prepare and evaluate Lisp source read from RESOLVED."
@@ -4709,7 +4710,7 @@ Explicit .eln loads work with either setting.")
 
   (defun emacs-load--find-eln (file elc nosuffix)
     "Find the native replacement for ELC requested as FILE, if eligible.
-Return a pair of the artifact and its source."
+Return the artifact path, its cache name, and its source."
     (let ((disabled (or (bound-and-true-p load-no-native)
                         (and (eq (aref file (1- (length file))) ?c)
                              (string-suffix-p ".elc" file)))))
@@ -4743,7 +4744,7 @@ Return a pair of the artifact and its source."
                                          (not (emacs-load--prefer-file-p
                                                elc elc-probe candidate probe)))
                                 (setq eln candidate)))))
-                        (and eln (cons eln source)))))
+                        (and eln (list eln name source)))))
                 (file-error nil)))))))))
 
   (defun emacs-load--load-eln (eln elc)
@@ -4774,8 +4775,7 @@ Return a pair of the artifact and its source."
     "Try the native replacement for ELC and run its after-load forms."
     (let ((candidate (emacs-load--find-eln file elc nosuffix)))
       (when (and candidate (emacs-load--load-eln (car candidate) elc))
-        (puthash (file-name-nondirectory (car candidate)) (cdr candidate)
-                 comp-eln-to-el-h)
+        (puthash (cadr candidate) (caddr candidate) comp-eln-to-el-h)
         (when (fboundp 'nelisp--after-load-feature)
           (do-after-load-evaluation elc))
         t)))
@@ -5270,7 +5270,6 @@ access modes."
               (if handler
                   (funcall handler 'load resolved noerror nomessage t)
                 (or (and nelisp-load-eln-swap (not magic)
-                         (eq (aref resolved (1- (length resolved))) ?c)
                          (emacs-load--try-eln file resolved nosuffix))
                     (nelisp--load-resolved-file resolved noerror file)))))
            (noerror nil)
