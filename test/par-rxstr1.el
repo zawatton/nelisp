@@ -32,6 +32,10 @@
  'trim
  (split-string " a ; ; b " "[;]+" t " +"))
 
+(par-rxstr1-print 'split-captured-separator
+                  (let ((fields (split-string "a  b   c" "\\([ ]+\\)")))
+                    (list fields (match-data))))
+
 (with-temp-buffer
   (insert "mark")
   (goto-char 2)
