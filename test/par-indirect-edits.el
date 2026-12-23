@@ -1,7 +1,8 @@
 ;;; par-indirect-edits.el --- an edit through either buffer of a base/indirect pair  -*- lexical-binding: t; -*-
 (defvar ib-ops
  (list (cons 'delete-char-back (lambda () (delete-char -2))) (cons 'delete-char-kill (lambda () (delete-char 1 t))) (cons 'delete-region (lambda () (delete-region 3 5)))
-  (cons 'insert (lambda () (insert "xy" ?z))) (cons 'before-markers (lambda () (insert-before-markers "xy"))) (cons 'bytecode (byte-compile (lambda () (delete-char -1))))
+  (cons 'insert (lambda () (insert "xy" ?z))) (cons 'before-markers (lambda () (insert-before-markers "xy"))) 
+  (cons 'bytecode (byte-compile (lambda () (delete-char -1))))
   (cons 'insert-char-inherit (lambda () (insert-char ?y 3 t))) (cons 'insert-byte (lambda () (insert-byte 65 2)))
   (cons 'downcase (lambda () (goto-char 2) (insert "ZZ") (downcase-region 1 (point-max)))) (cons 'downcase-word (lambda () (insert "QQ") (backward-char 2) (downcase-word 1)))
   (cons 'capitalize (lambda () (capitalize-region 1 (point-max)))) (cons 'capitalize-word (lambda () (capitalize-word 1)))
