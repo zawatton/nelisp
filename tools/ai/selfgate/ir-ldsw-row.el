@@ -1,4 +1,7 @@
 ;;; ir-ldsw-row.el --- Warm suffixless native load fixture -*- lexical-binding: t; -*-
+;; Rows compile their loops at run time.  The saved image has GNU's nil
+;; default, which would turn every loop variable into a dynamic one.
+(setq-default lexical-binding t)
 
 (defvar nelisp-load-eln-swap)
 (declare-function pcf-ir-request nil (which))

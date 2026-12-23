@@ -1,4 +1,7 @@
 ;;; ir-rows.el --- public Ir rows for the lane self-gate  -*- lexical-binding: t; -*-
+;; Rows compile their loops at run time.  The saved image has GNU's nil
+;; default, which would turn every loop variable into a dynamic one.
+(setq-default lexical-binding t)
 
 ;; Each row is a function `selfgate-ROW' taking an iteration count N.
 ;; lane-selfgate.sh runs every row twice under callgrind, with N = 0 and
