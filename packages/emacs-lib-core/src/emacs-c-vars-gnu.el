@@ -480,7 +480,7 @@
 (if (boundp 'multiple-terminals-merge-keyboards) (internal--define-uninitialized-variable 'multiple-terminals-merge-keyboards) (condition-case nil (defvar multiple-terminals-merge-keyboards nil) (error nil)))
 (if (boundp 'mwheel-coalesce-scroll-events) (internal--define-uninitialized-variable 'mwheel-coalesce-scroll-events) (condition-case nil (defvar mwheel-coalesce-scroll-events t) (error nil)))
 (if (boundp 'native-comp-enable-subr-trampolines) (internal--define-uninitialized-variable 'native-comp-enable-subr-trampolines) (condition-case nil (defvar native-comp-enable-subr-trampolines nil) (error nil)))
-(if (boundp 'native-comp-jit-compilation) (internal--define-uninitialized-variable 'native-comp-jit-compilation) (condition-case nil (defvar native-comp-jit-compilation t) (error nil)))
+(if (boundp 'native-comp-jit-compilation) (internal--define-uninitialized-variable 'native-comp-jit-compilation) (condition-case nil (defvar native-comp-jit-compilation nil) (error nil)))
 (if (boundp 'network-coding-system-alist) (internal--define-uninitialized-variable 'network-coding-system-alist) (condition-case nil (defvar network-coding-system-alist nil) (error nil)))
 (if (boundp 'next-screen-context-lines) (internal--define-uninitialized-variable 'next-screen-context-lines) (condition-case nil (defvar next-screen-context-lines 2) (error nil)))
 (if (boundp 'next-selection-coding-system) (internal--define-uninitialized-variable 'next-selection-coding-system) (condition-case nil (defvar next-selection-coding-system nil) (error nil)))
