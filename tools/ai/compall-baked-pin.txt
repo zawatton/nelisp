@@ -463,3 +463,27 @@ nelisp--syntax-ready-before
 nelisp--syntax-skip-forward
 nelisp--gb-find-nonascii-reference
 nelisp--syntax-propertize-at
+# r178e: the short edit path and its helpers
+emacs-buffer-builtins--short-insert
+emacs-buffer-builtins--short-insert-do
+emacs-buffer-builtins--short-delete
+emacs-buffer-builtins--short-delete-do
+emacs-buffer-builtins--short-delete-text
+emacs-buffer-builtins--tame-text-p
+emacs-buffer-builtins--tame-plist-p
+emacs-buffer-builtins--insert-cleared
+emacs-buffer-builtins--record-cleared
+emacs-buffer-builtins--run-before-change
+emacs-buffer-builtins--run-after-change
+emacs-buffer-builtins--delete-checked
+emacs-buffer-builtins--record-replaced-properties
+emacs-buffer-builtins--replaced-intervals
+emacs-buffer-builtins--insert-interval
+emacs-buffer-builtins--bare-delete-p
+emacs-buffer-builtins--delete-bare-char
+emacs-buffer-builtins--case-region-checked
+emacs-buffer-builtins--shared-delete-char
+emacs-buffer-builtins--shared-insert-char
+emacs-buffer-builtins--run-change-hook
+emacs-buffer-builtins--delete-char-other
+files--insert-checked

@@ -410,3 +410,7 @@ nlre--nat-pending-search
 nlre--nat-pending-looking-at
 nlre--nat-unsafe-p
 nlre--nat-unsafe-note
+# r178e: replace-match and the bare interval test
+nelisp--tp-bare-p
+nelisp--replace-match-region
+nelisp--replace-match-undo

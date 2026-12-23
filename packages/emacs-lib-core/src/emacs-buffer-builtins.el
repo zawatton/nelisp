@@ -1056,6 +1056,35 @@ list is off and nothing is to be notified."
               (nelisp--tp-bare-p nelisp--current-buffer
                                  (min pos (point)) (max pos (point)))))))
 
+(defun emacs-buffer-builtins--delete-char-other (n killflag)
+  "`delete-char' of N characters when the plain native deletion does not apply.
+Apart from the wrapper, so that its variables do not enlarge the frame that
+every plain deletion sets up."
+  (cond
+   ;; cmds.c Fdelete_char: with KILLFLAG it is `kill-forward-chars', which
+   ;; kills PT..PT+N (`args-out-of-range' outside the accessible text).
+   ((and killflag (fixnump n))
+    (when (and (< -2 n 2) (fboundp 'undo-auto-amalgamate))
+      (undo-auto-amalgamate))
+    (kill-region (point) (+ (point) n))
+    nil)
+   ((and (null killflag) (fixnump n)
+         (emacs-buffer-builtins--bare-delete-p n))
+    (emacs-buffer-builtins--delete-bare-char n))
+   ((and (null killflag) (fixnump n) (/= n 0)
+         (let ((other (+ (point) n)))
+           (and (<= (point-min) other) (<= other (point-max))
+                (emacs-buffer-builtins--short-delete
+                 (min (point) other) (max (point) other) n))))
+    ;; `delete-char' returns nil.
+    nil)
+   (t
+    (emacs-buffer-builtins--public-delete-char
+     (if emacs-buffer-builtins--indirect-made
+         #'emacs-buffer-builtins--shared-delete-char
+       #'emacs-buffer-builtins--delete-char-next)
+     n killflag))))
+
 (defun emacs-buffer-builtins--delete-bare-char (n)
   "Delete N characters that `emacs-buffer-builtins--bare-delete-p' accepted."
   (when (and (< -2 n 2) (fboundp 'undo-auto-amalgamate))
@@ -1830,16 +1859,7 @@ nil with nothing done when the short path does not apply."
         (symbol-function 'delete-char)))
     (defun emacs-buffer-builtins--delete-char-wrapper (n &optional killflag)
       "`delete-char' running the change hooks."
-      (cond
-       ;; cmds.c Fdelete_char: with KILLFLAG it is `kill-forward-chars', which
-       ;; kills PT..PT+N (`args-out-of-range' outside the accessible text).
-       ((and killflag (fixnump n))
-        (when (and (< -2 n 2) (fboundp 'undo-auto-amalgamate))
-          (undo-auto-amalgamate))
-        (kill-region (point) (+ (point) n))
-        nil)
-       (t
-        (if (and (null killflag) (fixnump n)
+      (if (and (null killflag) (fixnump n)
                (emacs-buffer-builtins--plain-edit-p))
           (progn
             ;; The command-loop bookkeeping can affect other buffers' undo
@@ -1847,19 +1867,7 @@ nil with nothing done when the short path does not apply."
             (when (and (< -2 n 2) (fboundp 'undo-auto-amalgamate))
               (undo-auto-amalgamate))
             (emacs-buffer-builtins--delete-char-next n))
-        (if (and (null killflag) (fixnump n)
-                 (emacs-buffer-builtins--bare-delete-p n))
-            (emacs-buffer-builtins--delete-bare-char n)
-          (unless (and (null killflag) (fixnump n) (/= n 0)
-                       (let ((other (+ (point) n)))
-                         (and (<= (point-min) other) (<= other (point-max))
-                              (emacs-buffer-builtins--short-delete
-                               (min (point) other) (max (point) other) n))))
-          (emacs-buffer-builtins--public-delete-char
-           (if emacs-buffer-builtins--indirect-made
-               #'emacs-buffer-builtins--shared-delete-char
-             #'emacs-buffer-builtins--delete-char-next)
-           n killflag)))))))
+        (emacs-buffer-builtins--delete-char-other n killflag)))
     (defalias 'delete-char
       (symbol-function 'emacs-buffer-builtins--delete-char-wrapper))))
 
@@ -4366,7 +4374,11 @@ off here.  The registers are read again after the before hooks."
           (setq buffer-undo-list
                 (cons (cons old (if (= point-before beg) (- beg) beg))
                       buffer-undo-list))))
-        (when intervals
+        ;; A replacement with intervals of its own is grafted as it is: nothing
+        ;; is cleared.  The text of a `\\N' or `\\&' expansion has none.
+        (when (and intervals
+                   (not (and (gethash newtext nelisp--tp-string-properties)
+                             (or literal (not (string-search "\\" newtext))))))
           (emacs-buffer-builtins--record-replaced-properties
            intervals beg (- new-end end end (- beg))))
         nil))))

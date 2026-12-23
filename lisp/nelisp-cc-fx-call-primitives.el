@@ -870,6 +870,13 @@
                            (ptr-write-u64 stk 0 s)
                            (if (/= (nl_gb_insert_run stk 1 1 res r h ne tick pend) 0) 3
                              (seq (nl_gb_tp_set_root r (nl_gb_tp_attach root p m)) 7))))))))))))))
+    ;; What a change of N characters adds to the tick word: insdel.c modiff_incr,
+    ;; elogb (N) + 1, shifted as a fixnum.  Nothing for no characters.
+    (defun nl_gb_modiff (n)
+      (let* ((v n) (inc 0))
+        (seq
+         (while (> v 0) (seq (setq inc (+ inc 4)) (setq v (sar v 1))))
+         inc)))
     ;; Plain string insert: overlays, intervals, and gap growth use Lisp.
     (defun nl_gb_insert_leaf (stk sp argc resw r h)
       (let* ((ne (ptr-read-u64 r 72)) (tick (ptr-read-u64 r 96))
@@ -905,14 +912,15 @@
                          (ptr-write-u64 r 104 3)))
                   (let* ((d (ptr-read-u64 h 24)) (p (sar (ptr-read-u64 r 144) 2))
                          (blen (sar (ptr-read-u64 r 112) 2))
-                         (k 0) (kc 0) (j 0) (bad 0) (wd 0))
+                         (k 0) (kc 0) (j 0) (bad 0) (wd 0) (mt 0))
                     (seq
                      (while (if (= bad 0) (< j argc) 0)
                        (let* ((w (heap-read-u64 (+ stk (* (+ (- sp argc) j) 8)) 0))
                               (n (nl_gb_put d (+ p k) (- w 4) uni)))
                          (if (< n 0) (setq bad 1)
                            (seq (setq k (+ k n))
-                                (setq kc (+ kc (logand (ptr-read-u64 (- w 4) 0) 9223372036854775807)))
+                                (let* ((nc (logand (ptr-read-u64 (- w 4) 0) 9223372036854775807)))
+                                  (seq (setq kc (+ kc nc)) (setq mt (+ mt (nl_gb_modiff nc)))))
                                 (setq j (+ j 1))
                                 (if (= uni 1) 0 (if (= (nl_gb_wide_p (- w 4)) 1) (setq wd 1) 0))))))
                      (if (= bad 1) -3
@@ -931,7 +939,7 @@
                             (ptr-write-u64 r 152 (+ (shl (+ zb k) 2) 1))
                             (if (= ne 3) 0 (ptr-write-u64 r 72 (+ ne (shl kc 2))))
                             (ptr-write-u64 r 40 7)
-                            (ptr-write-u64 r 96 (+ tick (shl argc 2)))
+                            (ptr-write-u64 r 96 (+ tick mt))
                             (ptr-write-u64 resw 0 3)
                             0))))))))))))
     ;; Line start and line end positions (the bodies of ids 54, 55) for the forward-line loops.
@@ -1093,7 +1101,7 @@
                  (let* ((om (sar ne 2)))
                    (ptr-write-u64 r 72 (+ (shl (if (<= om s) om (if (>= om e) (- om delta) s)) 2) 1))))
                (ptr-write-u64 r 40 7)
-               (ptr-write-u64 r 96 (+ tick 4))
+               (ptr-write-u64 r 96 (+ tick (nl_gb_modiff delta)))
                (ptr-write-u64 r 104 (if (= np s) 3 (+ (shl np 2) 1)))
                (ptr-write-u64 resw 0 3)
                0)))))))
@@ -1200,7 +1208,7 @@
                                             (ptr-write-u64 r 152 (+ (shl (+ zb nb) 2) 1))
                                             (if (= ne 3) 0 (ptr-write-u64 r 72 (+ ne (shl count 2))))
                                             (ptr-write-u64 r 40 7)
-                                            (ptr-write-u64 r 96 (+ tick 4))
+                                            (ptr-write-u64 r 96 (+ tick (nl_gb_modiff count)))
                                             (ptr-write-u64 resw 0 3)
                                             0)))))))))))))))))))))
     ;; Whether the three bytes at I (first byte X) are a character that is certainly two
