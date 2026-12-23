@@ -30084,28 +30084,31 @@ reflects the table's current contents."
 Only the percent character's properties cover the replacement.  Argument
 intervals override those properties, and an interval ending at the old
 argument end extends over right padding (textprop.c:2123)."
-  (let ((props (text-properties-at position template))
-        (intervals (and source (nelisp--tp-list
-                                (gethash source nelisp--tp-string-properties) 0))))
-    (when (or props source)
-      (setq body (copy-sequence body))
-      (set-text-properties 0 (length body) props body))
-    (when source
-      (let* ((start (if (gethash template nelisp--tp-string-properties) 0 (or offset 0)))
-             (size (- (length body) start)) (old-size (length source)))
-        (dolist (iv intervals)
-          (let ((lo (nth 0 iv))
-                (hi (if (= (nth 1 iv) old-size) size (min size (nth 1 iv)))))
-            (when (< lo hi)
-              ;; GNU installs argument properties before the remaining format
-              ;; keys.  Preserve that observable plist order as well as values.
-              (let ((combined (copy-sequence (nth 2 iv))) (tail props))
-                (while tail
-                  (unless (plist-member combined (nelisp--primitive-car tail))
-                    (setq combined (append combined (list (nelisp--primitive-car tail) (nelisp--primitive-car (nelisp--primitive-cdr tail))))))
-                  (setq tail (cddr tail)))
-                (set-text-properties (+ start lo) (+ start hi) combined body))))))))
-  body)
+  (let ((props (text-properties-at position template)))
+    ;; A field that still is its source keeps its own intervals through
+    ;; concat. Rebuild them when padding, truncation, or the template
+    ;; changes the field.
+    (when (or props (and source (not (eq body source))))
+      (let ((intervals (and source (nelisp--tp-list
+                                    (gethash source nelisp--tp-string-properties) 0))))
+        (setq body (copy-sequence body))
+        (set-text-properties 0 (length body) props body)
+        (when source
+          (let* ((start (if (gethash template nelisp--tp-string-properties) 0 (or offset 0)))
+                 (size (- (length body) start)) (old-size (length source)))
+            (dolist (iv intervals)
+              (let ((lo (nth 0 iv))
+                    (hi (if (= (nth 1 iv) old-size) size (min size (nth 1 iv)))))
+                (when (< lo hi)
+                  ;; GNU installs argument properties before the remaining format
+                  ;; keys.  Preserve that observable plist order as well as values.
+                  (let ((combined (copy-sequence (nth 2 iv))) (tail props))
+                    (while tail
+                      (unless (plist-member combined (nelisp--primitive-car tail))
+                        (setq combined (append combined (list (nelisp--primitive-car tail) (nelisp--primitive-car (nelisp--primitive-cdr tail))))))
+                      (setq tail (cddr tail)))
+                    (set-text-properties (+ start lo) (+ start hi) combined body)))))))))
+    body))
 
 (defun nelisp--format-prin1 (arg)
   "Serialize a propertized string as GNU's %S does."

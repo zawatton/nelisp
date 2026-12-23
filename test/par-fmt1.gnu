@@ -35,6 +35,7 @@ character-range (wrong-type-argument "Wrong type argument: characterp, -1")
 template-type (wrong-type-argument "Wrong type argument: stringp, ['x]")
 large-width 300
 template-props ("x  abc" nil 6 ((face bold) (face bold) (face bold) (face bold) (face bold) (face bold)))
+template-props-unpadded ("xabc" nil 4 ((face bold) (face bold) (face bold) (face bold)))
 arg-props ("xabc  " nil 6 (nil (face bold) (face bold) (face bold) (face bold) (face bold)))
 column-width ("   漢" t 6 (nil nil nil nil))
 multibyte-character ("漢" t 3 (nil))
