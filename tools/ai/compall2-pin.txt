@@ -414,3 +414,6 @@ nlre--nat-unsafe-note
 nelisp--tp-bare-p
 nelisp--replace-match-region
 nelisp--replace-match-undo
+
+# Reuse the core extraction primitive from the kill path.
+delete-and-extract-region

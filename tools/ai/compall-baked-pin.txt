@@ -488,3 +488,8 @@ emacs-buffer-builtins--run-change-hook
 emacs-buffer-builtins--delete-char-other
 files--insert-checked
 emacs-buffer-builtins--short-delete-hooked
+
+# Compile the retained GNU kill and yank policy around the buffer primitives.
+kill-new
+insert-for-yank
+insert-for-yank-1
