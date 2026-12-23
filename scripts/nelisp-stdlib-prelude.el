@@ -28670,10 +28670,13 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
             (let ((next-from whole-e))
               ;; Keep the rest of the whole match when replacing a subgroup,
               ;; and the character skipped to advance after an empty match.
-              (setq pieces (cons (substring string me next-from)
-                                 (cons (if fixedcase text (nelisp--rris-case matched text))
-                                       (cons (substring string from mb) pieces)))
-                    from next-from))))
+              (let* ((suffix (unless (eq me next-from)
+                               (substring string me next-from)))
+                     (replacement (if fixedcase text (nelisp--rris-case matched text)))
+                     (prefix (substring string from mb)))
+                (setq pieces (cons replacement (cons prefix pieces)))
+                (when suffix (push suffix pieces))
+                (setq from next-from)))))
         (setq pieces (cons (substring string from l) pieces))
         (apply #'concat (nreverse pieces))))))
 (unless (fboundp 'nelisp--base64-value)
