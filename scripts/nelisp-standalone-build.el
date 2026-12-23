@@ -29571,9 +29571,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; Some baked cells and held primitive values retain a legacy builtin
       ;; token. The current target, not its caller's symbol, proves identity.
       (let* ((name (nl_eic_builtin_name target)))
-        (if (and (/= name 0) (= (symbol-name-eq name "apply") 1)
-                 (= (nl_val_tag (nl_cons_cdr_word (nl_cons_cdr_word target))) 0))
-            (wf_bytecode_try_apply_words env fw mem fi argc)
+        (if (and (/= name 0) (= (symbol-name-eq name "apply") 1))
+            (let* ((tail (nl_cons_cdr_word (nl_cons_cdr_word target))))
+              (if (if (= tail 3) 1 (= (nl_val_tag tail) 0))
+                  (wf_bytecode_try_apply_words env fw mem fi argc)
+                2))
           2)))
     (defun wf_bytecode_try_apply_words (env fw mem fi argc)
       ;; The caller proved that the current target is the apply Subr.
@@ -51251,7 +51253,9 @@ never has one."
                (leading (- argc 2)))
           (if (= last 3)
               (m5_fx_funcall_value fn 0 fn stk (- sp 1) leading resw env)
-            (let* ((count (m5_fx_apply_list_len last))
+            (let* ((count (if (and (= (logand last 7) 2) (= (ptr-read-u64 last 6) 3))
+                              1
+                            (m5_fx_apply_list_len last)))
                    (total (+ leading count)))
               (if (or (< count 0) (> total 255)) -3
                 (let* ((mark (nl_root_mark env))
