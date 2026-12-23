@@ -1606,3 +1606,11 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-atcf (n)
   "aset on a vector."
   (let ((v (make-vector 4 0)) (r 0)) (dotimes (i n) (aset v 1 i)) (setq selfgate-sink (aref v 1))))
+
+(when (member (getenv "SELFGATE_ROW") '("call1-bc1" "call1-bc3" "call1-fib"))
+  (load (expand-file-name "../../../bench/callpath/call1.el"
+                          (file-name-directory load-file-name))
+        nil t t)
+  (defun selfgate-call1-bc1 (n) (call1-gate 'bc1 n))
+  (defun selfgate-call1-bc3 (n) (call1-gate 'bc3 n))
+  (defun selfgate-call1-fib (n) (call1-gate 'fib n)))

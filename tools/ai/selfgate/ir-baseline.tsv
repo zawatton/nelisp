@@ -332,3 +332,7 @@ fbcf	2000	1262
 cbcf	2000	1594
 ptcf	2000	4073
 atcf	2000	1524
+# Byte-code call entries on 2ef581a7a (Cloud CPU 4, Callgrind).
+call1-bc1	50000	310	verify
+call1-bc3	50000	333	verify
+call1-fib	6	70650249	verify
