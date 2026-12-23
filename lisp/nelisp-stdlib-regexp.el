@@ -8310,13 +8310,45 @@ it does not bounce through `nlre--string-match-entry'."
               (setq cell (cdr cell)))))
         nil))))
 
+;; Memo of the native `looking-at' (`nl_la_leaf'): 256 rows of 8 slots,
+;; [REGEXP-COPY FOLD PROGRAM KIND ...], and the row the leaf missed.
+
+(defvar nlre--la-memo (make-vector 2049 nil))
+
+(defun nlre--la-note (row regexp)
+  "Fill memo ROW for REGEXP under the current case folding."
+  (let ((caps nlre--last-caps) (buffer nlre--last-buffer)
+        (fold (and case-fold-search t)))
+    (let ((program (car (nlre--nat-anchored-program regexp fold)))
+          (base (* row 8)))
+      (aset nlre--la-memo base (copy-sequence regexp))
+      (aset nlre--la-memo (+ base 1) fold)
+      (aset nlre--la-memo (+ base 2) program)
+      ;; Kind 1 reads no syntax (flag bits 16 and 32), syntax bitmap (64) or
+      ;; category (byte 9).
+      (aset nlre--la-memo (+ base 3)
+            (if (and program (eq (logand (aref program 8) 112) 0)
+                     (< (aref program 9) 64))
+                1
+              0)))
+    (setq nlre--last-caps caps nlre--last-buffer buffer)))
+
+(defun nlre--la-call (regexp &optional inhibit-modify)
+  "Run the Lisp `looking-at' for a REGEXP the memo lacks, then note it."
+  (let ((row (aref nlre--la-memo 2048)))
+    (prog1 (nelisp--looking-at-reference regexp inhibit-modify)
+      ;; The Lisp path compiles nothing under `search-spaces-regexp', whose
+      ;; program would stay in the cache.
+      (when (and row nlre--nat-have (not search-spaces-regexp) (stringp regexp))
+        (nlre--la-note row regexp)))))
+
 (unless (fboundp 'looking-at)
   (fset 'looking-at (symbol-function 'nlre--looking-at)))
 
 (unless (fboundp 'looking-at-p)
   (defun looking-at-p (regexp)
     "Return non-nil if text after point matches REGEXP, leaving match data alone."
-    (nlre--looking-at regexp t)))
+    (looking-at regexp t)))
 
 (unless (fboundp 're-search-forward)
   (fset 're-search-forward (symbol-function 'nlre--re-search-forward-cls)))

@@ -2067,6 +2067,267 @@
                  (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 7017784045718495597) (ptr-write-u64 (+ buf 16) 0 8243107278864867700) (ptr-write-u64 (+ buf 24) 0 1701015141)
                       (nl_buf_delegate args env buf 28)))
              v)))))
+    ;; Native `looking-at' (GNU search.c Flooking_at).  Lisp fills
+    ;; `nlre--la-memo': 256 rows of 8 slots and one slot for the row the leaf
+    ;; missed.  A row is [REGEXP-COPY FOLD PROGRAM KIND ...]; the index is a
+    ;; hash of the regexp's bytes, so equal fresh strings share a row.  KIND 1
+    ;; is a program that reads no syntax; any other kind declines.
+    ;; `nl_smd_cache' +64 holds the symbols' compaction epoch, +72.. the symbols.
+    (defun nl_la_name0 (_pad)
+      ;; `nlre--la-memo'
+      (let* ((name (alloc-bytes 16 1)))
+        (seq (ptr-write-u64 name 0 7020035592162536558) (ptr-write-u64 name 8 478576733485)
+             (nl_smd_word name 13))))
+    (defun nl_la_name1 (_pad)
+      ;; `nlre--nat-caps'
+      (let* ((name (alloc-bytes 16 1)))
+        (seq (ptr-write-u64 name 0 7020598542115957870) (ptr-write-u64 name 8 126926507421044)
+             (nl_smd_word name 14))))
+    (defun nl_la_name2 (_pad)
+      ;; `nlre--nat-scratch'
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 7020598542115957870) (ptr-write-u64 name 8 7166460050975960436) (ptr-write-u64 name 16 104)
+             (nl_smd_word name 17))))
+    (defun nl_la_name3 (_pad)
+      ;; `nelisp--current-buffer'
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 3255381746650998126) (ptr-write-u64 name 8 3275364210996049251) (ptr-write-u64 name 16 125779835254114)
+             (nl_smd_word name 22))))
+    (defun nl_la_name4 (_pad)
+      ;; `case-fold-search'
+      (let* ((name (alloc-bytes 16 1)))
+        (seq (ptr-write-u64 name 0 7813576223672721763) (ptr-write-u64 name 8 7521981565278301540)
+             (nl_smd_word name 16))))
+    (defun nl_la_name5 (_pad)
+      ;; `search-spaces-regexp'
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 8299404464643728755) (ptr-write-u64 name 8 7309955118821237104) (ptr-write-u64 name 16 1886938471)
+             (nl_smd_word name 20))))
+    (defun nl_la_name6 (_pad)
+      ;; `inhibit-changing-match-data'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 3275358700401356393) (ptr-write-u64 name 8 7453010326299175011) (ptr-write-u64 name 16 7218540554108366125) (ptr-write-u64 name 24 6386785)
+             (nl_smd_word name 27))))
+    (defun nl_la_name7 (_pad)
+      ;; `nlre--nat-layout'
+      (let* ((name (alloc-bytes 16 1)))
+        (seq (ptr-write-u64 name 0 7020598542115957870) (ptr-write-u64 name 8 8391736047790992756)
+             (nl_smd_word name 16))))
+    (defun nl_la_name8 (_pad)
+      ;; `nlre--nat-have'
+      (let* ((name (alloc-bytes 16 1)))
+        (seq (ptr-write-u64 name 0 7020598542115957870) (ptr-write-u64 name 8 111559114763636)
+             (nl_smd_word name 14))))
+    (defun nl_la_name9 (_pad)
+      ;; `nlre--translate-memo'
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 8247266490620996718) (ptr-write-u64 name 8 3271148666134687329) (ptr-write-u64 name 16 1869440365)
+             (nl_smd_word name 20))))
+    (defun nl_la_name10 (_pad)
+      ;; `nlre--translate-memo-buffer'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 8247266490620996718) (ptr-write-u64 name 8 3271148666134687329) (ptr-write-u64 name 16 7382915111426286957) (ptr-write-u64 name 24 7497062)
+             (nl_smd_word name 27))))
+    (defun nl_la_name11 (_pad)
+      ;; `nlre--translate-memo-epoch'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 8247266490620996718) (ptr-write-u64 name 8 3271148666134687329) (ptr-write-u64 name 16 8030029381418968429) (ptr-write-u64 name 24 26723)
+             (nl_smd_word name 26))))
+    (defun nl_la_name12 (_pad)
+      ;; `nelisp-casetab--epoch'
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 7146491824699106670) (ptr-write-u64 name 8 3255366276362892129) (ptr-write-u64 name 16 448344846437)
+             (nl_smd_word name 21))))
+    (defun nl_la_name13 (_pad)
+      ;; `nlre--translate-memo-function-epoch'
+      (let* ((name (alloc-bytes 40 1)))
+        (seq (ptr-write-u64 name 0 8247266490620996718) (ptr-write-u64 name 8 3271148666134687329) (ptr-write-u64 name 16 7959380261776221549) (ptr-write-u64 name 24 8098929457234539619) (ptr-write-u64 name 32 6841199)
+             (nl_smd_word name 35))))
+    (defun nl_la_name14 (_pad)
+      ;; `nlre--have-function-epoch'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 7018909692255693934) (ptr-write-u64 name 8 8386668381598475638) (ptr-write-u64 name 16 7165069112025968489) (ptr-write-u64 name 24 104)
+             (nl_smd_word name 25))))
+    (defun nl_la_name15 (_pad)
+      ;; `nelisp--looking-at-reference'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 3255381746650998126) (ptr-write-u64 name 8 3271705053361041260) (ptr-write-u64 name 16 8243107278864872545) (ptr-write-u64 name 24 1701015141)
+             (nl_smd_word name 28))))
+    (defun nl_la_name16 (_pad)
+      ;; `nlre--la-call'
+      (let* ((name (alloc-bytes 16 1)))
+        (seq (ptr-write-u64 name 0 7020035592162536558) (ptr-write-u64 name 8 465674789677)
+             (nl_smd_word name 13))))
+    (defun nl_la_refetch (_pad)
+      (seq
+             (ptr-write-u64 (data-addr nl_smd_cache) 72 (nl_la_name0 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 80 (nl_la_name1 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 88 (nl_la_name2 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 96 (nl_la_name3 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 104 (nl_la_name4 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 112 (nl_la_name5 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 120 (nl_la_name6 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 128 (nl_la_name7 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 136 (nl_la_name8 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 144 (nl_la_name9 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 152 (nl_la_name10 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 160 (nl_la_name11 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 168 (nl_la_name12 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 176 (nl_la_name13 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 184 (nl_la_name14 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 192 (nl_la_name15 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 200 (nl_la_name16 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 64 (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
+             1))
+    (defun nl_la_symbols (_pad)
+      (if (if (= (ptr-read-u64 (data-addr nl_smd_cache) 72) 0) 0
+            (= (ptr-read-u64 (data-addr nl_smd_cache) 64)
+               (heap-read-u64 (data-addr nl_mxcache_epoch) 0)))
+          1
+        (nl_la_refetch 0)))
+    ;; The value word of cached symbol I.
+    (defun nl_la_value (env i)
+      (let* ((sym (ptr-read-u64 (data-addr nl_smd_cache) (+ 72 (* 8 i))))
+             (plain (logand (ptr-read-u64 (- sym 6) 0) 831)))
+        (if (if (= plain 4) 1 (= plain 16))
+            (ptr-read-u64 sym 10)
+          (nl_sym_find_value_general_w env sym))))
+    ;; 1 when W is a vector word.
+    (defun nl_la_vector_p (w)
+      (if (= (logand w 7) 6) (if (= (logand (ptr-read-u64 (- w 6) 0) 63) 8) 1 0) 0))
+    (defun nl_la_hash (data n)
+      (let* ((i 0) (h n))
+        (seq
+         (while (<= (+ i 8) n)
+           (seq (setq h (+ (* h 1000003) (ptr-read-u64 (+ data i) 0))) (setq i (+ i 8))))
+         (while (< i n)
+           (seq (setq h (+ (* h 31) (ptr-read-u8 (+ data i) 0))) (setq i (+ i 1))))
+         (logand (shr (* h 2654435761) 24) 255))))
+    ;; 1 when COPY is a string of REGEXP's kind with the N bytes at DATA.
+    (defun nl_la_same (regexp data n copy)
+      (if (/= (nl_val_tag copy) (nl_val_tag regexp)) 0
+        (if (/= (m5_strlen copy) n) 0
+          (let* ((other (nl_bi_strptr copy)) (i 0) (same 1))
+            (seq
+             (while (if (= same 1) (<= (+ i 8) n) 0)
+               (if (= (ptr-read-u64 (+ data i) 0) (ptr-read-u64 (+ other i) 0))
+                   (setq i (+ i 8))
+                 (setq same 0)))
+             (while (if (= same 1) (< i n) 0)
+               (if (= (ptr-read-u8 (+ data i) 0) (ptr-read-u8 (+ other i) 0))
+                   (setq i (+ i 1))
+                 (setq same 0)))
+             same)))))
+    ;; 1 when the fold translation in force is the built-in one, as
+    ;; `nlre--nat-searchable-text' tests it.
+    (defun nl_la_fold_ok (env buffer)
+      (if (= (nl_la_value env 14) 3) 0
+        (if (/= (nl_la_value env 9) 3) 0
+          (if (/= (nl_la_value env 10) buffer) 0
+            (if (/= (nl_la_value env 11) (nl_la_value env 12)) 0
+              (if (= (nl_la_value env 13)
+                     (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0)))
+                  1 0))))))
+    ;; The register vector of the N > 1 groups the matcher left in CAPS, shifted
+    ;; to buffer positions.  As `nlre--nat-publish': nil for an unmatched group.
+    (defun nl_la_caps (caps n)
+      (let* ((box (alloc-bytes (+ 8 (* n 8)) 8)) (i 0))
+        (seq
+         (ptr-write-u64 box 0 (+ 8 (* n 256)))
+         (while (< i n)
+           (let* ((s (ptr-read-u64 (- caps 6) (+ 8 (* i 16))))
+                  (e (ptr-read-u64 (- caps 6) (+ 16 (* i 16)))))
+             (seq
+              (ptr-write-u64 box (+ 8 (* i 8))
+                             (if (if (= i 0) 0 (< s 0)) 3
+                               (nelisp_cons_construct_w (+ s 4) (+ e 4) 0)))
+              (setq i (+ i 1)))))
+         (+ box 6))))
+    ;; Store the registers of hit R; 7, or 0 with nothing done.
+    (defun nl_la_publish (env r ng chars caps buffer)
+      (let* ((caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
+             (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8)))
+        (if (if (= (nl_smd_plain_p caps-sym) 1) (= (nl_smd_plain_p buf-sym) 1) 0)
+            (seq
+             (nl_sym_set_w env caps-sym
+                           (if (if (= ng 1) (< chars 1073741824) 0)
+                               (+ (* (+ r 2147483649) 4) 1)
+                             (nl_la_caps caps ng)))
+             (nl_sym_set_w env buf-sym buffer)
+             7)
+          0)))
+    ;; Match PROGRAM at point of the whole buffer.  7, nil (3), or 0.
+    (defun nl_la_match (inhibit env buffer program)
+      (let* ((caps (nl_la_value env 1))
+             (scratch (nl_la_value env 2))
+             (r (- buffer 6))
+             (chars (sar (ptr-read-u64 r 120) 2))
+             (pend (ptr-read-u64 r 104))
+             (start (if (= pend 3) (sar (ptr-read-u64 r 112) 2) (- (sar pend 2) 1))))
+        (if (/= (nl_la_vector_p caps) 1) 0
+          (if (/= (m5_string_tag_p (nl_val_tag scratch)) 1) 0
+            (let* ((found (m5_rx_buffer_search program buffer start chars
+                                               (+ (* 2 chars) 1) caps scratch env)))
+              (if (= found -1) 3
+                (if (< found 0) 0
+                  (if (if (= inhibit 3) (= (nl_la_value env 6) 3) 0)
+                      (nl_la_publish env found (m5_rx_w (nl_bi_strptr program) 1)
+                                     chars caps buffer)
+                    7))))))))
+    ;; A memo row of kind 1: test what the Lisp path tests.  7, nil (3), 0
+    ;; (decline) or 1 (the row is for the other fold setting).
+    (defun nl_la_row (inhibit env box base)
+      (let* ((fold (if (= (nl_la_value env 4) 3) 3 7)))
+        (if (/= (ptr-read-u64 box (+ base 8)) fold) 1
+          (if (/= (nl_la_value env 5) 3) 0
+            (if (/= (nl_la_value env 7) 7) 0
+              (if (= (nl_la_value env 8) 3) 0
+                (let* ((buffer (nl_la_value env 3)))
+                  (if (= (nl_gb_record buffer) 0) 0
+                    (let* ((r (- buffer 6)))
+                      (if (if (= (ptr-read-u64 r 64) 3) (= (ptr-read-u64 r 72) 3) 0)
+                          (if (if (= fold 3) 1 (= (nl_la_fold_ok env buffer) 1))
+                              (nl_la_match inhibit env buffer (ptr-read-u64 box (+ base 16)))
+                            0)
+                        0))))))))))
+    ;; 7 or nil (3) when answered; 0 to run the Lisp definition; 1 to run it
+    ;; and fill the memo row.  Nothing is stored before a match.
+    (defun nl_la_leaf (regexp inhibit env)
+      (if (= (nl_sym_direct_env_p env) 0) 0
+        (if (/= (m5_string_tag_p (nl_val_tag regexp)) 1) 0
+          (if (= (nl_smd_symbols 0) 0) 0
+            (let* ((known (nl_la_symbols 0))
+                   (memo (nl_la_value env 0)))
+              (if (if (= (nl_la_vector_p memo) 1)
+                      (= (sar (ptr-read-u64 (- memo 6) 0) 8) 2049) 0)
+                  (let* ((data (nl_bi_strptr regexp))
+                         (n (m5_strlen regexp))
+                         (row (nl_la_hash data n))
+                         (box (- memo 6))
+                         (base (+ 8 (* row 64))))
+                    (if (= (nl_la_same regexp data n (ptr-read-u64 box base)) 1)
+                        (if (= (ptr-read-u64 box (+ base 24)) 5)
+                            (nl_la_row inhibit env box base)
+                          0)
+                      (seq (ptr-write-u64 box 16392 (+ (* row 4) 1)) 1)))
+                0))))))
+    ;; Apply the Lisp function of cached symbol I to ARGS.
+    (defun nl_la_delegate (args env i)
+      (let* ((known (nl_la_symbols 0))
+             (slot (alloc-bytes 32 8)))
+        (seq
+         (nl_sym_view_into (ptr-read-u64 (data-addr nl_smd_cache) (+ 72 (* 8 i))) slot)
+         (let* ((function-word (nl_lookup_fn_autoload_w (+ env 0) (+ env 64) slot 0)))
+           (if (and (/= function-word 0) (/= function-word 2))
+               (nl_apply_function_w function-word args env 0)
+             (nl_abi_fail (nl_cons_stash_void_function env slot) 0))))))
+    (defun nl_la_w (args env)
+      (let* ((argc (m5_list_len args 0))
+             (v (if (if (< argc 1) 1 (> argc 2)) 0
+                  (nl_la_leaf (wf_arg_word args 0)
+                              (if (= argc 2) (wf_arg_word args 1) 3) env))))
+        (if (or (= v 3) (= v 7)) v
+          (nl_la_delegate args env (if (= v 1) 16 15)))))
     ;; bufnative: the buffer read path as leaf WORD bodies (native-surface clause 1: tagged
     ;; object access, a record's slots).  GNU buffer.h/editfns.c: PT is the buffer's point,
     ;; BEGV/ZV its narrowing, Z its size; here the `nelisp-buffer' record keeps the pending

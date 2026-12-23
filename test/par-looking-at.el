@@ -66,4 +66,58 @@
 (par-la-row "after-invalid" "abc" (lambda () (condition-case nil (looking-at "\\(") (error nil)) (looking-at "ab")))
 (par-la-row "spaces-regexp" "a   b" (lambda () (let ((search-spaces-regexp " +")) (list (looking-at "a b") (match-data t)))))
 (par-la-row "string-changed" "abc" (lambda () (let ((re (copy-sequence "abd"))) (list (looking-at re) (progn (aset re 2 ?c) (looking-at re))))))
+;; The rows below call `looking-at' several times with equal regexps, so the
+;; later calls take the memoized route.
+(defun par-la-thrice (re)
+  (let (out)
+    (dotimes (_ 3 (nreverse out))
+      (set-match-data '(1 2))
+      (push (list (looking-at re)
+                  (mapcar (lambda (x) (if (bufferp x) 'buf x)) (match-data t)))
+            out))))
+(dolist (re '("ab" "a\\(b\\)\\(x\\)?" "x" "a\\(x\\)*b\\(c\\)" "[a-z]+" "a.c$" "^ab" "\\`ab"
+              "abc\\'" "" "\\(?:ab\\)\\{1,2\\}" "[^x]*" "\\(a\\)\\1?"))
+  (par-la-row (format "thrice %S" re) "abc\nabd" (lambda () (par-la-thrice re))))
+(dolist (re '("^cd\\(e\\)" "f$" "\\`" "e" "d\\(x\\)?" "\n\\(g\\)"))
+  (dolist (gap '(1 4 5 6 10))
+    (par-la-row (format "gap %d %S" gap re) "ab\ncdef\ngh"
+                (lambda () (goto-char gap) (insert "Z") (delete-char -1) (goto-char 4)
+                  (par-la-thrice re)))))
+(par-la-row "thrice-eob" "ab" (lambda () (goto-char 3) (list (par-la-thrice "$") (par-la-thrice "a"))))
+(par-la-row "thrice-multibyte" "あいうえおかき"
+            (lambda () (goto-char 3) (list (par-la-thrice "う\\(え\\)お") (par-la-thrice "...$") (par-la-thrice "[^x]+"))))
+(par-la-row "thrice-multibyte-gap" "あいうえおかき"
+            (lambda () (goto-char 5) (insert "Z") (delete-char -1) (goto-char 3)
+              (list (par-la-thrice "うえ\\(お\\)") (par-la-thrice "[^x]+\\'"))))
+(par-la-row "thrice-fold" "FooBar"
+            (lambda () (mapcar (lambda (fold) (let ((case-fold-search fold)) (par-la-thrice "foo\\(bar\\)")))
+                               '(t nil t nil))))
+(par-la-row "thrice-unibyte" "abc" (lambda () (set-buffer-multibyte nil) (goto-char 1) (par-la-thrice "a\\(b\\)c")))
+(par-la-row "aset-after-warm" "abc"
+            (lambda () (let ((re (copy-sequence "a\\(b\\)d")))
+                         (list (par-la-thrice re) (progn (aset re 6 ?c) (par-la-thrice re))
+                               (progn (aset re 0 ?x) (par-la-thrice re))))))
+(par-la-row "fresh-strings" "abcabc"
+            (lambda () (let (out) (dotimes (i 4 (nreverse out))
+                                    (push (looking-at (concat "a" (if (< i 2) "bc" "bx"))) out)))))
+(par-la-row "case-table" "ABC"
+            (lambda () (let ((case-fold-search t) (table (copy-sequence (standard-case-table))))
+                         (list (par-la-thrice "abc")
+                               (progn (set-case-syntax-pair ?A ?q table) (set-case-table table) (par-la-thrice "abc"))
+                               (par-la-thrice "qbc")
+                               (progn (set-case-table (standard-case-table)) (par-la-thrice "abc"))))))
+(par-la-row "syntax-warm" "ab_cd x"
+            (lambda () (let ((one (make-syntax-table)) (two (make-syntax-table)))
+                         (modify-syntax-entry ?_ "w" two)
+                         (mapcar (lambda (table) (set-syntax-table table) (par-la-thrice "[[:word:]]+\\(_\\)?"))
+                                 (list one two one)))))
+(par-la-row "warm-inhibit" "abc"
+            (lambda () (par-la-thrice "a\\(b\\)") (set-match-data '(2 3))
+              (list (looking-at "a\\(b\\)" t) (looking-at-p "a\\(b\\)") (match-data t)
+                    (let ((inhibit-changing-match-data t)) (looking-at "a\\(b\\)")) (match-data t))))
+(par-la-row "warm-non-string" "abc" (lambda () (looking-at 5)))
+(par-la-row "warm-arity" "abc" (lambda () (condition-case e (looking-at) (wrong-number-of-arguments (car e)))))
+(par-la-row "warm-spaces" "a   b"
+            (lambda () (list (par-la-thrice "a b") (let ((search-spaces-regexp " +")) (par-la-thrice "a b"))
+                             (par-la-thrice "a b"))))
 ;;; par-looking-at.el ends here
