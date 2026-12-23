@@ -448,3 +448,5 @@ hs1-hash	10000	1853	verify
 hs1-sort	5	33053689	verify
 hs1-lines	5	235374659	verify
 hs1-rem	10000	3680	verify
+# valplan1 clean init fixture, r178 same-host Callgrind control.
+valrep-init	1	4797947174	verify
