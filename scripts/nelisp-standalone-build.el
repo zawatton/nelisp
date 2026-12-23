@@ -26982,6 +26982,48 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (< argc (logand shape 127)) (> argc maxargs)
                   (< (sar stack 2) maxargs) (> (sar stack 2) 131063))
               0 1))))
+    (defun wf_native_call_alloc (env header args argc out)
+      ;; Only the live compact Subr descriptor may admit an allocating
+      ;; primitive. The fallback owns arity, debugger and profiler policy.
+      ;; These leaves never write a variable, so a watcher can stay armed.
+      (let* ((id (- (logand (shr header 8) 255) 17))
+             (state (ptr-read-u64 env 176)))
+        (if (or (and (/= id 111) (/= id 114) (/= id 122))
+                (< argc (logand (shr header 16) 255))
+                (and (/= (logand (shr header 24) 255) 127)
+                     (> argc (logand (shr header 24) 255)))
+                (/= (logand (ptr-read-u64 env 112) 2097152) 0)
+                (and (= id 122)
+                     (or (/= (ptr-read-u8 args 0) 17)
+                         (> (- argc 1)
+                            (nl_vector_length
+                             (nl_record_slot_word (+ (ptr-read-u64 args 8) 6) 2)))))
+                (= state 0) (>= (ptr-read-u64 state 0) 32768)
+                (= (ptr-read-u64 (data-addr nl_prof_state) 8) env))
+            2
+          (let* ((mark (nl_root_mark env))
+                 (roots (nl_root_frame env (+ argc 1))))
+            (if (= roots 0) 2
+              (let* ((argv (+ roots 8)) (i 0))
+                (seq
+                 (while (< i argc)
+                   (seq (nl_val_clone_into (+ args (* i 32)) (+ argv (* i 8)))
+                        (setq i (+ i 1))))
+                 (let* ((rc
+                         (if (= id 111)
+                             (seq (ptr-write-u64 roots 0
+                                                 (wf_bytecode_w_cons2 (ptr-read-u64 argv 0)
+                                                                     (ptr-read-u64 argv 8))) 0)
+                           (if (= id 114)
+                               (seq (ptr-write-u64 roots 0 3) (wf_vl_rest argv roots argc 0))
+                             ;; Prototype verification belongs to the
+                             ;; bytecode constructor's evaluator boundary.
+                             (extern-call bf_make_closure_argv argv argc roots)))))
+                   (seq
+                    (if (= rc 0)
+                        (setq rc (nl_abi_word_to_rc (ptr-read-u64 roots 0) out))
+                      (setq rc 2))
+                    (nl_root_release env mark) rc)))))))))
     (defun wf_native_call_words (env function slots first argc out)
       ;; Evaluator entry (minimal-native clause 2). The gateway still owns
       ;; aliases, exotic bytecode templates and the JIT or AOT routes.
@@ -27001,7 +27043,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  (header (ptr-read-u64 record 0))
                  (native (if (= (logand header 63) 18) (= (sar header 8) 10) 0)))
             (if (and (= native 0) (= (wf_native_bytecode_argv_p record header argc) 0))
-                2
+                (if (= (logand header 63) 20)
+                    (wf_native_call_alloc env header (+ slots (* first 32)) argc out)
+                  2)
               (let* ((mark (nl_root_mark env))
                      (roots (nl_root_frame env (+ argc 3))))
                 (if (= roots 0) 2

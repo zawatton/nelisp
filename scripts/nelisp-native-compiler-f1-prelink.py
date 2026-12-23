@@ -51,7 +51,7 @@ def prove(manifest, metadata, directory, data_owner, source_root, roots=ROOTS):
     result = prelink.prove(
         metadata, directory, roots, data_owner, max_functions=416,
         evaluator_boundary=("nl_apply_function", "nl_apply_function_w",
-                            "wf_bytecode_word_call", "wf_native_rooted_word_call"))
+                            "wf_bytecode_word_call", "wf_native_rooted_word_call", "bf_make_closure_argv"))
     if digest != prelink.verify_manifest(manifest, metadata, directory, data_owner, source_root):
         raise ValueError("Constructor active build changed during proof")
     result.update(domain="nelisp-compiler-f1-prelink-v1",
