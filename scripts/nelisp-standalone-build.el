@@ -76958,7 +76958,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; Compiled load runs with dynamic binding mode set. These leaves
         ;; consume values only, and neither bind a variable nor call Lisp.
         ;; Both callers validate the live definition and its arity first.
-        (if (if (or (and (>= id 90) (<= id 102))
+        (if (if (or (and (>= id 90) (<= id 103))
                     (and (>= id 126) (or (<= id 131) (= id 134)
                                          (and (>= id 136) (<= id 141)))))
                 (if (= id 100) (= argc 2) 1)
@@ -76970,7 +76970,8 @@ remains the reference. No production hit/fallback counters are emitted."
                 (let* ((status
                         (cond
                          ((= id 101) (nl_directcall_hash_get base argc result env))
-                         ((= id 102) (nl_directcall_hash_run id base argc result env))
+                         ((= id 102) (nl_directcall_hash_put base result))
+                         ((= id 103) (nl_ht_rem_leaf base result))
                          ((or (= id 90) (= id 91) (= id 93) (= id 134)
                               (= id 27) (>= id 221))
                           (nl_directcall_run id base argc result env))
@@ -77102,29 +77103,32 @@ remains the reference. No production hit/fallback counters are emitted."
            (nl_apply_build_fn_scratch unbound_ptr (+ box 6) scratch_slot)
            (nelisp_mirror_set_function_or_insert mirror_ptr name_slot scratch_slot 0))))
       (defun nl_directcall_hash_rem (key table) ,@rem-argv)
+      (defun nl_directcall_hash_put (base result)
+        (let* ((table (ptr-read-u64 base 16)) (h (nl_ht_fast_hdr table))
+               (key (ptr-read-u64 base 0)) (value (ptr-read-u64 base 8))
+               (word
+                (cond
+                 ((= h 0)
+                  ;; Watched tables and stale identity stamps use the public
+                  ;; writer after the same type and custom-test checks.
+                  (if (and (/= (bf_hash_table_p_raw table) 0)
+                           (= (nl_ht_custom_function_w table 3) 3))
+                      (nl_ht_put_public_w key value table)
+                    0))
+                 ((= (logand key 7) 2)
+                  ;; Cons replacements already have a specialized probe.
+                  (let* ((mode (- -101 (sar (ptr-read-u64 h 48) 2)))
+                         (i (nl_ht_fast_find h table key mode)))
+                    (if (< i 0) (nl_ht_put_public_w key value table)
+                      (seq (wf_dirty_escape)
+                           (nl_val_clone_into value (+ (+ (ptr-read-u64 h 96) 10) (* i 16)))
+                           value))))
+                 (t (nl_ht_put_leaf h table key value)))))
+          (if (= word 0) -3 (seq (ptr-write-u64 result 0 word) 0))))
       (defun nl_directcall_hash_run (id base argc result env)
-        ;; hashtab: puthash of an existing key (102) or remhash (103) in an
-        ;; ordinary table use the table's own arrays through
-        ;; `nl_ht_fast_hdr'/`nl_ht_fast_find' (GNU Fgethash -> hash_lookup); a
-        ;; miss, a put of a new key, and every unusual shape decline to the
-        ;; unchanged body, which owns growth, callbacks and errors.
-        (if (= id 101) (nl_directcall_hash_get base argc result env)
-        (let* ((table (heap-read-u64 base (if (= id 102) 16 (if (= id 104) 0 8))))
-               (h (if (= id 104) 0 (nl_ht_fast_hdr table))))
-          (if (= h 0) (nl_directcall_hash_slow id base argc result env)
-            (let* ((key (heap-read-u64 base 0))
-                   (mode (- 0 (+ (sar (ptr-read-u64 h 48) 2) 101)))
-                   (i (if (= id 103) -3 (nl_ht_fast_find h table key mode))))
-              (if (= id 103)
-                  (if (= (nl_ht_fast_rem h table key mode) 0)
-                      (seq (wf_dirty_escape) (ptr-write-u64 result 0 3) 0)
-                    (nl_directcall_hash_slow id base argc result env))
-                (if (< i 0) (nl_directcall_hash_slow id base argc result env)
-                  (seq (wf_dirty_escape)
-                       (nl_val_clone_into (heap-read-u64 base 8)
-                         (+ (+ (ptr-read-u64 h 96) 10) (* i 16)))
-                       (ptr-write-u64 result 0 (heap-read-u64 base 8))
-                       0))))))))
+        (cond ((= id 102) (nl_directcall_hash_put base result))
+              ((and (= id 103) (= (nl_ht_rem_leaf base result) 0)) 0)
+              (t (nl_directcall_hash_slow id base argc result env))))
       (defun nl_directcall_hash_get_leaf_w (key table default)
         ;; Ordinary live tables use their cached index. A stale index, an
         ;; unusual table or a custom test returns zero before any callback.
@@ -77143,22 +77147,20 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; BASE is canonical WORD argv, rooted by the caller through growth
         ;; and activation cleanup. CHECK_HASH_TABLE/custom-test declines are
         ;; effect-free: the unchanged list entry owns error data and callbacks.
-        (let* ((table (heap-read-u64 base (if (= id 102) 16 (if (= id 104) 0 8)))))
+        (let* ((table (heap-read-u64 base (if (= id 104) 0 8))))
           (if (= (bf_hash_table_p_raw table) 0) -3
             (if (= id 104)
                 (seq (ptr-write-u64 result 0 (+ (* (nl_ht_meta_count table) 4) 1)) 0)
-              (if (/= (nl_ht_custom_function_w table (if (= id 101) 2 (if (= id 102) 3 4))) 3) -3
+              (if (/= (nl_ht_custom_function_w table (if (= id 101) 2 4)) 3) -3
                 (let* ((key (heap-read-u64 base 0))
                        (w (if (= id 101)
                               (let* ((entry (nl_ht_find_in table key)))
                                 (if (= entry 0)
                                     (if (= argc 3) (heap-read-u64 base 16) 3)
                                   (nl_ht_entry_value table entry)))
-                            (if (= id 102)
-                                (nl_ht_put_public_w key (heap-read-u64 base 8) table)
-                              (seq (wf_dirty_hash_table table)
-                                   (nl_ht_identity_sync table)
-                                   (nl_directcall_hash_rem key table))))))
+                            (seq (wf_dirty_hash_table table)
+                                 (nl_ht_identity_sync table)
+                                 (nl_directcall_hash_rem key table)))))
                   (seq (ptr-write-u64 result 0 w) 0)))))))
       (defun nl_directcall_fast_run (id base argc result)
         ;; Leaf bodies for the primitives the walkers call per element, tried
@@ -77234,10 +77236,10 @@ remains the reference. No production hit/fallback counters are emitted."
            (if (= ok 0) -3 (seq (ptr-write-u64 result 0 w) 0)))))
       (defun nl_directcall_readonly_p (id)
         ;; These word entries do not bind or assign Lisp variables. Hash
-        ;; updates affect the table only; custom tests decline to the ordinary
-        ;; The match-state leaf (144) stores two variables only while neither
-        ;; is watched, so watcher mode does not turn it away.
-        ;; dispatcher before running Lisp. Debugger policy still applies.
+        ;; updates affect the table only. Custom tests decline to the ordinary
+        ;; dispatcher before running Lisp. The match-state leaf (144) stores
+        ;; two variables only while neither is watched. Debugger policy still
+        ;; applies.
         ;; The safe IDs form two small masks and one contiguous range.
         ,(if nelisp-standalone--callpath-disabled
              '(if (or (= id 1) (= id 87) (= id 88)
@@ -77763,8 +77765,11 @@ remains the reference. No production hit/fallback counters are emitted."
                         (if (if (= (logand (sar desc 16) 255) 127) 0
                               (> argc (logand (sar desc 16) 255)))
                             2
+                          ;; remhash's checked leaf can run in watcher mode.
+                          ;; Its decline leaves the ordinary call policy intact.
                           (if (/= (logand (ptr-read-u64 env 112)
-                                             (- 3145728 (shl (nl_directcall_readonly_p (- lo 17)) 20))) 0) 2
+                                          (- 3145728 (shl (if (= lo 120) 1
+                                                           (nl_directcall_readonly_p (- lo 17))) 20))) 0) 2
                             (let* ((state (ptr-read-u64 env 176)))
                               (if (= state 0) 2
                                 (if (>= (ptr-read-u64 state 0) 32768) 2
@@ -77884,8 +77889,10 @@ remains the reference. No production hit/fallback counters are emitted."
                                              (seq (ptr-write-u64 out 0 w) (setq st 0))))
                                        (if (= id 101)
                                            (setq st (nl_directcall_hash_get base argc out env))
-                                         (if (= id 102)
-                                             (setq st (nl_directcall_hash_run id base argc out env)) 0)))
+                                         (cond ((= id 102)
+                                                (setq st (nl_directcall_hash_put base out)))
+                                               ((= id 103) (setq st (nl_ht_rem_leaf base out)))
+                                               (t 0))))
                                      ;; corecall (W2a): a leaf id the inline arms above do not own
                                      ;; (plist-get, the hash ids, cons, eq, consp, null, nthcdr,
                                      ;; setcar, setcdr) runs its WORD body from the id already
@@ -77967,7 +77974,10 @@ remains the reference. No production hit/fallback counters are emitted."
                            -4))
                    (st (if (= fast -4)
                               (if (if (>= id 101) (<= id 104) 0)
-                                  (nl_directcall_hash_run id base argc out env)
+                                  (if (= id 101)
+                                      (nl_directcall_hash_get base argc out env)
+                                    (if (= id 102) (nl_directcall_hash_put base out)
+                                      (nl_directcall_hash_run id base argc out env)))
                                 (nl_directcall_run id base argc out env))
                             fast)))
               (if (= st 0) 0
@@ -77991,7 +78001,10 @@ remains the reference. No production hit/fallback counters are emitted."
                                -4))
                        (st (if (= fast -4)
                               (if (if (>= id 101) (<= id 104) 0)
-                                  (nl_directcall_hash_run id base argc out env)
+                                  (if (= id 101)
+                                      (nl_directcall_hash_get base argc out env)
+                                    (if (= id 102) (nl_directcall_hash_put base out)
+                                      (nl_directcall_hash_run id base argc out env)))
                                 (nl_directcall_run id base argc out env))
                             fast)))
                   (if (= st -3)
