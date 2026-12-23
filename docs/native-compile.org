@@ -19,9 +19,7 @@ For ahead-of-time builds, call =native-compile= with a second argument to
 select an output file, or compile a list of source files in batch.
 
 #+begin_src sh
-nelisp -Q --batch --eval \
-  '(let ((command-line-args-left (list "/path/to/my-library.el")))
-     (batch-native-compile))'
+nemacs --driver=nelisp -Q --batch -f batch-native-compile /path/to/my-library.el
 #+end_src
 
 =native-compile-async= accepts a file, a directory, or a list of either.
