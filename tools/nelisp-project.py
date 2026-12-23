@@ -224,7 +224,7 @@ def discover_declarations(root):
         snapshots.append({"path": path.relative_to(root).as_posix(), "text": path.read_text(encoding="utf-8")})
     declarations = {}
     try:
-        plan = lisp_plan(snapshots, test_symbols=True, timeout=10, standalone=True) if snapshots else []
+        plan = lisp_plan(snapshots, test_symbols=True, timeout=30, standalone=True) if snapshots else []
     except subprocess.TimeoutExpired as error:
         raise ValueError("test discovery timed out") from error
     for item in plan:

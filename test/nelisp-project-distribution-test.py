@@ -76,6 +76,7 @@ class ProjectDistribution(unittest.TestCase):
                 (installed / "write-probe").write_text("must be denied")
             cli = installed / "bin/nelisp"
             self.assertTrue((installed / "docs/nelisp-strategy.org").is_file())
+            self.assertTrue((installed / "libexec/nelisp-runtime.cold").is_file())
             self.assertIn("NELISP_BIN=libexec/nelisp-runtime", (installed / "README.org").read_text())
             env = dict(os.environ, PYTHON=sys.executable,
                        NELISP_CACHE=str(home / "package-cache"),
