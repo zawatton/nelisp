@@ -1709,37 +1709,41 @@ nil with nothing done when the short path does not apply."
            (when (and count (< -2 count 2) (fboundp 'undo-auto-amalgamate))
              (undo-auto-amalgamate))
            (if (and before-change-functions (not inhibit-modification-hooks))
-               (let ((point (point))
-                     (tick (nelisp-buffer-tick buffer)))
-                 (emacs-buffer-builtins--run-before-change beg end)
-                 (if (and (eq buffer nelisp--current-buffer)
-                          (= point (point))
-                          (= tick (nelisp-buffer-tick buffer))
-                          (emacs-buffer-builtins--short-conditions-p))
-                     (emacs-buffer-builtins--short-delete-do buffer beg end count)
-                   ;; insdel.c clips the range to the buffer current after
-                   ;; the hooks and drops an empty one.
-                   (let ((beg (max beg (point-min)))
-                         (end (min end (point-max))))
-                     (when (< beg end)
-                       (emacs-buffer-builtins--public-change
-                        beg end 0
-                        (lambda ()
-                          ;; A hook that only moved point, or left for another
-                          ;; buffer, keeps the range.
-                          (if (and count
-                                   (eq buffer nelisp--current-buffer)
-                                   (or (= point (point))
-                                       (/= tick (nelisp-buffer-tick buffer))))
-                              (emacs-buffer-builtins--deletion-recording
-                               beg end (lambda () (emacs-buffer-builtins--delete-char-sidecar
-                                                   #'emacs-buffer-builtins--delete-char-next
-                                                   count nil beg end)))
-                            (emacs-buffer-builtins--delete-checked
-                             #'emacs-buffer-builtins--delete-region-next beg end beg end)))
-                        nil t)))))
+               (emacs-buffer-builtins--short-delete-hooked buffer beg end count)
              (emacs-buffer-builtins--short-delete-do buffer beg end count))
            t))))
+
+(defun emacs-buffer-builtins--short-delete-hooked (buffer beg end count)
+  "`emacs-buffer-builtins--short-delete' with `before-change-functions' to run."
+  (let ((point (point))
+        (tick (nelisp-buffer-tick buffer)))
+    (emacs-buffer-builtins--run-before-change beg end)
+    (if (and (eq buffer nelisp--current-buffer)
+             (= point (point))
+             (= tick (nelisp-buffer-tick buffer))
+             (emacs-buffer-builtins--short-conditions-p))
+        (emacs-buffer-builtins--short-delete-do buffer beg end count)
+      ;; insdel.c clips the range to the buffer current after the hooks and
+      ;; drops an empty one.
+      (let ((from (max beg (point-min)))
+            (to (min end (point-max))))
+        (when (< from to)
+          (emacs-buffer-builtins--public-change
+           from to 0
+           (lambda ()
+             ;; A hook that only moved point, or left for another buffer,
+             ;; keeps the range.
+             (if (and count
+                      (eq buffer nelisp--current-buffer)
+                      (or (= point (point))
+                          (/= tick (nelisp-buffer-tick buffer))))
+                 (emacs-buffer-builtins--deletion-recording
+                  from to (lambda () (emacs-buffer-builtins--delete-char-sidecar
+                                      #'emacs-buffer-builtins--delete-char-next
+                                      count nil from to)))
+               (emacs-buffer-builtins--delete-checked
+                #'emacs-buffer-builtins--delete-region-next from to from to)))
+           nil t))))))
 
 (defun emacs-buffer-builtins--short-delete-do (buffer beg end count)
   "Delete BEG..END of BUFFER: edit, undo records, after hooks."

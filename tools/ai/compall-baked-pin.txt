@@ -487,3 +487,4 @@ emacs-buffer-builtins--shared-insert-char
 emacs-buffer-builtins--run-change-hook
 emacs-buffer-builtins--delete-char-other
 files--insert-checked
+emacs-buffer-builtins--short-delete-hooked

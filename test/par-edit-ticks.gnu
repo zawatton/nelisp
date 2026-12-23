@@ -66,9 +66,20 @@ T t (insert-before-markers "1234") mod +3 chars +4
 T t (delete-region 1 16) mod +4 chars +5
 T t (erase-buffer) mod +5 chars +6
 U "one bar two" ((nil face bold 5 . 8) (#("foo" 0 3 (face bold)) . -5) (8 . 11))
-U #("one bar two" 4 7 (help "h")) ((#("foo" 0 3 (face bold)) . -5) (8 . 11))
+U "one bar two" ((#("foo" 0 3 (face bold)) . -5) (8 . 11))
 U "one a\\b two" ((nil face bold 5 . 8) (#("foo" 0 3 (face bold)) . -5) (8 . 11))
-U #("one a\\b two" 4 7 (help "h")) ((#("foo" 0 3 (face bold)) . -5) (8 . 11))
-U #("one bar two" 5 7 (help "h")) ((#("foo" 0 3 (face bold)) . -5) (8 . 11))
+U "one a\\b two" ((#("foo" 0 3 (face bold)) . -5) (8 . 11))
+U "one bar two" ((#("foo" 0 3 (face bold)) . -5) (8 . 11))
 U "one  two" ((#("foo" 0 3 (face bold)) . -5) (8 . 8))
 U "one barbarbar two" ((nil face bold 11 . 14) (#("foo" 0 3 (face bold)) . -5) (8 . 17))
+M (1 1) +2 +2 "bzzz"
+M (1 0) +1 +1 "zzz"
+M (2 2) +3 +3 "bbzzz"
+M (3 3) +3 +3 "bbbzzz"
+M (4 1) +3 +3 "bzzz"
+M (1 4) +3 +3 "bbbbzzz"
+M (7 1) +4 +4 "bzzz"
+M (3 0) +2 +2 "zzz"
+M (0 3) +2 +2 "bbbzzz"
+M (8 8) +5 +5 "bbbbbbbbzzz"
+M (16 2) +5 +5 "bbzzz"

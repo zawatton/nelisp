@@ -38,4 +38,15 @@
     (goto-char 1)
     (search-forward "foo")
     (apply #'replace-match args)
-    (princ (format "U %S %S\n" (buffer-string) buffer-undo-list))))
+    (princ (format "U %S %S\n" (substring-no-properties (buffer-string)) buffer-undo-list))))
+
+;; One increment for the deleted and the inserted characters of a replacement.
+(dolist (c '((1 1) (1 0) (2 2) (3 3) (4 1) (1 4) (7 1) (3 0) (0 3) (8 8) (16 2)))
+  (with-temp-buffer
+    (insert (make-string (car c) ?a) "zzz")
+    (goto-char 1)
+    (re-search-forward (format "a\\{%d\\}" (car c)))
+    (let ((m (buffer-modified-tick)) (k (buffer-chars-modified-tick)))
+      (replace-match (make-string (nth 1 c) ?b) t t)
+      (princ (format "M %S +%d +%d %S\n" c (- (buffer-modified-tick) m)
+                     (- (buffer-chars-modified-tick) k) (buffer-string))))))

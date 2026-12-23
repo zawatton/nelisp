@@ -13188,6 +13188,7 @@ are then left as GNU `replace_range' leaves them.  Point ends after it."
          (delta (- new (- e b)))
          (undo buffer-undo-list)
          (unmodified (not (buffer-modified-p)))
+         (tick (nelisp-buffer-tick buffer))
          (moves nil))
     (when (nelisp-buffer-markers buffer)
       (nelisp-buffer--do-markers (marker buffer)
@@ -13205,6 +13206,15 @@ are then left as GNU `replace_range' leaves them.  Point ends after it."
       (while moves
         (aset (car (car moves)) 2 (cdr (car moves)))
         (setq moves (cdr moves)))
+      ;; insdel.c replace_range makes one increment for the deleted and the
+      ;; inserted characters together.  The new tick can equal the one between
+      ;; the two edits, so drop the text cached under it.
+      (when (or (< b e) (> new 0))
+        (let ((now (nelisp-buffer-tick buffer)))
+          (setf (nelisp-buffer-tick buffer)
+                (+ tick (nelisp--case-modiff-ticks (+ (- e b) new))))
+          (setf (nelisp-buffer-tcache buffer) nil)
+          (nelisp--syntax-keys-shift buffer now 0 0)))
       (when (and (listp undo) (listp buffer-undo-list) (or (< b e) (> new 0)))
         (nelisp--replace-match-undo b e new point undo unmodified)))))
 
@@ -14117,9 +14127,10 @@ tree and are grafted by `nelisp-buffer--tp-after-insert'."
         (when (nelisp-buffer-narrow-end b)
           (setf (nelisp-buffer-narrow-end b)
                 (+ (nelisp-buffer-narrow-end b) n)))
-        (setf (nelisp-buffer-modified b) t)
-        (setf (nelisp-buffer-tick b)
-              (+ tick (nelisp--case-modiff-ticks n)))
+        (unless (= n 0)
+          (setf (nelisp-buffer-modified b) t)
+          (setf (nelisp-buffer-tick b)
+                (+ tick (nelisp--case-modiff-ticks n))))
         ;; Empty metadata is the common case; skip the interpreted helpers then.
         (when (nelisp-buffer-markers b)
           (nelisp-buffer--shift-markers-on-insert b at n))
@@ -16427,8 +16438,10 @@ point advances past TEXT instead of consulting its own
       (when (nelisp-buffer-narrow-end b)
         (setf (nelisp-buffer-narrow-end b)
               (+ (nelisp-buffer-narrow-end b) n)))
-      (setf (nelisp-buffer-modified b) t)
-      (nelisp-buffer--bump-tick b)
+      (unless (= n 0)
+        (setf (nelisp-buffer-modified b) t)
+        (setf (nelisp-buffer-tick b)
+              (+ (nelisp-buffer-tick b) (nelisp--case-modiff-ticks n))))
       (nelisp-buffer--shift-markers-on-insert-before-markers b at n)
       (when ovt
         (nelisp-buffer--shift-overlays-on-insert b at n t)
