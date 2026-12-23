@@ -245,10 +245,19 @@ ir_once() {
     cmdp) extra=" (load \"$ir_tools/ir-commandp-row.el\" nil t t)" ;;
   esac
   local log="$work/ir-$1-$2.log"
+  local args=(--cold-load-from build/nemacs-runtime.dump
+    --eval "(progn (nemacs-runtime-dump-reinit) (load \"$ir_tools/ir-rows.el\" nil t t)$extra (selfgate-run))")
+  if [ "${3:-}" = startup ]; then
+    local form
+    form=$(sed -n 's/^;; startup-eval: //p' "$ir_tools/ir-rows.el")
+    [ -n "$form" ] || return 1
+    args=(--eval "$form")
+    if [ "$1" = intern-cold-start ]; then
+      args=(--cold-load-from build/nemacs-runtime.dump "${args[@]}")
+    fi
+  fi
   if ! ( ulimit -v 8388608; build_child_env; "${CHILD_ENV[@]}" SELFGATE_ROW=$1 SELFGATE_N=$2 taskset -c "${cpus%%[,-]*}" \
-      timeout 900 "${runner[@]}" target/nelisp \
-      --cold-load-from build/nemacs-runtime.dump \
-      --eval "(progn (nemacs-runtime-dump-reinit) (load \"$ir_tools/ir-rows.el\" nil t t)$extra (selfgate-run))" \
+      timeout 900 "${runner[@]}" target/nelisp "${args[@]}" \
       </dev/null ) > "$log" 2>&1; then
     cat "$log" >&2
     return 1
@@ -338,7 +347,7 @@ for ((repeat=1; repeat<=repeats; repeat++)); do
     case "$row" in ''|'#'*) continue;; esac
     [ -n "$selected" ] && [[ " $selected " != *" $row "* ]] && continue
     row_start=$SECONDS
-    if [ "$policy" = window ]; then a=0; else
+    if [ "$policy" = window ] || [ "$policy" = startup ]; then a=0; else
       if ! a=$(ir_once "$row" 0 "$policy"); then
         [ "${MEASURE_IR_ALLOW_MISSING:-0}" = 1 ] && { note "skip unsupported row $row (control)"; continue; }
         fail "ir: $row control run failed"
