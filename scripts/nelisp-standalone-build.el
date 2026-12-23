@@ -85229,7 +85229,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                (if (>= (- lb sb) 64)
                                                    (and (< lower 0) (= (logand flags 1) 0)
                                                         (let* ((op (m5_rx_w pp (m5_rx_w pp 3))))
-                                                          (or (= op 1) (= op 2))))
+                                                          (or (= op 1) (= op 2) (= op 15))))
                                                  0)
                                              (if (and (< lower 0) (= (logand flags 1) 0))
                                                  (if (/= (logand pflags 512) 0)
@@ -85467,7 +85467,68 @@ retains the checkout default. Application outputs still go to OUTPUT."
                               -1))
                         -1)))
         (if (< literal 0)
-            (m5_rx_scan pp tp hnb start sb lb flags capw sc -2 r data huni)
+            (if (and (= op 15) (>= (- lb sb) 64)
+                     (= (logand (logand pflags ,nelisp-rx-execution-flags-mask) -7) 0)
+                     (= (m5_rx_w pp 1) 1) (= (m5_rx_w pp (+ entry 1)) 1)
+                     (>= (m5_rx_w pp (+ entry 2)) 1)
+                     (= (m5_rx_w pp (+ entry 3)) 4) (= (m5_rx_w pp (+ entry 4)) 0)
+                     (= (m5_rx_w pp (+ entry 37)) 0))
+                ;; A terminal ASCII repeat has no shorter answer to retry.
+                ;; Check nearby starts first, then skip empty bitmap blocks.
+                (let* ((map (+ pp (* (+ entry 5) 4)))
+                       (maximum (m5_rx_w pp (+ entry 2)))
+                       (i sb) (hit 0))
+                  (seq
+                   (while (and (= hit 0) (< i lb))
+                     (let* ((end (if (< (- lb i) 8) lb (+ i 8))))
+                       (seq
+                        (while (and (= hit 0) (< i end))
+                          (let* ((byte (heap-read-u8 tp i)))
+                            (seq
+                             (if (< byte 128) (setq hit (heap-read-u8 map byte)) 0)
+                             (if (= hit 0) (setq i (+ i 1)) 0))))
+                        (if (= hit 0)
+                            (while (if (<= (+ i 8) lb)
+                                       (let* ((word (ptr-read-u64 tp i)))
+                                         (and (= (logand word -9187201950435737472) 0)
+                                              (= (logior
+                                                   (heap-read-u8 map (logand word 255))
+                                                   (heap-read-u8 map (logand (sar word 8) 255))
+                                                   (heap-read-u8 map (logand (sar word 16) 255))
+                                                   (heap-read-u8 map (logand (sar word 24) 255))
+                                                   (heap-read-u8 map (logand (sar word 32) 255))
+                                                   (heap-read-u8 map (logand (sar word 40) 255))
+                                                   (heap-read-u8 map (logand (sar word 48) 255))
+                                                   (heap-read-u8 map (logand (sar word 56) 255))) 0)))
+                                     0)
+                              (setq i (+ i 8)))
+                          0))))
+                   (if (= hit 1)
+                       (let* ((stop (if (< maximum (- lb i)) (+ i maximum) lb))
+                              (end (+ i 1)))
+                         (seq
+                          (while (if (< end stop)
+                                     (let* ((byte (heap-read-u8 tp end)))
+                                       (seq
+                                        (setq hit (if (< byte 128) (heap-read-u8 map byte) 0))
+                                        (= hit 1)))
+                                   0)
+                            (setq end (+ end 1)))
+                          (if (> hit 1) -2
+                            (let* ((cs (if (= huni 1) i
+                                         (if (= data 0) (+ start (nl_gb_leads tp sb i))
+                                           (nl_gb_b2c r data i)))))
+                              (if (= capw 3) cs
+                                (let* ((ce (+ cs (- end i)))
+                                       (header (nl_word_payload capw)))
+                                  (if (> ce 1073741823) -2
+                                    (seq
+                                     (wf_dirty_fx_vector_header (ptr-read-u64 header 0))
+                                     (ptr-write-u64 (+ header 8) 0 (nl_imm_int cs))
+                                     (ptr-write-u64 (+ header 16) 0 (nl_imm_int ce))
+                                     (+ (* cs 2147483648) ce)))))))))
+                     (if (= hit 0) -1 -2))))
+              (m5_rx_scan pp tp hnb start sb lb flags capw sc -2 r data huni))
           (let* ((i (m5_rx_next_literal tp sb lb literal)) (answer -1)
                  ;; Preserve the original byte origin for string offsets.
                  ;; Gap buffers recover the start through the live buffer.

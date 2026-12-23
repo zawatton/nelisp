@@ -190,3 +190,19 @@
       (let ((hit (re-search-forward pattern nil t)))
         (prin1 (list 'negated-exclusions pattern hit (point) (match-data t)))
         (terpri)))))
+
+(with-temp-buffer
+  (insert (make-string 65 ?!) "abc-d" (make-string 8 ?!) "éKſx ! 19-4")
+  (dolist (gap '(64 67 74 81))
+    (goto-char gap)
+    (insert "!")
+    (delete-char -1)
+    (dolist (fold '(nil t))
+      (let ((case-fold-search fold))
+        (dolist (pattern '("[a-z]+" "[a-z]*" "[A-Z]\\{1,2\\}" "[a-z]\\{2,4\\}"
+                           "[a-z]+a" "\\([a-z]+\\)" "[a-zé]+" "[0-9-]+"))
+          (goto-char 1)
+          (set-match-data '(1 1))
+          (let ((hit (re-search-forward pattern nil t)))
+            (prin1 (list 'terminal-range gap fold pattern hit (point) (match-data t)))
+            (terpri)))))))
