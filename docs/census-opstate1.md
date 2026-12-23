@@ -22,8 +22,6 @@ checks of `pbb`, loading the census with the shared harness moved the row
 from about 6,176,000 to 6,254,000 Ir per call. Isolating the census restored
 the row to about 6,176,000 Ir.
 
-Full self and inclusive counts are in [opstate1-ir-functions.tsv](../bench/census/opstate1-ir-functions.tsv).
-
 | Form | NeLisp ns | GNU ns | NeLisp Ir | GNU Ir | Largest NeLisp self Ir per form |
 |---|---:|---:|---:|---:|---|
 | `window-point` | 4474.5 | 22.9 | 38311.3 | 149.0 | `wf_vmproto_run` 6122.0, `m5_fx_run_body` 5285.0, `wf_bytecode_execute_frame` 2396.0 |
@@ -67,8 +65,7 @@ Full self and inclusive counts are in [opstate1-ir-functions.tsv](../bench/censu
   used for symbol redirects and buffer-local bindings.
 - The other rows include symbol-cell update bookkeeping (`fset`, `put`),
   checked marker allocation and chaining, buffer registry lookup,
-  hook dispatch, PRNG work, and match/buffer save and restore. The
-  per-function table records these separately from the shared VM calls.
+  hook dispatch, PRNG work, and match/buffer save and restore.
   `copy-marker` and `point-marker` both charge `nelisp-buffer--chain-marker`
   and hash-table growth. `buffer-name` goes through `buffer-live-p`
   before returning the name. Retaining the result also exposes the cost
