@@ -26,6 +26,13 @@
                (cons (mapcar (lambda (b) (if (consp b) (list (car b) (ndc--host (cadr b))) b))
                              (cadr form))
                      (mapcar #'ndc--host (cddr form)))))
+        ;; Clause tests carry the runtime's 0/1 truth too.
+        ((eq (car form) 'cond)
+         (cons 'cond
+               (mapcar (lambda (clause)
+                         (cons `(ndc--truth ,(ndc--host (car clause)))
+                               (mapcar #'ndc--host (cdr clause))))
+                       (cdr form))))
         ((memq (car form) '(if while))
          (cons (car form) (cons `(ndc--truth ,(ndc--host (cadr form)))
                                (mapcar #'ndc--host (cddr form)))))
@@ -63,6 +70,7 @@
    (lambda (_defs)
      (let ((mem (make-hash-table :test #'eql)) (run-count 0))
        (cl-letf (((symbol-function 'heap-read-u64) (lambda (p i) (gethash (+ p i) mem)))
+                 ((symbol-function 'ptr-read-u64) (lambda (p i) (gethash (+ p i) mem)))
                  ((symbol-function 'ptr-write-u64) (lambda (p i v) (puthash (+ p i) v mem)))
                  ((symbol-function 'm5_fx_primitive_run) (lambda (&rest _) (cl-incf run-count) -3)))
          (puthash 100 29 mem) (puthash 108 13 mem) (puthash 200 999 mem)
@@ -119,6 +127,7 @@
          (run (eval (ndc--host (cons 'lambda (cddr f))) t))
          (mem (make-hash-table :test #'eql)) (lookups 0) (invoked nil))
     (cl-letf (((symbol-function 'heap-read-u64) (lambda (p i) (gethash (+ p i) mem)))
+              ((symbol-function 'ptr-read-u64) (lambda (p i) (gethash (+ p i) mem)))
               ((symbol-function 'ptr-write-u64) (lambda (p i v) (puthash (+ p i) v mem)))
               ;; leafprim: the leaf arm declines, so the unchanged route below is the one tested.
               ((symbol-function 'wf_bytecode_call_leaf) (lambda (&rest _) 2))
@@ -148,6 +157,7 @@
          (run (eval (ndc--host (cons 'lambda (cddr f))) t))
          (mem (make-hash-table :test #'eql)) (status 0))
     (cl-letf (((symbol-function 'heap-read-u64) (lambda (p i) (gethash (+ p i) mem)))
+              ((symbol-function 'ptr-read-u64) (lambda (p i) (gethash (+ p i) mem)))
               ((symbol-function 'ptr-write-u64) (lambda (p i v) (puthash (+ p i) v mem)))
               ((symbol-function 'wf_bytecode_call_leaf) (lambda (&rest _) 2))
               ((symbol-function 'nl_val_tag) (lambda (w) (if (= w 20022) 4 7)))
@@ -170,8 +180,10 @@
   (let ((forms (cdr nelisp-standalone--combiner-cons-word)))
     (should (ndc--contains 'nl_directcall_invoke
                           (ndc--find 'nl_eic_funcall_words forms)))
-    (should (ndc--contains 'nl_directcall_apply_words
-                          (ndc--find 'nl_eic_apply_words forms)))))
+    (should (ndc--contains 'nl_directcall_apply_words_s
+                          (ndc--find 'nl_eic_apply_words forms)))
+    (should (ndc--find 'nl_directcall_apply_words_s
+                       (nelisp-standalone--directcall-defuns)))))
 
 (ert-deftest ndc-b-legacy-boundaries-use-private-argv-adapter ()
   (require 'nelisp-cc-evalport-combiner-apply)
@@ -190,32 +202,54 @@
   (dolist (n '(nl_apply_do_funcall_w nl_apply_do_apply_w))
     (let ((f (ndc--find n nelisp-standalone--rooted-subr-helpers)))
       (should f)
-      (should (ndc--contains 'nl_directcall_list_words f)))))
+      (should (ndc--contains 'nl_directcall_list_words_s f))
+      (should (ndc--find 'nl_directcall_list_words_s
+                         (nelisp-standalone--directcall-defuns))))))
 
 (ert-deftest ndc-b-ineligible-function-declines-before-argument-frame ()
   (ndc--with-definitions
    (lambda (_defs)
-     (let ((frames 0))
+     (let ((mem (make-hash-table :test #'eql)) (function 2) (frames 0) (ids 0))
+       (puthash (- 4102 6) 20 mem)      ; header of the Subr object 4102
        (cl-letf (((symbol-function 'nl_sp_nargs) (lambda (_) 2))
                  ((symbol-function 'nl_cons_car_word) (lambda (_) 20022))
-                 ((symbol-function 'nl_val_tag) (lambda (_) 4))
-                 ((symbol-function 'nelisp_env_lookup_function_raw_w) (lambda (&rest _) 2))
+                 ((symbol-function 'nl_val_tag) (lambda (w) (if (= w 100) 7 4)))
+                 ((symbol-function 'frame-alloc-or-heap) (lambda (&rest _) 500))
+                 ((symbol-function 'ptr-read-u64) (lambda (p i) (gethash (+ p i) mem 0)))
+                 ((symbol-function 'ptr-write-u64) (lambda (p i v) (puthash (+ p i) v mem)))
+                 ((symbol-function 'nelisp_env_lookup_function_raw_s)
+                  (lambda (_mirror _unbound _name outw) (puthash outw function mem) 0))
+                 ((symbol-function 'nl_directcall_id) (lambda (&rest _) (cl-incf ids) 1))
                  ((symbol-function 'nl_root_mark) (lambda (_) 0))
                  ((symbol-function 'nl_root_frame) (lambda (&rest _) (cl-incf frames) 0)))
          (should (= (nl_directcall_list_words 100 200 0) 2))
-         (should (= frames 0)))))))
+         (should (= frames 0))
+         (should (= ids 0))
+         ;; The same model does reach the frame for an eligible function.
+         (setq function 4102)
+         (should (= (nl_directcall_list_words 100 200 0) 2))
+         (should (= ids 1))
+         (should (= frames 1)))))))
 
 (ert-deftest ndc-b-apply-validates-spread-before-function-lookup ()
   (ndc--with-definitions
    (lambda (defs)
      (should (ndc--find 'nl_directcall_apply_words defs))
-     (let ((lookups 0))
+     (let ((lookups 0) (valid 0))
        (cl-letf (((symbol-function 'heap-read-u64) (lambda (&rest _) 555))
-                 ((symbol-function 'nl_eic_apply_list_ok) (lambda (_) 0))
-                 ((symbol-function 'nelisp_env_lookup_function_raw_w)
-                  (lambda (&rest _) (cl-incf lookups) 0)))
+                 ((symbol-function 'frame-alloc-or-heap) (lambda (&rest _) 500))
+                 ((symbol-function 'nl_eic_apply_list_ok) (lambda (_) valid))
+                 ((symbol-function 'nl_sp_nargs) (lambda (_) 0))
+                 ((symbol-function 'nl_val_tag) (lambda (_) 4))
+                 ;; A failed lookup: the body declines right after it.
+                 ((symbol-function 'nelisp_env_lookup_function_raw_s)
+                  (lambda (&rest _) (cl-incf lookups) 1)))
          (should (= (nl_directcall_apply_words 100 2 200) 2))
-         (should (= lookups 0)))))))
+         (should (= lookups 0))
+         ;; The same model does look the function up for a valid spread.
+         (setq valid 1)
+         (should (= (nl_directcall_apply_words 100 2 200) 2))
+         (should (= lookups 1)))))))
 
 
 (provide 'nelisp-directcall-test)
