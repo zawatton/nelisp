@@ -28004,13 +28004,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (owners (nl_buf_opcode_owners env)))
         (if (and (/= buffer 0) (/= owners 0)
                  (= (nl_buf_opcode_owned owners 0) 1))
-            (let* ((kind (if (= opcode 138) 5 (if (= opcode 140) 6 4)))
-                   (state (if (= kind 4) buffer
-                            (if (= kind 5)
-                                (nl_apply_function_w (nl_vector_slot_word owners 7) 3 env 0)
+            (if (= opcode 138)
+                ;; Excursion always saves a marker and always runs the restore provider.
+                (let* ((marker (nl_apply_function_w (nl_vector_slot_word owners 7) 3 env 0)))
+                  (if (= marker 0) 1 (wf_bytecode_unwind_push env aux 5 marker)))
+              (let* ((kind (if (= opcode 140) 6 4))
+                     (state (if (= kind 4) buffer
                               (if (= (ptr-read-u64 buffer 58) 3) buffer
-                                (nl_apply_function_w (nl_vector_slot_word owners 9) 3 env 0))))))
-              (if (= state 0) 1 (wf_bytecode_unwind_push env aux kind state)))
+                                (nl_apply_function_w (nl_vector_slot_word owners 9) 3 env 0)))))
+                (if (= state 0) 1 (wf_bytecode_unwind_push env aux kind state))))
           (seq
            (if (and (/= buffer 0) (= owners 0))
                (nl_buf_opcode_owner_symbol) 0)
@@ -28019,15 +28021,17 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((owners (nl_buf_opcode_owners env))
              (provider (if (/= owners 0) owners
                           (bf_dynamic_lookup_w env 'nelisp--bytecode-buffer-owners 0)))
-             (fn (nl_vector_slot_word provider (if (= kind 4) 6 (if (= kind 5) 8 10)))))
-        (if (and (/= owners 0)
-            (or (and (= kind 4)
-                     (= (nl_buf_opcode_plain_value (nl_vector_slot_word provider 4) state) 1)
-                     (= (nl_buf_opcode_plain_value (nl_vector_slot_word provider 5) state) 1))
-                (and (= kind 6) (= (logand state 7) 6)
-                     (= (nl_val_tag state) 12) (= (ptr-read-u64 state 58) 3))))
-            0
-          (wf_bytecode_unwind_scope_call env fn state))))
+             (fn (nl_vector_slot_word provider (if (= kind 5) 8 (if (= kind 4) 6 10)))))
+        (if (= kind 5)
+            (wf_bytecode_unwind_scope_call env fn state)
+          (if (and (/= owners 0)
+                   (or (and (= kind 4)
+                            (= (nl_buf_opcode_plain_value (nl_vector_slot_word provider 4) state) 1)
+                            (= (nl_buf_opcode_plain_value (nl_vector_slot_word provider 5) state) 1))
+                       (and (= kind 6) (= (logand state 7) 6)
+                            (= (nl_val_tag state) 12) (= (ptr-read-u64 state 58) 3))))
+              0
+            (wf_bytecode_unwind_scope_call env fn state)))))
     (defun wf_bytecode_unwind_scope_call (env fn state)
       (let* ((flag (heap-read-u64 268435472 0)))
         (if (= flag 0)
