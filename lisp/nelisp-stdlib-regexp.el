@@ -4556,12 +4556,25 @@ and 471 (syntax state) belong to the process, not to a table, and move along."
 
 (defun nlre--nat-cls-fill ()
   "Fill the class map of `nlre--nat-caps' for the current syntax table.
-A refill also fills the assertion map (`nlre--nat-maps-fill')."
-  (nlre--install-syntax-cache-hook)
+A refill also fills the assertion map (`nlre--nat-maps-fill').
+Nothing to do, in the usual case, while the table object, the generation,
+the char-table write epoch and the public `modify-syntax-entry' are those
+of the last call."
   (let ((key (and nlre--syntax-table-reader (funcall nlre--syntax-table-reader))))
     (unless (and (eq key nlre--nat-cls-key)
-                 (= nlre--syntax-cache-generation nlre--nat-cls-gen))
-      (nlre--nat-maps-fill key))))
+                 (= nlre--syntax-cache-generation nlre--nat-cls-gen)
+                 nlre--syntax-cache-wrapper
+                 (eq nlre--syntax-cache-wrapper
+                     (symbol-function 'modify-syntax-entry))
+                 ;; The same sum as `nlre--ct-epoch', without its frames.
+                 (eql (+ (if nlre--ct-epoch-native
+                             (funcall 'nelisp--char-table-epoch) 0)
+                         nelisp--chartab-lisp-epoch)
+                      nlre--ct-seen))
+      (nlre--install-syntax-cache-hook)
+      (unless (and (eq key nlre--nat-cls-key)
+                   (= nlre--syntax-cache-generation nlre--nat-cls-gen))
+        (nlre--nat-maps-fill key)))))
 
 ;; Class programs (SYNCLS) have their own cache and are tried after the
 ;; native routes that support assertions without consuming syntax classes.
@@ -4765,7 +4778,7 @@ Only syntax atoms and assertions need the live interval lookup."
                                           (min (point-max)
                                                (+ end (if (/= 0 (logand (aref program 8) 16)) 1 0)))
                                         (point-max)))))
-                         (null (nelisp-buffer-overlays nelisp--current-buffer))))))))
+                         (null (aref nelisp--current-buffer 6))))))))
 
 (defconst nlre--nat-syntax-default-slot 4)
 
@@ -4784,8 +4797,9 @@ DONE is the first character index whose syntax is not known yet; the matcher
 stores in ASKED a position at or beyond it that it needed.  Only
 `nlre--nat-pending-run' lowers DONE, and it restores both.")
 
-(defun nlre--nat-prepare-syntax-subject (string &optional buffer)
-  "Borrow the live syntax context for one callback-free native call."
+(defun nlre--nat-prepare-syntax-subject (string &optional buffer table)
+  "Borrow the live syntax context for one callback-free native call.
+TABLE is the current syntax table when the caller has just read it."
   (aset nlre--nat-caps nelisp-rx-context-syntax-state-slot
 	(if (not parse-sexp-lookup-properties) -1
 	  (let
@@ -4801,7 +4815,7 @@ stores in ASKED a position at or beyond it that it needed.  Only
 		  (aset nlre--nat-syntax-state 0 root)
 		  (aset nlre--nat-syntax-state 1 0)
 		  (aset nlre--nat-syntax-state 2 0)
-		  (aset nlre--nat-syntax-state 3 (syntax-table))
+		  (aset nlre--nat-syntax-state 3 (or table (syntax-table)))
 		  (aset nlre--nat-syntax-state
 			nlre--nat-syntax-default-slot
 			(and (boundp 'default-text-properties)
@@ -5334,7 +5348,8 @@ Return t (declined), nil (no match) or the packed span."
                (vectorp (nlre--nat-prepare-syntax-subject
                          (or text subject)
                          (or buffer (and ensured (vectorp (aref caps 460))
-                                         (aref caps 460)))))))
+                                         (aref caps 460)))
+                         nlre--nat-cls-key))))
          (answer (nelisp--rx-exec (car entry) subject start limit
                                   (if (or buffer ensured) (- -1 flags) flags)
                                   caps
@@ -5388,11 +5403,12 @@ route does not apply, else nil (no match) or the packed span."
                   (>= (length nlre--nat-caps) nelisp-rx-context-length)
                   (not (and (boundp 'char-property-alias-alist)
                             (assq 'syntax-table char-property-alias-alist)))
-                  (null (nelisp-buffer-overlays nelisp--current-buffer))))
+                  ;; Slot 6 of the buffer record holds the overlays.
+                  (null (aref nelisp--current-buffer 6))))
         t
       (nlre--nat-cls-fill)
       (nlre--nat-prepare-syntax-subject
-       nil (if (aref buffer 9) buffer nlre--nat-rootless))
+       nil (if (aref buffer 9) buffer nlre--nat-rootless) nlre--nat-cls-key)
       (aset nlre--nat-syntax-state 7 (1- done))
       (aset nlre--nat-syntax-state 8 nil)
       (let ((answer (nelisp--rx-exec
@@ -7346,17 +7362,32 @@ non-nil; the caller owns `nlre--last-buffer' and restoring match data."
 ;; text is pending, and the caller takes the wrapper, which propertizes far
 ;; enough before matching.  A match without such a program tests in the same
 ;; way before the Lisp matcher.
+(defvar nlre--syntax-text-cache (make-hash-table :test 'equal)
+  "Regexp snapshot -> `yes' or `no': whether its text can read syntax.
+The key is a private copy, so a mutated regexp string is examined again.")
+
 (defun nlre--syntax-pending (regexp)
-  "The pending propertization position when REGEXP reads syntax, else nil."
+  "The pending propertization position when REGEXP reads syntax, else nil.
+The answer about the text of REGEXP is remembered; the pending position
+depends on the buffer and is asked every time."
   (let ((pending (and (fboundp 'nelisp--syntax-pending-propertize)
                       (nelisp--syntax-pending-propertize))))
     (and pending (stringp regexp)
-         (or (string-search "\\s" regexp) (string-search "\\S" regexp)
-             (string-search "\\w" regexp) (string-search "\\W" regexp)
-             (string-search "\\b" regexp) (string-search "\\B" regexp)
-             (string-search "\\<" regexp) (string-search "\\>" regexp)
-             (string-search "\\_" regexp) (string-search "[:space:]" regexp)
-             (string-search "[:word:]" regexp))
+         (let ((known (gethash regexp nlre--syntax-text-cache)))
+           (unless known
+             (setq known
+                   (if (or (string-search "\\s" regexp) (string-search "\\S" regexp)
+                           (string-search "\\w" regexp) (string-search "\\W" regexp)
+                           (string-search "\\b" regexp) (string-search "\\B" regexp)
+                           (string-search "\\<" regexp) (string-search "\\>" regexp)
+                           (string-search "\\_" regexp) (string-search "[:space:]" regexp)
+                           (string-search "[:word:]" regexp))
+                       'yes 'no))
+             ;; A new table: `clrhash' is slow in this runtime.
+             (when (>= (hash-table-count nlre--syntax-text-cache) 1000)
+               (setq nlre--syntax-text-cache (make-hash-table :test 'equal)))
+             (puthash (copy-sequence regexp) known nlre--syntax-text-cache))
+           (eq known 'yes))
          pending)))
 
 (defun nlre--syntax-step-backward (regexp)

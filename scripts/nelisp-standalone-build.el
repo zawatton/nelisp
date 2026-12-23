@@ -83749,30 +83749,39 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; ABI: nk-v1; no regexp state or offsets.
     ,(nelisp-nk-chars-form 'nk_chars_table_ref)
     ;; Shared interval lookup. ROOT and result are tagged words; POS is a
-    ;; zero-based character offset. No allocation, callbacks or cached values.
-    (defun nl_interval_plist_at (root pos)
-      (let* ((node root) (answer 3) (done 0))
+    ;; zero-based character offset. No allocation or callbacks. Stores the
+    ;; bounds [START, END) of the interval that answered at SC + 0 and 8, an
+    ;; empty range when POS is outside the tree.
+    (defun nl_interval_plist_at (root pos sc)
+      (let* ((node root) (rel pos) (answer 3) (done 0) (start 0) (end 1099511627776))
         (seq
+         (if (= (nl_val_tag node) 8) (setq end 0) 0)
          (while (and (= done 0) (= (nl_val_tag node) 8))
            (let* ((left (nl_vector_slot_word node 0))
                   (before (if (= (nl_val_tag left) 8)
                               (nl_word_payload (nl_vector_slot_word left 4)) 0))
                   (size (nl_word_payload (nl_vector_slot_word node 2))))
-             (if (< pos before) (setq node left)
-               (if (< pos (+ before size))
-                   (seq (setq answer (nl_vector_slot_word node 3)) (setq done 1))
-                 (seq (setq pos (- pos (+ before size)))
+             (if (< rel before) (setq node left)
+               (if (< rel (+ before size))
+                   (seq (setq answer (nl_vector_slot_word node 3)) (setq done 1)
+                        (setq start (+ (- pos rel) before)) (setq end (+ start size)))
+                 (seq (setq rel (- rel (+ before size)))
                       (setq node (nl_vector_slot_word node 1)))))))
+         (ptr-write-u64 sc 0 start)
+         (ptr-write-u64 sc 8 end)
          answer)))
-    ;; Shared syntax lookup over live intervals. Explicit nil shadows category;
-    ;; a category value is reread from its live symbol plist on every lookup.
-    ;; Alias routing remains guarded by the Lisp caller.
-    (defun nl_syntax_at_pos (root pos character base table defaults codes generation env)
-      (let* ((plist (nl_interval_plist_at root pos)) (tail plist)
-             (value 3) (found 0) (category 3) (budget 10000)
-             (fallback 0) (cached 3) (answer base))
-        (seq
-         (while (and (= found 0) (= (nl_val_tag tail) 7) (> budget 0))
+    ;; The `syntax-table' override of the interval holding POS, or a word of
+    ;; tag 0. Like GNU gl_state the interval is kept for the next character, in
+    ;; scratch words [START END VALUE] at SC (not traced: nothing allocates
+    ;; while the matcher runs). `m5_rx_syntax_seed' empties it for each run, so
+    ;; property and category writes between runs are seen.
+    (defun nl_syntax_override_at (root pos defaults env sc)
+      (if (if (>= pos (ptr-read-u64 sc 0)) (< pos (ptr-read-u64 sc 8)) 0)
+          (ptr-read-u64 sc 16)
+        (let* ((plist (nl_interval_plist_at root pos sc)) (tail plist)
+               (value 3) (found 0) (category 3) (budget 10000))
+          (seq
+           (while (and (= found 0) (= (nl_val_tag tail) 7) (> budget 0))
            (let* ((rest (nl_cons_cdr_word tail)))
              (if (= (nl_val_tag rest) 7)
                  (seq
@@ -83782,15 +83791,24 @@ retains the checkout default. Application outputs still go to OUTPUT."
                         (setq category (nl_cons_car_word rest)) 0))
                   (setq tail (nl_cons_cdr_word rest)))
                (setq tail 3)))
-           (setq budget (- budget 1)))
-         (if (= found 0)
-             (seq
-              (if (or (= (nl_val_tag category) 4) (= (nl_val_tag category) 16))
-                  (let* ((entry (nl_pl_entry env category 0)))
-                    (if (> entry 0)
-                        (setq value (nl_pl_get_w (nl_pl_read entry) 'syntax-table)) 0)) 0)
-              (if (= (nl_val_tag value) 0)
-                  (setq value defaults) 0)) 0)
+             (setq budget (- budget 1)))
+           (if (= found 0)
+               (seq
+                (if (or (= (nl_val_tag category) 4) (= (nl_val_tag category) 16))
+                    (let* ((entry (nl_pl_entry env category 0)))
+                      (if (> entry 0)
+                          (setq value (nl_pl_get_w (nl_pl_read entry) 'syntax-table)) 0)) 0)
+                (if (= (nl_val_tag value) 0)
+                    (setq value defaults) 0)) 0)
+           (ptr-write-u64 sc 16 value)
+           value))))
+    ;; Shared syntax lookup over live intervals. Explicit nil shadows category;
+    ;; a category value is read from its symbol plist once per interval and run.
+    ;; Alias routing remains guarded by the Lisp caller.
+    (defun nl_syntax_at_pos (root pos character base table defaults codes generation env sc)
+      (let* ((value (nl_syntax_override_at root pos defaults env sc))
+             (fallback 0) (cached 3) (answer base))
+        (seq
          ;; No syntax property (including explicit nil) uses the live table.
          ;; A raw setcar on a shared syntax cons does not advance any epoch.
          (if (= (nl_val_tag value) 0)
@@ -83846,20 +83864,25 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                    (nl_vector_slot_word state syntax-default-slot)
                                    (nl_vector_slot_word state syntax-codes-slot)
                                    (nl_word_payload (nl_vector_slot_word state syntax-generation-slot))
-                                   (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))
+                                   (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)
+                                   (+ sc ,nelisp-rx-scratch-interval-offset))
                (seq (ptr-write-u64 (+ (nl_word_payload state) 8) (* 8 8) (+ (* character 4) 1))
                     -4)))))))
     ;; The context's cursor (byte offset, character index) starts at START, so
     ;; a search does not count characters from the start of the text.  SB is
     ;; a logical byte offset of the subject, as POS in `m5_rx_syntax_at'.
-    (defun m5_rx_syntax_seed (context sb start)
-      (if (= (nl_val_tag context) 8)
+    (defun m5_rx_syntax_seed (context sb start sc)
+      (seq
+       ;; An empty interval: `nl_syntax_override_at' reads it again.
+       (ptr-write-u64 sc ,(+ nelisp-rx-scratch-interval-offset 8) 0)
+       (ptr-write-u64 sc ,nelisp-rx-scratch-interval-offset 0)
+       (if (= (nl_val_tag context) 8)
           (if (>= (nl_vector_length context) 9)
               (let* ((slots (+ (nl_word_payload context) 8)))
                 (seq (ptr-write-u64 slots (* 1 8) (+ (* sb 4) 1))
                      (ptr-write-u64 slots (* 2 8) (+ (* start 4) 1))))
-            0)
-        0))
+              0)
+          0)))
     (defun m5_rx_gap_find (tp needle bytes sb last)
       (let* ((i sb) (answer -1))
         (seq
@@ -84631,7 +84654,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                        (if (= (logand pflags 48) 0) 0
                                          (seq
                                           (setq rx_syntax_context (nl_vector_slot_word capw ,nelisp-rx-context-syntax-state-slot))
-                                          (m5_rx_syntax_seed rx_syntax_context sb start)))
+                                          (m5_rx_syntax_seed rx_syntax_context sb start sc)))
                                        ;; Always written; see `m5_rx_buffer_search'.
                                        (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
                                        (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
@@ -85400,7 +85423,7 @@ for the wide repeat body, shared here and by the gap executor."
                             (seq
                              (setq rx_syntax_context
                                    (nl_vector_slot_word capw ,nelisp-standalone--rx-syntax-context-slot))
-                             (m5_rx_syntax_seed rx_syntax_context sb start)))
+                             (m5_rx_syntax_seed rx_syntax_context sb start sc)))
                           ,form))
                        ((eq (car form) 'quote) form)
                        (t (mapcar #'walk form)))))
