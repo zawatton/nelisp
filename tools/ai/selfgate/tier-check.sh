@@ -5,6 +5,10 @@
 # This checks installed providers. It does not count bytecode-to-subr tree
 # fallbacks: the profiler's last-engine times cannot supply those counts.
 # Per-function rule: a base function may not get a slower tier (DEMOTION).
+# Byte code to FX (FXFALL) is a finding too: the cell holds the source closure
+# again and small functions run slower.  It happens to the package callees of a
+# newly pinned function (2026-12-24: 22 window accessors, cursor rows +2.7%);
+# give them a pin of their own in compall-baked-pin.txt.
 # New-function rule (NEWSLOW): the live map carries no call graph, so the
 # simple rule is used: a function absent from the base map whose tier is fx
 # or tree (alias/macro wrappers and autoload stubs excluded) is a finding
@@ -113,7 +117,8 @@ except (OSError, UnicodeError, ValueError) as error:
 findings = promotions = exceptions = 0
 for name, (old, old_label, provider) in base.items():
     new, new_label, new_provider = candidate.get(name, ('missing', 'missing', '-'))
-    demotion = RANK[new] < RANK[old]
+    fxfall = old == 'bytecode' and new == 'fx'
+    demotion = RANK[new] < RANK[old] or fxfall
     if demotion:
         message = f'{name}\t{old_label} -> {new_label}\t{provider} -> {new_provider}'
         if name in allowed:
@@ -121,7 +126,7 @@ for name, (old, old_label, provider) in base.items():
             print(f'ALLOW\t{message}\t{allowed[name]}')
         else:
             findings += 1
-            print(f'DEMOTION\t{message}')
+            print(('FXFALL' if fxfall else 'DEMOTION') + f'\t{message}')
     elif RANK[new] > RANK[old]:
         promotions += 1
         print(f'PROMOTION\t{name}\t{old_label} -> {new_label}')
