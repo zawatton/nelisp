@@ -336,14 +336,15 @@
 
 ;;;###autoload
 (defun nelisp-library-build (spec)
-  "Compile restricted AOT Lisp into the object or library described by SPEC.
-Return the absolute primary output path."
+  "Compile the restricted AOT library described by SPEC.
+SPEC is a plist with :name, :kind, :target, :sources, :exports, :imports,
+:version and :output. See docs/libraries.org for the C types, the import
+grammar and examples. Return the absolute path of the primary artifact."
   (let* ((plan (nelisp-library--prepare spec))
          (output (plist-get plan :output))
          (filename (nelisp-library--output-name plan))
          (destination (file-name-directory output))
          (kind (plist-get plan :kind))
-         (target (plist-get plan :target))
          (lock (expand-file-name (concat ".nelisp-library-" (plist-get plan :name) ".lock")
                                  destination)))
     (when (and (plist-get plan :imports) (not (eq kind 'shared)))
