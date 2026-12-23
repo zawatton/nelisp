@@ -18,7 +18,7 @@
   (unwind-protect
       (progn
         (setenv "HOME" root)
-        (when (and local (or (featurep 'nelisp-comp) (native-comp-available-p)))
+        (when (and local (featurep 'nelisp-comp))
           (error "Compiler initialized before the first queued job"))
         (dotimes (i 39)
           (let ((file (expand-file-name (format "leaf%d.el" i) root)))

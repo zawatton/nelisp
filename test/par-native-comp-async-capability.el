@@ -20,13 +20,13 @@
             (with-temp-file file
               (insert (format ";;; -*- lexical-binding: t -*-\n(defvar ordinary-%d 1)\n(defun ordinary-f-%d (x) (if x (list x) nil))\n" i i)))
             (push file files)))
-        (let ((result (native-compile-async files nil nil (unless local (lambda (_) nil)))))
+        (let ((result (native--compile-async files nil 'late (unless local (lambda (_) nil)))))
           (when local
             ;; Retry before pumping the event loop. The fallback is immediate.
-            (native-compile-async files)
+            (native--compile-async files nil 'late)
             (sleep-for 0.06)
             (unless (and (zerop spawned) (null comp-files-queue)
-                         (not (native-comp-available-p)) (not (get-buffer "*Warnings*"))
+                         (native-comp-available-p) (not (get-buffer "*Warnings*"))
                          (cl-every (lambda (file) (gethash file comp-no-native-file-h)) files)
                          (with-current-buffer comp-async-buffer-name
                            (= 39 (count-lines (point-min) (point-max)))))
@@ -36,7 +36,7 @@
               (cl-letf (((symbol-function 'display-warning)
                          (lambda (type message &optional level &rest _)
                            (setq warning (list type message (or level :warning))))))
-                (native-compile-async bad))
+                (native--compile-async bad nil 'late))
               (unless (and (eq (car warning) 'native-compiler)
                            (eq (nth 2 warning) :warning)
                            (string-search "Error:" (cadr warning))

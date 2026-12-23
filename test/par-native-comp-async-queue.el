@@ -50,7 +50,9 @@
         (dolist (file (list a b c d))
           (with-temp-file file
             (insert ";;; -*- lexical-binding: t; -*-\n"
-                    "(defun par-async-" (file-name-base file) " () 17)\n")))
+                    (if (equal file d)
+                        "(defun par-async-d (&optional value) (or value 17))\n"
+                      (concat "(defun par-async-" (file-name-base file) " () 17)\n")))))
         (when (and local broken)
           (advice-add 'nelisp-comp-async--command :filter-return break-loader))
         (let* ((list-result (native-compile-async (list a b) nil))
@@ -66,8 +68,8 @@
             (error "Async compilation did not drain its queue"))
           (when (and local require-native (not broken) (not expected))
             (error "This test requires a working native loader and linker"))
-          (unless (eq available (not local))
-            (error "Availability %S differs from expected %S" available (not local)))
+          (unless (eq available (or broken expected))
+            (error "Unexpected parent compiler availability: %S" available))
           (dolist (file (list a b c d))
             (when local
               (with-current-buffer comp-async-buffer-name
@@ -94,10 +96,8 @@
           (when (and (not expected) (file-directory-p cache)
                      (directory-files-recursively cache "\\.eln\\'"))
             (error "Unavailable compiler left an ELN in the cache"))
-          ;; The same fixture runs on the static reader, where the loader
-          ;; is unavailable. Check the fallback separately above.
           (prin1 (list list-result directory-result tree-result
-                       (eq available (not local))
+                       (eq available (or broken expected))
                        (null comp-files-queue)))
           (terpri)))
     (when (and local broken)
