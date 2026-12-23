@@ -1,0 +1,7 @@
+point follows t
+menu ("File" "Edit" "Options" "Buffers" "Tools" "Help")
+hollow cursor in other window t
+button box t
+display color cells known t
+paints while timers change nothing 0
+DONE
