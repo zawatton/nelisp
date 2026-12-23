@@ -145,3 +145,22 @@
                      (re-search-backward pattern (cdr bounds) t)
                      (point) (match-data t)))
         (terpri)))))
+
+(dolist (fold '(nil t))
+  (let ((case-fold-search fold))
+    (dolist (text (list (concat (make-string 70 ?!) ".el.EL")
+                        (concat (make-string 70 ?!) ".el")
+                        (concat "é" (make-string 70 ?!) ".el") "!!!.el\n"))
+      (dolist (pattern '("\\.el\\'" "\\(\\.el\\)\\'" "x+\\.el\\'" "!?\\.el\\'"
+                         "\\.el?\\'" "\\.e\\'"))
+        (set-match-data '(1 1))
+        (prin1 (list 'suffix fold (length text) pattern
+                     (string-match pattern text 1) (match-data t)))
+        (terpri)
+        (with-temp-buffer
+          (insert text)
+          (goto-char (point-min))
+          (set-match-data '(1 1))
+          (prin1 (list 'anchored-suffix fold (length text) pattern
+                       (looking-at pattern) (point) (match-data t)))
+          (terpri))))))
