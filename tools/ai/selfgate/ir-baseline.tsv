@@ -332,3 +332,26 @@ fbcf	2000	1258
 cbcf	2000	1594
 ptcf	2000	4077
 atcf	2000	1519
+
+# opstate1 state operations, r178 82acc15d1, Callgrind 3.24.0, N minus 0.
+opstate1-window-point	20000	38693
+opstate1-buffer-local-value	20000	21040
+opstate1-buffer-file-name	20000	13680
+opstate1-buffer-modified-p	20000	19502
+opstate1-window-buffer	20000	18773
+opstate1-fset	20000	9664
+opstate1-local-variable-p	20000	14293
+opstate1-default-value	20000	9633
+opstate1-get-buffer	20000	7341
+opstate1-marker-position	20000	10280
+opstate1-copy-marker	20000	7146
+opstate1-random	20000	5540
+opstate1-put	20000	3940
+opstate1-buffer-name	20000	3016
+opstate1-save-match-data	20000	7907
+opstate1-with-current-buffer	20000	2299
+opstate1-run-hooks	20000	2020
+opstate1-save-excursion	20000	16795
+opstate1-selected-window	20000	2441
+opstate1-buffer-list	20000	32750
+opstate1-point-marker	20000	5862
