@@ -1,4 +1,4 @@
-(native-comp-eln-load-path ("eln-cache" "native-lisp"))
+(native-comp-eln-load-path t)
 (comp-native-version-dir t)
 (native-comp-function-p nil)
 (native-comp-async-jobs-number 0)
