@@ -3282,7 +3282,10 @@
                  (seq (setq cnt (+ cnt 1)) (setq cur (nl_cons_cdr_word vc)))
                (setq ok 0))))
          (if (= ok 1) (= (nl_val_tag cur) 0) 0))))
-    ;; MODE 0 only checks the shape; MODE 1 adds.  -1 for an unsound node, else 1 when a plist changed.
+    ;; MODE 0 checks the shape, MODE 1 adds, and MODE 2 checks the
+    ;; shape and looks for a missing or non-nil value for one key. In mode
+    ;; 2, PROPS carries the key's view instead of a property list.
+    ;; -1 means an unsound node; 1 means a change or a pending change.
     (defun nl_tp_span_rec (n base s e props mode)
       (if (/= (nl_tp_vec_len n) 6) -1
         (let* ((l (nl_tp_slot n 0)) (r (nl_tp_slot n 1)) (lenw (nl_tp_slot n 2))
@@ -3295,7 +3298,24 @@
                      (if (< x 0) (setq bad 1) (setq c (logior c x))))
                  0)
                (if (if (= bad 0) (if (< st e) (> (+ st len) s) 0) 0)
-                   (if (= mode 1) (setq c (logior c (nl_tp_apply_node n props))) 0)
+                   (cond
+                    ((= mode 1) (setq c (logior c (nl_tp_apply_node n props))))
+                    ((and (= mode 2) (= c 0))
+                     ;; The first physical key wins. Effective nil from a
+                     ;; default, category or alias is not an explicit nil.
+                     (let* ((tail (nl_tp_slot n 3))
+                            (value-cell 3))
+                       (seq
+                        (while (= (nl_val_tag tail) 7)
+                          (let* ((cell (nl_cons_cdr_word tail)))
+                            (if (= (bf_eq2 (nl_cons_car_ptr tail) props) 1)
+                                (seq (setq value-cell cell) (setq tail 3))
+                              (setq tail (if (= (nl_val_tag cell) 7)
+                                             (nl_cons_cdr_word cell) 3)))))
+                        (if (and (= (nl_val_tag value-cell) 7)
+                                 (= (nl_cons_car_word value-cell) 3))
+                            0 (setq c 1)))))
+                    (t 0))
                  0)
                (if (if (= bad 0) (if (/= r 3) (> e (+ st len)) 0) 0)
                    (let* ((x (nl_tp_span_rec r (+ st len) s e props mode)))
@@ -3309,11 +3329,21 @@
              (props (heap-read-u64 stk (* (- sp 1) 8))))
         (if (if (/= (logand sw 3) 1) 1 (if (/= (logand ew 3) 1) 1 (if (< sw 1) 1 (<= ew sw)))) -3
           (if (/= (nl_tp_vec_len root) 6) -3
-            (if (= (nl_tp_plist_ok props) 0) -3
-              (let* ((s (sar sw 2)) (e (sar ew 2)) (x (nl_tp_span_rec root 0 s e props 0)))
-                (if (< x 0) -3
-                  (let* ((y (nl_tp_span_rec root 0 s e props 1)))
-                    (seq (ptr-write-u64 resw 0 (if (> y 0) 7 3)) 0)))))))))
+            (let* ((values (nl_cons_cdr_word props))
+                   ;; The safe cdr returns 0 for a non-cons. Two conses
+                   ;; ending in nil already prove a valid one-pair plist.
+                   (single (if (= values 0) 0 (= (nl_cons_cdr_word values) 3))))
+              (if (if single 0 (= (nl_tp_plist_ok props) 0)) -3
+                (let* ((s (sar sw 2)) (e (sar ew 2))
+                       (probe (and single (= (nl_cons_car_word values) 3)))
+                       (x (if probe
+                              (nl_tp_span_rec root 0 s e (nl_cons_car_ptr props) 2)
+                            (nl_tp_span_rec root 0 s e props 0))))
+                  (if (< x 0) -3
+                    (if (and probe (= x 0))
+                        (seq (ptr-write-u64 resw 0 3) 0)
+                      (let* ((y (nl_tp_span_rec root 0 s e props 1)))
+                        (seq (ptr-write-u64 resw 0 (if (> y 0) 7 3)) 0)))))))))))
     (defun nl_tp_attach_slow_w (args env)
       (let* ((buf (alloc-bytes 48 8)))
         (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126)

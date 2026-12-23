@@ -30015,7 +30015,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                    0
                  (if (= (wf_bytecode_varbind
                          env name (heap-read-u64 wtmp 0)) 0)
-                     (seq (wf_bytecode_unwind_push env aux 0 3)
+                     (seq (m5_fx_general_event env aux)
                           (setq bound (+ bound 1)))
                    (seq (setq rc 1) (setq stop 1))))))))
          (+ (* bound 2) rc))))
@@ -30277,7 +30277,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; target and the handler tail of a non-local exit while its cleanups
       ;; run.  w3spec: +96 the lean record count (fixnum-coded) and +104 + 16*i
       ;; (i < 24; vmfast: was 5, whose spill consed 2 cells per record on 6-deep let*) the in-place binding records {NAME, SAVED}, the newest
-      ;; events. FX general frame events use {fixnum zero, nil}; bytecode
+      ;; events. General frame events use {fixnum zero, nil}; bytecode
       ;; cleanup uses {fixnum one, cleanup}. Handler and binding-walker entry
       ;; points spill first, exposing the original list event representation.
       ;; segment of the event stack (see wf_bytecode_w_aux_spill).
@@ -34162,7 +34162,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           (if (= (wf_bytecode_varbind
                                   env (heap-read-u64 (+ cdata (* operand 8)) 0)
                                   (wf_bytecode_w_view (heap-read-u64 top 0) (wf_bytecode_scratch curfp))) 0)
-                              (seq (wf_bytecode_unwind_push env aux 0 3)
+                              (seq (m5_fx_general_event env aux)
                                    (setq sp (- sp 1)) (setq bindings (+ bindings 1)))
                             (setq done 4)))))
                      ((= base 16)
@@ -34348,7 +34348,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                            env 'standard-output
                                            (wf_bytecode_w_view
                                             (heap-read-u64 (+ mem (* (- sp 1) 8)) 0) (wf_bytecode_scratch curfp))) 0)
-                                       (seq (wf_bytecode_unwind_push env aux 0 3)
+                                       (seq (m5_fx_general_event env aux)
                                             (setq bindings (+ bindings 1)))
                                      (setq done 4))
                                  (if (= base 145)
@@ -74872,16 +74872,23 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
     (defun nl_n4_cut_rebase (env aux index tail)
       ;; Exceptional spill only. Never scan N4 on an ordinary binding pop.
       ;; Descriptor graphs are acyclic: each references pre-existing owners.
-      (let* ((state (heap-read-u64 env 176)) (i 0))
+      (let* ((state (heap-read-u64 env 176)))
         (if (= state 0) 0
-          (seq
-           (while (< i (heap-read-u64 state 0))
-             (let* ((frame (nl_n4_record state i)))
-               (seq
-                (ptr-write-u64 frame 56 (nl_n4_cut_rebase_word (heap-read-u64 frame 56) aux index tail))
-                (nl_n4_cut_rebase_view (nl_n4_owner_view (heap-read-u64 frame 40)) aux index tail)))
-             (setq i (+ i 1)))
-           (nl_n4_cut_rebase_view (nl_n4_owner_view (+ env 32)) aux index tail)))))
+          (let* ((old (+ (shl (+ aux (+ 104 (shl index 4))) 2) 1))
+                 (new (if (= tail 3) (+ (shl aux 2) 1) tail))
+                 (count (heap-read-u64 state 0))
+                 (i 0))
+            (seq
+             (while (< i count)
+               (let* ((frame (nl_n4_record state i))
+                      (view (nl_n4_owner_view (heap-read-u64 frame 40))))
+                 (seq
+                  (if (= (heap-read-u64 frame 56) old)
+                      (ptr-write-u64 frame 56 new) 0)
+                  (if (= view 3) 0 (nl_n4_cut_rebase_view view aux index tail))))
+               (setq i (+ i 1)))
+             (let ((view (nl_n4_owner_view (+ env 32))))
+               (if (= view 3) 0 (nl_n4_cut_rebase_view view aux index tail))))))))
     (defun nl_n4_cut_owner (env cut)
       (let* ((state (heap-read-u64 env 176))
              (link (if (= state 0) 0 (heap-read-u64 state 16)))
