@@ -1,3 +1,4 @@
+(default nil "ncp-only.elc" "ncp-only.elc" 42)
 (suffixless t "ncp-only.elc" "ncp-only.elc" 42)
 (explicit nil "ncp-only.elc" "ncp-only.elc" 42)
 (no-native nil "ncp-only.elc" "ncp-only.elc" 42)
@@ -6,3 +7,4 @@
 (missing-source nil "ncp-only.elc" "ncp-only.elc" 42)
 (edited-source nil "ncp-only.elc" "ncp-only.elc" 42)
 (other-abi nil "ncp-only.elc" "ncp-only.elc" 42)
+(compile-and-load t 37)

@@ -1,5 +1,16 @@
 ;;; nelisp-comp.el --- Runtime bridge for GNU comp.el -*- lexical-binding: t; -*-
 
+(defun nelisp-emacs-lisp-native-compile-and-load ()
+  "Compile the current buffer's file and load its native artifact."
+  (interactive nil emacs-lisp-mode)
+  (emacs-lisp--before-compile-buffer)
+  (let* ((byte+native-compile t)
+         (byte-to-native-output-buffer-file nil)
+         (artifact (native-compile buffer-file-name)))
+    (when artifact
+      (comp--write-bytecode-file artifact)
+      (load artifact nil nil t))))
+
 (require 'emacs-parity-core-vars)
 (nelisp--initialize-eln-abi)
 (nelisp--initialize-native-cache-path)
