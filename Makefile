@@ -773,10 +773,13 @@ artifact-service:
 
 # Provision application templates once for the checkout acceptance targets.
 .PHONY: project-runtime project-build project-profile-build project-debug
-project-runtime: $(if $(wildcard target/nelisp),,standalone-reader) target/nelisp-app-runtime
+PROJECT_RUNTIME_FILES := target/nelisp-app-runtime target/nelisp-app-runtime.sha256 \
+                         target/nelisp-app-runtime-release target/nelisp-app-runtime-release.sha256
+project-runtime: $(PROJECT_RUNTIME_FILES)
 
-target/nelisp-app-runtime: tools/build-project-runtime.sh scripts/nelisp-project-build.el \
-                           scripts/nelisp-project-payload-start.el scripts/nelisp-standalone-build.el
+$(PROJECT_RUNTIME_FILES) &: tools/build-project-runtime.sh scripts/nelisp-project-build.el \
+                            scripts/nelisp-project-payload-start.el scripts/nelisp-standalone-build.el \
+                            | $(if $(wildcard target/nelisp),,standalone-reader)
 	bash tools/build-project-runtime.sh "$(EMACS)"
 
 .PHONY: project-runtime-windows

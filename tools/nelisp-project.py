@@ -748,6 +748,8 @@ def debug_info(binary, symbol, as_json):
     if binary is None:
         root, manifest, _ = project_manifest(require_source=False)
         binary = root / "target/debug" / manifest["package"]["name"]
+        if not binary.is_file() and binary.with_suffix(".exe").is_file():
+            binary = binary.with_suffix(".exe")
     report = inspect(binary, symbol)
     if as_json:
         print(json.dumps(report, ensure_ascii=False))
@@ -903,7 +905,7 @@ def clean_project():
                           for filename in (name, name + ".exe")
                           for suffix in ("", ".build.json", ".build.log"))
         if directory == debug:
-            filenames += (f"{name}.debug.json",)
+            filenames += (f"{name}.debug.json", f"{name}.exe.debug.json")
         for filename in filenames:
             path = directory / filename
             if path.exists() or path.is_symlink():

@@ -177,7 +177,9 @@ class ProjectCLI(unittest.TestCase):
             (profiled / name).write_text("owned fixture")
         debug = target / "debug"
         debug.mkdir()
-        for name in ("hello", "hello.build.json", "hello.build.log", "hello.debug.json", "keep"):
+        for name in ("hello", "hello.build.json", "hello.build.log", "hello.debug.json",
+                     "hello.exe", "hello.exe.build.json", "hello.exe.build.log",
+                     "hello.exe.debug.json", "keep"):
             (debug / name).write_text("owned fixture")
         source = project / "src" / "main.nl"
         before = source.read_bytes()
