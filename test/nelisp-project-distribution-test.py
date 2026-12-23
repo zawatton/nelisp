@@ -312,6 +312,21 @@ class ProjectDistribution(unittest.TestCase):
             metadata = json.loads((project / "target/hello.build.json").read_text())
             self.assertEqual(metadata["packaging"], "payload-v1")
             self.assertIn("0 runtime units recompiled", (project / "target/hello.build.log").read_text())
+            command("build", "--release", cwd=project, extra=absent_emacs, timeout=30)
+            self.assertTrue((project / "target/release/hello").is_file())
+            corrupt = home / "corrupt-templates"
+            corrupt.mkdir()
+            for filename in ("nelisp-runtime", "nelisp-app-runtime.sha256", "nelisp-app-runtime.delta"):
+                shutil.copyfile(installed / "libexec" / filename, corrupt / filename)
+            delta = corrupt / "nelisp-app-runtime.delta"
+            data = delta.read_bytes()
+            delta.write_bytes(b"!" + data[1:])
+            attempted = subprocess.run([str(cli), "build"], cwd=project,
+                                       env=dict(env, **absent_emacs, NELISP_APP_RUNTIME=str(corrupt / "nelisp-app-runtime")),
+                                       capture_output=True, text=True, timeout=30)
+            self.assertNotEqual(attempted.returncode, 0)
+            self.assertIn("invalid application runtime delta header", attempted.stderr)
+            self.assertEqual((project / "target/hello").read_bytes(), first)
             print(json.dumps({"installed_build_cold_seconds": cold_seconds,
                               "installed_build_warm_seconds": warm_seconds,
                               "same_executable": True}), flush=True)
