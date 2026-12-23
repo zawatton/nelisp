@@ -33,10 +33,10 @@
   buffer-read-only)
 
 (defun par-natcall-varset-stress ()
+  "Check rooted assignments while forcing the next VM polls to collect."
   (let ((before (nelisp--debug-switch 72)))
     (unwind-protect
         (progn
-          (nelisp--debug-switch 28)
           (dotimes (i 3)
             (let ((value (vector i)))
               (nelisp--debug-switch 32 3)
@@ -44,8 +44,7 @@
                 (error "Native assignment lost its value during collection"))))
           (unless (> (nelisp--debug-switch 72) before)
             (error "Expected a collection during the assignment stress test")))
-      (nelisp--debug-switch 5)
-      (nelisp--debug-switch 29))))
+      (nelisp--debug-switch 5))))
 
 (let* ((cache (make-temp-file "par-natcall-varset-" t))
        (events nil)
