@@ -60504,7 +60504,7 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
             ;; shape (nil nil for a group that did not participate).
             "(defun match-data (&optional integers reuse reseat)\n"
             "  (nelisp--match-data integers reuse reseat))\n"
-            "(when (fboundp 'nelisp--match-data-words)\n  (fset 'nelisp--match-data-reference (symbol-function 'match-data))\n  (fset 'match-data (symbol-function 'nelisp--match-data-words)))\n"
+            "(when (fboundp 'nelisp--match-data-words)\n  (fset 'nelisp--match-data-reference (symbol-function 'nelisp--match-data))\n  (fset 'match-data (symbol-function 'nelisp--match-data-words)))\n"
             (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
             (nelisp-standalone--regexp-split-replace-src)
             ;; fix/small-primitives-parity: `current-time' derived from the
@@ -61874,7 +61874,7 @@ src', defensively, even though that path never actually loads
    "(unless (fboundp 'match-data)\n"
    "  (defun match-data (&optional integers reuse reseat)\n"
    "    (nelisp--match-data integers reuse reseat))\n  "
-   "(when (fboundp 'nelisp--match-data-words)\n  (fset 'nelisp--match-data-reference (symbol-function 'match-data))\n  (fset 'match-data (symbol-function 'nelisp--match-data-words)))\n"
+   "(when (fboundp 'nelisp--match-data-words)\n  (fset 'nelisp--match-data-reference (symbol-function 'nelisp--match-data))\n  (fset 'match-data (symbol-function 'nelisp--match-data-words)))\n"
    ")\n"
    "(unless (fboundp 'save-match-data)\n"
    (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
@@ -77120,25 +77120,29 @@ remains the reference. No production hit/fallback counters are emitted."
           (let* ((length (vector-len value)))
             (if (and (>= length 0) (/= length 7)) (+ (shl length 2) 1) 0)))
          (t 0)))
+      (defun nl_directcall_match_state (id base argc result env)
+        ;; `match-data' (145) and `set-match-data' (144); -3 declines.
+        (if (= id 145)
+            (let* ((word (if (> argc 3) 0
+                           (nl_md_leaf (if (> argc 0) (ptr-read-u64 base 0) 3)
+                                       (if (> argc 1) (ptr-read-u64 base 8) 3) env))))
+              (if (= word 0) -3 (seq (ptr-write-u64 result 0 word) 0)))
+          (let* ((word (nl_smd_leaf (ptr-read-u64 base 0) env)))
+            (if (= word 0) -3 (seq (ptr-write-u64 result 0 word) 0)))))
       (defun nl_directcall_run (id base argc result env)
         (cond
-         ((= id 145)
-          (let* ((word (if (> argc 3) 0
-                         (nl_md_leaf (if (> argc 0) (ptr-read-u64 base 0) 3)
-                                     (if (> argc 1) (ptr-read-u64 base 8) 3) env))))
-            (if (= word 0) -3 (seq (ptr-write-u64 result 0 word) 0))))
-         ((= id 144)
-          (let* ((word (nl_smd_leaf (ptr-read-u64 base 0) env)))
-            (if (= word 0) -3 (seq (ptr-write-u64 result 0 word) 0))))
-         ;; Reuse the file helpers' word bodies. A zero result declines to
-         ;; the ordinary entry, which owns allocation failure and its signal.
-         ((or (= id 132) (= id 133))
-          (let* ((name (ptr-read-u64 base 0))
-                 (dir (ptr-read-u64 base 8))
-                 (word (if (= id 132)
-                           (nl_local_file_test_words name dir (ptr-read-u64 base 16))
-                         (nl_expand_clean_file_name_w name dir))))
-            (if (= word 0) -3 (m5_fx_take word result))))
+         ;; Ids up to 131 pass with one test.  Match state from 144 on; for
+         ;; 132 and 133 reuse the file helpers' word bodies.  A zero result
+         ;; declines to the ordinary entry, which owns allocation failure and
+         ;; its signal.
+         ((if (> id 131) (if (< id 134) 1 (> id 143)) 0)
+          (if (> id 143) (nl_directcall_match_state id base argc result env)
+           (let* ((name (ptr-read-u64 base 0))
+                  (dir (ptr-read-u64 base 8))
+                  (word (if (= id 132)
+                            (nl_local_file_test_words name dir (ptr-read-u64 base 16))
+                          (nl_expand_clean_file_name_w name dir))))
+             (if (= word 0) -3 (m5_fx_take word result)))))
          ((= id 123)
           (let* ((r (wf_eqd (ptr-read-u64 base 0) (ptr-read-u64 base 8) 0)))
             (if (= r 2) -3 (m5_fx_take (if (= r 1) 7 3) result))))

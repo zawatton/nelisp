@@ -14263,7 +14263,7 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
                   (nelisp-copy-marker buffer (max 1 (min end limit)))
                 (record 'nelisp-marker nil 1)))))))
 
-(defun nelisp--match-data (integers reuse reseat)
+(defun nelisp--match-data (&optional integers reuse reseat)
   "Return the current regexp registers, building fresh output in one pass."
   (let ((caps nlre--last-caps)
         (buffer nlre--last-buffer))

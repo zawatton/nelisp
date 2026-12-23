@@ -158,6 +158,11 @@ if [ "$r" -ne 0 ]; then fail "rust: $r .rs files"; else note "ok rust"; fi
 
 # --- pins ------------------------------------------------------------
 pinrm=$(git diff "$base"...HEAD -- 'tools/ai/*pin*.txt' | grep -E '^-[^-]' | sed 's/^-//' | sed '/^[[:space:]]*$/d')
+# A function replaced by a builtin leaves the pin list with its row.  It must be
+# declared in compall-retired-rows.txt; compall-gen.el refuses a declared name
+# whose function cell in the built image is not that builtin.
+retired=$(sed -n '/^#/!p' tools/ai/compall-retired-rows.txt 2>/dev/null | awk 'NF >= 3 {print $1}')
+[ -z "$pinrm" ] || pinrm=$(printf '%s\n' "$pinrm" | grep -vxF -f <(printf '%s\n' "$retired" | sed '/^$/d') || true)
 stdrm=$(git diff "$base"...HEAD -- lisp/nelisp-stdlib-list.el | grep -E '^-[^-]' | sed 's/^-//' | tr -s ' ()' '\n' | sed '/^[[:space:]]*$/d' | sort -u)
 stdadd=$(git diff "$base"...HEAD -- lisp/nelisp-stdlib-list.el | grep -E '^\+[^+]' | sed 's/^+//' | tr -s ' ()' '\n' | sed '/^[[:space:]]*$/d' | sort -u)
 stdgone=$(comm -23 <(echo "$stdrm") <(echo "$stdadd") | grep -v -E '^;|^"' | head -20)
