@@ -332,3 +332,12 @@ fbcf	2000	1262
 cbcf	2000	1594
 ptcf	2000	4073
 atcf	2000	1524
+# rxscan1, warmed searches of vendor/emacs-lisp/subr.el
+rxscan-buffer-miss	8	12391880	verify
+rxscan-string-miss	8	12350324	verify
+rxscan-nested-miss	2	378448940	verify
+rxscan-alternation	8	29317484	verify
+rxscan-defun	8	22204715	verify
+rxscan-lines	3	128188482	verify
+rxscan-backward-bol	8	26108863	verify
+rxscan-range	2	699706900	verify
