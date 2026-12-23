@@ -38,7 +38,7 @@ test "$(cut -d' ' -f1 exports)" = evaluate
 
 "$cc" -Wall -Werror "$here/dlopen.c" -L. -l:libevents.so.1 -ldl -o dlopen-client
 ./dlopen-client ./libarith.so ./libsecond.so
-"$cc" -Wall -Werror "$here/elf-link.c" -L. -larith -l:libevents.so.1 -o linked-client
+"$cc" -Wall -Werror -I. "$here/elf-link.c" -L. -larith -l:libevents.so.1 -o linked-client
 ./linked-client
 printf 'damaged\n' > damaged.so
 reject ./dlopen-client ./damaged.so ./libsecond.so

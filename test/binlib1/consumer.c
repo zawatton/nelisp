@@ -1,18 +1,4 @@
-#include <stdint.h>
-
-extern int64_t binlib_sum(int64_t, int64_t);
-extern int64_t signed8(int8_t);
-extern uint64_t unsigned8(uint8_t);
-extern int64_t signed16(int16_t);
-extern uint64_t unsigned16(uint16_t);
-extern int64_t signed32(int32_t);
-extern uint64_t unsigned32(uint32_t);
-extern uint64_t unsigned64(uint64_t);
-extern void *identity_pointer(void *);
-extern void discard(void);
-extern double scale(double, double);
-extern int64_t word_value(void);
-extern int64_t call_host(int64_t);
+#include "arith.h"
 
 int64_t host_add(int64_t a) { return a + 2; }
 

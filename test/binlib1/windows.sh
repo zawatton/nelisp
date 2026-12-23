@@ -51,15 +51,15 @@ if ! command -v "$cc" >/dev/null || ! command -v wine >/dev/null; then
     exit 0
 fi
 flags=(-Wall -Werror -O0 -nostdlib -fno-stack-protector -Wl,-e,start)
-"$cc" "${flags[@]}" "$here/consumer.c" obj/arith.obj -lkernel32 -o object.exe
-"$cc" "${flags[@]}" "$here/consumer.c" lib/arith.lib -lkernel32 -o archive.exe
+"$cc" "${flags[@]}" -Iobj "$here/consumer.c" obj/arith.obj -lkernel32 -o object.exe
+"$cc" "${flags[@]}" -Ilib "$here/consumer.c" lib/arith.lib -lkernel32 -o archive.exe
 timeout 90 wine object.exe
 timeout 90 wine archive.exe
-reject "$cc" "${flags[@]}" "$here/consumer.c" damaged.obj -lkernel32 -o damaged.exe
+reject "$cc" "${flags[@]}" -Iobj "$here/consumer.c" damaged.obj -lkernel32 -o damaged.exe
 if [[ ! -f dll/arith.dll.lib ]]; then
     exit 0
 fi
-"$cc" "${flags[@]}" "$here/seh.c" dll/arith.dll.lib -lkernel32 -lntdll -o dll/consumer.exe
+"$cc" "${flags[@]}" -Idll "$here/seh.c" dll/arith.dll.lib -lkernel32 -lntdll -o dll/consumer.exe
 (cd dll && timeout 90 wine consumer.exe)
 mkdir broken
 cp dll/consumer.exe broken/
