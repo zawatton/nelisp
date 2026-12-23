@@ -196,5 +196,72 @@
             :exports (nelisp-library--exports (plist-get spec :exports) definitions)
             :forms forms))))
 
+(defun nelisp-library--run (tool &rest arguments)
+  "Run TOOL with literal ARGUMENTS and report any failing diagnostics."
+  (with-temp-buffer
+    (let ((status (apply #'call-process tool nil (list (current-buffer) t) nil arguments)))
+      (unless (eql status 0)
+        (error "%s failed (%s): %s" tool status (buffer-string))))))
+
+(defun nelisp-library--elf-object (path unit)
+  "Write UNIT as a Linux object at PATH."
+  (nelisp-elf-write-binary path (plist-put unit :e-type 'rel))
+  (nelisp-library--run "objcopy" "--add-section" ".note.GNU-stack=/dev/null"
+                       "--set-section-flags" ".note.GNU-stack=noload,readonly" path)
+  (set-file-modes path #o644))
+
+(defun nelisp-library--linux-relocatable (plan output)
+  "Write the Linux object or archive in PLAN to staged OUTPUT."
+  (let* ((archive (eq (plist-get plan :kind) 'static))
+         (object (if archive (concat (plist-get plan :name) ".o") output))
+         (unit (nelisp-library--compile (plist-get plan :forms)
+                                        (plist-get plan :exports) 'elf)))
+    (nelisp-library--elf-object object unit)
+    (when archive (nelisp-library--run "ar" "rcsD" output object))))
+
+(defun nelisp-library--output-name (plan)
+  "Return PLAN's validated output filename."
+  (let* ((kind (plist-get plan :kind))
+         (target (plist-get plan :target))
+         (name (file-name-nondirectory (plist-get plan :output)))
+         (suffix (pcase (cons target kind)
+                   ('(linux-x86_64 . object) "\\.o")
+                   ('(linux-x86_64 . static) "\\.a")
+                   ('(linux-x86_64 . shared) "\\.so\\(?:\\.[0-9]+\\)*")
+                   ('(windows-x86_64 . object) "\\.obj")
+                   ('(windows-x86_64 . static) "\\.lib")
+                   ('(windows-x86_64 . shared) "\\.dll")))
+         (case-fold-search nil))
+    (unless (string-match-p (concat suffix "\\'") name)
+      (error "Invalid output filename for %S %S: %s" target kind name))
+    name))
+
+;;;###autoload
+(defun nelisp-library-build (spec)
+  "Compile restricted AOT Lisp into the object or library described by SPEC.
+Return the absolute primary output path."
+  (let* ((plan (nelisp-library--prepare spec))
+         (output (plist-get plan :output))
+         (filename (nelisp-library--output-name plan))
+         (destination (file-name-directory output))
+         (kind (plist-get plan :kind))
+         (target (plist-get plan :target)))
+    (when (and (plist-get plan :imports) (not (eq kind 'shared)))
+      (error "Only shared library builds accept :imports"))
+    (make-directory destination t)
+    (let* ((stage (make-temp-file (expand-file-name ".nelisp-library-" destination) t))
+           (default-directory (file-name-as-directory stage)))
+      (unwind-protect
+          (progn
+            (pcase (cons target kind)
+              ((or '(linux-x86_64 . object) '(linux-x86_64 . static))
+               (nelisp-library--linux-relocatable plan filename))
+              (_ (error "Library output is unavailable for %S %S" target kind)))
+            (when (file-directory-p output)
+              (error "Library output already exists as a directory: %s" output))
+            (rename-file filename output t)
+            output)
+        (delete-directory stage t)))))
+
 (provide 'nelisp-library)
 ;;; nelisp-library.el ends here
