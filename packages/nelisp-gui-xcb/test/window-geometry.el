@@ -93,6 +93,18 @@
   (split-window-right)
   (window-geometry-split-pixels "right-split")
   (delete-other-windows))
+;; The realized default face: a font object, and the font's weight.
+(defun window-geometry-default-font ()
+  (let ((font (face-attribute 'default :font)))
+    (window-geometry-say
+     "default font %S weight %S %S %S foundry %S font-get %S inherited %S"
+     (and (fontp font 'font-object) t)
+     (face-attribute 'default :weight) (face-attribute 'default :slant)
+     (face-attribute 'default :width) (face-attribute 'default :foundry)
+     (and (fontp font)
+          (list (font-get font :weight) (font-get font :slant)
+                (font-get font :size)))
+     (face-attribute 'line-number :weight nil 'default))))
 (defun window-geometry-run ()
   (delete-other-windows)
   (window-geometry-private)
@@ -122,6 +134,7 @@
     (window-geometry-say "split body end %d" (nth 2 body-b)))
   (window-geometry-private)
   (delete-other-windows)
+  (window-geometry-default-font)
   (window-geometry-per-window)
   (window-geometry-splits)
   (dolist (side '(left right nil))

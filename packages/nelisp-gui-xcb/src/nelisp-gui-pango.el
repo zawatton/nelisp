@@ -3529,6 +3529,45 @@ contains further splits."
         (setq nelisp-gui-frontend--paint-needed t
               nelisp-gui-pango-force-paint t)))))
 
+;; GNU's realized default face carries a font object, and its weight, slant
+;; and width are the font's wherever the face spec leaves them at the default.
+(defun nelisp-gui-pango--realize-default-face-font (frame)
+  "Store the realized font object and its style on FRAME's default face."
+  (let ((object (let ((nelisp-gui-pango-font-size
+                       nelisp-gui-pango--realized-font-size))
+                  (nelisp-gui-pango--font-object-for-family-char
+                   nelisp-gui-pango--realized-family ?a))))
+    (when object
+      ;; The fontconfig match carries no style: name the requested one.
+      (let ((data (copy-sequence (aref object 1))))
+        (setq data (plist-put data :weight
+                              (cond
+                               ((>= nelisp-gui-pango--font-weight 700) 'bold)
+                               ((> nelisp-gui-pango--font-weight 400) 'medium)
+                               (t 'regular))))
+        (setq data (plist-put data :slant
+                              (if (> nelisp-gui-pango--font-style 0)
+                                  'italic
+                                'normal)))
+        (setq data (plist-put data :width 'normal))
+        (setq data (plist-put data :size (plist-get data :pixel-size)))
+        (setq object (vector 'font-object data)))
+      ;; The attribute store is written directly: the public setters would
+      ;; re-enter the font change hooks.
+      (emacs-cc-xfaces-1--set-attribute 'default :font object frame)
+      (dolist (attribute '(:weight :slant :width))
+        (let ((value (font-get object attribute)))
+          (when (and value
+                     (memq (internal-get-lisp-face-attribute
+                            'default attribute frame)
+                           '(unspecified normal regular)))
+            (emacs-cc-xfaces-1--set-attribute
+             'default attribute value frame))))
+      (let ((foundry (font-get object :foundry)))
+        (when foundry
+          (emacs-cc-xfaces-1--set-attribute
+           'default :foundry (format "%s" foundry) frame))))))
+
 (defun nelisp-gui-pango--refresh-font (&optional font)
   "Re-realize the selected XCB frame's default font only after it changes."
   (nelisp-gui-pango--clear-window-font-height-cache)
@@ -3613,7 +3652,8 @@ contains further splits."
                 (setq nelisp-gui-pango--requested-font-settings settings
                       nelisp-gui-pango--color-cache nil
                       nelisp-gui-pango-force-paint t
-                      nelisp-gui-frontend--paint-needed t)))))))))
+                      nelisp-gui-frontend--paint-needed t)))))
+        (nelisp-gui-pango--realize-default-face-font (selected-frame))))))
 
 (defun nelisp-gui-pango--face-font-changed (face frame &rest attributes)
   "Refresh the GUI renderer after a default-face font attribute change."

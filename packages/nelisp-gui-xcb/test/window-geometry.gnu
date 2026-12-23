@@ -9,6 +9,7 @@ split body order t
 split body end 728
 window parameters (nil nil)
 private frame parameters nil
+default font t weight regular normal normal foundry "PfEd" font-get (regular normal 15) inherited regular
 dec-default fringes (8 8 nil nil) bars (nil 2 t nil 0 t nil) body 80 720 x 8 728 current (right) bar-width 16 posn (0 . 0)
 dec-fringes fringes (16 4 nil nil) bars (nil 2 t nil 0 t nil) body 79 716 x 16 732 current (right) bar-width 16 posn (0 . 0)
 dec-bar30-left fringes (8 8 nil nil) bars (30 4 left nil 0 nil nil) body 78 706 x 38 744 current (left) bar-width 30 posn (0 . 0)

@@ -553,3 +553,4 @@ emacs-window--apply-buffer-decorations
 emacs-window--decoration-excess
 nelisp-gui-pango--window-decorations
 nelisp-gui-pango--split-shares
+nelisp-gui-pango--realize-default-face-font

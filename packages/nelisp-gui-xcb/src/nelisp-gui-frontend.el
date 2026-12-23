@@ -2114,6 +2114,9 @@ Open the frame first unless startup already did (`nelisp-gui-frontend-open')."
                         (nelisp-gui-frontend--startup-trace 'FE)
                         (setq nelisp-gui-frontend--paint-needed t
                               nelisp-gui-pango-force-paint t)))
+                    ;; After the face pass, which resets the default face.
+                    (nelisp-gui-pango--realize-default-face-font
+                     (selected-frame))
                     (let ((buffer (emacs-window-window-buffer
                                    (emacs-window-selected-window))))
                       (princ (format "GUI-STARTUP|buffer=%S|major=%S|mode=%S|\n"
