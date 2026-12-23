@@ -351,4 +351,7 @@ by `nelisp-comp-async--queue-late'."
       (funcall enqueue files recursively load selector))))
 
 (when (fboundp 'nelisp--native-subr-create)
-  (advice-add 'native--compile-async :around #'nelisp-comp-async--enqueue))
+  (let ((enqueue (symbol-function 'native--compile-async)))
+    (defalias 'native--compile-async
+      (lambda (files &optional recursively load selector)
+        (nelisp-comp-async--enqueue enqueue files recursively load selector)))))

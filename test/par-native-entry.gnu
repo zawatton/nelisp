@@ -1,5 +1,6 @@
 (compile t)
 (available t)
+(compiler-advice nil)
 (load t)
 (load-by-name t)
 (loaded t)

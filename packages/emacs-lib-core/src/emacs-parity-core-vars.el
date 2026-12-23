@@ -109,8 +109,8 @@ A string specifies a directory for trampoline artifacts.")
 
   (advice-add 'advice--normalize :before #'nelisp-comp--before-advice-normalize)
   (with-eval-after-load 'comp-run
-    (advice-add 'comp-subr-trampoline-install
-                :override #'nelisp-comp--install-subr-trampoline)))
+    (defalias 'comp-subr-trampoline-install
+      #'nelisp-comp--install-subr-trampoline)))
 
 (defun nelisp--native-loader-p ()
   ;; Both readers publish nl-ffi-call, but only the dynamic reader runs it.
