@@ -90,7 +90,7 @@ independent of the production decoder (GNU character.h STRING_CHAR)."
 (defconst nbg--host-fns
   '(nl_gb_ok nl_gb_blen nl_gb_fwd nl_gb_bwd nl_gb_leads nl_gb_cache nl_gb_c2b nl_gb_b2c nl_gb_pchar
     nl_gb_at nl_gb_hasb nl_gb_rscan nl_gb_fscan nl_gb_rfindb nl_gb_ffindb nl_gb_span nl_gb_rfind nl_gb_ffind nl_gb_hiscan nl_gb_fnonascii nl_gb_nonascii_w
-    nl_gb_marker_pairs nl_gb_pcount nl_gb_count nl_gb_copy nl_gb_mcopy nl_gb_move nl_gb_grow nl_gb_dec nl_gb_strw nl_gb_highs nl_gb_need
+    nl_gb_marker_pairs nl_gb_marker_address nl_gb_delete_markers_clear nl_gb_wide3 nl_gb_pcount nl_gb_count nl_gb_copy nl_gb_mcopy nl_gb_move nl_gb_grow nl_gb_dec nl_gb_strw nl_gb_highs nl_gb_need
     nl_gb_put nl_gb_wide_p nl_gb_enclen nl_gb_enc nl_gb_ascii_p nl_gb_cache_ins nl_gb_substring
     nl_gb_insert_w nl_gb_overwrite_w nl_gb_insert_leaf nl_gb_insert_run nl_gb_bol nl_gb_eol
     nl_gb_forward_line nl_gb_fast nl_gb_leaf_run nl_gb_delete_core nl_gb_delete_text nl_gb_delete_run
@@ -119,6 +119,9 @@ independent of the production decoder (GNU character.h STRING_CHAR)."
                    ((symbol-function 'ptr-write-u16) (lambda (p i v) (nbg--wr (+ p i) 2 v)))
                    ((symbol-function 'ptr-write-u32) (lambda (p i v) (nbg--wr (+ p i) 4 v)))
                    ((symbol-function 'ptr-write-u64) (lambda (p i v) (nbg--wr (+ p i) 8 v)))
+                   ;; The markers slot values used here are not hash tables, for
+                   ;; which the runtime's `nl_ht_raw_meta' answers 0.
+                   ((symbol-function 'nl_ht_raw_meta) (lambda (_table) 0))
                    ((symbol-function 'wf_dirty) (lambda () (cl-incf nbg--dirty)))
                    ((symbol-function 'wf_dirty_escape) (lambda () (cl-incf nbg--dirty)))
                    ((symbol-function 'nl_u8_clen_at)
@@ -671,10 +674,12 @@ character and byte counts of the record agree with the bytes."
 (ert-deftest nbg-multibyte-reads-against-gnu-emacs ()
   (nbg--with
     (random "bufstore-read-seed")
+    (let ((columns 0) (wide-columns 0) (declined 0))
     (dotimes (_round 30)
       (let* ((b (nbg--new-buffer)) (n (+ 1 (random 300)))
              (text (let (l) (dotimes (_ n)
-                              (push (pcase (random 8) (0 ?\n) (1 #xE9) (2 #x20AC) (3 #x1F600) (4 ?\t)
+                              (push (pcase (random 12) (0 ?\n) (1 #xE9) (2 #x20AC) (3 #x1F600) (4 ?\t)
+                                      (5 #x4E00) (6 #x3042) (7 #x2014)
                                       (_ (+ ?a (random 5)))) l))
                          (apply #'string l))))
         (setq nbg--current b)
@@ -702,14 +707,28 @@ character and byte counts of the record agree with the bytes."
             (let ((p (1+ (random (1+ n)))))
               (goto-char p)
               (nbg--sync-point b p)
-              ;; the native column counts every character as one column (as before bufstore)
-              (should (= (nbg--fixval (nbg--wprim 80 b (nbg--fix 8)))
-                         (let ((col 0)) (dolist (c (append (buffer-substring (line-beginning-position) (point)) nil) col)
-                                          (setq col (if (= c ?\t) (* 8 (1+ (/ col 8))) (1+ col)))))))
+              ;; The native column answers only for text of certain width
+              ;; (printable ASCII, tab, kana, CJK ideographs), and then as
+              ;; GNU does; any other character declines (0).
+              (let* ((line (append (buffer-substring (line-beginning-position) (point)) nil))
+                     (certain (cl-every (lambda (c) (or (<= 32 c 126) (= c ?\t)
+                                                        (<= #x3000 c #x301F) (<= #x3041 c #x3096)
+                                                        (<= #x30A0 c #x30FF) (<= #x4E00 c #x9FBF)))
+                                        line)))
+                (should (= (nbg--wprim 80 b (nbg--fix 8))
+                           (if certain (nbg--fix (current-column)) 0)))
+                (if certain
+                    (progn (cl-incf columns)
+                           (when (cl-some (lambda (c) (> c 127)) line) (cl-incf wide-columns)))
+                  (cl-incf declined)))
               (should (= (cdr (nbg--leaf 54 b nil)) (nbg--fix (line-beginning-position))))
               (should (= (cdr (nbg--leaf 55 b nil)) (nbg--fix (line-end-position))))
               (should (= (cdr (nbg--leaf 51 b nil)) (if (bobp) 3 (nbg--fix (char-before))))))))
-        (should (equal (nbg--text b) (append text nil)))))))
+        (should (equal (nbg--text b) (append text nil)))))
+    ;; Both answers, and the two-column branch, were exercised.
+    (should (> columns wide-columns))
+    (should (> wide-columns 0))
+    (should (> declined 0)))))
 
 ;; bufstore: overwrite writes in place only for the same bytes on one side of the gap.
 (ert-deftest nbg-overwrite-bytes ()
