@@ -22698,35 +22698,29 @@ eval applyfn.")
                                  (logand (ptr-read-u64 ho 0) 9223372036854775807))
               2)
           (if (< no 0) 2 (nl_ht_dbytes_eq hk ho nk no)))))
+    ;; A symbol without a stored hash (an object with no intern slot, a plain
+    ;; overflow name, a view of an uninterned object): the FNV-1a of its name
+    ;; bytes, which is what an interned form of it stores.
+    (defun nl_ht_symbol_name_hash (p)
+      (logand (nl_intern_hash (nl_bi_strptr p) 0 (m5_strlen p) 2166136261)
+              1073741823))
     (defun nl_ht_symbol_hash (p)
       ;; A symbol hashes by its name, never by where the name sits in the
-      ;; intern arena, so a new name interned earlier moves no bucket.  An
-      ;; interned object keeps its name's FNV-1a hash in bits 32-63 of +40
-      ;; (`nl_symobj_meta_h').  A canonical view reads it through the object of
-      ;; its buffer's cell, so both always answer alike; a view with no object
-      ;; yet computes the same FNV-1a.  Uninterned symbols and plain overflow
-      ;; names (no stored hash, no canonical buffer) hash their name bytes.
+      ;; intern arena, so a new name interned earlier moves no bucket.  The
+      ;; value is always the FNV-1a of the name (30 bits): an interned object
+      ;; keeps it in bits 32-63 of +40 (`nl_symobj_meta_h'), and a canonical
+      ;; view reads it from the word before its name's cell index
+      ;; (`nl_intern_insert'), without looking up the cell or the object.
       (if (= (logand p 7) 6)
           (let ((meta (heap-read-u64 (- p 6) 40)))
-            (if (= meta 0) (nl_ht_str_hash p)
+            (if (= meta 0) (nl_ht_symbol_name_hash p)
               (logand (sar meta 32) 1073741823)))
         (let* ((base (heap-read-u64 268436288 0))
                (buf (heap-read-u64 p 16)))
           (if (and (> base 0) (> buf (+ base 16777224))
                    (< buf (heap-read-u64 268436296 0)))
-              (let* ((mp (nl_symcells_mirror))
-                     (e (if (= mp 0) 0 (nl_symcell_entry mp p)))
-                     (obj (if (= (logand e 7) 6) (- e 6) 0))
-                     (meta (if (= obj 0) 0 (heap-read-u64 obj 40))))
-                (if (/= meta 0) (logand (sar meta 32) 1073741823)
-                  ;; A named object with no stored hash answers for its name
-                  ;; bytes; a lazily made one with no name yet (+8 is nil)
-                  ;; gets the hash it will be filled with.
-                  (if (if (= obj 0) 0 (/= (heap-read-u64 obj 8) 3))
-                      (nl_ht_str_hash p)
-                    (logand (nl_intern_hash buf 0 (heap-read-u64 p 24) 2166136261)
-                            1073741823))))
-            (nl_ht_str_hash p)))))
+              (logand (heap-read-u64 (- buf 16) 0) 1073741823)
+            (nl_ht_symbol_name_hash p)))))
     ;; GNU sxhash_float consumes the double's words; reduce_emacs_uint_to_hash_hash
     ;; folds a 64-bit result to 32 bits. Fold BEFORE our nonnegative 30-bit
     ;; storage mask, or short mantissas all hash to zero. No Lisp allocation.
