@@ -144,3 +144,34 @@ Callgrind, pass `PCF_SETUP` and `PCF_INTERVALS` as absolute paths to
 `--instr-atstart=no` and load `tools/ai/word-heap-frames-ir-probe.el` after
 dump reinitialization. Discard the warm-up PCF-END window. Each later pair of
 PCF-END windows is the zero-trip and then nonzero run for the printed row.
+
+## Round 2
+
+The Round 2 corpus adds buffer scopes, nonlocal exits, all four requested
+advice compositions, and the related iteration forms. The differential
+fixture forces collection inside nested scopes, checks cleanup order and
+error data, and records the anonymous byte-code cleanup frame that GNU
+exposes during unwind.
+
+The byte-code VM records the buffer scopes as typed events on its binding
+stack. For excursion, the payload is a marker on the original buffer's weak
+marker chain. Insertions move it, killing the buffer detaches it, and the
+restore operation consumes it. The hot save and restore providers account
+for 263 and 509 self instructions respectively. Their outgoing calls account
+for much more of the 17,823-instruction total, including the boxed Subr
+bridge, the activation machinery, and the marker chain hash operations.
+
+For unwind-protect and save-match-data, the typed unwind event contains the
+compiled thunk. The GNU backtrace test observes that thunk after normal
+return and while a throw is pending. A direct cleanup action would need to
+preserve that frame and its captured values. The wrapper also preserves
+the original pending exit when cleanup succeeds and lets a new cleanup
+exit take precedence.
+
+The checkouts initially had 50 vendor byte-code files each. Staging
+source-matched GNU 31.1 artifacts and compiling the remaining sources
+yielded 1,336 sidecars under vendor/emacs-lisp in each tree. With those
+sidecars the untouched base measured 37.09 million instructions for
+dcl-elc, 311.18 million for oep, and 11.89 million per iteration for orgjp.
+The corresponding Round 1 controls were 131.97 million, 945.75 million,
+and 35.29 million.
