@@ -90,3 +90,5 @@ nemacs-main--require-buffer-ui	Dropped: the terminal runs the GNU command (kill-
 nemacs-main-kill-buffer-interactive	Dropped: the terminal runs the GNU command (kill-buffer, list-buffers, switch-to-buffer) instead.
 nemacs-main-list-buffers-interactive	Dropped: the terminal runs the GNU command (kill-buffer, list-buffers, switch-to-buffer) instead.
 nemacs-main-switch-to-buffer-interactive	Dropped: the terminal runs the GNU command (kill-buffer, list-buffers, switch-to-buffer) instead.
+nelisp-comp--check-availability	New: asks once per session whether a linker exists; process and file calls dominate.
+nelisp-comp--find-linker	New: part of the once-per-session compiler check; process and file calls dominate.
