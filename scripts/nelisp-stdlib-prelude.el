@@ -1772,48 +1772,17 @@ The elements before the error are removed first, as there."
                     (t (signal 'wrong-type-argument (list 'stringp b))))))
       (equal sa sb))))
 
-;; `lsh' was missing entirely (void-function).  It is NOT `ash': a right
-;; shift of a negative number fills with zeros rather than the sign bit, so
-;; `(lsh -1 -1)' is a large positive number where `(ash -1 -1)' is -1.
-;; Aliasing the two -- which is what lisp/nelisp-stdlib-misc.el does -- gets
-;; every bit-packing routine that shifts a sign-bit-set value wrong.
 (unless (fboundp 'lsh)
   (defun lsh (value count)
-    ;; Measured: only a NON-NUMBER in argument one names
-    ;; `number-or-marker-p'.  Everything else -- a float anywhere, or a
-    ;; non-number in argument two -- names `integerp'.
-    ;;   (lsh "a" 1) -> number-or-marker-p    (lsh 48 "a") -> integerp
-    ;;   (lsh 1.5 1) -> integerp              (lsh 1 1.5)  -> integerp
-    (unless (numberp value) (signal 'wrong-type-argument (list 'number-or-marker-p value)))
-    ;; COUNT's predicate depends on the SIGN of VALUE, and so does the ORDER:
-    ;; a negative value takes the marker-coercing path, which asks about
-    ;; COUNT before it asks VALUE to be an integer.  (lsh -1 t) names
-    ;; `number-or-marker-p', (lsh 1 t) names `integerp', and
-    ;; (lsh -1.5 [1 2 3]) names the vector rather than -1.5.
-    (when (< value 0)
-      (unless (numberp count)
-        (signal 'wrong-type-argument (list 'number-or-marker-p count))))
-    (unless (integerp value) (signal 'wrong-type-argument (list 'integerp value)))
-    (unless (integerp count) (signal 'wrong-type-argument (list 'integerp count)))
-    (if (>= count 0)
-        (ash value count)
-      (if (>= value 0)
-          (ash value count)
-        ;; A right shift of a negative value fills with zeros, so the answer
-        ;; is the UNSIGNED 62-bit pattern shifted.  One masked step does the
-        ;; conversion: shift right once arithmetically, then clear the sign
-        ;; bits the shift copied in.  The remaining places are an ordinary
-        ;; `ash' on a value that is now positive.
-        ;;
-        ;; The mask is `most-positive-fixnum' (2^61-1) -- this is Emacs 30's
-        ;; own subr.el `lsh' formulation.  It used to be written as
-        ;; `(1- (ash 1 61))' on the theory that `(ash 1 61)' wraps negative
-        ;; in this runtime; commit 00be3b502 made `ash' promote to a Bignum
-        ;; instead of wrapping, so that form now signals
-        ;; `(wrong-type-argument number-or-marker-p 2305843009213693952)'
-        ;; because `1-' does not accept a Bignum yet.  `most-positive-fixnum'
-        ;; names the same bit pattern without going through `ash' at all.
-        (ash (logand (ash value -1) most-positive-fixnum) (+ count 1))))))
+    "Shift VALUE by COUNT bits, treating a negative fixnum as unsigned on the right."
+    ;; Test the signs in GNU's order. A negative bignum cannot be represented
+    ;; by the unsigned fixnum pattern, so that combination signals.
+    (when (and (< value 0) (< count 0))
+      (when (< value most-negative-fixnum)
+        (signal 'args-out-of-range (list value count)))
+      (setq value (logand (ash value -1) most-positive-fixnum)
+            count (1+ count)))
+    (ash value count)))
 
 (defun regexp-quote (s)
   "Return a regexp that matches S literally."

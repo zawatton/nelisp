@@ -16290,7 +16290,8 @@ static id is in that range, a range test where the chain compared names.")
                    nelisp-standalone--static-symbol-extras
                    nelisp-argframe-static-symbol-suffix
                    '("error-conditions" "error-message"
-                     "nelisp--copy-reversed-string" "risky-local-variable")))
+                     "nelisp--copy-reversed-string" "risky-local-variable"
+                     "nelisp--logcount-fixnum")))
       (when (and (stringp name) (not (member name '("nil" "t")))
                  (<= (length (encode-coding-string name 'utf-8 t)) 120)
                  (not (gethash name seen)))
@@ -24436,7 +24437,10 @@ eval applyfn.")
              ;; The common car callback already has a read-only entry. Do
              ;; not decode the general policy again on each step of a walk.
              (mask (if (= id 1) 2097152
-                     (- 3145728 (shl (nl_directcall_readonly_p id) 20))))
+                     ;; Like the compiled-load leaf, lognot only reads its
+                     ;; operand. The live cell and runtime hook still apply.
+                     (if (= id 224) 4
+                       (- 3145728 (shl (nl_directcall_readonly_p id) 20)))))
              (ok (if (/= cell target) 0
                    (if (/= (logand (heap-read-u64 env 112) mask) 0) 0
                      (if (= (logand cell 7) 6) 1
@@ -24446,10 +24450,11 @@ eval applyfn.")
                            (if (/= (ptr-read-u64 (- tl 2) 0) (heap-read-u64 roots 64)) 0
                              (if (/= (ptr-read-u64 (- tl 2) 8) 3) 0 1))))))))))
         (if (= ok 1)
-          ;; w1leaf: a leaf id (below 112, see `nl_directcall_invoke') runs its
+          ;; w1leaf: a leaf id (see `nl_directcall_invoke') runs its
           ;; body into the walker's rooted slot with no backtrace record; -3 is a
           ;; decline (2) with nothing written.  The depth test stays.
-          (if (if (or (< kind 1129) (= kind 1140) (= kind 1141))
+          (if (if (or (< kind 1129) (= kind 1140) (= kind 1141)
+                      (and (= id 224) (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)))
                   (if (= (heap-read-u64 env 176) 0) 0
                     (< (heap-read-u64 (heap-read-u64 env 176) 0) 32768))
                 0)
@@ -47766,11 +47771,31 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (= tg 0) 3 (nl_abi_fail (bf_wrong_type_listp a) 0))))
         (nl_abi_fail (bf_wrong_number_of_args_list_access 7496803 (m5_list_len args 0)) 0)))
     ;; --- Wave-2 (C) bitwise + shift + string-lessp ---
-    ;; ash N C: arithmetic shift.  C>=0 -> logical-left (shl); C<0 -> signed
-    ;; arithmetic-right (sar) by -C.  (shl/sar are the Doc 100 §100.D shift OPs;
-    ;; logand/logior/logxor are binary arith OPs in the applyfn grammar.)
-    (defun bf_ash (n c)
-      (if (< c 0) (sar n (- 0 c)) (shl n c)))
+    ;; Tagged fixnums are two low tag bits followed by a signed 62-bit
+    ;; payload. The shifted word round-trips iff a left shift fits.
+    (defun nl_bit_ash_fixnum_w (a count)
+      (if (< count 0)
+          (logior (logand (sar a (if (< count -62) 62 (- 0 count))) -4) 1)
+        (if (>= count 62) 0
+          (let* ((payload (- a 1))
+                 (shifted (shl payload count)))
+            (if (= (sar shifted count) payload) (+ shifted 1) 0)))))
+    ;; These leaves read only the evaluated argument words and return zero
+    ;; before any effect for a slow operand or a result needing a bignum.
+    ;; The private popcount answers Lisp nil to its Lisp fallback on a miss.
+    (defun nl_bit_fixnum_w (id a b)
+      (if (/= (logand a 3) 1) (if (= id 225) 3 0)
+        (cond
+         ((= id 224) (logxor a -4))
+         ((= id 225)
+          (let* ((payload (sar a 2)))
+            (+ (shl (nl_bvx_popcnt (if (< payload 0) (logxor payload -1) payload)) 2) 1)))
+         ((/= (logand b 3) 1) 0)
+         ((= id 221) (nl_bit_ash_fixnum_w a (sar b 2)))
+         ((= id 27) (logand a b))
+         ((= id 222) (logior a b))
+         ((= id 223) (+ (logxor a b) 1))
+         (t 0))))
     ;; string<: byte-lexicographic compare of two Str/MutStr.  Returns 1 if A
     ;; sorts strictly before B, else 0.  Walk min(lenA,lenB) bytes; first
     ;; differing byte decides; on common-prefix tie the shorter string is "less".
@@ -48329,7 +48354,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
   "B-foundation breadth helpers (Wave-1 (B), reader-only): predicates, vector /
 symbol ops, setcar/setcdr, structural equal, vector-aware length, plus the
 nil-safe car/cdr + tag-aware eq REPLACEMENTS for the buggy stock arms.
-Wave-2 (C) appends bf_ash (shl/sar compose) + bf_str_lt (byte-lexicographic).")
+Wave-2 (C) adds tagged arithmetic and bf_str_lt (byte-lexicographic).")
 
 ;; B-foundation breadth dispatch arms (Wave-1 (B)).  APPENDED to the reader
 ;; dispatch table (see `nelisp-standalone--applyfn-reader-table').  tag values:
@@ -49045,16 +49070,21 @@ into that constant unconditionally is what broke every aarch64 build."
     ;; answer 0 (the elisp layer honours TZ before calling this).
     ((:lit "nl-local-utc-offset") :word . (wf_write_int_w 0 (nl_os_local_utc_offset)))
     ;; --- Wave-2 (C) bitwise / shift (2-arg forms; n-ary folds in prelude) ---
-    ;; Doc 190 Phase C: `ash' accepts a Bignum (tag 13) N -- always via
-    ;; `nl_bignum_ash_general' (fixnum N included: this also fixes two
-    ;; latent fixnum-only bugs, see that function's own header comment).
-    ;; C (the shift count) stays fixnum-only, unchanged.
-    ((:lit "ash")     :word . (let* ((n0 (sexp-tag (wf_arg_ptr args 0))))
-                          (if (if (= n0 2) 1 (if (= n0 13) 1 0))
-                              (if (= (sexp-tag (wf_arg_ptr args 1)) 2)
-                                  (nl_bignum_ash_general_w (wf_arg_ptr args 0) (wf_argval args 1) 0)
-                                (nl_abi_fail (bf_wrong_type_integerp (wf_arg_ptr args 1)) 0))
-                            (nl_abi_fail (bf_wrong_type_integerp (wf_arg_ptr args 0)) 0))))
+    ;; Reuse the ordinary entry's checked argument views for the fixnum
+    ;; shift. Bignum operands, overflow and type errors take the same route.
+    ((:lit "ash") :word .
+     (let* ((a (wf_arg_ptr args 0)) (tag (sexp-tag a)))
+       (if (if (= tag 2) 1 (= tag 13))
+           (let* ((b (wf_arg_ptr args 1)))
+             (if (= (sexp-tag b) 2)
+                 (let* ((count (heap-read-u64 b 8))
+                        (fixed (if (= tag 2)
+                                   (nl_bit_ash_fixnum_w
+                                    (+ (shl (heap-read-u64 a 8) 2) 1) count)
+                                 0)))
+                   (if (= fixed 0) (nl_bignum_ash_general_w a count 0) fixed))
+               (nl_abi_fail (bf_wrong_type_integerp b) 0)))
+         (nl_abi_fail (bf_wrong_type_integerp a) 0))))
     ;; Doc 190 Phase C: the all-fixnum fast path (`bf_first_non_integer'/
     ;; `wf_log*_fold', native i64 fold) is UNCHANGED and tried first; only
     ;; once it reports a non-fixnum operand does the bignum-aware gate
@@ -49081,6 +49111,9 @@ into that constant unconditionally is what broke every aarch64 build."
                           (if (= (sexp-tag (wf_arg_ptr args 0)) 13)
                               (bf_lognot_general_w (wf_arg_ptr args 0) 0)
                             (nl_abi_fail (bf_wrong_type_integerp (wf_arg_ptr args 0)) 0))))
+
+    ((:lit "nelisp--logcount-fixnum") :word .
+     (nl_bit_fixnum_w 225 (wf_arg_word args 0) 0))
     ;; --- Wave-2 (C) string<: byte-lexicographic less-than ---
     ((:lit "sort") :word . (m5_sort_w args env))
     ((:lit "string<") :word . (if (= (bf_strsym_raw (wf_arg_ptr args 0)) 0)
@@ -49364,7 +49397,7 @@ the name path costs time, never an answer)."
     "symbol-plist" "setplist" "get" "put" "nelisp--bv-binop" "nelisp--bv-count"
     "signal" "error" "equal" "nelisp--equal-leaf" "nelisp--clear-string-bytes" "nelisp--string-mark-intervals" "nelisp--native-substring" "nelisp--native-format" "setcar" "setcdr" "load"
     ;; Wave-2 (C): bitwise / shift / string<
-    "ash" "logand" "logior" "logxor" "lognot" "string<"
+    "ash" "logand" "logior" "logxor" "lognot" "nelisp--logcount-fixnum" "string<"
     "syscall-direct" "atomic-fetch-add" "garbage-collect"
     "ptr-read-u8" "ptr-write-u8" "ptr-read-u32" "ptr-write-u32"
     "ptr-read-u64" "ptr-write-u64" "alloc-bytes"
@@ -50395,7 +50428,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       1+ 1- atom bare-symbol bool-vector-p boundp byte-code-function-p car cdr
       arrayp sequencep bufferp markerp
       char-table-p char-table-parent char-table-subtype char-to-string consp cos fboundp functionp
-      floatp fork-spawn hash-table-count integerp length listp lognot make-symbol
+      floatp fork-spawn hash-table-count integerp length listp lognot nelisp--logcount-fixnum make-symbol
       makunbound multibyte-string-p natnump nelisp--arena-boot-load-verify
       nelisp--arena-dump-image-stream nelisp--arena-dump-image-to-file
       nelisp--arena-load-image-from-file nelisp--arena-load-split-verify
@@ -57912,7 +57945,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "symbol-plist" "setplist" "get" "put" "nelisp--bv-binop" "nelisp--bv-count"
     "signal" "error" "equal" "setcar" "setcdr"
     ;; Wave-2 (C): bitwise / shift / string<
-    "ash" "logand" "logior" "logxor" "lognot" "string<"
+    "ash" "logand" "logior" "logxor" "lognot" "nelisp--logcount-fixnum" "string<"
     "syscall-direct" "atomic-fetch-add"
     "ptr-read-u8" "ptr-write-u8" "ptr-read-u32" "ptr-write-u32"
     "nelisp--float-word-half"
@@ -76540,6 +76573,8 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     (unless nelisp-standalone--callpath-disabled '(("symbol-name" 87)))
     '(("car" 1) ("nth" 10) ("length" -16) ("aset" -15) ("logand" 27)
       ("remhash" 103) ("hash-table-count" 104)
+    ("ash" 221) ("logior" 222) ("logxor" 223) ("lognot" 224)
+    ("nelisp--logcount-fixnum" 225)
     ("1+" 105) ("1-" 106) ("+" 107) ("-" 108)
     ("cdr" 109) ("identity" 110) ("cons" 111)
     ;; Allocating primitives (WORD bodies in `nl_directcall_alloc_run').
@@ -76651,7 +76686,7 @@ arity metadata."
                      ;; tests still need the original watcher-aware route.
                      (if (member name '("car" "+" "-" "*" "/" "1+" "1-"
                                         "=" "<" ">" "<=" ">=" "max" "min" "%"
-                                        "substring" "string-bytes" "boundp" "logand"
+                                        "substring" "string-bytes" "boundp" "logand" "lognot" "nelisp--logcount-fixnum"
                                         "intern" "intern-soft"
                                         ;; vm2: one-operand leaves the VM runs in place (c-w20)
                                         "fboundp" "functionp" "vectorp" "recordp" "hash-table-p"
@@ -76835,14 +76870,18 @@ remains the reference. No production hit/fallback counters are emitted."
         (if (if (or (and (>= id 90) (<= id 102))
                     (and (>= id 126) (or (<= id 131) (= id 134)
                                          (and (>= id 136) (<= id 141)))))
-                (if (= id 100) (= argc 2) 1) 0)
+                (if (= id 100) (= argc 2) 1)
+              (if (and (or (= id 27) (and (>= id 221) (<= id 225)))
+                       (= (logand (ptr-read-u64 env 112) 4) 0))
+                  (= argc (if (>= id 224) 1 2)) 0))
             (let* ((state (ptr-read-u64 env 176)))
               (if (if (= state 0) 1 (>= (ptr-read-u64 state 0) 32768)) 2
                 (let* ((status
                         (cond
                          ((= id 101) (nl_directcall_hash_get base argc result env))
                          ((= id 102) (nl_directcall_hash_run id base argc result env))
-                         ((or (= id 90) (= id 91) (= id 93) (= id 134))
+                         ((or (= id 90) (= id 91) (= id 93) (= id 134)
+                              (= id 27) (>= id 221))
                           (nl_directcall_run id base argc result env))
                          (t (let* ((a (ptr-read-u64 base 0))
                                    (b (if (> argc 1) (ptr-read-u64 base 8) 3))
@@ -77188,7 +77227,16 @@ remains the reference. No production hit/fallback counters are emitted."
          ;; declines to the ordinary entry, which owns allocation failure and
          ;; its signal.
          ((if (> id 131) (if (< id 134) 1 (> id 143)) 0)
-          (if (> id 143) (nl_directcall_match_state id base argc result env)
+          (if (> id 143)
+              (if (and (>= id 221) (<= id 225))
+                  (if (and (= argc (if (>= id 224) 1 2))
+                           (= (logand (ptr-read-u64 env 112) 4) 0))
+                      (let* ((a (ptr-read-u64 base 0))
+                             (b (if (= argc 2) (ptr-read-u64 base 8) 0))
+                             (word (nl_bit_fixnum_w id a b)))
+                        (if (= word 0) -3 (m5_fx_take word result)))
+                    -3)
+                (nl_directcall_match_state id base argc result env))
            (let* ((name (ptr-read-u64 base 0))
                   (dir (ptr-read-u64 base 8))
                   (word (if (= id 132)
@@ -77591,7 +77639,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; (id+17, min, max) is unpacked ONCE here and arity-tested as funcall_subr tests
         ;; min_args/max_args; the debug-policy word (GNU debug_on_next_call) and the depth
         ;; word (GNU lisp_eval_depth against max_lisp_eval_depth) are the tests
-        ;; `nl_directcall_invoke' makes for a LEAF id (below 112).  A hit runs the WORD
+        ;; `nl_directcall_invoke' makes for a leaf id. A hit runs the WORD
         ;; body on the operand words and writes the value into slot FI, then clears the
         ;; dead operand words (as `wf_bytecode_call' does); a leaf hit records no backtrace
         ;; frame (w1leaf).  Anything else answers 2 with NOTHING written, and the unchanged
@@ -77610,9 +77658,10 @@ remains the reference. No production hit/fallback counters are emitted."
                                (= (logand hdr 63) 4))
                           (wf_bytecode_call_leaf_alias env mem fi argc cell fw) 2)
                     (if (if (= lo 0) 1 (if (> lo 128)
-                                           ;; Ids 123-131 and 136-141 only.
+                                           ;; High IDs for these leaves and the fixnum bit operations.
                                            (if (<= lo 148) (< lo 140)
-                                             (or (< lo 153) (> lo 162)))
+                                             (or (< lo 153)
+                                                 (and (> lo 162) (or (< lo 238) (> lo 242)))))
                                            0))
                         ;; A live apply Subr is not a leaf call. Its immutable
                         ;; interpreter descriptor also covers held Subr objects.
@@ -77815,7 +77864,8 @@ remains the reference. No production hit/fallback counters are emitted."
             2
            (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                         (or (<= id 114) (= id 116) (and (>= id 122) (<= id 134))
-                            (and (>= id 136) (<= id 146))))
+                            (and (>= id 136) (<= id 146))
+                            (and (>= id 221) (<= id 225))))
                    (let* ((state (ptr-read-u64 env 176)))
                      (if (= state 0) 0 (< (ptr-read-u64 state 0) 32768)))
                  0)
