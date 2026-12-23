@@ -85218,11 +85218,25 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (sm (+ (nl_word_payload capw) 1640))
              (usef (if (or (= (logand pflags 2) 0) (/= (logand flags 1) 0)) 0 1))
              (anch (if (= (- flags (* (/ flags 2) 2)) 1) 1 (logand pflags 1)))
-             (backward-bol
-              (if (and (= back 1) (= first-op 5))
-                  (and (= usef 1) (/= (logand pflags 256) 0)
-                       (= (logand pflags 163840) 0) (or (= huni 1) (= lower 0)))
-                0)))
+             (backward-byte
+              (if (and (= back 1) (= usef 1) (or (= huni 1) (= lower 0)))
+                  (if (= first-op 5)
+                      (if (and (/= (logand pflags 256) 0)
+                               (= (logand pflags 163840) 0)) 256 -1)
+                    ;; A positive ASCII set repeated at least once, a literal
+                    ;; byte, and ACCEPT. The latest start is one byte before
+                    ;; the rightmost literal with a matching predecessor.
+                    (if (and (= first-op 15) (= (logand pflags -7) 0) (= ng 1)
+                             (= (m5_rx_w pp (+ entry 1)) 1)
+                             (>= (m5_rx_w pp (+ entry 2)) 1)
+                             (= (m5_rx_w pp (+ entry 3)) 4)
+                             (= (m5_rx_w pp (+ entry 4)) 0)
+                             (= (m5_rx_w pp (+ entry 37)) 1)
+                             (= (m5_rx_w pp (+ entry 39)) 0))
+                        (let* ((byte (m5_rx_w pp (+ entry 38))))
+                          (if (< byte 128) byte -1))
+                      -1))
+                -1)))
         (seq
          (if (= suffix 0) 0
            (if (if (< lb hnb) 1
@@ -85260,7 +85274,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
          ;; The compiler's BOL proof excludes wide starting characters.
          ;; Use byte bounds only when the subject is byte-indexed or the
          ;; lower bound is its beginning. Resolve the character index on a hit.
-         (if (= backward-bol 1)
+         (if (= backward-byte 256)
              (while (= done 0)
                (seq
                 (if (and (< i lb) (if (= i 0) 1 (= (heap-read-u8 tp (- i 1)) 10))
@@ -85285,6 +85299,31 @@ retains the checkout default. Application outputs still go to OUTPUT."
                            (setq end (- end 1)))
                          (setq i end))))
                   0)))
+           0)
+         (if (and (>= backward-byte 0) (< backward-byte 128))
+             (let* ((spread (* backward-byte 72340172838076673))
+                    (map (+ pp (* (+ entry 5) 4)))
+                    (first (+ lower 1)))
+               (while (= done 0)
+                 (seq
+                  (while (if (>= (- i 8) first)
+                             (let* ((x (logxor (ptr-read-u64 tp (- i 8)) spread)))
+                               (= (logand (logand (- x 72340172838076673) (logxor x -1))
+                                          -9187201950435737472) 0))
+                           0)
+                    (setq i (- i 8)))
+                  (while (if (> i first) (/= (heap-read-u8 tp (- i 1)) backward-byte) 0)
+                    (setq i (- i 1)))
+                  (if (<= i first) (setq done 1)
+                    (let* ((candidate (- i 2)) (byte (heap-read-u8 tp candidate)))
+                      (if (< byte 128)
+                          (let* ((hit (heap-read-u8 map byte)))
+                            (if (= hit 1)
+                                (seq (setq found candidate) (setq endb i) (setq done 1))
+                              (if (= hit 0) 0
+                                (seq (setq found -2) (setq done 1)))))
+                        0)))
+                  (setq i (- i 1)))))
            0)
          (while (if (= back 1) (= done 0) 0)
            (seq
@@ -85370,7 +85409,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                             (if (= anch 1) (setq done 1) (setq i (+ i (if (or (= huni 1) (>= i lb)) 1 (nl_u8_clen_at (heap-read-u8 tp i)))))))))))))))
          (if (< found 0) found
            (let* ((cs (if (= back 1)
-                           (if (= backward-bol 0) c
+                           (if (< backward-byte 0) c
                              (if (= huni 1) found
                                (if (= data 0) (- start (nl_gb_leads tp found sb))
                                  (nl_gb_b2c r data found))))
