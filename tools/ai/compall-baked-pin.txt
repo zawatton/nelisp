@@ -462,3 +462,4 @@ nlre--syntax-step-backward
 nelisp--syntax-ready-before
 nelisp--syntax-skip-forward
 nelisp--gb-find-nonascii-reference
+nelisp--syntax-propertize-at
