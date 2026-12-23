@@ -2090,7 +2090,7 @@ build-nelisp-bootstrap: $(NEMACS_BOOTSTRAP_BUNDLE)
 NELISP_LAZY_GNU_BYTECODE := $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-lisp/, \
   emacs-lisp/ewoc.elc vc/vc-dir.elc \
   cus-edit.elc language/japan-util.elc emacs-lisp/vtable.elc gnus/mm-url.elc net/eww.elc net/shr.elc \
-  textmodes/css-mode.elc textmodes/sgml-mode.elc url/url-queue.elc)
+  textmodes/css-mode.elc textmodes/sgml-mode.elc url/url-queue.elc sort.elc)
 
 # Retain the r147 eager GNU bytecode cohort when rebuilding after clean.
 NELISP_LAZY_GNU_BYTECODE += $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-lisp/, \
