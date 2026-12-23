@@ -403,6 +403,13 @@ def main():
                    # Save it through the same package relocation seam.
                    f"(nemacs-runtime-dump-reinit--package-paths {root} 'final)",
                    "(nemacs-runtime-dump-reinit--finish-path-state t)",
+                   # Bootstrap and vendor replay evaluate with a lexical default.
+                   # The saved session gets GNU's state: buffer-local, nil by
+                   # default, t in *scratch* (loadup.el, lread.c).
+                   """(progn (make-variable-buffer-local 'lexical-binding)
+                        (setq-default lexical-binding nil)
+                        (with-current-buffer (get-buffer-create "*scratch*")
+                          (setq-local lexical-binding t)))""",
                    # Reclaim absolute filename strings replaced above; warming
                    # can be a no-op, so its conditional collection is insufficient.
                    "(garbage-collect)"]

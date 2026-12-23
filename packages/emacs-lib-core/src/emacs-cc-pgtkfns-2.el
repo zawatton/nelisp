@@ -13,7 +13,15 @@ its X visual, as GNU's `x_display_info' records them."
   (when (and frame
              (ignore-errors (frame-live-p frame))
              (ignore-errors (window-system frame)))
-    (let ((value (ignore-errors (frame-parameter frame parameter))))
+    ;; Public `frame-parameter' leaves these out, as GNU frames do not have
+    ;; them: read the shared frame record.
+    (let* ((shared (and (fboundp 'emacs-frame-builtins--public-shared-frame)
+                        (ignore-errors
+                          (emacs-frame-builtins--public-shared-frame frame))))
+           (value (ignore-errors
+                    (if shared
+                        (emacs-frame-frame-parameter shared parameter)
+                      (frame-parameter frame parameter)))))
       (and (integerp value) value))))
 
 (defun emacs-cc-pgtkfns-2--check-terminal (terminal)

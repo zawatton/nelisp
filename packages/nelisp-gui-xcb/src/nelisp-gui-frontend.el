@@ -970,6 +970,16 @@ Only adaptation is done here; bounds, motion and edits stay in libraries.")
     ;; the queue tail and rotate a multi-event batch.
     nil))
 
+(defun nelisp-gui-frontend--in-selected-buffer (function)
+  "Call FUNCTION with the selected window's buffer current.
+A timer or process filter can show another buffer and leave the old one
+current.  As in GNU redisplay, point, the mode line and the menu bar are
+those of the buffer in the selected window."
+  (let ((buffer (emacs-window-window-buffer (emacs-window-selected-window))))
+    (if (or (eq buffer (current-buffer)) (not (buffer-live-p buffer)))
+        (funcall function)
+      (with-current-buffer buffer (funcall function)))))
+
 (defun nelisp-gui-frontend--timer-paint-unneeded-p ()
   "Whether timers left the completely painted frame unchanged.
 Only the selected frame without visible child frames qualifies; the
@@ -984,8 +994,10 @@ renderer then compares the selected window's inputs with its last paint."
                                 (throw 'visible t)))
                             nelisp-gui-frontend--child-frames)
                    nil)))
-       (nelisp-gui-pango-retained-current-p
-        nelisp-gui-frontend--renderer nelisp-gui-frontend--redisplay)))
+       (nelisp-gui-frontend--in-selected-buffer
+        (lambda ()
+          (nelisp-gui-pango-retained-current-p
+           nelisp-gui-frontend--renderer nelisp-gui-frontend--redisplay)))))
 
 (defun nelisp-gui-frontend--service ()
   "Service shared callbacks between bounded OS waits, without dispatching keys."
@@ -1262,6 +1274,10 @@ whose current values are already available before redisplay builds the matrix."
     (nemacs-main--startup-trace code)))
 
 (defun nelisp-gui-frontend--paint ()
+  (nelisp-gui-frontend--in-selected-buffer
+   #'nelisp-gui-frontend--paint-selected))
+
+(defun nelisp-gui-frontend--paint-selected ()
   (when nelisp-gui-frontend--redisplay-trace-enabled
     (setq nelisp-gui-frontend--redisplay-trace-paint-start (float-time)
           nelisp-gui-frontend--redisplay-trace-before-pango-ms 0.0

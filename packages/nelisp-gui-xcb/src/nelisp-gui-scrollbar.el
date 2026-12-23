@@ -144,7 +144,7 @@
   nelisp-gui-scrollbar--width)
 
 (defun nelisp-gui-scrollbar--enabled-p (frame)
-  (eq (emacs-frame-frame-parameter frame 'vertical-scroll-bars) 'right))
+  (memq (emacs-frame-frame-parameter frame 'vertical-scroll-bars) '(left right)))
 
 (defun nelisp-gui-scrollbar-extra-width (frame fringe-width)
   "Return FRAME's physical horizontal insets and active scrollbar width."

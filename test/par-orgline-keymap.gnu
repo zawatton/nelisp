@@ -1,0 +1,5 @@
+(((0 zero) ((120 . 124) grandparent) (125 parent) ((126 . 129) cross-ascii) (145 parent) ((4093 . 4099) cross-subtable) ((65534 . 65539) cross-top) (4194303 last)) t)
+(((0 zero) ((1 . 125) default) ((126 . 129) cross-ascii) ((130 . 144) default) (145 parent) ((146 . 4092) default) ((4093 . 4099) cross-subtable) ((4100 . 65533) default) ((65534 . 65539) cross-top) ((65540 . 4194302) default) (4194303 last)) t)
+(((0 . 2) first) (4 subsequent-default) (5 second) ((6 . 8) subsequent-default) ((9 . 11) added) ((12 . 4194303) subsequent-default))
+(after after after nil)
+((((0 . 4128767) default) ((4128768 . 4194303) last-block)) t)

@@ -332,3 +332,67 @@ fbcf	2000	1258
 cbcf	2000	1594
 ptcf	2000	4077
 atcf	2000	1519
+rxcls-word	20	5366694	verify
+rxcls-boundary	20	7716894	verify
+rxcls-symbol	20	5656338	verify
+rxcls-category	20	1373017	verify
+rxcls-break	20	3521998	verify
+rxcls-alnum	20	1702963	verify
+rxcls-range	20	1287088	verify
+rxcls-fill-en	4	112860458	verify
+rxcls-fill-ja	4	170270623	verify
+# Byte-code call entries on 2ef581a7a (Cloud CPU 4, Callgrind).
+call1-bc1	50000	310	verify
+call1-bc3	50000	333	verify
+call1-fib	6	70650249	verify
+
+# Regexp string operations on untouched 2ef581a7a (Callgrind 3.24.0).
+rxstr-replace	3000	281481	verify
+rxstr-split	3000	84391	verify
+rxstr-match	3000	37658	verify
+
+# orgline1, measured on untouched 2ef581a7a with Callgrind.
+orgline-positions	20000	54646	verify
+orgline-substitute	1	113483204	verify
+# rxscan1, warmed searches of vendor/emacs-lisp/subr.el
+rxscan-buffer-miss	8	12391880	verify
+rxscan-string-miss	8	12350324	verify
+rxscan-nested-miss	2	378448940	verify
+rxscan-alternation	8	29317484	verify
+rxscan-defun	8	22204715	verify
+rxscan-lines	3	128188482	verify
+rxscan-backward-bol	8	26108863	verify
+rxscan-range	2	699706900	verify
+# fmt1 census through byte-compiled callers on 2ef581a7a (Callgrind).
+fmt-s-string	5000	3521	verify
+fmt-s-symbol	5000	3748	verify
+fmt-s-number	5000	6596	verify
+fmt-d	5000	3978	verify
+fmt-f	5000	111433	verify
+fmt-f-plain	5000	27563	verify
+fmt-f-decline	5000	109826	verify
+fmt-fields	5000	13061	verify
+fmt-S	5000	48299	verify
+fmt-S-number	5000	44926	verify
+fmt-percent	5000	3409	verify
+fmt-c	5000	5462	verify
+fmt-x	5000	5632	verify
+fmt-o	5000	5797	verify
+fmt-order	5000	179707	verify
+fmt-template-props	5000	192610	verify
+fmt-arg-props	5000	253802	verify
+fmt-message	5000	5619	verify
+fmt-number	5000	4919	verify
+fmt-prin-number	5000	46211	verify
+fmt-prin-string	5000	46382	verify
+fmt-prin-symbol	5000	47268	verify
+fmt-prin-list	5000	50332	verify
+fmt-concat	5000	914	verify
+fmt-pad	5000	5422	verify
+# rxcall1, measured on 2ef581a7a with Callgrind 3.24.0.
+rxcall-forward	20000	14770	verify
+rxcall-backward	20000	33082	verify
+rxcall-looking-at	20000	6584	verify
+rxcall-string-hit	20000	12324	verify
+rxcall-string-miss	20000	8474	verify
+rxcall-string-p	20000	8274	verify

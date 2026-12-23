@@ -18370,18 +18370,18 @@ RANGE is the one cons GNU reuses for every call.  DATA is callback context."
     (setq chars-in-block (aref nelisp--chartab-chars depth))
     (when (< to max-char) (setq max-char to))
     (setq i (if (<= from min-char) 0 (/ (- from min-char) chars-in-block))
-          c (+ min-char (* chars-in-block i)))
+          c (+ min-char (* chars-in-block i))
+          i (+ i offset))
     (while (<= c max-char)
-      (let ((this (nelisp--raw-aref slots (+ offset i)))
+      (let ((this (nelisp--raw-aref slots i))
             (nextc (+ c chars-in-block)))
-        (if (and this (< depth 3) (nelisp--sub-char-table-p this))
+        (if (and (< depth 3) (vectorp this) (nelisp--sub-char-table-p this))
             (progn
               (when (>= to nextc) (setcdr range (1- nextc)))
               (setq val (nelisp--map-sub-char-table function this val range top data)
                     default (funcall nelisp--chartab-native-range top nil))
               (setcdr range to))
-          (when (null this)
-            (setq this default))
+          (setq this (or this default))
           (unless (eq val this)
             (let ((different-value t))
               (when (null val)
@@ -18403,8 +18403,9 @@ RANGE is the one cons GNU reuses for every call.  DATA is callback context."
                 ;; The callback may have changed the table's default.
                 (setq default (funcall nelisp--chartab-native-range top nil)))
               (setq val this from c)
-              (setcar range c))
-            (setcdr range to))))
+              (setcar range c)
+              ;; Equal slots extend the pending run without changing RANGE.
+              (setcdr range to)))))
       (setq i (1+ i) c (+ c chars-in-block)))
     val))
 
@@ -28642,8 +28643,8 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
   ;; this failure: the result is a plausible string.  The walk below is the
   ;; one in Emacs's `subr.el': match, keep the unmatched prefix, expand the
   ;; replacement, advance -- with the empty-match guard that stops it looping.
-  (defun nelisp--rris-expand (rep string literal)
-    "Expand \\N / \\& / \\\\ in REP against the current match on STRING."
+  (defun nelisp--rris-expand (rep string literal matched)
+    "Expand references in REP using STRING captures and the selected MATCHED text."
     ;; Rebuilding unescaped text character by character loses its properties
     ;; and can change an unibyte replacement into a multibyte string.
     (if (or literal (not (string-search "\\" rep)))
@@ -28655,8 +28656,7 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
                 (let ((d (aref rep (1+ i))))
                   (cond
                    ((= d ?&)
-                    (setq out (concat out (substring string (match-beginning 0)
-                                                     (match-end 0))))
+                    (setq out (concat out matched))
                     (setq i (+ i 2)))
                    ((and (>= d ?0) (<= d ?9))
                     (let ((g (- d ?0)))
@@ -28689,12 +28689,12 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
         (while (and (< from l) (string-match regexp string from))
           (let* ((whole-b (match-beginning 0))
                  (whole-match-end (match-end 0))
-                 (mb (match-beginning (or subexp 0)))
-                 (me (match-end (or subexp 0)))
+                 (mb (if subexp (match-beginning subexp) whole-b))
+                 (me (if subexp (match-end subexp) whole-match-end))
                  (whole-e whole-match-end)
                  (matched (substring string mb me))
                  (text (if (stringp rep)
-                           (nelisp--rris-expand rep string literal)
+                           (nelisp--rris-expand rep string literal matched)
                          (let ((replacement
                                 ;; GNU translates match data to the matched
                                 ;; substring while calling a functional REP.
@@ -28731,7 +28731,7 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
                            ;; unless LITERAL requests verbatim insertion.
                            ;; The function may reuse and change its string
                            ;; later: keep the value it has now.
-                           (let ((new (nelisp--rris-expand replacement string literal)))
+                           (let ((new (nelisp--rris-expand replacement string literal matched)))
                              (if (eq new replacement) (copy-sequence new) new))))))
             (when (= whole-e whole-b)
               (setq whole-e (min l (1+ whole-b))))
@@ -30151,28 +30151,31 @@ reflects the table's current contents."
 Only the percent character's properties cover the replacement.  Argument
 intervals override those properties, and an interval ending at the old
 argument end extends over right padding (textprop.c:2123)."
-  (let ((props (text-properties-at position template))
-        (intervals (and source (nelisp--tp-list
-                                (gethash source nelisp--tp-string-properties) 0))))
-    (when (or props source)
-      (setq body (copy-sequence body))
-      (set-text-properties 0 (length body) props body))
-    (when source
-      (let* ((start (if (gethash template nelisp--tp-string-properties) 0 (or offset 0)))
-             (size (- (length body) start)) (old-size (length source)))
-        (dolist (iv intervals)
-          (let ((lo (nth 0 iv))
-                (hi (if (= (nth 1 iv) old-size) size (min size (nth 1 iv)))))
-            (when (< lo hi)
-              ;; GNU installs argument properties before the remaining format
-              ;; keys.  Preserve that observable plist order as well as values.
-              (let ((combined (copy-sequence (nth 2 iv))) (tail props))
-                (while tail
-                  (unless (plist-member combined (nelisp--primitive-car tail))
-                    (setq combined (append combined (list (nelisp--primitive-car tail) (nelisp--primitive-car (nelisp--primitive-cdr tail))))))
-                  (setq tail (cddr tail)))
-                (set-text-properties (+ start lo) (+ start hi) combined body))))))))
-  body)
+  (let ((props (text-properties-at position template)))
+    ;; A field that still is its source keeps its own intervals through
+    ;; concat. Rebuild them when padding, truncation, or the template
+    ;; changes the field.
+    (when (or props (and source (not (eq body source))))
+      (let ((intervals (and source (nelisp--tp-list
+                                    (gethash source nelisp--tp-string-properties) 0))))
+        (setq body (copy-sequence body))
+        (set-text-properties 0 (length body) props body)
+        (when source
+          (let* ((start (if (gethash template nelisp--tp-string-properties) 0 (or offset 0)))
+                 (size (- (length body) start)) (old-size (length source)))
+            (dolist (iv intervals)
+              (let ((lo (nth 0 iv))
+                    (hi (if (= (nth 1 iv) old-size) size (min size (nth 1 iv)))))
+                (when (< lo hi)
+                  ;; GNU installs argument properties before the remaining format
+                  ;; keys.  Preserve that observable plist order as well as values.
+                  (let ((combined (copy-sequence (nth 2 iv))) (tail props))
+                    (while tail
+                      (unless (plist-member combined (nelisp--primitive-car tail))
+                        (setq combined (append combined (list (nelisp--primitive-car tail) (nelisp--primitive-car (nelisp--primitive-cdr tail))))))
+                      (setq tail (cddr tail)))
+                    (set-text-properties (+ start lo) (+ start hi) combined body)))))))))
+    body))
 
 (defun nelisp--format-prin1 (arg)
   "Serialize a propertized string as GNU's %S does."

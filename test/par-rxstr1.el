@@ -1,0 +1,103 @@
+;;; par-rxstr1.el --- regexp string API parity  -*- lexical-binding: t; -*-
+
+(require 'nadvice)
+
+(defun par-rxstr1-print (label value)
+  (prin1 (list label value))
+  (terpri))
+
+(let ((text (concat (propertize "α" 'tag 'left) "   "
+                    (propertize "β" 'tag 'right))))
+  (par-rxstr1-print
+   'properties
+   (mapcar (lambda (piece)
+             (list (substring-no-properties piece)
+                   (get-text-property 0 'tag piece)))
+           (split-string text "[ ]+")))
+  (par-rxstr1-print 'split-registers (match-data)))
+
+(par-rxstr1-print
+ 'empty-fields
+ (list (split-string "  a   " "[ ]+")
+       (split-string "  a   " "[ ]+" t)
+       (split-string "  " "[ ]+" t)
+       (split-string "" "[ ]+" t)
+       (split-string "abc" "")))
+
+(let ((text (copy-sequence "abc")))
+  (par-rxstr1-print 'no-separator
+                    (eq text (car (split-string text "[ ]+" t)))))
+
+(par-rxstr1-print
+ 'trim
+ (split-string " a ; ; b " "[;]+" t " +"))
+
+(with-temp-buffer
+  (insert "mark")
+  (goto-char 2)
+  (let ((case-fold-search nil))
+    (par-rxstr1-print
+     'fold-and-point
+     (list (split-string "aXxb" "[x]+")
+           (let ((case-fold-search t)) (split-string "aXxb" "[x]+"))
+           (point)))))
+
+(par-rxstr1-print
+ 'bad-separator
+ (condition-case error-data
+     (split-string "abc" "[")
+   (error (car error-data))))
+
+(par-rxstr1-print
+ 'replacement-options
+ (list (replace-regexp-in-string "cat" "dog" "CAT Cat cat")
+       (replace-regexp-in-string "cat" "dog" "CAT Cat cat" t)
+       (replace-regexp-in-string "\\(a\\)b" "<\\&>-\\1" "zab" t)
+       (replace-regexp-in-string "\\(a\\)\\(b\\)" "<\\&>-\\2" "zab" t nil 1)
+       (replace-regexp-in-string "a" "\\&" "zaa" t t nil 2)
+       (replace-regexp-in-string "x*" "-" "ab")
+       (replace-regexp-in-string "x*" "-" "")))
+
+(let (observed)
+  (string-match "k" "ok")
+  (par-rxstr1-print
+   'replacement-callback
+   (list (replace-regexp-in-string
+          "\\([a-z]\\)[0-9]"
+          (lambda (match)
+            (push (list match (match-data) (match-string 1 match)) observed)
+            "x")
+          "a1 b2")
+         (nreverse observed) (match-data))))
+
+(let* ((text (concat (propertize "α" 'tag 'left) " "
+                     (propertize "β" 'tag 'right)))
+       (rep (propertize "!" 'tag 'replacement))
+       (result (replace-regexp-in-string " " rep text)))
+  (string-match "\\(β\\)" text)
+  (let ((capture (match-string 1 text)))
+    (par-rxstr1-print
+     'replacement-and-capture-properties
+     (list (substring-no-properties result)
+           (mapcar (lambda (index) (get-text-property index 'tag result)) '(0 1 2))
+           (substring-no-properties capture)
+           (get-text-property 0 'tag capture)
+           (match-string 2 text)))))
+
+(string-match "a" "a")
+(dolist (entry '((split-string "a b" "[ ]+")
+                 (replace-regexp-in-string "a" "x" "a")
+                 (match-string 0 "a")))
+  (let* ((name (car entry))
+         (args (cdr entry))
+         (original (symbol-function name))
+         (override (lambda (&rest _) 'advised)))
+    (unwind-protect
+        (progn
+          (fset name (lambda (&rest _) 'redefined))
+          (let ((redefined (apply name args)))
+            (fset name original)
+            (advice-add name :override override)
+            (par-rxstr1-print name (list redefined (apply name args)))))
+      (advice-remove name override)
+      (fset name original))))

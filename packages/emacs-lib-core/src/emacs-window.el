@@ -122,7 +122,12 @@ Slots:
 - CHILDREN      : for split nodes, an ordered list of child windows.  nil
                   for leaves.
 - PARAMETERS    : alist of (KEY . VALUE) for `window-parameter'.
-- DELETED-P     : t once window has been removed from its tree."
+- DELETED-P     : t once window has been removed from its tree.
+- DECORATION-COLS : columns of TOTAL-COLS taken by fringes and scroll bar;
+                  a graphic layout sets them, elsewhere they are 0.
+- PIXEL-BAND    : (TICK . BAND) cache of `window-pixel-left' and
+                  `window-pixel-width', current while TICK is
+                  `emacs-window--layout-tick'."
   (id           0)
   (leaf-p       t)
   (buffer       nil)
@@ -136,7 +141,9 @@ Slots:
   (parameters   nil)
   (deleted-p    nil)
   (top-line     0)
-  (use-time     0))
+  (use-time     0)
+  (decoration-cols 0)
+  (pixel-band      nil))
 
 ;;; Module state
 
@@ -690,6 +697,8 @@ splitting an internal window."
                   (with-current-buffer buffer (point))
                 (emacs-window-point source)))
             (emacs-window-start new-leaf) (emacs-window-start source))
+      (setf (emacs-window-decoration-cols new-leaf)
+            (emacs-window-decoration-cols source))
       (let ((margins (emacs-window--margins source)))
         (when margins
           (emacs-window--set-margins new-leaf (car margins) (cdr margins))))
@@ -920,10 +929,11 @@ each split's total dimension equally among its children."
 (defun emacs-window--text-cols (window)
   "Return WINDOW's text width in columns, including the continuation cell."
   (let ((columns (emacs-window-total-cols window))
+        (decoration (emacs-window-decoration-cols window))
         (margins (emacs-window--margins window)))
     (if margins
-        (max 1 (- columns (or (car margins) 0) (or (cdr margins) 0)))
-      columns)))
+        (max 1 (- columns decoration (or (car margins) 0) (or (cdr margins) 0)))
+      (max 1 (- columns decoration)))))
 
 (defun emacs-window-window-width (&optional window pixelwise)
   "Return the text width of WINDOW, in columns or pseudo-pixels.
@@ -2381,7 +2391,7 @@ replacement glyphs are outside that renderer's current contract."
          (tabs (if (boundp 'tab-width) (emacs-window--buffer-value buffer 'tab-width) 8))
          (limit (cond ((eq x-limit t) 1000000000)
                       ((numberp x-limit) (max 1 x-limit))
-                      (t (* (max 1 (1- (emacs-window-total-cols window))) cw)))))
+                      (t (* (max 1 (1- (emacs-window--text-cols window))) cw)))))
     (emacs-window--check-leaf window)
     (setq start (cond ((or (null start) (eq start t)) low)
                       ((markerp start) (marker-position start))
