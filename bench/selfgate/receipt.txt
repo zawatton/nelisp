@@ -1,0 +1,380 @@
+selfgate-receipt v1
+status: FAIL
+tree: 081b57c7fa0b25ddb851ecd2794cd323580b5c5a
+commit: 39b38a8ed86732f23c4ea1c6a7b389582392f50e
+base: 82acc15d173bacb182c4224993a3d6b549076c66
+targets: flock-comment
+date: 2026-12-23T19:31Z
+binary-sha256: 2d03af60da590457aa175d12d367afda1271a369ff37bf4ef1e64b6cedd35d4d
+dump-sha256: f2554f9cb1b65bd945793c9de29310258c1d18479088bde6c1b82ed1fca56ff1
+ok tier-static (tier-precheck: PASS callees checked=0 base=origin/lane/speed-base-r178)
+ok vendor
+ok rust
+ok pins
+tier: PASS (GATE-COUNT checked=21552 findings=0 promotions=1 allowed=0)
+tier base artifacts: 3e6d1f4b26bc31747c33634d96bf7b05140437d8534c818ffcbb36a4413f8c40 292c0304df91feee72d4cc1e0a261196fbf9e26641171ed8902c7495a04c17e1 
+tier candidate artifacts: 2d03af60da590457aa175d12d367afda1271a369ff37bf4ef1e64b6cedd35d4d f2554f9cb1b65bd945793c9de29310258c1d18479088bde6c1b82ed1fca56ff1 
+ok goldens (1 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-compiled-core par-native-comp-async-cleanup par-native-comp-async-internal-error par-native-comp-async-queue par-native-comp-async-responsive par-native-comp-jit-redefinition par-native-loop-gc par-r96-dired-timestamps par-time-encode-components
+FAIL owed: st-rest(no-result,exit=124)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok bundle specials (files=382 functions=9372 without-source=0 lost=0)
+FAIL size: payload 12269001 bytes > base 12142181 + 128
+ok unsafe (4 <= base 4)
+ir backend: callgrind (vcd/prw/ldsw/pf-insert retain Callgrind)
+ir reference: historical ir-baseline.tsv
+ir rows use the shared measure-ir.sh runner
+ok Japanese Org scaling (11522659327 to 40433746168 Ir, 4.4x limit)
+ok bcm fixture compiled with /workspace/nelisp-toolchain/emacs-31.1/bin/emacs-31.1
+ir-wall repeat=1 seconds=13841 fixtures=854
+ir-total seconds=14695
+FAIL ir: obarray-empty +0.65% (40761031 vs 40498530 Ir), limit +0.3%
+FAIL ir: flpy +1.59% (31388124402 vs 30896466873 Ir), limit +0.3%
+FAIL ir: apr +2.38% (10321696 vs 10081950 Ir), limit +0.3%
+FAIL ir: dcl +95.68% (2061698 vs 1053603 Ir), limit +0.3%
+FAIL ir: dcl-eval +127.88% (3548073 vs 1556967 Ir), limit +0.3%
+FAIL ir: dcl-elc +255.42% (132018853 vs 37144893 Ir), limit +0.3%
+FAIL ir: cic +0.49% (8696699 vs 8654014 Ir), limit +0.3%
+FAIL ir: trl +0.48% (196767299 vs 195833742 Ir), limit +0.3%
+FAIL ir: dfr +2.97% (959103 vs 931400 Ir), limit +0.3%
+FAIL ir: maw +0.93% (37681713 vs 37333359 Ir), limit +0.3%
+FAIL ir: rqtr +199.11% (1681423709 vs 562149297 Ir), limit +0.3%
+FAIL ir: gcf +59.63% (640981805 vs 401541693 Ir), limit +0.3%
+FAIL ir: maw2 +0.93% (37682336 vs 37334555 Ir), limit +0.3%
+FAIL ir: cmw +0.74% (123423718 vs 122520565 Ir), limit +0.3%
+FAIL ir: acw +0.66% (41488557 vs 41218076 Ir), limit +0.3%
+FAIL ir: acp +0.45% (106220328 vs 105745677 Ir), limit +0.3%
+FAIL ir: gcl +56.63% (570518428 vs 364251405 Ir), limit +0.3%
+FAIL ir: acpr +0.67% (16362763 vs 16253880 Ir), limit +0.3%
+FAIL ir: drd +45.04% (385638560 vs 265882593 Ir), limit +0.3%
+FAIL ir: oxh +355.31% (13416286724 vs 2946627192 Ir), limit +0.3%
+FAIL ir: oag +226.43% (738589560 vs 226260030 Ir), limit +0.3%
+FAIL ir: oep +203.95% (945767892 vs 311154703 Ir), limit +0.3%
+FAIL ir: ogc +110.56% (1565711011 vs 743594515 Ir), limit +0.3%
+FAIL ir: ofv +86.71% (662923069 vs 355063567 Ir), limit +0.3%
+FAIL ir: skn +379.60% (694393833 vs 144787081 Ir), limit +0.3%
+FAIL ir: describe-variable +17.88% (88680376 vs 75226701 Ir), limit +0.3%
+FAIL ir: r4r +0.68% (13432527 vs 13341595 Ir), limit +0.3%
+FAIL ir: orgjp +196.96% (35293477 vs 11885030 Ir), limit +0.3%
+FAIL ir: orgen +204.42% (32397584 vs 10642449 Ir), limit +0.3%
+FAIL ir: org-ascii-300 +232.85% (9810403288 vs 2947369180 Ir), limit +0.3%
+FAIL ir: jlt +0.30% (3308485 vs 3298541 Ir), limit +0.3%
+FAIL ir: jlo +129.58% (808051273 vs 351968822 Ir), limit +0.3%
+FAIL ir: indreg +6.27% (934902629 vs 879736487 Ir), limit +0.3%
+FAIL ir: indreg2x +4.21% (1622452927 vs 1556956621 Ir), limit +0.3%
+FAIL ir: org300 +258.54% (5973704844 vs 1666131257 Ir), limit +0.3%
+FAIL ir: rxpy +0.88% (115746610 vs 114736869 Ir), limit +0.3%
+FAIL ir: orgcy +104.70% (1489021180 vs 727428054 Ir), limit +0.3%
+FAIL ir: orgel +182.37% (3234911082 vs 1145619962 Ir), limit +0.3%
+FAIL ir: orgag +237.76% (38874125424 vs 11509231458 Ir), limit +0.3%
+FAIL ir: pf-insert +0.40% (8033 vs 8001 Ir), limit +0.3%
+FAIL ir: ind3k +1.00% (9639038107 vs 9543745805 Ir), limit +0.3%
+FAIL ir: rxfo +317.72% (12956112958 vs 3101625237 Ir), limit +0.3%
+FAIL ir: eob +0.59% (44111380 vs 43850721 Ir), limit +0.3%
+FAIL ir: orgfl +20.62% (1074680202 vs 890946804 Ir), limit +0.3%
+FAIL ir: tfo +52.40% (20259073 vs 13293414 Ir), limit +0.3%
+FAIL ir: lto +79.25% (28224066 vs 15745476 Ir), limit +0.3%
+FAIL ir: gft +87.86% (56171152 vs 29900713 Ir), limit +0.3%
+FAIL ir: gfs +0.49% (279112756 vs 277757161 Ir), limit +0.3%
+FAIL ir: nrw +1.37% (12240149 vs 12074530 Ir), limit +0.3%
+FAIL ir: cfl +0.68% (705572857 vs 700841790 Ir), limit +0.3%
+FAIL ir: pfl +32.73% (131137348 vs 98801705 Ir), limit +0.3%
+FAIL ir: sfl +98.04% (85232406 vs 43038350 Ir), limit +0.3%
+ir rows: obarray-empty +0.65% vertico-empty +0.23% completion-files +0.04% mapc -0.15% la -0.19% vp -0.94% hp -1.00% sm -1.14% dv -1.84% fa +0.27% sl -0.63% pe -0.16% native-fx -0.36% df -0.05% rd +0.00% ri -0.00% sf -0.01% mc -0.01% bs +0.23% pp +0.01% fs +0.01% fl -0.01% jp +0.00% js +0.07% sk -0.04% cs -0.11% fw -1.11% bw -1.08% cap -0.06% wtb -0.01% blv -0.09% dfv -0.10% wlp -0.12% to -0.54% spp -0.14% cmps -0.58% csv -1.85% gcp -0.04% cup -0.04% ucj -0.17% pbs -0.09% pbb -0.38% ac -0.36% ap -0.66% cb -2.70% fx -0.34% sps -0.36% spsb -0.41% flel -0.00% flpy +1.59% aca +0.05% apr +2.38% fne -0.10% smf -0.10% smg -0.07% dcl +95.68% dcl-eval +127.88% dcl-elc +255.42% tadd -0.23% tsub -0.21% cpt -0.12% cpl -0.18% cic +0.49% cob -0.06% rmj -0.02% rmj4 -0.00% rcj -2.00% pps +0.00% ppc +0.00% dvr -0.06% dcn -0.07% sfa -0.10% fss -0.04% fxw +0.18% tbi -0.02% fxi +0.00% ad -0.04% cdv -0.03% cdf -0.01% cdl -0.18% trl +0.48% rhk -0.07% efd -0.27% efh -0.23% ftr -15.87% dfr +2.97% sle -0.10% eld -0.33% cdr +0.00% md5l -0.00% maw +0.93% cmdp -0.42% fsx +0.00% mle -0.07% ld400 -0.16% ld1 -6.37% rqtr +199.11% ldsw -3.51% ldn1 -0.14% ncfib +0.01% nclst -0.03% gcf +59.63% gct -0.01% sbr -0.41% nas -0.17% prl -0.00% maw2 +0.93% cmw +0.74% acw +0.66% acf +0.22% rxb -0.16% rxc -1.11% rxf -0.06% rxk -0.13% rxe -0.14% rxl -0.09% rxm -0.11% rxd -0.11% rsr -0.00% rcjs -0.23% smd -4.63% gmd -0.82% rfc -0.06% rcjb -0.47% eth -2.81% etn -3.85% fth -11.13% fta -11.21% lfj -0.07% lfs +0.11% nccc -0.02% ram -0.00% rjp +0.02% acp +0.45% gcl +56.63% acpr +0.67% rcjl +0.01% tpf -0.01% drd +45.04% tpo -0.01% cts -0.41% kbm +0.00% oxh +355.31% oag +226.43% bcm -0.12% blr -3.33% blr150 -3.61% blw -3.15% ncml +0.00% stpr -2.39% stpa +0.01% md -9.29% ctw -1.01% oep +203.95% mle-enc -0.23% prw -0.47% bcom -4.01% ogc +110.56% ofv +86.71% crgn -13.14% kbmi +0.00% mle-dec -0.90% fps -0.00% pp20 +0.00% jpl -0.00% jpt +0.05% ucl -0.00% skn +379.60% vcd -2.10% fcp -0.06% dired-500 -13.81% describe-variable +17.88% skjs +0.16% r4r +0.68% orgjp +196.96% orgen +204.42% org-ascii-300 +232.85% buffer-substring-ascii +0.00% plist-member +0.01% property-read +0.00% syntax-class +0.00% line-motion +0.00% jlt +0.30% jlo +129.58% indreg +6.27% indreg2x +4.21% dired-first-change-500 -15.25% evalx-small -0.08% evalx-macro -0.14% evalx-expand -0.06% bcf -0.15% mark1-ins -0.43% mark1-del -0.36% mark1-gc -2.05% eh -0.14% gelc -2.00% org300 +258.54% prim1-column -0.12% prim1-decode -0.06% prim1-eol -0.24% prim1-gp -0.23% prim1-marker -0.21% prim1-regexp-miss -0.14% prim1-regexp-quote -0.15% prim1-silent -0.04% prim1-skip -0.11% prim1-substring -0.27% prim1-syntax -0.23% prim1-word -0.06% rxcj -0.03% rxla -0.37% rxsb -0.07% rxpy +0.88% bci -1.00% bclep -2.16% bcgtp -4.57% orgcy +104.70% orgel +182.37% orgag +237.76% lookup-status -3.09% pf-insert +0.40% pf-delete -0.71% pf-eol -3.00% pf-markers -0.33% unc3k +0.00% ind3k +1.00% rxfe -0.01% rxfo +317.72% bls -0.02% rxos -0.64% rxoh -0.08% skc +0.29% completion-file-prefix -0.08% completion-orderless-forw -0.04% ekbd +0.00% dynamic-eval-highlight +0.00% eob +0.59% ebp -0.51% edcl -0.74% skd -0.05% rxrange-first +0.06% rxwf -0.52% orgfl +20.62% ekbl +0.00% sfx -1.80% sfi -8.81% tkr -0.06% ckr -0.01% ppj +0.02% tfe -0.02% tfo +52.40% cfe +0.04% cfo +0.05% sfe +0.02% sfo -0.03% lto +79.25% lco -0.02% lso -0.07% lst -0.04% gft +87.86% gfs +0.49% mbe -0.01% stm -0.09% aso +0.09% cps +0.23% ubm +0.00% syw -0.01% hcc -0.16% hct -0.08% huw +0.22% qfn -0.05% nrw +1.37% cfl +0.68% pfl +32.73% sfl +98.04% tpn -0.62% stsw -3.74% ssx -0.15% tpput +0.08% tpsame +0.15% tpedit +0.02% ifj -0.06% sbk -0.23% fme -0.13% dlcf -1.28% bpcf -8.33% svcf -8.32% svgl -41.45% fbcf -9.30% cbcf -7.65% ptcf -3.04% atcf -8.10% flock-font -0.00% flock-comment -12.60% flock-indent -4.02% flock-org -0.43% 
+ir-table:
+  obarray-empty	40498530	40761031	+0.65
+  vertico-empty	342368619	343157054	+0.23
+  completion-files	24273185	24283444	+0.04
+  mapc	78182	78062	-0.15
+  la	46468	46380	-0.19
+  vp	1273	1261	-0.94
+  hp	1301	1288	-1.00
+  sm	10392	10274	-1.14
+  dv	6783	6658	-1.84
+  fa	115294	115602	+0.27
+  sl	1894	1882	-0.63
+  pe	304708	304206	-0.16
+  native-fx	3346	3334	-0.36
+  df	473570	473346	-0.05
+  rd	27483373463	27483374230	+0.00
+  ri	1511293587	1511263535	-0.00
+  sf	572819186	572775998	-0.01
+  mc	362709591	362659869	-0.01
+  bs	4071903	4081367	+0.23
+  pp	6218270	6218609	+0.01
+  fs	64204292	64213776	+0.01
+  fl	232856473	232835291	-0.01
+  jp	119667776	119669144	+0.00
+  js	64855588	64899380	+0.07
+  sk	601483083	601236922	-0.04
+  cs	10517	10505	-0.11
+  fw	22701	22448	-1.11
+  bw	23024	22776	-1.08
+  cap	434039	433792	-0.06
+  wtb	1005218	1005101	-0.01
+  blv	12268	12257	-0.09
+  dfv	11615	11603	-0.10
+  wlp	10367	10355	-0.12
+  to	2239	2227	-0.54
+  spp	8776	8764	-0.14
+  cmps	26054	25904	-0.58
+  csv	67156	65914	-1.85
+  gcp	27319	27307	-0.04
+  cup	30039	30027	-0.04
+  ucj	7015	7003	-0.17
+  pbs	274394	274147	-0.09
+  pbb	6198100	6174729	-0.38
+  ac	3627	3614	-0.36
+  ap	1807	1795	-0.66
+  cb	444	432	-2.70
+  fx	3514	3502	-0.34
+  sps	40630	40484	-0.36
+  spsb	38651	38492	-0.41
+  flel	1564286256	1564277107	-0.00
+  flpy	30896466873	31388124402	+1.59
+  aca	239412400	239528952	+0.05
+  apr	10081950	10321696	+2.38
+  fne	64415	64353	-0.10
+  smf	11802	11790	-0.10
+  smg	19337	19324	-0.07
+  dcl	1053603	2061698	+95.68
+  dcl-eval	1556967	3548073	+127.88
+  dcl-elc	37144893	132018853	+255.42
+  tadd	57634	57504	-0.23
+  tsub	55865	55749	-0.21
+  cpt	19610352	19586568	-0.12
+  cpl	13990579	13966020	-0.18
+  cic	8654014	8696699	+0.49
+  cob	39332127	39309645	-0.06
+  rmj	22849288	22844703	-0.02
+  rmj4	91309087	91309003	-0.00
+  rcj	1220666	1196208	-2.00
+  pps	16002842	16003101	+0.00
+  ppc	31636774	31637223	+0.00
+  dvr	18348	18337	-0.06
+  dcn	18443	18430	-0.07
+  sfa	123642	123518	-0.10
+  fss	336341	336223	-0.04
+  fxw	10076291	10094757	+0.18
+  tbi	13748970	13746731	-0.02
+  fxi	103531660	103532903	+0.00
+  ad	30993	30981	-0.04
+  cdv	97140	97108	-0.03
+  cdf	407236	407190	-0.01
+  cdl	46196972	46113127	-0.18
+  trl	195833742	196767299	+0.48
+  rhk	184480	184359	-0.07
+  efd	22906	22845	-0.27
+  efh	26723	26661	-0.23
+  ftr	104746	88124	-15.87
+  dfr	931400	959103	+2.97
+  sle	929769	928807	-0.10
+  eld	13312806	13268889	-0.33
+  cdr	92129	92130	+0.00
+  md5l	42573251	42571496	-0.00
+  maw	37333359	37681713	+0.93
+  cmdp	5797340	5772908	-0.42
+  fsx	199942207	199943421	+0.00
+  mle	6126660	6122596	-0.07
+  ld400	22933936	22898330	-0.16
+  ld1	694336	650093	-6.37
+  rqtr	562149297	1681423709	+199.11
+  ldsw	837252	807860	-3.51
+  ldn1	3142962849	3138635633	-0.14
+  ncfib	165798513	165822663	+0.01
+  nclst	2711947	2711058	-0.03
+  gcf	401541693	640981805	+59.63
+  gct	77353784	77344281	-0.01
+  sbr	2998511	2986216	-0.41
+  nas	148117	147864	-0.17
+  prl	86414485	86413938	-0.00
+  maw2	37334555	37682336	+0.93
+  cmw	122520565	123423718	+0.74
+  acw	41218076	41488557	+0.66
+  acf	5443568	5455639	+0.22
+  rxb	7735	7723	-0.16
+  rxc	113099	111839	-1.11
+  rxf	19153	19141	-0.06
+  rxk	10002	9989	-0.13
+  rxe	8616	8604	-0.14
+  rxl	12899	12887	-0.09
+  rxm	1058112	1056904	-0.11
+  rxd	10334582	10322966	-0.11
+  rsr	59211884	59209506	-0.00
+  rcjs	52095	51975	-0.23
+  smd	2721	2595	-4.63
+  gmd	14637	14517	-0.82
+  rfc	1217332	1216621	-0.06
+  rcjb	5051358	5027433	-0.47
+  eth	41701	40531	-2.81
+  etn	181517	174524	-3.85
+  fth	188704	167705	-11.13
+  fta	118911	105583	-11.21
+  lfj	108599860	108521785	-0.07
+  lfs	1048104	1049232	+0.11
+  nccc	315878	315802	-0.02
+  ram	456259053	456253390	-0.00
+  rjp	24345887	24349587	+0.02
+  acp	105745677	106220328	+0.45
+  gcl	364251405	570518428	+56.63
+  acpr	16253880	16362763	+0.67
+  rcjl	150758555	150771634	+0.01
+  tpf	87096387	87088365	-0.01
+  drd	265882593	385638560	+45.04
+  tpo	289174343	289151975	-0.01
+  cts	30512	30387	-0.41
+  kbm	218501989	218506947	+0.00
+  oxh	2946627192	13416286724	+355.31
+  oag	226260030	738589560	+226.43
+  bcm	2454733	2451690	-0.12
+  blr	360	348	-3.33
+  blr150	360	347	-3.61
+  blw	413	400	-3.15
+  ncml	13471298	13471818	+0.00
+  stpr	5319	5192	-2.39
+  stpa	33043	33047	+0.01
+  md	1303	1182	-9.29
+  ctw	2377	2353	-1.01
+  oep	311154703	945767892	+203.95
+  mle-enc	5152	5140	-0.23
+  prw	13812920	13747644	-0.47
+  bcom	254228	244038	-4.01
+  ogc	743594515	1565711011	+110.56
+  ofv	355063567	662923069	+86.71
+  crgn	82425083	71598384	-13.14
+  kbmi	503219080	503232143	+0.00
+  mle-dec	29518	29251	-0.90
+  fps	76902366	76900511	-0.00
+  pp20	384362580	384364042	+0.00
+  jpl	218374581	218371663	-0.00
+  jpt	3125675	3127187	+0.05
+  ucl	1395836696	1395775156	-0.00
+  skn	144787081	694393833	+379.60
+  vcd	215481724	210962321	-2.10
+  fcp	72058864	72018318	-0.06
+  dired-500	120913671	104209883	-13.81
+  describe-variable	75226701	88680376	+17.88
+  skjs	138084993	138309921	+0.16
+  r4r	13341595	13432527	+0.68
+  orgjp	11885030	35293477	+196.96
+  orgen	10642449	32397584	+204.42
+  org-ascii-300	2947369180	9810403288	+232.85
+  buffer-substring-ascii	3029	3029	+0.00
+  plist-member	6677	6678	+0.01
+  property-read	20170	20171	+0.00
+  syntax-class	25754	25754	+0.00
+  line-motion	32824	32824	+0.00
+  jlt	3298541	3308485	+0.30
+  jlo	351968822	808051273	+129.58
+  indreg	879736487	934902629	+6.27
+  indreg2x	1556956621	1622452927	+4.21
+  dired-first-change-500	119446722	101235473	-15.25
+  evalx-small	13917	13906	-0.08
+  evalx-macro	326341	325882	-0.14
+  evalx-expand	705045	704607	-0.06
+  bcf	1871380049	1868517816	-0.15
+  mark1-ins	37087	36928	-0.43
+  mark1-del	33653	33532	-0.36
+  mark1-gc	8200	8032	-2.05
+  eh	8658	8646	-0.14
+  gelc	101481782	99451218	-2.00
+  org300	1666131257	5973704844	+258.54
+  prim1-column	40361	40313	-0.12
+  prim1-decode	79399	79351	-0.06
+  prim1-eol	21061	21010	-0.24
+  prim1-gp	20601	20554	-0.23
+  prim1-marker	23446	23396	-0.21
+  prim1-regexp-miss	339679	339218	-0.14
+  prim1-regexp-quote	32792	32742	-0.15
+  prim1-silent	112301	112251	-0.04
+  prim1-skip	43865	43816	-0.11
+  prim1-substring	18811	18761	-0.27
+  prim1-syntax	21321	21273	-0.23
+  prim1-word	83369	83320	-0.06
+  rxcj	39291	39278	-0.03
+  rxla	3494	3481	-0.37
+  rxsb	18019843	18006797	-0.07
+  rxpy	114736869	115746610	+0.88
+  bci	8114	8033	-1.00
+  bclep	3939	3854	-2.16
+  bcgtp	1771	1690	-4.57
+  orgcy	727428054	1489021180	+104.70
+  orgel	1145619962	3234911082	+182.37
+  orgag	11509231458	38874125424	+237.76
+  lookup-status	3880	3760	-3.09
+  pf-insert	8001	8033	+0.40
+  pf-delete	18152	18024	-0.71
+  pf-eol	3927	3809	-3.00
+  pf-markers	37058	36935	-0.33
+  unc3k	6870449630	6870584441	+0.00
+  ind3k	9543745805	9639038107	+1.00
+  rxfe	229457178	229424588	-0.01
+  rxfo	3101625237	12956112958	+317.72
+  bls	219599503	219554054	-0.02
+  rxos	187400	186198	-0.64
+  rxoh	14783	14771	-0.08
+  skc	1098246	1101436	+0.29
+  completion-file-prefix	55015862	54970930	-0.08
+  completion-orderless-forw	370932701	370779456	-0.04
+  ekbd	500705502	500708988	+0.00
+  dynamic-eval-highlight	47127738	47129444	+0.00
+  eob	43850721	44111380	+0.59
+  ebp	4941	4916	-0.51
+  edcl	3361	3336	-0.74
+  skd	564131027	563844682	-0.05
+  rxrange-first	11907857	11914655	+0.06
+  rxwf	2306875	2294779	-0.52
+  orgfl	890946804	1074680202	+20.62
+  ekbl	852399183	852407135	+0.00
+  sfx	1374053	1349271	-1.80
+  sfi	282109	257246	-8.81
+  tkr	4018260	4015658	-0.06
+  ckr	2574960	2574819	-0.01
+  ppj	50794755	50803329	+0.02
+  tfe	12751855	12749259	-0.02
+  tfo	13293414	20259073	+52.40
+  cfe	4884292	4886199	+0.04
+  cfo	4768235	4770625	+0.05
+  sfe	46927410	46937527	+0.02
+  sfo	37188319	37175913	-0.03
+  lto	15745476	28224066	+79.25
+  lco	4770248	4769439	-0.02
+  lso	38477305	38452052	-0.07
+  lst	27435107	27424511	-0.04
+  gft	29900713	56171152	+87.86
+  gfs	277757161	279112756	+0.49
+  mbe	16441984	16441039	-0.01
+  stm	4938664	4934148	-0.09
+  aso	2551723	2554009	+0.09
+  cps	1708850	1712700	+0.23
+  ubm	19476247	19476500	+0.00
+  syw	19595415	19593470	-0.01
+  hcc	1042361	1040676	-0.16
+  hct	1323429	1322339	-0.08
+  huw	1885016	1889208	+0.22
+  qfn	1761272	1760359	-0.05
+  nrw	12074530	12240149	+1.37
+  cfl	700841790	705572857	+0.68
+  pfl	98801705	131137348	+32.73
+  sfl	43038350	85232406	+98.04
+  tpn	400764	398278	-0.62
+  stsw	130785	125900	-3.74
+  ssx	7935417	7923138	-0.15
+  tpput	52861	52904	+0.08
+  tpsame	28439	28482	+0.15
+  tpedit	174659	174702	+0.02
+  ifj	12377953	12370457	-0.06
+  sbk	5318203	5306113	-0.23
+  fme	6029638	6021819	-0.13
+  dlcf	9241	9123	-1.28
+  bpcf	1477	1354	-8.33
+  svcf	1455	1334	-8.32
+  svgl	2895	1695	-41.45
+  fbcf	1258	1141	-9.30
+  cbcf	1594	1472	-7.65
+  ptcf	4077	3953	-3.04
+  atcf	1519	1396	-8.10
+  flock-font	569234618	569229913	-0.00
+  flock-comment	165560481	144704924	-12.60
+  flock-indent	628609878	603314177	-4.02
+  flock-org	1252277505	1246864020	-0.43
