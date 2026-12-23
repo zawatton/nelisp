@@ -155,7 +155,7 @@ class ProjectCLI(unittest.TestCase):
     def test_check_json_environment_failure_is_structured(self):
         project = self.create()
         result = self.cli("check", "--json", cwd=project,
-                          env=dict(os.environ, EMACS=str(self.cwd / "absent-emacs")))
+                          env=dict(os.environ, NELISP_BIN=str(self.cwd / "absent-nelisp")))
         self.assertEqual(result.returncode, 2)
         report = json.loads(result.stdout)
         self.assertEqual(report["status"], "error")

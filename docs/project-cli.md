@@ -4,12 +4,17 @@ The project frontend supports `new`, `run`, `test`, `build`, `fmt`, `repl`,
 `check`, `clean`, `update`, `fetch`, `add`, `remove`, `search`, `doc`, `bench`, and
 `debug-info`. Application
 code and tests execute in the standalone NeLisp runtime. The frontend needs
-Python 3.11 or newer (standard library only); host Emacs is needed to build
-the runtime, executable builds, formatting, checking, documentation, package syntax validation,
-and REPL syntax validation,
-not for `new`, `run`, or `test`. This is not yet a self-hosted CLI
-or completion of Strategy Phase 1. A Linux bundle can also
-install these commands outside the source checkout, as described below.
+Python 3.11 or newer and uses its standard library. With a provisioned
+toolchain, `new`, `run`, `test`, `build`, and `check` work without GNU Emacs,
+including test discovery and sharding. GNU Emacs remains a toolchain build
+dependency and still drives `--legacy-link`, formatting, documentation, REPL
+syntax validation and other source tooling.
+
+To replace the Python driver, the NeLisp CLI needs equivalent argument parsing
+and exit handling, TOML and lockfile parsing, manifest and path validation,
+template and atomic file operations, package cache validation, process
+supervision and test result aggregation. It also needs the thin executable
+packaging and JSON report writers currently in Python.
 
 For editor source tooling, the checkout and Linux project bundle also provide
 [`nelisp-lsp --stdio`](language-server.md). Its initial capabilities cover
@@ -64,9 +69,9 @@ Application outputs remain in the project's own `target/`.
 The installation can be moved as a directory; the
 frontend resolves `libexec/nelisp-runtime` and support sources relative to its
 own location. `NELISP_BIN` still takes precedence when explicitly set.
-`run` and `test` use the bundled runtime without host Emacs. `build`, `fmt`,
-`check`, `doc`, and source validation still need host Emacs. This is an installed
-development toolchain, not self-hosted distribution or cross-platform qualification.
+The bundled runtime and verified application templates support the same
+Emacs-free commands as a provisioned checkout. `fmt` and `doc` still use GNU
+Emacs.
 
 `python3 test/nelisp-project-distribution-test.py` builds an actual archive,
 including a check that a live development runtime remains untouched. Release
@@ -211,7 +216,7 @@ and selected tests share setup/state just as they do in the full project run.
 
 `nelisp test --list --json` returns saved top-level `ert-deftest` declarations
 with names, project-relative paths, and one-based declaration lines. It uses
-the host Emacs reader without loading project code or expanding macros; it does
+the NeLisp reader without loading project code or expanding macros; it does
 not require the standalone runtime. This distinct source-only report has
 `scope: "source-test-declarations"`, `status: "ok"`, and a `tests` array. Duplicate
 names retain their last declaration location. Quoted, nested, generated tests

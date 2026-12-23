@@ -224,7 +224,7 @@ def discover_declarations(root):
         snapshots.append({"path": path.relative_to(root).as_posix(), "text": path.read_text(encoding="utf-8")})
     declarations = {}
     try:
-        plan = lisp_plan(snapshots, test_symbols=True, timeout=10) if snapshots else []
+        plan = lisp_plan(snapshots, test_symbols=True, timeout=10, standalone=True) if snapshots else []
     except subprocess.TimeoutExpired as error:
         raise ValueError("test discovery timed out") from error
     for item in plan:
@@ -750,7 +750,7 @@ def debug_info(binary, symbol, as_json):
 def lisp_plan(request, validate_only=False, diagnostics=False, symbols=False, timeout=None, completions=False, lookup=False, test_symbols=False, references=False, rename=False, signature=False, occurrences=False, standalone=False):
     """Validate or indent snapshots as data in a clean Lisp process."""
     if standalone:
-        command = [str(runtime_binary()), "--batch", "-L", str(ROOT / "lisp"),
+        command = [str(runtime_binary()), "--no-runtime-dump", "--batch", "-L", str(ROOT / "lisp"),
                    "--load", str(ROOT / "scripts/nelisp-project-format.el")]
     else:
         emacs = shutil.which(os.environ.get("EMACS", "emacs"))
@@ -829,7 +829,7 @@ def check_project(as_json):
     root, _, source = project_manifest()
     snapshots = project_snapshots(root, source)
     result = lisp_plan([{"path": str(path), "text": content.decode("utf-8")}
-                        for path, content in snapshots.items()], diagnostics=True)
+                        for path, content in snapshots.items()], diagnostics=True, standalone=True)
     for diagnostic in result["diagnostics"]:
         path = Path(diagnostic["path"])
         if path not in snapshots:
@@ -1057,7 +1057,7 @@ def main():
     selection = tester.add_mutually_exclusive_group()
     selection.add_argument("--filter", help="literal, case-sensitive substring of test names")
     selection.add_argument("--exact", action="append", help="complete test name; repeat to select a batch in registration order")
-    selection.add_argument("--list", action="store_true", help="list saved top-level test declarations without execution (host Emacs)")
+    selection.add_argument("--list", action="store_true", help="list saved top-level test declarations without execution")
     tester.add_argument("--json", action="store_true", help="emit one result report, including captured output")
     tester.add_argument("--jobs", type=int, default=1, metavar="N",
                         help="shard the statically discovered test list across N isolated processes (default 1)")
