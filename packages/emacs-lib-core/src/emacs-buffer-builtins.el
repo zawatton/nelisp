@@ -474,6 +474,38 @@ must be no overlays, text property intervals or pending insert hooks."
         (apply original args))
     (emacs-buffer-builtins--indirect-edit operation original args)))
 
+(defmacro emacs-buffer-builtins--walk-change-hook (hook &rest args)
+  "Run HOOK with ARGS as insdel.c signal_before_change / signal_after_change do.
+The value is read once and followed by its cdrs, t standing for the default
+value, so functions added or removed while it runs behave as in GNU.  A
+function that does not return leaves HOOK nil (rvoe, reset_var_on_error).
+Calls `funcall' directly: `run-hook-with-args' costs 16,000 instructions."
+  `(let ((functions ,hook) (returned nil) (inhibit-modification-hooks t))
+     (unwind-protect
+         (progn
+           (if (or (not (consp functions)) (memq (car functions) '(lambda closure)))
+               (when functions (funcall functions ,@args))
+             (while (consp functions)
+               (if (eq (car functions) t)
+                   (let ((global (default-value ',hook)))
+                     (if (or (not (consp global)) (memq (car global) '(lambda closure)))
+                         (when global (funcall global ,@args))
+                       (while (consp global)
+                         (unless (eq (car global) t) (funcall (car global) ,@args))
+                         (setq global (cdr global)))))
+                 (funcall (car functions) ,@args))
+               (setq functions (cdr functions))))
+           (setq returned t))
+       (unless returned (setq ,hook nil)))))
+
+(defun emacs-buffer-builtins--run-before-change (beg end)
+  "Run `before-change-functions' for BEG..END."
+  (emacs-buffer-builtins--walk-change-hook before-change-functions beg end))
+
+(defun emacs-buffer-builtins--run-after-change (beg end old-length)
+  "Run `after-change-functions' for BEG..END replacing OLD-LENGTH characters."
+  (emacs-buffer-builtins--walk-change-hook after-change-functions beg end old-length))
+
 (defun emacs-buffer-builtins--change-edit (operation original args &optional public)
   "Run OPERATION through ORIGINAL, recording deferred change notifications.
 PUBLIC non-nil means ARGS are those of the user-visible primitive: no
@@ -529,9 +561,8 @@ called directly."
         (unless (and combine-after-change-calls (null before-change-functions))
           (emacs-buffer-builtins--flush-after-change
            emacs-buffer-builtins--after-change-buffer))
-        (let ((inhibit-modification-hooks t))
-          (when before-change-functions
-            (run-hook-with-args 'before-change-functions beg end)))
+        (when before-change-functions
+          (emacs-buffer-builtins--run-before-change beg end))
         (prog1 (emacs-buffer-builtins--run-edit operation original args public)
           (if (and combine-after-change-calls (null before-change-functions))
               (progn
@@ -557,9 +588,9 @@ called directly."
                              (aset pending 2 (+ delta (aref pending 2))))
                     (emacs-buffer--set-pending-after-change buffer
                           (vector beg tail delta)))))
-            (let ((inhibit-modification-hooks t))
-              (run-hook-with-args 'after-change-functions
-                                  beg (+ beg new-length) old-length)))))))))
+            (when after-change-functions
+              (emacs-buffer-builtins--run-after-change
+               beg (+ beg new-length) old-length)))))))))
 
 (defun emacs-buffer-builtins--flush-after-change (buffer)
   "Deliver and clear BUFFER's accumulated after-change notification."
@@ -582,8 +613,8 @@ called directly."
                 (setq emacs-buffer-builtins--after-change-buffer buffer)
                 (emacs-buffer--set-pending-after-change buffer
                       (vector beg (- (1+ size) beg delta) delta)))
-            (let ((inhibit-modification-hooks t))
-              (run-hook-with-args 'after-change-functions beg end old-length)))))))
+            (when after-change-functions
+              (emacs-buffer-builtins--run-after-change beg end old-length)))))))
   nil)
 
 (defun emacs-buffer-builtins--indirect-insert (orig &rest args)
@@ -917,13 +948,15 @@ collected ones with (OVERLAY t START END LENDEL)."
               (funcall (car list) ov nil start end))
             (setq list (cdr list))))))))
 
-(defun emacs-buffer-builtins--public-change (beg end new-length thunk &optional property-change)
+(defun emacs-buffer-builtins--public-change (beg end new-length thunk &optional property-change notified)
   "Run THUNK, one primitive change of BEG..END inserting NEW-LENGTH chars,
 with GNU's modification notifications in GNU's order.  THUNK runs with
-`inhibit-modification-hooks' t, so inner layers do not notify again."
+`inhibit-modification-hooks' t, so inner layers do not notify again.
+NOTIFIED means the short edit path has already run `first-change-hook' and
+`before-change-functions', and verified the intervals."
   (let ((overlays (nelisp-buffer-overlays nelisp--current-buffer))
         (old-length (- end beg)))
-    (when (nelisp-buffer-text-properties nelisp--current-buffer)
+    (when (and (not notified) (nelisp-buffer-text-properties nelisp--current-buffer))
       (emacs-buffer-builtins--verify-interval-modification beg end))
     (if inhibit-modification-hooks
         (funcall thunk)
@@ -932,13 +965,13 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
         ;; Skip only the pre-edit notification setup when it is known to be
         ;; empty.  The thunk can install after-change or pending state, so the
         ;; post-edit dispatch below must still inspect live state.
-        (let ((first-change (emacs-buffer-builtins--first-change-p)))
-          (when (or before-change-functions overlays first-change)
+        (let ((first-change (and (not notified) (emacs-buffer-builtins--first-change-p))))
+          (when (or (and before-change-functions (not notified)) overlays first-change)
             (let ((inhibit-modification-hooks t))
               (when first-change
                 (run-hooks 'first-change-hook))
-              (when before-change-functions
-                (run-hook-with-args 'before-change-functions beg end))
+              (when (and before-change-functions (not notified))
+                (emacs-buffer-builtins--run-before-change beg end))
               (when overlays
                 (emacs-buffer-builtins--report-overlay-modification beg end nil)))))
         ;; A before-change function can change the text or narrowing.
@@ -978,8 +1011,8 @@ with GNU's modification notifications in GNU's order.  THUNK runs with
                  emacs-buffer-builtins--after-change-buffer))
               (let ((inhibit-modification-hooks t))
                 (when after-change-functions
-                  (run-hook-with-args 'after-change-functions
-                                      beg (+ beg new-length) old-length))
+                  (emacs-buffer-builtins--run-after-change
+                   beg (+ beg new-length) old-length))
                 (setq emacs-buffer-builtins--interval-insert-behind-hooks behind
                       emacs-buffer-builtins--interval-insert-in-front-hooks front)
                 (when (nelisp-buffer-overlays nelisp--current-buffer)
@@ -1476,6 +1509,259 @@ The native deletion updates the native intervals but not the sidecar that
                  lo hi (lambda () (emacs-buffer-builtins--delete-char-sidecar
                                    orig n killflag lo hi))))))))))
 
+;;;; --- the short path of an ordinary edit ----------------------------------
+;; One string without properties inserted, or one stretch of one interval
+;; deleted, in a buffer with nothing unusual: each condition is asked once, the
+;; edit, its undo records and the change hooks follow in one function.  Any
+;; doubt leaves the edit to the wrappers, with nothing done; a
+;; `before-change-functions' that changed what was asked about sends the rest
+;; of the edit to `emacs-buffer-builtins--public-change', which does not run
+;; it again.
+
+(defmacro emacs-buffer-builtins--short-conditions-p ()
+  "Plain reads asked before and again after `before-change-functions'."
+  '(and (null buffer-read-only)
+        (null combine-after-change-calls)
+        (null emacs-buffer-builtins--after-change-buffer)
+        (null emacs-buffer-builtins--indirect-made)
+        (null (nelisp-buffer-overlays nelisp--current-buffer))
+        (not (emacs-buffer-builtins--first-change-p))))
+
+(defun emacs-buffer-builtins--tame-plist-p (plist)
+  "Non-nil when PLIST names no property that can refuse or watch an edit."
+  (while (and plist
+              (not (memq (car plist) '(read-only modification-hooks insert-behind-hooks
+                                       insert-in-front-hooks category))))
+    (setq plist (cdr (cdr plist))))
+  (null plist))
+
+(defun emacs-buffer-builtins--tame-text-p (buffer root beg end)
+  "Non-nil when the intervals ROOT of BUFFER leave BEG..END alone.
+BEG = END is an insertion and asks about its two neighbours; otherwise BEG..END
+must lie inside one interval."
+  (let ((size (aref root 4)) (s (1- beg)) (e (1- end)))
+    (and (null default-text-properties)
+         ;; The names `--tame-plist-p' looks for can have aliases (font-lock
+         ;; sets the alist in every buffer, for `face' only).
+         (or (null char-property-alias-alist)
+             (not (or (assq 'read-only char-property-alias-alist)
+                      (assq 'modification-hooks char-property-alias-alist)
+                      (assq 'insert-behind-hooks char-property-alias-alist)
+                      (assq 'insert-in-front-hooks char-property-alias-alist)
+                      (assq 'category char-property-alias-alist))))
+         (= size (aref buffer 14))
+         (if (= s e)
+             (and (or (= s 0)
+                      (emacs-buffer-builtins--tame-plist-p
+                       (aref (nelisp--tp-find root (1- s) nil) 3)))
+                  (or (= s size)
+                      (emacs-buffer-builtins--tame-plist-p
+                       (aref (nelisp--tp-find root s nil) 3))))
+           (let ((node (nelisp--tp-find root s nelisp--tp-fsbox)))
+             (and (<= e (+ (aref nelisp--tp-fsbox 0) (aref node 2)))
+                  (emacs-buffer-builtins--tame-plist-p (aref node 3))))))))
+
+(defun emacs-buffer-builtins--insert-cleared (pos)
+  "The properties an insertion at POS takes from its neighbours and drops.
+insdel.c adjusts the intervals first: at a boundary where the sticky merge
+of the two sides differs from both, the new text gets an interval of its own,
+which `graft_intervals_into_buffer' then clears, recording each property."
+  (let ((root (aref nelisp--current-buffer 9))
+        (at (1- pos)))
+    (when (and root (<= at (aref root 4)) (null default-text-properties))
+      (let* ((size (aref root 4))
+             (node (and (< at size) (nelisp--tp-find root at nelisp--tp-fsbox)))
+             (next (and node (aref node 3))))
+        (when (or (null node) (= at (aref nelisp--tp-fsbox 0)))
+          (let* ((prev (and (> at 0) (aref (nelisp--tp-find root (1- at) nil) 3)))
+                 (merged (and (or prev next) (nelisp--tp-merge-sticky prev next))))
+            (and merged
+                 (not (nelisp--tp-plists-equal merged prev nil))
+                 (not (nelisp--tp-plists-equal merged next nil))
+                 merged)))))))
+
+(defun emacs-buffer-builtins--record-cleared (plist beg end)
+  "Record for undo that PLIST was taken from the new text BEG..END."
+  (unless (eq buffer-undo-list t)
+    (while plist
+      (push (cons nil (cons (car plist) (cons (car (cdr plist)) (cons beg end))))
+            buffer-undo-list)
+      (setq plist (cdr (cdr plist))))))
+
+(defun emacs-buffer-builtins--short-insert (string)
+  "Insert STRING at point and return t, or return nil with nothing done."
+  (let ((buffer nelisp--current-buffer))
+    (and (emacs-buffer-builtins--short-conditions-p)
+         (not nelisp--tp-inherit)
+         (/= (length string) 0)
+         (null (gethash string nelisp--tp-string-properties))
+         (let ((root (aref buffer 9))
+               (pos (point)))
+           (and (or (null root) (emacs-buffer-builtins--tame-text-p buffer root pos pos))
+                (if (and before-change-functions (not inhibit-modification-hooks))
+                    (let ((tick (nelisp-buffer-tick buffer)))
+                      (emacs-buffer-builtins--run-before-change pos pos)
+                      (if (and (eq buffer nelisp--current-buffer)
+                               (= pos (point))
+                               (= tick (nelisp-buffer-tick buffer))
+                               (emacs-buffer-builtins--short-conditions-p))
+                          (emacs-buffer-builtins--short-insert-do buffer string pos)
+                        (emacs-buffer-builtins--public-change
+                         ;; insdel.c `insert' reports from the old point to
+                         ;; the end of the text, wherever a hook moved point.
+                         pos pos (if (eq buffer nelisp--current-buffer)
+                                     (+ (length string) (- (point) pos))
+                                   (length string))
+                         (lambda ()
+                           (let ((beg (point))
+                                 (unmodified (not (files--buffer-modified-value)))
+                                 (cleared (emacs-buffer-builtins--insert-cleared (point))))
+                             (emacs-buffer-builtins--insert-next string)
+                             (files--record-insert beg (point) unmodified)
+                             (when cleared
+                               (emacs-buffer-builtins--record-cleared cleared beg (point)))))
+                         nil t))
+                      t)
+                  (emacs-buffer-builtins--short-insert-do buffer string pos)
+                  t))))))
+
+(defun emacs-buffer-builtins--short-insert-do (buffer string pos)
+  "Insert STRING at POS, point of BUFFER: edit, undo record, after hooks."
+  (let ((root (aref buffer 9))
+        (unmodified (and (not (eq buffer-undo-list t))
+                         (not (files--buffer-modified-value))))
+        (cleared nil)
+        (end nil))
+    (when (and root (not (eq buffer-undo-list t)))
+      (setq cleared (emacs-buffer-builtins--insert-cleared pos)))
+    (if (not root)
+        (emacs-buffer--native-insert string)
+      (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
+            emacs-buffer-builtins--interval-insert-in-front-hooks nil)
+      (let* ((tick (nelisp-buffer-tick buffer))
+             (len (length string))
+             (node (nelisp--tp-node len nil)))
+        (if (or (nelisp--gb-insert-node buffer node string)
+                (progn
+                  (setf (nelisp-buffer-text-properties buffer)
+                        (nelisp--tp-cut (nelisp-buffer-text-properties buffer) (1- pos)))
+                  (nelisp--gb-insert-node buffer node string)))
+            (nelisp--syntax-keys-shift buffer tick (1- pos) len)
+          (let ((inhibit-modification-hooks t))
+            (emacs-buffer-builtins--insert-next string)))))
+    (setq end (point))
+    (unless (eq buffer-undo-list t)
+      ;; undo.c record_insert: a modified buffer whose list is local and does
+      ;; not end in a boundary only extends the last record or adds one.
+      (if (and (not unmodified) (car-safe buffer-undo-list)
+               (local-variable-p 'buffer-undo-list))
+          (let ((head (car buffer-undo-list)))
+            (files--note-undoable-change)
+            (if (and (consp head) (integerp (car head))
+                     (integerp (cdr head)) (= (cdr head) pos))
+                (setcdr head end)
+              (setq buffer-undo-list (cons (cons pos end) buffer-undo-list))))
+        (files--record-insert pos end unmodified)))
+    (when cleared
+      (emacs-buffer-builtins--record-cleared cleared pos end))
+    (when (and after-change-functions (not inhibit-modification-hooks))
+      (emacs-buffer-builtins--run-after-change pos end 0))))
+
+(defun emacs-buffer-builtins--short-delete (beg end count)
+  "Delete BEG..END, which lies in the accessible text, and return t.
+COUNT is the argument of `delete-char', or nil for `delete-region'.  Return
+nil with nothing done when the short path does not apply."
+  (let ((buffer nelisp--current-buffer))
+    (and (emacs-buffer-builtins--short-conditions-p)
+         (let ((root (aref buffer 9)))
+           (or (null root) (emacs-buffer-builtins--tame-text-p buffer root beg end)))
+         (progn
+           ;; cmds.c Fdelete_char amalgamates before the change is prepared.
+           (when (and count (< -2 count 2) (fboundp 'undo-auto-amalgamate))
+             (undo-auto-amalgamate))
+           (if (and before-change-functions (not inhibit-modification-hooks))
+               (let ((point (point))
+                     (tick (nelisp-buffer-tick buffer)))
+                 (emacs-buffer-builtins--run-before-change beg end)
+                 (if (and (eq buffer nelisp--current-buffer)
+                          (= point (point))
+                          (= tick (nelisp-buffer-tick buffer))
+                          (emacs-buffer-builtins--short-conditions-p))
+                     (emacs-buffer-builtins--short-delete-do buffer beg end count)
+                   ;; insdel.c clips the range to the buffer current after
+                   ;; the hooks and drops an empty one.
+                   (let ((beg (max beg (point-min)))
+                         (end (min end (point-max))))
+                     (when (< beg end)
+                       (emacs-buffer-builtins--public-change
+                        beg end 0
+                        (lambda ()
+                          ;; A hook that only moved point, or left for another
+                          ;; buffer, keeps the range.
+                          (if (and count
+                                   (eq buffer nelisp--current-buffer)
+                                   (or (= point (point))
+                                       (/= tick (nelisp-buffer-tick buffer))))
+                              (emacs-buffer-builtins--deletion-recording
+                               beg end (lambda () (emacs-buffer-builtins--delete-char-sidecar
+                                                   #'emacs-buffer-builtins--delete-char-next
+                                                   count nil beg end)))
+                            (emacs-buffer-builtins--delete-checked
+                             #'emacs-buffer-builtins--delete-region-next beg end beg end)))
+                        nil t)))))
+             (emacs-buffer-builtins--short-delete-do buffer beg end count))
+           t))))
+
+(defun emacs-buffer-builtins--short-delete-do (buffer beg end count)
+  "Delete BEG..END of BUFFER: edit, undo records, after hooks."
+  (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
+        emacs-buffer-builtins--interval-insert-in-front-hooks nil)
+  (cond
+   ((eq buffer-undo-list t)
+    (emacs-buffer-builtins--short-delete-text buffer beg end count))
+   ;; Marker adjustments: the existing recording knows them.
+   ((nelisp-buffer-markers buffer)
+    (emacs-buffer-builtins--deletion-recording
+     beg end (lambda () (emacs-buffer-builtins--short-delete-text buffer beg end count)) t))
+   (t
+    (let ((string (if (aref buffer 9)
+                      (buffer-substring beg end)
+                    (buffer-substring-no-properties beg end)))
+          (point (point))
+          (unmodified (not (files--buffer-modified-value)))
+          (before buffer-undo-list))
+      (emacs-buffer-builtins--short-delete-text buffer beg end count)
+      (when (eq buffer-undo-list before)
+        (if (and (not unmodified) (car-safe before)
+                 (local-variable-p 'buffer-undo-list))
+            (progn
+              (files--note-undoable-change)
+              (setq buffer-undo-list
+                    (cons (cons string (if (= point end) (- beg) beg)) buffer-undo-list)))
+          (files--record-delete beg string point unmodified nil))))))
+  (when (and after-change-functions (not inhibit-modification-hooks))
+    (emacs-buffer-builtins--run-after-change beg beg (- end beg))))
+
+(defun emacs-buffer-builtins--short-delete-text (buffer beg end count)
+  "The native deletion of BEG..END of BUFFER, COUNT as for `delete-char'."
+  (let ((n (or count
+               (cond ((= (point) beg) (- end beg))
+                     ((= (point) end) (- beg end))))))
+    (cond
+     ((and n (not (aref buffer 9)))
+      (if (nelisp-buffer-markers buffer)
+          ;; The leaf declines with markers, and the Lisp deletion behind it
+          ;; must not run the change hooks again.
+          (let ((inhibit-modification-hooks t))
+            (emacs-buffer-builtins--delete-char-next n))
+        (emacs-buffer-builtins--delete-char-next n)))
+     ((not (let ((tick (nelisp-buffer-tick buffer)))
+             (and n (nelisp--gb-delete-interval buffer n)
+                  (progn (nelisp--syntax-keys-shift buffer tick (1- beg) (- beg end)) t))))
+      (let ((inhibit-read-only t)
+            (inhibit-modification-hooks t))
+        (emacs-buffer-builtins--delete-region-next beg end))))))
+
 ;; gnu562: installed as named wrappers over the previous definitions (kept
 ;; as emacs-buffer-builtins--NAME-next), not as :around advice, whose
 ;; dispatch cost about 10 us per edit (delete-region +40 us over its
@@ -1507,8 +1793,13 @@ The native deletion updates the native intervals but not the sidecar that
         (symbol-function 'delete-region)))
     (defun emacs-buffer-builtins--delete-region-wrapper (start end)
       "`delete-region' running the change hooks."
-      (emacs-buffer-builtins--public-delete-region
-       #'emacs-buffer-builtins--delete-region-next start end))
+      (unless (and (fixnump start) (fixnump end) (/= start end)
+                   (let ((beg (min start end))
+                         (finish (max start end)))
+                     (and (<= (point-min) beg) (<= finish (point-max))
+                          (emacs-buffer-builtins--short-delete beg finish nil))))
+        (emacs-buffer-builtins--public-delete-region
+         #'emacs-buffer-builtins--delete-region-next start end)))
     (defalias 'delete-region
       (symbol-function 'emacs-buffer-builtins--delete-region-wrapper)))
   (when (fboundp 'erase-buffer)
@@ -1559,11 +1850,16 @@ The native deletion updates the native intervals but not the sidecar that
         (if (and (null killflag) (fixnump n)
                  (emacs-buffer-builtins--bare-delete-p n))
             (emacs-buffer-builtins--delete-bare-char n)
+          (unless (and (null killflag) (fixnump n) (/= n 0)
+                       (let ((other (+ (point) n)))
+                         (and (<= (point-min) other) (<= other (point-max))
+                              (emacs-buffer-builtins--short-delete
+                               (min (point) other) (max (point) other) n))))
           (emacs-buffer-builtins--public-delete-char
            (if emacs-buffer-builtins--indirect-made
                #'emacs-buffer-builtins--shared-delete-char
              #'emacs-buffer-builtins--delete-char-next)
-           n killflag))))))
+           n killflag)))))))
     (defalias 'delete-char
       (symbol-function 'emacs-buffer-builtins--delete-char-wrapper))))
 
@@ -3342,6 +3638,15 @@ buffer is set, so the host `current-buffer' is unrelated to it."
                                         position))
                                 undo-records)))))
                     (setq index (1+ index)))
+                  ;; undo.c record_point, before the first change record of
+                  ;; a command.
+                  (when (and (null (car-safe undo-list))
+                             (fboundp 'files--undo-point-context))
+                    (let ((context (files--undo-point-context)))
+                      (when (and context (eq (car context) buffer)
+                                 (/= (cdr context) first-change))
+                        (setq undo-records
+                              (nconc undo-records (list (cdr context)))))))
                   (unless old-public-modified
                     (setq undo-records
                           (nconc undo-records (list (cons t 0))))))
@@ -3978,6 +4283,40 @@ The registers are written directly: a round trip through `match-data' and
           (setq i (1+ i)))
         (setq nlre--last-caps new))))))
 
+(defun emacs-buffer-builtins--replaced-intervals (beg end)
+  "The intervals wholly inside BEG..END that carry properties, in order.
+Each element is (START END . PLIST), in offsets."
+  (let ((root (aref nelisp--current-buffer 9))
+        (from (1- beg))
+        (to (1- end))
+        (found nil))
+    (when root
+      (let ((at from))
+        (while (and (< at to) (< at (aref root 4)))
+          (let* ((node (nelisp--tp-find root at nelisp--tp-fsbox))
+                 (first (aref nelisp--tp-fsbox 0))
+                 (last (+ first (aref node 2))))
+            (when (and (aref node 3) (>= first from) (<= last to))
+              (push (cons first (cons last (copy-sequence (aref node 3)))) found))
+            (setq at last)))))
+    (nreverse found)))
+
+(defun emacs-buffer-builtins--record-replaced-properties (intervals beg grown)
+  "Record the properties that replacing text at BEG took from INTERVALS.
+insdel.c replace_range first adjusts the intervals by GROWN characters at BEG,
+then `graft_intervals_into_buffer' clears the new text: textprop.c
+set_properties records each interval that lies wholly inside it."
+  (dolist (interval intervals)
+    (let ((first (max (1- beg) (+ (car interval) grown)))
+          (last (+ (car (cdr interval)) grown))
+          (plist (cdr (cdr interval))))
+      (when (> last first)
+        (while plist
+          (push (cons nil (cons (car plist)
+                                (cons (car (cdr plist)) (cons (1+ first) (1+ last)))))
+                buffer-undo-list)
+          (setq plist (cdr (cdr plist))))))))
+
 (defun emacs-buffer-builtins--replace-recording
     (sub newtext fixedcase literal subexp)
   "Replace group SUB in the buffer and record it as insdel.c replace_range.
@@ -3995,7 +4334,8 @@ off here.  The registers are read again after the before hooks."
             (point-before (point))
             (unmodified (not (buffer-modified-p)))
             (list nil)
-            (new-end nil))
+            (new-end nil)
+            (intervals (emacs-buffer-builtins--replaced-intervals beg end)))
         (unless (local-variable-p 'buffer-undo-list)
           (make-local-variable 'buffer-undo-list))
         (setq list buffer-undo-list)
@@ -4026,6 +4366,9 @@ off here.  The registers are read again after the before hooks."
           (setq buffer-undo-list
                 (cons (cons old (if (= point-before beg) (- beg) beg))
                       buffer-undo-list))))
+        (when intervals
+          (emacs-buffer-builtins--record-replaced-properties
+           intervals beg (- new-end end end (- beg))))
         nil))))
 
 (defun emacs-buffer-builtins--replace-match-around
@@ -4119,8 +4462,9 @@ off here.  The registers are read again after the before hooks."
   "Run HOOK with ARGS as insdel.c signal_before_change / signal_after_change
 do: not at all under `inhibit-modification-hooks', which they bind to t."
   (unless (and (boundp 'inhibit-modification-hooks) inhibit-modification-hooks)
-    (let ((inhibit-modification-hooks t))
-      (apply #'run-hook-with-args hook args))))
+    (cond ((eq hook 'before-change-functions)
+           (apply #'emacs-buffer-builtins--run-before-change args))
+          (t (apply #'emacs-buffer-builtins--run-after-change args)))))
 
 ;; editfns.c Fsubst_char_in_region: the first match runs modify_text (POS,
 ;; END), i.e. the read-only check and before-change-functions for POS..END;

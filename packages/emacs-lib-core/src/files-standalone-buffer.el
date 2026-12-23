@@ -790,6 +790,11 @@ Return nil, with nothing done, when another case applies."
         ;; The native buffer maintains its own tick and modified state.
         (unless (= (length first) 0)
           (emacs-buffer--native-insert first)))
+       ;; Change hooks, undo or intervals, and nothing unusual: the short path.
+       ((and (null (cdr strings)) (stringp first)
+             (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
+             (emacs-buffer-builtins--short-insert first))
+        nil)
        ;; In a function of its own: its variables would enlarge the frame
        ;; that every plain insertion above sets up.
        ((and (null (cdr strings)) (stringp first) (consp buffer-undo-list)
@@ -799,11 +804,18 @@ Return nil, with nothing done, when another case applies."
         (files--insert-strings strings))
        (t
         (let ((beg (point))
-              (unmodified (not (files--buffer-modified-value))))
+              (unmodified (not (files--buffer-modified-value)))
+              (cleared (and (null (cdr strings)) (stringp first)
+                            (not nelisp--tp-inherit)
+                            (null (gethash first nelisp--tp-string-properties))
+                            (fboundp 'emacs-buffer-builtins--insert-cleared)
+                            (emacs-buffer-builtins--insert-cleared (point)))))
           ;; Earlier arguments can be inserted before a later one signals.
           (unwind-protect
               (files--insert-strings strings)
-            (files--record-insert beg (point) unmodified))))))
+            (files--record-insert beg (point) unmodified)
+            (when (and cleared (> (point) beg))
+              (emacs-buffer-builtins--record-cleared cleared beg (point))))))))
     nil))
 
 (when (files--install-fallback-function-p 'buffer-modified-p)
