@@ -2274,6 +2274,45 @@
                       (nl_la_publish env found (m5_rx_w (nl_bi_strptr program) 1)
                                      chars caps buffer)
                     7))))))))
+    ;; The same in a narrowed buffer: the accessible portion is the subject,
+    ;; so positions move back by BEGV - 1 before they are stored.
+    (defun nl_la_narrow (inhibit env buffer program)
+      (let* ((caps (nl_la_value env 1))
+             (scratch (nl_la_value env 2))
+             (r (- buffer 6))
+             (chars (sar (ptr-read-u64 r 120) 2))
+             (pend (ptr-read-u64 r 104))
+             (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+             (cb (if (= ns 3) 0 (if (= (logand ns 3) 1) (- (sar ns 2) 1) -1)))
+             (ce (if (= ne 3) chars (if (= (logand ne 3) 1) (- (sar ne 2) 1) -1)))
+             (start (if (= pend 3) (sar (ptr-read-u64 r 112) 2) (- (sar pend 2) 1))))
+        (if (/= (nl_la_vector_p caps) 1) 0
+          (if (/= (m5_string_tag_p (nl_val_tag scratch)) 1) 0
+            (if (if (< cb 0) 1 (if (> ce chars) 1 (if (< start cb) 1 (> start ce)))) 0
+              (let* ((found (m5_rx_region_match program buffer cb ce (- start cb)
+                                                caps scratch env)))
+                (if (= found -1) 3
+                  (if (< found 0) 0
+                    (if (if (= inhibit 3) (= (nl_la_value env 6) 3) 0)
+                        (let* ((ng (m5_rx_w (nl_bi_strptr program) 1)))
+                          (seq
+                           (nl_la_shift caps ng cb)
+                           (nl_la_publish env (+ found (* cb 2147483649)) ng
+                                          chars caps buffer)))
+                      7)))))))))
+    ;; Add DELTA characters to the matched registers in CAPS (fixnum words).
+    (defun nl_la_shift (caps ng delta)
+      (let* ((i 0))
+        (seq
+         (while (< i ng)
+           (let* ((s (ptr-read-u64 (- caps 6) (+ 8 (* i 16))))
+                  (e (ptr-read-u64 (- caps 6) (+ 16 (* i 16)))))
+             (seq
+              (if (< s 0) 0
+                (seq (ptr-write-u64 (- caps 6) (+ 8 (* i 16)) (+ s (* 4 delta)))
+                     (ptr-write-u64 (- caps 6) (+ 16 (* i 16)) (+ e (* 4 delta)))))
+              (setq i (+ i 1)))))
+         1)))
     ;; A memo row of kind 1: test what the Lisp path tests.  7, nil (3), 0
     ;; (decline) or 1 (the row is for the other fold setting).
     (defun nl_la_row (inhibit env box base)
@@ -2285,10 +2324,10 @@
                 (let* ((buffer (nl_la_value env 3)))
                   (if (= (nl_gb_record buffer) 0) 0
                     (let* ((r (- buffer 6)))
-                      (if (if (= (ptr-read-u64 r 64) 3) (= (ptr-read-u64 r 72) 3) 0)
-                          (if (if (= fold 3) 1 (= (nl_la_fold_ok env buffer) 1))
+                      (if (if (= fold 3) 1 (= (nl_la_fold_ok env buffer) 1))
+                          (if (if (= (ptr-read-u64 r 64) 3) (= (ptr-read-u64 r 72) 3) 0)
                               (nl_la_match inhibit env buffer (ptr-read-u64 box (+ base 16)))
-                            0)
+                            (nl_la_narrow inhibit env buffer (ptr-read-u64 box (+ base 16))))
                         0))))))))))
     ;; 7 or nil (3) when answered; 0 to run the Lisp definition; 1 to run it
     ;; and fill the memo row.  Nothing is stored before a match.

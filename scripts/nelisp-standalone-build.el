@@ -84415,6 +84415,50 @@ retains the checkout default. Application outputs still go to OUTPUT."
                        (ptr-write-u64 header 8 (nl_imm_int cs))
                        (ptr-write-u64 header 16 (nl_imm_int ce))
                        (+ (* cs 2147483648) ce)))))))))
+    ;; `m5_rx_buffer_search' anchored at START on the characters [CB, CE) of
+    ;; BUFFER as the whole subject (GNU re_match_2 between BEGV and ZV).  START
+    ;; and the result are relative to CB.  -2 declines, -1 is no match.
+    (defun m5_rx_region_match (prog buffer cb ce start capw scr env)
+      (let* ((hint (nl_gb_record buffer)) (r (if (= hint 0) 0 (- hint 6)))
+             (store (if (= r 0) 0 (nl_gb_ok r))))
+        (if (or (= store 0) (/= (m5_unibyte_tag_p (sexp-tag prog)) 1)
+                (/= (m5_string_tag_p (sexp-tag scr)) 1)
+                (< (m5_strlen scr) ,nelisp-rx-scratch-minimum-bytes) (= capw 3)
+                (< cb 0) (< start 0) (< (- ce cb) start)
+                (> ce (sar (ptr-read-u64 r 120) 2))) -2
+          (let* ((pp (nl_bi_strptr prog)) (sc (nl_bi_strptr scr))
+                 (bytes (sar (ptr-read-u64 r 152) 2))
+                 (data (ptr-read-u64 store 24))
+                 (huni (if (= bytes (sar (ptr-read-u64 r 120) 2)) 1 0))
+                 (pflags (m5_rx_w pp 2))
+                 (d (+ sc ,nelisp-rx-scratch-gap-offset)) (tp (- 0 d))
+                 (bb (if (= huni 1) cb (nl_gb_c2b r data cb)))
+                 (eb (if (= huni 1) ce (nl_gb_c2b r data ce)))
+                 (chars (- ce cb)) (rb (- eb bb))
+                 (runi (if (= rb chars) 1 0))
+                 (sb (if (= runi 1) start
+                       (- (nl_gb_c2b r data (+ cb start)) bb)))
+                 (gap (sar (ptr-read-u64 r 144) 2))
+                 (size (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes))
+                 (flags (+ (* 2 chars) 1)))
+            ;; Syntax context (48) and category (16384) programs need more
+            ;; than the region.
+            (if (or (< bb 0) (< eb bb) (< sb 0) (> (m5_rx_w pp 0) 1000)
+                    (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
+                    (/= (logand pflags 16432) 0)) -2
+              (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))
+                  (if (= (logand pflags 65536) 0) -2 -1)
+                (seq
+                 (ptr-write-u64 d ,nelisp-nk-text-base-offset (+ data bb))
+                 (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (- gap bb))
+                 (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset size)
+                 (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
+                 (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
+                 (if (or (<= gap bb) (>= gap eb))
+                     (m5_rx_scan pp (+ data (if (<= gap bb) (+ size bb) bb)) rb start sb rb
+                                 flags capw sc -1 0 0 runi)
+                   (m5_rx_g_scan pp tp rb start sb rb
+                                 flags capw sc -1 0 0 runi)))))))))
     ;; PROG hay START LIMIT FLAGS(1 = only at START) CAPVEC SCRATCH; see above.
     ;; Negative LIM encodes one less than the negated backward start bound.
     ;; START remains the upper limit on how far a match may consume.

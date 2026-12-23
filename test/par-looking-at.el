@@ -120,4 +120,55 @@
 (par-la-row "warm-spaces" "a   b"
             (lambda () (list (par-la-thrice "a b") (let ((search-spaces-regexp " +")) (par-la-thrice "a b"))
                              (par-la-thrice "a b"))))
+;; Calls the native route declines after the memo knows the regexp, through
+;; byte code, `funcall', `apply' and `mapcar'.
+(defun par-la-declined (re) (looking-at re))
+(byte-compile 'par-la-declined)
+(par-la-row "declined-warm" "  (foo bar)"
+            (lambda () (list (par-la-thrice "\\s-*(") (par-la-thrice "\\s-*\\(x\\)")
+                             (progn (goto-char 4) (par-la-thrice "\\_<foo\\_>")))))
+(par-la-row "declined-compiled" "  (foo)"
+            (lambda () (let (out) (dotimes (_ 3 (nreverse out))
+                                    (push (list (par-la-declined "\\s-*(") (mapcar (lambda (x) (if (bufferp x) (quote buf) x)) (match-data t))) out)))))
+(par-la-row "declined-funcall" "  (foo)"
+            (lambda () (let (out) (dotimes (_ 3 (nreverse out))
+                                    (push (list (funcall #'looking-at "\\s-*(")
+                                                (apply #'looking-at (list "\\s-*("))
+                                                (mapcar #'looking-at (list "\\s-*(" "x"))
+                                                (mapcar (lambda (x) (if (bufferp x) (quote buf) x)) (match-data t)))
+                                          out)))))
+(par-la-row "declined-inhibit" "  (foo)"
+            (lambda () (par-la-thrice "\\s-*(") (set-match-data '(2 3))
+              (list (looking-at "\\s-*(" t) (looking-at-p "\\s-*(") (match-data t))))
+(par-la-row "declined-errors" "abc"
+            (lambda () (list (condition-case e (par-la-declined 5) (error e))
+                             (condition-case e (par-la-declined "\\(") (error (car e)))
+                             (condition-case e (par-la-declined "\\(") (error (car e)))
+                             (condition-case e (funcall #'looking-at "a" nil nil)
+                               (wrong-number-of-arguments (car e))))))
+;; Narrowed buffers on the memoized route: the accessible portion is the
+;; subject, with multibyte text before it and the gap before, inside and after.
+(dolist (re '("^う" "\\`う\\(え\\)\\(x\\)?" "え\\(お\\)$" "\\`" "$" "\\'" "[^x]+\\'"
+              "うえ\\(お\\)\\'" ".\\(.\\)\\1?" "x" "^$"))
+  (dolist (gap '(1 2 3 4 5 6 9))
+    (par-la-row (format "narrow-thrice %d %S" gap re) "あい\nうえお\nかき"
+                (lambda () (goto-char gap) (insert "Z") (delete-char -1)
+                  (narrow-to-region 4 7)
+                  (mapcar (lambda (at) (goto-char at) (par-la-thrice re)) '(4 5 7))))))
+(dolist (re '("^ab" "b\\(c\\)$" "\\`abc\\'" "\\(?:ab\\)*" "[a-z]+$" "c\\'"))
+  (dolist (bounds '((1 4) (4 7) (2 3) (7 7)))
+    (par-la-row (format "narrow-ascii %S %S" bounds re) "abcabc"
+                (lambda () (apply #'narrow-to-region bounds) (goto-char (point-min))
+                  (par-la-thrice re)))))
+(par-la-row "narrow-fold" "xxFooBar"
+            (lambda () (narrow-to-region 3 9) (goto-char 3)
+              (mapcar (lambda (fold) (let ((case-fold-search fold)) (par-la-thrice "\\`foo\\(bar\\)\\'")))
+                      '(t nil t))))
+(par-la-row "narrow-unibyte" "xabcx"
+            (lambda () (set-buffer-multibyte nil) (narrow-to-region 2 5) (goto-char 2)
+              (par-la-thrice "\\`a\\(b\\)c\\'")))
+(par-la-row "narrow-rewiden" "abcdef"
+            (lambda () (list (progn (narrow-to-region 3 5) (goto-char 3) (par-la-thrice "cd\\'"))
+                             (progn (widen) (goto-char 3) (par-la-thrice "cd\\'"))
+                             (progn (narrow-to-region 2 6) (goto-char 3) (par-la-thrice "cde\\'")))))
 ;;; par-looking-at.el ends here
