@@ -211,6 +211,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (require 'nelisp-heap-accessors)
 (require 'nelisp-value-width)
 (require 'nelisp-value-layout)
+(require 'nelisp-intern-layout)
 (require 'nelisp-standalone-profiler)
 (require 'nelisp-cc-string-blocks)
 
@@ -6441,7 +6442,7 @@ it shares with cons and symbol blocks.")
       ;; arena, so its slots are never walked) is one refused reference, holder = buffer.
       (defun nl_fa_foreign_buf (data_ptr ds cout)
         (let* ((base (- ds 1024))
-               (ib (heap-read-u64 (+ base 832) 0)) (ie (heap-read-u64 (+ base 840) 0)))
+               (ib (heap-read-u64 (+ base ,(nelisp-intern-layout :control-base)) 0)) (ie (heap-read-u64 (+ base ,(nelisp-intern-layout :control-cursor)) 0)))
           (seq
            (if (= (nl_oor_foreign_p data_ptr ib ie) 0) 0
              (seq (if (< (heap-read-u64 (data-addr nl_oor_diag) 0) 8)
@@ -6452,7 +6453,7 @@ it shares with cons and symbol blocks.")
       ;; longer skipped silently when it lives in the heap and holds foreign memory.
       (defun nl_fa_unplaced_note (waddr tgt ptag ds cout dir)
         (let* ((base (- ds 1024))
-               (ib (heap-read-u64 (+ base 832) 0)) (ie (heap-read-u64 (+ base 840) 0)))
+               (ib (heap-read-u64 (+ base ,(nelisp-intern-layout :control-base)) 0)) (ie (heap-read-u64 (+ base ,(nelisp-intern-layout :control-cursor)) 0)))
           (seq
            (if (= dir 3)
                (if (= ptag 4) 0
@@ -8033,7 +8034,7 @@ it shares with cons and symbol blocks.")
           ;; always saw.  A removed name keeps its slot, hence its own buffer.
           (nl_intern_write_sexp
            dst
-           (heap-read-u64 (+ (heap-read-u64 268436288 0) (+ (* (logand meta 1048575) 16) 8)) 0)
+           (heap-read-u64 (+ (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) (+ (* (logand meta ,(nelisp-intern-layout :mask)) ,(nelisp-intern-layout :slot-bytes)) 8)) 0)
            n))))
     ;; `eq' of two symbols when a symbol object WORD (class 110, kind 4 or 16)
     ;; is one of them and the words differ (the AOT symbol-eq calls this).
@@ -8067,11 +8068,11 @@ it shares with cons and symbol blocks.")
                       ;; one).  That needs no table, so the answer holds
                       ;; whatever the mirror root names.
                       (let* ((vb (heap-read-u64 view 16))
-                             (base (heap-read-u64 268436288 0))
+                             (base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0))
                              (m (heap-read-u64 obj 40)))
                         (if (if (= m 0) 0
-                              (if (> vb (+ base 16777224)) (< vb (heap-read-u64 268436296 0)) 0))
-                            (if (= vb (heap-read-u64 (+ base (+ (* (logand m 1048575) 16) 8)) 0)) 1 0)
+                              (if (> vb (+ base ,(nelisp-intern-layout :first-name))) (< vb (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0)) 0))
+                            (if (= vb (heap-read-u64 (+ base (+ (* (logand m ,(nelisp-intern-layout :mask)) ,(nelisp-intern-layout :slot-bytes)) 8)) 0)) 1 0)
                           (let* ((mp (nl_symcells_mirror))
                                  (e (if (= mp 0) 1 (nl_symcell_entry mp view))))
                             (if (> e 1) (if (= e (+ obj 6)) 1 0)
@@ -8131,18 +8132,18 @@ it shares with cons and symbol blocks.")
     ;; there is none.  The table's own probe compares the name's bytes; the
     ;; canonical buffer is known here, so the pointer is compared.
     (defun nl_intern_slot_of (table idx buf k)
-      (if (< 1048575 k) 0
-        (let* ((slot (+ table (* idx 16))))
+      (if (< ,(nelisp-intern-layout :mask) k) 0
+        (let* ((slot (+ table (* idx ,(nelisp-intern-layout :slot-bytes)))))
           (if (= (heap-read-u64 slot 0) 0) 0
             (if (= (heap-read-u64 slot 8) buf) slot
-              (nl_intern_slot_of table (logand (+ idx 1) 1048575) buf (+ k 1)))))))
+              (nl_intern_slot_of table (logand (+ idx 1) ,(nelisp-intern-layout :mask)) buf (+ k 1)))))))
     (defun nl_symobj_meta_h (buf h)
-      (let* ((base (heap-read-u64 268436288 0))
-             (slot (if (= base 0) 0 (nl_intern_slot_of base (logand h 1048575) buf 0))))
+      (let* ((base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0))
+             (slot (if (= base 0) 0 (nl_intern_slot_of base (logand h ,(nelisp-intern-layout :mask)) buf 0))))
         (if (= slot 0) 0
           (logior (shl h 32)
-                  (logior (shl (logand (sar (heap-read-u64 (- buf 8) 0) 32) 4095) 20)
-                          (sar (- slot base) 4))))))
+                  (logior (shl (logand (sar (heap-read-u64 (- buf 8) 0) 32) 4095) ,(nelisp-intern-layout :slot-bits))
+                          (sar (- slot base) ,(nelisp-intern-layout :slot-shift)))))))
     (defun nl_symobj_meta (view buf n)
       (nl_symobj_meta_h buf (nl_intern_hash buf 0 n 2166136261)))
     ;; The mirror's name-keyed table gets (NAME . OBJ) at the head of the
@@ -8174,12 +8175,12 @@ it shares with cons and symbol blocks.")
         (if (= mp 0) 0
           (let* ((buf (heap-read-u64 view 16)) (n (heap-read-u64 view 24))
                  (e (nl_symcell_entry mp view))
-                 (base (heap-read-u64 268436288 0)))
+                 (base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)))
             (if (> e 1)
                 ;; A view derived from the object has no canonical buffer: the
                 ;; object is complete already.  A canonical one fills what a
                 ;; lazily made object lacks.
-                (seq (if (if (> buf (+ base 16777224)) (< buf (heap-read-u64 268436296 0)) 0)
+                (seq (if (if (> buf (+ base ,(nelisp-intern-layout :first-name))) (< buf (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0)) 0)
                          (seq (if (= (heap-read-u64 (- e 6) 8) 3)
                                   (let* ((nm (nl_symname_word buf n)))
                                     ;; The object's persistent state is written
@@ -8344,13 +8345,13 @@ it shares with cons and symbol blocks.")
     ;; literals are < arena base so they stay literal.  Called from
     ;; `nl_arena_init' AFTER nl_arena_base is seeded.
     (defun nl_intern_region_init ()
-      (let ((rbase (let ((fx (nl_os_alloc_fixed 35185445830656 80748544)))
-                     (if (= fx 0) (syscall-direct 9 0 80748544 3 34 -1 0) fx))))
+      (let ((rbase (let ((fx (nl_os_alloc_fixed ,nelisp-standalone--cold-fixed-ib ,(nelisp-intern-layout :intern-bytes))))
+                     (if (= fx 0) (syscall-direct 9 0 ,(nelisp-intern-layout :intern-bytes) 3 34 -1 0) fx))))
         (if (< rbase 4096)
             0
           (seq
-           (ptr-write-u64 268436288 0 rbase)
-           (ptr-write-u64 268436296 0 (+ rbase 16777216))))))
+           (ptr-write-u64 ,(nelisp-intern-layout :base-address) 0 rbase)
+           (ptr-write-u64 ,(nelisp-intern-layout :cursor-address) 0 (+ rbase ,(nelisp-intern-layout :table-bytes)))))))
     (defun nl_quit_flag_ptr () 268435464)
     ;; PERF (2026-07-03): driver-owned bss addresses of the two shared
     ;; Symbol Sexp boxes ("nelisp-lexframe" / "fast-hash-table") that every
@@ -8618,11 +8619,11 @@ addressing by a runtime base, never by a fixed reservation."
        ,@(nelisp-standalone--arena-init-metadata-forms-dynamic 'newbase 'newsize)
        0))
     ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
-         '(defun nl_cold_grow_chunk0 (needed)
+         `(defun nl_cold_grow_chunk0 (needed)
             (let* ((oldbase (heap-read-u64 (data-addr nl_arena_base) 0))
                    (oldsize (heap-read-u64 (+ oldbase 216) 0))
-                   (oldib (heap-read-u64 (+ oldbase 832) 0))
-                   (oldie (heap-read-u64 (+ oldbase 840) 0)))
+                   (oldib (heap-read-u64 (+ oldbase ,(nelisp-intern-layout :control-base)) 0))
+                   (oldie (heap-read-u64 (+ oldbase ,(nelisp-intern-layout :control-cursor)) 0)))
               (if (<= needed oldsize)
                   (if (= (nl_os_commit_range oldbase 0 needed) 0) -1
                     ;; [0,needed) is now committed.  The descriptor (chunk-0
@@ -8646,23 +8647,23 @@ addressing by a runtime base, never by a fixed reservation."
                        ;; Fresh descriptor got the 4096 default; [0,needed)
                        ;; was committed above, so record that known extent.
                        (ptr-write-u64 (+ newbase 824) 0 (nl_align_up needed 4096))
-                       (ptr-write-u64 (+ newbase 832) 0 oldib)
-                       (ptr-write-u64 (+ newbase 840) 0 oldie)
+                       (ptr-write-u64 (+ newbase ,(nelisp-intern-layout :control-base)) 0 oldib)
+                       (ptr-write-u64 (+ newbase ,(nelisp-intern-layout :control-cursor)) 0 oldie)
                        (ptr-write-u64 (data-addr nl_cold_chunk0_domain) 0 newbase)
                        (ptr-write-u64 (data-addr nl_cold_chunk0_domain) 8 needed)
                        0)))))))
-       '(defun nl_cold_grow_chunk0 (needed)
+       `(defun nl_cold_grow_chunk0 (needed)
       (let* ((oldbase (heap-read-u64 (data-addr nl_arena_base) 0))
-             (oldib (heap-read-u64 (+ oldbase 832) 0))
-             (oldie (heap-read-u64 (+ oldbase 840) 0))
+             (oldib (heap-read-u64 (+ oldbase ,(nelisp-intern-layout :control-base)) 0))
+             (oldie (heap-read-u64 (+ oldbase ,(nelisp-intern-layout :control-cursor)) 0))
              (newbase (nl_os_alloc_chunk needed)))
         (if (= newbase 0)
             (nl_os_alloc_fail)
           (seq
            (ptr-write-u64 (data-addr nl_arena_base) 0 newbase)
            (nl_cold_realloc_chunk0 newbase needed)
-           (ptr-write-u64 (+ newbase 832) 0 oldib)
-           (ptr-write-u64 (+ newbase 840) 0 oldie)
+           (ptr-write-u64 (+ newbase ,(nelisp-intern-layout :control-base)) 0 oldib)
+           (ptr-write-u64 (+ newbase ,(nelisp-intern-layout :control-cursor)) 0 oldie)
            ;; BSS is outside the image, published after a successful mmap.
            (ptr-write-u64 (data-addr nl_cold_chunk0_domain) 0 newbase)
            (ptr-write-u64 (data-addr nl_cold_chunk0_domain) 8 needed)
@@ -8690,13 +8691,13 @@ arm64 Linux has no legacy x86 numbering)."
 
 (defun nelisp-standalone--linux-aarch64-intern-region-init-form ()
   "Return arm64 Linux `nl_intern_region_init' (mmap=222)."
-  '(defun nl_intern_region_init ()
-     (let ((rbase (syscall-direct 222 0 80748544 3 34 -1 0)))
+  `(defun nl_intern_region_init ()
+     (let ((rbase (syscall-direct 222 0 ,(nelisp-intern-layout :intern-bytes) 3 34 -1 0)))
        (if (< rbase 4096)
            0
          (seq
-          (ptr-write-u64 268436288 0 rbase)
-          (ptr-write-u64 268436296 0 (+ rbase 16777216)))))))
+          (ptr-write-u64 ,(nelisp-intern-layout :base-address) 0 rbase)
+          (ptr-write-u64 ,(nelisp-intern-layout :cursor-address) 0 (+ rbase ,(nelisp-intern-layout :table-bytes))))))))
 
 (defun nelisp-standalone--windows-arena-init-form ()
   "Return the Windows `nl_arena_init' form using VirtualAlloc(NULL, ...)."
@@ -8714,13 +8715,13 @@ arm64 Linux has no legacy x86 numbering)."
 
 (defun nelisp-standalone--windows-intern-region-init-form ()
   "Return Windows `nl_intern_region_init' using VirtualAlloc(NULL, ...)."
-  '(defun nl_intern_region_init ()
-     (let ((rbase (extern-call VirtualAlloc 0 80748544 12288 4)))
+  `(defun nl_intern_region_init ()
+     (let ((rbase (extern-call VirtualAlloc 0 ,(nelisp-intern-layout :intern-bytes) 12288 4)))
        (if (= rbase 0)
            0
          (seq
-          (ptr-write-u64 268436288 0 rbase)
-          (ptr-write-u64 268436296 0 (+ rbase 16777216)))))))
+          (ptr-write-u64 ,(nelisp-intern-layout :base-address) 0 rbase)
+          (ptr-write-u64 ,(nelisp-intern-layout :cursor-address) 0 (+ rbase ,(nelisp-intern-layout :table-bytes))))))))
 
 (defun nelisp-standalone--windows-alloc-chunk-form ()
   "Return Windows chunk allocation forms using VirtualAlloc(NULL, ...)."
@@ -8864,13 +8865,13 @@ arm64 Linux has no legacy x86 numbering)."
 
 (defun nelisp-standalone--macos-intern-region-init-form ()
   "Return macOS `nl_intern_region_init' using Darwin mmap(NULL, ...)."
-  '(defun nl_intern_region_init ()
-     (let ((rbase (syscall-direct 197 0 80748544 3 4098 -1 0)))
+  `(defun nl_intern_region_init ()
+     (let ((rbase (syscall-direct 197 0 ,(nelisp-intern-layout :intern-bytes) 3 4098 -1 0)))
        (if (< rbase 4096)
            0
          (seq
-          (ptr-write-u64 268436288 0 rbase)
-          (ptr-write-u64 268436296 0 (+ rbase 16777216)))))))
+          (ptr-write-u64 ,(nelisp-intern-layout :base-address) 0 rbase)
+          (ptr-write-u64 ,(nelisp-intern-layout :cursor-address) 0 (+ rbase ,(nelisp-intern-layout :table-bytes))))))))
 
 (defun nelisp-standalone--macos-alloc-chunk-form ()
   "Return macOS chunk allocation forms using mmap(NULL, ...)."
@@ -9656,7 +9657,7 @@ REPL-facing module it feeds."
          (nl_gc_explicit_rearm)
          (if (= mode 1)
              (nl_gc_typed_interns (alloc-bytes 32 8))
-           (let ((key (+ (heap-read-u64 268436296 0) (heap-read-u64 268436288 0))))
+           (let ((key (+ (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0) (heap-read-u64 ,(nelisp-intern-layout :base-address) 0))))
              (seq
               (if (= (heap-read-u64 state 112) key) 0
                 (let ((cursor 0) (n 0) (slot (alloc-bytes 32 8)))
@@ -16333,12 +16334,12 @@ static id is in that range, a range test where the chain compared names.")
            ;; Doc 226 D9 stage 3.2: an interned symbol's object keeps the
            ;; static id of its name at +40 (an uninterned one has none).
            (if (= (logand (heap-read-u64 (- nl_sw 6) 0) 63) 4)
-               (logand (sar (heap-read-u64 (- nl_sw 6) 40) 20) 4095)
+               (logand (sar (heap-read-u64 (- nl_sw 6) 40) ,(nelisp-intern-layout :slot-bits)) 4095)
              0)
        (if (/= (heap-read-u8 nl_sw 0) 4) 0
          (let* ((nl_sb (heap-read-u64 nl_sw 16)))
-           (if (and (> nl_sb (+ (heap-read-u64 268436288 0) 16777224))
-                    (< nl_sb (heap-read-u64 268436296 0)))
+           (if (and (> nl_sb (+ (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) ,(nelisp-intern-layout :first-name)))
+                    (< nl_sb (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0)))
                (sar (heap-read-u64 (- nl_sb 8) 0) 32)
              0)))))))
 
@@ -18660,8 +18661,8 @@ list groups retain the original leaves/default exactly."
         (if (< wlog 0) (nl_fa_unplaced_note waddr tgt ptag ds cout dir)
           (let* ((loc (+ dest (- waddr ds)))
                  (base (- ds 1024))
-                 (ib (heap-read-u64 (+ base 832) 0))
-                 (ie (heap-read-u64 (+ base 840) 0))
+                 (ib (heap-read-u64 (+ base ,(nelisp-intern-layout :control-base)) 0))
+                 (ie (heap-read-u64 (+ base ,(nelisp-intern-layout :control-cursor)) 0))
                  (tlog (if (= ptag 4) (nl_dump_string_logoff tgt) (nl_mc_logoff tgt))))
             (if (= dir 1)
                 (seq (ptr-write-u64 (+ (data-addr nl_float_state) 88) 0
@@ -18725,8 +18726,8 @@ list groups retain the original leaves/default exactly."
              (cursor (bf_arena_chunk_cursor head))
              (slen (if (< cursor 1024) 0 (- cursor 1024)))
              (base (- sstart 1024))
-             (ib (heap-read-u64 (+ base 832) 0))
-             (ie (heap-read-u64 (+ base 840) 0))
+             (ib (heap-read-u64 (+ base ,(nelisp-intern-layout :control-base)) 0))
+             (ie (heap-read-u64 (+ base ,(nelisp-intern-layout :control-cursor)) 0))
              (depth (heap-read-u64 (data-addr nl_gc_loop_ctx) 0))
              (env (if (= depth 0) 0
                     (heap-read-u64 (+ (data-addr nl_gc_loop_ctx) 64) 0)))
@@ -20654,8 +20655,8 @@ list groups retain the original leaves/default exactly."
              (cursor (bf_arena_chunk_cursor head))
              (slen (if (< cursor 1024) 0 (- cursor 1024)))
              (abase (- sstart 1024))
-             (ib (heap-read-u64 (+ abase 832) 0))
-             (ie (heap-read-u64 (+ abase 840) 0))
+             (ib (heap-read-u64 (+ abase ,(nelisp-intern-layout :control-base)) 0))
+             (ie (heap-read-u64 (+ abase ,(nelisp-intern-layout :control-cursor)) 0))
              (isz (nl_align_up (if (< ie ib) 0 (- ie ib)) 8))
              (depth (heap-read-u64 (data-addr nl_gc_loop_ctx) 0))
              (env (if (= depth 0) 0
@@ -20832,8 +20833,8 @@ list groups retain the original leaves/default exactly."
              (head (heap-read-u64 268436160 0))
              (sstart (heap-read-u64 (+ head 24) 0))   ; chunk-0 data-start (= ds for in-place)
              (abase (- sstart 1024))
-             (ib (heap-read-u64 (+ abase 832) 0))
-             (ie (heap-read-u64 (+ abase 840) 0))
+             (ib (heap-read-u64 (+ abase ,(nelisp-intern-layout :control-base)) 0))
+             (ie (heap-read-u64 (+ abase ,(nelisp-intern-layout :control-cursor)) 0))
              (isz (nl_align_up (if (< ie ib) 0 (- ie ib)) 8))
              ;; coalesced size = sum of ALL chunks' used bytes, plus the
              ;; Doc 223 region holding every cons-block cell as an image payload
@@ -21018,7 +21019,7 @@ list groups retain the original leaves/default exactly."
                    ;; AOT arithmetic evaluates the right operand first.
                    ;; Keep stream writes in separate statements.
                    ,@(if (nelisp-standalone--cold-v5-p)
-                         '((setq written (nl_fa_write_all fd hdr (if (= dense 1) 64 5120) 0))
+                         `((setq written (nl_fa_write_all fd hdr (if (= dense 1) 64 5120) 0))
                            ;; dense: raw table first; v5: the packed relocation
                            ;; section follows the trailer (fast loads never read it).
                            (setq rw (if (= dense 1) (nl_fa_write_all fd tbl (* tlen 8) 0) 1))
@@ -21028,7 +21029,7 @@ list groups retain the original leaves/default exactly."
                            (setq written (+ written cw))
                            (setq iw (if (= dense 1)
                                         (nl_fa_write_all fd ib isz 0)
-                                      (nl_cold_sparse_write fd ib isz (- 35185445830656 ib))))
+                                      (nl_cold_sparse_write fd ib isz (- ,nelisp-standalone--cold-fixed-ib ib))))
                            (setq esz (if (= dense 1) isz (if (= iw 0) isz iw)))
                            (setq written (+ written iw))
                            (setq written (+ written (nl_fa_write_all fd trl 48 0)))
@@ -21691,8 +21692,8 @@ list groups retain the original leaves/default exactly."
              ;; interned symbol-name region [slen, slen+isz).  Copy BOTH so the
              ;; relocated interned pointers (dest+slen+off) land on real data.
              (abase (- sstart 1024))
-             (ib (heap-read-u64 (+ abase 832) 0))
-             (ie (heap-read-u64 (+ abase 840) 0))
+             (ib (heap-read-u64 (+ abase ,(nelisp-intern-layout :control-base)) 0))
+             (ie (heap-read-u64 (+ abase ,(nelisp-intern-layout :control-cursor)) 0))
              (isz (nl_align_up (if (< ie ib) 0 (- ie ib)) 8))
              (dest (alloc-bytes (+ (+ slen isz) 256) 8))
              (crel (+ dest slen isz)) (cwf (+ dest slen isz 8))
@@ -21758,8 +21759,8 @@ list groups retain the original leaves/default exactly."
              (cursor (bf_arena_chunk_cursor head))
              (slen (if (< cursor 1024) 0 (- cursor 1024)))
              (abase (- sstart 1024))
-             (ib (heap-read-u64 (+ abase 832) 0))
-             (ie (heap-read-u64 (+ abase 840) 0))
+             (ib (heap-read-u64 (+ abase ,(nelisp-intern-layout :control-base)) 0))
+             (ie (heap-read-u64 (+ abase ,(nelisp-intern-layout :control-cursor)) 0))
              (isz (nl_align_up (if (< ie ib) 0 (- ie ib)) 8))
              (tcap (* 8 200000))
              (dest (alloc-bytes (+ slen (+ isz (+ 256 tcap))) 8))
@@ -21892,7 +21893,7 @@ the same way `nelisp_eval_call' already reaches into `reader-gc.o'."
 ;;   +0 total-nonfree  +8 free  +16 cons(BT=88)  +24 le256  +32 b257-4k
 ;;   +40 b4k-256k  +48 b256k-2m (~1MB parse pool lands here)  +56 b>2m
 (defconst nelisp-standalone--applyfn-census-helpers
-  '(
+  `(
     ;; N2 clauses 1/3: destructive byte erasure has no equivalent Lisp form.
     ;; No replacement payload is allocated, and traversal changes only aliases
     ;; of this object. Substring/conversion/copy constructors own fresh backing.
@@ -22027,8 +22028,8 @@ the same way `nelisp_eval_call' already reaches into `reader-gc.o'."
          (ptr-write-u64 (+ acc 48) 0 0) (ptr-write-u64 (+ acc 56) 0 0)
          (bf_size_census_chunks (heap-read-u64 268436160 0) acc)
          (wf_write_nil nil-slot)
-         (wf_cons_int (if (= (heap-read-u64 268436288 0) 0) 0
-                        (- (heap-read-u64 268436296 0) (heap-read-u64 268436288 0)))
+         (wf_cons_int (if (= (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) 0) 0
+                        (- (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0) (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)))
                       nil-slot s7)
          (wf_cons_int (heap-read-u64 (+ acc 48) 0) s7 s6)
          (wf_cons_int (heap-read-u64 (+ acc 40) 0) s6 s5)
@@ -22719,10 +22720,10 @@ eval applyfn.")
           (let ((meta (heap-read-u64 (- p 6) 40)))
             (if (= meta 0) (nl_ht_symbol_name_hash p)
               (logand (sar meta 32) 1073741823)))
-        (let* ((base (heap-read-u64 268436288 0))
+        (let* ((base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0))
                (buf (heap-read-u64 p 16)))
-          (if (and (> base 0) (> buf (+ base 16777224))
-                   (< buf (heap-read-u64 268436296 0)))
+          (if (and (> base 0) (> buf (+ base ,(nelisp-intern-layout :first-name)))
+                   (< buf (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0)))
               (logand (heap-read-u64 (- buf 16) 0) 1073741823)
             (nl_ht_symbol_name_hash p)))))
     ;; GNU sxhash_float consumes the double's words; reduce_emacs_uint_to_hash_hash
@@ -22889,19 +22890,19 @@ eval applyfn.")
     (defun nl_ht_name_cache_slot (i)
       (+ (data-addr nl_ctl_slots) (* i 8)))
     (defun nl_ht_sym_cache_ok (cache w0 m0 w1 m1)
-      (let* ((base (heap-read-u64 268436288 0)) (buf (heap-read-u64 cache 0)))
+      (let* ((base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)) (buf (heap-read-u64 cache 0)))
         (if (= base 0) 0
           (if (= buf 0) 0
             (if (< buf base) 0
-              (if (> (+ buf 16) (+ base 67108864)) 0
+              (if (> (+ buf 16) (+ base ,(nelisp-intern-layout :occupancy))) 0
                 (if (= (logand (heap-read-u64 buf 0) m0) w0)
                     (if (= (logand (heap-read-u64 buf 8) m1) w1) 1 0)
                   0)))))))
     (defun nl_ht_sym_cache_note (cache out)
-      (let* ((base (heap-read-u64 268436288 0)) (buf (heap-read-u64 out 16)))
+      (let* ((base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)) (buf (heap-read-u64 out 16)))
         (if (= base 0) 0
           (if (< buf base) 0
-            (if (> (+ buf 16) (+ base 67108864)) 0
+            (if (> (+ buf 16) (+ base ,(nelisp-intern-layout :occupancy))) 0
               (ptr-write-u64 cache 0 buf))))))
     (defun nl_ht_sym_view_from (buf len)
       (let* ((out (alloc-bytes 32 8)))
@@ -39556,7 +39557,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
   "Bit 1 of EvalCtx+112 while evaluating a compiled load stream.")
 
 (defconst nelisp-standalone--intern-walk-cache-layout
-  '(:base 68157440 :removals 0 :revision 8 :count 16 :entries 24 :stride 4)
+  `(:base ,(nelisp-intern-layout :walk-cache) :removals 0 :revision 8 :count 16 :entries 24 :stride 4)
   "Intern arena's shared offset cache; revision zero means unpublished.")
 
 (defconst nelisp-standalone--applyfn-bf-helpers
@@ -39820,8 +39821,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; Compare against the interned bytes before materializing a Lisp WORD.
     ;; Return t for a prefix that needs Lisp's string comparison.
     (defun bf_intern_table_symbols_w (prefix)
-      (let* ((base (heap-read-u64 268436288 0))
-             (slot (+ base 16777216)) (head 3)
+      (let* ((base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0))
+             (slot (+ base ,(nelisp-intern-layout :table-bytes))) (head 3)
              (n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
              (p (if (= prefix 3) 0 (nl_bi_strptr prefix))))
         (if (if (= n 0) 0 (= (wf_cmpl_ascii_p p n) 0)) 7
@@ -39830,7 +39831,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (if (= base 0) 0
                (while (> slot base)
                  (seq
-                  (setq slot (- slot 16))
+                  (setq slot (- slot ,(nelisp-intern-layout :slot-bytes)))
                   (let* ((len (heap-read-u64 slot 0)))
                     (if (if (<= len n) 1
                           (if (/= (logand len 4611686018427387904) 0) 1
@@ -39978,10 +39979,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; name table.  Reload the current word on entry: the preceding callback
     ;; may have interned or uninterned a name in this group.
     (defun wf_obarray_next_symbol_slot (slot base end)
-      (let* ((index (+ base 67108864))
-             (offset (sar (- slot base) 4))
+      (let* ((index (+ base ,(nelisp-intern-layout :occupancy)))
+             (offset (sar (- slot base) ,(nelisp-intern-layout :slot-shift)))
              (group (logand offset -8))
-             (limit (sar (- end base) 4))
+             (limit (sar (- end base) ,(nelisp-intern-layout :slot-shift)))
              (word (logand (ptr-read-u64 index group)
                           (shl -1 (* (logand offset 7) 8)))))
         (seq
@@ -39995,13 +39996,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (if (= (logand word 65535) 0)
                 (seq (setq group (+ group 2)) (setq word (sar word 16))) 0)
             (if (= (logand word 255) 0) (setq group (+ group 1)) 0)
-            (+ base (* group 16)))))))
+            (+ base (* group ,(nelisp-intern-layout :slot-bytes))))))))
     ;; Cache refreshes and live fallbacks omit the one reserved marker.
     ;; Keep the raw slot scanner leaf/inlinable for literal completions.
     (defun wf_obarray_next_public_slot (slot base end)
       (let* ((next (wf_obarray_next_symbol_slot slot base end)))
         (if (if (< next end) (= (nl_intern_slot_unbound_marker_p next) 1) 0)
-            (wf_obarray_next_symbol_slot (+ next 16) base end)
+            (wf_obarray_next_symbol_slot (+ next ,(nelisp-intern-layout :slot-bytes)) base end)
           next)))
     ;; Cache only offsets into the permanent name table. Canonical Lisp
     ;; symbols are still read from the live mirror after each callback. Each
@@ -40012,7 +40013,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (seq
          (ptr-write-u64 cursor 0 0)
          (if (or (= base 0) (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)) 0
-           (let* ((revision (+ (ptr-read-u64 268436296 0) (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :removals)))))
+           (let* ((revision (+ (ptr-read-u64 ,(nelisp-intern-layout :cursor-address) 0) (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :removals)))))
              (seq
               (if (/= revision (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :revision)))
                   (let* ((count 0) (slot (wf_obarray_next_public_slot base base end)))
@@ -40021,7 +40022,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        (seq
                         (ptr-write-u32 cache (+ ,(plist-get nelisp-standalone--intern-walk-cache-layout :entries) (* count ,(plist-get nelisp-standalone--intern-walk-cache-layout :stride))) (- slot base))
                         (setq count (+ count 1))
-                        (setq slot (wf_obarray_next_public_slot (+ slot 16) base end))))
+                        (setq slot (wf_obarray_next_public_slot (+ slot ,(nelisp-intern-layout :slot-bytes)) base end))))
                      (ptr-write-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :count) count)
                      (ptr-write-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :revision) revision))) 0)
               (ptr-write-u64 cursor 8 (+ cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :entries)))
@@ -40030,8 +40031,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_obarray_cached_next (slot base end cursor)
       (let* ((revision (ptr-read-u64 cursor 0)))
         ;; A closed cursor holds 0, which no live revision is.
-        (if (or (/= revision (+ (ptr-read-u64 268436296 0)
-                                (ptr-read-u64 (+ base 68157440) 0)))
+        (if (or (/= revision (+ (ptr-read-u64 ,(nelisp-intern-layout :cursor-address) 0)
+                                (ptr-read-u64 (+ base ,(nelisp-intern-layout :walk-cache)) 0)))
                 (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
             (seq
              ;; A reentrant predicate can rebuild the cache in the new
@@ -40062,12 +40063,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (>= (m5_string_search_bytes bytes needle width 0 (- len width)) 0)
                       (= (nl_intern_slot_unbound_marker_p slot) 0))
                  (seq (setq hit slot) (setq slot end))
-               (setq slot (wf_obarray_next_symbol_slot (+ slot 16) base end)))))
+               (setq slot (wf_obarray_next_symbol_slot (+ slot ,(nelisp-intern-layout :slot-bytes)) base end)))))
          hit)))
     ;; Every vacant group skips four slots. This leaf scan keeps the raw
     ;; cursor separate from the result builder and runs without a safepoint.
     (defun wf_obarray_next_match (slot end bytes n first)
-      (let* ((match end) (base (ptr-read-u64 268436288 0)))
+      (let* ((match end) (base (ptr-read-u64 ,(nelisp-intern-layout :base-address) 0)))
         (seq
          (while (< slot end)
            (seq
@@ -40083,7 +40084,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                               (if (/= (ptr-read-u8 buf 0) first) 0
                                 (= (wf_obarray_bytes_equal_p bytes buf n) 1))))))
                       (seq (setq match slot) (setq slot end))
-                    (setq slot (+ slot 16))))
+                    (setq slot (+ slot ,(nelisp-intern-layout :slot-bytes)))))
               0)))
          match)))
     (defun wf_obarray_next_folded_match (slot end prefix n)
@@ -40106,7 +40107,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         (if (/= (logand len 4611686018427387904) 0) 0
                           (= (wf_obarray_fold_match_p prefix (ptr-read-u64 slot 8) n) 1)))
                       (seq (setq match slot) (setq slot end))
-                    (setq slot (+ slot 16))))
+                    (setq slot (+ slot ,(nelisp-intern-layout :slot-bytes)))))
               0)))
          match)))
     ;; The initial obarray, case-sensitive and without a predicate or regexps.
@@ -40124,8 +40125,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (let* ((mark (nl_root_mark env)) (roots (nl_root_frame env 11)))
             (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
               (let* ((st (alloc-bytes 16 8))
-                     (base (ptr-read-u64 268436288 0))
-                     (slot base) (end (+ base 16777216))
+                     (base (ptr-read-u64 ,(nelisp-intern-layout :base-address) 0))
+                     (slot base) (end (+ base ,(nelisp-intern-layout :table-bytes)))
                      (first (if (= n 0) 0 (ptr-read-u8 bytes 0)))
                      (status 0))
                 (seq
@@ -40161,7 +40162,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                   (setq status (wf_obarray_complete_accept name roots st try))
                                 0)
                               (setq bytes (nl_bi_strptr (heap-read-u64 roots 40))))))
-                         (setq slot (+ slot 16)))
+                         (setq slot (+ slot ,(nelisp-intern-layout :slot-bytes))))
                       0)))
                  (let* ((answer (if (= status 3) 0
                                   (if (= status 2) 5
@@ -40175,12 +40176,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_obarray_command_cache_w (slot symbol fun specs keys env)
       (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)
           (bf_commandp_detail_w symbol fun specs keys env)
-        (let* ((base (ptr-read-u64 268436288 0))
-               (cache (+ base 72355840))
+        (let* ((base (ptr-read-u64 ,(nelisp-intern-layout :base-address) 0))
+               (cache (+ base ,(nelisp-intern-layout :command-cache)))
                (entry (+ (+ cache 64) (sar (- slot base) 1)))
                (mutation (ptr-read-u64 268435544 0))
                (function (ptr-read-u64 (data-addr nl_function_epoch) 0))
-               (removals (ptr-read-u64 (+ base 68157440) 0))
+               (removals (ptr-read-u64 (+ base ,(nelisp-intern-layout :walk-cache)) 0))
                (collection (ptr-read-u64 (data-addr nl_mxcache_epoch) 0))
                (generation (ptr-read-u64 cache 0)))
           (seq
@@ -40234,8 +40235,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (if (= (wf_cmpl_ascii_p bytes n) 0) 5
           (let* ((mark (nl_root_mark env)) (roots (nl_root_frame env 11)))
             (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
-              (let* ((base (ptr-read-u64 268436288 0))
-                     (slot base) (end (+ base 16777216))
+              (let* ((base (ptr-read-u64 ,(nelisp-intern-layout :base-address) 0))
+                     (slot base) (end (+ base ,(nelisp-intern-layout :table-bytes)))
                      (fast 1) (failed 0) (cursor (alloc-bytes 24 8))
                      (cache (+ base ,(plist-get nelisp-standalone--intern-walk-cache-layout :base)))
                      (revision 0) (building 0) (count 0) (quiet 0))
@@ -40252,7 +40253,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  (if (and (= n 0) (/= base 0)
                           (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
                      (seq
-                      (setq revision (+ (ptr-read-u64 268436296 0)
+                      (setq revision (+ (ptr-read-u64 ,(nelisp-intern-layout :cursor-address) 0)
                                         (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :removals))))
                       (if (= revision (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :revision)))
                           (wf_obarray_cache_init base end cursor)
@@ -40298,7 +40299,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                            (if (= name 0) (setq failed 1)
                              (if (= name 3) 0
                                (wf_obarray_complete_accept name roots 0 0)))))
-                       (setq slot (+ slot 16))
+                       (setq slot (+ slot ,(nelisp-intern-layout :slot-bytes)))
                        ;; Only a nonempty prefix needs its bytes on the next
                        ;; iteration. A fallback can change input and settings.
                        (if (= (ptr-read-u64 roots 64) 7)
@@ -40313,14 +40314,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                 (if (and (= building 1)
                                          (or (> n 0)
                                              (/= (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :revision)) 0)
-                                             (/= revision (+ (ptr-read-u64 268436296 0) (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :removals))))
+                                             (/= revision (+ (ptr-read-u64 ,(nelisp-intern-layout :cursor-address) 0) (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :removals))))
                                              (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0)))
                                     (setq building 0) 0))
                          (if (> n 0)
                              (setq bytes (nl_bi_strptr (ptr-read-u64 roots 40))) 0))))))
                  (if (and (= building 1) (= failed 0)
                           (= (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :revision)) 0)
-                          (= revision (+ (ptr-read-u64 268436296 0) (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :removals))))
+                          (= revision (+ (ptr-read-u64 ,(nelisp-intern-layout :cursor-address) 0) (ptr-read-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :removals))))
                           (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
                      (seq
                       (ptr-write-u64 cache ,(plist-get nelisp-standalone--intern-walk-cache-layout :count) count)
@@ -40546,8 +40547,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (if (= name 3) (wf_obarray_completion_name_w (ptr-read-u64 roots 32) env) name)
                   roots 0 0)))))))))
     (defun wf_obarray_complete_predicate_w (request env)
-      (let* ((base (ptr-read-u64 268436288 0))
-             (slot base) (end (+ base 16777216))
+      (let* ((base (ptr-read-u64 ,(nelisp-intern-layout :base-address) 0))
+             (slot base) (end (+ base ,(nelisp-intern-layout :table-bytes)))
              (mark (nl_root_mark env)) (roots (nl_root_frame env 26))
              (plan (nl_vector_slot_word request 3))
              (prefix (nl_vector_slot_word request 6))
@@ -40620,7 +40621,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                     ;; mutate its own code, or enable regexps.
                                     (if (and (= status 0) (= guarded 1))
                                         (setq guarded (wf_obarray_command_guard_p roots env)) 0)))) 0)) 0)
-                     (setq slot (+ slot 16))) 0))))
+                     (setq slot (+ slot ,(nelisp-intern-layout :slot-bytes)))) 0))))
            (let* ((result (if (= status 0)
                               (wf_cmpl_nreverse (ptr-read-u64 roots 16)) 0)))
              (seq (nl_root_release env mark) result))))))
@@ -40652,10 +40653,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                     0))))))
          rc)))
     (defun wf_map_intern_table_w (function filter state env)
-      (let* ((base (ptr-read-u64 268436288 0))
+      (let* ((base (ptr-read-u64 ,(nelisp-intern-layout :base-address) 0))
              ;; The permanent table base cannot change across callbacks. A null
              ;; table has an empty range; do not retest it for every symbol.
-             (slot base) (end (if (= base 0) 0 (+ base 16777216)))
+             (slot base) (end (if (= base 0) 0 (+ base ,(nelisp-intern-layout :table-bytes))))
              (mark (nl_root_mark env)) (roots (nl_root_frame env 16))
              (kind 0) (rc 0) (prefix 3) (n 0) (bytes 0) (fold 0) (cursor (alloc-bytes 24 8)))
         (if (= roots 0) (seq (wf_bytecode_root_exhausted) 0)
@@ -40699,7 +40700,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                     (wf_obarray_symbol (ptr-read-u64 slot 8)
                                                       (- (ptr-read-u64 slot 0) 1) roots)
                                     roots env kind 0))
-                          (setq slot (+ slot 16))) 0)))
+                          (setq slot (+ slot ,(nelisp-intern-layout :slot-bytes)))) 0)))
               (while (if (= rc 0) (< slot end) 0)
                 (seq
                  ;; Skip vacant groups without materializing symbols, keeping
@@ -40724,7 +40725,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                   (setq n (if (= prefix 3) 0 (nl_bi_strlen prefix)))
                                   (setq bytes (if (= n 0) 0 (nl_bi_strptr prefix))))))
                         0)
-                      (setq slot (+ slot 16)))
+                      (setq slot (+ slot ,(nelisp-intern-layout :slot-bytes))))
                    0))))))
            (nl_root_release env mark)
            (if (= rc 0) 3 0)))))
@@ -47462,8 +47463,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (let* ((ba (heap-read-u64 a 16))
                          (bb (heap-read-u64 b 16)))
                     (if (= ba bb) 1
-                      (let* ((lo (+ (heap-read-u64 268436288 0) 16777224))
-                             (hi (heap-read-u64 268436296 0)))
+                      (let* ((lo (+ (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) ,(nelisp-intern-layout :first-name)))
+                             (hi (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0)))
                         (if (and (> ba lo) (< ba hi) (> bb lo) (< bb hi)) 0
                           (symbol-eq a b)))))
                 (nl_symbol_word_eq a b)))
@@ -54536,7 +54537,7 @@ from the patched combiner-cons (see `nelisp-standalone--patch-combiner-cons').")
            (if (and (= (logand key 7) 6)
                     (= (logand (ptr-read-u64 (- key 6) 0) 63) 4))
                (let* ((meta (ptr-read-u64 (- key 6) 40)))
-                 (if (= (logand (shr meta 20) 4095) 0)
+                 (if (= (logand (shr meta ,(nelisp-intern-layout :slot-bits)) 4095) 0)
                      (ptr-write-u64 (- key 6) 40
                        (logior meta ,(ash (nelisp-standalone--sid "risky-local-variable") 20)))
                    0))
@@ -67522,7 +67523,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
     (defun nl_cold_header_invalid_p (magic slen isz tlen)
       (if (/= magic 1179407692) 1
         (if (or (< slen 0) (> slen 8589934592)) 1
-          (if (or (< isz 0) (> isz 67108864)) 1
+          (if (or (< isz 0) (> isz ,(nelisp-intern-layout :occupancy))) 1
             (if (/= (logand isz 7) 0) 1
               ;; 2^28 lies in the arena-rewrite range [base, base+#x1000), so a
               ;; literal 268435456 would be linked as the arena base address.
@@ -67703,15 +67704,15 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                 (setq i (+ i 1))))))
          hit)))
     (defun nl_cold_sparse_write (fd ib isz bias)
-      (if (> isz 33554432) 0
-        (let* ((scratch (+ ib 33554432))
-               (tabb (if (> isz 16777216) 16777216 isz))
-               (nslots (/ tabb 16))
-               (nbytes (- isz (* nslots 16)))
+      (if (> isz ,(nelisp-intern-layout :scratch)) 0
+        (let* ((scratch (+ ib ,(nelisp-intern-layout :scratch)))
+               (tabb (if (> isz ,(nelisp-intern-layout :table-bytes)) ,(nelisp-intern-layout :table-bytes) isz))
+               (nslots (/ tabb ,(nelisp-intern-layout :slot-bytes)))
+               (nbytes (- isz (* nslots ,(nelisp-intern-layout :slot-bytes))))
                (nrec 0) (i 0) (w 0) (ok 1) (esz 0))
           (seq
            (while (< i nslots)
-             (let* ((sl (+ ib (* i 16)))
+             (let* ((sl (+ ib (* i ,(nelisp-intern-layout :slot-bytes))))
                     (w0 (heap-read-u64 sl 0))
                     (w1 (heap-read-u64 sl 8)))
                (nl_seq2
@@ -67727,7 +67728,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
            (setq esz (+ 16 (* nrec 24)))
            (setq w (nl_fa_write_all fd scratch esz 0))
            (if (= w esz) 0 (setq ok 0))
-           (setq w (nl_fa_write_all fd (+ ib (* nslots 16)) nbytes 0))
+           (setq w (nl_fa_write_all fd (+ ib (* nslots ,(nelisp-intern-layout :slot-bytes))) nbytes 0))
            (if (= w nbytes) 0 (setq ok 0))
            (nl_cold_zero scratch esz)
            (if (= ok 1) (+ esz nbytes) 0)))))
@@ -67736,13 +67737,13 @@ Keep this source-only boundary usable by Windows preflight and host controls."
     ;; at their slot index.  Returns 1 on success, 0 on any malformed or
     ;; non-version-3 (e.g. dense version 2) section; the caller then scrubs.
     (defun nl_cold_read_intern (fd ib isz oldib)
-      (let* ((scratch (+ ib 33554432))
-             (tabb (if (> isz 16777216) 16777216 isz))
-             (nslots (/ tabb 16))
-             (nbytes (- isz (* nslots 16)))
+      (let* ((scratch (+ ib ,(nelisp-intern-layout :scratch)))
+             (tabb (if (> isz ,(nelisp-intern-layout :table-bytes)) ,(nelisp-intern-layout :table-bytes) isz))
+             (nslots (/ tabb ,(nelisp-intern-layout :slot-bytes)))
+             (nbytes (- isz (* nslots ,(nelisp-intern-layout :slot-bytes))))
              (nrec 0) (ok 1) (i 0))
         (seq
-         (if (> isz 33554432) (setq ok 0) 0)
+         (if (> isz ,(nelisp-intern-layout :scratch)) (setq ok 0) 0)
          (if (= ok 1)
              (if (= (nl_fa_read_all fd scratch 16 0) 16)
                  (if (= (ptr-read-u64 scratch 0) 1397773107)
@@ -67755,7 +67756,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                (setq ok 0))
            0)
          (if (= ok 1)
-             (if (= (nl_fa_read_all fd (+ ib (* nslots 16)) nbytes 0) nbytes)
+             (if (= (nl_fa_read_all fd (+ ib (* nslots ,(nelisp-intern-layout :slot-bytes))) nbytes 0) nbytes)
                  0 (setq ok 0))
            0)
          (if (= ok 1)
@@ -67767,7 +67768,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                        (idx (ptr-read-u64 r 0)))
                   (nl_seq2
                    (if (or (< idx 0) (>= idx nslots)) (setq ok 0)
-                     (let ((w0 (ptr-read-u64 r 8)) (sl (+ ib (* idx 16))))
+                     (let ((w0 (ptr-read-u64 r 8)) (sl (+ ib (* idx ,(nelisp-intern-layout :slot-bytes)))))
                        (seq (ptr-write-u64 sl 0 w0)
                             ;; word1 is the dumping run's absolute name pointer: rebase
                             ;; it to THIS process's name buffer (occupied slots only,
@@ -67825,7 +67826,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
        (nl_cold_zero ds slen)
        (nl_cold_zero tbl (+ (* tlen 8) 64))
        (nl_cold_zero ib (if (< isz 64) 64 isz))
-       (nl_cold_zero (+ ib 67108864) 1048600)
+       (nl_cold_zero (+ ib ,(nelisp-intern-layout :occupancy))
+                     ,(+ (nelisp-intern-layout :slots) 24))
        0))
     ;; The loader reads the image over chunk 0 from DS = base+1024 up, but the
     ;; startup code has already bump-allocated live objects there (the cursor
@@ -67959,11 +67961,11 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           ;; NELISP_COLD_FORCE_RELOCATE=1: also give the intern region a
           ;; kernel-chosen base so both rebase deltas are non-zero.
           (defun nl_cold_move_intern ()
-            (let ((rb (syscall-direct 9 0 80748544 3 34 -1 0))
+            (let ((rb (syscall-direct 9 0 ,(nelisp-intern-layout :intern-bytes) 3 34 -1 0))
                   (b (heap-read-u64 (data-addr nl_arena_base) 0)))
               (if (< rb 4096) (nl_os_alloc_fail)
-                (seq (ptr-write-u64 (+ b 832) 0 rb)
-                     (ptr-write-u64 (+ b 840) 0 (+ rb 16777216))
+                (seq (ptr-write-u64 (+ b ,(nelisp-intern-layout :control-base)) 0 rb)
+                     (ptr-write-u64 (+ b ,(nelisp-intern-layout :control-cursor)) 0 (+ rb ,(nelisp-intern-layout :table-bytes)))
                      0))))
           ;; Content of a version-5 image at file offset FCO.  FAST = 1: bytes
           ;; [0,3072) are read (the first page of chunk 0 also holds the control
@@ -68098,7 +68100,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                       '(nl_os_open_read override))))
           (if (< fd 0) -1
             (let* ((base0 (heap-read-u64 (data-addr nl_arena_base) 0))
-                   (ib0 (heap-read-u64 (+ base0 832) 0)))
+                   (ib0 (heap-read-u64 (+ base0 ,(nelisp-intern-layout :control-base)) 0)))
               (seq
                ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                     '(nl_boot_image_read_header override ib0 fd)
@@ -68169,7 +68171,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                            '(if (> needed cursize) (nl_cold_grow_chunk0 needed) 0)))
                       (let* ((base (heap-read-u64 (data-addr nl_arena_base) 0))
                              (ds (+ base 1024))
-                             (ib (heap-read-u64 (+ base 832) 0))
+                             (ib (heap-read-u64 (+ base ,(nelisp-intern-layout :control-base)) 0))
                              (tbl (+ ds slen))
                              ;; same bases as recorded: no relocation, map the content
                              (fast ,(if (nelisp-standalone--cold-v5-p)
@@ -68271,7 +68273,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                             ;; `base+0', but descriptor-only walkers must not
                             ;; see the bootstrap cursor (1024).
                             (ptr-write-u64 (+ base 784) 0 (+ 1024 slen))
-                            (ptr-write-u64 (+ base 840) 0 (+ ib isz))
+                            (ptr-write-u64 (+ base ,(nelisp-intern-layout :control-cursor)) 0 (+ ib isz))
                             ;; PERF: the dumped image carries the dumping run's
                             ;; FREE blocks (mark 2; the prelude's swept
                             ;; garbage, most of the image).  Clearing them to
@@ -72951,7 +72953,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
               (cdr src))))))))))
 
 (defconst nelisp-standalone--rooted-subr-helpers
-  '((defun nl_apply_do_push_captured_w (args env _pad)
+  `((defun nl_apply_do_push_captured_w (args env _pad)
   (if (/= (nl_val_tag args) 7) (seq (nl_apply_stash_wta env args) 0)
     (if (= (nl_env_push_captured env (wf_arg_ptr args 0)) 0) 7 0)))
 
@@ -73127,9 +73129,9 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
 ;; name when the cell of the name's buffer holds it.  1 when it was removed.
 (defun nl_symbol_intern_remove (s)
   (let* ((buf (if (= (logand s 7) 0) (heap-read-u64 s 16) 0))
-         (base (heap-read-u64 268436288 0)))
+         (base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)))
     (if (if (= buf 0) 0
-          (if (> buf (+ base 16777224)) (< buf (heap-read-u64 268436296 0)) 0))
+          (if (> buf (+ base ,(nelisp-intern-layout :first-name))) (< buf (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0)) 0))
         (nl_intern_remove buf (heap-read-u64 s 24))
       (let* ((obj (if (= (logand s 7) 6) s (nl_symview_object s))))
         (if (= obj 0) 0

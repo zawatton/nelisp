@@ -86,6 +86,8 @@
 ;; nl_mut_str_len — MutStr byte-length
 ;; ---------------------------------------------------------------------------
 
+(require 'nelisp-intern-layout)
+
 (defconst nelisp-cc-nlstr-direct-ops--mut-str-len-source
   '(defun nl_mut_str_len (ptr)
      ;; ptr: *const Sexp — must carry Sexp::MutStr (tag=6).
@@ -182,9 +184,8 @@ lifetime of a Sexp value.  No `let' binding needed.")
 ;; The `(seq DEFUN ...)' form compiles all seven into one `.o' file.
 ;; Both `nl_alloc_str' and `nl_alloc_symbol' live in the same archive
 ;; member so the copy-loop helper is shared at link time.
-
 (defconst nelisp-cc-nlstr-direct-ops--alloc-str-source
-  '(seq
+  `(seq
     ;; Tail-recursive byte copier: copies N bytes from SRC to DST.
     (defun nl_alloc_str_copy_loop (src dst_ptr i n)
       ;; ITERATIVE 8-byte bulk + byte tail.  The old per-byte tail recursion
@@ -285,10 +286,10 @@ lifetime of a Sexp value.  No `let' binding needed.")
     (defun nl_symbol_name_key_permanent (key len)
       ;; A buffer merely landing in the intern mapping is insufficient: only
       ;; a currently occupied intern-table row grants permanent lifetime.
-      (let* ((base (heap-read-u64 268436288 0)))
+      (let* ((base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)))
         (if (= base 0) 0
           (let* ((slot (nl_intern_probe
-                        base (logand (nl_intern_hash key 0 len 2166136261) 1048575)
+                        base (logand (nl_intern_hash key 0 len 2166136261) ,(nelisp-intern-layout :mask))
                         key len 0)))
             (if (= slot 0) 0
               (if (= (heap-read-u64 slot 0) (+ len 1))
@@ -524,21 +525,21 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; 48 MiB name arena; the region's layout is what the flat-arena image
     ;; dumper relocates, so growing it is a dumper change, not a table one.
     (defun nl_intern_probe (table idx p n k)
-      (if (< 1048575 k)
+      (if (< ,(nelisp-intern-layout :mask) k)
           0
-        (if (= (heap-read-u64 (+ table (* idx 16)) 0) 0)
-            (+ table (* idx 16))
-          (if (= (nl_intern_slotmatch (+ table (* idx 16)) p n) 1)
-              (+ table (* idx 16))
-            (nl_intern_probe table (logand (+ idx 1) 1048575) p n (+ k 1))))))
+        (if (= (heap-read-u64 (+ table (* idx ,(nelisp-intern-layout :slot-bytes))) 0) 0)
+            (+ table (* idx ,(nelisp-intern-layout :slot-bytes)))
+          (if (= (nl_intern_slotmatch (+ table (* idx ,(nelisp-intern-layout :slot-bytes))) p n) 1)
+              (+ table (* idx ,(nelisp-intern-layout :slot-bytes)))
+            (nl_intern_probe table (logand (+ idx 1) ,(nelisp-intern-layout :mask)) p n (+ k 1))))))
     ;; 1 when N more bytes (1 for an empty name) still fit in the name
     ;; arena [base+16MiB, base+64MiB).  The bump pointer used to advance
     ;; past the end of the mapping unchecked.  The 32 extra bytes cover the
     ;; one-time cell-index counter, the header alignment and the two header
     ;; words.
     (defun nl_intern_arena_fits (n)
-      (if (<= (+ (heap-read-u64 268436296 0) (+ 32 (if (= n 0) 1 n)))
-              (+ (heap-read-u64 268436288 0) 67104768))
+      (if (<= (+ (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0) (+ 32 (if (= n 0) 1 n)))
+              (+ (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) ,(nelisp-intern-layout :name-cache)))
           1
         0))
     ;; GNU lisp.h:786-822: a symbol owns its value and function cells.  A
@@ -550,12 +551,12 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; The arena's first word is the dense index counter.  All live in the
     ;; dumped [base, bump) span.
     (defun nl_intern_bump (n)
-      (let* ((arena (+ (heap-read-u64 268436288 0) 16777216))
-             (b0 (heap-read-u64 268436296 0))
+      (let* ((arena (+ (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) ,(nelisp-intern-layout :table-bytes)))
+             (b0 (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0))
              (b1 (if (= b0 arena) (+ arena 8) b0))
              (hdr (logand (+ b1 7) -8)))
         (seq (ptr-write-u64 (+ hdr 8) 0 0)
-             (ptr-write-u64 268436296 0 (+ (+ hdr 16) (if (= n 0) 1 n)))
+             (ptr-write-u64 ,(nelisp-intern-layout :cursor-address) 0 (+ (+ hdr 16) (if (= n 0) 1 n)))
              (+ hdr 16))))
     (defun nl_intern_write_sexp (dest-slot buf n)
       (and (ptr-write-u8  dest-slot 0  4)
@@ -566,13 +567,13 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; Slot occupancy bytes follow the name arena.  Each slot has its own
     ;; byte, so two insertions do not have to update a shared mask.
     (defun nl_intern_set_occupied (base slot live)
-      (ptr-write-u8 (+ base 67108864) (sar (- slot base) 4) live))
+      (ptr-write-u8 (+ base ,(nelisp-intern-layout :occupancy)) (sar (- slot base) ,(nelisp-intern-layout :slot-shift)) live))
     (defun nl_intern_insert (slot p n dest-slot buf)
       (and (nl_alloc_str_copy_loop p buf 0 n)
            (seq (ptr-write-u64 (- buf 16) 0 (nl_intern_hash buf 0 n 2166136261)) 1)
            (ptr-write-u64 slot 0 (+ n 1))
            (ptr-write-u64 slot 8 buf)
-           (seq (nl_intern_set_occupied (heap-read-u64 268436288 0) slot 1)
+           (seq (nl_intern_set_occupied (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) slot 1)
                 (nl_intern_write_sexp dest-slot buf n))))
     ;; Plain per-occurrence buffer: used when the region is disabled and
     ;; when it is exhausted (SLOT 0 = table full, or the arena cannot take
@@ -636,11 +637,11 @@ lifetime of a Sexp value.  No `let' binding needed.")
           (nl_write_canonical_nil dest-slot)
         (if (= (nl_name_is_t bytes-ptr n) 1)
             (nl_write_canonical_t dest-slot)
-          (if (= (heap-read-u64 268436288 0) 0)
+          (if (= (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) 0)
               (nl_alloc_symbol_plain bytes-ptr n dest-slot)
             (nl_intern_finish
-             (nl_intern_probe (heap-read-u64 268436288 0)
-                              (logand (nl_intern_hash bytes-ptr 0 n 2166136261) 1048575)
+             (nl_intern_probe (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)
+                              (logand (nl_intern_hash bytes-ptr 0 n 2166136261) ,(nelisp-intern-layout :mask))
                               bytes-ptr n 0)
              bytes-ptr n dest-slot)))))
 
@@ -686,21 +687,21 @@ lifetime of a Sexp value.  No `let' binding needed.")
                     (setq i (+ i 1))))
              same)))
     (defun nl_alloc_symbol (bytes-ptr len result-slot)
-      (let* ((base (heap-read-u64 268436288 0)))
+      (let* ((base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)))
         (if (= base 0) (nl_alloc_symbol_full bytes-ptr len result-slot)
           (if (< len 1) (nl_alloc_symbol_full bytes-ptr len result-slot)
-            (let* ((ent (+ (+ base 67104768) (* (nl_symcache_index bytes-ptr len) 16)))
+            (let* ((ent (+ (+ base ,(nelisp-intern-layout :name-cache)) (* (nl_symcache_index bytes-ptr len) 16)))
                    (buf (heap-read-u64 ent 0)))
               (if (and (= (heap-read-u64 ent 8) len)
-                       (and (>= buf (+ base 16777224))
-                            (and (< buf (heap-read-u64 268436296 0))
+                       (and (>= buf (+ base ,(nelisp-intern-layout :first-name)))
+                            (and (< buf (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0))
                                  (= (nl_symcache_eq bytes-ptr buf len) 1))))
                   (nl_intern_write_sexp result-slot buf len)
                 (seq
                  (nl_alloc_symbol_full bytes-ptr len result-slot)
                  (let* ((nb (heap-read-u64 result-slot 16)))
-                   (if (and (>= nb (+ base 16777224))
-                            (< nb (heap-read-u64 268436296 0)))
+                   (if (and (>= nb (+ base ,(nelisp-intern-layout :first-name)))
+                            (< nb (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0)))
                        (seq (ptr-write-u64 ent 0 nb) (ptr-write-u64 ent 8 len))
                      0))
                  result-slot)))))))
@@ -712,10 +713,10 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; `unintern' tombstones a name's table slot and a later intern makes a new
     ;; canonical buffer, so the front cache must not hand out the old one.
     (defun nl_symcache_forget (buf n)
-      (let* ((base (heap-read-u64 268436288 0)))
+      (let* ((base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)))
         (if (= base 0) 0
           (if (< n 1) 0
-            (let* ((ent (+ (+ base 67104768) (* (nl_symcache_index buf n) 16))))
+            (let* ((ent (+ (+ base ,(nelisp-intern-layout :name-cache)) (* (nl_symcache_index buf n) 16))))
               (if (= (heap-read-u64 ent 0) buf)
                   (seq (ptr-write-u64 ent 0 0) (ptr-write-u64 ent 8 0) 0)
                 0))))))
@@ -756,10 +757,10 @@ lifetime of a Sexp value.  No `let' binding needed.")
       (let* ((n (if (< len 0) 0 len))
              (probe (if (or (= (nl_name_is_nil bytes-ptr n) 1)
                             (= (nl_name_is_t bytes-ptr n) 1)
-                            (= (heap-read-u64 268436288 0) 0)) 0
+                            (= (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) 0)) 0
                       (nl_intern_probe
-                       (heap-read-u64 268436288 0)
-                       (logand (nl_intern_hash bytes-ptr 0 n 2166136261) 1048575)
+                       (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)
+                       (logand (nl_intern_hash bytes-ptr 0 n 2166136261) ,(nelisp-intern-layout :mask))
                        bytes-ptr n 0)))
              (was-present (if (= probe 0) 0
                             (if (= (heap-read-u64 probe 0) (+ n 1)) 1 0))))
@@ -767,10 +768,10 @@ lifetime of a Sexp value.  No `let' binding needed.")
             (nl_write_canonical_nil result-slot)
           (if (= (nl_name_is_t bytes-ptr n) 1)
               (nl_write_canonical_t result-slot)
-            (let* ((slot (if (= (heap-read-u64 268436288 0) 0) 0
+            (let* ((slot (if (= (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) 0) 0
                            (nl_intern_probe
-                            (heap-read-u64 268436288 0)
-                            (logand (nl_intern_hash bytes-ptr 0 n 2166136261) 1048575)
+                            (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)
+                            (logand (nl_intern_hash bytes-ptr 0 n 2166136261) ,(nelisp-intern-layout :mask))
                             bytes-ptr n 0))))
               (if (= (nl_intern_finish_named slot n name-slot result-slot) 0) 0
                 (if (= was-present 1) 1
@@ -981,11 +982,11 @@ lifetime of a Sexp value.  No `let' binding needed.")
           (nl_write_canonical_nil result-slot)
         (if (= (nl_name_is_t bytes-ptr n) 1)
             (nl_write_canonical_t result-slot)
-          (if (= (heap-read-u64 268436288 0) 0)
+          (if (= (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) 0)
               0
             (nl_intern_lookup_finish
-             (nl_intern_probe (heap-read-u64 268436288 0)
-                              (logand (nl_intern_hash bytes-ptr 0 n 2166136261) 1048575)
+             (nl_intern_probe (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)
+                              (logand (nl_intern_hash bytes-ptr 0 n 2166136261) ,(nelisp-intern-layout :mask))
                               bytes-ptr n 0)
              n result-slot)))))
     ;; Doc 215 word ABI: the result WORD, or 3 (nil) when the legacy form answered 0 (a miss, no signal).
@@ -993,10 +994,10 @@ lifetime of a Sexp value.  No `let' binding needed.")
     (defun nl_intern_lookup_pos_w (bytes-ptr n _pad)
       (if (= (nl_name_is_nil bytes-ptr n) 1) 3
         (if (= (nl_name_is_t bytes-ptr n) 1) 7
-          (let* ((table (heap-read-u64 268436288 0))
+          (let* ((table (heap-read-u64 ,(nelisp-intern-layout :base-address) 0))
                  (slot (if (= table 0) 0
                          (nl_intern_probe table
-                                          (logand (nl_intern_hash bytes-ptr 0 n 2166136261) 1048575)
+                                          (logand (nl_intern_hash bytes-ptr 0 n 2166136261) ,(nelisp-intern-layout :mask))
                                           bytes-ptr n 0))))
             (if (= slot 0) 3
               (if (= (heap-read-u64 slot 0) 0) 3
@@ -1024,11 +1025,11 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; The canonical interned name buffer of BYTES-PTR/N, 0 when the name
     ;; is not in the intern table (region disabled, plain overflow name).
     (defun nl_intern_canonical_buf (bytes-ptr n)
-      (if (= (heap-read-u64 268436288 0) 0)
+      (if (= (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) 0)
           0
         (let* ((slot (nl_intern_probe
-                      (heap-read-u64 268436288 0)
-                      (logand (nl_intern_hash bytes-ptr 0 n 2166136261) 1048575)
+                      (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)
+                      (logand (nl_intern_hash bytes-ptr 0 n 2166136261) ,(nelisp-intern-layout :mask))
                       bytes-ptr n 0)))
           (if (= slot 0) 0
             (if (= (heap-read-u64 slot 0) 0) 0 (heap-read-u64 slot 8))))))
@@ -1044,10 +1045,10 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; header, not the name's current table entry, which after a global
     ;; `unintern' names a different symbol.  Other keys map by name.
     (defun nl_symcell_assign (bytes-ptr n)
-      (let* ((base (heap-read-u64 268436288 0))
+      (let* ((base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0))
              (buf (if (if (= base 0) 0
-                        (if (> bytes-ptr (+ base 16777224))
-                            (< bytes-ptr (heap-read-u64 268436296 0))
+                        (if (> bytes-ptr (+ base ,(nelisp-intern-layout :first-name)))
+                            (< bytes-ptr (heap-read-u64 ,(nelisp-intern-layout :cursor-address) 0))
                           0))
                       bytes-ptr
                     (nl_intern_canonical_buf bytes-ptr n))))
@@ -1055,7 +1056,7 @@ lifetime of a Sexp value.  No `let' binding needed.")
           (let* ((hdr (heap-read-u64 (- buf 8) 0))
                  (idx (logand hdr 4294967295)))
             (if (/= idx 0) idx
-              (let* ((counter (+ (heap-read-u64 268436288 0) 16777216))
+              (let* ((counter (+ (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) ,(nelisp-intern-layout :table-bytes)))
                      (next (+ (heap-read-u64 counter 0) 1)))
                 (seq (ptr-write-u64 counter 0 next)
                      (ptr-write-u64 (- buf 8) 0 (+ hdr next))
@@ -1086,8 +1087,8 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; permanent mmap region and the caller owns RESULT-SLOT.
     (defun nl_intern_next_scan (table cursor dest-slot)
       (let* ((scan cursor) (slot 0) (word 0))
-        (while (and (< scan 1048576) (= word 0))
-          (setq slot (+ table (* scan 16)))
+        (while (and (< scan ,(nelisp-intern-layout :slots)) (= word 0))
+          (setq slot (+ table (* scan ,(nelisp-intern-layout :slot-bytes))))
           (setq word (heap-read-u64 slot 0))
           ;; A removed name (`nl_intern_remove') is not enumerated.
           (if (/= (logand word 4611686018427387904) 0) (setq word 0) 0)
@@ -1105,25 +1106,25 @@ lifetime of a Sexp value.  No `let' binding needed.")
     ;; removed symbol keeps its buffer, its object and its cells.  BUF is
     ;; the symbol's canonical buffer; 1 when it was the interned one.
     (defun nl_intern_remove (buf n)
-      (let* ((base (heap-read-u64 268436288 0)))
+      (let* ((base (heap-read-u64 ,(nelisp-intern-layout :base-address) 0)))
         (if (= base 0) 0
           (let* ((slot (nl_intern_probe
                         base
-                        (logand (nl_intern_hash buf 0 n 2166136261) 1048575)
+                        (logand (nl_intern_hash buf 0 n 2166136261) ,(nelisp-intern-layout :mask))
                         buf n 0)))
             (if (or (= slot 0) (= (heap-read-u64 slot 0) 0)
                     (/= (heap-read-u64 slot 8) buf)) 0
               (seq (ptr-write-u64 slot 0 (logior (heap-read-u64 slot 0)
                                                  4611686018427387904))
                    (nl_intern_set_occupied base slot 0)
-                   (atomic-fetch-add (+ base 68157440) 1)
+                   (atomic-fetch-add (+ base ,(nelisp-intern-layout :walk-cache)) 1)
                    (nl_symcache_forget buf n)
                    1))))))
     (defun nl_intern_next (cursor dest-slot)
-      (if (or (< cursor 0) (>= cursor 1048576)
-              (= (heap-read-u64 268436288 0) 0))
+      (if (or (< cursor 0) (>= cursor ,(nelisp-intern-layout :slots))
+              (= (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) 0))
           -1
-        (nl_intern_next_scan (heap-read-u64 268436288 0) cursor dest-slot)))
+        (nl_intern_next_scan (heap-read-u64 ,(nelisp-intern-layout :base-address) 0) cursor dest-slot)))
   )
   "AOT direct-symbol source for `nl_alloc_str' + `nl_alloc_symbol' +
 `nl_intern_lookup'.
