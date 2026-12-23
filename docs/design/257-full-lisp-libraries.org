@@ -1,0 +1,122 @@
+#+TITLE: Full Lisp runtime in embeddable libraries
+#+STATUS: DRAFT
+
+* Scope
+
+An embeddable library packages the evaluator, allocator and collector,
+primitive functions, a boot image, application Lisp and a small C ABI.
+The Elisp linkers emit the library and export glue. A C header describes the
+boundary and the C acceptance tests exercise it. The ordinary executable
+continues to own its process and command line. The =binlib1= lane owns the
+object and library container formats. This design starts above that layer.
+
+* ABI and lifecycle
+
+Offer =nl_runtime_create=, =nl_runtime_call=, =nl_value_retain=,
+=nl_value_release= and =nl_runtime_destroy= through a versioned function table.
+The one exported entry returns the table for a requested ABI major version.
+Use fixed-width integers and explicit byte spans for NUL-containing UTF-8.
+Opaque handles carry a runtime identity and a generation. Exported application
+functions can use short product-specific wrappers over the same call API.
+
+Initialization allocates the runtime context, loads the compatible image,
+binds the application's native units or source, and publishes the context only
+after all steps succeed. A failed create releases partial resources and leaves
+the caller with an error. Use explicit create rather than constructor work.
+On Windows keep =DllMain= limited to loader-safe OS bookkeeping. The host
+supplies logging, allocation and any scheduler hooks through the create options.
+
+Destroy closes admission, reports busy while calls or external roots remain,
+then runs Lisp shutdown hooks, drains resources and releases the context.
+It invalidates all handles and returns a status. Only after every context is
+destroyed may a host call =dlclose= or =FreeLibrary=. Test failure halfway
+through create, duplicate destroy detection at the wrapper boundary, and
+attempted shutdown with a live root.
+
+* Calls, threads and roots
+
+Initially give each runtime an owner thread. Concurrent callers submit work
+to its queue and wait for a result. The owner attaches the evaluator context,
+stack roots and current buffer before running each call. A synchronous
+callback from Lisp may reenter on the owner when explicitly allowed.
+Cross-thread callback cycles can deadlock, so v1 callbacks should stay on
+the owner and synchronous waits in callbacks need a defined rejection.
+An application with its own event loop may opt to drive the queue from that
+thread. Parallel evaluation would require separate collector and thread-local
+state work.
+
+A host holds a Lisp value through a rooted handle table. Each slot stores a
+live collector root and a generation. Calls borrow arguments for their own
+duration, and returned handles remain rooted until the caller releases them.
+The owner serializes slot mutation with GC. Reject stale and foreign handles.
+Pin only for a documented borrowed byte span. Copy across the ABI when
+the host needs a longer lifetime. Test repeated collections with a handle
+retained across threads, then stale lookup after release and slot reuse.
+
+* Errors
+
+Every public function returns a status. An error record carries a bounded
+UTF-8 message, the condition name and optionally a rooted handle to
+structured data. Catch Lisp signals and nonlocal exits inside the evaluator
+boundary and unwind Lisp cleanup before returning. Translate a callback's
+failure status into a Lisp condition inside the owner thread. Unhandled
+native faults remain process faults. Use a subprocess for fault isolation.
+Test a signalled condition, a failed callback, an uncaught throw and a
+successful call after each recoverable error.
+
+* Static, dynamic and multiple libraries
+
+For ELF, put the reusable runtime behind hidden symbols and export the
+versioned accessor using an export map. For PE, use the existing DLL export
+table and keep runtime symbols internal. For a static archive, give the
+library accession symbol a product-qualified name and isolate private
+symbols or place them in one relocatable object. A static host must be able to
+link two archives without accidental symbol resolution between them.
+
+Use a per-runtime context for heap/image bases, symbol cells, roots,
+interning, stack maps, thread state and platform services. Audit assumptions
+that the reader owns a fixed arena or exits the process. Hidden symbols
+help with link isolation, while distinct memory reservations and explicit
+contexts provide execution isolation. Share executable read-only pages and
+boot-image data where relocations permit. Each instance has writable
+Lisp state. An exported handle from one context is invalid in the other.
+Exercise two differently branded libraries in one host with identical Lisp
+symbol names and different values. Prove independent collection and unload
+while the other library remains live.
+
+* Size and implementation estimate
+
+Measure file size, mapped read-only pages, private RSS after init and
+incremental private RSS for a second instance. A first full-runtime library
+should be budgeted at the scale of the standalone executable and any
+provided boot image (tens of MiB on this branch). A static binary can share
+the runtime only if the archive model and context ABI agree. Set a smaller
+size target after stripping, splitting debug data and measuring cold pages.
+
+| Work | Approximate lines |
+|------+-------------------|
+| Context conversion, OS ownership and allocator plumbing | 800–1,600 |
+| Public ABI, product wrappers, lifecycle, errors | 350–650 |
+| Owner queue, thread ingress and callback policy | 300–600 |
+| Root table and collector integration | 200–400 |
+| Linker/export/image packaging | 350–700 |
+| C acceptance fixtures and Lisp test applications | 400–750 |
+| Total | 2,400–4,700 |
+
+These planning ranges assume the existing ELF and PE writers remain the
+backends. Fixed-arena or collector changes found during the audit can expand
+the estimate.
+
+* Owner decisions
+
+- Choose whether v1 offers an owner queue, a caller-driven owner loop, or both.
+- Choose per-product private runtimes or a single shared ABI provider for
+  independently distributed libraries. Decide whether multiple contexts per
+  provider are required for the first release.
+- Set the shutdown deadline, callback reentrancy contract and behavior for
+  calling through handles retained by another thread.
+- Choose copy-only UTF-8 exchange or an explicit borrow-and-release API.
+- Choose which host capabilities the runtime receives at initialization,
+  initially including logging, filesystem and subprocess access.
+- Decide whether unloading a dynamic library is required in the first release
+  and set the installed size and per-instance RSS budgets.
