@@ -13177,6 +13177,64 @@ new text.  Point ends after TEXT."
   (nelisp-ov--adjust-replace b from (- to from) (length text))
   (nelisp-ov--after-change b from (- to from) (length text)))
 
+(defun nelisp--replace-match-region (b e replacement)
+  "Replace the buffer text [B, E) with REPLACEMENT for `replace-match'.
+The text goes through a deletion and an insertion; markers and the undo list
+are then left as GNU `replace_range' leaves them.  Point ends after it."
+  (let* ((buffer nelisp--current-buffer)
+         (size (buffer-size))
+         (point (point))
+         (new (length replacement))
+         (delta (- new (- e b)))
+         (undo buffer-undo-list)
+         (unmodified (not (buffer-modified-p)))
+         (moves nil))
+    (when (nelisp-buffer-markers buffer)
+      (nelisp-buffer--do-markers (marker buffer)
+        (let ((pos (aref marker 2)))
+          (when (and (<= b pos) (<= pos e))
+            (push (cons marker (cond ((>= pos e) (+ b new)) (t b))) moves)))))
+    (if (nelisp-buffer-overlays buffer)
+        (nelisp-ov--replace-range buffer b e replacement)
+      (goto-char b)
+      (delete-region b e)
+      (insert replacement))
+    ;; A change function that edited the buffer leaves both as they are.
+    (when (and (eq buffer nelisp--current-buffer)
+               (= (buffer-size) (+ size delta)))
+      (while moves
+        (aset (car (car moves)) 2 (cdr (car moves)))
+        (setq moves (cdr moves)))
+      (when (and (listp undo) (listp buffer-undo-list) (or (< b e) (> new 0)))
+        (nelisp--replace-match-undo b e new point undo unmodified)))))
+
+(defun nelisp--replace-match-undo (b e new point tail unmodified)
+  "Rewrite the records above TAIL for the replacement of [B, E) by NEW characters.
+GNU records the insertion after the old text, then the deletion of the old
+text, with no marker adjustments.  Other records leave the list alone."
+  (let ((list buffer-undo-list) (text nil) (stamp nil) (other nil))
+    (while (and (consp list) (not (eq list tail)))
+      (let ((entry (car list)))
+        (cond ((null entry))
+              ((integerp entry))
+              ((not (consp entry)) (setq other t))
+              ((eq (car entry) t) (setq stamp entry))
+              ((stringp (car entry)) (if text (setq other t) (setq text (car entry))))
+              ((integerp (car entry)))
+              ((markerp (car entry)))
+              (t (setq other t))))
+      (setq list (cdr list)))
+    (unless (or other (not (eq list tail)) (and (< b e) (null text)))
+      (let ((head (car tail))
+            (records tail))
+        (when (and unmodified stamp) (push stamp records))
+        (if (and (not unmodified) (consp head) (integerp (car head)) (eql (cdr head) e))
+            (setq records (cons (cons (car head) (+ e new)) (cdr records)))
+          (push (cons e (+ e new)) records))
+        (when (and unmodified stamp) (push stamp records))
+        (push (cons (or text "") (if (and (= point e) (< b e)) (- b) b)) records)
+        (setq buffer-undo-list records)))))
+
 (defun nelisp-ov--case-after (b low ohigh nhigh old)
   "Report the change a case operation made to [LOW, OHIGH), now [LOW, NHIGH)."
   (let* ((new (nelisp-buffer-substring low nhigh b))
@@ -20990,11 +21048,7 @@ With STRING, return an edited copy; otherwise edit the current buffer."
              (replacement (nelisp--cc03-expand-replacement newtext literal string action)))
         (if string
             (concat (substring string 0 b) replacement (substring string e))
-          (if (nelisp-buffer-overlays nelisp--current-buffer)
-              (nelisp-ov--replace-range nelisp--current-buffer b e replacement)
-            (goto-char b)
-            (delete-region b e)
-            (insert replacement))
+          (nelisp--replace-match-region b e replacement)
           nil))))))
 
 (unless (fboundp 'check-parens)
