@@ -73833,10 +73833,56 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
           (nl_native_poll_due_v2 env state scratch) 1)
     1))
 
+;; An assignment has the same live function-cell guard as an ordinary
+;; cached call. Its fallback is the original set-internal wrapper. Check
+;; the variable before unpacking the builtin or publishing a call frame.
+(defun nl_native_limple_set_v2 (env bank target indexes argc result)
+  (let* ((name (+ bank (* (logand indexes 255) 32)))
+         (symbol (if (= (ptr-read-u8 name 0) 4) (nl_symview_object name) 0)))
+    (if (or (= symbol 0)
+            (/= (logand (ptr-read-u64 (- symbol 6) 0) 36671) 4)
+            (/= argc 2)
+            (/= (logand (ptr-read-u64 env 112) 2097152) 0)
+            (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+            (= (bf_keyword_raw symbol) 1))
+        3
+      (let* ((legacy (ptr-read-u64 target 8))
+             (tail (if (= (logand legacy 7) 2) (nl_cons_cdr_word legacy) 0)))
+        (if (or (/= (logand tail 7) 2)
+                (= (symbol-name-eq (nl_cons_car_word legacy) "builtin") 0)
+                (= (symbol-name-eq (nl_cons_car_word tail) "set") 0)
+                (/= (nl_cons_cdr_word tail) 3))
+            3
+          (let* ((mark (nl_root_mark env))
+                 (roots (nl_root_frame env 2))
+                 (value (+ bank (* (logand (shr indexes 8) 255) 32)))
+                 (out (+ bank (* result 32))))
+            (if (= roots 0) 3
+              (seq
+               (nl_val_clone_into name roots)
+               (nl_val_clone_into value (+ roots 8))
+               (let* ((frame (nl_n4_push_words env (ptr-read-u64 target 24) roots 2))
+                      (status
+                       (if (= frame 0) 3
+                         (let* ((word (if (= (extern-call bf_set_dynamic_value env name value) 0)
+                                          (ptr-read-u64 roots 8) 0))
+                                (answer (nl_n4_finish_w word env 0 frame)))
+                           (if (= answer 0)
+                               (nl_native_limple_take_exit_v2 out result)
+                             (seq (wf_write_nil out) 0))))))
+                 (seq (nl_root_release env mark) status))))))))))
+
+(defun nl_native_limple_subr_v2 (env bank target indexes argc result)
+  (if (= argc -1) 4 ; assignment capability probe, outside the plan's arity range
+    (if (/= (shr indexes 56) 0)
+        (nl_native_limple_set_v2 env bank target indexes argc result)
+      (if (= (ptr-read-u64 target 16) 0) 3
+        (nl_native_limple_cached_subr_v2 env bank target indexes argc result)))))
+
 ;; Borrow the already-published boxed bank. Pack exactly one precise argv
 ;; frame at this safepoint, with no intermediate boxed argument copies or
 ;; per-operand pin authentication. The generated caller has guarded TARGET.
-(defun nl_native_limple_subr_v2 (env bank target indexes argc result)
+(defun nl_native_limple_cached_subr_v2 (env bank target indexes argc result)
   (let* ((fn (ptr-read-u64 target 8))
          (entry (ptr-read-u64 target 16))
          (operator (ptr-read-u64 target 24))

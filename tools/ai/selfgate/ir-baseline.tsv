@@ -342,3 +342,4 @@ natcall-bind	20000	275481	window
 natcall-handler	20000	56312	window
 natcall-varref	20000	8387	window
 natcall-symbol-value	20000	8395	window
+natcall-varset	20000	52949	window
