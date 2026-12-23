@@ -22,3 +22,9 @@
    (list :name "arith" :target target :kind kind :output output
          :sources (list (expand-file-name "arith.el" (getenv "BINLIB1_FIXTURES")))
          :exports binlib1-exports :version "1.2.3")))
+
+(defun binlib1-build-shared (target source imports output)
+  (nelisp-library-build
+   (list :name "arith" :target target :kind 'shared :output output :sources (list source)
+         :imports imports :version "1.2.3"
+         :exports '((:name evaluate :args (i64) :return i64)))))

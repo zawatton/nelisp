@@ -2,6 +2,7 @@
 
 (require 'cl-lib)
 (require 'lisp-mode)
+(require 'subr-x)
 (require 'nelisp-aot-compiler)
 
 (defconst nelisp-library--types
@@ -219,6 +220,72 @@
     (nelisp-library--elf-object object unit)
     (when archive (nelisp-library--run "ar" "rcsD" output object))))
 
+(defun nelisp-library--imports (entries)
+  "Normalize ENTRIES of (LIBRARY SYMBOL...) and reject repeated symbols."
+  (unless (proper-list-p entries) (error "Invalid :imports list: %S" entries))
+  (let ((libraries (make-hash-table :test 'equal))
+        (symbols (make-hash-table :test 'equal)))
+    (mapcar
+     (lambda (entry)
+       (unless (and (proper-list-p entry) (stringp (car entry)) (not (string-empty-p (car entry))) (cdr entry)
+                    (not (string-match-p "[[:cntrl:]]" (car entry))))
+         (error "Expected (LIBRARY SYMBOL...) in :imports: %S" entry))
+       (let ((library (car entry)) (names (mapcar #'nelisp-library--c-name (cdr entry))))
+         (when (gethash library libraries) (error "Duplicate import library: %s" library))
+         (puthash library t libraries)
+         (dolist (name names)
+           (when (gethash name symbols) (error "Duplicate imported symbol: %s" name))
+           (puthash name t symbols))
+         (cons library names)))
+     entries)))
+
+(defun nelisp-library--check-imports (unit imports)
+  "Check that the shared UNIT's undefined symbols match declared IMPORTS."
+  (let* ((undefined (plist-get unit :extern-symbols))
+         (declared (apply #'append (mapcar #'cdr imports)))
+         (missing (cl-set-difference undefined declared :test #'equal))
+         (unused (cl-set-difference declared undefined :test #'equal)))
+    (when missing (error "Undeclared shared library imports: %S" missing))
+    (when unused (error "Unused shared library imports: %S" unused))))
+
+(defun nelisp-library--linux-shared (plan output)
+  "Write the Linux shared library in PLAN to staged OUTPUT."
+  (let* ((forms (plist-get plan :forms))
+         (exports (plist-get plan :exports))
+         (hooks '(nelisp-library-init nelisp-library-fini))
+         (imports (nelisp-library--imports (plist-get plan :imports)))
+         (search-root (plist-get plan :source-directory)))
+    (dolist (hook hooks)
+      (let ((form (cl-find hook forms :key #'cadr)))
+        (if form
+            (unless (and (eq (car form) 'defun) (null (nth 2 form)))
+              (error "ELF lifecycle hook must take zero arguments: %S" hook))
+          (setq forms (append forms (list (list 'defun hook nil 0)))))))
+    (let ((unit (nelisp-library--compile forms exports 'elf)))
+      (nelisp-library--check-imports unit imports)
+      (dolist (symbol (plist-get unit :symbols))
+        ;; ld resolves -init and -fini by global name before localizing.
+        (when (member (plist-get symbol :name) (mapcar #'symbol-name hooks))
+          (plist-put symbol :bind 'global)))
+      (nelisp-library--elf-object "library.o" unit))
+    (with-temp-file "exports.map"
+      (insert "{\n  global:\n")
+      (dolist (export exports)
+        (insert "    " (plist-get export :name) ";\n"))
+      (insert "  local: *;\n};\n"))
+    (apply #'nelisp-library--run
+           "ld" "-m" "elf_x86_64" "-shared" "-z" "text" "-z" "defs" "-z" "noexecstack"
+           "--hash-style=gnu" "--no-as-needed" "--version-script=exports.map"
+           "-soname" (file-name-nondirectory output)
+           "-init" "nelisp-library-init" "-fini" "nelisp-library-fini"
+           "-o" output "library.o"
+           (mapcar (lambda (entry)
+                     (let ((library (car entry)))
+                       (if (string-search "/" library)
+                           (expand-file-name library search-root)
+                         (concat "-l:" library))))
+                   imports))))
+
 (defun nelisp-library--output-name (plan)
   "Return PLAN's validated output filename."
   (let* ((kind (plist-get plan :kind))
@@ -256,6 +323,8 @@ Return the absolute primary output path."
             (pcase (cons target kind)
               ((or '(linux-x86_64 . object) '(linux-x86_64 . static))
                (nelisp-library--linux-relocatable plan filename))
+              ('(linux-x86_64 . shared)
+               (nelisp-library--linux-shared plan filename))
               (_ (error "Library output is unavailable for %S %S" target kind)))
             (when (file-directory-p output)
               (error "Library output already exists as a directory: %s" output))
