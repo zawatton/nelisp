@@ -1606,3 +1606,23 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-atcf (n)
   "aset on a vector."
   (let ((v (make-vector 4 0)) (r 0)) (dotimes (i n) (aset v 1 i)) (setq selfgate-sink (aref v 1))))
+
+(when (string-prefix-p "natcall-" (or (getenv "SELFGATE_ROW") ""))
+  (load (expand-file-name "ir-natcall-workload.el"
+                          (file-name-directory load-file-name)) nil t t)
+  (let* ((row (intern (substring (getenv "SELFGATE_ROW") (length "natcall-"))))
+         (arguments (cdr (assq row (natcall-census-rows))))
+         function)
+    ;; Compile and validate the exact tier before entering the measured window.
+    (natcall-census-initialize 'native)
+    (setq function (natcall-census-compile row 'native))
+    (natcall-census-check row 1 (apply function 1 arguments))
+    (defalias (intern (concat "selfgate-" (getenv "SELFGATE_ROW")))
+      (lambda (n)
+        (let ((natcall-special 23) result)
+          (pcf-ir-request 0)
+          (setq result (apply function n arguments))
+          (pcf-ir-request 1)
+          (when (> n 0)
+            (natcall-census-check row n result))
+          (princ "IR-ROW-COMPLETE\n"))))))

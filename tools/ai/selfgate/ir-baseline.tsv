@@ -332,3 +332,11 @@ fbcf	2000	1258
 cbcf	2000	1594
 ptcf	2000	4077
 atcf	2000	1519
+# natcall1: 20,000 loop trips on 82acc15d1, Callgrind 3.24.0.
+natcall-empty	20000	219	window
+natcall-add	20000	270	window
+natcall-bytecall	20000	6390	window
+natcall-nativecall	20000	7693	window
+natcall-cons	20000	5947	window
+natcall-bind	20000	275481	window
+natcall-handler	20000	56312	window
