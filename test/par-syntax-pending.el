@@ -8,8 +8,7 @@
 (defun sp-propertize (start end)
   (goto-char start)
   (cond
-   ;; A signalling propertizer is not covered: NeLisp reports its error where GNU
-   ;; demotes it, independently of this file's subject.
+   ((eq sp-mode 'signal) (when (> end 900) (error "propertize failed")))
    ((eq sp-mode 'nothing) nil)
    (t (while (re-search-forward "[@:]" end t)
         (let ((c (char-before)) (p (point)))
@@ -129,7 +128,7 @@
                                (let ((ind (make-indirect-buffer (current-buffer) " sp-ind" t)))
                                  (unwind-protect (with-current-buffer ind (goto-char 1) (sp-forward re))
                                    (kill-buffer ind)))))))
-    (dolist (mode '(nothing))
+    (dolist (mode '(signal nothing))
       (setq sp-mode mode)
       (sp-try (list mode i 'f) (lambda () (sp-buffer 'lisp nil (lambda () (sp-forward re)))))
       (sp-try (list mode i 'l) (lambda () (sp-buffer 'lisp nil (lambda () (sp-looking re))))))

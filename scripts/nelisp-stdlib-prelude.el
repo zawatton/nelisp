@@ -6240,7 +6240,12 @@ When END is nil the scanner may traverse the entire accessible buffer."
         (parse-sexp-lookup-properties t))
     ;; GNU syntax.c calls the vendored helper with the position just after
     ;; the character being classified.  It extends the request by a chunk.
-    (internal--syntax-propertize (min (point-max) (1+ pos)))
+    ;; GNU syntax.c parse_sexp_propertize uses safe_calln: an error in the
+    ;; propertizer is logged and the scan goes on.
+    (condition-case err
+        (internal--syntax-propertize (min (point-max) (1+ pos)))
+      (error (let ((inhibit-message t))
+               (message "Error during syntax propertization: %S" err))))
     (unless (= tick (buffer-chars-modified-tick))
       (error "internal--syntax-propertize modified the buffer!"))
     (setq nelisp--syntax-propertize-limit (nelisp--syntax-pending-propertize))
