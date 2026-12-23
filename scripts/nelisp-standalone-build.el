@@ -506,8 +506,11 @@ only for the identical unit.")
   "Preferred intern-region base (chunk 0 + 1 GiB).")
 (defconst nelisp-standalone--cold-content-off 5120
   "File offset of the content in a version-5 cold image (== 1024 mod 4096).")
-(defun nelisp-standalone--cold-v5-p ()
-  "Non-nil when the current target writes and loads version-5 cold images."
+(defconst nelisp-standalone--cold-mapped-version 6)
+(defconst nelisp-standalone--cold-mapped-magic #x36425553) ; SUB6
+
+(defun nelisp-standalone--cold-mapped-p ()
+  "Non-nil when the target uses the Linux x86-64 mapped image format."
   (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64))
 
 (defconst nelisp-standalone--linux-arena-size
@@ -20822,7 +20825,7 @@ list groups retain the original leaves/default exactly."
       (seq
 
       (let* ((cpath (nl_bi_make_cpath (wf_arg_ptr args 0)))
-             (hdr (alloc-bytes ,(if (nelisp-standalone--cold-v5-p) 5120 64) 8))   ; alloc the header FIRST so all used/total
+             (hdr (alloc-bytes ,(if (nelisp-standalone--cold-mapped-p) 5120 64) 8))   ; alloc the header FIRST so all used/total
                                         ; computations below see a stable cursor (no
                                         ; alloc between computing `total' and writing
                                         ; the regions -- otherwise the 64B header bump
@@ -20888,22 +20891,22 @@ list groups retain the original leaves/default exactly."
                  (wf_write_int_w 0 -1))
           (seq
            (nl_build_digest_trailer trl)
-           ,@(when (nelisp-standalone--cold-v5-p) '((nl_cold_zero hdr 5120)))
+           ,@(when (nelisp-standalone--cold-mapped-p) '((nl_cold_zero hdr 5120)))
            ;; Version 2: the stream dump writes only included blocks with their
            ;; marks cleared, so the image has no free block and no hole run.
            ;; Doc 241 S1/S3: version 4 = sparse intern section + packed relocation
            ;; section (the default); version 2 (dense) only under
            ;; NELISP_COLD_IMAGE_FORMAT=dense.
-           (ptr-write-u64 trl 8 (if (= dense 1) 2 ,(if (nelisp-standalone--cold-v5-p) 5 4)))
+           (ptr-write-u64 trl 8 (if (= dense 1) 2 ,(if (nelisp-standalone--cold-mapped-p) nelisp-standalone--cold-mapped-version 4)))
            ;; header is fully built from pre-swizzle reads (slen=total, tlen patched after)
            (ptr-write-u64 hdr 0 1179407692)
            (ptr-write-u64 hdr 16 isz)
            (ptr-write-u64 hdr 32 goff) (ptr-write-u64 hdr 40 foff) (ptr-write-u64 hdr 48 uoff)
-           ,@(if (nelisp-standalone--cold-v5-p)
+           ,@(if (nelisp-standalone--cold-mapped-p)
                  `((ptr-write-u64 hdr 56 (if (= dense 1) ib ,nelisp-standalone--cold-fixed-ib))
-                   ;; version-5 sub-header at file offset 64 (dense v2 writes none)
+                   ;; Linux sub-header at offset 64 (dense v2 writes none).
                    (if (= dense 1) 0
-                     (seq (ptr-write-u64 hdr 64 #x35425553)
+                     (seq (ptr-write-u64 hdr 64 ,nelisp-standalone--cold-mapped-magic)
                           (ptr-write-u64 hdr 72 ,nelisp-standalone--cold-fixed-base)
                           (ptr-write-u64 hdr 80 ,nelisp-standalone--cold-fixed-ib)
                           (ptr-write-u64 hdr 88 ,nelisp-standalone--cold-content-off))))
@@ -21016,7 +21019,7 @@ list groups retain the original leaves/default exactly."
                   (seq
                    ;; AOT arithmetic evaluates the right operand first.
                    ;; Keep stream writes in separate statements.
-                   ,@(if (nelisp-standalone--cold-v5-p)
+                   ,@(if (nelisp-standalone--cold-mapped-p)
                          `((setq written (nl_fa_write_all fd hdr (if (= dense 1) 64 5120) 0))
                            ;; dense: raw table first; v5: the packed relocation
                            ;; section follows the trailer (fast loads never read it).
@@ -21032,9 +21035,14 @@ list groups retain the original leaves/default exactly."
                            (setq written (+ written iw))
                            (setq written (+ written (nl_fa_write_all fd trl 48 0)))
                            (if (= dense 1) 0
-                             (seq (setq rw (nl_cold_reloc_pack_write fd tbl tlen ctotal))
-                                  (if (= rw 0) (setq cok 0) 0)
-                                  (setq written (+ written rw)))))
+                             (seq
+                              (setq rw (nl_cold_reloc_pack_write fd tbl tlen ctotal))
+                              (if (= rw 0) (setq cok 0)
+                                (seq
+                                 (setq iw (nl_cold_write_slots fd ib hdr))
+                                 (if (= iw 0) (setq cok 0) 0)
+                                 (setq rw (+ rw iw))))
+                              (setq written (+ written rw)))))
                        '((setq written (nl_fa_write_all fd hdr 64 0))
                    (setq rw (if (= dense 1)
                                 (nl_fa_write_all fd tbl (* tlen 8) 0)
@@ -21051,10 +21059,10 @@ list groups retain the original leaves/default exactly."
                    (setq written (+ written (nl_fa_write_all fd trl 48 0))))))
                 0)
               (setq crc (nl_os_close_handle fd))
-              ,@(when (nelisp-standalone--cold-v5-p)
+              ,@(when (nelisp-standalone--cold-mapped-p)
                   '((if (if (= cok 1) (if (= dense 0) (>= crc 0) 0) 0)
                         ;; pre-bias the written content to the fixed bases
-                        (if (= (nl_cold_bias_file cpath tbl tlen ctotal) 0) (setq crc -1) 0)
+                        (if (= (nl_cold_bias_file cpath tbl tlen ctotal ib (ptr-read-u64 hdr 96)) 0) (setq crc -1) 0)
                       0)))
               ;; restore the live arena on every path that swizzled (mode 2)
               (if (= (heap-read-u64 (+ (data-addr nl_typed_alloc) 296) 0) 2)
@@ -21071,11 +21079,11 @@ list groups retain the original leaves/default exactly."
                   (nl_dump_oor_error_w oor)
               (if (= cok 0)
                   (wf_write_int_w 0 -1)
-                (if (and (= written (+ ,(if (nelisp-standalone--cold-v5-p) '(if (= dense 1) 64 5120) 64) (+ rw (+ ctotal (+ esz 48)))))
+                (if (and (= written (+ ,(if (nelisp-standalone--cold-mapped-p) '(if (= dense 1) 64 5120) 64) (+ rw (+ ctotal (+ esz 48)))))
                          ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                               '(/= crc 0)
                             '(>= crc 0)))
-                    (wf_write_int_w 0 (+ ,(if (nelisp-standalone--cold-v5-p) '(if (= dense 1) 64 5120) 64) (+ rw (+ ctotal (+ esz 48)))))
+                    (wf_write_int_w 0 (+ ,(if (nelisp-standalone--cold-mapped-p) '(if (= dense 1) 64 5120) 64) (+ rw (+ ctotal (+ esz 48)))))
                   ;; S2.12: a short write or failed close is a file-error,
                   ;; never a byte count.
                   (nl_dump_file_error_w 5 1 (wf_arg_ptr args 0))))))))))
@@ -67668,11 +67676,11 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                       '(alloc-bytes 128 1))))
         (seq
          ,@(nelisp-standalone--byte-write-forms
-            'buf (if (nelisp-standalone--cold-v5-p) "nelisp: cold-load rejected (not a complete version 5 packed image; rebuild)\n" "nelisp: cold-load rejected (not a version 4 packed image; rebuild)\n"))
+            'buf (if (nelisp-standalone--cold-mapped-p) "nelisp: cold-load rejected (not a complete version 6 packed image; rebuild)\n" "nelisp: cold-load rejected (not a version 4 packed image; rebuild)\n"))
          (nl_cold_diag
           buf
           ,(length (encode-coding-string
-                    (if (nelisp-standalone--cold-v5-p) "nelisp: cold-load rejected (not a complete version 5 packed image; rebuild)\n" "nelisp: cold-load rejected (not a version 4 packed image; rebuild)\n")
+                    (if (nelisp-standalone--cold-mapped-p) "nelisp: cold-load rejected (not a complete version 6 packed image; rebuild)\n" "nelisp: cold-load rejected (not a version 4 packed image; rebuild)\n")
                     'utf-8 t))))))
     ;; Zero N bytes from START (8-byte stride; N is a multiple of 8).  Used to
     ;; scrub the dead relocation table out of chunk-0 before the bump cursor is
@@ -67758,7 +67766,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
     (defun nl_cold_trailer_valid_p (trl n)
       (if (< n 48) 0
         (if (/= (heap-read-u64 trl 0) 1195655758) 0
-          (if (/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-v5-p) 5 4)) 0
+          (if (/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-mapped-p) nelisp-standalone--cold-mapped-version 4)) 0
             (if (= (nl_build_digest_stamped_p) 0) 0
               (nl_build_digest_eq (+ trl 16)))))))
     (defun nl_cold_diag_bad_digest ()
@@ -67788,8 +67796,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
     ;; ownership can be authenticated before compiling this driver.
     ,@(unless (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 windows-x86_64))
         (nelisp-standalone--cold-domain-forms))
-    ,@(when (nelisp-standalone--cold-v5-p)
-        `(;; Doc 242 S2 (version-5 cold image, linux-x86_64): see the layout note
+    ,@(when (nelisp-standalone--cold-mapped-p)
+        `(;; Linux mapped cold image (x86-64): see the layout note
           ;; at `nl_cold_load_arena'.
           (defun nl_cold_force_reloc_p ()
             (let ((sp (heap-read-u64 268435600 0)) (i 0) (hit 0))
@@ -67852,13 +67860,13 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           ;; MAP_FIXED at BASE+4096 (file offset FCO+3072 is page aligned), the
           ;; remaining tail is read.  FAST = 0: one read.  The file size must cover
           ;; FCO+SLEN, so no mapped page lies beyond EOF.  1 = ok, 0 = failed.
-          (defun nl_cold_read_content (fd base ds slen fco fast)
+          (defun nl_cold_read_content (fd base ds slen fco fast image-end)
             (let* ((sz (syscall-direct 8 fd 0 2 0 0 0)) (ok 1)
                    (head (if (< slen 3072) slen 3072))
                    (r (- slen head))
                    (l (* (/ r 4096) 4096)))
               (seq
-               (if (< sz (+ fco slen)) (setq ok 0) 0)
+               (if (or (/= sz image-end) (< sz (+ fco slen))) (setq ok 0) 0)
                (if (= ok 1)
                    (if (< (syscall-direct 8 fd fco 0 0 0 0) 0) (setq ok 0) 0)
                  0)
@@ -67880,10 +67888,60 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                      (if (< (nl_fa_read_all fd ds slen 0) slen) (setq ok 0) 0))
                  0)
                ok)))
+          ;; Version 6 keeps the sparse intern section for relocation and adds
+          ;; the full slot array after the packed relocations. Header words at
+          ;; 96 and 104 locate this page-aligned extent, with no bytes after it.
+          (defun nl_cold_write_slots (fd ib hdr)
+            (let* ((end (syscall-direct 8 fd 0 1 0 0 0))
+                   (off (nl_align_up end 4096))
+                   (len ,(nelisp-intern-layout :table-bytes)))
+              (if (< end 0) 0
+                (seq
+                 (ptr-write-u64 hdr 96 off)
+                 (ptr-write-u64 hdr 104 len)
+                 (if (and (= (syscall-direct 18 fd (+ hdr 96) 16 96 0 0) 16)
+                          (= (syscall-direct 8 fd off 0 0 0 0) off)
+                          (= (nl_fa_write_all fd ib len 0) len))
+                     (+ (- off end) len) 0)))))
+          ;; The normal writer already has absolute name pointers at the
+          ;; preferred base. Only a relocated writer rebiases the file copy.
+          (defun nl_cold_bias_slots (fd off from)
+            (if (= from ,nelisp-standalone--cold-fixed-ib) 1
+              (let* ((len ,(nelisp-intern-layout :table-bytes))
+                     (m (syscall-direct 9 0 len 3 1 fd off)))
+                (if (< m 4096) 0
+                  (let ((p m) (end (+ m len))
+                        (delta (- ,nelisp-standalone--cold-fixed-ib from)))
+                    (seq
+                     (while (< p end)
+                       (seq (if (= (ptr-read-u64 p 0) 0) 0
+                              (ptr-write-u64 p 8 (+ (ptr-read-u64 p 8) delta)))
+                            (setq p (+ p ,(nelisp-intern-layout :slot-bytes)))))
+                     (syscall-direct 11 m len 0 0 0 0)
+                     1))))))
+          (defun nl_cold_slots_follow_p (end slots-off)
+            (if (and (> end 0) (= (nl_align_up end 4096) slots-off)) 1 0))
+          (defun nl_cold_read_mapped_relocations (fd tbl tlen slots-off fast)
+            (if (= fast 0)
+                (let ((status (nl_cold_reloc_read fd tbl tlen)))
+                  (if (= status 1)
+                      (if (= (nl_cold_slots_follow_p (syscall-direct 8 fd 0 1 0 0 0) slots-off) 1) 1 2)
+                    status))
+              ;; The fixed-base path still skips the relocation stream. Read
+              ;; its header to prove the slot extent follows the entire stream.
+              (let* ((p (+ tbl 48)) (start (syscall-direct 8 fd 0 1 0 0 0))
+                     (got (nl_fa_read_all fd p 16 0))
+                     (magic (ptr-read-u64 p 0)) (len (ptr-read-u64 p 8)))
+                (seq
+                 (nl_cold_zero p 16)
+                 (if (and (= got 16) (= magic 1380732980) (>= len 0)
+                          (<= len (* tlen 8)) (> start 0)
+                          (= (nl_cold_slots_follow_p (+ start (+ 16 len)) slots-off) 1))
+                     1 2)))))
           ;; Writer post-pass: rebias the content of the just-written image file
           ;; (image offsets -> absolute addresses at the fixed bases) through a
           ;; shared mapping of the file.  1 = ok.
-          (defun nl_cold_bias_file (cpath tbl tlen ctotal)
+          (defun nl_cold_bias_file (cpath tbl tlen ctotal ib slots-off)
             (let ((fd (syscall-direct 2 cpath 2 0 0 0 0)))
               (if (< fd 0) 0
                 (let* ((len (+ 1024 ctotal))
@@ -67905,9 +67963,10 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                                 (+ (- o ctotal) ,nelisp-standalone--cold-fixed-ib))))))
                          (setq i (+ i 1)))
                        (syscall-direct 11 m len 0 0 0 0)
+                       (if (= ok 1) (setq ok (nl_cold_bias_slots fd slots-off ib)) 0)
                        (syscall-direct 3 fd 0 0 0 0 0)
                        ok)))))))
-          ;; Fallback relocation of a version-5 image whose recorded bases
+          ;; Fallback relocation of an image whose recorded bases
           ;; (FIXDS = chunk-0 data start, FIXIB) differ from this process's.
               (defun nl_cold_reloc_rebase (tbl tlen ds slen ib fixds fixib)
       (let* ((rsz (ptr-read-u64 (+ tbl 8) 0))
@@ -67983,7 +68042,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
               (seq
                ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                     '(nl_boot_image_read_header override ib0 fd)
-                  `(nl_fa_read_all fd ib0 ,(if (nelisp-standalone--cold-v5-p) 128 64) 0))
+                  `(nl_fa_read_all fd ib0 ,(if (nelisp-standalone--cold-mapped-p) 128 64) 0))
                (let* ((magic (heap-read-u64 ib0 0))
                       (slen (heap-read-u64 ib0 8))
                       (isz (heap-read-u64 ib0 16))
@@ -67991,19 +68050,26 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                       ;; capture the dumping run's intern base BEFORE the interned
                       ;; region read below overwrites the header sitting in `ib0'.
                       (oldib (heap-read-u64 ib0 56))
-                      ;; Doc 242 S2 version-5 sub-header (file offset 64):
-                      ;; sentinel "SUB5", recorded chunk-0 base, intern base,
-                      ;; content file offset.
-                      ,@(if (nelisp-standalone--cold-v5-p)
-                            '((fixb (heap-read-u64 ib0 72))
+                      ;; Linux sub-header: fixed bases, content offset, and
+                      ;; the page-aligned slot extent at the end of the file.
+                      ,@(if (nelisp-standalone--cold-mapped-p)
+                            `((fixb (heap-read-u64 ib0 72))
                               (fixi (heap-read-u64 ib0 80))
                               (fco (heap-read-u64 ib0 88))
-                              (bad5 (if (or (/= (heap-read-u64 ib0 64) 893539667)
-                                            (/= fco 5120) (/= fixi oldib)
-                                            (/= (logand fixb 4095) 0) (<= fixb 0))
-                                        1 0)))
-                          '((fixb 0) (fixi 0) (fco 0) (bad5 0))))
-                 (if (if (= (nl_cold_header_invalid_p magic slen isz tlen) 1) 1 bad5)
+                              (slots-off (heap-read-u64 ib0 96))
+                              (slots-len (heap-read-u64 ib0 104))
+                              (bad-layout
+                               (if (or (/= (heap-read-u64 ib0 64) ,nelisp-standalone--cold-mapped-magic)
+                                       (/= fco ,nelisp-standalone--cold-content-off)
+                                       (/= fixi oldib) (<= fixb 0)
+                                       (/= (logand fixb 4095) 0)
+                                       (/= slots-len ,(nelisp-intern-layout :table-bytes))
+                                       (/= (logand slots-off 4095) 0)
+                                       (<= slots-off (+ fco slen))
+                                       (> slots-off 17179869184))
+                                   1 0)))
+                          '((fixb 0) (fixi 0) (fco 0) (bad-layout 0))))
+                 (if (if (= (nl_cold_header_invalid_p magic slen isz tlen) 1) 1 bad-layout)
                      (seq (nl_os_close_handle fd)
                           ;; the header was read into the (still empty)
                           ;; intern table's first slots; zero them again so
@@ -68037,12 +68103,12 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                                    (* 32768 32))))))
                                    65536))
                           (cursize (heap-read-u64 (+ base0 216) 0))
-                          (force ,(if (nelisp-standalone--cold-v5-p) '(nl_cold_force_reloc_p) 0)))
+                          (force ,(if (nelisp-standalone--cold-mapped-p) '(nl_cold_force_reloc_p) 0)))
                      (seq
                       ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                            '(if (< (nl_cold_grow_chunk0 needed) 0)
                                 (seq (nl_os_close_handle fd) (nl_os_alloc_fail)) 0)
-                         (if (nelisp-standalone--cold-v5-p)
+                         (if (nelisp-standalone--cold-mapped-p)
                              '(if (or (= force 1) (> needed cursize))
                                   (seq (nl_cold_grow_chunk0 needed)
                                        (if (= force 1) (nl_cold_move_intern) 0))
@@ -68053,7 +68119,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                              (ib (heap-read-u64 (+ base ,(nelisp-intern-layout :control-base)) 0))
                              (tbl (+ ds slen))
                              ;; same bases as recorded: no relocation, map the content
-                             (fast ,(if (nelisp-standalone--cold-v5-p)
+                             (fast ,(if (nelisp-standalone--cold-mapped-p)
                                         '(if (and (= force 0) (= base fixb) (= ib fixi)) 1 0)
                                       0))
                              ;; bytes `nl_cold_read_content' maps at BASE+4096
@@ -68069,15 +68135,14 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                          ;; build-digest trailer (48 bytes) right after the
                          ;; table in the chunk-0 scratch; `trl_n' < 48 means
                          ;; the file has no (or a truncated) trailer.
-                         (let* (,@(if (nelisp-standalone--cold-v5-p)
-                                   '((dok (nl_cold_read_content fd base ds slen fco fast))
-                                  (iok (nl_cold_read_intern fd ib isz oldib))
-                                  (trl (if (= fast 1) tbl (+ tbl (+ (* tlen 8) 16))))
-                                  (trl_n (nl_fa_read_all fd trl 48 0))
-                                  (rok (if (= fast 1) 1 (nl_cold_reloc_read fd tbl tlen)))
-                                  (liveonly (if (= (heap-read-u64 trl 8) 5) 1 0)))
-                                ;; Doc 242 S2 version 5: content, intern section, trailer,
-                                ;; relocation section (read on the fallback path only).
+                         (let* (,@(if (nelisp-standalone--cold-mapped-p)
+                                   `((dok (nl_cold_read_content fd base ds slen fco fast (+ slots-off slots-len)))
+                                     (iok (if (= dok 1) (nl_cold_read_intern fd ib isz oldib) 0))
+                                     (trl (if (= fast 1) tbl (+ tbl (+ (* tlen 8) 16))))
+                                     (trl_n (if (= iok 1) (nl_fa_read_all fd trl 48 0) 0))
+                                     (rok (if (= trl_n 48)
+                                              (nl_cold_read_mapped_relocations fd tbl tlen slots-off fast) 0))
+                                     (liveonly (if (= (heap-read-u64 trl 8) ,nelisp-standalone--cold-mapped-version) 1 0)))
                                  '(;; Doc 241 S3.1: file order is relocation section, content,
                                 ;; intern section, trailer.  ROK: 1 read, 0 not a
                                 ;; version-4 image, 2 malformed section.
@@ -68108,10 +68173,10 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                               ;; still reports as such) and before anything
                               ;; in the image is relocated or trusted.
                               (if (if (or (= rok 0) (= iok 0) (= (nl_cold_trailer_valid_p trl trl_n) 0)
-                                          ,@(if (nelisp-standalone--cold-v5-p) '((= dok 0)) nil))
+                                          ,@(if (nelisp-standalone--cold-mapped-p) '((= dok 0)) nil))
                                       1
                                     ;; digest verified: decode + relocate in one pass
-                                    (if (= ,(if (nelisp-standalone--cold-v5-p)
+                                    (if (= ,(if (nelisp-standalone--cold-mapped-p)
                                                  `(if (= fast 1) 1
                                                     (nl_cold_reloc_rebase tbl tlen ds slen ib
                                                                           ,(+ nelisp-standalone--cold-fixed-base 1024)
@@ -68119,8 +68184,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                                '(nl_cold_reloc_unpack tbl tlen ds slen ib)) 0) 1 0))
                                   (seq (nl_cold_reject_scrub ds slen tbl tlen ib isz)
                                      (if (= base base0) (nl_cold_reject_restore base ds snap ml) 0)
-                                       (if (or (= rok 0) (= iok 0) (/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-v5-p) 5 4))
-                                               ,@(if (nelisp-standalone--cold-v5-p) '((= dok 0)) nil))
+                                       (if (or (= rok 0) (= iok 0) (/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-mapped-p) nelisp-standalone--cold-mapped-version 4))
+                                               ,@(if (nelisp-standalone--cold-mapped-p) '((= dok 0)) nil))
                                            (nl_cold_diag_bad_intern)
                                          (if (= (nl_cold_trailer_valid_p trl trl_n) 0)
                                              (nl_cold_diag_bad_digest)
@@ -68138,7 +68203,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                             ;; rounded up to 8) and the 48-byte trailer at TRL; the
                             ;; rest of the former tlen*8+64 range is fresh zero
                             ;; (mmap / grown chunk) and was zeroed again for nothing.
-                            ,(if (nelisp-standalone--cold-v5-p)
+                            ,(if (nelisp-standalone--cold-mapped-p)
                                  '(if (= fast 1) 0
                                     (nl_cold_zero tbl (logand (+ (ptr-read-u64 (+ tbl 8) 0) 23) -8)))
                                '(nl_cold_zero tbl (logand (+ (ptr-read-u64 (+ tbl 8) 0) 23) -8)))
@@ -68380,7 +68445,7 @@ correctly."
     ;; The real `nl_artifact_boot_slow_p' lives in the version-5 cold block
     ;; (linux-x86_64 only).  Other targets never restore the image, so give
     ;; `nl_artifact_boot_image_p' a stub that always reports forced-slow.
-    ,@(unless (nelisp-standalone--cold-v5-p)
+    ,@(unless (nelisp-standalone--cold-mapped-p)
         '((defun nl_artifact_boot_slow_p (sp0 argc) 1)))
     ;; 1 = this launch should restore BINARY.artifact.cold (the substrate heap
     ;; image) and run only the dispatch tail.  eval-/load-elisp-source qualify
@@ -69634,7 +69699,7 @@ correctly."
             ;; 1 = restore BINARY.artifact.cold (substrate heap image) for an
             ;; artifact/source command and run only its dispatch tail.  Never
             ;; with an explicit `--cold-load-from' image.
-            (_abi ,(if (nelisp-standalone--cold-v5-p)
+            (_abi ,(if (nelisp-standalone--cold-mapped-p)
                        '(if (/= cold_override 0) 0
                           (if (= path 0) 0 (nl_artifact_boot_image_p path sp0 argc)))
                      0))
@@ -69655,7 +69720,7 @@ correctly."
                          ;; cold image (the prelude is then already in the
                          ;; heap); dump-/extend-runtime-image and the
                          ;; `--cache-kind' path keep their own bootstrap.
-                         ,(if (nelisp-standalone--cold-v5-p)
+                         ,(if (nelisp-standalone--cold-mapped-p)
                               '(if (= (nl_runtime_image_eval_exec_command_p path) 1)
                                    (or (= (nl_runtime_image_cache_eval_p sp0 argc) 1)
                                        (= (nl_cold_ri_slow_p sp0 argc) 1))
@@ -69676,7 +69741,7 @@ correctly."
             ;; through the envp stash (+144), which is otherwise installed after
             ;; the load (M11 env inherit, below).  Install the entry-stack envp
             ;; first; the later write stores the same value.
-            (_envp ,(if (nelisp-standalone--cold-v5-p)
+            (_envp ,(if (nelisp-standalone--cold-mapped-p)
                         '(ptr-write-u64 268435600 0
                                         (if (= sp0 0) 0 (+ sp0 (* (+ argc 2) 8))))
                       0))
