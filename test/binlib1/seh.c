@@ -1,9 +1,6 @@
 #include <windows.h>
 #include <excpt.h>
-#include <stdint.h>
-
-extern int64_t evaluate(int64_t);
-extern uint64_t fault(void *);
+#include "arith.h"
 
 static volatile LONG caught;
 

@@ -21,12 +21,12 @@ reject() {
 build "(binlib1-build-relocatable 'linux-x86_64 'object \"arith.o\")"
 build "(binlib1-build-relocatable 'linux-x86_64 'static \"libarith.a\")"
 
-"$cc" -Wall -Werror -c "$here/consumer.c" -o consumer.o
+"$cc" -Wall -Werror -I. -c "$here/consumer.c" -o consumer.o
 "$cc" consumer.o arith.o -o object-client
 ./object-client
 "$cc" consumer.o libarith.a -o archive-client
 ./archive-client
-"$cc" -fPIE -static-pie "$here/consumer.c" libarith.a -o static-pie-client
+"$cc" -fPIE -static-pie -I. "$here/consumer.c" libarith.a -o static-pie-client
 ./static-pie-client
 readelf -hW static-pie-client > static-pie-header
 grep -q 'DYN.*Position-Independent Executable' static-pie-header
@@ -41,7 +41,7 @@ readelf -SW arith.o > sections
 grep -q '\.note\.GNU-stack' sections
 reject "$cc" consumer.o arith.o arith.o -o duplicate
 sed 's/int64_t host_add(/int64_t different_host_name(/' "$here/consumer.c" > unresolved.c
-reject "$cc" unresolved.c libarith.a -o undefined
+reject "$cc" -I. unresolved.c libarith.a -o undefined
 printf 'damaged\n' > bad.a
 reject "$cc" consumer.o bad.a -o bad-archive
 printf 'damaged\n' > bad.o

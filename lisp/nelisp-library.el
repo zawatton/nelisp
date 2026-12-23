@@ -113,9 +113,9 @@
                       (assq result nelisp-library--types))
            (error "Invalid C signature for %s: %S -> %S" public args result))
          (let ((previous (gethash function functions)))
-           (when (and previous (not (equal (cdr previous) (cons result args))))
+           (when (and previous (not (equal previous (cons result args))))
              (error "Conflicting export signatures for %S" function))
-           (puthash function (cons t (cons result args)) functions))
+           (puthash function (cons result args) functions))
          (puthash public t names)
          (list :name public :function function :args args :return result)))
      entries)))
@@ -307,6 +307,33 @@
       (error "Invalid output filename for %S %S: %s" target kind name))
     name))
 
+(defun nelisp-library--write-metadata (plan filename link-filename)
+  "Write PLAN's header and .pc beside FILENAME using LINK-FILENAME for links."
+  (let* ((name (plist-get plan :name))
+         (guard (concat "NELISP_LIBRARY_" (upcase (replace-regexp-in-string "[^A-Za-z0-9]" "_" name))
+                        "_H"))
+         (header (concat name ".h"))
+         (pc (concat name ".pc")))
+    (with-temp-file header
+      (insert "#ifndef " guard "\n#define " guard "\n\n#include <stdint.h>\n\n"
+              "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n")
+      (dolist (export (plist-get plan :exports))
+        (let* ((result (alist-get (plist-get export :return) nelisp-library--types))
+               (args (mapcar (lambda (type) (alist-get type nelisp-library--types))
+                             (plist-get export :args))))
+          (insert result (if (string-suffix-p "*" result) "" " ")
+                  (plist-get export :name) "("
+                  (if args (mapconcat #'identity args ", ") "void") ");\n")))
+      (insert "\n#ifdef __cplusplus\n}\n#endif\n\n#endif /* " guard " */\n"))
+    (with-temp-file pc
+      (insert "prefix=${pcfiledir}\nlibdir=${prefix}\nincludedir=${prefix}\n\n"
+              "Name: " name "\n"
+              "Description: C interface to " name "\n"
+              "Version: " (plist-get plan :version) "\n"
+              "Libs: ${libdir}/" (or link-filename filename) "\n"
+              "Cflags: -I${includedir}\n"))
+    (list header pc)))
+
 ;;;###autoload
 (defun nelisp-library-build (spec)
   "Compile restricted AOT Lisp into the object or library described by SPEC.
@@ -316,35 +343,72 @@ Return the absolute primary output path."
          (filename (nelisp-library--output-name plan))
          (destination (file-name-directory output))
          (kind (plist-get plan :kind))
-         (target (plist-get plan :target)))
+         (target (plist-get plan :target))
+         (lock (expand-file-name (concat ".nelisp-library-" (plist-get plan :name) ".lock")
+                                 destination)))
     (when (and (plist-get plan :imports) (not (eq kind 'shared)))
       (error "Only shared library builds accept :imports"))
     (make-directory destination t)
-    (let* ((stage (make-temp-file (expand-file-name ".nelisp-library-" destination) t))
-           (default-directory (file-name-as-directory stage)))
-      (unwind-protect
-          (progn
-            (pcase (cons target kind)
-              ((or '(linux-x86_64 . object) '(linux-x86_64 . static))
-               (nelisp-library--linux-relocatable plan filename))
-              ('(linux-x86_64 . shared)
-               (nelisp-library--linux-shared plan filename))
-              ((or '(windows-x86_64 . object) '(windows-x86_64 . static))
-               (require 'nelisp-library-windows)
-               (nelisp-library--windows-relocatable plan filename))
-              ('(windows-x86_64 . shared)
-               (require 'nelisp-library-windows)
-               (nelisp-library--windows-shared plan filename)))
-            (let ((files (if (and (eq target 'windows-x86_64) (eq kind 'shared))
-                             (list (nelisp-library--import-lib-name filename) filename)
-                           (list filename))))
-              (dolist (file files)
-                (when (file-directory-p (expand-file-name file destination))
-                  (error "Library output already exists as a directory: %s" file)))
-              (dolist (file files)
-                (rename-file file (expand-file-name file destination) t)))
-            output)
-        (delete-directory stage t)))))
+    ;; Builds of the same package in this directory publish the header,
+    ;; pkg-config file, and binary together without competing writers.
+    (make-directory lock)
+    (unwind-protect
+        (nelisp-library--build-staged plan filename destination)
+      (delete-directory lock))))
+
+(defun nelisp-library--build-staged (plan filename destination)
+  "Write PLAN's FILENAME and companions through staging in DESTINATION."
+  (let* ((stage (make-temp-file (expand-file-name ".nelisp-library-" destination) t))
+         (default-directory (file-name-as-directory stage))
+         (kind (plist-get plan :kind))
+         (target (plist-get plan :target)))
+    (unwind-protect
+        (progn
+          (pcase (cons target kind)
+            ((or '(linux-x86_64 . object) '(linux-x86_64 . static))
+             (nelisp-library--linux-relocatable plan filename))
+            ('(linux-x86_64 . shared)
+             (nelisp-library--linux-shared plan filename))
+            ((or '(windows-x86_64 . object) '(windows-x86_64 . static))
+             (require 'nelisp-library-windows)
+             (nelisp-library--windows-relocatable plan filename))
+            ('(windows-x86_64 . shared)
+             (require 'nelisp-library-windows)
+             (nelisp-library--windows-shared plan filename)))
+          (let* ((import (and (eq target 'windows-x86_64) (eq kind 'shared)
+                              (nelisp-library--import-lib-name filename)))
+                 (companions (nelisp-library--write-metadata plan filename import))
+                 (files (append companions (and import (list import)) (list filename))))
+            (nelisp-library--publish files destination))
+          (expand-file-name filename destination))
+      (delete-directory stage t))))
+
+(defun nelisp-library--publish (files destination)
+  "Publish staged FILES in DESTINATION, restoring previous files on error."
+  (make-directory "previous")
+  (dolist (file files)
+    (let ((final (expand-file-name file destination)))
+      (when (file-directory-p final)
+        (error "Library output already exists as a directory: %s" final))
+      (when-let* ((target (file-symlink-p final)))
+        (make-symbolic-link target (expand-file-name file "previous")))
+      (when (and (not (file-symlink-p final)) (file-exists-p final))
+        (copy-file final (expand-file-name file "previous") nil t))))
+  (let (published complete)
+    (unwind-protect
+        (progn
+          (dolist (file files)
+            (rename-file file (expand-file-name file destination) t)
+            (push file published))
+          (setq complete t))
+      (unless complete
+        (dolist (file published)
+          (let ((previous (expand-file-name file "previous"))
+                (final (expand-file-name file destination)))
+            (if (or (file-symlink-p previous) (file-exists-p previous))
+                (rename-file previous final t)
+              (delete-file final))))))))
+
 
 (provide 'nelisp-library)
 ;;; nelisp-library.el ends here
