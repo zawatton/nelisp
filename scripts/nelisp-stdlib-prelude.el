@@ -21009,9 +21009,11 @@ With STRING, return an edited copy; otherwise edit the current buffer."
       (unless (and b e) (error "No match data, or match data corrupted"))
       ;; The matched text decides the case conversion only.  A stale buffer
       ;; match still extracts it, which signals `args-out-of-range'.
-      (let* ((matched (unless (and fixedcase (null string)
-                                   (<= (point-min) b) (<= e (point-max)))
-                        (nelisp--cc03-match-slice string n)))
+      (let* ((matched (if string
+                          (substring string b e)
+                        (unless (and fixedcase
+                                     (<= (point-min) b) (<= e (point-max)))
+                          (nelisp--cc03-match-slice string n))))
              (action (unless fixedcase (nelisp--cc03-replacement-case matched)))
              (replacement (nelisp--cc03-expand-replacement newtext literal string action)))
         (if string

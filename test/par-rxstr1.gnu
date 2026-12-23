@@ -9,6 +9,8 @@
 (replacement-options ("DOG Dog dog" "dog dog dog" "z<ab>-a" "z<a>-bb" "\\&" "-a-b" ""))
 (replacement-callback ("x x" (("a1" (0 2 0 1) "a") ("b2" (0 2 0 1) "b")) (1 2)))
 (replacement-and-capture-properties ("α!β" (left replacement right) "β" right nil))
+(replace-match-string ("LDOGR" (left new right) #("L<CAT>R" 0 1 (tag left) 6 7 (tag right)) #("L\\&R" 0 1 (tag left) 3 4 (tag right)) (1 4 1 4)))
 (split-string (redefined advised))
 (replace-regexp-in-string (redefined advised))
+(replace-match (redefined advised))
 (match-string (redefined advised))

@@ -88,9 +88,23 @@
            (get-text-property 0 'tag capture)
            (match-string 2 text)))))
 
+(let ((text (concat (propertize "L" 'tag 'left) "CAT"
+                    (propertize "R" 'tag 'right)))
+      (replacement (propertize "dog" 'tag 'new)))
+  (string-match "\\(CAT\\)" text)
+  (let ((result (replace-match replacement nil nil text 1)))
+    (par-rxstr1-print 'replace-match-string
+                      (list (substring-no-properties result)
+                            (mapcar (lambda (i) (get-text-property i 'tag result))
+                                    '(0 1 4))
+                            (replace-match "<\\1>" t nil text 1)
+                            (replace-match "\\&" t t text 1)
+                            (match-data)))))
+
 (string-match "a" "a")
 (dolist (entry '((split-string "a b" "[ ]+")
                  (replace-regexp-in-string "a" "x" "a")
+                 (replace-match "x" t t "a")
                  (match-string 0 "a")))
   (let* ((name (car entry))
          (args (cdr entry))
