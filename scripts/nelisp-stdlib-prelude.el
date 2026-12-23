@@ -22467,11 +22467,14 @@ When ANY is non-nil, only a usable pathname is needed, not search order."
 
 (defun nelisp-comp--check-availability ()
   "Settle an uncached or unavailable native compiler capability."
+  ;; Use the marker operations behind save-excursion so the prelude
+  ;; bytecode can run the protected body.
   (when (eq nelisp-comp--available 'unprobed)
     (setq nelisp-comp--available
-          (let ((saved-match-data (match-data)))
+          (let ((saved-match-data (match-data))
+                (saved-point (nelisp--point-marker)))
             (unwind-protect
-                (save-excursion
+                (unwind-protect
                   (condition-case nil
                       (when (nelisp--native-loader-p)
                         (let* ((home (getenv "NELISP_HOME"))
@@ -22490,7 +22493,8 @@ When ANY is non-nil, only a usable pathname is needed, not search order."
                                          (file-readable-p source))
                                     (locate-file "nelisp-comp" load-path suffixes))
                             (if (nelisp-comp--find-linker t) t 'no-linker))))
-                    (error nil)))
+                    (error nil))
+                  (nelisp--restore-excursion saved-point))
               (set-match-data saved-match-data)))))
   ;; GNU's guard calls this before the first compiler pass. Give that
   ;; guard the linker diagnostic while ordinary capability queries return nil.
