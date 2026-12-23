@@ -16,7 +16,7 @@
         (let* ((cache (list (expand-file-name "cache/" directory)))
                (run
                 (lambda (row form &optional path)
-                  (let* ((process-environment (copy-sequence process-environment))
+                  (let* ((launcher (if path (executable-find "env") program))
                          (stderr (expand-file-name "child.stderr" directory))
                          (setup
                           `(progn
@@ -28,11 +28,11 @@
                              (prin1 (list ',row ,form))
                              (terpri)
                              (kill-emacs 0))))
-                    (when path (setenv "PATH" path))
                     (with-temp-buffer
                       (unless
-                          (eq 0 (apply #'call-process program nil (list t stderr) nil
-                                       (append (cond (dump (list "--cold-load-from" dump))
+                          (eq 0 (apply #'call-process launcher nil (list t stderr) nil
+                                       (append (when path (list (concat "PATH=" path) program))
+                                               (cond (dump (list "--cold-load-from" dump))
                                                      ((not local) '("-Q" "--batch")))
                                                (list "--eval" (prin1-to-string setup)))))
                         (insert-file-contents stderr)
