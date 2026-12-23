@@ -722,3 +722,26 @@ The stock reader with its cold sidecar took 0.020 s and GNU Emacs took
 0.024 s for the same greeting. These timings were recorded during other
 build activity. Runtime provisioning was a separate 567.578 s operation
 against an existing unit cache. Application builds recompiled zero units.
+
+### GNU-backed hello timing
+
+The direct legacy-build census used an initially empty unit cache and then
+repeated the identical build with that cache. Times are wall-clock seconds.
+The reader preparation row is inclusive of unit compilation.
+
+| Phase | Cold | Warm |
+| --- | ---: | ---: |
+| Read source and construct the entry form | 0.000207 | 0.000273 |
+| Construct application data | 0.000012 | 0.000012 |
+| Compile the application entry adapter | not timed separately | 0.014 |
+| Prepare reader units (including cache validation and compilation) | 1664.244 | 464.358 |
+| Assemble stack maps | 3.594 | 7.277 |
+| Link ELF | 1.145 | 1.941 |
+| Frontend, compiler startup and publication (remaining wall time) | about 3.8 | about 14.7 |
+| Total `nelisp build` | 1672.798 | 488.276 |
+
+The cold run recompiled 120 runtime units. The warm run recompiled zero,
+but still prepared the reader units, generated stack maps and linked the
+ELF. The median warm overlay build of 0.537 s is about 909 times faster than
+this warm GNU-backed run. The machine was also running verification work
+during these measurements.
