@@ -3469,6 +3469,9 @@ S7.6 pin-end fixture."
 
 (defconst nelisp-eln-registration-limple-plan-blob "nelisp_limple_functions_blob")
 
+(defvar nelisp-eln-registration--load-tables :unbound
+  "Table addresses made by the load in progress, or :unbound.")
+
 (defun nelisp-eln-registration-limple-file-p (path)
   "Check whether PATH exports a NeLisp LIMPLE unit description."
   (let* ((bytes (nelisp-eln-system-loader--read-file path))
@@ -3486,12 +3489,37 @@ S7.6 pin-end fixture."
                          (- offset #x10000000000000000)
                        offset))))))
 
+(defun nelisp-eln-registration--limple-native-set-p ()
+  "Check for the version of the cached-call entry that supports assignment."
+  (let ((entry (ignore-errors (nelisp-native-load--symbol-addr "nl_native_limple_subr_v2")))
+        (argv (ignore-errors (nelisp-native-load--symbol-addr "nl_subr_argv_call"))))
+    (when (and entry (> entry 0) argv (> argv 0))
+      (let ((nelisp-eln-registration--load-tables :unbound))
+        (let ((target (nelisp-eln-registration--limple-zero-table 32)))
+          (unwind-protect
+              ;; Older dispatchers read a valid Subr descriptor and decline the
+              ;; negative argument count before looking at the argument bank.
+              (let ((owners
+                     (nelisp-eln-registration--limple-function-cells
+                      '(symbol-value) target 32
+                      (lambda (name definition)
+                        (and (subr-primitive-p definition)
+                             (equal (subr-name definition) (symbol-name name))))
+                      argv)))
+                (and (> (ptr-read-u64 target 0) 0)
+                     (= (ptr-call entry (nelisp--native-env) 0 target 0 -1 0) 4)
+                     (eq (aref owners 0) 'symbol-value)))
+            (nelisp-eln-registration--release-load-tables (list target))))))))
+
 (defun nelisp-eln-registration--limple-function-cells (names table width predicate &optional argv-base)
   "Install live function cell guards for NAMES in TABLE and return their roots."
   ;; The canonical WORDs of these symbols are held in a Lisp vector, which
   ;; the unit retains. The second half roots the captured function WORDs
   ;; themselves, including a primitive whose public value is a projection.
   (let* ((count (length names))
+         (legacy-set
+          (and argv-base (memq 'set names)
+               (nelisp-eln-registration--limple-native-set-p)))
          (roots (vconcat names (make-vector count nil)))
          (env (nelisp--native-env))
          (begin (nelisp-native-load--symbol-addr "nl_root_pin_begin_v2"))
@@ -3517,11 +3545,16 @@ S7.6 pin-end fixture."
                                    (value (ptr-read-u64 cell 0))
                                    (address (and argv-base
                                                  (nelisp-eln-registration--limple-subr-address value argv-base))))
-                              (when (or (not argv-base) (and address (> address 0)))
+                              (when (or (not argv-base) (and address (> address 0))
+                                        ;; Native assignment can use the legacy SET
+                                        ;; primitive through its checked setter entry.
+                                        (and legacy-set (eq name 'set)
+                                             (= (logand value 7) 2)))
                                 (ptr-write-u64 words (* (+ count i) 8) value)
                                 (ptr-write-u64 table (+ row 8) value)
                                 (when address
-                                  (ptr-write-u64 table (+ row 16) address)
+                                  (ptr-write-u64 table (+ row 16) address))
+                                (when argv-base
                                   (ptr-write-u64 table (+ row 24) symbol))
                                 (ptr-write-u64 table row cell)))))))
         (unless (= (ptr-call end env ticket 0 0 0 0) 1)
@@ -3536,9 +3569,6 @@ S7.6 pin-end fixture."
 ;; outside the arena, so it is never swept and never moved by compaction.
 ;; A unit stays loaded for the process lifetime; only a load that fails
 ;; before native code can run releases its tables.
-(defvar nelisp-eln-registration--load-tables :unbound
-  "Table addresses made by the load in progress, or :unbound.")
-
 (defun nelisp-eln-registration--limple-zero-table (size)
   "Return SIZE zeroed bytes outside the collected arena, 16-byte aligned."
   ;; Look the address up each time: a cached one would be wrong in a session

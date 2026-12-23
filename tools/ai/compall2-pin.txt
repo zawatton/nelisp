@@ -426,3 +426,6 @@ backtrace-frame--internal
 nelisp-comp--find-linker
 nelisp-comp--check-availability
 nelisp-eln-registration-subr-info
+# Native LIMPLE assignment capability negotiation
+nelisp-eln-registration--limple-function-cells
+nelisp-eln-registration--limple-native-set-p
