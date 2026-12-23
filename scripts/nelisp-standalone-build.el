@@ -77130,7 +77130,8 @@ remains the reference. No production hit/fallback counters are emitted."
         (if (= id 145)
             (let* ((word (if (> argc 3) 0
                            (nl_md_leaf (if (> argc 0) (ptr-read-u64 base 0) 3)
-                                       (if (> argc 1) (ptr-read-u64 base 8) 3) env))))
+                                       (if (> argc 1) (ptr-read-u64 base 8) 3)
+                                       (if (> argc 2) (ptr-read-u64 base 16) 3) env))))
               (if (= word 0) -3 (seq (ptr-write-u64 result 0 word) 0)))
           (let* ((word (nl_smd_leaf (ptr-read-u64 base 0)
                                     (if (> argc 1) (ptr-read-u64 base 8) 3) env)))

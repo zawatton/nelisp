@@ -355,6 +355,54 @@
             (lambda () (par-ms-searched) (erase-buffer)
               (list (par-ms-norm (match-data)))))
 
+;; match-data with REUSE and RESEAT: the cells are reused, new markers are
+;; made and RESEAT detaches the old ones (GNU Fmatch_data).
+(defun par-ms-reuse (integers list reseat)
+  (let* ((old (copy-sequence list))
+         (r (match-data integers list reseat)))
+    (list (eq r list) (length r) (par-ms-norm r) (par-ms-norm old)
+          (let ((same nil))
+            (dolist (m old same)
+              (when (and m (memq m r)) (setq same t)))))))
+
+(dolist (case '(("md-reuse-markers-exact" 6 nil nil) ("md-reuse-markers-short" 2 nil nil)
+                ("md-reuse-markers-long" 9 nil nil) ("md-reuse-integers" 4 t nil)
+                ("md-reseat-exact" 6 nil t) ("md-reseat-short" 2 nil t)
+                ("md-reseat-long" 9 nil t) ("md-reseat-integers" 4 t t)))
+  (par-ms-row (car case) "abcdefghij"
+              (lambda () (par-ms-searched)
+                (let* ((list (make-list (nth 1 case) 'x))
+                       (markers (match-data)))
+                  (list (par-ms-reuse (nth 2 case) list (nth 3 case))
+                        (par-ms-reuse (nth 2 case) markers (nth 3 case)))))))
+(par-ms-row "md-reseat-moves" "abcdefghij"
+            (lambda () (par-ms-searched)
+              (let* ((a (match-data)) (old (copy-sequence a))
+                     (b (match-data nil a t)))
+                (goto-char 1) (insert "XX")
+                (list (par-ms-norm old) (par-ms-norm b)))))
+(par-ms-row "md-reuse-no-reseat-old-moves" "abcdefghij"
+            (lambda () (par-ms-searched)
+              (let* ((a (match-data)) (old (copy-sequence a)))
+                (match-data nil a)
+                (goto-char 1) (insert "XX")
+                (list (par-ms-norm old) (par-ms-norm a)))))
+(par-ms-row "md-reseat-string" "abcdefghij"
+            (lambda () (par-ms-searched)
+              (let ((m (match-data)))
+                (string-match "b\\(c\\)" "abcd")
+                (let ((old (copy-sequence m)))
+                  (list (par-ms-norm (match-data nil m t)) (par-ms-norm old))))))
+(par-ms-row "md-reseat-foreign-buffer" "abcdefghij"
+            (lambda () (par-ms-searched)
+              (let ((m (list (copy-marker 3) (with-current-buffer par-ms-b (copy-marker 4))
+                             (make-marker) 7 nil)))
+                (let ((old (copy-sequence m)))
+                  (list (par-ms-norm (match-data nil m t)) (par-ms-norm old))))))
+(par-ms-row "md-reseat-nothing-searched" "abcdefghij"
+            (lambda () (let ((m (list (copy-marker 3) 5)))
+                         (list (par-ms-norm (match-data nil m t)) (length m)))))
+
 ;; looking-at.
 (defun par-ms-look (label text regexp &optional point init &rest args)
   (par-ms-row label text

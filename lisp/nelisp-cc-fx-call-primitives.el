@@ -1699,6 +1699,16 @@
                              (setq k (+ k 1))
                              (setq p (ptr-read-u64 (- next 2) 8))))))))))))))
          (if (< k 0) -1 (+ (* k 4) (+ marker found)))))
+    ;; Take MARKER out of TABLE.  The raw-array removal hashes the marker once;
+    ;; a table without synchronized direct arrays takes the `remhash' routine.
+    (defun nl_smd_unchain (marker table)
+      (let* ((h (nl_ht_fast_hdr table)))
+        (if (if (= h 0) 1
+              (/= (nl_ht_fast_rem h table marker
+                                  (- 0 (+ (sar (ptr-read-u64 h 48) 2) 101)))
+                  0))
+            (nl_ht_rem_key marker table)
+          0)))
     ;; The position of the list element in CELL (fixnum word): a marker without
     ;; a buffer counts as 0.  With RESEAT the marker leaves its buffer's chain
     ;; (the routine `remhash' ends in) and the cell is cleared, as GNU does.
@@ -1715,7 +1725,7 @@
                 (if (= buf 3) 0
                   (let* ((table (ptr-read-u64 (- buf 6) 48)))
                     (seq
-                     (if (= table 3) 0 (nl_ht_rem_key w table))
+                     (if (= table 3) 0 (nl_smd_unchain w table))
                      (wf_dirty_escape)
                      (ptr-write-u64 r 16 3))))
                 (wf_dirty_fx_object cell)
@@ -1963,9 +1973,61 @@
                     (if (< k 0) 0
                       (nl_md_marker_list caps n buffer
                                          (if (= k 0) 3 (nl_md_table buffer))))))))))))
+    ;; REUSE (GNU Fmatch_data): a proper list whose cells receive the result,
+    ;; extended when it is too short.  With RESEAT its markers are detached
+    ;; first, so each marker must be one `nl_smd_read' accepts.
+    (defun nl_md_reusable_p (reuse reseat)
+      (let* ((p reuse) (cells 0) (ok 1))
+        (seq
+         (while (if (= ok 1) (= (logand p 7) 2) 0)
+           (let* ((w (ptr-read-u64 (- p 2) 0)))
+             (seq
+              (if (= reseat 3) 0
+                (if (/= (logand w 7) 6) 0
+                  (if (= (nl_smd_marker_p w) 0) 0
+                    (if (= (nl_smd_position_p w) 1) 0 (setq ok 0)))))
+              (setq cells (+ cells 1))
+              (if (> cells 128) (setq ok 0) 0)
+              (setq p (ptr-read-u64 (- p 2) 8)))))
+         (if (= p 3) ok 0))))
+    (defun nl_md_detach (reuse)
+      (let* ((p reuse))
+        (seq
+         (while (= (logand p 7) 2)
+           (let* ((w (ptr-read-u64 (- p 2) 0)))
+             (seq
+              (if (/= (logand w 7) 6) 0
+                (if (= (nl_smd_marker_p w) 0) 0 (nl_smd_read p 1 0)))
+              (setq p (ptr-read-u64 (- p 2) 8)))))
+         0)))
+    ;; Store the list DATA into the cells of REUSE and answer REUSE.
+    (defun nl_md_fill (reuse data)
+      (let* ((p reuse) (d data) (last 0))
+        (seq
+         (while (= (logand p 7) 2)
+           (seq
+            (wf_dirty_fx_object p)
+            (if (= d 3) (ptr-write-u64 (- p 2) 0 3)
+              (seq (ptr-write-u64 (- p 2) 0 (ptr-read-u64 (- d 2) 0))
+                   (setq d (ptr-read-u64 (- d 2) 8))))
+            (setq last p)
+            (setq p (ptr-read-u64 (- p 2) 8))))
+         (if (= d 3) 0
+           (seq (wf_dirty_fx_cdr last) (ptr-write-u64 (- last 2) 8 d)))
+         reuse)))
+    ;; A nil result still empties the cells of REUSE, as GNU does; a decline
+    ;; of `nl_md_leaf' goes to the Lisp reference.  `nl_md_leaf' writes nothing to REUSE, so a decline is clean.
+    (defun nl_md_reused (integers reuse reseat env)
+      (if (= (nl_md_reusable_p reuse reseat) 0) 0
+        (let* ((data (nl_md_leaf integers 3 3 env)))
+          (if (if (= data 3) 0 (/= (logand data 7) 2)) 0
+            (seq
+             (if (= reseat 3) 0 (nl_md_detach reuse))
+             (nl_md_fill reuse data))))))
     ;; The list, or 0 with nothing done.
-    (defun nl_md_leaf (integers reuse env)
-      (if (/= reuse 3) 0
+    (defun nl_md_leaf (integers reuse reseat env)
+      (if (/= reuse 3)
+          (if (= (logand reuse 7) 2) (nl_md_reused integers reuse reseat env) 0)
         (if (= (nl_sym_direct_env_p env) 0) 0
           (if (= (nl_smd_symbols 0) 0) 0
             (let* ((caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
@@ -1990,15 +2052,16 @@
                           0)))))
                 0))))))
     (defun nl_md_w (args env)
-      (let* ((integers 3) (reuse 3) (rest args) (argc 0))
+      (let* ((integers 3) (reuse 3) (reseat 3) (rest args) (argc 0))
         (seq
          (while (= (logand rest 7) 2)
            (seq
             (if (= argc 0) (setq integers (ptr-read-u64 (- rest 2) 0))
-              (if (= argc 1) (setq reuse (ptr-read-u64 (- rest 2) 0)) 0))
+              (if (= argc 1) (setq reuse (ptr-read-u64 (- rest 2) 0))
+                (if (= argc 2) (setq reseat (ptr-read-u64 (- rest 2) 0)) 0)))
             (setq argc (+ argc 1))
             (setq rest (ptr-read-u64 (- rest 2) 8))))
-         (let* ((v (if (> argc 3) 0 (nl_md_leaf integers reuse env))))
+         (let* ((v (if (> argc 3) 0 (nl_md_leaf integers reuse reseat env))))
            (if (= v 0)
                (let* ((buf (alloc-bytes 32 8)))
                  (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 7017784045718495597) (ptr-write-u64 (+ buf 16) 0 8243107278864867700) (ptr-write-u64 (+ buf 24) 0 1701015141)
