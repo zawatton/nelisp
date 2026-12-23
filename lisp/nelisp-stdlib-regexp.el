@@ -4594,8 +4594,14 @@ char-table was written, so a raw `aset' on a syntax table is seen.")
   "Return (PROGRAM . GROUPS) for RE with syntax reads or a syntax bitmap.
 Include word/symbol assertions: a buffer route can decline before the
 string fallback, whose subject has independently checked syntax properties."
-  (nlre--nat-cache-entry re (if fold nlre--nat-cprogs-fold nlre--nat-cprogs)
-                         fold nil t t))
+  (let ((table (if fold nlre--nat-cprogs-fold nlre--nat-cprogs))
+        (last nlre--nat-last))
+    ;; A three-slot entry reads the current maps during matching. Only a
+    ;; larger entry embeds a syntax bitmap and must validate its table.
+    (if (and last (= (length last) 3) (eq table (aref last 0))
+             (equal re (aref last 1)))
+        (aref last 2)
+      (nlre--nat-cache-entry re table fold nil t t))))
 
 (defconst nlre--nat-proof-widths
   [1 2 3 1 34 1 1 1 1 2 3 2 2 3 2 0 1 1 1 1 1 1 3 3 33 1 4 2 4 0 0 0 0 0 2 35]
