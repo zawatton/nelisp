@@ -4405,15 +4405,20 @@ off here.  The registers are read again after the before hooks."
 (defun emacs-buffer-builtins--replace-match-around
     (newtext &optional fixedcase literal string subexp)
   "`replace-match' with GNU's read-only check, change hooks and match data."
-  (unless (and fixedcase (null literal) (null string) (null subexp)
-               (nelisp--replace-match-same-capture newtext))
+  (if (or string
+          (and fixedcase (null literal) (null subexp)
+               (nelisp--replace-match-same-capture newtext)))
+      ;; Strings need no buffer work; a replacement by the captured text is done.
+      (and string
+           (emacs-buffer-builtins--primitive-replace-match
+            newtext fixedcase literal string subexp))
     (let* ((sub (or subexp 0))
-           (b (and (null string) (match-beginning sub)))
-           (e (and (null string) (match-end sub))))
+           (b (match-beginning sub))
+           (e (match-end sub)))
       (if (not (and (integerp b) (integerp e)
                     (<= (point-min) (min b e)) (<= (max b e) (point-max))))
           (emacs-buffer-builtins--primitive-replace-match
-           newtext fixedcase literal string subexp)
+           newtext fixedcase literal nil subexp)
         (let* ((lo (min b e)) (hi (max b e))
                ;; A before hook may edit elsewhere; only then measure the whole
                ;; buffer, else point ends HI plus the size change.
