@@ -3310,6 +3310,7 @@ the region."
                 rest (cdr rest))))
       boxes)))
 (defvar emacs-window--decorations-dirty)
+(defvar emacs-window--any-decoration)
 
 ;; The frame's fringe widths while a painter has the two fringe variables
 ;; bound to one window's widths.
@@ -4088,16 +4089,21 @@ Rows already painted keep their old background until a full paint."
 
 (defun nelisp-gui-pango--window-fringes (&optional window)
   "GNU `window-fringes' for XCB windows: (LEFT RIGHT OUTSIDE PERSISTENT)."
-  (let ((result (funcall nelisp-gui-pango--native-window-fringes window))
-        (window (or window (selected-window))))
-    (if (nelisp-gui-pango--gui-frame-p (window-frame window))
-        (let ((geometry (nelisp-gui-pango--window-decorations
-                         window (nelisp-gui-pango--current-frame)))
-              (settings (emacs-window--fringe-settings window)))
-          (list (plist-get geometry :left-fringe)
-                (plist-get geometry :right-fringe)
-                (nth 2 settings) (nth 3 settings)))
-      result)))
+  (let ((live (or window (selected-window))))
+    (cond
+     ((not (nelisp-gui-pango--gui-frame-p (window-frame live)))
+      (funcall nelisp-gui-pango--native-window-fringes window))
+     ((not emacs-window--any-decoration)
+      ;; No window has settings of its own: the frame's widths.
+      (list nelisp-gui-pango-left-fringe nelisp-gui-pango-right-fringe
+            nil nil))
+     (t
+      (let ((geometry (nelisp-gui-pango--window-decorations
+                       live (nelisp-gui-pango--current-frame)))
+            (settings (emacs-window--fringe-settings live)))
+        (list (plist-get geometry :left-fringe)
+              (plist-get geometry :right-fringe)
+              (nth 2 settings) (nth 3 settings)))))))
 
 (defun nelisp-gui-pango--install-query (symbol function saved)
   "Install FUNCTION for SYMBOL while preserving its pre-GUI definition in SAVED."
