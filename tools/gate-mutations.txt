@@ -1428,7 +1428,11 @@ standalone-string-block-leak-smoke|lisp/nelisp-cc-string-blocks.el|s#(or (= tb 0
 # bump) from running, so every line's wrapped form and its literal strings stay
 # cached and live.  RED: live arena bytes grow ~1 KiB per eval (about 40 KiB
 # over 40 batches against a 16 KiB bound) and RSS grows one string block per batch.
-standalone-string-block-leak-smoke|scripts/nelisp-standalone-build.el|/The REPL keeps a conservative stack pin on every GC/,/epoch) 1)))$/s/(atomic-fetch-add (data-addr nl_mxcache_epoch) 1)))$/(atomic-fetch-add (data-addr nl_mxcache_epoch) 0)))/|the REPL no longer invalidates the macro-expansion cache per line, so each line's literals stay live
+# Retired 2026-12-25: "the REPL no longer advances the macro-expansion cache epoch
+# per line".  A REPL line is macro-expanded before it is evaluated, so its forms
+# hardly reach that cache any more (one nl_mxcache_store hit in six lines that
+# each define and call a macro), and without the epoch step the live bytes grow
+# by the same 648 B over 40 lines.  The row above still covers the leak itself.
 
 # tier-check-contract (2026-12-16): inject a subr -> tree demotion in the
 # candidate TSV. This exercises the production comparator without replacing
