@@ -470,3 +470,4 @@ nelisp--replace-match-same-capture	native-review	Minimal native surface clause 1
 nelisp--match-beginning-words	native-review	Minimal native surface clause 1 (tagged capture register reads for match-beginning).
 nelisp--match-end-words	native-review	Minimal native surface clause 1 (tagged capture register reads for match-end).
 nelisp--syntax-plain-subject	native-review	Clause 1: read the gap buffer's current text memo or ASCII backing store without copying it.
+nelisp--gb-replace-plain	native-review	Minimal native surface clause 1 and 3 (gap record and raw storage). Lisp reference: nelisp--replace-match-region after decline.

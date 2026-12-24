@@ -559,3 +559,9 @@ rxcall-forward-japanese-word	20000	43049	verify
 rxcall-forward-emoji-ascii	20000	15194	verify
 rxcall-forward-emoji-word	20000	37843	verify
 rxcall-replace	20000	157367	verify
+# replm1 rows measured on origin/lane/speed-base-r181 with Callgrind.
+replm-literal	2012	585835	verify
+replm-regexp	2000	229237	verify
+replm-case	2012	662498	verify
+bufmodp	20000	19201	verify
+flush-lines-el	190	1073068	verify

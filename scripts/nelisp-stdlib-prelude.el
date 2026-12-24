@@ -13190,44 +13190,52 @@ new text.  Point ends after TEXT."
 
 (defun nelisp--replace-match-region (b e replacement)
   "Replace the buffer text [B, E) with REPLACEMENT for `replace-match'.
-The text goes through a deletion and an insertion; markers and the undo list
-are then left as GNU `replace_range' leaves them.  Point ends after it."
-  (let* ((buffer nelisp--current-buffer)
-         (size (buffer-size))
-         (point (point))
-         (new (length replacement))
-         (delta (- new (- e b)))
-         (undo buffer-undo-list)
-         (unmodified (not (buffer-modified-p)))
-         (tick (nelisp-buffer-tick buffer))
-         (moves nil))
-    (when (nelisp-buffer-markers buffer)
-      (nelisp-buffer--do-markers (marker buffer)
-        (let ((pos (aref marker 2)))
-          (when (and (<= b pos) (<= pos e))
-            (push (cons marker (cond ((>= pos e) (+ b new)) (t b))) moves)))))
-    (if (nelisp-buffer-overlays buffer)
-        (nelisp-ov--replace-range buffer b e replacement)
-      (goto-char b)
-      (delete-region b e)
-      (insert replacement))
-    ;; A change function that edited the buffer leaves both as they are.
-    (when (and (eq buffer nelisp--current-buffer)
-               (= (buffer-size) (+ size delta)))
-      (while moves
-        (aset (car (car moves)) 2 (cdr (car moves)))
-        (setq moves (cdr moves)))
-      ;; insdel.c replace_range makes one increment for the deleted and the
-      ;; inserted characters together.  The new tick can equal the one between
-      ;; the two edits, so drop the text cached under it.
-      (when (or (< b e) (> new 0))
-        (let ((now (nelisp-buffer-tick buffer)))
-          (setf (nelisp-buffer-tick buffer)
-                (+ tick (nelisp--case-modiff-ticks (+ (- e b) new))))
-          (setf (nelisp-buffer-tcache buffer) nil)
-          (nelisp--syntax-keys-shift buffer now 0 0)))
-      (when (and (listp undo) (listp buffer-undo-list) (or (< b e) (> new 0)))
-        (nelisp--replace-match-undo b e new point undo unmodified)))))
+The replacement leaves point at the end of REPLACEMENT.
+The caller owns the change hooks and may own the undo records."
+  (if (and (eq buffer-undo-list t)
+           inhibit-modification-hooks
+           (not (bound-and-true-p buffer-read-only))
+           (not (bound-and-true-p emacs-buffer-builtins--indirect-made))
+           (not (bound-and-true-p combine-after-change-calls))
+           (not (gethash replacement nelisp--tp-string-properties))
+           (nelisp--gb-replace-plain nelisp--current-buffer b e replacement))
+      nil
+    (let* ((buffer nelisp--current-buffer)
+           (size (buffer-size))
+           (new (length replacement))
+           (delta (- new (- e b)))
+           (undo buffer-undo-list)
+           (point (and (listp undo) (point)))
+           (unmodified (and (listp undo) (not (buffer-modified-p))))
+           (tick (nelisp-buffer-tick buffer))
+           (moves nil))
+      (when (nelisp-buffer-markers buffer)
+        (nelisp-buffer--do-markers (marker buffer)
+          (let ((pos (aref marker 2)))
+            (when (and (<= b pos) (<= pos e))
+              (push (cons marker (cond ((>= pos e) (+ b new)) (t b))) moves)))))
+      (if (nelisp-buffer-overlays buffer)
+          (nelisp-ov--replace-range buffer b e replacement)
+        (goto-char b)
+        (delete-region b e)
+        (insert replacement))
+      ;; A change function that edited the buffer leaves both as they are.
+      (when (and (eq buffer nelisp--current-buffer)
+                 (= (buffer-size) (+ size delta)))
+        (while moves
+          (aset (car (car moves)) 2 (cdr (car moves)))
+          (setq moves (cdr moves)))
+        ;; insdel.c replace_range makes one increment for the deleted and the
+        ;; inserted characters together.  The new tick can equal the one between
+        ;; the two edits, so drop the text cached under it.
+        (when (or (< b e) (> new 0))
+          (let ((now (nelisp-buffer-tick buffer)))
+            (setf (nelisp-buffer-tick buffer)
+                  (+ tick (nelisp--case-modiff-ticks (+ (- e b) new))))
+            (setf (nelisp-buffer-tcache buffer) nil)
+            (nelisp--syntax-keys-shift buffer now 0 0)))
+        (when (and (listp undo) (listp buffer-undo-list) (or (< b e) (> new 0)))
+          (nelisp--replace-match-undo b e new point undo unmodified))))))
 
 (defun nelisp--replace-match-undo (b e new point tail unmodified)
   "Rewrite the records above TAIL for the replacement of [B, E) by NEW characters.
@@ -13693,6 +13701,10 @@ multibyte buffer takes ASCII only here); else UTF-8 text, well-formed or ASCII o
   (fset 'nelisp--gb-move (symbol-function 'nelisp--gb-move-reference)))
 (unless (fboundp 'nelisp--gb-reserve)
   (fset 'nelisp--gb-reserve (symbol-function 'nelisp--gb-reserve-reference)))
+(unless (fboundp 'nelisp--gb-replace-plain)
+  (defun nelisp--gb-replace-plain (_buffer _from _to _replacement)
+    ;; The Lisp reference edit runs when this optional optimization declines.
+    nil))
 (unless (fboundp 'nelisp--gb-insert)
   (fset 'nelisp--gb-insert (symbol-function 'nelisp--gb-insert-reference)))
 (unless (fboundp 'nelisp--gb-delete)
