@@ -37553,7 +37553,7 @@ out-of-range keys admitted by direct substrate mutation."
         (while (< shift 24)
           (setq cursor pairs)
           (while cursor
-            (setq index (logand (lsh (car (car cursor)) (- shift)) 255))
+            (setq index (logand (ash (car (car cursor)) (- shift)) 255))
             (setq next (cdr cursor))
             (setcdr cursor (aref buckets index))
             (aset buckets index cursor)

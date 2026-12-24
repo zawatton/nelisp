@@ -4,9 +4,10 @@
 
 (defun nelisp-deflate--integer (bytes position width little-endian)
   (let ((value 0))
-    (dotimes (i width value)
+    (dotimes (i width)
       (setq value (+ (ash value 8)
-                     (aref bytes (+ position (if little-endian (- width i 1) i))))))))
+                     (aref bytes (+ position (if little-endian (- width i 1) i))))))
+    value))
 
 (defun nelisp-deflate--crc32 (bytes end)
   (let ((crc #xffffffff))

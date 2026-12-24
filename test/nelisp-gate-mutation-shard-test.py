@@ -17,7 +17,11 @@ ROOT = Path(__file__).resolve().parents[1]
 AWK = Path(os.environ.get("NELISP_SHARD_AWK_UNDER_TEST", ROOT / "tools/gate-mutation-shard.awk"))
 TABLE = ROOT / "tools/gate-mutations.txt"
 WEIGHTS = ROOT / "tools/gate-mutation-weights.txt"
-MAX_SHARD_SECONDS_12 = 1650
+# The 5400 s shard budget less the 1200 s estimate a last rebuild row needs to
+# start, with 100 s to spare.  Raised from 1650 on 2026-12-25: the measured sum
+# of all rows went from 19485 s to 44071 s, because an injected reader build
+# now costs 400-800 s on a CI runner.  Lower it when that build gets faster.
+MAX_SHARD_SECONDS_12 = 4100
 
 
 def table_rows():

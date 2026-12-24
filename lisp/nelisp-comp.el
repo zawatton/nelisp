@@ -1,5 +1,11 @@
 ;;; nelisp-comp.el --- Runtime bridge for GNU comp.el -*- lexical-binding: t; -*-
 
+;; Owned by GNU comp.el.
+(defvar comp-passes)
+(declare-function comp--spill-lap "comp" (input))
+(declare-function comp--final "comp" (_))
+(declare-function comp--write-bytecode-file "comp" (eln-file))
+
 (defun nelisp-emacs-lisp-native-compile-and-load ()
   "Compile the current buffer's file and load its native artifact."
   (interactive nil emacs-lisp-mode)

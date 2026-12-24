@@ -149,5 +149,42 @@ reach, which is how the macOS stage-d leg overflowed."
       (should (> unhoisted (* 2 n)))
       (should (> unhoisted (* 100 hoisted))))))
 
+;; The macOS leg failed with :adr-out-of-range -1671980 once one unit's text
+;; passed 1 MiB between an `addr-of' and its function (2026-12-25).
+(defun nelisp-arm64-range-test--adr-far-target (bytes slot)
+  "Return the address the three-word load at SLOT of BYTES computes."
+  (let* ((word (lambda (at) (let ((v 0)) (dotimes (i 4 v) (setq v (logior v (ash (aref bytes (+ at i)) (* 8 i))))))))
+         (adr (funcall word slot))
+         (imm (logior (logand (ash adr -29) 3) (ash (logand (ash adr -5) #x7FFFF) 2)))
+         (address (+ slot (if (>= imm (ash 1 20)) (- imm (ash 1 21)) imm))))
+    (should (= (logand adr #x9F00001F) #x10000003))
+    (dolist (at (list (+ slot 4) (+ slot 8)) address)
+      (let* ((w (funcall word at)) (step (ash (logand (ash w -10) #xFFF) 12)))
+        ;; ADD or SUB (immediate), 64 bit, LSL #12, x3 to x3.
+        (should (memq (logand w #xFFC003FF) '(#x91400063 #xD1400063)))
+        (setq address (if (= (logand w #xFFC00000) #xD1400000) (- address step) (+ address step)))))))
+
+(ert-deftest nelisp-arm64-adr-far-reaches-past-one-mebibyte ()
+  (dolist (distance '(0 12 4092 4096 1048576 1671980 16773120 16777216 30000000))
+    (dolist (disp (list distance (- distance)))
+      ;; ADR x3 with an empty immediate, then the two words to fill in.
+      (let ((vec (vector 3 0 0 #x10 0 0 0 0 0 0 0 0)))
+        (nelisp-asm-arm64-patch-adr-far vec 0 disp)
+        (should (= (nelisp-arm64-range-test--adr-far-target vec 0) disp))))))
+
+(ert-deftest nelisp-arm64-adr-far-rejects-what-it-cannot-reach ()
+  (should-error (nelisp-asm-arm64-patch-adr-far (make-vector 12 0) 0 (ash 1 26))
+                :type 'nelisp-asm-arm64-error))
+
+(ert-deftest nelisp-arm64-addr-of-uses-the-far-load ()
+  "Both fixup resolvers agree on a unit that takes a function's address."
+  (let ((buf (nelisp-asm-arm64-make-buffer)))
+    (nelisp-asm-arm64-define-label buf 'f)
+    (nelisp-asm-arm64--emit-word buf 0)
+    (nelisp-asm-arm64-adr-far buf 'x3 'f)
+    (let ((linked (car (nelisp-standalone--arm64-link-unit-text+relocs buf))))
+      (should (= (nelisp-arm64-range-test--adr-far-target linked 4) 0))
+      (should (equal linked (nelisp-asm-arm64-resolve-fixups buf))))))
+
 (provide 'nelisp-arm64-branch-range-test)
 ;;; nelisp-arm64-branch-range-test.el ends here

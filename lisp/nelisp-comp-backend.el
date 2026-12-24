@@ -7,6 +7,9 @@
 (require 'nelisp-eln-limple-handlers)
 (require 'nelisp-comp-handler-lowering)
 
+;; Owned by emacs-parity-core-vars.el.
+(defvar nelisp--eln-abi-hash)
+
 (defvar nelisp-comp-backend--operator-lowerers nil)
 (nelisp-comp-handler-lowering-register)
 

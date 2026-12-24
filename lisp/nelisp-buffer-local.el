@@ -15,6 +15,9 @@
 (declare-function nelisp--record-ref "nelisp-runtime")
 (declare-function nelisp-native-load--symbol-addr "nelisp-runtime")
 
+;; Owned by scripts/nelisp-stdlib-prelude.el.
+(defvar nelisp-buffer-local--owned)
+
 (defvar nelisp-buffer-local--mirror nil)
 (defvar nelisp-buffer-local--serial 0)
 (defvar nelisp-buffer-local--root-api-indices nil

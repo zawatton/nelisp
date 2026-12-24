@@ -28,6 +28,9 @@
 (declare-function nelisp-buffer-blen "ext:nelisp-runtime")
 (declare-function nelisp-buffer-len "ext:nelisp-runtime")
 (declare-function nl-write-file "ext:nelisp-runtime")
+(declare-function nelisp--lh-req "ext:nelisp-standalone-build" (feature))
+(declare-function nelisp--gc-pressure "ext:nelisp-runtime" ())
+
 (defvar nelisp--tp-string-properties)
 
 (defun list (&rest args) args)

@@ -170,8 +170,14 @@ show_rebuild_tail() {
 # target/gate-mutation-logs/ (redirected into the file, not through a pipe,
 # so $! and the exit code stay those of timeout).  Nothing extra is printed
 # for a successful build.  $1 optionally names the context for the header.
+# An injected defect can stop the build at its last step, the cold image dump
+# (a GC or hash-table defect makes the dumper refuse or crash), after the
+# binary itself was linked.  The row's gate then never saw the defect.  With
+# rebuild_injected=1 the second attempt of such a build leaves the image out,
+# so the gate judges the binary; a clean build never gets this.
+rebuild_injected=0
 rebuild_checked() {
-  local attempt rc t0 context blog safe
+  local attempt rc t0 context blog safe cold_env=NELISP_GATE_MUTATION_COLD_IMAGE=1
   context="${1:-gate ${gate:-<none>}, file ${file:-<none>}}"
   rebuild_timed_out=0
   mkdir -p target/gate-mutation-logs
@@ -182,13 +188,25 @@ rebuild_checked() {
     blog="target/gate-mutation-logs/rebuild-$rebuild_seq-$safe-attempt$attempt.log"
     if [ -n "$rebuild_cache_dir" ]; then
       env "NELISP_STANDALONE_UNIT_CACHE_DIR=$rebuild_cache_dir" "NELISP_VERSION=$baseline_version" \
+        "$cold_env" \
         timeout --kill-after=10s "$build_timeout" make standalone-reader $MUTATION_TARGET_ARG >"$blog" 2>&1 &
     else
       timeout --kill-after=10s "$build_timeout" make standalone-reader $MUTATION_TARGET_ARG >"$blog" 2>&1 &
     fi
     wait_bounded $!
     rc=$?
-    [ "$rc" -eq 0 ] && return 0
+    if [ "$rc" -eq 0 ]; then
+      # The stamp decides by content and the build may keep an unchanged
+      # output file, but binary-size-ratchet compares mtimes and an earlier
+      # row's restore gave its source the current time.
+      [ ! -f target/nelisp ] || touch target/nelisp
+      return 0
+    fi
+    if [ "$rebuild_injected" = 1 ] && [ "$attempt" = 1 ] &&
+       grep -aq 'Cold image dump exited with status' "$blog"; then
+      echo "  $context: the injection breaks the cold image dump; rebuilding without the image"
+      cold_env=NELISP_STANDALONE_COLD_IMAGE=0
+    fi
     if { [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; } && [ $((SECONDS - t0)) -ge "$build_timeout" ]; then
       rebuild_timed_out=1
       show_rebuild_tail "$context, TIMEOUT after ${build_timeout}s, attempt $attempt" "$blog"
@@ -988,6 +1006,12 @@ while IFS='|' read -r gate file expr what scope; do
   fi
   if [ -n "$shard_budget" ]; then
     row_worst=$(row_worst_case "$gate" "$file")
+    # A row with a measured time is charged three times that (at least 600 s)
+    # when this is less than the estimate of its class.
+    row_measured=$(LC_ALL=C awk -F'\t' -v key="$(sed -n "${row_index}p" "$row_keys_file")" \
+      '!/^#/ && key != "" && $1 == key { m = 3 * $2; print (m < 600 ? 600 : m); exit }' \
+      tools/gate-mutation-weights.txt 2>/dev/null || true)
+    if [ -n "$row_measured" ] && [ "$row_measured" -lt "$row_worst" ]; then row_worst=$row_measured; fi
     # Per-row check, no latch: an expensive row that does not fit must not
     # stop cheaper rows after it from running.
     if [ $((SECONDS + row_worst)) -gt "$shard_budget" ]; then
@@ -1138,7 +1162,9 @@ while IFS='|' read -r gate file expr what scope; do
     continue
   fi
   if row_rebuilds "$gate" "$file"; then
+    rebuild_injected=1
     if ! { unit_scratch_make && rebuild_checked; }; then
+      rebuild_injected=0
       unit_scratch_drop
       if [ "$rebuild_timed_out" = 1 ]; then
         echo "  $gate: TIMEOUT (rebuild with injection after ${build_timeout}s; file $file)"
@@ -1153,6 +1179,7 @@ while IFS='|' read -r gate file expr what scope; do
       restore_clean_binary "after the failed injected build, gate $gate" || binary_dirty=1
       continue
     fi
+    rebuild_injected=0
     unit_scratch_drop
     if [ "$baseline_ready" = 1 ] && ! file_in_key_dirs "$file"; then
       echo "  $gate: injection check skipped ($file is a stamp KEY_FILE; it need not change the build output)"
@@ -1294,7 +1321,7 @@ while IFS='|' read -r gate file expr what scope; do
       echo "  $gate: SKIP (gate not runnable on this host: $skip_after)"
       skipped=$((skipped+1))
     else
-      echo "  $gate: STAYED GREEN BY SKIPPING once the defect landed -- the clean tree does not skip for the same reason, so the injection itself trips the skip path and hides behind it ($what)"
+      echo "  $gate: STAYED GREEN BY SKIPPING once the defect landed -- the clean tree does not skip for the same reason, so the injection itself trips the skip path and hides behind it ($what); skip reason: $skip_after"
       failed=$((failed+1))
     fi
     rm -f "$backup"

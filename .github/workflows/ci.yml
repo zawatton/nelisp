@@ -832,7 +832,11 @@ jobs:
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && steps.vscode-npm.outcome == 'success' && steps.vscode-xvfb.outcome == 'success' && (runner.os == 'Linux') }}
         working-directory: editors/vscode
         shell: bash
-        run: xvfb-run -a npm run test:package
+        # `nelisp build' packages a prebuilt application runtime; a source
+        # checkout makes it once with this target.
+        run: |
+          make -C ../.. project-runtime EMACS=emacs
+          xvfb-run -a npm run test:package
       - name: "Package HTTPS acquisition and cache contracts (tools/ai/nelisp-ai.sh gate package-store); no runtime build"
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
         shell: bash

@@ -57,6 +57,7 @@ if [[ -z "$reuse" ]]; then
     TMPDIR="$out/tmp" XDG_CACHE_HOME="$out/xdg-cache" \
       NELISP_STANDALONE_TARGET=windows-x86_64 \
       NELISP_STANDALONE_NATIVE_COMPILER_COLD=0 NELISP_STANDALONE_COLD_IMAGE=0 \
+      NELISP_STANDALONE_UNIT_CACHE_DIR="$out/unit-cache" \
       NELISP_STANDALONE_READER_OUTPUT="$dist/bin/nelisp.exe" \
       "$emacs" --batch -Q -L lisp -L src -L scripts \
         --eval '(setq load-prefer-newer t)' \

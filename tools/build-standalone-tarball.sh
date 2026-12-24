@@ -140,8 +140,14 @@ case "$(uname -s)" in
 ;;; record-reads.el -*- lexical-binding: t -*-
 (let ((log (getenv "NELISP_TARBALL_READ_LOG")))
   (when log
+    (defvar nelisp-tarball--hashing nil)
+    ;; This one reads every vendored source only to hash it, to decide whether
+    ;; a bake can be skipped.  Those reads need no file in the bundle.
+    (advice-add 'nelisp-standalone-cachekey-bake-input-digest :around
+                (lambda (fn &rest args)
+                  (let ((nelisp-tarball--hashing t)) (apply fn args))))
     (let ((record (lambda (file)
-                    (when (stringp file)
+                    (when (and (stringp file) (not nelisp-tarball--hashing))
                       (write-region (concat (expand-file-name file) "\n") nil log t 'silent)))))
       (dolist (fn '(insert-file-contents insert-file-contents-literally))
         (advice-add fn :before (lambda (file &rest _) (funcall record file))))
