@@ -41080,6 +41080,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((k (ptr-read-u64 st 0)))
         (if (<= k 0) 0 (seq (ptr-write-u64 st 0 (- k 1)) 1))))
     (defun bf_pf_nv (w) (if (= w 3) 1 (if (= w 2) 1 0)))
+    ;; Print-length is a declared special. A plain symbol cell already holds
+    ;; its live shallow binding. Localized and aliased controls go through
+    ;; the usual lookup, as do environments with deep bindings.
+    (defun bf_pf_length_w (env)
+      (let* ((sym (nl_word_canon 'print-length))
+             (value (if (if (= (logand sym 7) 6)
+                            (/= (logand (ptr-read-u64 (- sym 6) 0) 16384) 0) 0)
+                        (extern-call nl_gv_fast env sym) -1)))
+        (if (= value -1) (nl_env_lookup_val_w 'print-length env 0) value)))
     ;; Nonzero when the native printer may run, answered once per call and kept
     ;; in ST slot 1: 1 = every variable the prelude printer honours is at its
     ;; default; 16 + F = the only non-default variables are print-escape-nonascii,
@@ -41090,20 +41099,22 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_pf_vars_ok (env st)
       (let* ((s (ptr-read-u64 st 8)))
         (if (/= s 0) (if (= s 2) 0 1)
-          (let* ((ok (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-length env 0)) 0) 0
+          (let* ((ok (if (= (bf_pf_nv (bf_pf_length_w env)) 0) 0
                        (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-level env 0)) 0) 0
                        (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-circle env 0)) 0) 0
                        (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-control-characters env 0)) 0) 0
-                       (bf_pf_nv (nl_env_lookup_val_w 'print-integers-as-characters env 0)))))))
-                 (asc (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-nonascii env 0)) 0) 1
-                        (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-multibyte env 0)) 0) 1 0)))
-                 (gen (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-gensym env 0)) 0) 2 0))
-                 (noquote (if (= (nl_env_lookup_val_w 'print-quoted env 0) 3) 4 0))
-                 (newlines (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-newlines env 0)) 0) 8 0))
-                 (flags (+ (+ asc gen) (+ noquote newlines))))
-            (seq (ptr-write-u64 st 24 (nl_env_lookup_val_w 'float-output-format env 0))
-                 (ptr-write-u64 st 8 (if (= ok 1) (if (= flags 0) 1 (+ 16 flags)) 2))
-                 ok)))))
+                       (bf_pf_nv (nl_env_lookup_val_w 'print-integers-as-characters env 0))))))))
+            (if (= ok 0)
+                (seq (ptr-write-u64 st 8 2) 0)
+              (let* ((asc (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-nonascii env 0)) 0) 1
+                            (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-multibyte env 0)) 0) 1 0)))
+                     (gen (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-gensym env 0)) 0) 2 0))
+                     (noquote (if (= (nl_env_lookup_val_w 'print-quoted env 0) 3) 4 0))
+                     (newlines (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-newlines env 0)) 0) 8 0))
+                     (flags (+ (+ asc gen) (+ noquote newlines))))
+                (seq (ptr-write-u64 st 24 (nl_env_lookup_val_w 'float-output-format env 0))
+                     (ptr-write-u64 st 8 (if (= flags 0) 1 (+ 16 flags)))
+                     1)))))))
     ;; 1 when the cached mode requires pure-ASCII strings.
     (defun bf_pf_strict_ascii_p (st)
       (let* ((m (ptr-read-u64 st 8)))
