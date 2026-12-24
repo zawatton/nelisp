@@ -260,7 +260,8 @@ shadow would mask codegen bugs."
 
 (defun nelisp-asm-arm64-emit-fixup (buf slot-offset label type)
   "Record a 4-byte arm64 branch fixup at SLOT-OFFSET against LABEL.
-TYPE is one of `b26' / `bl26' / `b19' / `adr21'.  `b26'/`bl26' share
+TYPE is one of `b26' / `bl26' / `b19' / `adr21' / `adr-far' (see
+`nelisp-asm-arm64-patch-adr-far').  `b26'/`bl26' share
 a 26-bit immediate field at the low end of the instruction word
 (= base 0x14000000 for B, 0x94000000 for BL).  `b19' is for
 `B.cond' instructions (= base 0x54000000) where the 19-bit signed
@@ -271,7 +272,7 @@ computes the appropriate imm field at finalize time and ORs it
 into the existing constant base already written; the caller is
 responsible for emitting the 4-byte placeholder (= base only,
 imm field = 0) before recording the fixup."
-  (unless (memq type '(b26 bl26 b19 adr21))
+  (unless (memq type '(b26 bl26 b19 adr21 adr-far))
     (signal 'nelisp-asm-arm64-error
             (list :unknown-fixup-type type)))
   (let* ((plist (nelisp-asm-arm64--unwrap buf))
@@ -368,6 +369,27 @@ externalized."
     (nelisp-asm-arm64--rewrap buf plist)
     n))
 
+(defun nelisp-asm-arm64-patch-adr-far (vec slot disp)
+  "Fill the three words of an `adr-far' load at SLOT of VEC for DISP bytes.
+They are ADR, then ADD/SUB #A, LSL #12, then ADD/SUB #B, LSL #12, all on one
+register.  ADR takes the low 12 bits, never negative; the others the pages, so
+the reach is 8190 pages of 4 KiB, about 32 MiB, either way."
+  (let* ((low (logand disp #xFFF))
+         (pages (ash (- disp low) -12))
+         (count (abs pages))
+         (first (min count #xFFF))
+         (second (- count first))
+         (adr (nelisp-asm-arm64--read-word-le vec slot))
+         (reg (logand adr #x1F))
+         (base (logior (if (< pages 0) #xD1400000 #x91400000) (ash reg 5) reg)))
+    (when (> second #xFFF)
+      (signal 'nelisp-asm-arm64-error
+              (list :adr-out-of-range disp :at-slot slot)))
+    (nelisp-asm-arm64--write-word-le
+     vec slot (logior adr (ash (logand low 3) 29) (ash (ash low -2) 5)))
+    (nelisp-asm-arm64--write-word-le vec (+ slot 4) (logior base (ash first 10)))
+    (nelisp-asm-arm64--write-word-le vec (+ slot 8) (logior base (ash second 10)))))
+
 (defun nelisp-asm-arm64-resolve-fixups (buf)
   "Apply every pending fixup in BUF, returning the patched bytes.
 Each fixup `(SLOT LABEL TYPE)' is resolved to imm26 = `(label-pos
@@ -447,6 +469,8 @@ O(total-bytes))."
                     (cur   (nelisp-asm-arm64--read-word-le vec slot))
                     (new   (logior cur (ash immlo 29) (ash immhi 5))))
                (nelisp-asm-arm64--write-word-le vec slot new)))
+            ('adr-far
+             (nelisp-asm-arm64-patch-adr-far vec slot disp))
             (other
              (signal 'nelisp-asm-arm64-error
                      (list :unknown-fixup-type other :at-slot slot)))))))
@@ -660,6 +684,17 @@ intra-text — the aarch64 counterpart of x86_64 `LEA reg, [rip+sym]'
         (slot (nelisp-asm-arm64-buffer-pos buf)))
     (nelisp-asm-arm64--emit-word buf (logior #x10000000 d))
     (nelisp-asm-arm64-emit-fixup buf slot label 'adr21)))
+
+(defun nelisp-asm-arm64-adr-far (buf reg label)
+  "Load LABEL's address into REG from up to about 32 MiB away.
+Three words, always: ADR and two page additions, filled in by the `adr-far'
+fixup.  `nelisp-asm-arm64-adr' reaches only 1 MiB, less than one large unit."
+  (let ((slot (nelisp-asm-arm64-buffer-pos buf))
+        (d (logand (nelisp-asm-arm64--reg-num reg) #x1F)))
+    (nelisp-asm-arm64--emit-word buf (logior #x10000000 d))
+    (nelisp-asm-arm64--emit-word buf 0)
+    (nelisp-asm-arm64--emit-word buf 0)
+    (nelisp-asm-arm64-emit-fixup buf slot label 'adr-far)))
 
 (defun nelisp-asm-arm64-adrp (buf reg sym &optional addend)
   "Emit `ADRP Xd, SYM' with an external page-relative relocation.

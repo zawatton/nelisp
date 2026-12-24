@@ -2470,6 +2470,7 @@ standalone units can call each other."
                         (cur (nelisp-asm-arm64--read-word-le vec slot))
                         (new (logior cur (ash immlo 29) (ash immhi 5))))
                    (nelisp-asm-arm64--write-word-le vec slot new)))
+                ('adr-far (nelisp-asm-arm64-patch-adr-far vec slot disp))
                 (other
                  (signal 'nelisp-asm-arm64-error
                          (list :unknown-fixup-type other :at-slot slot)))))

@@ -411,7 +411,9 @@ Feed the header through the actual writer/read loops and both loader entries."
       (cl-progv '(system-type nelisp--environment process-environment temporary-file-directory user-emacs-directory
                                       nelisp-native-windows-directory-handles nelisp-native-cache--addresses nelisp-native-cache--gccjit-handles)
           (list 'windows-nt
-                '(("TEMP" . "C:/FreshTemp") ("APPDATA" . "C:/FreshApp"))
+                ;; TMP is looked up before TEMP; without it a Windows host's
+                ;; own TMP answers.
+                '(("TMP" . "C:/FreshTemp") ("TEMP" . "C:/FreshTemp") ("APPDATA" . "C:/FreshApp"))
                 '("stale=1") "stale" "stale" '(1234) '(5678) '(9012))
         ;; Doc 243: the environment reinit is a compiled prelude function; the
         ;; reinit source only calls it, so define it from the prelude here.
