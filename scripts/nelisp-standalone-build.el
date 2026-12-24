@@ -74361,29 +74361,41 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
               (if (= (atomic-compare-exchange (+ control 64) old live) 1)
                   (setq old live)
                 (setq old (heap-read-u64 control 64)))) 0))))
-    (defun nl_frame_stack_push (frames lex-symbol scratch _pad)
+    (defun nl_frame_stack_push (frames lex-symbol scratch names)
       (let* ((state (nl_frame_stack_state frames 0))
              (depth (sar (nl_record_slot_word frames 1) 2)))
         (if (or (= state 0) (< depth 0) (>= depth 1048576))
             (seq (bf_signal_memory_full) 0)
-          (let* ((base (+ state (+ 128 (* depth 64)))))
+          (let* ((base (+ state (+ 128 (* depth 64))))
+                 (backing (nl_record_slot_word frames 0))
+                 (slot (if (= (logand backing 7) 6)
+                           (let* ((header (ptr-read-u64 (- backing 6) 0)))
+                             (if (and (= (logand header 63) 8)
+                                      (< depth (sar header 8)))
+                                 (+ backing 2 (* depth 8))
+                               0))
+                         0)))
             (seq
              ;; The depth guard establishes needed <= 2^20. No callback or
              ;; publication occurs before this fresh raw depth read. Reuse
              ;; the shared capacity body without the unreachable >2^32 fatal
              ;; branch; the generic legacy entry retains that guard unchanged.
-             (extern-call nelisp_frame_stack_ensure_capacity_unchecked
-                          frames (+ (sar (nl_record_slot_word frames 1) 2) 1)
-                          scratch)
+             (if (= slot 0)
+                 (seq
+                  (extern-call nelisp_frame_stack_ensure_capacity_unchecked
+                               frames (+ (sar (nl_record_slot_word frames 1) 2) 1)
+                               scratch)
+                  (setq slot (+ (nl_word_payload (nl_record_slot_word frames 0))
+                                8 (* depth 8))))
+               0)
              (ptr-write-u64 base 0 1036) ; four-slot compact Record
              ;; LEX-SYMBOL is the permanent boot symbol box. Promotion uses
              ;; record-make to obtain the ordinary serializable type WORD.
              (ptr-write-u64 base 8 lex-symbol)
-             (ptr-write-u64 base 16 3) (ptr-write-u64 base 24 3)
+             (ptr-write-u64 base 16 names) (ptr-write-u64 base 24 3)
              (ptr-write-u64 base 32 3) (ptr-write-u64 base 40 3)
              (ptr-write-u64 base 48 0) (ptr-write-u64 base 56 state)
-             (ptr-write-u64 (+ (nl_word_payload (nl_record_slot_word frames 0))
-                              (+ 8 (* depth 8))) 0 (+ base 6))
+             (ptr-write-u64 slot 0 (+ base 6))
              (record-slot-set frames 1 (+ (* (+ depth 1) 4) 1))
              (ptr-write-u64 state 16 (+ depth 1))
              (nl_frame_stack_counter_push 0 0)
@@ -78809,7 +78821,11 @@ two flag bits 20 and 21."
         (if (= w 0) 0
           (let* ((sym (ptr-read-u64 (- tail 2) 0)) (cell 0) (hyb 0))
             (seq
-             (if (= (logand (ptr-read-u64 (+ env 112) 0) 1048576) 0)
+             (if (or (= (logand (ptr-read-u64 (+ env 112) 0) 1048576) 0)
+                     ;; A lexical hit for an ordinary, untrapped symbol
+                     ;; cannot notify a watcher on some other variable.
+                     (and (= (logand sym 7) 6)
+                          (= (logand (ptr-read-u64 (- sym 6) 0) 20224) 0)))
                  (let* ((rec (ptr-read-u64 env 40))
                         (depth (sar (ptr-read-u64 rec 24) 2))
                         (backing (ptr-read-u64 rec 16)))
@@ -79005,17 +79021,52 @@ two flag bits 20 and 21."
               (nl_cons_root_finish env mark (seq (wf_bytecode_root_exhausted) 0))
             (if (/= (nl_eic_let_values_w bindings env base) 0)
                 (nl_cons_root_finish env mark (nl_abi_fail 1 0))
-              (let* ((scratch (alloc-bytes 32 8)))
-                (seq
-                 (nelisp_frame_push_direct (+ env 32) (nl_frame_push_sym0_ptr)
-                                           (nl_frame_push_sym1_ptr) scratch)
-                 (if (= (nl_eic_let_bind_w bindings env base) 0)
-                     (seq (nl_root_release env mark)
-                          (nl_eic_let_finish_w
-                           (nl_eic_body_w (ptr-read-u64 tail 6) env) env))
-                   (seq (nl_env_pop_frame env)
-                        (nl_root_release env mark)
-                        (nl_abi_fail 1 0)))))))))
+              (let* ((scratch (alloc-bytes 32 8))
+                     (seeded (if (= n 1)
+                                 (nl_eic_let_push_pair_w bindings env base scratch)
+                               0)))
+                (if (< seeded 0)
+                    (nl_cons_root_finish env mark (nl_abi_fail 1 0))
+                  (seq
+                   (if (/= seeded 1)
+                       (nelisp_frame_push_direct (+ env 32) (nl_frame_push_sym0_ptr)
+                                                 (nl_frame_push_sym1_ptr) scratch)
+                     0)
+                   (if (or (= seeded 1) (= (nl_eic_let_bind_w bindings env base seeded) 0))
+                       (seq (nl_root_release env mark)
+                            (nl_eic_let_finish_w
+                             (nl_eic_body_w (ptr-read-u64 tail 6) env) env))
+                     (seq (nl_env_pop_frame env)
+                          (nl_root_release env mark)
+                          (nl_abi_fail 1 0))))))))))
+      ;; Seed the reserved frame with a fresh lexical pair. Closures still
+      ;; capture a distinct binding and the evaluator retains the let frame.
+      ;; A decline has not published a frame or changed any binding.
+      ;; Return 2 when the scope was checked and requires the generic binder.
+      (defun nl_eic_let_push_pair_w (bindings env base scratch)
+        (let* ((binding (ptr-read-u64 (- bindings 2) 0))
+               (var (if (= (logand binding 7) 6) binding
+                      (if (= (logand binding 7) 2)
+                          (ptr-read-u64 (- binding 2) 0)
+                        0)))
+               (value (ptr-read-u64 base 0)))
+          (if (and (= (logand (ptr-read-u64 (+ env 112) 0) 2097152) 0)
+                   (= (nl_eic_let_plain_p var) 1)
+                   (/= (logand value 7) 0)
+                   (if (= (logand value 7) 6)
+                       (/= (logand (ptr-read-u64 (- value 6) 0) 63) 11)
+                     1))
+              (if (= (nl_eic_let_scope_clean env 1) 0) 2
+                (let* ((names (nelisp_cons_construct_w
+                               (nelisp_cons_construct_w var value 0) 3 0)))
+                  (seq
+                   (ptr-write-u64 base 8 names)
+                   (wf_dirty_escape)
+                   (if (= (nl_frame_stack_push (+ env 32) (nl_frame_push_sym0_ptr)
+                                               scratch names) 1)
+                       1
+                     -1))))
+            0)))
       ;; `nl_let_eval_values' on the shape `nl_eic_let_shape' admits: each value WORD is
       ;; published in BASE before the next form is evaluated (a symbol alone is nil, an
       ;; immediate form is its own value).  0 when all are evaluated, 1 after a signal.
@@ -79036,10 +79087,15 @@ two flag bits 20 and 21."
       (defun nl_eic_let_finish_w (w env)
         (if (= (nl_env_pop_frame env) -1) (nl_abi_fail 1 0) w))
       ;; 0 when every variable is bound, 1 when the generic binder failed.
-      (defun nl_eic_let_bind_w (bindings env base)
+      (defun nl_eic_let_bind_w (bindings env base seeded)
         (let* ((cur bindings) (i 0) (rc 0)
-               (fast (if (= (logand (ptr-read-u64 (+ env 112) 0) 3145728) 0)
-                         (nl_eic_let_scope_clean env)
+               ;; Watchers on unrelated symbols do not make a lexical
+               ;; binding observable. Check the symbol's own trapped-write
+               ;; bits below, and discard this scope decision before a
+               ;; generic binding that can run a watcher.
+               (fast (if (and (/= seeded 2)
+                              (= (logand (ptr-read-u64 (+ env 112) 0) 2097152) 0))
+                         (nl_eic_let_scope_clean env 1)
                        0)))
           (seq
            (while (if (= rc 0) (= (logand cur 7) 2) 0)
@@ -79056,15 +79112,19 @@ two flag bits 20 and 21."
                     ;; gives the ordinary binder.
                     (if (= (nl_eic_bind_pair_w env var w) 1) 0
                       (nl_bind_frame_param (+ env 32) var w))
-                  (if (= (nl_let_bind_one env var w) 0) (setq rc 1) 0))
+                  (seq (setq fast 0)
+                       (if (= (nl_let_bind_one env var w) 0) (setq rc 1) 0)))
                 (setq cur (ptr-read-u64 cur 6))
                 (setq i (+ i 1)))))
            rc)))
       ;; Whether the symbol object VAR is an ordinary variable: redirect (bits 8-9),
       ;; trapped_write (10-11) and declared_special (14) clear, and no keyword.
       (defun nl_eic_let_plain_p (var)
-        (if (= (logand (ptr-read-u64 (- var 6) 0) 20224) 0)
-            (if (= (bf_keyword_raw var) 1) 0 1)
+        (if (= (logand var 7) 6)
+            (let* ((kind (logand (ptr-read-u64 (- var 6) 0) 20287)))
+              (if (or (= kind 4) (= kind 16))
+                  (if (= (nl_sym_object_keyword_p var) 1) 0 1)
+                0))
           0))
       ;; interp4: `let*' on the structure of `nl_sf_let_star_w': every binding gets a frame of its
       ;; own, pushed before its value form is evaluated, and the body runs under all of them, which
@@ -79125,7 +79185,7 @@ two flag bits 20 and 21."
         (if (= (logand (ptr-read-u64 (+ env 112) 0) 3145728) 0)
             (if (= (logand var 7) 6)
                 (if (let* ((k (logand (ptr-read-u64 (- var 6) 0) 63))) (if (= k 4) 1 (= k 16)))
-                    (if (= (nl_eic_let_plain_p var) 1) (nl_eic_let_scope_clean env) 0)
+                    (if (= (nl_eic_let_plain_p var) 1) (nl_eic_let_scope_clean env 0) 0)
                   0)
               0)
           0))
@@ -79134,14 +79194,21 @@ two flag bits 20 and 21."
       ;; sentinel), which is what
       ;; `nelisp_frame_local_special_walk' asks of each variable; 0 for anything this
       ;; walk does not read (a non-record frame, a non-vector backing).
-      (defun nl_eic_let_scope_clean (env)
+      ;; With watchers active the older path performed no scope scan. Limit
+      ;; the extra probe to four frames before using that path.
+      (defun nl_eic_let_scope_clean (env opportunistic)
         (let* ((rec (ptr-read-u64 env 40))
                (backing (ptr-read-u64 rec 16))
                (i (- (sar (ptr-read-u64 rec 24) 2) 1))
+               (budget (if (and (= opportunistic 1)
+                                (/= (logand (ptr-read-u64 (+ env 112) 0) 1048576) 0))
+                           4
+                         1048576))
                (ok 1))
           (if (= (logand backing 7) 6)
               (seq
-               (while (< -1 i)
+               (while (and (< -1 i) (> budget 0))
+                 (setq budget (- budget 1))
                  (let* ((f (ptr-read-u64 (+ backing 2) (* i 8))))
                    (if (/= (logand f 7) 6)
                        (seq (setq ok 0) (setq i -1))
@@ -79164,7 +79231,7 @@ two flag bits 20 and 21."
                            (if (if (>= hdr 768) (/= (ptr-read-u64 f 26) 3) 0)
                                (setq i -1)
                              (setq i (- i 1)))))))))
-               ok)
+               (if (< i 0) ok 0))
             0)))
       ;; A head that is no special form goes straight to the function call.
       (defun nl_eval_inner_cons_w (form_ptr head_ptr tail_ptr env _pad)
