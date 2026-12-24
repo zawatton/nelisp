@@ -41527,10 +41527,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (if (= tag 3) (bf_pf_float ms o st)
                   (if (if (= tag 4) 1 (= tag 16)) (bf_pf_sym ms o esc st)
                     (if (= (m5_string_tag_p tag) 1) (bf_pf_str ms o esc st)
-                      (if (> depth 64) 0
+                      (if (= tag 13) (seq (m5_push_bignum ms (wf_word_view o)) 1)
+                        (if (> depth 64) 0
                         (if (= tag 7) (bf_pf_cons ms o esc depth st)
                           (if (= tag 8) (bf_pf_vec ms o esc depth st)
-                            0))))))))))))
+                            0)))))))))))))
     (defun bf_pf_top (ms a esc env st)
       (if (= (bf_pf_vars_ok env st) 0) 0
         ;; Tick budget: bounds the work spent before declining circular data
@@ -41814,17 +41815,17 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (if (<= lower 122) (bf_pf_plain_bytes_p data len 1) 0)
                     0)
                   (nl_string_new data len unibyte) 0))))))
-    (defun bf_pf_quoted_w (arg unibyte env st)
+    (defun bf_pf_render_w (arg escape unibyte env st)
       (if (= (bf_pf_vars_ok env st) 0) 0
         (let* ((word (if (= (ptr-read-u64 st 8) 32)
                          (if (= (logand arg 7) 4)
-                             (bf_pf_exact_string_w arg unibyte)
+                             (if (= escape 1) (bf_pf_exact_string_w arg unibyte) 0)
                            (bf_pf_exact_symbol_w arg unibyte))
                        0)))
           (if (/= word 0) word
             (let* ((builder (alloc-bytes 32 8)))
               (seq (m5_make_builder builder 128 unibyte)
-                   (if (= (bf_pf_top builder arg 1 env st) 0) 0
+                   (if (= (bf_pf_top builder arg escape env st) 0) 0
                      (m5_finish_string_w builder 0 (- 1 unibyte)))))))))
     ;; Doc 215 word ABI: result WORD, or 3 (nil) when the call needs the
     ;; prelude layer. Handles %s %S %d %i %x %X %o %c with flags - 0 + space,
@@ -41839,18 +41840,21 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (if (= (m5_ascii_bytes_p fmt 0 (m5_strlen fmt)) 0) 3
                   (let* ((builder (alloc-bytes 32 8)) (st (alloc-bytes 32 8))
                          (n (m5_strlen fmt))
+                         (conv (if (if (= n 2) (= (m5_byte_at fmt 0) 37) 0)
+                                   (m5_byte_at fmt 1) 0))
                          (unibyte (if (= (m5_observably_unibyte_p fmt) 1)
                                       (bf_fmt_unibyte_p argl 0) 0)))
                     (seq
                      (ptr-write-u64 st 8 0)
-                     (if (if (= n 2)
-                             (if (= (m5_byte_at fmt 0) 37)
-                                 (= (m5_byte_at fmt 1) 83) 0) 0)
-                         ;; A bare %S needs no format parsing, padding or
-                         ;; counting pass. Grow its print buffer as needed.
+                     (if (if (= conv 83) 1
+                             (if (= conv 115)
+                                 (= (m5_string_tag_p (nl_val_tag (bf_fmt_arg_at argl 0))) 0)
+                               0))
+                         ;; Bare object printing needs no format parsing,
+                         ;; padding or counting pass.
                          (if (/= (nl_val_tag argl) 7) 3
                            (let* ((arg (nl_cons_car_word argl)))
-                             (if (= (logand arg 3) 1)
+                             (if (if (= conv 83) (= (logand arg 3) 1) 0)
                                  ;; This is the only printer option that affects
                                  ;; an immediate integer. The reference printer
                                  ;; owns that mode and handles allocation failure.
@@ -41858,7 +41862,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                      3
                                    (let* ((number (bf_fmt1_decimal_if_fixnum arg unibyte)))
                                      (if (= number 0) 3 number)))
-                               (let* ((word (bf_pf_quoted_w arg unibyte env st)))
+                               (let* ((word (bf_pf_render_w arg (= conv 83) unibyte env st)))
                                  (if (= word 0) 3 word)))))
                        (let* ((spec (alloc-bytes 32 8)))
                          (seq (m5_count_builder builder unibyte)
