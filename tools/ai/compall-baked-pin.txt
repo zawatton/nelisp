@@ -572,3 +572,7 @@ event-modifiers
 nelisp-process-buffer-user-plist
 nelisp-boot-library--map-keymap
 internal-event-symbol-parse-modifiers
+
+# Type1 round three: the live GNU editing hooks and region extension.
+font-lock-extend-jit-lock-region-after-change
+electric-indent-post-self-insert-function
