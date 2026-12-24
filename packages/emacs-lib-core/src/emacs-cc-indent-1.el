@@ -59,10 +59,8 @@ See GNU Emacs `compute-motion' for the argument semantics."
 When POSITION is omitted, use point."
   (save-excursion
     (when position (goto-char position))
-    (let ((minimum (point-min)))
-      (while (and (> (point) minimum) (not (eq (char-before) ?\n)))
-        (backward-char 1))
-      (point))))
+    (forward-line 0)
+    (point)))
 
 (defun emacs-cc-indent-1--invisible-position-p (position)
   "Return non-nil when POSITION is hidden by text or an overlay."
@@ -116,12 +114,11 @@ When POSITION is omitted, use point."
                    minimum
                  (goto-char (1- position))
                  (emacs-cc-indent-1--line-start))
-             (goto-char position)
-             (while (and (< (point) maximum) (not (eq (char-after) ?\n)))
-               (forward-char 1))
-             (if (and (< (point) maximum) (eq (char-after) ?\n))
-                 (1+ (point))
-               nil))))
+             ;; The last line has no next one unless a newline ends it.
+             (and (= (forward-line 1) 0)
+                  (eq (char-before) ?\n)
+                  (<= (point) maximum)
+                  (point)))))
       (while (and (integerp candidate)
                   (if (< direction 0) (> candidate minimum)
                     (< candidate maximum))
