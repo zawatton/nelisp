@@ -3907,8 +3907,9 @@ falling back to `write-region' under host Emacs."
                        (list buf (list 'nelisp-ec-generate-new-buffer
                                        " *temp-file*")))
             (list 'unwind-protect
-                  (list 'progn
-                        (cons 'nelisp-ec-with-current-buffer (cons buf body))
+                  (list 'prog1
+                        (cons 'nelisp-ec-with-current-buffer
+                              (cons buf (or body (list buf))))
                         (list 'let (list (list s
                                                (list
                                                 'nelisp-ec-with-current-buffer

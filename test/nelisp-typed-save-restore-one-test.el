@@ -26,7 +26,11 @@
                   ((symbol-function 'nl_vector_slot_word) (lambda (p n) (aref (gethash p objects) n)))
                   ((symbol-function 'nl_sb_set)
                    (lambda (env slot value)
-                     (let ((name (aref (gethash (nth 1 slot) objects) (nth 2 slot))))
+                     ;; SLOT is the name WORD (`nl_vector_slot_word'); the
+                     ;; older list form passes (:slot VECTOR N) instead.
+                     (let ((name (if (eq (car-safe slot) :slot)
+                                     (aref (gethash (nth 1 slot) objects) (nth 2 slot))
+                                   slot)))
                        (push (list env name value) trace)
                        (if (member (length trace) failure) (progn (setq stashed t) 1) 0)))))
           (unwind-protect
@@ -35,9 +39,9 @@
                   (push (cons n (and (fboundp n) (symbol-function n))) saved)
                   (let ((f (copy-tree (if old (tsr--old) (tsr--form n)))))
                     (when (and mutant (eq n 'nl_sb_restore_one))
-                      (setq f (cl-subst (if (eq mutant 'name) '(vector-ref-ptr item 1)
+                      (setq f (cl-subst (if (eq mutant 'name) '(nl_vector_slot_word item 1)
                                          '(nl_vector_slot_word item 0))
-                                       (if (eq mutant 'name) '(vector-ref-ptr item 0)
+                                       (if (eq mutant 'name) '(nl_vector_slot_word item 0)
                                          '(nl_vector_slot_word item 1)) f :test #'equal)))
                     (when (and (eq mutant 'order) (eq n 'nl_sb_restore_list))
                       (let ((body (sst--find f (lambda (x) (and (consp x) (eq (car x) 'seq))))))

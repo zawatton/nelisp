@@ -78,7 +78,8 @@
 (call
  (((t setq st (nc_call1 env (heap-read-u64 (+ base (* 1 8)) 0) mem oslot l0)) (nil setq t0 (ptr-read-u64 mem 0))) . t0))
 (call-eq
- (((nil setq t0 (if (= l0 l1) 7 (if (= (logand (logand l0 l1) 1) 1) 3 (if (if (= (logand l0 7) 2) (= (logand l1 7) 2) 0) 3 (if (= (wf_bytecode_w_eqw l0 l1) 1) 7 3)))))) . t0))
+ ;; 894631170 open-codes `eq' on immediates and ordinary symbols.
+ (((nil setq t0 (if (= l0 l1) 7 (if (if (= (logand l0 1) 1) (if (= (logand l1 1) 1) 1 (if (and (= (logand l1 7) 6) (>= l1 4096)) (let* ((kind (logand (ptr-read-u8 (- l1 6) 0) 63))) (or (= kind 4) (= kind 16))) 0)) (if (= (logand l0 7) 2) (= (logand l1 7) 2) 0)) 3 (if (= (wf_bytecode_w_eqw l0 l1) 1) 7 3))))) . t0))
 (call-car
  (((nil setq t0 (if (= (logand l0 7) 2) (ptr-read-u64 (- l0 2) 0) (if (= l0 3) 3 0))) (t if (= t0 0) (seq (setq st (nc_call1 env (heap-read-u64 (+ base (* 1 8)) 0) mem oslot l0)) (if (= st 0) (seq (setq t1 (ptr-read-u64 mem 0)) (setq t0 t1)) 0)) 0)) . t0))
 (inline
@@ -138,13 +139,14 @@
   (should-not (nelisp-cc-fxir-native--effects-consistent-p '(:bogus 1) '(nil . 3))))
 
 ;; Doc 231 stage 1/2: callee-refined effects and the static call census.
-;; Census goldens were captured from the current lowering.
+;; Census goldens were captured from the current lowering; the two `eq' rows
+;; follow the open-coded arm added by 894631170.
 
 (defconst nfne-census-cases
   '((call-generic (:call 1 1 (:slot 0)) (foo)
      (:stmts 2 :fallible 1 :call-outs 1 :guards 0 :temps 1 :forms-size 24))
     (call-eq (:call 1 2 (:slot 0) (:slot 1)) (eq)
-     (:stmts 1 :fallible 0 :call-outs 0 :guards 5 :temps 1 :forms-size 53))
+     (:stmts 1 :fallible 0 :call-outs 0 :guards 7 :temps 1 :forms-size 100))
     (call-car (:call 1 1 (:slot 0)) (car)
      (:stmts 2 :fallible 1 :call-outs 1 :guards 3 :temps 2 :forms-size 73))
     (call-nested (:call 1 1 (:call 2 1 (:slot 0))) (g f)
@@ -152,7 +154,7 @@
     (call-two-args (:call 1 2 (:call 2 0) (:call 3 0)) (h a b)
      (:stmts 7 :fallible 3 :call-outs 3 :guards 0 :temps 4 :forms-size 74))
     (call-eq-nested (:call 1 2 (:call 2 1 (:slot 0)) (:slot 1)) (eq f)
-     (:stmts 3 :fallible 1 :call-outs 1 :guards 5 :temps 2 :forms-size 77)))
+     (:stmts 3 :fallible 1 :call-outs 1 :guards 7 :temps 2 :forms-size 124)))
   "Entries are (NAME NODE CALLEES CENSUS).")
 
 (ert-deftest nfne-callee-table-has-inline-arms ()

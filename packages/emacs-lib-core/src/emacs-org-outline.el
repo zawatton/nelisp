@@ -1655,7 +1655,7 @@ This subset returns the export buffer.  Interactive calls also display it."
     buffer))
 
 ;;;###autoload
-(defun org-columns (&optional _arg)
+(defun org-columns (&optional _arg _columns-fmt-string)
   "Create a lightweight Org columns buffer for the current file.
 The generated buffer contains tab-separated Level, Item, Tags, and Effort
 columns and is returned to the caller."

@@ -10,8 +10,7 @@
            (featurep 'nemacs-main)
            (featurep 'nemacs-gtk-frontend)
            (featurep 'nemacs-editor-transport)
-           (featurep 'nemacs-gtk-view-menu)
-           (featurep 'nemacs-gui-file-bridge-runtime)))
+           (featurep 'nemacs-gtk-view-menu)))
   "Non-nil when facade smoke tests started in a fresh process.")
 
 (require 'nelisp-emacs)
@@ -1035,7 +1034,6 @@
     nemacs-gtk-frontend
     nemacs-editor-transport
     nemacs-gtk-view-menu
-    nemacs-gui-file-bridge-runtime
     emacs-tui-backend
     emacs-tui-event
     emacs-project
@@ -1058,7 +1056,6 @@
     "nemacs-gtk-frontend.el"
     "nemacs-editor-transport.el"
     "nemacs-gtk-view-menu.el"
-    "nemacs-gui-file-bridge-runtime.el"
     "emacs-tui-backend.el"
     "emacs-tui-event.el"
     "emacs-project.el"

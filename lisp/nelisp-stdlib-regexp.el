@@ -1,3 +1,10 @@
+;;; nelisp-stdlib-regexp.el --- pure-elisp Emacs-regexp matcher  -*- lexical-binding: t; -*-
+
+;; Parser/backtracker state stays dynamically bound through declared specials.
+;; Lexical locals admit the same Lisp bodies to the general native compiler.
+;; Continuations are explicit and captures use :savestart/:saveend nodes.
+;; The nlre- names support host differential tests; standalone installs aliases.
+
 (declare-function nelisp--rx-exec "ext:nelisp-runtime")
 
 (declare-function nelisp--string-search-chars "ext:nelisp-runtime")
@@ -7569,6 +7576,8 @@ twice as far from point when there is none, and search again."
           (r (nlre--syntax-looking-at regexp nil)))))
 
 (defun nlre--looking-at-lisp (regexp)
+  ;; The native entry declines anything but a string, so the check costs only this path.
+  (unless (stringp regexp) (signal 'wrong-type-argument (list 'stringp regexp)))
   (if (and syntax-propertize-function
            (< syntax-propertize--done (point-max))
            parse-sexp-lookup-properties
@@ -8584,6 +8593,8 @@ The former occupant of ROW moves to the second way."
 (unless (fboundp 'looking-at-p)
   (defun looking-at-p (regexp)
     "Return non-nil if text after point matches REGEXP, leaving match data alone."
+    (unless (stringp regexp)
+      (signal 'wrong-type-argument (list 'stringp regexp)))
     (looking-at regexp t)))
 
 (unless (fboundp 're-search-forward)

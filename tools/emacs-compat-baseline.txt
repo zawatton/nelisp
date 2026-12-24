@@ -174,7 +174,7 @@
 #       are never run on load; opt-in by design
 #     emacs-cc-fns-1 make-hash-table 1, nelisp-emacs-org-bridge org-agenda-list 1
 #       deliberate wrappers around the existing native/definition
-shared-shadowing 931
+shared-shadowing 719
 # 270 -> 269 on 2026-11-05 (cl-gnu P3): the native prelude `pcase' is deleted.
 
 # 269 -> 270 on 2026-11-02: `signal' in scripts/nelisp-stdlib-prelude.el.

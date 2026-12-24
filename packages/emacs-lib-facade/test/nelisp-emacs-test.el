@@ -10,8 +10,7 @@
            (featurep 'nemacs-main)
            (featurep 'nemacs-gtk-frontend)
            (featurep 'nemacs-editor-transport)
-           (featurep 'nemacs-gtk-view-menu)
-           (featurep 'nemacs-gui-file-bridge-runtime)))
+           (featurep 'nemacs-gtk-view-menu)))
   "Non-nil when facade manifest smoke tests started in a fresh process.")
 
 (require 'nelisp-emacs)
@@ -23,7 +22,6 @@
     nemacs-gtk-frontend
     nemacs-editor-transport
     nemacs-gtk-view-menu
-    nemacs-gui-file-bridge-runtime
     emacs-tui-backend
     emacs-tui-event
     emacs-project
@@ -1464,7 +1462,6 @@ process (an earlier file may legitimately load a lazy feature)."
                      nemacs-gtk-frontend
                      nemacs-editor-transport
                      nemacs-gtk-view-menu
-                     nemacs-gui-file-bridge-runtime
                      emacs-tui-backend
                      emacs-tui-event
                      emacs-project

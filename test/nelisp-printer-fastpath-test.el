@@ -43,7 +43,9 @@
     (dolist (v '("print-escape-nonascii" "print-escape-multibyte" "print-gensym"))
       (should-not (string-match-p
                    (concat (regexp-quote v) " env 0)) 0) 0 (if") text)))
-    (should (string-match-p (regexp-quote "(+ 8 flags)") text))))
+    ;; 6f61bfa3c added the newline bit (8), moving the cache offset to 16.
+    (should (string-match-p (regexp-quote "(flags (+ (+ asc gen) (+ noquote newlines)))") text))
+    (should (string-match-p (regexp-quote "(+ 16 flags)") text))))
 
 (ert-deftest nelisp-printer-fastpath-strings-ascii-only-in-escape-mode ()
   (should (nelisp-printer-fastpath-test--defun "bf_pf_strict_ascii_p"))

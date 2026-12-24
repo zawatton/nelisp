@@ -25,7 +25,12 @@
          (should (= (nl_directcall_id 10002 20022 2) 0)))))))
 
 (ert-deftest ndcid-hit-keeps-backtrace-with-direct-lazy-argv-registration ()
-  (let ((f (ndc--find 'nl_directcall_invoke (nelisp-standalone--directcall-defuns))))
+  ;; 45ea35927 split the invoke: `nl_directcall_invoke' selects the id and
+  ;; `nl_directcall_invoke_id' does the call.
+  (let ((f (ndc--find 'nl_directcall_invoke_id (nelisp-standalone--directcall-defuns))))
+    (should (ndc--contains 'nl_directcall_invoke_id
+                           (ndc--find 'nl_directcall_invoke
+                                      (nelisp-standalone--directcall-defuns))))
     (should (ndc--contains 'nl_n4_push_words f))
     (should (ndc--contains 'nl_n4_finish_w f))
     ;; dcproto: the result goes to the caller's rooted slot; no root frame of
@@ -75,7 +80,9 @@
    (lambda (_)
      (cl-letf (((symbol-function 'nl_directcall_id) (lambda (&rest _) 1))
                ((symbol-function 'nl_root_mark) (lambda (&rest _) (error "Unexpected root mark")))
-               ((symbol-function 'heap-read-u64) (lambda (&rest _) 3145728)))
+               ;; 45ea35927 reads the policy word with `ptr-read-u64'.
+               ((symbol-function 'heap-read-u64) (lambda (&rest _) 3145728))
+               ((symbol-function 'ptr-read-u64) (lambda (&rest _) 3145728)))
        (should (= (nl_directcall_invoke 50002 20022 100 1 1000 200) 2))))))
 
 (defun ndcid--cell (mem name-word)
@@ -123,15 +130,22 @@
                    ((symbol-function 'sexp-name-eq) (lambda (&rest _) (ert-fail "name compared"))))
            (should (= (nl_directcall_id 10002 20022 1) 0))))))))
 
+;; Directcall names without a static symbol id.  Besides `identity', later
+;; leaves added these (de76c47c0, c74ccf3e9, b7d798666, 38c24d2a4, edea29e97,
+;; cbbf302c8, cacbc1978, 5f7a60ed8).
+(defconst ndcid--id-less-names
+  '("identity" "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at"))
+
 (ert-deftest ndcid-name-without-a-static-id-checks-only-the-id-less-names ()
-  ;; `identity' is the only directcall name without a static id (`logand' got
-  ;; one when the static symbol table grew): the cold check names it from the
+  ;; A name without a static id cannot hit by id: the cold check names it from the
   ;; descriptor and compares ORIGINAL with that one name, not with every
   ;; directcall name.
   (ndc--with-definitions
    (lambda (_)
      (let ((mem (make-hash-table :test #'eql)) (seen nil))
        (ndcid--cell mem 20022)
+       (dolist (name ndcid--id-less-names)
+         (should-not (nelisp-standalone--sid name)))
        (cl-letf (((symbol-function 'ptr-read-u64) (lambda (p i) (gethash (+ p i) mem)))
                  ((symbol-function 'nl_val_tag) (lambda (_) 4))
                  ((symbol-function 'nl_sym_sid)
@@ -143,8 +157,8 @@
          (should (= (nl_directcall_id 10002 20030 1) 110))   ; another spelling of it
          ;; Only names that lack a static id are ever compared, never the
          ;; dozen with ids.
-         (should (cl-subsetp seen '("identity") :test #'equal))
+         (should (cl-subsetp seen ndcid--id-less-names :test #'equal))
          (should (= (nl_directcall_id 10002 20040 1) 0))    ; another symbol
-         (should (cl-subsetp seen '("identity") :test #'equal)))))))
+         (should (cl-subsetp seen ndcid--id-less-names :test #'equal)))))))
 
 (provide 'nelisp-directcall-id-test)

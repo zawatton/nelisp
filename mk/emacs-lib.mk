@@ -67,15 +67,6 @@ NEMACS_RUNTIME_PROCESS_PRELOAD ?= scripts/nemacs-runtime-process-preload.el
 NEMACS_RUNTIME_FRAME_TAB_PRELOAD ?= scripts/nemacs-runtime-frame-tab-preload.el
 NEMACS_RUNTIME_IMAGE_INPUT_INVENTORY ?= $(BUILD_DIR)/nemacs-runtime-image-input-inventory.tsv
 NEMACS_RUNTIME_IMAGE_INPUT_SUMMARY ?= $(BUILD_DIR)/nemacs-runtime-image-input-inventory.org
-NEMACS_GUI_KEYMAP_COVERAGE_TSV ?= $(BUILD_DIR)/nemacs-gui-keymap-coverage.tsv
-NEMACS_GUI_KEYMAP_COVERAGE_SUMMARY ?= $(BUILD_DIR)/nemacs-gui-keymap-coverage-summary.org
-NEMACS_GUI_KEYMAP_COVERAGE_MISSING_TSV ?= $(BUILD_DIR)/nemacs-gui-keymap-coverage-missing.tsv
-NEMACS_GUI_KEYMAP_COVERAGE_COMMAND_MISSING_TSV ?= $(BUILD_DIR)/nemacs-gui-keymap-coverage-command-missing.tsv
-NEMACS_GUI_KEYMAP_COVERAGE_DIFFERENT_TSV ?= $(BUILD_DIR)/nemacs-gui-keymap-coverage-different.tsv
-NEMACS_GUI_BRIDGE_PROFILE_LOG ?= $(BUILD_DIR)/nemacs-gui-bridge-profile.log
-NEMACS_GUI_BRIDGE_PROFILE_SUMMARY ?= $(BUILD_DIR)/nemacs-gui-bridge-profile-summary.org
-NEMACS_GUI_BRIDGE_RUN_SHAPE ?= $(BUILD_DIR)/nemacs-gui-bridge-run-shape.org
-NEMACS_GUI_BRIDGE_RUNTIME_INVENTORY ?= $(BUILD_DIR)/gui-bridge-runtime-inventory.tsv
 NEMACS_STUB_FALLBACK_SKIP_INVENTORY ?= $(BUILD_DIR)/nemacs-stub-fallback-skip-inventory.tsv
 NEMACS_STUB_FALLBACK_SKIP_SUMMARY ?= $(BUILD_DIR)/nemacs-stub-fallback-skip-summary.org
 NEMACS_DIRTY_REVIEW_UNITS ?= $(BUILD_DIR)/nemacs-dirty-review-units.tsv
@@ -734,23 +725,6 @@ NEMACS_LIBRARY_PACKAGE_LAZY_SMOKE_FEATURES = \
 NEMACS_LIBRARY_PACKAGE_FRONTEND_SMOKE_TESTS = \
 	$(NEMACS_TEST_DIR)/nemacs-gtk-view-menu-test.el \
 	$(NEMACS_TEST_DIR)/nemacs-gtk-frontend-menu-test.el
-NEMACS_LIBRARY_PACKAGE_GUI_BRIDGE_SMOKE_SELECTOR ?= (or \
-	nemacs-gui-file-bridge-runtime-test/source-shape \
-	nemacs-gui-file-bridge-runtime-test/package-scaffold-source-resolution \
-	nemacs-gui-file-bridge-runtime-test/app-scaffold-source-resolution \
-	nemacs-gui-file-bridge-runtime-test/scaffold-source-resolution-has-no-src-fallback \
-	nemacs-gui-file-bridge-runtime-test/generated-image-includes-family-runtimes \
-	nemacs-gui-file-bridge-runtime-test/source-shape-tier-1-ui-smoke-contract \
-	nemacs-gui-file-bridge-runtime-test/source-shape-fileio-writeback-delegation \
-	nemacs-gui-file-bridge-runtime-test/source-shape-bookmark-writeback-helper \
-	nemacs-gui-file-bridge-runtime-test/source-shape-face-spans-contract \
-	nemacs-gui-file-bridge-runtime-test/host-face-span-decision-path)
-NEMACS_LIBRARY_PACKAGE_GUI_BRIDGE_STANDALONE_SMOKE_SELECTOR ?= (or \
-	nemacs-gui-file-bridge-runtime-test/standalone-transport-dir-override \
-	nemacs-gui-file-bridge-runtime-test/standalone-fileio-writeback-spec \
-	nemacs-gui-file-bridge-runtime-test/standalone-bridge-find-file-writeback-helper \
-	nemacs-gui-file-bridge-runtime-test/standalone-bridge-buffer-switch-writeback-helper \
-	nemacs-gui-file-bridge-runtime-test/standalone-bridge-bookmark-writeback-helper)
 # Only *-test.el are ERT files.  test/ also holds driver scripts
 # (nemacs-process-bidi-smoke.el, elprop-forms-auto.el) that define no
 # tests and are meant to be run on their own; loading them here aborted
@@ -842,7 +816,7 @@ TEST_FAST_FILES = \
 	$(NEMACS_TEST_DIR)/emacs-compile-test.el \
 	$(NEMACS_TEST_DIR)/nemacs-wrap-init-test.el
 
-.PHONY: proc-parity-smoke compile test test-single-process test-fast soak gate-nemacs-complete gate5 gate6 elprop vendor-nelc-cache vendor-nelc-cache-set proc-smoke test-nemacs-gui-bridge test-nemacs-gui-bridge-gate test-nemacs-gui-bridge-slow test-nemacs-gui-bridge-slow-profile nemacs-gui-bridge-profile-summary nemacs-gui-bridge-run-shape test-nemacs-gui-bridge-select test-nemacs-server-client nemacs-library-gate nemacs-library-contract nemacs-library-consumer-smoke nemacs-library-package-smoke nemacs-library-package-path-smoke nemacs-library-package-consumer-smoke nemacs-library-package-lazy-smoke nemacs-library-package-load-path nemacs-library-package-frontend-smoke nemacs-library-package-gui-bridge-smoke nemacs-library-package-gui-bridge-standalone-smoke nemacs-library-package-manifest nemacs-library-package-deps nemacs-library-package-descriptors nemacs-library-package-guide nemacs-library-package-api nemacs-library-package-catalog nemacs-library-compat-api-policy nemacs-library-api-promotion-queue nemacs-library-package-layout nemacs-library-package-scaffold nemacs-library-app-scaffold nemacs-library-app-boundary nemacs-library-package-app-require-guard nemacs-library-package-metadata nemacs-library-package-install-smoke nemacs-library-package-archive nemacs-library-package-archive-smoke nemacs-library-package-archive-checksum nemacs-library-package-archive-index nemacs-library-package-index-smoke nemacs-library-package-publication-policy nemacs-library-package-release-key-policy nemacs-library-package-signature-policy nemacs-library-package-signature-release-sign nemacs-library-package-signature-release-verify nemacs-library-package-signature-release nemacs-library-package-release-bundle-manifest nemacs-library-package-release-bundle-smoke nemacs-library-package-release-publication-policy nemacs-library-package-release-publication-policy-run nemacs-library-package-release-bundle nemacs-library-package-release-rehearsal-key nemacs-library-package-release-rehearsal nemacs-library-package-release-config-check nemacs-library-package-release-ready nemacs-library-package-release-from-config nemacs-library-package-dependency-publication-policy nemacs-library-package-lazy-metadata nemacs-library-package-vendor-lock nemacs-library-package-vendor-release-verify nemacs-library-package-verify nemacs-runtime-image-input-inventory nemacs-gui-keymap-coverage gui-bridge-runtime-inventory nemacs-stub-fallback-skip-inventory nemacs-dirty-review-units nemacs-library-boundary-report nemacs-public-api-inventory nemacs-ownership-coverage verify-production-runtime-path doctor build-nelisp-bootstrap bake-image bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP) bake-interactive-runtime-image bake-vendor-core-runtime-image bake-magit-runtime-image magit-load-smoke magit-bundle-diagnose magit-status-smoke magit-stage-workflow-smoke magit-transient-workflow-smoke magit-status-diagnose magit-status-live-diagnose org-mode-smoke org-workflow-smoke org-bundle-diagnose test-nelisp test-nelisp-runtime-image test-nelisp-interactive-runtime-image test-nelisp-vendor-core-runtime-image test-nelisp-ert test-nelisp-project-smoke test-nelisp-xref-imenu-smoke test-nelisp-help-smoke test-nelisp-dired-workflow-smoke test-nelisp-cvs-dired-smoke test-nelisp-minibuffer-smoke test-nelisp-vc-workflow-smoke test-nelisp-shell-smoke test-nelisp-eshell-smoke test-nelisp-compile-smoke profile-nelisp-bootstrap diagnose-vendor-form-walk diagnose-vendor-load-replay diagnose-vendor-repl-replay diagnose-vendor-form-walk-fast diagnose-vendor-load-replay-fast diagnose-vendor-class-a diagnose-vendor-class-b diagnose-vendor-class-c diagnose-vendor-class-d diagnose-vendor-class-e verify-nemacs-daily-driver verify-nelisp-standalone verify-vendor verify-vendor-inventory verify-vendor-class-a verify-vendor-class-a-load verify-vendor-core bench demo demo-phase2 clean nelisp help
+.PHONY: proc-parity-smoke compile test test-single-process test-fast soak gate-nemacs-complete gate5 gate6 elprop vendor-nelc-cache vendor-nelc-cache-set proc-smoke test-nemacs-server-client nemacs-library-gate nemacs-library-contract nemacs-library-consumer-smoke nemacs-library-package-smoke nemacs-library-package-path-smoke nemacs-library-package-consumer-smoke nemacs-library-package-lazy-smoke nemacs-library-package-load-path nemacs-library-package-frontend-smoke nemacs-library-package-manifest nemacs-library-package-deps nemacs-library-package-descriptors nemacs-library-package-guide nemacs-library-package-api nemacs-library-package-catalog nemacs-library-compat-api-policy nemacs-library-api-promotion-queue nemacs-library-package-layout nemacs-library-package-scaffold nemacs-library-app-scaffold nemacs-library-app-boundary nemacs-library-package-app-require-guard nemacs-library-package-metadata nemacs-library-package-install-smoke nemacs-library-package-archive nemacs-library-package-archive-smoke nemacs-library-package-archive-checksum nemacs-library-package-archive-index nemacs-library-package-index-smoke nemacs-library-package-publication-policy nemacs-library-package-release-key-policy nemacs-library-package-signature-policy nemacs-library-package-signature-release-sign nemacs-library-package-signature-release-verify nemacs-library-package-signature-release nemacs-library-package-release-bundle-manifest nemacs-library-package-release-bundle-smoke nemacs-library-package-release-publication-policy nemacs-library-package-release-publication-policy-run nemacs-library-package-release-bundle nemacs-library-package-release-rehearsal-key nemacs-library-package-release-rehearsal nemacs-library-package-release-config-check nemacs-library-package-release-ready nemacs-library-package-release-from-config nemacs-library-package-dependency-publication-policy nemacs-library-package-lazy-metadata nemacs-library-package-vendor-lock nemacs-library-package-vendor-release-verify nemacs-library-package-verify nemacs-runtime-image-input-inventory nemacs-stub-fallback-skip-inventory nemacs-dirty-review-units nemacs-library-boundary-report nemacs-public-api-inventory nemacs-ownership-coverage verify-production-runtime-path doctor build-nelisp-bootstrap bake-image bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP) bake-interactive-runtime-image bake-vendor-core-runtime-image bake-magit-runtime-image magit-load-smoke magit-bundle-diagnose magit-status-smoke magit-stage-workflow-smoke magit-transient-workflow-smoke magit-status-diagnose magit-status-live-diagnose org-mode-smoke org-workflow-smoke org-bundle-diagnose test-nelisp test-nelisp-runtime-image test-nelisp-interactive-runtime-image test-nelisp-vendor-core-runtime-image test-nelisp-ert test-nelisp-project-smoke test-nelisp-xref-imenu-smoke test-nelisp-help-smoke test-nelisp-dired-workflow-smoke test-nelisp-cvs-dired-smoke test-nelisp-minibuffer-smoke test-nelisp-vc-workflow-smoke test-nelisp-shell-smoke test-nelisp-eshell-smoke test-nelisp-compile-smoke profile-nelisp-bootstrap diagnose-vendor-form-walk diagnose-vendor-load-replay diagnose-vendor-repl-replay diagnose-vendor-form-walk-fast diagnose-vendor-load-replay-fast diagnose-vendor-class-a diagnose-vendor-class-b diagnose-vendor-class-c diagnose-vendor-class-d diagnose-vendor-class-e verify-nemacs-daily-driver verify-nelisp-standalone verify-vendor verify-vendor-inventory verify-vendor-class-a verify-vendor-class-a-load verify-vendor-core bench demo demo-phase2 clean nelisp help
 
 help:
 	@echo "Targets:"
@@ -895,22 +869,11 @@ help:
 	@echo "  make nemacs-library-package-consumer-smoke  prove nelisp-emacs facade from packages/ scaffold"
 	@echo "  make nemacs-library-package-lazy-smoke  prove lazy package features from packages/ scaffold"
 	@echo "  make nemacs-library-package-frontend-smoke  prove selected frontend smoke with package-backed libraries"
-	@echo "  make nemacs-library-package-gui-bridge-smoke  prove selected GUI bridge host smoke with package-backed libraries"
-	@echo "  make nemacs-library-package-gui-bridge-standalone-smoke  prove selected GUI bridge standalone smoke with package paths"
 	@echo "  make nemacs-library-package-verify  verify descriptor/guide/API/catalog/promotion/layout extraction artifacts"
 	@echo "  make gate-nemacs-complete  run completion gate for daily runtime readiness"
 	@echo "  make gate5           prove vendor source replay == .nelc artifact load"
 	@echo "  make vendor-nelc-cache-set prove vendor cache set cold/warm/invalidation"
-	@echo "  make test-nemacs-gui-bridge  run standalone GUI file bridge ERT"
-	@echo "  make test-nemacs-gui-bridge-gate  run GUI bridge gate without slow tail"
-	@echo "  make test-nemacs-gui-bridge-slow  run only the GUI bridge slow tail"
-	@echo "  make test-nemacs-gui-bridge-slow-profile  run slow tail with per-runtime timing"
-	@echo "  make nemacs-gui-bridge-profile-summary  summarize NEMACS_GUI_BRIDGE_PROFILE log"
-	@echo "  make nemacs-gui-bridge-run-shape  summarize nemacs-gui-file-bridge-run structure"
-	@echo "  make test-nemacs-gui-bridge-select NEMACS_GUI_BRIDGE_TEST_SELECTOR=TEST  run selected GUI bridge ERT"
 	@echo "  make test-nemacs-server-client  run standalone server/emacsclient round-trip ERT"
-	@echo "  make nemacs-gui-keymap-coverage  write GUI keymap coverage TSV and summary artifacts"
-	@echo "  make gui-bridge-runtime-inventory  write GUI bridge runtime symbol inventory"
 	@echo "  make nemacs-stub-fallback-skip-inventory  write stub/fallback/skip inventory"
 	@echo "  make nemacs-dirty-review-units  classify dirty worktree paths into review units"
 	@echo "  make nemacs-library-boundary-report  write advisory library boundary report"
@@ -957,8 +920,6 @@ help:
 	@echo "  make nemacs-library-package-consumer-smoke  prove nelisp-emacs facade from packages/ scaffold"
 	@echo "  make nemacs-library-package-lazy-smoke  prove lazy package features from packages/ scaffold"
 	@echo "  make nemacs-library-package-frontend-smoke  prove selected frontend smoke with package-backed libraries"
-	@echo "  make nemacs-library-package-gui-bridge-smoke  prove selected GUI bridge host smoke with package-backed libraries"
-	@echo "  make nemacs-library-package-gui-bridge-standalone-smoke  prove selected GUI bridge standalone smoke with package paths"
 	@echo "  make nemacs-library-package-verify  verify descriptor/guide/API/catalog/promotion/layout extraction artifacts"
 	@echo "  make nemacs-runtime-image-input-inventory  write runtime-image input inventory"
 	@echo "  make nemacs-public-api-inventory  write package-group public API inventory"
@@ -1123,25 +1084,6 @@ nemacs-library-package-frontend-smoke: nemacs-library-package-scaffold nemacs-li
 			-f ert-run-tests-batch-and-exit; \
 	done
 
-nemacs-library-package-gui-bridge-smoke: nemacs-library-package-scaffold nemacs-library-app-scaffold
-	NEMACS_GUI_BRIDGE_PACKAGE_SCAFFOLD_ROOT="$(abspath packages)" \
-		NEMACS_GUI_BRIDGE_APP_SCAFFOLD_ROOT="$(abspath packages/emacs-lib-core)" \
-		$(EMACS) -Q $(NEMACS_LIBRARY_PACKAGE_HOST_ERT_PRELUDE) \
-		$(NEMACS_LIBRARY_PACKAGE_APP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L scripts \
-		-l $(NEMACS_TEST_DIR)/nemacs-gui-file-bridge-runtime-test.el \
-		--eval '(ert-run-tests-batch-and-exit (quote $(NEMACS_LIBRARY_PACKAGE_GUI_BRIDGE_SMOKE_SELECTOR)))'
-
-nemacs-library-package-gui-bridge-standalone-smoke: nemacs-library-package-scaffold nemacs-library-app-scaffold
-	test -x "$(NELISP_BIN)"
-	NEMACS_RUN_GUI_BRIDGE=1 \
-		NEMACS_GUI_BRIDGE_NELISP="$(abspath $(NELISP_BIN))" \
-		NEMACS_GUI_BRIDGE_PACKAGE_SCAFFOLD_ROOT="$(abspath packages)" \
-		NEMACS_GUI_BRIDGE_APP_SCAFFOLD_ROOT="$(abspath packages/emacs-lib-core)" \
-		$(EMACS) -Q $(NEMACS_LIBRARY_PACKAGE_HOST_ERT_PRELUDE) \
-		$(NEMACS_LIBRARY_PACKAGE_APP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L scripts \
-		-l $(NEMACS_TEST_DIR)/nemacs-gui-file-bridge-runtime-test.el \
-		--eval '(ert-run-tests-batch-and-exit (quote $(NEMACS_LIBRARY_PACKAGE_GUI_BRIDGE_STANDALONE_SMOKE_SELECTOR)))'
-
 nemacs-library-package-manifest:
 	mkdir -p "$(BUILD_DIR)"
 	$(EMACS) -Q $(NELISP_LOAD_PATH) -L scripts \
@@ -1230,7 +1172,7 @@ nemacs-library-package-layout:
 # - the publishing pipeline for the retired nelisp-emacs-* packages
 #   (metadata, archive, index, install, signature, release bundle,
 #   publication and vendor-lock policies, app boundary/require guard, and
-#   the package path/load/lazy/consumer/frontend/gui-bridge smokes);
+#   the package path/load/lazy/consumer/frontend smokes);
 # - verify-production-runtime-path and nemacs-runtime-image-input-inventory,
 #   which tracked the src/ -> package migration that Doc 211 completed.
 # nemacs-library-compat-api-policy is retired too (see its comment).
@@ -1753,69 +1695,9 @@ test-fast:
 		$(foreach t,$(TEST_FAST_FILES),-l $(t)) \
 		-f ert-run-tests-batch-and-exit
 
-gate-nemacs-complete: test-fast nemacs-gui-keymap-coverage gui-bridge-runtime-inventory nemacs-stub-fallback-skip-inventory nemacs-dirty-review-units verify-nemacs-daily-driver test-nemacs-gui-bridge-gate
+gate-nemacs-complete: test-fast nemacs-stub-fallback-skip-inventory nemacs-dirty-review-units verify-nemacs-daily-driver
 	@echo "gate-nemacs-complete: ok"
 
-test-nemacs-gui-bridge:
-	test -x "$(NELISP_BIN)"
-	NEMACS_RUN_GUI_BRIDGE=1 NEMACS_GUI_BRIDGE_NELISP="$(abspath $(NELISP_BIN))" \
-		$(EMACS) $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L scripts $(NELISP_LOAD_PATH) \
-		-l $(NEMACS_TEST_DIR)/nemacs-gui-file-bridge-runtime-test.el \
-		-f ert-run-tests-batch-and-exit
-
-NEMACS_GUI_BRIDGE_TEST_SELECTOR ?= t
-NEMACS_GUI_BRIDGE_SLOW_TESTS := \
-	nemacs-gui-file-bridge-runtime-test/standalone-save-and-transform \
-	nemacs-gui-file-bridge-runtime-test/standalone-goto-line \
-	nemacs-gui-file-bridge-runtime-test/standalone-large-org-file \
-	nemacs-gui-file-bridge-runtime-test/standalone-minibuffer-owned-help \
-	nemacs-gui-file-bridge-runtime-test/standalone-tab-transport
-NEMACS_GUI_BRIDGE_GATE_SELECTOR ?= (not (or $(NEMACS_GUI_BRIDGE_SLOW_TESTS)))
-NEMACS_GUI_BRIDGE_SLOW_SELECTOR ?= (or $(NEMACS_GUI_BRIDGE_SLOW_TESTS))
-
-test-nemacs-gui-bridge-gate:
-	test -x "$(NELISP_BIN)"
-	NEMACS_RUN_GUI_BRIDGE=1 NEMACS_GUI_BRIDGE_NELISP="$(abspath $(NELISP_BIN))" \
-		$(EMACS) $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L scripts $(NELISP_LOAD_PATH) \
-		-l $(NEMACS_TEST_DIR)/nemacs-gui-file-bridge-runtime-test.el \
-		--eval '(ert-run-tests-batch-and-exit (quote $(NEMACS_GUI_BRIDGE_GATE_SELECTOR)))'
-
-test-nemacs-gui-bridge-slow:
-	test -x "$(NELISP_BIN)"
-	NEMACS_RUN_GUI_BRIDGE=1 NEMACS_GUI_BRIDGE_NELISP="$(abspath $(NELISP_BIN))" \
-		$(EMACS) $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L scripts $(NELISP_LOAD_PATH) \
-		-l $(NEMACS_TEST_DIR)/nemacs-gui-file-bridge-runtime-test.el \
-		--eval '(ert-run-tests-batch-and-exit (quote $(NEMACS_GUI_BRIDGE_SLOW_SELECTOR)))'
-
-test-nemacs-gui-bridge-slow-profile:
-	test -x "$(NELISP_BIN)"
-	NEMACS_GUI_BRIDGE_PROFILE=1 NEMACS_RUN_GUI_BRIDGE=1 NEMACS_GUI_BRIDGE_NELISP="$(abspath $(NELISP_BIN))" \
-		$(EMACS) $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L scripts $(NELISP_LOAD_PATH) \
-		-l $(NEMACS_TEST_DIR)/nemacs-gui-file-bridge-runtime-test.el \
-		--eval '(ert-run-tests-batch-and-exit (quote $(NEMACS_GUI_BRIDGE_SLOW_SELECTOR)))'
-
-nemacs-gui-bridge-profile-summary:
-	mkdir -p "$(BUILD_DIR)"
-	test -f "$(NEMACS_GUI_BRIDGE_PROFILE_LOG)"
-	$(EMACS) -Q -L scripts \
-		--eval '(setq nemacs-gui-bridge-profile-summary-input "$(abspath $(NEMACS_GUI_BRIDGE_PROFILE_LOG))")' \
-		--eval '(setq nemacs-gui-bridge-profile-summary-output "$(abspath $(NEMACS_GUI_BRIDGE_PROFILE_SUMMARY))")' \
-		-l scripts/nemacs-gui-bridge-profile-summary.el \
-		-f nemacs-gui-bridge-profile-summary-batch
-
-nemacs-gui-bridge-run-shape:
-	mkdir -p "$(BUILD_DIR)"
-	$(EMACS) -Q -L scripts \
-		--eval '(setq nemacs-gui-bridge-run-shape-output "$(abspath $(NEMACS_GUI_BRIDGE_RUN_SHAPE))")' \
-		-l scripts/nemacs-gui-bridge-run-shape.el \
-		-f nemacs-gui-bridge-run-shape-batch
-
-test-nemacs-gui-bridge-select:
-	test -x "$(NELISP_BIN)"
-	NEMACS_RUN_GUI_BRIDGE=1 NEMACS_GUI_BRIDGE_NELISP="$(abspath $(NELISP_BIN))" \
-		$(EMACS) $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L scripts $(NELISP_LOAD_PATH) \
-		-l $(NEMACS_TEST_DIR)/nemacs-gui-file-bridge-runtime-test.el \
-		--eval '(ert-run-tests-batch-and-exit (quote $(NEMACS_GUI_BRIDGE_TEST_SELECTOR)))'
 
 test-nemacs-server-client:
 	test -x "$(NELISP_BIN)"
@@ -1841,27 +1723,6 @@ verify-nemacs-daily-driver:
 SOAK_ITER ?= 20
 soak:
 	@$(EMACS) $(NELISP_LOAD_PATH) $(NELISP_LOAD_PATH) --eval "(require 'standalone-soak)" --eval '(let ((r (standalone-soak-run $(SOAK_ITER))) (p (standalone-soak-process)) (s (standalone-soak-project-scan "src"))) (princ (standalone-soak-report-string r)) (terpri) (princ (format "process: ran=%s ok=%s\n" (plist-get p :ran) (plist-get p :ok))) (princ (format "project-scan src: files=%s dirs=%s\n" (plist-get s :files) (plist-get s :dirs))) (kill-emacs (if (and (= 0 (plist-get r :errors)) (or (not (plist-get p :ran)) (plist-get p :ok))) 0 1)))'
-
-nemacs-gui-keymap-coverage:
-	mkdir -p "$(BUILD_DIR)"
-	@$(EMACS) -Q -L scripts \
-		-l scripts/nemacs-gui-keymap-coverage.el \
-		> "$(NEMACS_GUI_KEYMAP_COVERAGE_TSV)"
-	$(EMACS) -Q -L scripts \
-		--eval '(setq nemacs-gui-keymap-coverage-summary-input "$(abspath $(NEMACS_GUI_KEYMAP_COVERAGE_TSV))")' \
-		--eval '(setq nemacs-gui-keymap-coverage-summary-output "$(abspath $(NEMACS_GUI_KEYMAP_COVERAGE_SUMMARY))")' \
-		--eval '(setq nemacs-gui-keymap-coverage-missing-output "$(abspath $(NEMACS_GUI_KEYMAP_COVERAGE_MISSING_TSV))")' \
-		--eval '(setq nemacs-gui-keymap-coverage-command-missing-output "$(abspath $(NEMACS_GUI_KEYMAP_COVERAGE_COMMAND_MISSING_TSV))")' \
-		--eval '(setq nemacs-gui-keymap-coverage-different-output "$(abspath $(NEMACS_GUI_KEYMAP_COVERAGE_DIFFERENT_TSV))")' \
-		-l scripts/nemacs-gui-keymap-coverage-summary.el \
-		-f nemacs-gui-keymap-coverage-summary-batch
-
-gui-bridge-runtime-inventory:
-	mkdir -p "$(BUILD_DIR)"
-	$(EMACS) -Q -L scripts \
-		--eval '(setq nemacs-gui-bridge-runtime-inventory-output "$(abspath $(NEMACS_GUI_BRIDGE_RUNTIME_INVENTORY))")' \
-		-l scripts/nemacs-gui-bridge-runtime-inventory.el \
-		-f nemacs-gui-bridge-runtime-inventory-batch
 
 nemacs-stub-fallback-skip-inventory:
 	mkdir -p "$(BUILD_DIR)"

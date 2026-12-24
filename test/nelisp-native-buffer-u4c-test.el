@@ -6,6 +6,16 @@
 (require 'nelisp-bytecode-native-rooted-cfg-safe-contract)
 (require 'nelisp-native-load)
 (load "support/native-buffer-u4c-fixtures.el" nil t t)
+;; The standalone prelude freezes the Lisp-owned buffer operations into
+;; `nelisp--bytecode-lisp-providers' before user code.  A host process has no
+;; prelude, so build the same table from the host primitives.
+(defvar nelisp--bytecode-lisp-providers)
+(defmacro u4c--with-providers (&rest body)
+  (declare (indent 0))
+  `(let ((nelisp--bytecode-lisp-providers
+          (mapcar (lambda (name) (cons name (symbol-function name)))
+                  (mapcar #'cadr native-buffer-u4c-family))))
+     ,@body))
 (ert-deftest u4c/exact-nine-opcodes-and-both-contracts ()
   (skip-unless (equal emacs-version "31.1"))
   (dolist (row native-buffer-u4c-family)
@@ -31,6 +41,7 @@
         (should (nelisp-bytecode-native-rooted-cfg-safe-contract-valid-p
                  (nelisp-bytecode-native-rooted-cfg-safe-contract-create input safe emitted)))))))
 (ert-deftest u4c/frozen-values-and-defensive-table ()
+  (u4c--with-providers
   (let ((native-comp-enable-subr-trampolines nil))
     (dolist (row native-buffer-u4c-family)
       (let* ((name (cadr row)) (value (nelisp-native-funcall-v2-initializer name))
@@ -42,8 +53,9 @@
           (funcall restore name old)))
       (let ((copy (nelisp-native-funcall-v2-primitive (car row))))
         (setcar (cdr copy) 'poison)
-        (should (equal row (nelisp-native-funcall-v2-primitive (car row))))))))
+        (should (equal row (nelisp-native-funcall-v2-primitive (car row)))))))))
 (ert-deftest u4c/gnu-results-errors-text-and-markers ()
+  (u4c--with-providers
   (dolist (row native-buffer-u4c-family)
     (let ((vm (native-buffer-u4c-function row))
           (value (nelisp-native-funcall-v2-initializer (cadr row))))
@@ -51,7 +63,7 @@
         (dolist (position (if narrow '(2 4 8) '(1 3 5 9)))
           (dolist (args (native-buffer-u4c-cases (car row)))
             (should (equal (native-buffer-u4c-observe vm args position narrow)
-                           (native-buffer-u4c-observe value args position narrow)))))))))
+                           (native-buffer-u4c-observe value args position narrow))))))))))
 (ert-deftest u4c/underflow-and-neighbor-slots-refused ()
   (dolist (row native-buffer-u4c-family)
     (when (> (nth 2 row) 0)

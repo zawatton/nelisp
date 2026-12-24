@@ -7,6 +7,8 @@
 
 (require 'nelisp-gui-xcb)
 
+(declare-function ptr-read-u32 "ext:nelisp" (address &optional offset))
+
 (defvar nelisp-gui-frontend--paint-needed)
 (defvar nelisp-gui-pango-force-paint)
 (defvar tooltip-delay)

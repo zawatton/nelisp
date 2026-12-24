@@ -34,6 +34,27 @@
 
 (nelisp-r9-reader-bytecode-label-test--install-source)
 
+(defun nelisp-r9-reader-bytecode-label-test--prelude-form (head)
+  "Read the prelude form whose source text starts with HEAD."
+  (with-temp-buffer
+    (insert-file-contents
+     (expand-file-name "../scripts/nelisp-stdlib-prelude.el"
+                       nelisp-r9-reader-bytecode-label-test--directory))
+    (goto-char (point-min))
+    (search-forward head)
+    (goto-char (match-beginning 0))
+    (read (current-buffer))))
+
+;; The reader calls two non-`nelisp--rd-' primitives.  `nelisp--ascii-p' is
+;; nested in a `when', so take its real definition by name.  Host strings have
+;; no NeLisp interval tree, so the interval accessor answers nil for them.
+(unless (fboundp 'nelisp--ascii-p)
+  (eval (nelisp-r9-reader-bytecode-label-test--prelude-form
+         "(defun nelisp--ascii-p ")
+        t))
+(unless (fboundp 'nelisp--tp-get-intervals)
+  (defalias 'nelisp--tp-get-intervals #'ignore))
+
 (ert-deftest nelisp-r9-reader-bytecode-invalid-object-data ()
   "Malformed compiled-function metadata has GNU's exact reader condition."
   (dolist (source '("#[nil]" "#[t \"x\" [] 1]" "#[nil \"x\" []]"
@@ -85,16 +106,6 @@ The reader finalizes them itself now, so no pending proxy is left behind."
           (rd-function (aref rd-outer 0)))
       (should (eq gnu-outer (aref (aref gnu-function 2) 0)))
       (should (eq rd-outer (aref (aref rd-function 2) 0))))))
-
-(ert-deftest nelisp-r9-reader-bytecode-label-shallow-helper-leaves-pending-vector-item ()
-  "Do not descend into a constants vector to resolve its pending element."
-  (let* ((proxy (cons 'nelisp--rd-label-reference 9))
-         (constants (vector proxy))
-         (nelisp--rd-labels '((9 pending nil)))
-         (nelisp--rd-label-proxies (list proxy)))
-    (should (eq constants
-                (nelisp--rd-resolve-completed-label-shallow constants)))
-    (should (eq proxy (aref constants 0)))))
 
 (ert-deftest nelisp-r9-reader-bytecode-label-errors-match-gnu-shape-checks ()
   "Reject unresolved and malformed byte-code fields like GNU's reader."
@@ -336,15 +347,12 @@ The reader finalizes them itself now, so no pending proxy is left behind."
          (form nil))
     (unwind-protect
         (progn
-          (with-temp-buffer
-            (insert-file-contents
-             (expand-file-name "../scripts/nelisp-stdlib-prelude.el"
-                               nelisp-r9-reader-bytecode-label-test--directory))
-            (goto-char (point-min))
-            (search-forward "(fset 'read-from-string")
-            (search-backward "(when (fboundp 'nelisp--read-all-from-string-native)")
-            (backward-char (length "(when (fboundp 'nelisp--read-all-from-string-native)"))
-            (setq form (funcall old-read (current-buffer))))
+          ;; The shortcut now lives in the guarded `read-from-string' defun.
+          (setq form (nelisp-r9-reader-bytecode-label-test--prelude-form
+                      "(unless (fboundp 'read-from-string)"))
+          (eval (nelisp-r9-reader-bytecode-label-test--prelude-form
+                 "(defun nelisp--read-from-string-fallback ")
+                t)
           (fset 'nelisp--check-string
                 (lambda (value)
                   (unless (stringp value)
@@ -353,6 +361,7 @@ The reader finalizes them itself now, so no pending proxy is left behind."
                 (lambda (string start end)
                   (setq native-calls (1+ native-calls))
                   (cons 'native end)))
+          (fmakunbound 'read-from-string)
           (eval form t)
           (let ((read-circle nil))
             (should (equal (read-from-string "42") '(42 . 2)))

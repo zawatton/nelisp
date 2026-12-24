@@ -1,7 +1,16 @@
 ;;; nelisp-regexp-syntax-run-test.el --- live syntax-run plans -*- lexical-binding: t; -*-
 (require 'ert)
 (require 'cl-lib)
-(require 'nelisp-stdlib-regexp)
+;; The NeLisp runtime evaluates this stdlib file lexically (887ba9aa0 captures
+;; the original `modify-syntax-entry' in a closure), but the file has no cookie,
+;; so a plain host `require' would evaluate it with dynamic binding.
+(let ((file (locate-library "nelisp-stdlib-regexp.el")))
+  (with-temp-buffer
+    (insert-file-contents file)
+    (let (form)
+      (while (setq form (condition-case nil (read (current-buffer))
+                          (end-of-file nil)))
+        (eval form t)))))
 (defvar regex-syntax-run-matcher)
 (defvar regex-syntax-run-data-reader)
 (defvar regex-syntax-run-output)

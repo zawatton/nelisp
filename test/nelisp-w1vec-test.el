@@ -26,6 +26,10 @@
               ((symbol-function 'nl_cons_car_word) (lambda (c) (fxvm--read c 0)))
               ((symbol-function 'nl_cons_cdr_ptr) (lambda (c) (fxvm--read c 8)))
               ((symbol-function 'alloc-bytes) (lambda (n _a) (funcall alloc n)))
+              ((symbol-function 'nl_alloc_vector_uninit)
+               ;; Header only; the caller fills the slots.
+               (lambda (n)
+                 (let ((box (funcall alloc (+ 8 (* n 8))))) (fxvm--write box 0 (+ 8 (* n 256))) box)))
               ((symbol-function 'nl_alloc_vector)
                (lambda (n)
                  (should (= n 0))

@@ -680,7 +680,11 @@ Each FROM must occur exactly once: an edit that misses is a test error."
     nelisp-native-load--build-target
     ;; Host byte compiler settings while startup sources are assembled; the
     ;; assembled source is what the key hashes.
-    byte-compile-warnings byte-compile-verbose byte-optimize--dynamic-vars)
+    byte-compile-warnings byte-compile-verbose byte-optimize--dynamic-vars
+    ;; Named only in the quoted `cold-boot-reinit-source' (a84676881), which the
+    ;; image evaluates; the host never binds them, and the printed text is part
+    ;; of the unit source that the key hashes.
+    nl-ffi--libraries nl-ffi--dlsym-cache nl-ffi--library-order nl-ffi-loader--tls-used)
   "Library variables a script def outside the key closure may bind, besides the keyed ones.")
 
 (ert-deftest nelisp-cachekey-lib-defvar-binders-are-keyed-or-reviewed ()

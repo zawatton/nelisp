@@ -60,6 +60,11 @@
         (original-receipt (symbol-function 'nelisp-native-application-producer--receipt)))
     (setenv "NELISP_PRODUCER_IMAGE_SHA256" (make-string 64 ?a))
     (cl-letf (((symbol-function 'emacs-version) (lambda () "NeLisp test"))
+              ;; The post-setup input recheck (c552d6bbb) replaced a second
+              ;; preflight, so the image baseline is stubbed like preflight.
+              ((symbol-function 'nelisp-native-application-producer--baseline-matches-p)
+               (lambda (expected)
+                 (equal expected nelisp-native-application-producer--row-baseline-pin)))
               ((symbol-function 'nelisp-native-application-producer-preflight)
                (lambda (&rest args) (push (nth 4 args) nnap-tx--preflight-modes) plan))
               ((symbol-function 'nelisp-native-application-producer--initialize-fx-helper)

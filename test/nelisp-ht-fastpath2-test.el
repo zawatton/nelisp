@@ -20,9 +20,14 @@
                         nelisp-ht-fastpath2-test--dir)))
 
 (defun nelisp-ht-fastpath2-test--defun (name)
-  "Return the text of the first DSL defun NAME in the build script."
+  "Return the text of the first DSL defun NAME in the build script.
+d72b0b373 moved the raw byte hashing defuns to scripts/native/nk-hash.el."
   (with-temp-buffer
     (insert-file-contents nelisp-ht-fastpath2-test--build)
+    (unless (re-search-forward (format "^    (defun %s " (regexp-quote name)) nil t)
+      (erase-buffer)
+      (insert-file-contents
+       (expand-file-name "../scripts/native/nk-hash.el" nelisp-ht-fastpath2-test--dir)))
     (let* ((text (buffer-string))
            (start (string-match (format "^    (defun %s " (regexp-quote name)) text))
            (end (and start (string-match "^    (defun " text (1+ start)))))

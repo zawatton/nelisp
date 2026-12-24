@@ -181,12 +181,18 @@ alist of (RELATIVE-FILE . TEXT)."
             (should (string-prefix-p "staged-handler-guard: PASS" (plist-get result :report))))
           (let ((result (nelisp-staged-handler-guard-check nsgt--root cut)))
             (should-not (plist-get result :ok))
+            ;; Exactly the staged definitions whose handlers call a cut helper.
             (should (equal (sort (mapcar (lambda (row) (list (nth 0 row) (nth 2 row)))
                                          (plist-get result :failures))
                                  (lambda (x y) (string< (symbol-name (car x))
                                                         (symbol-name (car y)))))
-                           '((define-keymap define-keymap--compile)
-                             (keymap-set keymap--compile-check))))
+                           (cons '(define-keymap define-keymap--compile)
+                                 (mapcar (lambda (name) (list name 'keymap--compile-check))
+                                         '(key-translate keymap-global-lookup
+                                           keymap-global-set keymap-global-unset
+                                           keymap-local-lookup keymap-local-set
+                                           keymap-local-unset keymap-lookup
+                                           keymap-set keymap-set-after keymap-unset)))))
             (should (string-match-p "FAIL keymap-set compiler-macro needs keymap--compile-check"
                                     (plist-get result :report)))
             (should-error (nelisp-staged-handler-guard-run nsgt--root cut))))

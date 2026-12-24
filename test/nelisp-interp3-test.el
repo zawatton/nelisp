@@ -195,8 +195,18 @@
   (puthash 12288 1036 i3--memory)                           ; four slots
   (puthash 12328 3 i3--memory)                              ; nil declarations
   (should (= (nl_eic_let_scope_clean 0) 1))
-  (puthash 12328 16386 i3--memory)                          ; a declaration is present
-  (should (= (nl_eic_let_scope_clean 0) 0))
+  (cl-letf (((symbol-function 'nl_val_tag)
+             (lambda (w) (if (= (logand w 7) 2) 7 0)))
+            ((symbol-function 'nl_cons_car_word)
+             (lambda (w) (gethash (- w 2) i3--memory 0)))
+            ((symbol-function 'nl_cons_cdr_word)
+             (lambda (w) (gethash (+ w 6) i3--memory 0))))
+    (puthash 12328 16386 i3--memory)                        ; a declaration is present
+    (should (= (nl_eic_let_scope_clean 0) 0))
+    ;; b665d7f30: slot 3 holding only the closure env-view sentinel declares nothing.
+    (puthash 16392 3 i3--memory)
+    (should (= (nl_eic_let_scope_clean 0) 1))
+    (puthash 16392 16418 i3--memory))
   (puthash 12328 3 i3--memory)
   (puthash 12288 780 i3--memory)
   (puthash 12320 5 i3--memory)                              ; a scope boundary: stop
@@ -352,8 +362,11 @@
       (should (string-match-p "nl_eic_let_w" text))
       ;; dolist keeps its own arm and the generic dispatch stays the last arm.
       (should (string-match-p "nl_eic_dolist_w" text))
+      ;; fd4f1d3a0: the generic special dispatch is by index.
       (should (< (string-match "nl_eic_setq_w" text)
-                 (string-match "nl_apply_special_w" text))))))
+                 (string-match "nl_apply_special_index_w" text)))
+      (should (< (string-match "nl_eic_let_w" text)
+                 (string-match "nl_apply_special_index_w" text))))))
 
 (provide 'nelisp-interp3-test)
 

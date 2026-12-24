@@ -640,7 +640,8 @@ section comment for the full contract."
     (cond
      ((null resolved)
       (if noerror nil
-        (signal 'file-error (list "Cannot open load file" file))))
+        (signal 'file-missing (list "Cannot open load file"
+                                    "No such file or directory" file))))
      (t
       (let ((source (nelisp--syscall-read-file resolved)))
         (cond
@@ -1338,8 +1339,7 @@ for DEPTH.
                  (not (get hook 'permanent-local))
                  (put hook 'permanent-local 'permanent-local-hook))
             (set hook hook-value))
-        (set-default hook hook-value)))
-    nil))
+        (set-default hook hook-value)))))
 
 (unless (fboundp 'remove-hook)
   (defun remove-hook (hook function &optional local)
@@ -1381,8 +1381,7 @@ With non-nil LOCAL, operate on the buffer-local value.
             (set-default hook hook-value)
           (if (equal hook-value '(t))
               (kill-local-variable hook)
-            (set hook hook-value)))))
-    nil))
+            (set hook hook-value)))))))
 
 (unless (fboundp 'nelisp--run-hook-call)
   (defun nelisp--run-hook-call (fn args mode)

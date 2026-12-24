@@ -26,6 +26,11 @@
 (defun nelisp-ht-fastpath4-test--defun (file name)
   (with-temp-buffer
     (insert-file-contents file)
+    ;; d72b0b373 moved the raw byte hashing defuns to nk-hash.
+    (unless (re-search-forward (format "^ +(defun %s " (regexp-quote name)) nil t)
+      (erase-buffer)
+      (insert-file-contents
+       (expand-file-name "scripts/native/nk-hash.el" nelisp-ht-fastpath4-test--root)))
     (let* ((text (buffer-string))
            (start (string-match (format "^ +(defun %s " (regexp-quote name)) text))
            (end (and start (string-match "^ +(defun " text (1+ start)))))
@@ -41,7 +46,11 @@
                            nelisp-ht-fastpath4-test--build "nl_ht_fold_tail"))))
 
 (ert-deftest nelisp-ht-fastpath4-gethash-leaf ()
-  (let ((g (nelisp-ht-fastpath4-test--defun nelisp-ht-fastpath4-test--build "nl_directcall_hash_get")))
+  ;; cacbc1978: the entry delegates to the word leaf, which does the lookup.
+  (should (string-match-p "nl_directcall_hash_get_leaf_w"
+                          (nelisp-ht-fastpath4-test--defun
+                           nelisp-ht-fastpath4-test--build "nl_directcall_hash_get")))
+  (let ((g (nelisp-ht-fastpath4-test--defun nelisp-ht-fastpath4-test--build "nl_directcall_hash_get_leaf_w")))
     (should (string-match-p "nl_ht_fast_hdr" g))
     (should (string-match-p "nl_ht_fast_find" g))
     (should-not (string-match-p "(= id " g))))
@@ -49,9 +58,15 @@
 (ert-deftest nelisp-ht-fastpath4-dsubr-inline-entry ()
   (let ((d (nelisp-ht-fastpath4-test--defun nelisp-ht-fastpath4-test--native "nc_dsubr_call")))
     ;; Guard semantics kept: header kind 20, id byte 118, arity, policy, depth.
-    (dolist (re '("(logand hdr 63) 20" "(logand desc 255) 118" "3145728"
-                  "32768" "nl_directcall_hash_get" "nl_directcall_invoke"))
-      (should (string-match-p (regexp-quote re) d)))))
+    ;; cacbc1978: the id is the descriptor byte minus 17 (101 was byte 118),
+    ;; and the policy and depth guard moved to `m5_fx_leaf_allowed'.
+    (dolist (re '("(logand hdr 63) 20" "(- (logand desc 255) 17)" "(= id 101)"
+                  "(m5_fx_leaf_allowed env)" "nl_directcall_hash_get"
+                  "nl_directcall_invoke"))
+      (should (string-match-p (regexp-quote re) d))))
+  (let ((g (nelisp-ht-fastpath4-test--defun nelisp-ht-fastpath4-test--build "m5_fx_leaf_allowed")))
+    (should (string-match-p "3145728" g))
+    (should (string-match-p "32768" g))))
 
 ;; Host model: a one-pass unmasked fold equals the per-byte masked fold, with
 ;; 64-bit wraparound of the intermediate.

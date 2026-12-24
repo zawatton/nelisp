@@ -23,10 +23,13 @@
   "Commit that integrated the vector scope (aref/aset/length kinds).")
 (defconst nelisp-fx-vector--landed-sha256 "2f76d6b46f0f4051dbf722d9b8e8e55a0ffff0258ea0f53b2b3d5f4905412056"
   "SHA-256 of lisp/nelisp-cc-fx-call-primitives.el at the landed commit.")
-(defconst nelisp-fx-vector--later-changes '(m5_fx_cached_function m5_fx_funcall_site)
+(defconst nelisp-fx-vector--later-changes '(m5_fx_cached_function m5_fx_funcall_site
+                                             m5_fx_primitive_nth m5_fx_funcall_site_fill)
   "Definitions legitimately changed after the vector scope landed (v12 w2subr:
 a Subr object answers its legacy list; m5_fx_funcall_site: 4bd8c139a direct Subr
-calls, b098c248d word-level calls, c552d6bbb fx VM work); every other definition must still equal
+calls, b098c248d word-level calls, c552d6bbb fx VM work; m5_fx_primitive_nth and
+m5_fx_funcall_site_fill: cacbc1978 guarded fast dispatch, 01892d506 private cache
+writes); every other definition must still equal
 the landed one.")
 
 (defun nelisp-fx-vector--source-at (commit sha256)
@@ -102,13 +105,21 @@ the landed one.")
   (let* ((run (nelisp-fx-vector--def nelisp-cc-fx-call-primitives--source 'm5_fx_primitive_run))
          (branch (nth 2 (nth 3 run)))
          (text (prin1-to-string branch)))
-    (should (string-match-p "(/= n 7)" text))
+    ;; cacbc1978 split the header into KIND and SIZE: the vector arm still
+    ;; rejects negative sizes and the 7-slot record shape before any access.
+    (should (string-match-p "(if (< size 0) 1 (if (= size 7) 1 " text))
     (should (string-match-p "(logand a 7) 6" text))
-    (should (string-match-p "(logand (ptr-read-u64 (- a 6) 0) 63) 8" text))
+    (should (string-match-p "(kind (logand header 63))" text))
+    (should (string-match-p "((= kind 8) " text))
     ;; corecall: the record arm (header kind 12) adds the second epoch bump; the
     ;; vector arm keeps its own single `wf_dirty' and `vector-slot-set'.
-    (should (string-match-p "(logand (ptr-read-u64 (- a 6) 0) 63) 12" text))
-    (should (= 2 (cl-count 'wf_dirty (flatten-tree branch))))
+    (should (string-match-p "((= kind 12) " text))
+    ;; 67ece87ed / 475bf5cb3 narrowed the mutation barriers: the record arm
+    ;; uses the escape-only epoch bump and the vector arm retires only entries
+    ;; that depend on this header.  Neither arm may use the full `wf_dirty'.
+    (should (= 1 (cl-count 'wf_dirty_escape (flatten-tree branch))))
+    (should (= 1 (cl-count 'wf_dirty_fx_vector_header (flatten-tree branch))))
+    (should (= 0 (cl-count 'wf_dirty (flatten-tree branch))))
     (should (= 1 (cl-count 'vector-slot-set (flatten-tree branch))))))
 
 (defun nelisp-fx-vector--extract (file names)
@@ -130,18 +141,21 @@ the landed one.")
   (require 'nelisp-standalone-build)
   (let* ((defs (nelisp-fx-vector--extract
                 (expand-file-name "scripts/nelisp-standalone-build.el" nelisp-fx-vector--root)
-                '(m5_fx_callout m5_fx_callout_kind m5_fx_site_kind)))
+                '(m5_fx_callout m5_fx_callout_resolve m5_fx_callout_kind m5_fx_site_kind)))
          (site (nelisp-fx-vector--def (cons 'seq defs) 'm5_fx_site_kind))
          (eic (nelisp-fx-vector--def (cons 'seq (nelisp-standalone--eval-call-defuns)) 'nl_eic_primitive_w))
-         (callout (nelisp-fx-vector--def (cons 'seq defs) 'm5_fx_callout)))
+         (callout (nelisp-fx-vector--def (cons 'seq defs) 'm5_fx_callout))
+         (resolve (nelisp-fx-vector--def (cons 'seq defs) 'm5_fx_callout_resolve)))
     (cl-labels ((has (tree needle)
                   (or (equal tree needle) (and (consp tree) (or (has (car tree) needle) (has (cdr tree) needle))))))
       (should (has site '(sar (nl_vector_slot_word cache 2) 2)))
       (should (has site '(+ (shl kind 2) 1)))
       (should (has site '(nl_sb_worker_p env)))
-      (should (has callout '(> kind 20)))
-      (should (has callout '(= kind 0)))
-      (should (has callout '(= kind 13)))
+      ;; a824a526c moved kind dispatch from `m5_fx_callout' into its slow path.
+      (should (has callout '(m5_fx_callout_resolve env name cache cached stk sp argc resw xw oslot)))
+      (should (has resolve '(> kind 20)))
+      (should (has resolve '(= kind 0)))
+      (should (has resolve '(= kind 13)))
       (should (has eic '(= id 0)))
       (should (has eic '(= id 13)))
       ;; This active EIC version uses the separate positive descriptor table;

@@ -95,8 +95,15 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
 ;; The headless prelude provides these names but cannot see frontend input
 ;; or restore the library's raw-mode state before its immediate process exit.
 ;; These are deliberate standalone compatibility shims; host Emacs wins.
+(defun emacs-command-loop-builtins--sit-for (seconds &optional nodisp)
+  "Like `emacs-command-loop-sit-for', but as GNU does in batch sessions.
+There GNU only sleeps for SECONDS and returns t; NODISP is ignored."
+  (if noninteractive
+      (progn (sleep-for seconds) t)
+    (emacs-command-loop-sit-for seconds nodisp)))
+
 (when (emacs-command-loop-builtins--install-function-p 'sit-for)
-  (defalias 'sit-for #'emacs-command-loop-sit-for))
+  (defalias 'sit-for #'emacs-command-loop-builtins--sit-for))
 
 (when (emacs-command-loop-builtins--install-function-p 'sleep-for)
   (defalias 'sleep-for #'emacs-command-loop-sleep-for))

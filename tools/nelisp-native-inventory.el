@@ -36,7 +36,9 @@
           (setq found (cl-letf (((symbol-function 'nelisp-standalone--runtime-reload-enabled-p)
                                  (lambda () nil))
                                 ((symbol-function 'nelisp-standalone--census-p)
-                                 (lambda () nil)))
+                                 (lambda () nil))
+                                ((symbol-function 'nelisp-standalone--bcverify-p)
+                                 (lambda () t)))
                         (eval (nth 2 form) t)))))
       (unless found (error "reader-builtins defconst not found in %s" nn-source))
       (append found (cl-remove-if-not
@@ -84,7 +86,9 @@
   (let* ((expected (nn-lines))
          (actual (with-temp-buffer
                    (insert-file-contents nn-inventory)
-                   (cdr (split-string (buffer-string) "\n" t))))
+                   ;; `#' lines are notes on internal kernels without a row.
+                   (cl-remove-if (lambda (line) (string-prefix-p "#" line))
+                                 (split-string (buffer-string) "\n" t))))
          (expected-names (mapcar (lambda (line) (car (split-string line "\t"))) expected))
          (actual-names (mapcar (lambda (line) (car (split-string line "\t"))) actual)))
     (unless (equal expected-names actual-names)
@@ -97,10 +101,16 @@
     (princ (format "GATE-COUNT checked=%d findings=0\n" (length expected)))))
 
 (if (getenv "NN_GENERATE")
-    (let ((classes (nn-classifications)))
+    (let ((classes (nn-classifications))
+          (notes (with-temp-buffer
+                   (insert-file-contents nn-inventory)
+                   (cl-remove-if-not
+                    (lambda (line) (string-prefix-p "#" line))
+                    (cdr (split-string (buffer-string) "\n" t))))))
       (with-temp-file nn-inventory
         (insert "# name\tverdict\treason\n")
-        (dolist (line (nn-lines classes)) (insert line "\n")))
+        (dolist (line (nn-lines classes)) (insert line "\n"))
+        (dolist (note notes) (insert note "\n")))
       (princ (format "generated %d native entries\n" (length (nn-table)))))
   (nn-check))
 

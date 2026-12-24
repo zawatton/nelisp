@@ -18,7 +18,18 @@
   (let ((old (nelisp-argframe-generation--old-symbols))
         (all (nelisp-standalone--static-symbols)))
     (should (equal old (cl-subseq all 0 (length old))))
-    (should (equal (nthcdr (length old) all) nelisp-argframe-static-symbol-suffix))
+    (let ((end (+ (length old) (length nelisp-argframe-static-symbol-suffix))))
+      (should (equal (cl-subseq all (length old) end)
+                     nelisp-argframe-static-symbol-suffix))
+      ;; Later ids are appended after the frozen suffix so no id moves
+      ;; (the literal block in `nelisp-standalone--static-symbols', last
+      ;; extended by e0413e995).
+      (should (equal (nthcdr end all)
+                     (append
+                      '("error-conditions" "error-message"
+                        "nelisp--copy-reversed-string" "risky-local-variable"
+                        "nelisp--logcount-fixnum")
+                      nelisp-argframe-static-symbol-late))))
     (should (= (length nelisp-argframe-static-symbol-suffix)
                (length (delete-dups (copy-sequence nelisp-argframe-static-symbol-suffix)))))))
 
@@ -28,8 +39,18 @@
     (setenv "NELISP_READER_DYNAMIC" nil)
     (let* ((names (nelisp-argframe-admitted-names (nelisp-standalone--applyfn-guarded-reader-table)))
            (missing (cl-set-difference names (nelisp-argframe-generation--old-symbols) :test #'equal)))
+      ;; The three record tags carry an id without being handlers, and two
+      ;; handlers have theirs in the literal block of
+      ;; `nelisp-standalone--static-symbols'.
       (should (equal (sort missing #'string<)
-                     (sort (copy-sequence nelisp-argframe-static-symbol-suffix) #'string<))))))
+                     (sort (append
+                            '("nelisp--copy-reversed-string" "nelisp--logcount-fixnum")
+                            nelisp-argframe-static-symbol-late
+                            (cl-set-difference
+                             nelisp-argframe-static-symbol-suffix
+                             '("nelisp-buffer" "nelisp-marker" "nelisp-marker-ins")
+                             :test #'equal))
+                           #'string<))))))
 
 (ert-deftest nelisp-argframe-every-target-admission-has-early-id ()
   (let ((old (nelisp-argframe-generation--old-symbols))

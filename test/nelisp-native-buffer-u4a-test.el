@@ -34,7 +34,23 @@
              (emitted (nelisp-bytecode-native-rooted-cfg-emit safe nelisp-bytecode-native-rooted-cfg-safe-contract-entry)))
         (should (nelisp-bytecode-native-rooted-cfg-safe-contract-valid-p
                  (nelisp-bytecode-native-rooted-cfg-safe-contract-create input safe emitted)))))))
+;; The standalone prelude freezes these Lisp-owned buffer operations into
+;; `nelisp--bytecode-lisp-providers' before user code.  A host process has no
+;; prelude, so build the same table from the host primitives.
+(defvar nelisp--bytecode-lisp-providers)
+(defmacro u4a--with-providers (&rest body)
+  (declare (indent 0))
+  `(let ((nelisp--bytecode-lisp-providers
+          (mapcar (lambda (row)
+                    (cons (cadr row)
+                          ;; GNU calls opcode 104 `preceding-char'.
+                          (symbol-function (if (eq (cadr row) 'previous-char)
+                                               'preceding-char
+                                             (cadr row)))))
+                  native-buffer-u4a-family)))
+     ,@body))
 (ert-deftest u4a/frozen-values-and-defensive-table ()
+  (u4a--with-providers
   (let ((native-comp-enable-subr-trampolines nil))
     (dolist (row native-buffer-u4a-family)
       (let* ((name (cadr row)) (value (nelisp-native-funcall-v2-initializer name))
@@ -46,8 +62,9 @@
           (funcall restore name old)))
       (let ((copy (nelisp-native-funcall-v2-primitive (car row))))
         (setcar (cdr copy) 'poison)
-        (should (equal row (nelisp-native-funcall-v2-primitive (car row))))))))
+        (should (equal row (nelisp-native-funcall-v2-primitive (car row)))))))))
 (ert-deftest u4a/gnu-results-errors-text-and-markers ()
+  (u4a--with-providers
   (dolist (row native-buffer-u4a-family)
     (let ((vm (native-buffer-u4a-function row))
           (value (nelisp-native-funcall-v2-initializer (cadr row))))
@@ -55,7 +72,7 @@
         (dolist (position (if narrow '(2 4 6) '(1 3 5 7)))
           (dolist (args (native-buffer-u4a-cases (car row)))
             (should (equal (native-buffer-u4a-observe vm args position narrow)
-                           (native-buffer-u4a-observe value args position narrow)))))))))
+                           (native-buffer-u4a-observe value args position narrow))))))))))
 (ert-deftest u4a/underflow-and-neighbor-slots-refused ()
   (dolist (opcode '(98 99 102 106))
     (should-not (eq (plist-get (nelisp-bytecode-compiler-input-build

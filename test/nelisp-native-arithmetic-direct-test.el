@@ -46,10 +46,14 @@
     ;; giving 186 rows / 1560dacd... at 9ea672d10^.
     ;; 9ea672d10 added nelisp--sha256-raw and nelisp--pbkdf2-sha256: 186 -> 188.
     ;; No other row changed in that commit.
+    ;; Since then, ten rows were added, 188 -> 198: d8e17737c (+3), 83c0f6ea6,
+    ;; 81b6dfead, 38c24d2a4, edea29e97, 5f7a60ed8 (+1 each), d8bcf8848 (+2):
+    ;; looking-at, match-data, set-match-data and the nelisp--gb-* / --tp-*
+    ;; primitives.  Only the nelisp--rx-exec and number-to-string rows changed.
     (should (eq (cadar table) :word))
-    (should (= (length table) 188))
+    (should (= (length table) 198))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "56b9eeaf6f1445d2f2f8fff475b4df0260006de1d14ef5423b2a2a99a5c6fb65"))))
+                   "0d1a3a14269db9b5a351ea963510b4a52af9e9b0dd552f26232bb9e1d3f04018"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)

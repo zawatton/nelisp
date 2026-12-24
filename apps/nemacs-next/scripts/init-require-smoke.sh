@@ -22,8 +22,8 @@ set -eu
 # skipped (the image evaluator cannot reliably nest package loads), and
 # only loads the real (lowered) definitions from the `-pkgs-lowered'
 # companion *after* the whole wrapper finishes -- exactly mirroring
-# `nemacs-gui-file-bridge-runtime-test/standalone-pkg-transpile-in-image',
-# which likewise only calls the required package's functions from a
+# the standalone package-transpile shape,
+# which only calls the required package's functions from a
 # later, separate evaluation, never synchronously inside init.el.  This
 # smoke test follows that same supported shape: it checks `fboundp'
 # after `nemacs-init' completes and calls `demo-pkg-fn' itself from the

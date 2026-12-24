@@ -7,9 +7,7 @@
 ;; runs entirely under a full host Emacs (it needs `easy-mmode'/`inline'/`cl-lib'
 ;; to macroexpand, but produces plain fset/setq/if primitives as output), so
 ;; these tests need no standalone NeLisp reader and belong in `make test-fast'
-;; alongside the other host-only ERT suites.  The GUI-bridge integration tests
-;; that actually replay the lowered output through the standalone reader live
-;; in `test/nemacs-gui-file-bridge-runtime-test.el' (M15/M19-2, reader-gated).
+;; alongside the other host-only ERT suites.
 
 ;;; Code:
 

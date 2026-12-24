@@ -20,6 +20,11 @@
       (expand-file-name "../scripts/nelisp-standalone-build.el"
                         nelisp-repr-a1-test--dir)))
 
+;; 20e2cfbc2 moved the match loop into the shared search kernel file.
+(defconst nelisp-repr-a1-test--search-kernel
+  (expand-file-name "../scripts/native/nk-search.el"
+                    nelisp-repr-a1-test--dir))
+
 (defconst nelisp-repr-a1-test--seed
   (let ((f (or (getenv "NELISP_A1_SEED")
                (expand-file-name "../.seed-build.el" nelisp-repr-a1-test--dir))))
@@ -40,18 +45,23 @@
       (car texts))))
 
 (defun nelisp-repr-a1-test--no-per-byte-strptr-p (file)
-  "Non-nil when the match loop of FILE has no per-byte string-pointer call."
-  (let ((body (nelisp-repr-a1-test--defun file "m5_strmatch_at")))
-    (not (or (string-match-p "m5_byte_at" body)
-             (string-match-p "nl_bi_strptr" body)
-             (string-match-p "nl_word_data" body)))))
+  "Non-nil when the match loops of kernel FILE have no string-pointer call."
+  (let ((ok t))
+    (dolist (name '("m5_strmatch_at" "m5_string_search_bytes") ok)
+      (when (string-match-p "m5_byte_at\\|nl_bi_strptr\\|nl_word_data"
+                            (nelisp-repr-a1-test--defun file name))
+        (setq ok nil)))))
 
 (defun nelisp-repr-a1-test--search-hoists-p (file)
-  "Non-nil when `m5_string_search' resolves both data pointers once."
-  (let ((body (nelisp-repr-a1-test--defun file "m5_string_search")))
-    (and (string-match-p "(hdata (nl_bi_strptr hay))" body)
-         (string-match-p "(ndata (nl_bi_strptr needle))" body)
-         (string-match-p "(m5_strmatch_at hdata i ndata 0 nlen)" body))))
+  "Non-nil when `m5_string_search' in FILE resolves both data pointers once."
+  (let ((body (nelisp-repr-a1-test--defun file "m5_string_search"))
+        (loop (nelisp-repr-a1-test--defun
+               nelisp-repr-a1-test--search-kernel "m5_string_search_bytes")))
+    (and (string-match-p
+          (concat "(m5_string_search_bytes (nl_bi_strptr hay) "
+                  "(nl_bi_strptr needle)[ \n]+nlen start end)")
+          body)
+         (string-match-p "(m5_strmatch_at hdata i ndata 1 nlen)" loop))))
 
 ;; Round 2: startup is dominated by m5_sha256 -> m5_sha_copy (861k of 940k
 ;; nl_bi_strptr calls on the ON driver).
@@ -65,20 +75,24 @@
   (should (nelisp-repr-a1-test--sha-copy-hoists-p nelisp-repr-a1-test--build)))
 
 (ert-deftest nelisp-repr-a1-strmatch-no-per-byte-view ()
-  (should (nelisp-repr-a1-test--no-per-byte-strptr-p nelisp-repr-a1-test--build)))
+  (should (nelisp-repr-a1-test--no-per-byte-strptr-p
+           nelisp-repr-a1-test--search-kernel)))
 
 (ert-deftest nelisp-repr-a1-search-hoists-data-pointers ()
   (should (nelisp-repr-a1-test--search-hoists-p nelisp-repr-a1-test--build)))
 
+;; Only `m5_string_search_bytes' may call m5_strmatch_at (hay/needle args
+;; would be misread as data pointers).
 (ert-deftest nelisp-repr-a1-strmatch-callers-use-new-signature ()
-  ;; Only m5_string_search may call m5_strmatch_at (hay/needle args would be
-  ;; misread as data pointers).
-  (with-temp-buffer
-    (insert-file-contents nelisp-repr-a1-test--build)
-    (let ((n 0))
-      (while (re-search-forward "(m5_strmatch_at " nil t) (setq n (1+ n)))
-      ;; recursive call + one caller (the defun head has no leading paren).
-      (should (= n 2)))))
+  (dolist (spec (list (cons nelisp-repr-a1-test--build 0)
+                      ;; recursive call + one caller
+                      (cons nelisp-repr-a1-test--search-kernel 2)))
+    (with-temp-buffer
+      (insert-file-contents (car spec))
+      (let ((n 0))
+        (while (re-search-forward "(m5_strmatch_at " nil t) (setq n (1+ n)))
+        ;; the defun head has no leading paren.
+        (should (= n (cdr spec)))))))
 
 ;; Round 3: nelisp_reader_dispatch re-read the first byte through
 ;; `str-byte-at' up to ten times per token (108k nl_word_data view entries at

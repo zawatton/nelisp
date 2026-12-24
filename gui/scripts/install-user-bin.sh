@@ -14,7 +14,6 @@ Usage: scripts/install-user-bin.sh [install|uninstall|rollback|status|doctor]
 Installs nelisp-gui compatibility launchers into $NEMACS_USER_BIN
 (default: ~/.local/bin):
   emacs  -> <repo>/bin/emacs
-  nemacs -> <repo>/bin/nemacs
 
 Existing non-nemacs files are never overwritten.
 Rollback removes only symlinks that still match the install manifest.
@@ -123,7 +122,6 @@ write_manifest() {
   mkdir -p "$manifest_dir"
   {
     printf 'emacs=%s\n' "$(target_for emacs)"
-    printf 'nemacs=%s\n' "$(target_for nemacs)"
     printf 'installed-at=%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
   } > "$tmp"
   mv "$tmp" "$MANIFEST"
@@ -271,9 +269,7 @@ case "$cmd" in
   install)
     mkdir -p "$DEST"
     preflight_one emacs
-    preflight_one nemacs
     install_one emacs
-    install_one nemacs
     write_manifest
     status_path
     status_command

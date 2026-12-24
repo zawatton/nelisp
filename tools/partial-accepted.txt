@@ -7,6 +7,10 @@
 # separately, so the file can be seeded honestly rather than with invented
 # justifications -- but an entry that keeps that text is an admission, not
 # an explanation.
+#
+# 2026-12-24, merge of the r181 line into main: catch-up, conceded, not
+# reviewed one by one.  Entries 73 -> 72: featurep|build-nelisp-bootstrap.el
+# dropped, the site now handles SUBFEATURE.
 
 :documentation|scripts/nelisp-stdlib-prelude.el|_form|_FORM ignored on purpose: this is the no-op function that lets a lambda body's leading (:documentation FORM) be skipped when run; the form is kept in the body for the native slot view
 accept-process-output|scripts/nelisp-stdlib-prelude.el|_args|not yet reviewed
@@ -29,7 +33,6 @@ display-graphic-p|scripts/nelisp-stdlib-prelude.el|_display|DISPLAY ignored: the
 encode-coding-string|lisp/nelisp-stdlib-misc.el|_nocopy|not yet reviewed
 encode-coding-string|scripts/nelisp-stdlib-prelude.el|_nocopy|not yet reviewed
 executable-find|scripts/nelisp-stdlib-prelude.el|_remote|not yet reviewed
-featurep|scripts/build-nelisp-bootstrap.el|_subfeature|SUBFEATURE ignored: only membership of FEATURE in `features' is tested; subfeatures are not tracked
 file-modes|scripts/nelisp-stdlib-prelude.el|_flag|FLAG ignored: symlinks are always followed (no nofollow lstat)
 file-name-sans-versions|scripts/nelisp-stdlib-prelude.el|_keep-backup-version|KEEP-BACKUP-VERSION ignored: backup version suffixes (.~N~) are always stripped
 file-remote-p|lisp/nelisp-stdlib-misc.el|_connected _filename _identification|IDENTIFICATION and CONNECTED (and FILENAME) ignored: there is no Tramp, so every file is local and the answer is always nil

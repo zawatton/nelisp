@@ -10,6 +10,9 @@
 (require 'scroll-bar)
 (require 'cl-lib)
 
+(declare-function ptr-read-u32 "ext:nelisp" (address &optional offset))
+(declare-function ptr-write-u64 "ext:nelisp" (address offset value))
+
 (defvar nelisp-gui-scrollbar--width 0)
 (defvar nelisp-gui-scrollbar--scale 1)
 (defvar nelisp-gui-scrollbar--widgets (make-hash-table :test 'eql))
@@ -440,7 +443,7 @@ argument block per prepared CIF instead of allocating one on every call."
   (if (nelisp-gui-scrollbar--enabled-p (or frame (emacs-frame-selected-frame)))
       nelisp-gui-scrollbar--width 0))
 
-(defun nelisp-gui-scrollbar-window-width (&optional window)
+(defun nelisp-gui-scrollbar-window-width (&optional _window)
   "Return the realized scrollbar width for WINDOW in pixels."
   (if (nelisp-gui-scrollbar--enabled-p (emacs-frame-selected-frame))
       nelisp-gui-scrollbar--width 0))

@@ -2119,7 +2119,7 @@ standalone-reader-fileattrs-smoke: $(if $(wildcard target/nelisp target/nelisp.e
 	  '       (public-usec (/ (* (- (float-time) public-t0) 1000000.0) perf-reps))' \
 	  '       (perf-ratio (if (> raw-usec 0.0) (/ public-usec raw-usec) 99999.0))' \
 	  '       (perf-ok (< perf-ratio 20.0))' \
-	  '       (names-ok (and (= (length names) 7)' \
+	  '       (names-ok (and (= (length names) 9)' \
 	  '                      (and (member "sub" names) t)' \
 	  '                      (and (member "empty" names) t)' \
 	  '                      (and (member "many" names) t)' \
@@ -2127,21 +2127,21 @@ standalone-reader-fileattrs-smoke: $(if $(wildcard target/nelisp target/nelisp.e
 	  '                      (and (member ".hidden" names) t)' \
 	  '                      (and (member "日本語-😀.txt" names) t)' \
 	  '                      (and (member "line\nbreak" names) t)' \
-	  '                      (not (member "." names))' \
-	  '                      (not (member ".." names))))' \
+	  '                      (and (member "." names) t)' \
+	  '                      (and (member ".." names) t)))' \
 	  '       (dot-ok (and (= (length all-names) 9)' \
 	  '                    (and (member "." all-names) t)' \
 	  '                    (and (member ".." all-names) t)))' \
-	  '       (empty-ok (null (directory-files empty)))' \
-	  '       (many-ok (and (= (length many-names) 1000)' \
+	  '       (empty-ok (equal (directory-files empty) (quote ("." ".."))))' \
+	  '       (many-ok (and (= (length many-names) 1002)' \
 	  '                     (and (member "entry-000" many-names) t)' \
 	  '                     (and (member "entry-999" many-names) t)' \
-	  '                     (equal many-names many-decoded)))' \
+	  '                     (equal (reverse (remove "." (remove ".." many-names))) many-decoded)))' \
 	  '       (absent-ok (and (null (file-attributes (concat dir "/nope")))' \
-	  '                       (null (directory-files (concat dir "/nope"))))))' \
+	  '                       (eq (condition-case e (directory-files (concat dir "/nope")) (error (car e))) (quote file-missing)))))' \
 	  '  (princ (format "size-ok=%S mtime=%S reg-ok=%S dir-ok=%S attrs-relative=%S attrs-full=%S match=%S count=%S names-ok=%S dot-ok=%S empty-ok=%S many=%d order-ok=%S perf=%.2fx absent-ok=%S pass=%S\n"' \
 	  '                 size-ok mtime reg-ok dir-ok relative-attrs-ok full-attrs-ok match-ok count-ok names-ok dot-ok empty-ok' \
-	  '                 (length many-names) (equal many-names many-decoded) perf-ratio absent-ok' \
+	  '                 (length many-names) (equal (reverse (remove "." (remove ".." many-names))) many-decoded) perf-ratio absent-ok' \
 	  '                 (and size-ok mtime-ok reg-ok dir-ok relative-attrs-ok full-attrs-ok match-ok count-ok' \
 	  '                      names-ok dot-ok empty-ok many-ok perf-ok absent-ok))))' \
 	  > target/standalone-reader-fileattrs-smoke.el; \
@@ -4158,7 +4158,7 @@ standalone-reader-process-adapter-smoke: standalone-reader
 	repeat_out="$$($(STANDALONE_BIN) --load target/standalone-reader-process-adapter-smoke-repeat.el)"; \
 	if [ "$$filter_out" = '("first-" "second")' ] && \
 	   [ "$$sentinel_out" = "$$(printf '(\042finished\n\042 \042exited abnormally with code 7\n\042 \042terminated\n\042)')" ] && \
-	   [ "$$narrow_out" = "(nil t)" ] && \
+	   [ "$$narrow_out" = "(nil (run open listen connect stop))" ] && \
 	   [ "$$netproc_out" = "wrong-type-argument" ] && \
 	   [ "$$repeat_out" = "t" ]; then \
 	  echo "[standalone-reader-process-adapter-smoke] PASS: filter=$$filter_out sentinel=$$sentinel_out narrow(fired2,proc2-live)=$$narrow_out make-network-process=$$netproc_out repeat-through-shared-loop=$$repeat_out"; \

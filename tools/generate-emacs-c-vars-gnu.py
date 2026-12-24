@@ -12,6 +12,20 @@ qsym = {}
 for t in text.values():
     for m in re.finditer(r'DEFSYM\s*\(\s*(Q\w+)\s*,\s*"([^"]*)"\s*\)', t):
         qsym[m.group(1)] = m.group(2)
+# Plain constants behind #define, so that `make_fixnum (DEFAULT_X)' converts.
+MACROS = ('DEFAULT_TAB_BAR_BUTTON_MARGIN', 'DEFAULT_TAB_BAR_BUTTON_RELIEF',
+          'DEFAULT_TOOL_BAR_BUTTON_MARGIN', 'DEFAULT_TOOL_BAR_BUTTON_RELIEF',
+          'MAX_IMAGE_SIZE', 'EMACS_CLASS')
+headers = [open(f, encoding='utf-8', errors='replace').read()
+           for f in glob.glob(os.path.join(SRC, '*.h'))]
+macro = {}
+for t in headers + list(text.values()):
+    for m in re.finditer(r'^#\s*define\s+(\w+)\s+\(?("[^"\n]*"|-?[\d.]+)\)?\s*(?:/\*.*)?$', t, re.M):
+        if m.group(1) in MACROS: macro.setdefault(m.group(1), m.group(2))
+missing = [n for n in MACROS if n not in macro]
+if missing: raise ValueError(f'No plain #define found for {missing}')
+# Terminal-local variables that a new terminal starts with nil.
+KBOARD_NIL = ('default-minibuffer-frame', 'last-repeatable-command', 'system-key-alist')
 def cstr(s):
     out = s.encode('utf-8').decode('unicode_escape').encode('latin-1', 'replace').decode('utf-8', 'replace')
     return '"' + out.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n') + '"'
@@ -26,7 +40,7 @@ def split_args(s):
     if cur.strip(): args.append(cur.strip())
     return args
 def conv(e, kind):
-    e = e.strip()
+    e = re.sub(r'\b(' + '|'.join(MACROS) + r')\b', lambda m: macro[m.group(1)], e.strip())
     e = re.sub(r'^\((.*)\)$', r'\1', e)
     if kind == 'BOOL':
         if e in ('true', '1'): return 't'
@@ -74,6 +88,7 @@ for f, t in text.items():
         kind, name, cvar = m.group(1), m.group(2), m.group(3).strip().lstrip('&')
         k = 'LISP' if kind.startswith('LISP') else kind
         if name in constants: skipped.append((name, 'read-only constant in GNU')); continue
+        if kind == 'KBOARD' and name in KBOARD_NIL: ok.append((name, 'nil', False)); continue
         if kind == 'KBOARD': skipped.append((name, 'kboard-local')); continue
         if kind == 'PER_BUFFER':
             field = re.sub(r'.*\(\s*\w+\s*,\s*(\w+)\s*\)', r'\1', cvar) if 'BVAR' in cvar else cvar

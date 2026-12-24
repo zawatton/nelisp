@@ -59,6 +59,8 @@
                 ((symbol-function 'nelisp_symbol_key_equal) (lambda (a b) (if (= a b) 1 0)))
                 ((symbol-function 'bf_eq2) (lambda (a b) (if (= a b) 1 0)))
                 ((symbol-function 'nelisp_mirror_lookup_entry) (lambda (_env name) name))
+                ;; No FX table is cached in this model, so a binding write notes nothing.
+                ((symbol-function 'nl_fx_note_binding_write) (lambda (_symbol) 0))
                 ((symbol-function 'atomic-fetch-add) (lambda (p n) (observe) (push 'dirty trace) (puthash p (+ (rd p 0) n) mem) 0))
                 ((symbol-function 'alloc-bytes) (lambda (&rest _) (error "No allocation admitted")))
                 ((symbol-function 'nl_root_frame) (lambda (&rest _) (error "No root scratch admitted")))
@@ -73,6 +75,9 @@
                                (nl_ent_set . "scripts/nelisp-standalone-build.el")
                                (nl_ent_set_slow . "scripts/nelisp-standalone-build.el")
                                (nl_so_p . "scripts/nelisp-standalone-build.el") (wf_dirty . "scripts/nelisp-standalone-build.el")
+                               ;; 8683ea2c6 split FX invalidation: ordinary writes use the escape bump.
+                               (wf_dirty_escape . "scripts/nelisp-standalone-build.el")
+                               (nl_word_canon . "scripts/nelisp-standalone-build.el")
                                (nl_sb_aux_default_bound_here . "scripts/nelisp-standalone-build.el")
                                (nl_sb_saved_default_match . "scripts/nelisp-standalone-build.el")
                                (nl_vector_set_slot . "lisp/nelisp-cc-nlvector-set-slot.el")

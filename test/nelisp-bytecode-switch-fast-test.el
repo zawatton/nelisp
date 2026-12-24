@@ -83,6 +83,12 @@ semantics; the collision walk and all opcode state updates are production IR."
                          ((>= a #x50008)
                           (1+ (* 4 (aref buckets (/ (- a #x50008) 8)))))
                          (t (error "Unexpected raw read %S" a))))))
+              ;; 69cf873c9 reads the header byte of a kind-6 candidate to
+              ;; reject distinct canonical symbols (19 is a positioned one).
+              ((symbol-function 'ptr-read-u8)
+               (lambda (p off)
+                 (if (memq (+ p off 6) '(102 110 118)) 4
+                   (error "Unexpected raw byte read %S" (+ p off)))))
               ((symbol-function 'nl_ht_hash) (lambda (k _) (ash k -2)))
               ((symbol-function 'nl_ht_symbol_hash) (lambda (k) (ash k -2)))
               ((symbol-function 'nl_ht_hash_index) (lambda (h n) (mod h n)))
@@ -98,6 +104,12 @@ semantics; the collision walk and all opcode state updates are production IR."
                  ;; A canonical object/view pair, and an eql float pair.
                  (if (or (= k other) (equal (list k other) '(120 102))
                          (and (= mode 2) (equal (list k other) '(128 136)))) 1 0)))
+              ;; 34087e09a compares eql candidates through `bf_eql2'; the model
+              ;; has one distinct-but-eql float pair.
+              ((symbol-function 'bf_eql2)
+               (lambda (k other)
+                 (cl-incf comparisons)
+                 (if (or (= k other) (equal (list k other) '(128 136))) 1 0)))
               ((symbol-function 'wf_bytecode_w_tag)
                (lambda (w) (cond ((= (logand w 3) 1) 2) ((= w 144) 19) (t 4))))
               ((symbol-function 'wf_bytecode_w_int) (lambda (w) (ash w -2)))

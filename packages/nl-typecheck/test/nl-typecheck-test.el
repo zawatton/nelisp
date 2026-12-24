@@ -97,6 +97,19 @@
                   "(defun f (x) (if (cl-typep x 'string) (car x) nil))\n")
                  '(warning))))
 
+;; A condition refines a variable only until a form assigns it.
+(ert-deftest nl-typecheck-setq-ends-narrowing ()
+  (dolist (src '("(defun f (n) (let (x) (while (null x) (setq x n) (setq x (1- n)) (while (> x 1) (setq x (1- x)))) x))\n"
+                 "(defun f (n) (let ((x (car n))) (if (null x) (progn (setq x 3) (1+ x)) 0)))\n"
+                 "(defun f (n) (let ((x (car n))) (cond ((null x) (setq x 3) (1+ x)))))\n"
+                 "(defun f (n) (let ((x (car n))) (and (null x) (setq x 3) (1+ x))))\n"
+                 "(defun f (n) (let ((x (car n))) (if (and (null x) (setq x 3)) (1+ x) 0)))\n"))
+    (should-not (memq 'warning (nl-typecheck-test--levels src))))
+  ;; Before the assignment, and for other variables, the refinement holds.
+  (dolist (src '("(defun f (n) (let ((x (car n))) (when (null x) (1+ x) (setq x 3))))\n"
+                 "(defun f (n y) (let ((x (car n))) (when (null y) (setq x 3) (1+ y))))\n"))
+    (should (memq 'warning (nl-typecheck-test--levels src)))))
+
 (ert-deftest nl-typecheck-setq-widens ()
   ;; integer|string is partly a sequence, so `length' stays quiet.
   (should-not (nl-typecheck-test--check

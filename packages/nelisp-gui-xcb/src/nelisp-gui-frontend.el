@@ -12,6 +12,19 @@
 (require 'nelisp-gui-selection)
 (require 'tool-bar)
 (declare-function ptr-read-u8 "ext:nelisp-runtime")
+(declare-function nelisp-gui-display-install "nelisp-gui-display" ())
+(declare-function nelisp-gui-dialog-install "nelisp-gui-dialog" ())
+(declare-function nelisp-gui-tooltip-hide "nelisp-gui-tooltip" ())
+(declare-function json-encode "json" (object))
+(declare-function emacs-frame-builtins--modify-frame-parameters
+                  "emacs-frame-builtins" (frame alist))
+(declare-function emacs-frame-builtins--set-frame-position
+                  "emacs-frame-builtins" (frame x y))
+(declare-function emacs-frame-builtins--set-frame-size
+                  "emacs-frame-builtins" (frame width height &optional pixelwise))
+(declare-function emacs-frame-builtins--window-frame
+                  "emacs-frame-builtins" (&optional window))
+(defvar emacs-timer--defer-pending)
 (defvar emacs-help-gui-backend)
 (declare-function emacs-help-gui-register-backend
   "emacs-help-gui" (&rest backend))
@@ -309,7 +322,7 @@ must not starve screen updates indefinitely.")
       (nelisp-gui-frontend--child-frame-created params)
     (error "XCB top-level frame creation is unavailable")))
 
-(defun nelisp-gui-frontend--child-frame-positioned (frame x y &rest _)
+(defun nelisp-gui-frontend--child-frame-positioned (frame _x _y &rest _)
   (when (nelisp-gui-frontend--child-frame-p frame)
     (nelisp-gui-frontend--realize-child-frame frame)))
 

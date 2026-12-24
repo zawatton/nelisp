@@ -274,8 +274,13 @@ first real match -- the case the filter exists to speed up."
       (aset pattern 0 ?o)
       (should-not (eq pattern-first (nlre--compiled-pattern pattern))))
     (let ((spaces-first (nlre--compiled-pattern "a b")))
+      ;; GNU search.c keeps the `search-spaces-regexp' object itself, so
+      ;; mutating it in place keeps the old compilation (92c3747d5).
       (aset search-spaces-regexp 0 ?x)
-      (should-not (eq spaces-first (nlre--compiled-pattern "a b"))))))
+      (should (eq spaces-first (nlre--compiled-pattern "a b")))
+      ;; A different value must still recompile.
+      (let ((search-spaces-regexp (copy-sequence "y+")))
+        (should-not (eq spaces-first (nlre--compiled-pattern "a b")))))))
 
 (ert-deftest nelisp-regexp-compiled-cache-defers-case-table-contents ()
   "Cached plans stay valid because case translation happens at match time."
@@ -735,17 +740,19 @@ char), only the flipped case, or no match exists at all."
       (should (equal mine host))))))
 
 (ert-deftest nelisp-regexp-re-search-backward-zero-count-preserves-state ()
-  "COUNT zero returns point without searching or replacing match data."
+  "COUNT zero returns point without searching.
+As in GNU Emacs, it sets the empty match at point (695acbc7d)."
   (let ((nlre--last-caps 'saved-match-data))
     (with-temp-buffer
       (insert "a")
       (goto-char 2)
       (should (= (nlre--re-search-backward "z" nil nil 0) 2))
       (should (= (point) 2))
-      (should (eq nlre--last-caps 'saved-match-data))
+      (should (equal nlre--last-caps (vector (cons 2 2))))
+      (setq nlre--last-caps 'saved-match-data)
       (should (= (nlre--re-search-backward "z" nil t 0) 2))
       (should (= (point) 2))
-      (should (eq nlre--last-caps 'saved-match-data)))))
+      (should (equal nlre--last-caps (vector (cons 2 2)))))))
 
 (defun nelisp-regexp-diff-tramp-regexps ()
   "Tramp's `file-name-handler-alist' regexps from the host Emacs, or nil.

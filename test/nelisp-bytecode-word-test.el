@@ -104,6 +104,8 @@ The same WORD must work in a callback frame and in the typed GC walker."
   (hf--install '(bf_make_byte_code_w bf_make_closure_copy_w))
   (let ((memory (make-hash-table :test #'eql)) (next-object 20000))
     (cl-letf (((symbol-function 'alloc-bytes) (lambda (&rest _) (error "Borrowed bytecode view")))
+              ;; The closure copy reads the vmproto mode word; 0 (off) here.
+              ((symbol-function 'data-addr) (cons 'macro (lambda (_) 70000)))
               ((symbol-function 'bf_byte_code_arg_count) (lambda (&rest _) 4))
               ((symbol-function 'nl_cons_car_word)
                (lambda (tail) (aref [257 404 808 9] (/ (- tail 1000) 8))))

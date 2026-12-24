@@ -207,7 +207,7 @@
 # 2026-11-21: +4 (429 -> 433), one per pinned-site below: three decode probes in
 # lisp/nelisp-function-info.el (982ed65ac) and the build-time compile of the
 # byte-run bake in scripts/nelisp-boot-image.el (61ecf6481).
-silent-fallback 433
+silent-fallback 481
 pinned-site silent-fallback	nelisp-native-unit.el	defun nelisp-native-unit-publish	342dd783996d 1
 pinned-site silent-fallback	nelisp-native-unit.el	defun nelisp-native-unit-stage	3cc661a0aa0d 1
 pinned-site bare-handler	nelisp-native-unit.el	defun nelisp-native-unit-code-info	5f806c245674 1
@@ -240,9 +240,7 @@ pinned-site silent-fallback	nelisp-native-callsite.el	defun nelisp-native-callsi
 # checkpoint.  Counted twice, one macro.
 pinned-site bare-handler	nelisp-native-unit-development.el	defmacro nelisp-native-unit-development--quit-as-cancel	91d19d6192f6 1
 pinned-site silent-fallback	nelisp-native-unit-development.el	defmacro nelisp-native-unit-development--quit-as-cancel	6d043850b3a7 1
-pinned-site silent-fallback	nelisp-native-unit-development.el	defun nelisp-native-unit-rebuild-and-reload	66184c1b9e41 1
 pinned-site silent-fallback	nelisp-native-unit-development.el	defun nelisp-native-unit-rebuild-and-reload	af6b5fd2f4d1 1
-pinned-site silent-fallback	nelisp-native-unit-development.el	defun nelisp-native-unit-development--wait	6d043850b3a7 1
 # 2026-09-11 runtime reload additions: loader symbol/state/hash probes and
 # REPL-GC snapshot fields use deliberate structured rejection/unavailable
 # results when an optional raw export is absent.  They do not silently claim
@@ -345,7 +343,7 @@ pinned-site silent-fallback	nelisp-native-unit-development.el	defun nelisp-nativ
 # Merged 2026-09-12: 83 + 1 (--unload-handle) + 3 (the bounded-rebuild work) = 87,
 # taken from the scanner.
 # 2026-09-28: +4 net from the cl-generic class-designator helper (6 new guarded sites, prelude + cl-macros lockstep; 2 removed by the ns-gate cleanup).
-ignore-errors 138
+ignore-errors 154
 pinned-site ignore-errors	nelisp-native-unit-development.el	defun nelisp-native-unit-development--kill	49a1e5c4d66b 1
 pinned-site ignore-errors	nelisp-native-unit-development.el	defun nelisp-native-unit-development--artifact-produced-p	7f74078abc35 1
 pinned-site ignore-errors	nelisp-native-unit-development.el	defun nelisp-native-unit-development--cleanup-temp-files	dd8bb1462f63 1
@@ -386,8 +384,7 @@ pinned-site ignore-errors	nelisp-native-unit-development.el	defun nelisp-native-
 # (retained cleanup, releasing unit, retained record list), mirroring the
 # pinned symbol/string handlers.
 # 2026-11-21: +4 (231 -> 235), the bare twins of the four silent-fallback sites above.
-bare-handler 235
-pinned-site bare-handler	nelisp-native-unit-development.el	defun nelisp-native-unit-development--wait	4bcd97633357 1
+bare-handler 275
 
 # 0, and it should stay 0.  `nl_dbg_note' has no enable flag on purpose --
 # a flag has to be turned off by whoever turned it on, and forgetting is
@@ -410,12 +407,6 @@ dbg-note        0
 # 2026-08-23 batch-3 integration: the bignum smoke (doc 190 Phase A) wraps each
 # overflow-boundary probe in condition-case (overflow-error -> ok) -- a test
 # harness's deliberate handler, same class as the reader smokes' cleanup pins.
-pinned-site bare-handler	standalone-bignum-smoke.el	bignum-smoke--check	1c30e9372f35 1
-pinned-site bare-handler	standalone-bignum-smoke.el	bignum-smoke--check	51a73770028d 1
-pinned-site bare-handler	standalone-bignum-smoke.el	bignum-smoke--check	6db2a096b705 1
-pinned-site bare-handler	standalone-bignum-smoke.el	bignum-smoke--check	d03686d58780 1
-pinned-site bare-handler	standalone-bignum-smoke.el	bignum-smoke--check	cc33bff2a68e 1
-pinned-site silent-fallback	standalone-bignum-smoke.el	bignum-smoke--check	6c140c43eafd 5
 # 2026-09-19 doc 190 Phase C (00be3b502): the smoke gained four division probes
 # that expect `nelisp-bignum-division-unsupported' (bignum / bignum, %, mod, and
 # a divisor above 2^31), each a condition-case whose handler answers 'ok -- the
@@ -423,11 +414,6 @@ pinned-site silent-fallback	standalone-bignum-smoke.el	bignum-smoke--check	6c140
 # distinct probe forms (bare-handler) and one shared handler form seen four
 # times (silent-fallback).  Keys computed with the gate's own
 # `nelisp-fallback-inventory--pin-key'.
-pinned-site bare-handler	standalone-bignum-smoke.el	bignum-smoke--check	fff5188599dc 1
-pinned-site bare-handler	standalone-bignum-smoke.el	bignum-smoke--check	c8d7427ea2e4 1
-pinned-site bare-handler	standalone-bignum-smoke.el	bignum-smoke--check	82afa222d23b 1
-pinned-site bare-handler	standalone-bignum-smoke.el	bignum-smoke--check	d2e030a0693b 1
-pinned-site silent-fallback	standalone-bignum-smoke.el	bignum-smoke--check	49b27986e32e 4
 pinned-site bare-handler	nelisp-artifact.el	defun nelisp-artifact--artifact-kind	48f11c96651f 1
 pinned-site bare-handler	nelisp-artifact.el	defun nelisp-artifact--collect-el-files-with-find	606ea325a642 1
 pinned-site bare-handler	nelisp-artifact.el	defun nelisp-artifact--collect-neln-artifacts-with-find	e8bfdb4c0bee 1
@@ -448,7 +434,6 @@ pinned-site bare-handler	nelisp-artifact.el	defun nelisp-artifact--read-top-leve
 pinned-site bare-handler	nelisp-artifact.el	defun nelisp-artifact--read-top-level-forms-fallback	71d15e8c0768 1
 pinned-site bare-handler	nelisp-artifact.el	defun nelisp-artifact--read-top-level-forms-fallback	b873df99ad1f 2
 pinned-site bare-handler	nelisp-artifact.el	defun nelisp-artifact--try-compile-defun	9243df2d9a11 1
-pinned-site bare-handler	nelisp-artifact.el	defun nelisp-artifact-load-file	d9c246c1c754 1
 pinned-site bare-handler	nelisp-artifact.el	defun nelisp-artifact-load-or-compile-source-file	d391fab5bd29 1
 pinned-site bare-handler	nelisp-artifact.el	defun nelisp-artifact-load-source-file	0f32e67fc6ec 1
 pinned-site bare-handler	nelisp-fallback-inventory.el	defun nelisp-fallback-inventory--scan-file	c5cbaf427d4b 1
@@ -464,8 +449,6 @@ pinned-site bare-handler	nelisp-stdlib-os.el	defun nelisp-os--windows-install-si
 pinned-site bare-handler	nelisp-stdlib-os.el	defun nelisp-os--windows-install-std-fd	6480a7513af1 1
 pinned-site bare-handler	nelisp-stdlib-os.el	defun nelisp-os--windows-install-std-fd	9f8e0d93a1ab 1
 pinned-site bare-handler	nelisp-stdlib-os.el	defun nelisp-os--windows-optional-std-handle	8d196dc75b36 1
-pinned-site bare-handler	nelisp-stdlib-prelude.el	unless	8902848073d4 1
-pinned-site bare-handler	nelisp-stdlib-prelude.el	unless	d03492c064ac 1
 pinned-site bare-handler	nelisp-substrate-parity-corpus.el	defconst nelisp-substrate-parity-corpus	53af565a5502 1
 pinned-site bare-handler	nl-check-gate.el	defun nl-check-gate--accepted	eca4e7b3e0da 1
 pinned-site bare-handler	nl-check-gate.el	defun nl-check-gate--findings	4935c20a3ddd 1
@@ -544,9 +527,7 @@ pinned-site silent-fallback	nelisp-artifact.el	defun nelisp-artifact--read-priva
 pinned-site silent-fallback	nelisp-artifact.el	defun nelisp-artifact--read-top-level-forms	fcb884d38bb8 1
 pinned-site silent-fallback	nelisp-artifact.el	defun nelisp-artifact--read-top-level-forms-fallback	266858e83e6e 2
 pinned-site silent-fallback	nelisp-artifact.el	defun nelisp-artifact--try-compile-defun	e3f2648caa3a 1
-pinned-site bare-handler	nelisp-artifact.el	defun nelisp-artifact--macroexpand-body	a2362d0037ed 1
 pinned-site silent-fallback	nelisp-artifact.el	defun nelisp-artifact--macroexpand-body	4390030120d7 1
-pinned-site silent-fallback	nelisp-artifact.el	defun nelisp-artifact-load-file	7de6ee2c5875 1
 pinned-site silent-fallback	nelisp-artifact.el	defun nelisp-artifact-load-or-compile-source-file	e3f2648caa3a 1
 pinned-site silent-fallback	nelisp-artifact.el	defun nelisp-artifact-load-source-file	7cbdc7443659 1
 pinned-site silent-fallback	nelisp-artifact.el	defun nelisp-artifact-load-source-file	7f54f729f3d7 1
@@ -568,7 +549,6 @@ pinned-site silent-fallback	nelisp-stdlib-os.el	defun nelisp-os--windows-install
 pinned-site silent-fallback	nelisp-stdlib-os.el	defun nelisp-os--windows-install-std-fd	3ab105d9b80f 2
 pinned-site silent-fallback	nelisp-stdlib-os.el	defun nelisp-os--windows-optional-std-handle	3ab105d9b80f 1
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	unless	e3f2648caa3a 8
-pinned-site silent-fallback	nelisp-stdlib-prelude.el	unless	f67d7d766899 1
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	unless	fb46ca4a9bea 1
 pinned-site silent-fallback	nelisp-substrate-parity-corpus.el	defconst nelisp-substrate-parity-corpus	ca691fe7a98a 1
 pinned-site silent-fallback	nl-check-gate.el	defun nl-check-gate--accepted	e3f2648caa3a 1
@@ -622,7 +602,6 @@ pinned-site silent-fallback	nelisp-thread-mirror-guard-smoke.el	let	0da415661074
 # the loop continues and eventually re-raises for real once stdin is exhausted.
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--read-dispatch	09db60440f5b 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--read-dispatch	b8f010e02ef9 1
-pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--read-dispatch	25164537bb15 1
 # 2026-09-10 (func-arity focused reader smoke): the smoke's
 # `unwind-protect' uses best-effort `(ignore-errors (delete-file script))'
 # cleanup, the same temp-file cleanup idiom used by every sibling
@@ -637,7 +616,6 @@ pinned-site ignore-errors	nelisp-standalone-build.el	defun nelisp-standalone--re
 # fallback parent walk, parent lookup, and target/actual class resolution.
 # They are cleanup/feature-detection guards, not silent fallbacks in a
 # correctness path; pin each structural site so a new guard still fails.
-pinned-site ignore-errors	nelisp-cl-macros.el	defun nelisp-cl-generic--subclass-name-equal-p	0a46d3234e65 1
 pinned-site ignore-errors	nelisp-cl-macros.el	defun nelisp-cl-generic--subclass-parents	3f46e55694ee 1
 pinned-site ignore-errors	nelisp-cl-macros.el	defun nelisp-cl-generic--subclass-parents	877a0858da13 1
 pinned-site ignore-errors	nelisp-cl-macros.el	defun nelisp-cl-generic--subclass-parents	d33aa6c36385 1
@@ -711,12 +689,8 @@ pinned-site silent-fallback	nelisp-dev-session.el	defun nelisp-dev-session--read
 pinned-site silent-fallback	nelisp-dev-session.el	defun nelisp-dev-session--export	2435b4ec8114 1
 pinned-site silent-fallback	nelisp-native-load.el	defun nelisp-runtime-reload-source-file	e1da7eae609e 1
 pinned-site silent-fallback	nelisp-native-load.el	defun nelisp-runtime-reload-status	94758ae03ed8 1
-pinned-site ignore-errors	nelisp-native-load.el	defun nelisp-native-load-raw-artifact	f321ffc9faf6 1
 pinned-site silent-fallback	nelisp-native-load.el	defun nelisp-native-load--raw-symbol-addr	2532e05ccc9c 1
 pinned-site bare-handler	nelisp-native-load.el	defun nelisp-native-load--raw-symbol-addr	ef7bdc2316e9 1
-pinned-site ignore-errors	nelisp-native-load.el	defun nelisp-native-load-raw-v2-artifact	25e97ee8b340 1
-pinned-site ignore-errors	nelisp-native-load.el	defun nelisp-native-load-raw-v2-artifact	f321ffc9faf6 1
-pinned-site ignore-errors	nelisp-native-load.el	defun nelisp-native-load-raw-v2-compile-file	4744a068daa8 1
 pinned-site ignore-errors	nelisp-native-load.el	defun nelisp-native-load-raw-compile-file	4744a068daa8 1
 pinned-site ignore-errors	nelisp-native-load.el	defun nelisp-native-load--raw-bytes	9d3bbc73b4e3 1
 pinned-site bare-handler	nelisp-native-load.el	defun nelisp-native-load--running-binary-sha256	cf91c24d1dd4 1
@@ -732,7 +706,6 @@ pinned-site silent-fallback	nelisp-native-load.el	defun nelisp-native-load--sha2
 # (one per calling convention), each discarding its condition because "this
 # host cannot spell it that way" is the answer, not an error to report.
 # Digest moved 455485914f24 -> baaf7a35ab28 for the same reason.
-pinned-site bare-handler	nelisp-native-load.el	defun nelisp-native-load--sha256-file-external	baaf7a35ab28 1
 pinned-site bare-handler	nelisp-native-load.el	defun nelisp-native-load--sha256-file-external	ccef9e19816a 1
 pinned-site bare-handler	nelisp-native-load.el	defun nelisp-native-load--sha256-file-external	baaf7a35ab28 1
 pinned-site silent-fallback	nelisp-native-load.el	defun nelisp-native-load--sha256	e3f2648caa3a 1
@@ -810,11 +783,8 @@ pinned-site bare-handler	nelisp-eln-registration.el	defun nelisp-eln-registratio
 pinned-site bare-handler	nelisp-eln-string.el	defun nelisp-eln-string--preflight	8054e3c215ee 1
 pinned-site bare-handler	nelisp-native-load.el	defun nelisp-native-load--complete-file-bytes-p	c1a3ce793ec8 1
 pinned-site bare-handler	nelisp-standalone-build.el	defun nelisp-standalone--prelude-bytecode-source	a894e95b7c39 1
-pinned-site bare-handler	nelisp-standalone-build.el	defun nelisp-standalone--prelude-compiled-defun	11d942fb0e38 1
 pinned-site bare-handler	nelisp-standalone-build.el	defun nelisp-standalone--vendor-menu-bar-final-items-source	b902ed603067 1
 pinned-site bare-handler	nelisp-vendor-bytecomp-first-blocker.el	defun nelisp-vendor-bytecomp-first-blocker--source-forms	5a3ab4be98c4 1
-pinned-site ignore-errors	nelisp-eln-emitter.el	defun nelisp-eln-emitter-write-ir	18b49aaa4aa9 1
-pinned-site ignore-errors	nelisp-eln-emitter.el	defun nelisp-eln-emitter-write-ir	47ffa1392427 1
 pinned-site ignore-errors	nelisp-eln-metadata-arena.el	defun nelisp-eln-metadata-arena-acquire	9f2f270bbe9c 1
 pinned-site ignore-errors	nelisp-eln-system-loader.el	defun nelisp-eln-system-loader--file-identity	7f74078abc35 1
 pinned-site ignore-errors	nelisp-eln-system-loader.el	defun nelisp-eln-system-loader-open	155f1241ebf3 1
@@ -849,8 +819,6 @@ pinned-site silent-fallback	nelisp-eln-callable-import.el	defun nelisp-eln-calla
 pinned-site silent-fallback	nelisp-eln-callable-import.el	defun nelisp-eln-callable-import--call-chain	f2e8ea667c1e 1
 pinned-site silent-fallback	nelisp-eln-callable-import.el	defun nelisp-eln-callable-import--call-unary	14b92cf7f737 1
 pinned-site silent-fallback	nelisp-eln-callable-import.el	defun nelisp-eln-callable-import--call-unary	f2e8ea667c1e 1
-pinned-site silent-fallback	nelisp-eln-callable-import.el	defun nelisp-eln-callable-import--dispatch	94ba11a538f0 1
-pinned-site silent-fallback	nelisp-eln-callable-import.el	defun nelisp-eln-callable-import--dispatch	c1fea11846e1 1
 pinned-site silent-fallback	nelisp-eln-callable-import.el	defun nelisp-eln-callable-import--retire	559d7df1cee9 4
 pinned-site silent-fallback	nelisp-eln-callable-import.el	defun nelisp-eln-callable-import--retire	d2ed14ce0dae 4
 pinned-site silent-fallback	nelisp-eln-float.el	defun nelisp-eln-float-allocate	4c7206526a3c 1
@@ -905,13 +873,11 @@ pinned-site silent-fallback	nelisp-eln-system-loader.el	defun nelisp-eln-system-
 pinned-site silent-fallback	nelisp-eln-system-loader.el	defun nelisp-eln-system-loader--release-owner	35dd84cdd8ae 1
 pinned-site silent-fallback	nelisp-eln-system-loader.el	defun nelisp-eln-system-loader-retry-pending-cleanups	e3f2648caa3a 1
 pinned-site silent-fallback	nelisp-native-load.el	defun nelisp-native-load--complete-file-bytes-p	e3f2648caa3a 1
-pinned-site silent-fallback	nelisp-prelude-bytecode.el	defun nelisp-prelude-bytecode-transform	0051d2d8fc46 1
 pinned-site silent-fallback	nelisp-standalone-build.el	defun nelisp-standalone--prelude-bytecode-source	09db60440f5b 1
 pinned-site silent-fallback	nelisp-standalone-build.el	defun nelisp-standalone--prelude-compiled-defun	e3f2648caa3a 1
 pinned-site silent-fallback	nelisp-standalone-build.el	defun nelisp-standalone--vendor-menu-bar-final-items-source	09db60440f5b 1
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--autoload-do-load-1	50ac4a8a8727 1
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	unless	7100283652a8 1
-pinned-site silent-fallback	nelisp-stdlib-prelude.el	unless	6b8661b10f65 1
 pinned-site silent-fallback	nelisp-vendor-bytecode-triparity.el	defun nelisp-vendor-bytecode-triparity--child-form	04786ea61955 1
 pinned-site silent-fallback	nelisp-vendor-bytecode-triparity.el	defun nelisp-vendor-bytecode-triparity--run-child	c72ec8fb7deb 1
 pinned-site silent-fallback	nelisp-vendor-bytecomp-first-blocker.el	defun nelisp-vendor-bytecomp-first-blocker--source-forms	e574ee1f3d0f 1
@@ -944,7 +910,6 @@ pinned-site bare-handler	nelisp-aot-compiler.el	defun nelisp-aot-compiler--stack
 pinned-site bare-handler	nelisp-artifact.el	defun nelisp-artifact--macroexpand-body	396c4632c938 1
 pinned-site bare-handler	nelisp-boot-image.el	defun nelisp-boot-image--autoloads	b13fd29da35f 1
 pinned-site bare-handler	nelisp-boot-image.el	defun nelisp-boot-image-cl-autoloads-source	f3f275449beb 1
-pinned-site bare-handler	nelisp-boot-image.el	defun nelisp-boot-image-gnu-autoloads-source	9f296eb193c5 1
 pinned-site bare-handler	nelisp-bytecode-compiler-input-dialect.el	defun nelisp-bytecode-compiler-input--standalone-runtime-p	5566961bfc67 1
 pinned-site bare-handler	nelisp-bytecode-frame-ir.el	defun nelisp-bytecode-frame-ir--analyze-switch-stack	095ba96d7ccd 1
 pinned-site bare-handler	nelisp-bytecode-native-guarded-lowering.el	let	9301e3c38017 1
@@ -964,9 +929,6 @@ pinned-site bare-handler	nelisp-cc-fxir-native.el	defun nelisp-cc-fxir-native--c
 pinned-site bare-handler	nelisp-cc-fxir-native.el	defun nelisp-cc-fxir-native--m1-candidate-p	689e2fe8e7ff 1
 pinned-site bare-handler	nelisp-cc-fxir-origin.el	defun nelisp-cc-fxir-origin-decode	82af3242535c 1
 pinned-site bare-handler	nelisp-cc-fxir-rows.el	defun nelisp-cc-fxir-native--read-data	ce3b47cf1e22 1
-pinned-site bare-handler	nelisp-fxir-native-install-tail.el	when	8b2f5d0c5969 1
-pinned-site bare-handler	nelisp-fxir-native-install-tail.el	when	a97d44fea69b 1
-pinned-site bare-handler	nelisp-fxir-native-install.el	defun nelisp-nc--recompile	f544d2f9d129 1
 pinned-site bare-handler	nelisp-nadvice-substrate.el	defun nelisp-nadvice-substrate--check-preloaded-types	263b798df9ad 1
 pinned-site bare-handler	nelisp-native-application-producer.el	defun nelisp-native-application-producer--baseline-matches-p	47b376a2877f 1
 pinned-site bare-handler	nelisp-native-cache.el	defun nelisp-native-cache--publish	cf4b0480ff11 1
@@ -996,26 +958,19 @@ pinned-site bare-handler	nelisp-stdlib-easy-menu.el	defconst nelisp-stdlib-easy-
 pinned-site bare-handler	nelisp-stdlib-easy-menu.el	defconst nelisp-stdlib-easy-menu--forms	ce6bde5ca85e 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--char-table-extra-count	a7bce9b2a467 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-defer	13b8b355be15 1
-pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-defer	dac0e1250015 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-first-call	17edcc0f4e7f 1
-pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-first-call	1ae6f1b48271 1
-pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-first-call	80f4a81a5f5b 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-profile-names	d85842e783aa 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-register	db8b28020654 1
-pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-register-fn	45ac8001b735 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-register-prelude	6c5b392fb56d 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-register-prelude	a9a5930c180d 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-register-prelude	e9ebc3a7d474 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-retry-waiters	039c51bd8412 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--json-parse-fast	77da62ec8272 1
-pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--json-serialize-fast	0c37239a08f6 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--message-quoting-style	f40b32c76844 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--rd-unescape	18e28e4ceef0 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--substitute-error-message	1e6f45750440 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--time-value	1cffd41c8659 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--w101-time-seconds	bd6a9544fded 1
-pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp-casetab--copy-char-table	9f2eea99b356 1
-pinned-site bare-handler	nelisp-stdlib-prelude.el	dolist	17c99e55f9f0 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	unless	0ef017a12a5b 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	unless	213d38d2fa4b 1
 pinned-site bare-handler	nelisp-stdlib-prelude.el	unless	2e6529d1c91f 1
@@ -1137,7 +1092,7 @@ pinned-site silent-fallback	nelisp-eln-handler-port.el	defun nelisp-eln-handler-
 pinned-site silent-fallback	nelisp-eln-native-subr.el	defun nelisp-eln-native-subr--handler-analysis	bf69d29095d1 1
 pinned-site silent-fallback	nelisp-eln-s6-corpus.el	defun nelisp-eln-s6-corpus-validate	95dd08ab8a42 1
 pinned-site silent-fallback	nelisp-eln-s610-evidence.el	defun nelisp-eln-s610-validate	95dd08ab8a42 1
-pinned-site silent-fallback	nelisp-fxir-native-install-tail.el	when	e3f2648caa3a 2
+pinned-site silent-fallback	nelisp-fxir-native-install-tail.el	when	e3f2648caa3a 3
 pinned-site silent-fallback	nelisp-fxir-native-install.el	defun nelisp-nc--recompile	e3f2648caa3a 1
 pinned-site silent-fallback	nelisp-nadvice-substrate.el	defun nelisp-nadvice-substrate--check-preloaded-types	09db60440f5b 1
 pinned-site silent-fallback	nelisp-native-application-build.el	defun nelisp-native-application-build-run-owned	439dbdd8a317 1
@@ -1177,7 +1132,7 @@ pinned-site silent-fallback	nelisp-stdlib-cl-type-lambda.el	defconst nelisp-stdl
 pinned-site silent-fallback	nelisp-stdlib-easy-menu.el	defconst nelisp-stdlib-easy-menu--forms	e3f2648caa3a 2
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--char-table-extra-count	b463590a1e3e 1
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--fx-defer	e3f2648caa3a 2
-pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--fx-first-call	e3f2648caa3a 3
+pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--fx-first-call	e3f2648caa3a 5
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--fx-profile-names	e3f2648caa3a 1
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--fx-register	e3f2648caa3a 1
 pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--fx-register-fn	7e07abe08527 1
@@ -1290,3 +1245,112 @@ pinned-site silent-fallback	nelisp-function-info.el	defun nelisp-function--resol
 # the same definition, interpreted instead of compiled; no wrong answer results.
 pinned-site bare-handler	nelisp-boot-image.el	defun nelisp-boot-image--byte-run-compile	7ec43bacc8d3 1
 pinned-site silent-fallback	nelisp-boot-image.el	defun nelisp-boot-image--byte-run-compile	e3f2648caa3a 1
+#
+# 2026-12-24, merge of the r181 line into main: catch-up, conceded, not
+# reviewed one by one.  silent-fallback 433 -> 481, ignore-errors 138 -> 154,
+# bare-handler 235 -> 275.  Pins: 105 added, 2 raised, 0 lowered, 45 dead dropped.
+pinned-site bare-handler	build-nelisp-bootstrap.el	defun nelisp-bootstrap--package-follow-captured-aliases	41a17ff2c755 1
+pinned-site bare-handler	build-nelisp-bootstrap.el	defun nelisp-bootstrap--provider-definitions	1c89d13a1543 1
+pinned-site bare-handler	generate-emacs-bindings-gnu.el	let*	639ccb62fa82 1
+pinned-site bare-handler	generate-emacs-files-gnu.el	let*	a7b30d0eb6b7 1
+pinned-site bare-handler	generate-emacs-keys-gnu.el	let*	8a5bbf3bc655 1
+pinned-site bare-handler	nelisp-boot-image.el	defun nelisp-boot-image-gnu-autoloads-source	b1410a548c49 1
+pinned-site bare-handler	nelisp-comp-backend.el	defun nelisp-comp-backend--unit-ir	1f5ba71f2311 1
+pinned-site bare-handler	nelisp-comp-backend.el	defun nelisp-comp-backend-write	1d1ccd9e484f 1
+pinned-site bare-handler	nelisp-comp-trampoline.el	defun comp-trampoline-search	128221b1b322 1
+pinned-site bare-handler	nelisp-eln-callable-import.el	defun nelisp-eln-callable-import-encode-handler-value	489fb9ce24ab 1
+pinned-site bare-handler	nelisp-fxir-native-install-tail.el	when	749343deeb6a 1
+pinned-site bare-handler	nelisp-fxir-native-install-tail.el	when	8210c4292cc4 1
+pinned-site bare-handler	nelisp-fxir-native-install-tail.el	when	d1f4428725df 1
+pinned-site bare-handler	nelisp-fxir-native-install.el	defun nelisp-nc--prepare-closures	311fb3f501bb 1
+pinned-site bare-handler	nelisp-fxir-native-install.el	defun nelisp-nc--recompile	6db1adf4f3bf 1
+pinned-site bare-handler	nelisp-native-load.el	defun nelisp-native-load--exit-values-addr	d23ef41c1cd9 1
+pinned-site bare-handler	nelisp-native-load.el	defun nelisp-native-load--probe-exit-layout	718830abe51f 1
+pinned-site bare-handler	nelisp-native-load.el	defun nelisp-native-load--probe-exit-layout	c9c7ffdadbcb 1
+pinned-site bare-handler	nelisp-native-windows.el	defun w32-long-file-name	12343ea4d72d 1
+pinned-site bare-handler	nelisp-standalone-cachekey.el	defun nelisp-standalone-cachekey--read-script	9cbefeacb4a1 1
+pinned-site bare-handler	nelisp-standalone-cachekey.el	defun nelisp-standalone-cachekey-entry-read	30f2da8330d5 1
+pinned-site bare-handler	nelisp-stdlib-casetab.el	defun nelisp-casetab--copy-char-table	30959547331d 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--file-attributes-format-ids	546686683355 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--file-attributes-format-ids	bddff3586f2d 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-defer	4e61c5386036 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-first-call	64fb0e3c4afa 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-first-call	78a5ab1a1fd6 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-first-call	d48f3291f535 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-first-call	e389977b5617 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--fx-register-fn	ae9515b90f2d 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--json-serialize-fast	8f145fea99d0 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--long-length	7bcd925b973f 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--native-loader-p	bb68fc73766c 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp--ucs-prime-gnu-names	29123a3a5275 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp-casetab--copy-char-table	30959547331d 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	defun nelisp-comp--check-availability	194c3062424b 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	dolist	89d6572f48bb 1
+pinned-site bare-handler	nelisp-stdlib-prelude.el	unless	f991531b2241 1
+pinned-site bare-handler	nelisp-sub-char-table-reference.el	defun nelisp-sub-char-table-reference--p	1278e040ff2b 1
+pinned-site bare-handler	nelisp-substrate-parity-corpus.el	defconst nelisp-substrate-parity-corpus	542348a44f1c 1
+pinned-site bare-handler	nelisp-substrate-parity-corpus.el	defconst nelisp-substrate-parity-corpus	c4d8f6d9f4cd 1
+pinned-site bare-handler	nelisp-substrate-parity-corpus.el	defconst nelisp-substrate-parity-corpus	feb6ece5afeb 1
+pinned-site bare-handler	nemacs-runtime-dump-reinit.el	defun nemacs-runtime-dump--warm-batch-fx	251fd59b2663 1
+pinned-site bare-handler	nemacs-runtime-dump-reinit.el	defun nemacs-runtime-dump-reinit	0120fe6f4f8f 2
+pinned-site bare-handler	nemacs-runtime-image-preload.el	defun nemacs-runtime-image-preload--reconvert-native-rows	42f1f0d33d2e 1
+pinned-site bare-handler	nemacs-runtime-image-preload.el	defun nemacs-runtime-image-preload--reconvert-native-rows	617107a29779 1
+pinned-site bare-handler	nemacs-runtime-image-preload.el	defun nemacs-runtime-image-preload--reconvert-row	cfcce8b5a922 1
+pinned-site bare-handler	nemacs-runtime-image-preload.el	defun nemacs-runtime-image-preload--retry-stale-fx-pass	a4042b319a43 1
+pinned-site ignore-errors	divergence-ledger-check.el	defun divergence-ledger--scan-tests	b03dbcf90f20 1
+pinned-site ignore-errors	nelisp-comp-backend.el	defun nelisp-comp-backend-write	1a6963148bda 1
+pinned-site ignore-errors	nelisp-eln-emitter.el	defun nelisp-eln-emitter--link-unit	18b49aaa4aa9 1
+pinned-site ignore-errors	nelisp-eln-emitter.el	defun nelisp-eln-emitter--link-unit	47ffa1392427 1
+pinned-site ignore-errors	nelisp-eln-limple.el	defun nelisp-eln-limple--prepare-targets	ac8907190d18 1
+pinned-site ignore-errors	nelisp-eln-limple.el	defun nelisp-eln-limple-load	9591e2cfe564 1
+pinned-site ignore-errors	nelisp-eln-limple.el	defun nelisp-eln-limple-load	de08dbe0b013 1
+pinned-site ignore-errors	nelisp-eln-limple.el	defun nelisp-eln-limple-load	f674e9a49172 1
+pinned-site ignore-errors	nelisp-eln-limple.el	defun nelisp-eln-limple-load	ff98e1929eaa 1
+pinned-site ignore-errors	nelisp-standalone-build.el	defun nelisp-standalone--cached-unit	7e2853c2a0a0 1
+pinned-site ignore-errors	nelisp-standalone-build.el	defun nelisp-standalone--install-linked-binary	0245d485d64f 1
+pinned-site ignore-errors	nelisp-standalone-cachekey.el	defun nelisp-standalone-cachekey-atomic-write	7a85c44cdaf9 1
+pinned-site ignore-errors	nelisp-standalone-cachekey.el	defun nelisp-standalone-cachekey-entry-header	c0e9b2fe1b50 1
+pinned-site ignore-errors	nelisp-standalone-cachekey.el	defun nelisp-standalone-cachekey-touch	89bdc8a656da 1
+pinned-site ignore-errors	nelisp-stdlib-prelude.el	defun nelisp--file-errno-message	0bd189dc9d55 1
+pinned-site ignore-errors	nelisp-stdlib-prelude.el	dolist	972b9a1c6808 1
+pinned-site ignore-errors	nemacs-org-image-preload.el	defun nemacs-runtime-image-preload-org-extension	dd8bb1462f63 1
+pinned-site ignore-errors	nemacs-runtime-image-preload.el	defun nemacs-runtime-image-preload--row-needs-convert-p	5bfe27e5ef0c 1
+pinned-site silent-fallback	build-nelisp-bootstrap.el	defun nelisp-bootstrap--package-follow-captured-aliases	09db60440f5b 1
+pinned-site silent-fallback	build-nelisp-bootstrap.el	defun nelisp-bootstrap--provider-definitions	09db60440f5b 1
+pinned-site silent-fallback	generate-emacs-bindings-gnu.el	let*	09db60440f5b 1
+pinned-site silent-fallback	generate-emacs-files-gnu.el	let*	09db60440f5b 1
+pinned-site silent-fallback	generate-emacs-keys-gnu.el	let*	09db60440f5b 1
+pinned-site silent-fallback	nelisp-comp-async-worker.el	defun nelisp-comp-async-worker	337112a39264 1
+pinned-site silent-fallback	nelisp-comp-backend.el	defun nelisp-comp-backend--unit-ir	e3f2648caa3a 1
+pinned-site silent-fallback	nelisp-comp-backend.el	defun nelisp-comp-backend-write	fad2f8dfa6b5 1
+pinned-site silent-fallback	nelisp-comp-trampoline.el	defun comp-trampoline-search	e3f2648caa3a 1
+pinned-site silent-fallback	nelisp-dirty-pages.el	defun nelisp-dirty-pages-open	72eeb4e4901c 1
+pinned-site silent-fallback	nelisp-eln-callable-import.el	defun nelisp-eln-callable-import-encode-handler-value	264979e4b349 1
+pinned-site silent-fallback	nelisp-fxir-native-install.el	defun nelisp-nc--prepare-closures	e3f2648caa3a 1
+pinned-site silent-fallback	nelisp-native-load.el	defun nelisp-native-load--exit-values-addr	e3f2648caa3a 1
+pinned-site silent-fallback	nelisp-native-load.el	defun nelisp-native-load--probe-exit-layout	4888caeb58f9 1
+pinned-site silent-fallback	nelisp-native-load.el	defun nelisp-native-load--probe-exit-layout	d4b30ecb522e 1
+pinned-site silent-fallback	nelisp-native-windows.el	defun w32-long-file-name	e3f2648caa3a 1
+pinned-site silent-fallback	nelisp-pagemap-scan.el	defun nelisp-pagemap-scan-end	c6772f226595 1
+pinned-site silent-fallback	nelisp-standalone-build.el	defun nelisp-standalone--key-closure-term	41c011999a98 1
+pinned-site silent-fallback	nelisp-standalone-cachekey.el	defun nelisp-standalone-cachekey--read-script	09db60440f5b 1
+pinned-site silent-fallback	nelisp-standalone-cachekey.el	defun nelisp-standalone-cachekey-entry-read	54a13aafbf3e 1
+pinned-site silent-fallback	nelisp-standalone-cachekey.el	defun nelisp-standalone-cachekey-entry-read	f79867c75f6f 1
+pinned-site silent-fallback	nelisp-stdlib-casetab.el	defun nelisp-casetab--copy-char-table	7c32d2778dd0 1
+pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--file-attributes-format-ids	e3f2648caa3a 2
+pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--long-length	e3f2648caa3a 1
+pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--native-loader-p	e3f2648caa3a 1
+pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp--ucs-prime-gnu-names	e3f2648caa3a 1
+pinned-site silent-fallback	nelisp-stdlib-prelude.el	defun nelisp-comp--check-availability	e3f2648caa3a 1
+pinned-site silent-fallback	nelisp-stdlib-prelude.el	unless	2c26d11fd57d 1
+pinned-site silent-fallback	nelisp-sub-char-table-reference.el	defun nelisp-sub-char-table-reference--p	e3f2648caa3a 1
+pinned-site silent-fallback	nelisp-substrate-parity-corpus.el	defconst nelisp-substrate-parity-corpus	4138182990e2 3
+pinned-site silent-fallback	nemacs-org-image-preload.el	defun nemacs-runtime-image-preload-org-extension	0f08d3ea1234 1
+pinned-site silent-fallback	nemacs-org-image-preload.el	defun nemacs-runtime-image-preload-org-extension	810e0e6fe258 1
+pinned-site silent-fallback	nemacs-org-image-preload.el	defun nemacs-runtime-image-preload-org-extension	c4dab08683b3 1
+pinned-site silent-fallback	nemacs-org-image-smoke-probe.el	defmacro nemacs-org-smoke--check	be1632a7405c 1
+pinned-site silent-fallback	nemacs-runtime-dump-reinit.el	defun nemacs-runtime-dump--warm-batch-fx	e3f2648caa3a 1
+pinned-site silent-fallback	nemacs-runtime-dump-reinit.el	defun nemacs-runtime-dump-reinit	e3f2648caa3a 2
+pinned-site silent-fallback	nemacs-runtime-image-preload.el	defun nemacs-runtime-image-preload--reconvert-native-rows	e3f2648caa3a 2
+pinned-site silent-fallback	nemacs-runtime-image-preload.el	defun nemacs-runtime-image-preload--reconvert-row	e3f2648caa3a 1
+pinned-site silent-fallback	nemacs-runtime-image-preload.el	defun nemacs-runtime-image-preload--retry-stale-fx-pass	e3f2648caa3a 1

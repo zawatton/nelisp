@@ -31,6 +31,8 @@
                            ;; The compiler's helpers and state (Doc 243 S5).
                            (string-prefix-p "nelisp--fxc-" (symbol-name (cadr form)))
                            (eq (cadr form) 'nelisp-fx-enabled)
+                           ;; 06c8bdc71: first-call asks whether a loop is live.
+                           (eq (cadr form) 'nelisp--live-loop-p)
                            ;; 14bfa2a7f: the local-lambda inliner's switches.
                            (memq (cadr form) '(nelisp-fx-inline-local-lambdas
                                                nelisp-fx-inline-inner-binders))))
@@ -86,7 +88,10 @@
      (nelisp--fx-note-named (cons 'macro (cons 'closure (cons '(t) (cons '(a) '((* a 2)))))))
      (nelisp--fx-first-call body '(t) '(a))
      (nelisp--fx-first-call body '(t) '(a))
-     (should (eq 'none (gethash body nelisp--fx-table))))))
+     ;; bfc3e6442/1e3a26c64: an unqueued body gets a bounded retry countdown
+     ;; (a fixnum) instead of an immediate `none'; nothing is compiled.
+     (should (integerp (gethash body nelisp--fx-table)))
+     (should (= 1 (gethash body nelisp--fx-retry-tries))))))
 
 (ert-deftest closurevm-loop-compiles-on-second-call-others-wait ()
   (closurevm-isolated
@@ -105,7 +110,10 @@
    (let ((nelisp--fx-anon-ready nil) (body '((+ cv-x 1))))
      (nelisp--fx-first-call body '(t) nil)
      (nelisp--fx-first-call body '(t) nil)
-     (should (eq 'none (gethash body nelisp--fx-table))))))
+     ;; bfc3e6442: while the machinery is not ready the body is not final; it
+     ;; gets a bounded retry countdown (a fixnum), and nothing is compiled.
+     (should (integerp (gethash body nelisp--fx-table)))
+     (should (= 1 (gethash body nelisp--fx-retry-tries))))))
 
 (ert-deftest closurevm-bare-declaration-env ()
   (closurevm-isolated
@@ -133,7 +141,8 @@
    (let* ((body '((+ cv-a cv-b x)))
           (rec (closurevm-two-calls body (list (cons 'cv-a 1) (cons 'cv-b 2) t) '(x))))
      (should (vectorp rec))
-     (should (equal (aref rec 7) [1 cv-a cv-b]))
+     ;; abbb69ab1: slot 7 is [MIN MAX REST-INDEX CAPTURED...].
+     (should (equal (aref rec 7) [1 1 -1 cv-a cv-b]))
      (should (> (aref rec 2) 65535))
      ;; code: params are cv-a cv-b x -> 3 locals at least
      (should (>= (aref rec 1) 3)))))
@@ -148,16 +157,22 @@
    (let ((body '((lambda (y) (+ y cv-a x)))))
      (should (eq 'none (closurevm-two-calls body (list (cons 'cv-a 1)) '(x)))))))
 
-(ert-deftest closurevm-captured-over-four-stays-interpreted ()
+;; af9b6f7be raised `nelisp--fx-cap-max' from 4 to 5.
+(ert-deftest closurevm-captured-over-cap-stays-interpreted ()
   (closurevm-isolated
-   (let ((body '((+ c1 c2 c3 c4 c5 x)))
-         (env (list (cons 'c1 1) (cons 'c2 2) (cons 'c3 3) (cons 'c4 4) (cons 'c5 5))))
+   (let ((body '((+ c1 c2 c3 c4 c5 c6 x)))
+         (env (list (cons 'c1 1) (cons 'c2 2) (cons 'c3 3) (cons 'c4 4) (cons 'c5 5)
+                    (cons 'c6 6))))
+     (should (= (length env) (1+ nelisp--fx-cap-max)))
      (should (eq 'none (closurevm-two-calls body env '(x)))))))
 
-(ert-deftest closurevm-captured-optional-formals-stay-interpreted ()
+;; abbb69ab1: the VM takes &optional, so such a capturing closure compiles.
+(ert-deftest closurevm-captured-optional-formals-compiled ()
   (closurevm-isolated
-   (let ((body '((+ cv-a (or x 0)))))
-     (should (eq 'none (closurevm-two-calls body (list (cons 'cv-a 1)) '(&optional x)))))))
+   (let* ((body '((+ cv-a (or x 0))))
+          (rec (closurevm-two-calls body (list (cons 'cv-a 1)) '(&optional x))))
+     (should (vectorp rec))
+     (should (equal (aref rec 7) [0 1 -1 cv-a])))))
 
 (ert-deftest closurevm-unsupported-before-effects ()
   (closurevm-isolated
@@ -330,5 +345,11 @@
          (aset rec 8 '(t))
          (aset rec 7 t)
          (should-error (nemacs-runtime-dump--warm-batch-fx)))
+       ;; a338f3905: a `none' left by the countdown is retried with FORCE; the
+       ;; loss is rejected when the compiler declines the body again.
        (puthash body 'none nelisp--fx-table)
-       (should-error (nemacs-runtime-dump--warm-batch-fx))))))
+       (cl-letf (((symbol-function 'nelisp--fx-register-fn) #'ignore))
+         (should-error (nemacs-runtime-dump--warm-batch-fx))
+         (should (eq 'none (gethash body nelisp--fx-table))))
+       (nemacs-runtime-dump--warm-batch-fx)
+       (should (vectorp (gethash body nelisp--fx-table)))))))

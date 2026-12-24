@@ -41,11 +41,14 @@ Walks list tails in a loop, so long bodies do not exhaust the eval depth."
         ((memq (car form) '(if while))
          (cons (car form) (cons `(ndc--truth ,(ndc--host (cadr form)))
                                (mapcar #'ndc--host (cddr form)))))
-        (t (cons (pcase (car form) ('seq 'progn) ('shl 'ash) ('sar 'ndc--sar)
+        (t (cons (pcase (car form) ('seq 'progn) ('shl 'ash) ('sar 'ndc--sar) ('shr 'ndc--shr)
                         (_ (car form)))
                  (mapcar #'ndc--host (cdr form))))))
 (defun ndc--truth (v) (and v (not (equal v 0))))
 (defun ndc--sar (v n) (ash v (- n)))
+(defun ndc--shr (v n)
+  "Logical right shift of the 64-bit word V by N."
+  (ash (logand v #xffffffffffffffff) (- n)))
 
 (defun ndc--with-definitions (thunk)
   (should (fboundp 'nelisp-standalone--directcall-defuns))

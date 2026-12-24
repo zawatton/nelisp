@@ -76,12 +76,25 @@
       (plist-get (aref process 4) key)
     (funcall nelisp-process-buffer--original-get process key)))
 
+(defun nelisp-process-buffer-user-plist (process)
+  "Return the user's part of the property list of channel PROCESS.
+The channel keeps its own options under keyword keys, ahead of the user's
+properties, so the result is the live list and not a copy."
+  (let ((tail (aref process 4)))
+    (while (keywordp (car tail))
+      (setq tail (cdr (cdr tail))))
+    tail))
+
 (defun nelisp-process-buffer-put (process key value)
   "Store KEY VALUE on PROCESS, preserving native and network metadata."
   (if (nelisp-process-buffer-p process)
-      (aset process 4 (plist-put (aref process 4) key value))
-    (funcall nelisp-process-buffer--original-put process key value))
-  value)
+      (progn
+        (aset process 4
+              (if (and (keywordp key) (not (plist-member (aref process 4) key)))
+                  (cons key (cons value (aref process 4)))
+                (plist-put (aref process 4) key value)))
+        (nelisp-process-buffer-user-plist process))
+    (funcall nelisp-process-buffer--original-put process key value)))
 
 (defun nelisp-process-buffer-make (&rest options)
   "Create a buffer pipe channel accepting queued writes and metadata.

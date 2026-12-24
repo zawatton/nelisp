@@ -60,6 +60,9 @@ loop, whose compatibility definitions would replace this unit's dispatcher."
             (throw 'found process)))
         nil))))
 
+(declare-function nelisp-process-buffer-user-plist "nelisp-process-buffer"
+                  (process))
+
 (defun emacs-cc-pipe-process-1--core-pipe-p (object)
   "Return non-nil when OBJECT is a core buffer pipe channel."
   (and (fboundp 'nelisp-process-buffer-p) (nelisp-process-buffer-p object)))
@@ -82,7 +85,8 @@ Stateless: every answer is read from, or written to, the core channel."
      ((eq name 'process-name) (aref process 1))
      ((eq name 'process-type) 'pipe)
      ((eq name 'process-id) nil)
-     ((eq name 'process-plist) nil)
+     ((eq name 'process-plist)
+      (nelisp-process-buffer-user-plist process))
      ((eq name 'process-filter)
       (or (process-get process :filter) 'internal-default-process-filter))
      ((eq name 'set-process-filter)
@@ -125,12 +129,7 @@ The core channel keeps its own options under keyword keys."
   "Run public function NAME on core buffer pipe PROCESS with ARGS."
   (cond
    ((eq name 'process-plist)
-    (let ((plist (aref process 4)) (user nil))
-      (while plist
-        (when (emacs-cc-pipe-process-1--user-plist-p (car plist))
-          (setq user (append user (list (car plist) (cadr plist)))))
-        (setq plist (cddr plist)))
-      user))
+    (nelisp-process-buffer-user-plist process))
    ((eq name 'set-process-plist)
     (let ((plist (aref process 4)) (kept nil))
       (while plist
