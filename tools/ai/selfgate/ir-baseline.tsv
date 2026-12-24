@@ -461,3 +461,5 @@ flock-font	1	561745312	verify
 flock-comment	1	145038443	verify
 flock-indent	1	558956255	verify
 flock-org	1	249068617	window
+prin1-lsp	100	2136834	verify
+princ-buffer	2000	108158	verify
