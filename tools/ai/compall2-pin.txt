@@ -133,6 +133,8 @@ nelisp--copy-char-table
 nelisp--char-table-extra-count
 nlre--string-match-entry
 nlre--string-match-p-entry
+nlre--entry-context-read
+nlre--entry-context-refresh
 nlre-string-match
 nlre--nat-sm
 nlre--nat-sm-assertions

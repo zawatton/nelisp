@@ -1140,8 +1140,9 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; data addresses (16 rows).  Zero-fresh on every start.
      464
      ;; `nl_smd_cache': the match-state leaves' symbol words and their
-     ;; compaction epoch; from +64 those of `looking-at'.  Zero-fresh on every
-     ;; start.
+     ;; compaction epoch; from +64 those of `looking-at'.  At +376, the string
+     ;; content write generation used by regexp cache guards.  Zero-fresh on
+     ;; every start.
      384
      ;; Printer control symbols, tagged with the mirror and compaction epoch.
      160
@@ -18868,6 +18869,11 @@ list groups retain the original leaves/default exactly."
     ;; tagged-object write counter with no Lisp form; wraps at 2^40).
     (defun bf_char_table_epoch_w (_args _pad)
       (nl_imm_int (logand (atomic-fetch-add 268436312 0) 1099511627775)))
+    (defun nl_string_content_changed ()
+      (atomic-fetch-add (+ (data-addr nl_smd_cache) 376) 1))
+    (defun nl_string_content_epoch (_pad)
+      (nl_imm_int (logand (heap-read-u64 (data-addr nl_smd_cache) 376)
+                          1099511627775)))
     ;; --- Doc 190 Phase B: bignum arithmetic core (contagion) -----------
     ;; `+'/`-'/`*' promote a fixnum-boundary overflow (or an operand that
     ;; is already a Bignum) to an exact Bignum result instead of signalling
@@ -21944,6 +21950,7 @@ the same way `nelisp_eval_call' already reaches into `reader-gc.o'."
                (if (= (wf_vl_code_string_p sx) 1) (wf_vl_trip) 0)
                (while (< i len)
                  (ptr-write-u8 ptr i 0) (setq i (+ i 1)))
+               (nl_string_content_changed)
                (nl_aref_cache_invalidate ptr len)
                (nl_gc_mark_recorded_contexts) (nl_gc_mark_rootstack)
                (nl_gc_mark_thread_roots) (nl_gc_mark_symentry)
@@ -21959,6 +21966,7 @@ the same way `nelisp_eval_call' already reaches into `reader-gc.o'."
           (let* ((data (heap-read-u64 header 24)) (n (nl_string_nbytes header)) (i 0))
             (if (= (heap-read-u64 header 8) -2) (wf_vl_trip) 0)
             (while (< i n) (ptr-write-u8 data i 0) (setq i (+ i 1)))
+            (nl_string_content_changed)
             (nl_aref_cache_invalidate data n)
             (ptr-write-u64 header 0 n) (ptr-write-u64 header 8 -1)
             (wf_dirty) 3))))
@@ -43481,6 +43489,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
        (wf_dirty_escape)
        (if (= (wf_vl_code_string_p arr) 1) (wf_vl_trip) 0)
        (ptr-write-u8 (bf_str_ptr arr) byte-idx (nl_word_payload val))
+       (nl_string_content_changed)
        0))
     (defun bf_aset_string_write_w (arr byte-idx val _pad)
       (if (= (bf_aset_string_write_status arr byte-idx val) 0) val 0))
@@ -49359,6 +49368,7 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "char-table-parent")      :word . (bf_char_table_parent_w args 0))
     ((:lit "set-char-table-parent")  :word . (bf_set_char_table_parent_w args 0))
     ((:lit "nelisp--char-table-epoch") :word . (bf_char_table_epoch_w args 0))
+    ((:lit "nelisp--string-content-epoch") :word . (nl_string_content_epoch 0))
     ((:lit "char-table-extra-slot")  :word . (bf_char_table_extra_slot_w args 0))
     ((:lit "set-char-table-extra-slot") :word . (bf_set_char_table_extra_slot_w args 0))
     ((:lit "char-table-range")       :word . (bf_char_table_range_w args 0))
@@ -49838,6 +49848,7 @@ the name path costs time, never an answer)."
     "char-table-range" "set-char-table-range" "map-char-table"
     ;; Doc 225 S3: GNU chartab.c slot vector access.
     "nelisp--char-table-slots" "nelisp--char-table-set-slots" "nelisp--char-table-epoch"
+    "nelisp--string-content-epoch"
     ;; reprs (Doc 226 plist slot; bool-vector words)
     "symbol-plist" "setplist" "get" "put" "nelisp--bv-binop" "nelisp--bv-count"
     "signal" "error" "equal" "nelisp--equal-leaf" "nelisp--clear-string-bytes" "nelisp--string-mark-intervals" "nelisp--native-substring" "nelisp--native-format" "setcar" "setcdr" "load"
@@ -50842,6 +50853,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--arena-image-root-verify nelisp--arena-load-relocate-verify
       nelisp--arena-mark-reach-verify nelisp--arena-stats nelisp--arena-swizzle-verify
       nelisp--arena-walk-verify nelisp--build-digest nelisp--char-table-epoch
+      nelisp--string-content-epoch
       nelisp--char-table-vector-bridge-p
       nelisp--env-capture-roots nelisp--gc-pressure nelisp--hash-table-make-raw
       nelisp--native-env nelisp--pool-root-coverage
@@ -58441,6 +58453,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "char-table-range" "set-char-table-range" "map-char-table"
     ;; Doc 225 S3: GNU chartab.c slot vector access.
     "nelisp--char-table-slots" "nelisp--char-table-set-slots" "nelisp--char-table-epoch"
+    "nelisp--string-content-epoch"
     ;; reprs (Doc 226 plist slot; bool-vector words)
     "symbol-plist" "setplist" "get" "put" "nelisp--bv-binop" "nelisp--bv-count"
     "signal" "error" "equal" "setcar" "setcdr"
