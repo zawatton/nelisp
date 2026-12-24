@@ -530,3 +530,5 @@ type1-direct-newline-fundamental	200	357278	verify
 type1-direct-kill-yank-fundamental	200	787059	verify
 # 2026-12-25: rx-ja-class, forward-sentence, fmt2-plain and fmt2-byte re-measured on the r183 build with
 # hardware counters (medians of 5); the old values came from the cloud host or an older release.
+prin1-lsp	100	2136834	verify
+princ-buffer	2000	108158	verify
