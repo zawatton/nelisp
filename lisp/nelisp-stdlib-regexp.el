@@ -4208,6 +4208,9 @@ loop that searches and then checks the match needs both.")
 (defvar nlre--nat-string-last-fold nil
   "The last folded string regexp snapshot and its compiled answer.")
 
+(defvar nlre--entry-string-ring (vector 0 nil nil nil nil)
+  "Most recent slot followed by four compiled string regexp entries.")
+
 (defun nlre--nat-syntax-key ()
   (and nlre--syntax-table-reader (funcall nlre--syntax-table-reader)))
 

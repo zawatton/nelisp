@@ -2806,6 +2806,57 @@
       (let* ((name (alloc-bytes 24 1)))
         (seq (ptr-write-u64 name 0 7020598542115957870) (ptr-write-u64 name 8 8674342375125101940) (ptr-write-u64 name 16 111550525633325)
              (nl_smd_word name 22))))
+    (defun nl_rxsm_ring_symbol (_pad)
+      ;; `nlre--entry-string-ring'
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 7954813989818625134)
+             (ptr-write-u64 name 8 7598263559360442996)
+             (ptr-write-u64 name 16 29113321767397230)
+             (nl_smd_word name 23))))
+    (defun nl_rxsm_table_epoch_symbol (_pad)
+      ;; `nelisp--chartab-lisp-epoch'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 3255381746650998126)
+             (ptr-write-u64 name 8 3270283432187488355)
+             (ptr-write-u64 name 16 8030029381436139884)
+             (ptr-write-u64 name 24 26723)
+             (nl_smd_word name 26))))
+    (defun nl_rxsm_tracking_symbol (_pad)
+      ;; `nlre--cap-track'
+      (let* ((name (alloc-bytes 16 1)))
+        (seq (ptr-write-u64 name 0 7017502317372140654)
+             (ptr-write-u64 name 8 30227092691234160)
+             (nl_smd_word name 15))))
+    (defun nl_rxsm_reference_symbol (_pad)
+      ;; `nlre--string-match-entry'
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 8391100203720141934)
+             (ptr-write-u64 name 8 8386104022916819314)
+             (ptr-write-u64 name 16 8751185043426994275)
+             (nl_smd_word name 24))))
+    (defun nl_rxsm_predicate_reference_symbol (_pad)
+      ;; `nlre--string-match-p-entry'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 8391100203720141934)
+             (ptr-write-u64 name 8 8386104022916819314)
+             (ptr-write-u64 name 16 8389754401667770467)
+             (ptr-write-u64 name 24 31090)
+             (nl_smd_word name 26))))
+    (defun nl_rxsm_last_symbol (_pad)
+      ;; `nlre--nat-string-last'
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 7020598542115957870)
+             (ptr-write-u64 name 8 7453010373645643124)
+             (ptr-write-u64 name 16 500151970861)
+             (nl_smd_word name 21))))
+    (defun nl_rxsm_folded_symbol (_pad)
+      ;; `nlre--nat-string-last-fold'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 7020598542115957870)
+             (ptr-write-u64 name 8 7453010373645643124)
+             (ptr-write-u64 name 16 8027153364009708589)
+             (ptr-write-u64 name 24 25708)
+             (nl_smd_word name 26))))
     (defun nl_la_refetch (_pad)
       (seq
              (ptr-write-u64 (data-addr nl_smd_cache) 72 (nl_la_name0 0))
@@ -2839,6 +2890,13 @@
              (ptr-write-u64 (data-addr nl_smd_cache) 304 (nl_la_name29 0))
              (ptr-write-u64 (data-addr nl_smd_cache) 312 (nl_la_name30 0))
              (ptr-write-u64 (data-addr nl_smd_cache) 320 (nl_la_name31 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 328 (nl_rxsm_ring_symbol 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 336 (nl_rxsm_table_epoch_symbol 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 344 (nl_rxsm_tracking_symbol 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 352 (nl_rxsm_reference_symbol 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 360 (nl_rxsm_predicate_reference_symbol 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 384 (nl_rxsm_last_symbol 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 392 (nl_rxsm_folded_symbol 0))
              (ptr-write-u64 (data-addr nl_smd_cache) 64 (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
              1))
     (defun nl_la_symbols (_pad)
@@ -2898,7 +2956,7 @@
                   1 0))))))
     ;; The register vector of the N > 1 groups the matcher left in CAPS, shifted
     ;; to buffer positions.  As `nlre--nat-publish': nil for an unmatched group.
-    (defun nl_la_caps (caps n)
+    (defun nl_la_caps (caps n bias)
       (let* ((box (alloc-bytes (+ 8 (* n 8)) 8)) (i 0))
         (seq
          (ptr-write-u64 box 0 (+ 8 (* n 256)))
@@ -2908,7 +2966,7 @@
              (seq
               (ptr-write-u64 box (+ 8 (* i 8))
                              (if (if (= i 0) 0 (< s 0)) 3
-                               (nelisp_cons_construct_w (+ s 4) (+ e 4) 0)))
+                               (nelisp_cons_construct_w (+ s bias) (+ e bias) 0)))
               (setq i (+ i 1)))))
          (+ box 6))))
     ;; Store the registers of hit R; 7, or 0 with nothing done.
@@ -2919,7 +2977,7 @@
             (let* ((capture-word
                     (if (if (= ng 1) (< chars 1073741824) 0)
                         (+ (* (+ r 2147483649) 4) 1)
-                      (nl_la_caps caps ng))))
+                      (nl_la_caps caps ng 4))))
               (seq
                (if (= (ptr-read-u64 caps-sym 10) capture-word) 0
                  (nl_sym_set_w env caps-sym capture-word))
@@ -3188,6 +3246,167 @@
                               (if (= argc 2) (wf_arg_word args 1) 3) env))))
         (if (or (= v 3) (= v 7)) v
           (nl_la_delegate args env (if (= v 1) 16 15)))))
+    ;; A fast identity hit uses the generation written by string mutations.
+    ;; A generation change or a fresh object requires the private snapshot.
+    (defun nl_rxsm_ring_find (ring regexp folded snapshot env)
+      (let* ((cursor (sar (ptr-read-u64 ring 2) 2)) (remaining 4)
+             (answer 0) (epoch (nl_string_content_epoch 0))
+             (buffer (if (= folded 3) 3 (nl_la_value env 3)))
+             (case-epoch (if (= folded 3) 3 (nl_la_value env 12)))
+             (functions (if (= folded 3) 3 (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0))))
+             (tables (if (= folded 3) 3
+                       (nl_imm_int (+ (logand (heap-read-u64 268436312 0) 1099511627775)
+                                      (sar (nl_la_value env 33) 2))))))
+        (while (and (> remaining 0) (= answer 0))
+          (let* ((row (ptr-read-u64 ring (+ 2 (* cursor 8)))))
+            (if (if (= (nl_la_vector_p row) 1) (= (nl_vector_length row) 9) 0)
+                (if (and (= (ptr-read-u64 row 34) folded)
+                         (if (= folded 3) 1
+                           (and (= (ptr-read-u64 row 42) buffer) (= (ptr-read-u64 row 50) case-epoch)
+                                (= (ptr-read-u64 row 58) functions) (= (ptr-read-u64 row 66) tables))))
+                    (if (if (= snapshot 0)
+                            (and (= (ptr-read-u64 row 2) regexp)
+                                 (= (ptr-read-u64 row 26) epoch))
+                          (= (nl_la_same regexp (nl_bi_strptr regexp)
+                                         (m5_strlen regexp) (ptr-read-u64 row 10)) 1))
+                        (setq answer (ptr-read-u64 row 18)) 0) 0) 0))
+          (setq remaining (- remaining 1))
+          (setq cursor (if (<= cursor 1) 4 (- cursor 1))))
+        answer))
+    (defun nl_rxsm_program (regexp folded ring env)
+      (if (if (= (nl_la_vector_p ring) 1) (/= (nl_vector_length ring) 5) 1) 3
+        (let* ((fast (nl_rxsm_ring_find ring regexp folded 0 env)))
+          (if (/= fast 0) fast
+            (if (= (m5_string_tag_p (nl_val_tag regexp)) 0) 3
+              (nl_rxsm_ring_find ring regexp folded 1 env))))))
+    (defun nl_rxsm_ring_store (regexp snapshot program folded buffer env)
+      (let* ((ring (nl_la_value env 32)))
+        (if (if (= (nl_la_vector_p ring) 1) (= (nl_vector_length ring) 5) 0)
+            (let* ((slot (+ 1 (logand (sar (ptr-read-u64 ring 2) 2) 3)))
+                   (case-epoch (if (= folded 3) 3 (nl_la_value env 12)))
+                   (functions (if (= folded 3) 3 (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0))))
+                   (tables (if (= folded 3) 3
+                             (nl_imm_int (+ (logand (heap-read-u64 268436312 0) 1099511627775)
+                                            (sar (nl_la_value env 33) 2)))))
+                   (row (alloc-bytes 80 8)))
+              (if (= row 0) 0
+                (seq (ptr-write-u64 row 0 (+ 8 (* 9 256)))
+                     (ptr-write-u64 row 8 regexp)
+                     (ptr-write-u64 row 16 snapshot)
+                     (ptr-write-u64 row 24 program)
+                     (ptr-write-u64 row 32 (nl_string_content_epoch 0))
+                     (ptr-write-u64 row 40 folded)
+                     (ptr-write-u64 row 48 buffer)
+                     (ptr-write-u64 row 56 case-epoch)
+                     (ptr-write-u64 row 64 functions)
+                     (ptr-write-u64 row 72 tables)
+                     (wf_dirty_fx_vector ring)
+                     (ptr-write-u64 ring (+ 2 (* slot 8)) (+ row 6))
+                     (ptr-write-u64 ring 2 (nl_imm_int slot))
+                     0)))
+          0)))
+    ;; Publish a program only after the ordinary entry has returned. It may
+    ;; have used its quick path, in which case LAST can belong to another key.
+    (defun nl_rxsm_prime (regexp env)
+      (let* ((fold (nl_la_value env 4))
+             (folded (if (= fold 3) 3 7))
+             (buffer (if (= folded 3) 3 (nl_la_value env 3)))
+             (last (nl_la_value env (if (= folded 3) 39 40))))
+        (if (if (= (nl_la_vector_p last) 1) (= (nl_vector_length last) 3) 0)
+            (let* ((copy (ptr-read-u64 last 10)) (entry (ptr-read-u64 last 18)))
+              (if (and (= (logand entry 7) 2)
+                       (= (nl_la_same regexp (nl_bi_strptr regexp) (m5_strlen regexp) copy) 1)
+                       (if (= folded 3) 1 (nl_la_fold_ok env buffer)))
+                  (let* ((program (ptr-read-u64 (- entry 2) 0))
+                         (program (if (= (m5_unibyte_tag_p (nl_val_tag program)) 0) 3
+                                    (if (/= (logand (m5_rx_w (nl_bi_strptr program) 2) 16496) 0) 3 program))))
+                    (nl_rxsm_ring_store regexp copy program folded buffer env))
+                0))
+          0)))
+    (defun nl_rxsm_reuse_registers (old caps n)
+      (if (if (= (nl_la_vector_p old) 1) (= (nl_vector_length old) n) 0)
+          (let* ((i 0) (same 1))
+            (while (and (= same 1) (< i n))
+              (let* ((pair (ptr-read-u64 old (+ 2 (* i 8))))
+                     (start (ptr-read-u64 caps (+ 2 (* i 16))))
+                     (end (ptr-read-u64 caps (+ 10 (* i 16)))))
+                (setq same (if (< start 0) (= pair 3)
+                             (if (= (logand pair 7) 2)
+                                 (and (= (ptr-read-u64 (- pair 2) 0) start)
+                                      (= (ptr-read-u64 (- pair 2) 8) end))
+                               0))))
+              (setq i (+ i 1)))
+            same)
+        0))
+    (defun nl_rxsm_run (program subject start n quiet predicate env)
+      (let* ((publish (if (or (= predicate 1) (/= quiet 3)) 0 1))
+             (caps (if (= publish 1) (nl_la_value env 1) 3))
+             (scratch (nl_la_value env 2))
+             (caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
+             (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8))
+             (program-data (nl_bi_strptr program)))
+        (if (if (= publish 1)
+                (and (= (nl_la_vector_p caps) 1)
+                     (= (nl_smd_plain_p caps-sym) 1)
+                     (= (nl_smd_plain_p buf-sym) 1))
+              1)
+            (let* ((found (m5_rx_short_string program program-data subject start n caps scratch env)))
+              (if (< found -1) 0
+                (seq
+                 (if (= publish 1)
+                     (seq
+                      (if (= (ptr-read-u64 buf-sym 10) 3) 0 (nl_sym_set_w env buf-sym 3))
+                      (if (>= found 0)
+                          (let* ((ng (m5_rx_w program-data 1))
+                                 (old (ptr-read-u64 caps-sym 10))
+                                 (value (if (= ng 1) (nl_imm_int found)
+                                          (if (= (nl_rxsm_reuse_registers old caps ng) 1)
+                                              old (nl_la_caps caps ng 0)))))
+                            (if (= old value) 0 (nl_sym_set_w env caps-sym value)))
+                        0))
+                   0)
+                 (if (< found 0) 3
+                   (nl_imm_int (if (= publish 1) (shr found 31) found))))))
+          0)))
+    (defun nl_rxsm_leaf (regexp subject start inhibit predicate env)
+      (cond
+       ((= (nl_sym_direct_env_p env) 0) 0)
+       ((/= (logand subject 7) 4) 0)
+       ((if (= start 3) 0 (/= (logand start 3) 1)) 0)
+       (t
+        (let* ((n (logand (heap-read-u64 (- subject 4) 0) 9223372036854775807))
+               (start (if (= start 3) 0 (sar start 2)))
+               (start (if (< start 0) (+ n start) start)))
+          (if (or (> n 4096) (or (< start 0) (> start n))) 0
+            (seq (nl_la_symbols 0)
+                 (cond
+                  ((/= (nl_la_value env 5) 3) 0)
+                  ((/= (nl_la_value env 34) 3) 0)
+                  ((/= (nl_la_value env 8) 7) 0)
+                  (t
+                   (let* ((fold (nl_la_value env 4))
+                          (folded (if (= fold 3) 3 7)))
+                     (cond
+                      ((if (or (= fold 3) (= fold 7)) 0 (= (nl_la_bound env fold) 0)) 0)
+                      (t
+                       (let* ((program (nl_rxsm_program regexp folded (nl_la_value env 32) env)))
+                         (if (= program 0) 2
+                           (if (= program 3) 0
+                             (let* ((quiet (if (= predicate 1) 7
+                                           (if (= inhibit 3) (nl_la_value env 6) inhibit))))
+                             (if (if (or (= quiet 3) (= quiet 7)) 0 (= (nl_la_bound env quiet) 0)) 0
+                               (nl_rxsm_run program subject start n quiet predicate env)))))))))))))))))
+    (defun nl_rxsm_w (args env predicate)
+      (let* ((argc (m5_list_len args 0)) (regexp (wf_arg_word args 0))
+             (answer (nl_rxsm_leaf regexp (wf_arg_word args 1)
+                                   (if (>= argc 3) (wf_arg_word args 2) 3)
+                                   (if (= argc 4) (wf_arg_word args 3) 3) predicate env)))
+        (if (or (= answer 0) (= answer 2))
+            (let* ((known (nl_la_symbols 0))
+                   (result (nl_la_delegate args env (if (= predicate 1) 36 35))))
+              (seq (if (and (= answer 2) (/= result 0)) (nl_rxsm_prime regexp env) 0)
+                   result))
+          answer)))
     ;; bufnative: the buffer read path as leaf WORD bodies (native-surface clause 1: tagged
     ;; object access, a record's slots).  GNU buffer.h/editfns.c: PT is the buffer's point,
     ;; BEGV/ZV its narrowing, Z its size; here the `nelisp-buffer' record keeps the pending
