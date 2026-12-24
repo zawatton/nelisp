@@ -352,7 +352,30 @@ Run `post-self-insert-hook' once after the insertion, even when N is zero."
     (interactive "p")
     (emacs-edit--self-insert-command n char)))
 
-;; GNU 31.1 simple.el `newline', unchanged: it inserts through
+(defvar emacs-edit--newline-margin-functions nil
+  "The standard indentation functions used by the quiet newline case.")
+
+(defun emacs-edit--capture-newline-margin-functions (&optional file)
+  "Capture the GNU indentation helpers once indent has loaded.
+FILE is the name just loaded, or nil when inspecting startup history."
+  (unless emacs-edit--newline-margin-functions
+    (let ((regexp (load-history-regexp "indent")))
+      (when (if file (string-match-p regexp file)
+              (load-history-filename-element regexp))
+        (setq emacs-edit--newline-margin-functions
+              (vector (symbol-function 'move-to-left-margin)
+                      (symbol-function 'current-left-margin)
+                      (symbol-function 'looking-at)
+                      (symbol-function 'get-text-property))))))
+  (when emacs-edit--newline-margin-functions
+    (remove-hook 'after-load-functions
+                 #'emacs-edit--capture-newline-margin-functions)))
+
+(emacs-edit--capture-newline-margin-functions)
+(unless emacs-edit--newline-margin-functions
+  (add-hook 'after-load-functions #'emacs-edit--capture-newline-margin-functions))
+
+;; Like GNU 31.1 simple.el `newline', this inserts through
 ;; `self-insert-command', so the newline inherits sticky properties
 ;; (insert-and-inherit), auto-fill and abbrevs run, and an interactive call
 ;; runs `post-self-insert-hook' (`electric-indent-mode' indents the new line).
@@ -367,32 +390,54 @@ Run `post-self-insert-hook' once after the insertion, even when N is zero."
          (last-command-event ?\n)
          (inhibit-auto-fill (or (bound-and-true-p inhibit-auto-fill) arg))
          (arg (prefix-numeric-value arg))
-         (procsym (make-symbol "newline-postproc"))
+         (procsym (and interactive (make-symbol "newline-postproc")))
          (postproc
           (lambda ()
-            (remove-hook 'post-self-insert-hook procsym t)
+            (when procsym
+              (remove-hook 'post-self-insert-hook procsym t))
             (if (bound-and-true-p use-hard-newlines)
                 (set-hard-newline-properties
                  (- (point) arg) (point)))
             (save-excursion
               (goto-char beforepos)
               (beginning-of-line)
-              (and (looking-at "[ \t]+$")
+              (and (not (and (not procsym)
+                             (eolp)
+                             emacs-edit--newline-margin-functions
+                             (eq (symbol-function 'looking-at)
+                                 (aref emacs-edit--newline-margin-functions 2))))
+                   (looking-at "[ \t]+$")
                    (> (current-left-margin) 0)
                    (delete-region (point)
                                   (line-end-position))))
             (or was-page-start
-                (move-to-left-margin nil t)))))
-    (fset procsym postproc)
+                ;; On an empty final line the standard margin code has
+                ;; nothing to fix if no left margin is in effect.
+                (unless (and (not procsym)
+                             (eobp)
+                             (eq (char-before) ?\n)
+                             (eq left-margin 0)
+                             (not (minibufferp))
+                             emacs-edit--newline-margin-functions
+                             (eq (symbol-function 'move-to-left-margin)
+                                 (aref emacs-edit--newline-margin-functions 0))
+                             (eq (symbol-function 'current-left-margin)
+                                 (aref emacs-edit--newline-margin-functions 1))
+                             (eq (symbol-function 'get-text-property)
+                                 (aref emacs-edit--newline-margin-functions 3))
+                             (not (get-text-property (1- (point)) 'left-margin)))
+                  (move-to-left-margin nil t))))))
     (if (not interactive)
         (let ((post-self-insert-hook (list postproc)))
           (self-insert-command arg))
+      (fset procsym postproc)
       (unwind-protect
           (progn
             (add-hook 'post-self-insert-hook procsym nil t)
             (self-insert-command arg))
         (remove-hook 'post-self-insert-hook procsym t))))
   nil)
+
 
 (when (emacs-edit-builtins--install-function-p 'newline)
   (defun newline (&optional n interactive)

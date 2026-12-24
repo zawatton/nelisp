@@ -509,3 +509,6 @@ insert-for-yank-1
 # Type1 round three: the live GNU editing hooks and region extension.
 font-lock-extend-jit-lock-region-after-change
 electric-indent-post-self-insert-function
+
+# Type1 round three: capture the stock newline margin helpers at startup.
+emacs-edit--capture-newline-margin-functions
