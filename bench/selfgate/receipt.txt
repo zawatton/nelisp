@@ -1,38 +1,38 @@
 selfgate-receipt v1
 status: FAIL
-tree: d6cfb11f501bf456dcf521e414a7fc6402ced827
-commit: 04b2b1d577b6a6ee9a04c79016fd40bdc2434446
+tree: ffda72d4f180cb94fbde19b320332564faa0bf6b
+commit: 7070785ca185ba7a04a708827de27ed905ec898d
 base: be460b2faff699a6064dcabaf96b5b1ebec9371c
-targets: fmt2-three fmt-prin-string fmt-prin-symbol fmt-prin-list fmt-S
-date: 2026-12-24T03:19Z
-binary-sha256: 5b11639d430b921aac7fd86a0c1335242e380e88747d143fe403bad217f41992
-dump-sha256: 5d87227f13ebb95e0a6e881b97e2bf20524a84faec7bf36b28bc7affc808758f
-ok tier-static (tier-precheck: PASS callees checked=0 base=origin/lane/speed-base-r180)
+targets: fmt-prin-string fmt-prin-symbol fmt-prin-list fmt-S prin1-lsp princ-buffer
+date: 2026-12-24T08:33Z
+binary-sha256: e8fa3004a0e23ba811a8f3d60e9e0e9b338b1e08513d7f0fcfbe5d80c5429667
+dump-sha256: ba922f8726bdb949ff7422fad0dc8f93be204bdf9c3c8c073c789bad0e562e12
+ok tier-static (tier-precheck: PASS callees checked=2 base=origin/lane/speed-base-r180)
 ok vendor
 ok rust
 ok pins
 tier: PASS (GATE-COUNT checked=21524 findings=0 promotions=0 allowed=0)
 tier base artifacts: bb730f6fea07f1326a094f6c18d8bbb222e64e4a2f28258d0e7606f8a72dceb2 afd35dc42fe87687919d985f97e0d8727cc9858af5bc217bdc7587c3d364daac
-tier candidate artifacts: 5b11639d430b921aac7fd86a0c1335242e380e88747d143fe403bad217f41992 5d87227f13ebb95e0a6e881b97e2bf20524a84faec7bf36b28bc7affc808758f
-ok goldens (2 checked with GNU Emacs 31.1)
-FAIL par: rows failing that pass on the base: par-compiled-core par-native-comp-async-responsive par-r96-dired-timestamps par-time-encode-components
-FAIL owed: st-rest(no-result,exit=124)
+tier candidate artifacts: e8fa3004a0e23ba811a8f3d60e9e0e9b338b1e08513d7f0fcfbe5d80c5429667 ba922f8726bdb949ff7422fad0dc8f93be204bdf9c3c8c073c789bad0e562e12
+ok goldens (3 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-compiled-core par-fmt2-state par-native-comp-async-cleanup par-native-comp-async-internal-error par-native-comp-async-queue par-native-comp-async-responsive par-native-comp-jit-redefinition par-r96-dired-timestamps par-time-encode-components
+ok owed (220 tests, 1 skipped)
 ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
 ok bundle specials (files=381 functions=9302 without-source=0 lost=0)
-FAIL size: payload 12327684 bytes > base 12142181 + 128
+FAIL size: payload 12327002 bytes > base 12142181 + 128
 ok unsafe (4 <= base 4)
 ir backend: callgrind (vcd/prw/ldsw/pf-insert retain Callgrind)
 ir reference: historical ir-baseline.tsv
 ir rows use the shared measure-ir.sh runner
 FAIL ir: shared measurement helper failed
-ok Japanese Org scaling (11489646222 to 40298469979 Ir, 4.4x limit)
+ok Japanese Org scaling (11489523240 to 40298438053 Ir, 4.4x limit)
 ok bcm fixture compiled with /workspace/nelisp-toolchain/emacs-31.1/bin/emacs-31.1
-==69445== Callgrind, a call-graph generating cache profiler
-==69445== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
-==69445== Using Valgrind-3.24.0 and LibVEX; rerun with -h for copyright info
-==69445== Command: target/nelisp --cold-load-from build/nemacs-runtime.dump --eval (progn\ (nemacs-runtime-dump-reinit)\ (load\ "/workspace/fmt2ready/tools/ai/selfgate/ir-rows.el"\ nil\ t\ t)\ (selfgate-run))
-==69445==
-==69445== For interactive control, run 'callgrind_control -h'.
+==191699== Callgrind, a call-graph generating cache profiler
+==191699== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==191699== Using Valgrind-3.24.0 and LibVEX; rerun with -h for copyright info
+==191699== Command: target/nelisp --cold-load-from build/nemacs-runtime.dump --eval (progn\ (nemacs-runtime-dump-reinit)\ (load\ "/workspace/fmt2r2quote/tools/ai/selfgate/ir-rows.el"\ nil\ t\ t)\ (selfgate-run))
+==191699==
+==191699== For interactive control, run 'callgrind_control -h'.
 nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): error: ("Expected byte-compiled Tramp")
 backtrace (innermost first):
   10: error
@@ -46,205 +46,181 @@ backtrace (innermost first):
   2: progn
   1: progn
   0: let
-==69445==
-==69445== Events    : Ir
-==69445== Collected : 4387755635
-==69445==
-==69445== I   refs:      4,387,755,635
+==191699==
+==191699== Events    : Ir
+==191699== Collected : 4386837398
+==191699==
+==191699== I   refs:      4,386,837,398
 FAIL ir: trl control run failed
-work: /workspace/scratch/fmt2/ready-gate
+work: /workspace/scratch/fmt2/r2-quote-lane-ir.XFuzU0
 FAIL ir: shared measurement helper did not return the complete ordered baseline row set
-FAIL ir: obarray-empty +0.64% (40756828 vs 40496133 Ir), limit +0.3%
-FAIL ir: flpy +1.59% (31384213495 vs 30891700442 Ir), limit +0.3%
-FAIL ir: apr +0.57% (10136995 vs 10079627 Ir), limit +0.3%
-FAIL ir: dcl +97.09% (2058931 vs 1044645 Ir), limit +0.3%
-FAIL ir: dcl-eval +132.40% (3538654 vs 1522685 Ir), limit +0.3%
-FAIL ir: dcl-elc +257.97% (131732291 vs 36799839 Ir), limit +0.3%
-FAIL ir: cic +0.50% (8692934 vs 8649692 Ir), limit +0.3%
-FAIL ir: target fmt2-three is not a row in ir-baseline.tsv
+FAIL ir: obarray-empty +0.52% (40704983 vs 40496133 Ir), limit +0.3%
+FAIL ir: flpy +1.59% (31384192337 vs 30891700442 Ir), limit +0.3%
+FAIL ir: apr +0.56% (10136034 vs 10079627 Ir), limit +0.3%
+FAIL ir: dcl +97.09% (2058897 vs 1044645 Ir), limit +0.3%
+FAIL ir: dcl-eval +131.33% (3522433 vs 1522685 Ir), limit +0.3%
+FAIL ir: dcl-elc +258.03% (131754163 vs 36799839 Ir), limit +0.3%
+FAIL ir: cic +0.50% (8692810 vs 8649692 Ir), limit +0.3%
 FAIL ir: target fmt-prin-string is not a row in ir-baseline.tsv
 FAIL ir: target fmt-prin-symbol is not a row in ir-baseline.tsv
 FAIL ir: target fmt-prin-list is not a row in ir-baseline.tsv
 FAIL ir: target fmt-S is not a row in ir-baseline.tsv
-ir rows: obarray-empty +0.64% mapc -0.32% la -0.54% vp -1.97% hp -2.00% sm -2.45% dv -3.76% sl -1.37% pe -0.34% native-fx -0.78% bs -2.19% fw -2.27% bw -2.22% to -1.16% cmps -1.12% csv -3.85% ucj -0.37% pbs -1.07% pbb -0.84% ac -0.72% ap -1.38% cb -5.86% fx -0.74% sps -0.49% spsb -0.51% flpy +1.59% apr +0.57% dcl +97.09% dcl-eval +132.40% dcl-elc +257.97% tadd -0.44% tsub -0.46% cpl -0.36% cic +0.50% rcj -4.25%
+FAIL ir: target prin1-lsp is not a row in ir-baseline.tsv
+FAIL ir: target princ-buffer is not a row in ir-baseline.tsv
+ir rows: obarray-empty +0.52% mapc -0.32% la -0.54% vp -1.97% hp -2.00% sm -2.45% dv -3.72% sl -1.37% pe -0.34% native-fx -0.78% bs -2.16% fw -2.25% bw -2.22% to -1.16% cmps -1.12% csv -3.80% ucj -0.36% pbs -11.83% pbb -1.12% ac -0.72% ap -1.38% cb -5.63% fx -0.74% sps -0.49% spsb -0.53% flpy +1.59% apr +0.56% dcl +97.09% dcl-eval +131.33% dcl-elc +258.03% tadd -0.45% tsub -0.46% cpl -0.37% cic +0.50% rcj -4.22%
 ir-table:
-  obarray-empty	40496133	40756828	+0.64
-  mapc	78179	77928	-0.32
-  la	46482	46232	-0.54
+  obarray-empty	40496133	40704983	+0.52
+  mapc	78179	77927	-0.32
+  la	46482	46229	-0.54
   vp	1272	1247	-1.97
   hp	1301	1275	-2.00
   sm	10406	10151	-2.45
-  dv	6778	6523	-3.76
+  dv	6778	6526	-3.72
   sl	1894	1868	-1.37
-  pe	301939	300917	-0.34
+  pe	301939	300908	-0.34
   native-fx	3346	3320	-0.78
-  bs	4144490	4053684	-2.19
-  fw	22814	22295	-2.27
-  bw	23142	22628	-2.22
+  bs	4144490	4054847	-2.16
+  fw	22814	22301	-2.25
+  bw	23142	22629	-2.22
   to	2239	2213	-1.16
-  cmps	26061	25769	-1.12
-  csv	66946	64368	-3.85
-  ucj	7015	6989	-0.37
-  pbs	271654	268759	-1.07
-  pbb	6318892	6265614	-0.84
+  cmps	26061	25770	-1.12
+  csv	66946	64399	-3.80
+  ucj	7015	6990	-0.36
+  pbs	271654	239525	-11.83
+  pbb	6318892	6248312	-1.12
   ac	3627	3601	-0.72
   ap	1806	1781	-1.38
-  cb	444	418	-5.86
+  cb	444	419	-5.63
   fx	3503	3477	-0.74
-  sps	40226	40028	-0.49
-  spsb	38235	38040	-0.51
-  flpy	30891700442	31384213495	+1.59
-  apr	10079627	10136995	+0.57
-  dcl	1044645	2058931	+97.09
-  dcl-eval	1522685	3538654	+132.40
-  dcl-elc	36799839	131732291	+257.97
-  tadd	57619	57363	-0.44
-  tsub	55855	55600	-0.46
-  cpl	13991164	13940127	-0.36
-  cic	8649692	8692934	+0.50
-  rcj	1220103	1168211	-4.25
-untouched-base failures (pinned / base / candidate):
-  obarray-empty	40496133	40753062	40756828
-  flpy	30891700442	31384256607	31384213495
-  apr	10079627	10136479	10136995
-  dcl	1044645	2058948	2058931
-  dcl-eval	1522685	3540794	3538654
-  dcl-elc	36799839	131743527	131732291
-  cic	8649692	8692830	8692934
-  payload-bytes	12142181	12325711	12327684
-supplemental paired runs (pinned / base / candidate):
-  trl	194736012	187411060	187410174
-  efd	22907	22777	22777
-  ftr	104752	83344	83372
-  dfr	930474	955156	955290
-  eld	13319720	13264442	13265695
-  maw	37304714	37640561	37641053
-  cmdp	5804031	5754711	5754863
-  ld1	694072	640046	639819
-  rqtr	561075360	1681650298	1682319576
-  ldsw	745728	713055	713653
-  gcf	401677749	694564053	694375335
-  sbr	3000076	2974624	2974268
-  nas	148121	147617	147613
-  maw2	37305565	37641859	37642303
-  cmw	122589229	123455755	123460892
-  acw	41221666	41478166	41478184
-  acf	5459714	5443595	5440184
-  rxb	7747	7722	7721
-  rxc	112664	110067	110107
-  rxe	8624	8599	8598
-  rcjs	52103	51848	51849
-  smd	2723	2468	2471
-  gmd	14659	14399	14404
-  rcjb	4894061	4842789	4842944
-  eth	41703	40920	40926
-  fth	188736	163706	163941
-  fta	118919	101366	101563
-  acp	105773427	106243155	106241231
-  gcl	363754736	572809042	572843536
-  acpr	16265333	16375380	16373266
-  drd	264405676	381873329	381909693
-  cts	13480	13223	13225
-  rxwf	2307349	2281402	2281157
-  orgfl	875257731	1056343331	1056330012
-  sfx	1368147	1317644	1316805
-  sfi	279063	227337	227698
-  tfo	12921565	19903346	19901136
-  lto	15596047	27520652	27514781
-  gft	29493797	55940033	55905462
-  gfs	277155758	278544100	278526019
-  nrw	11965994	12132661	12136081
-  cfl	698631203	703403566	703422657
-  pfl	97375241	129687193	129683470
-  sfl	42829671	85120915	85115796
-  tpn	400757	395638	395592
-  stsw	130348	120193	120156
-  ssx	7797312	7771069	7771479
-  sbk	5200146	5174559	5174634
-  dlcf	8367	8110	8109
-  bpcf	1475	1218	1216
-  svcf	1453	1201	1200
-  svgl	2896	1584	1584
-  fbcf	1261	1010	1004
-  cbcf	1592	1335	1336
-  ptcf	4075	3821	3819
-  atcf	1522	1264	1263
-  rxcls-word	5323206	5297283	5297712
-  rxcls-boundary	7019873	6994043	6994263
-  rxcls-symbol	4921957	4896061	4895974
-  rxcls-category	1279194	1253845	1253970
-  rxcls-break	3469681	3444412	3444178
-  rxcls-alnum	1650783	1625195	1625372
-  rxcls-range	1225834	1200542	1200447
-  rxcls-fill-ja	162790977	165945812	165949205
-  call1-bc1	314	303	304
-  call1-bc3	335	324	324
-  rxstr-match	37423	37202	37248
-  fmt-s-string	3574	3471	3472
-  fmt-s-symbol	4562	4459	4458
-  fmt-s-number	6650	6549	6549
-  fmt-d	4031	3931	3935
-  fmt-f	16796	16695	16693
-  fmt-f-plain	16613	16511	16512
-  fmt-fields	9979	9879	9879
-  fmt-S	49873	49776	46767
-  fmt-S-number	8757	8657	8660
-  fmt-percent	3453	3354	3355
-  fmt-c	5515	5414	5414
-  fmt-x	5686	5586	5586
-  fmt-o	5850	5750	5750
-  fmt-arg-props	158355	158267	155271
-  fmt-message	5664	5565	5564
-  fmt-number	2941	2843	2841
-  fmt-prin-number	9743	9642	9643
-  fmt-prin-string	46424	46327	43315
-  fmt-prin-symbol	48071	47971	44960
-  fmt-prin-list	51895	51796	48785
-  fmt-concat	961	861	860
-  fmt-pad	5478	5377	5378
-  fmt2-three	46944	46946	3414
-  rxcall-looking-at	6078	6052	6053
-  rxcall-string-miss	8500	8474	8474
-  rxcall-string-p	8299	8273	8273
-  prim1-ptr-aref	142	117	116
-  prim1-concat-aref	142	117	116
-  prim1-ptr-substring	626	601	601
-  prim1-concat-substring	626	601	601
-  prim1-ash-right	194	168	168
-  prim1-ash-left	199	174	174
-  prim1-logand	185	159	159
-  prim1-logior	190	164	164
-  prim1-logxor	191	165	165
-  prim1-lognot	182	156	156
-  prim1-logcount	968	942	943
-  prim1-lsh	1967	1941	1941
-  sexp1-el-skip-chars-forward	19452	19177	19170
-  sexp1-el-skip-chars-backward	18654	18381	18381
-  sexp1-el-forward-comment	63381	63109	63110
-  sexp1-tx-forward-word	28450	28175	28175
-  sexp1-tx-backward-word	26514	26238	26242
-  sexp1-tx-skip-syntax-forward	24175	23900	23899
-  sexp1-tx-skip-syntax-backward	23038	22760	22757
-  sexp1-tx-skip-chars-forward	19452	19173	19172
-  sexp1-tx-skip-chars-backward	18658	18380	18376
-  sexp1-tx-forward-comment	44057	43776	43781
-  type1-insert-fundamental	258230	257211	257245
-  type1-kill-yank-fundamental	870163	867482	867484
-  hs1-hash	1560	1508	1508
-  hs1-rem	871	819	820
-untouched-base fixture failure: trl: Expected byte-compiled Tramp
-candidate fixture failure: trl: Expected byte-compiled Tramp
-fresh parity control
-  Ran all 657 candidate par files with goldens, including 7 outside the
-  default runner. The 8 mismatches reproduce on untouched r180 here.
-  Reproduced all 351 observations in the two new goldens with GNU 31.1.
-  The standalone ERT shard that timed out in the gate passed 141/141
-  on both runtimes when rerun with the available CPUs.
-supplemental instruction control
-  The formal runner stopped at trl before it reached the format targets.
-  Separate Callgrind runs measured all 28 format and printer rows.
-  The trl pair used matching GNU 31.1 Tramp bytecode outside vendor.
-  The ldsw and ldn1 pairs used the same writable test home.
-  The ftr pair shared its fixture path. The svgl pair used equal-length
-  checkout paths because the runner prints the returned load-path.
-  Matched rows 297 within the raw +0.3% budget at receipt time.
+  sps	40226	40027	-0.49
+  spsb	38235	38031	-0.53
+  flpy	30891700442	31384192337	+1.59
+  apr	10079627	10136034	+0.56
+  dcl	1044645	2058897	+97.09
+  dcl-eval	1522685	3522433	+131.33
+  dcl-elc	36799839	131754163	+258.03
+  tadd	57619	57361	-0.45
+  tsub	55855	55598	-0.46
+  cpl	13991164	13938927	-0.37
+  cic	8649692	8692810	+0.50
+  rcj	1220103	1168605	-4.22
+matched local changes outside +/-0.3% (Ir/call):
+  row	pinned	r180	round-one	candidate	% vs r180	% vs round one
+  bs	4144490	4062206.0000	4053684.0000	4045442.0000	-0.4127	-0.2033
+  pbs	271654	271142.2930	268759.5970	239534.8390	-11.6571	-10.8739
+  dcl-eval	1522685	3540794.8100	3538654.3550	3522392.8650	-0.5197	-0.4595
+  ftr	104752	84638.4040	85328.9430	84674.7720	+0.0430	-0.7666
+  acf	5459714	5443595.2000	5440184.4000	5382451.6000	-1.1232	-1.0612
+  bcm	2376559	2373262.4700	2208055.3900	2208123.8430	-6.9583	+0.0031
+  ncml	13359522	13360566.6460	12564542.4410	4314289.1390	-67.7088	-65.6630
+  vcd	211308061	207576644.0000	206635083.0000	206747896.0000	-0.3992	+0.0546
+  describe-variable	74457252	87714403.3750	87674939.8750	87209496.2500	-0.5756	-0.5309
+  r4r	13360819	13443391.9333	13437468.1667	13366896.4667	-0.5690	-0.5252
+  bcf	1976315347	1973107080.0000	1960190233.0000	1943028217.0000	-1.5244	-0.8755
+  bci	8114	7979.9233	7941.1003	7941.5393	-0.4810	+0.0055
+  pf-insert	7872	7895.6515	7856.3410	7889.3725	-0.0795	+0.4204
+  hct	1324165	1328993.5000	1322865.5000	1325001.0000	-0.3004	+0.1614
+  fbcf	1261	1010.2010	1004.0450	1004.9915	-0.5157	+0.0943
+  fmt-S	49873	49776.8054	46765.5030	11116.7276	-77.6669	-76.2288
+  fmt-arg-props	158355	158267.1352	155268.8818	119411.0784	-24.5509	-23.0940
+  fmt-prin-number	9743	9642.3004	9643.1640	8373.8284	-13.1553	-13.1631
+  fmt-prin-string	46424	46327.0722	43314.5056	5146.2572	-88.8915	-88.1189
+  fmt-prin-symbol	48071	47971.9010	44959.6022	5354.2872	-88.8387	-88.0909
+  fmt-prin-list	51895	51796.3682	48786.6466	11843.9348	-77.1337	-75.7230
+  fmt2-three	46944	46946.1312	3414.3092	3414.6954	-92.7264	+0.0113
+  prim1-logxor	191	165.7185	166.3453	165.7945	+0.0459	-0.3311
+  flock-indent	558956255	639377145.0000	639211553.0000	636178365.0000	-0.5003	-0.4745
+  prin1-lsp	2136834	2139194.7700	2136834.6400	2109561.7700	-1.3852	-1.2763
+  princ-buffer	108158	110531.5060	108158.7605	75782.1740	-31.4384	-29.9343
+untouched-base historical instruction failures (pinned / base / candidate):
+  obarray-empty	40496133	40753062.0000	40700258.6667
+  flpy	30891700442	31384256607.0000	31384206978.0000
+  apr	10079627	10136479.3000	10136439.2000
+  dcl	1044645	2058948.2050	2058904.4050
+  dcl-eval	1522685	3540794.8100	3522392.8650
+  dcl-elc	36799839	131743527.0000	131759241.0000
+  cic	8649692	8692830.0000	8692810.0000
+  dfr	930474	955156.6133	955397.2000
+  maw	37304714	37640561.0500	37641995.4000
+  rqtr	561075360	1681650298.0000	1681149150.0000
+  gcf	401677749	694564053.0000	692606586.0000
+  maw2	37305565	37641859.2000	37642694.8000
+  cmw	122589229	123455755.8500	123464011.7500
+  acw	41221666	41478166.0000	41430670.0000
+  acp	105773427	106243155.5000	106185017.0000
+  gcl	363754736	572809042.0000	572710518.0000
+  acpr	16265333	16375380.5000	16373613.5000
+  drd	264405676	381873329.0000	382491020.0000
+  oxh	2911597195	13380222387.0000	13377144316.0000
+  oag	221746699	736738699.0000	735621190.0000
+  oep	305505375	940678004.0000	940700533.0000
+  ogc	730936914	1554398471.0000	1554401174.0000
+  ofv	345979627	654858103.0000	654837032.0000
+  skn	144227695	696167781.0000	695726017.0000
+  describe-variable	74457252	87714403.3750	87209496.2500
+  orgjp	11737767	35181342.5400	35181189.9033
+  orgen	10503359	32289973.6850	32290181.4150
+  org-ascii-300	2908997759	9777107301.0000	9777104547.0000
+  jlt	3263253	3273823.0000	3273817.0000
+  jlo	349837310	805589049.0000	805518594.0000
+  indreg	870985569	923394823.0000	921661034.0000
+  indreg2x	1541927368	1604166163.0000	1602110622.0000
+  org300	1648743474	5958700810.0000	5958506557.0000
+  rxpy	114992090	115997588.6667	115996915.6667
+  orgcy	716918428	1480844556.0000	1480855890.0000
+  orgel	1131584117	3221566717.0000	3221701219.0000
+  orgag	11363396391	38906804527.0000	38905569730.0000
+  ind3k	9452626353	9541227597.0000	9538150934.0000
+  rxfo	3078828539	12947245705.0000	12944892610.0000
+  eob	43649684	43931854.0000	43880307.0000
+  orgfl	875257731	1056343331.0000	1056334167.0000
+  tfo	12921565	19903346.7500	19905611.2500
+  lto	15596047	27520652.0000	27519091.7500
+  gft	29493797	55940033.2500	55914362.2500
+  gfs	277155758	278544100.0000	278533107.7500
+  nrw	11965994	12132661.6667	12134892.3333
+  cfl	698631203	703403566.0000	703426913.3333
+  pfl	97375241	129687193.3333	129682515.6667
+  sfl	42829671	85120915.0000	85118690.0000
+  rxcls-fill-ja	162790977	165945812.2500	166009100.2500
+  valrep-init	1064232876	4713458666.0000	4713522648.0000
+  flock-indent	558956255	639377145.0000	636178365.0000
+  flock-org	249068617	1244638379.0000	1244628414.0000
+  payload-bytes	12142181	12325711	12327002
+independent st-rest runs (ERT seconds):
+  r180	141/141	0 unexpected	371.107
+  round one	141/141	0 unexpected	402.800
+  candidate	141/141	0 unexpected	705.763
+GNU 31.1 parity and local controls
+  The ordinary suite ran 651 fixtures. Five deadline failures matched on independent reruns of the same candidate.
+  par-native-comp-async-cleanup: isolated pass, 17.20 s
+  par-native-comp-async-internal-error: isolated pass, 25.53 s
+  par-native-comp-jit-redefinition: isolated pass, 106.45 s
+  par-native-loop-gc: 13/13 matched with an extended outer timeout, 301.00 s. The repository timeout was unchanged.
+  par-native-comp-async-queue: isolated pass, 69.54 s (also passed on r180).
+  The seven extra golden fixtures matched the untouched round-one control.
+  Across the ordinary and extra suites, 649 of 658 matched GNU after reruns.
+  The remaining GNU mismatches reproduced on both local controls.
+  par-compiled-core, par-fmt2-state,
+  par-native-comp-async-responsive, par-nested-env, par-nested-env2,
+  par-r96-dired-timestamps, par-startup, par-time-encode-components,
+  and par-defvar-rle-cost. The async-responsive test did not complete all 39 jobs on any of the builds.
+  The strengthened printer test produced the same 55 observations on the candidate and the untouched round-one build.
+  Mutations of live settings, the default-mode quote flag, quote and backslash escaping,
+  the initial symbol byte, and text-property checks changed expected output.
+  The GC case did not distinguish the isolated epoch or mirror guard mutations.
+
+Local instruction comparisons
+  Paired reruns used the same fixture paths and equal-length checkout names.
+  Those reruns cleared provisional file-truename, loading, SVG, Dired, logxor and condition-handler increases.
+  The supplementary Tramp comparison used matching GNU 31.1 bytecode outside vendor and stayed within 0.3% of both local controls.
+  The buffer-local decline probe added 64.8 Ir/call.
+  The separate byte-compiled (format "%S" "abc") probe measured 30262.7 -> 5574.7 Ir/call against round one.
+  Largest residual self Ir/call:
+    fmt-prin-string: bf_pf_defaults_p 339, bf_pf_render_w 247, wf_vmproto_run 187
+    fmt-prin-symbol: bf_pf_defaults_p 339, bf_pf_render_w 333, nl_directcall_invoke_id 168
+    fmt-prin-list: nl_symname_probe 1834, bf_pf_list 692, bf_fmt_deep_uni_p 594
+    fmt-S: nl_word_data 554, nl_bi_strptr 509, bf_pf_list 458
+  All 404 rows had a matched local measurement. No row increased by more than 0.3% against r180. The one increase above 0.3% against round one was pf-insert, +0.4204%, with a decrease of 0.0795% against r180.
+  The formal runner stopped at trl with "Expected byte-compiled Tramp". It had completed 80 ordered rows. The target-missing messages mean the ordered run stopped before those targets. All six target rows were measured in the matched sweep.
+  The payload pin failed on this host for all three builds. The accepted round-one payload was 12327684 bytes. The candidate payload was 682 bytes smaller.
