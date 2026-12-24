@@ -676,8 +676,6 @@ overhead, so the fallback is skipped while the native subr is in place.")
 
 (defvar files--undo-auto-change-definition nil)
 (defvar files--undo-auto-timer-definition nil)
-(defvar files--undo-auto-amalgamate-definition nil)
-(defvar files--undo-auto-number-definition nil)
 
 (with-eval-after-load 'simple
   ;; Capture the original functions.  Reloads, aliases and advice must
@@ -686,11 +684,7 @@ overhead, so the fallback is skipped while the native subr is in place.")
     (setq files--undo-auto-change-definition
           (symbol-function 'undo-auto--undoable-change)
           files--undo-auto-timer-definition
-          (symbol-function 'undo-auto--boundary-ensure-timer)
-          files--undo-auto-amalgamate-definition
-          (symbol-function 'undo-auto-amalgamate)
-          files--undo-auto-number-definition
-          (symbol-function 'undo-auto--last-boundary-amalgamating-number))))
+          (symbol-function 'undo-auto--boundary-ensure-timer))))
 
 (defun files--note-undoable-change ()
   "insdel.c run_undoable_change: tell simple.el this buffer changed.
@@ -704,20 +698,6 @@ Skip the stock handler once the buffer and boundary timer are registered."
                    (not (eq (symbol-function 'undo-auto--boundary-ensure-timer)
                             files--undo-auto-timer-definition))))
       (condition-case nil (undo-auto--undoable-change) (error nil)))))
-
-(defmacro files--undo-auto-amalgamate ()
-  "Amalgamate before a single-character deletion.
-When the previous boundary has no amalgamation state, the stock
-handler just marks the current command.  Keep that assignment
-through the active dynamic binding."
-  '(let ((implementation (symbol-function 'undo-auto-amalgamate)))
-     (when implementation
-       (if (and (eq implementation files--undo-auto-amalgamate-definition)
-                (not (consp undo-auto--last-boundary-cause))
-                (eq (symbol-function 'undo-auto--last-boundary-amalgamating-number)
-                    files--undo-auto-number-definition))
-           (setq undo-auto--this-command-amalgamating t)
-         (undo-auto-amalgamate)))))
 
 (defvar files--undo-boundary-point nil
   "Buffer and point at the last `undo-boundary' outside a command.")

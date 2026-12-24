@@ -1696,8 +1696,8 @@ nil with nothing done when the short path does not apply."
            (or (null root) (emacs-buffer-builtins--tame-text-p buffer root beg end)))
          (progn
            ;; cmds.c Fdelete_char amalgamates before the change is prepared.
-           (when (and count (< -2 count 2))
-             (files--undo-auto-amalgamate))
+           (when (and count (< -2 count 2) (fboundp 'undo-auto-amalgamate))
+             (undo-auto-amalgamate))
            (if (and before-change-functions (not inhibit-modification-hooks))
                (emacs-buffer-builtins--short-delete-hooked buffer beg end count)
              (emacs-buffer-builtins--short-delete-do buffer beg end count))
@@ -1755,16 +1755,7 @@ nil with nothing done when the short path does not apply."
           (before buffer-undo-list))
       (emacs-buffer-builtins--short-delete-text buffer beg end count)
       (when (eq buffer-undo-list before)
-        ;; An ordinary deletion adds one record to a local, open list; the
-        ;; shared recorder handles boundaries and the first change.
-        (if (and (not unmodified) (car-safe before)
-                 (local-variable-p 'buffer-undo-list))
-            (progn
-              (files--note-undoable-change)
-              (setq buffer-undo-list
-                    (cons (cons string (if (= point end) (- beg) beg))
-                          buffer-undo-list)))
-          (files--record-edit beg end string point unmodified nil))))))
+        (files--record-edit beg end string point unmodified nil)))))
   (when (and after-change-functions (not inhibit-modification-hooks))
     (emacs-buffer-builtins--run-after-change beg beg (- end beg))))
 
@@ -1861,8 +1852,8 @@ nil with nothing done when the short path does not apply."
           (progn
             ;; The command-loop bookkeeping can affect other buffers' undo
             ;; histories even when the current buffer has undo disabled.
-            (when (< -2 n 2)
-              (files--undo-auto-amalgamate))
+            (when (and (< -2 n 2) (fboundp 'undo-auto-amalgamate))
+              (undo-auto-amalgamate))
             (emacs-buffer-builtins--delete-char-next n))
         (emacs-buffer-builtins--delete-char-other n killflag)))
     (defalias 'delete-char
