@@ -21,6 +21,15 @@
        t))
 
 (par-evaltop-print
+ 'dotimes-capture
+ (eval '(let (captured)
+          (dotimes (i 70)
+            (when (memq i '(0 53 69))
+              (push (lambda () i) captured)))
+          (mapcar #'funcall (nreverse captured)))
+       t))
+
+(par-evaltop-print
  'special
  (list (eval '(let (seen)
                 (dotimes (par-evaltop-special 70)
@@ -170,6 +179,14 @@
  (condition-case err
      (eval '(let ((value (error "initializer")))) t)
    (error (cdr err))))
+
+(par-evaltop-print
+ 'empty-let-constants
+ (mapcar (lambda (name)
+           (condition-case err
+               (eval `(let ((,name 42)) nil) t)
+             (setting-constant (car err))))
+         '(nil t :keyword)))
 
 (par-evaltop-print
  'push-loop

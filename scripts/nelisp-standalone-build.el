@@ -79015,7 +79015,8 @@ two flag bits 20 and 21."
                        (let* ((binding (ptr-read-u64 (- bindings 2) 0))
                               (var (if (= (logand binding 7) 6) binding
                                      (ptr-read-u64 (- binding 2) 0))))
-                         (and (= (nl_eic_let_plain_p var) 1)
+                         (and (= (logand (ptr-read-u64 (- var 6) 0) 20224) 0)
+                              (= (nl_sym_object_keyword_p var) 0)
                               (= (nl_eic_let_scope_clean_short env) 1))))
                   ;; The initializer ran in the outer scope, as usual.  The
                   ;; body yields nil without reading or capturing this lexical binding.

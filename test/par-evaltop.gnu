@@ -1,4 +1,5 @@
 (bindings (c b a 69 52 0))
+(dotimes-capture (0 53 69))
 (special ((0 53 69) outside))
 (local-special 71)
 (explicit-env (nil 70))
@@ -13,5 +14,6 @@
 (watcher ((7 let) (0 unlet) (8 let) (0 unlet)))
 (empty-let (nil 1))
 (empty-let-error ("initializer"))
+(empty-let-constants (setting-constant setting-constant setting-constant))
 (push-loop 50036578)
 (buffer-state (17 t "alpha"))
