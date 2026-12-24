@@ -469,3 +469,6 @@ evaltop-word	10000	32610	verify
 evaltop-load-empty	10000	11645	verify
 evaltop-load-push	10000	36071	verify
 evaltop-load-while	10000	3279	verify
+evaltop-load-string	10000	13577	verify
+evaltop-load-hash	10000	16313	verify
+evaltop-load-word	10000	33998	verify
