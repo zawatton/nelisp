@@ -74106,22 +74106,22 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
 ;; Borrow the already-published boxed bank. Pack exactly one precise argv
 ;; frame at this safepoint, with no intermediate boxed argument copies or
 ;; per-operand pin authentication. The generated caller has guarded TARGET.
-;; ARGC -1 is the assignment capability probe, outside the plan's arity range;
-;; the top byte of INDEXES marks an assignment.  One body: a separate entry
-;; that only passes six arguments on costs every primitive call 32 instructions.
+;; The two rare uses are told apart where an ordinary call has already failed:
+;; an assignment (top byte of INDEXES) targets the legacy `set', which has no
+;; argv entry, and the capability probe's ARGC -1 fails the arity test.  Tests
+;; in front of the ordinary call cost it 10 instructions, a second entry 32.
 (defun nl_native_limple_subr_v2 (env bank target indexes argc result)
- (if (= argc -1) 4
- (if (/= (shr indexes 56) 0)
-     (nl_native_limple_set_v2 env bank target indexes argc result)
- (if (= (ptr-read-u64 target 16) 0) 3
+ (let* ((entry (ptr-read-u64 target 16)))
+ (if (= entry 0)
+     (if (/= (shr indexes 56) 0)
+         (nl_native_limple_set_v2 env bank target indexes argc result)
+       (if (= argc -1) 4 3))
   (let* ((fn (ptr-read-u64 target 8))
-         (entry (ptr-read-u64 target 16))
          (legacy (ptr-read-u64 fn 2))
-         (name (nl_cons_car_word (nl_cons_cdr_word legacy)))
-         (mode (logand (ptr-read-u64 env 112) 3145728)))
+         (name (nl_cons_car_word (nl_cons_cdr_word legacy))))
     (if (or (= (nl_subr_argv_arity_p fn (ptr-read-u64 fn 10) argc) 0)
-            (and (/= mode 0)
-                 (or (/= mode 1048576)
+            (and (/= (logand (ptr-read-u64 env 112) 3145728) 0)
+                 (or (/= (logand (ptr-read-u64 env 112) 3145728) 1048576)
                      (and ;; A variable read cannot notify a watcher. Use
                           ;; the live Subr's argv entry, which still resolves
                           ;; the variable in the current dynamic environment.
@@ -74129,7 +74129,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                               (= (ptr-read-u64 (data-addr nl_prof_state) 8) env))
                           (= (symbol-name-eq name "intern") 0)
                           (= (symbol-name-eq name "intern-soft") 0)))))
-        3
+        (if (= argc -1) 4 3)
       (let* ((mark (nl_root_mark env))
              (roots (nl_root_frame env (+ argc 1))))
         (if (= roots 0) 3
@@ -74154,7 +74154,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                                 (nl_native_limple_take_exit_v2 (+ bank (* result 32)) result)
                               (seq (ptr-write-u64 roots 0 word)
                                    (wf_word_store_out (+ bank (* result 32)) word) 0))))))))
-               (seq (nl_root_release env mark) status))))))))))))
+               (seq (nl_root_release env mark) status)))))))))))
 
 ;; The LIMPLE loader owns TARGET, which pairs an authenticated code entry
 ;; with its registered subr. Generated callers check the live function WORD
