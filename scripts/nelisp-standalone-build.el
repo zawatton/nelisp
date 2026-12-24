@@ -33849,11 +33849,10 @@ bytes are written into a fresh 8-byte buffer instead."
     (defun m5_fmt_float_body (ms fb conv prec buf scratch)
       ;; Sign from the raw bit, not f64-lt, so -0.0 / -nan emit `-' (Doc 159 §12).
       (if (= (logand (sar fb 63) 1) 1)
+          ;; Clear the sign bit.  Passing an f64 result to nl_sexp_write_float
+          ;; lost the value on Win64 and printed -17.5 as "-0.00".
           (seq (mut-str-push-byte ms 45)
-               (let* ((mb (seq (nl_sexp_write_float scratch
-                                 (f64-sub (i64-to-f64 0) (bits-to-f64 fb)))
-                               (heap-read-u64 scratch 8))))
-                 (m5_fmt_dispatch ms mb conv prec buf scratch)))
+               (m5_fmt_dispatch ms (logand fb (- (shl 1 63) 1)) conv prec buf scratch))
         (m5_fmt_dispatch ms fb conv prec buf scratch)))
     (defun m5_hex_digit (d)
       (if (< d 10) (+ 48 d) (+ 87 d)))
