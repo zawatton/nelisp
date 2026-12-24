@@ -393,6 +393,9 @@
          (progn
            (with-temp-file dependency (insert "original compiler"))
            (setenv "NELISP_READER_DYNAMIC" nil)
+           ;; CI's jobs ask for a parallel build; its children would run the
+           ;; real compiler, which these stubs replace.
+           (setenv "NELISP_STANDALONE_JOBS" nil)
            (cl-letf (((symbol-function 'nelisp-standalone--validate-reader-registrations) #'ignore)
                      ((symbol-function 'nelisp-standalone--output-path) (lambda (&rest _) output))
                      ((symbol-function 'nelisp-standalone-arena-rewrite-target) (lambda () 'linux-x86_64))
