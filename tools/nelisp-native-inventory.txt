@@ -452,3 +452,4 @@ nl_native_poll_v2	native-must-stay	GC/evaluator entry (clause 2), authenticated 
 # nlre--fold-image-live
 # nlre--fold-image-build
 # nlre--fold-image
+nelisp--looking-at-p-words	native-must-stay	Clause 2: a resolved predicate call uses the matcher word entry while retaining normal evaluator dispatch on decline.
