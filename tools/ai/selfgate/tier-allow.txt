@@ -92,3 +92,7 @@ nemacs-main-list-buffers-interactive	Dropped: the terminal runs the GNU command 
 nemacs-main-switch-to-buffer-interactive	Dropped: the terminal runs the GNU command (kill-buffer, list-buffers, switch-to-buffer) instead.
 nelisp-comp--check-availability	New: asks once per session whether a linker exists; process and file calls dominate.
 nelisp-comp--find-linker	New: part of the once-per-session compiler check; process and file calls dominate.
+nelisp-gui-pango--window-decorations	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--split-shares	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+nelisp-gui-pango--realize-default-face-font	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
+emacs-window--graphic-decoration-excess	New: runs only for a graphic window with its own fringes or scroll bars; calls GUI package functions.

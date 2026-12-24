@@ -991,18 +991,24 @@ Settings marked persistent stay, as in GNU `set-window-buffer'."
      (emacs-window--buffer-value buffer 'horizontal-scroll-bar)
      nil)))
 
+(defun emacs-window--graphic-decoration-excess (window)
+  "Return WINDOW's decoration excess in pixels if its frame is graphic, or 0.
+The GUI package defines the functions called here."
+  (if (and (fboundp 'nelisp-gui-pango--window-decorations)
+           (fboundp 'emacs-redisplay--window-xcb-p)
+           (emacs-redisplay--window-xcb-p window))
+      (plist-get (nelisp-gui-pango--window-decorations
+                  window (nelisp-gui-pango--current-frame))
+                 :excess)
+    0))
+
 (defun emacs-window--decoration-excess (window)
   "Return the pixels WINDOW's fringes and scroll bar take beyond the frame's.
 It is zero without per-window settings and off a graphic frame."
   (let ((parameters (emacs-window-parameters window)))
-    (if (and (or (assq 'emacs-window--fringes parameters)
-                 (assq 'emacs-window--scroll-bars parameters))
-             (fboundp 'nelisp-gui-pango--window-decorations)
-             (fboundp 'emacs-redisplay--window-xcb-p)
-             (emacs-redisplay--window-xcb-p window))
-        (plist-get (nelisp-gui-pango--window-decorations
-                    window (nelisp-gui-pango--current-frame))
-                   :excess)
+    (if (or (assq 'emacs-window--fringes parameters)
+            (assq 'emacs-window--scroll-bars parameters))
+        (emacs-window--graphic-decoration-excess window)
       0)))
 
 (defun emacs-window--margins (window)
