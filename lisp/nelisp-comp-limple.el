@@ -115,6 +115,9 @@
       (let ((fallback (nelisp-comp-limple--relocation-root '(set-internal)))
             (args (mapcar #'nelisp-comp-limple--value (cddr form))))
         (if (and (subr-primitive-p (symbol-function 'set))
+                 ;; The first unit of a session is compiled before anything has
+                 ;; loaded native code: without this it kept the slow setter.
+                 (require 'nelisp-eln-registration nil t)
                  (fboundp 'nelisp-eln-registration--limple-native-set-p)
                  (nelisp-eln-registration--limple-native-set-p))
             (let ((index (or (gethash 'set nelisp-comp-limple--subr-targets)
