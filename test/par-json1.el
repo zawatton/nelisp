@@ -2,6 +2,10 @@
 
 (require 'json)
 (require 'nadvice)
+;; GNU compiles a native trampoline the first time a primitive is redefined,
+;; and that compilation changes the match data an item below prints.
+(when (boundp 'native-comp-enable-subr-trampolines)
+  (setq native-comp-enable-subr-trampolines nil))
 
 (defun par-json1-report (name thunk)
   (prin1 (list name (condition-case err (funcall thunk) (error err))))
