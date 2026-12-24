@@ -1135,6 +1135,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; compaction epoch; from +64 those of `looking-at'.  Zero-fresh on every
      ;; start.
      384
+     ;; Printer control symbols, tagged with the mirror and compaction epoch.
+     128
      ;; Write masks indexed by a hash of each watched cons address.
      (ash 1 nelisp-standalone--fx-cons-filter-bits)
      ;; FX table storage validated and watched for a structural epoch.
@@ -1622,6 +1624,11 @@ storage — not an arena reservation."
                               (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
                                  (if (nelisp-standalone--census-p) 512 0)
                                  8 464)
+                              :section 'bss :bind 'global :type 'object))
+    (list (nelisp-link-symbol "nl_printer_settings"
+                              (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
+                                 (if (nelisp-standalone--census-p) 512 0)
+                                 8 464 384)
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_cons_filter"
                               (- (nelisp-standalone--driver-bss-size)
@@ -41080,15 +41087,50 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((k (ptr-read-u64 st 0)))
         (if (<= k 0) 0 (seq (ptr-write-u64 st 0 (- k 1)) 1))))
     (defun bf_pf_nv (w) (if (= w 3) 1 (if (= w 2) 1 0)))
-    ;; Print-length is a declared special. A plain symbol cell already holds
-    ;; its live shallow binding. Localized and aliased controls go through
-    ;; the usual lookup, as do environments with deep bindings.
-    (defun bf_pf_length_w (env)
-      (let* ((sym (nl_word_canon 'print-length))
-             (value (if (if (= (logand sym 7) 6)
-                            (/= (logand (ptr-read-u64 (- sym 6) 0) 16384) 0) 0)
-                        (extern-call nl_gv_fast env sym) -1)))
-        (if (= value -1) (nl_env_lookup_val_w 'print-length env 0) value)))
+    ;; The mirror owns the symbol objects. Cache only their identities, using
+    ;; the same compaction epoch as the other process-local symbol caches.
+    ;; No value cells or binding-dependent printer decisions are cached here.
+    (defun bf_pf_fill_symbols (settings)
+      (seq
+       (ptr-write-u64 settings 16 (nl_word_canon 'print-length))
+       (ptr-write-u64 settings 24 (nl_word_canon 'print-level))
+       (ptr-write-u64 settings 32 (nl_word_canon 'print-circle))
+       (ptr-write-u64 settings 40 (nl_word_canon 'print-escape-control-characters))
+       (ptr-write-u64 settings 48 (nl_word_canon 'print-integers-as-characters))
+       (ptr-write-u64 settings 56 (nl_word_canon 'print-escape-nonascii))
+       (ptr-write-u64 settings 64 (nl_word_canon 'print-escape-multibyte))
+       (ptr-write-u64 settings 72 (nl_word_canon 'print-gensym))
+       (ptr-write-u64 settings 80 (nl_word_canon 'print-quoted))
+       (ptr-write-u64 settings 88 (nl_word_canon 'print-escape-newlines))
+       (ptr-write-u64 settings 96 (nl_word_canon 'float-output-format))
+       settings))
+    (defun bf_pf_symbol_cache (env scratch)
+      (let* ((settings (data-addr nl_printer_settings))
+             (epoch (ptr-read-u64 (data-addr nl_mxcache_epoch) 0))
+             (mirror (ptr-read-u64 (data-addr nl_symcells_root) 0)))
+        (if (and (/= mirror 0)
+                 (= (ptr-read-u64 settings 0) epoch)
+                 (= (ptr-read-u64 settings 8) mirror))
+            settings
+          (if (and (/= mirror 0)
+                   (= (ptr-read-u64 env 168) 0)
+                   (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+              (seq
+               (ptr-write-u64 settings 8 0)
+               (bf_pf_fill_symbols settings)
+               (if (and (= epoch (ptr-read-u64 (data-addr nl_mxcache_epoch) 0))
+                        (= mirror (ptr-read-u64 (data-addr nl_symcells_root) 0)))
+                   (seq (ptr-write-u64 settings 0 epoch)
+                        (ptr-write-u64 settings 8 mirror)
+                        settings)
+                 (bf_pf_fill_symbols scratch)))
+            (bf_pf_fill_symbols scratch)))))
+    (defun bf_pf_setting_w (env settings slot)
+      (let* ((name (ptr-read-u64 settings slot))
+             (value (if (if (= (logand name 7) 6)
+                            (/= (logand (ptr-read-u64 (- name 6) 0) 16384) 0) 0)
+                        (extern-call nl_gv_fast env name) -1)))
+        (if (= value -1) (nl_env_lookup_val_w name env 0) value)))
     ;; Nonzero when the native printer may run, answered once per call and kept
     ;; in ST slot 1: 1 = every variable the prelude printer honours is at its
     ;; default; 16 + F = the only non-default variables are print-escape-nonascii,
@@ -41099,20 +41141,21 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_pf_vars_ok (env st)
       (let* ((s (ptr-read-u64 st 8)))
         (if (/= s 0) (if (= s 2) 0 1)
-          (let* ((ok (if (= (bf_pf_nv (bf_pf_length_w env)) 0) 0
-                       (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-level env 0)) 0) 0
-                       (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-circle env 0)) 0) 0
-                       (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-control-characters env 0)) 0) 0
-                       (bf_pf_nv (nl_env_lookup_val_w 'print-integers-as-characters env 0))))))))
+          (let* ((settings (bf_pf_symbol_cache env (alloc-bytes 104 8)))
+                 (ok (if (= (bf_pf_nv (bf_pf_setting_w env settings 16)) 0) 0
+                       (if (= (bf_pf_nv (bf_pf_setting_w env settings 24)) 0) 0
+                       (if (= (bf_pf_nv (bf_pf_setting_w env settings 32)) 0) 0
+                       (if (= (bf_pf_nv (bf_pf_setting_w env settings 40)) 0) 0
+                       (bf_pf_nv (bf_pf_setting_w env settings 48))))))))
             (if (= ok 0)
                 (seq (ptr-write-u64 st 8 2) 0)
-              (let* ((asc (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-nonascii env 0)) 0) 1
-                            (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-multibyte env 0)) 0) 1 0)))
-                     (gen (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-gensym env 0)) 0) 2 0))
-                     (noquote (if (= (nl_env_lookup_val_w 'print-quoted env 0) 3) 4 0))
-                     (newlines (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-newlines env 0)) 0) 8 0))
+              (let* ((asc (if (= (bf_pf_nv (bf_pf_setting_w env settings 56)) 0) 1
+                            (if (= (bf_pf_nv (bf_pf_setting_w env settings 64)) 0) 1 0)))
+                     (gen (if (= (bf_pf_nv (bf_pf_setting_w env settings 72)) 0) 2 0))
+                     (noquote (if (= (bf_pf_setting_w env settings 80) 3) 4 0))
+                     (newlines (if (= (bf_pf_nv (bf_pf_setting_w env settings 88)) 0) 8 0))
                      (flags (+ (+ asc gen) (+ noquote newlines))))
-                (seq (ptr-write-u64 st 24 (nl_env_lookup_val_w 'float-output-format env 0))
+                (seq (ptr-write-u64 st 24 (bf_pf_setting_w env settings 96))
                      (ptr-write-u64 st 8 (if (= flags 0) 1 (+ 16 flags)))
                      1)))))))
     ;; 1 when the cached mode requires pure-ASCII strings.
