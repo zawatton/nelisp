@@ -496,3 +496,9 @@ call1-seq-do	12	7523988	verify
 call1-cl-loop-list	12	6739547	verify
 rxstr-match-data	3000	2219	verify
 rxstr-replace-match	3000	64107	verify
+# replm1 rows measured on origin/lane/speed-base-r181 with Callgrind.
+replm-literal	2012	585835	verify
+replm-regexp	2000	229237	verify
+replm-case	2012	662498	verify
+bufmodp	20000	19201	verify
+flush-lines-el	190	1073068	verify

@@ -1074,6 +1074,73 @@
                              (ptr-write-u64 r 144 (+ (ptr-read-u64 r 144) (shl nb 2)))
                              (ptr-write-u64 r 152 (+ (ptr-read-u64 r 152) (shl nb 2)))
                              (+ (shl n 2) 1))))))))))))
+    ;; A plain replacement commits only after validating the range, marker
+    ;; table and available gap. Overlays and interval trees use the Lisp path.
+    (defun nl_gb_replace_plain_prim_w (args env)
+      (if (/= (m5_list_len args 0) 4) 3
+        (let* ((b (nl_gb_record (wf_arg_word args 0)))
+               (from (wf_arg_word args 1)) (to (wf_arg_word args 2))
+               (str (nl_gb_strw (wf_arg_word args 3))))
+          (if (or (= b 0) (/= (logand from 3) 1) (/= (logand to 3) 1)
+                  (/= (logand str 7) 4)) 3
+            (let* ((r (- b 6)) (h (nl_gb_ok r)))
+              (if (= h 0) 3
+                (nl_gb_replace_plain r h from to (- str 4))))))))
+
+    (defun nl_gb_replace_plain (r h from to str)
+      (let* ((lo (ptr-read-u64 r 64)) (hi (ptr-read-u64 r 72))
+             (tick (ptr-read-u64 r 96)) (length (ptr-read-u64 r 120))
+             (s (- (sar from 2) 1)) (e (- (sar to 2) 1))
+             (n (logand (ptr-read-u64 str 0) 9223372036854775807)))
+        (if (or (< s 0) (<= e s) (> to (+ length 4))
+                (and (/= lo 3) (< from lo))
+                (and (/= hi 3) (> to hi))
+                (/= (logand tick 3) 1)
+                (/= (ptr-read-u64 r 56) 3) (/= (ptr-read-u64 r 80) 3)
+                (/= (ptr-read-u64 str 16) 0)) 3
+          (let* ((markers (ptr-read-u64 r 48))
+                 (pairs (if (= markers 3) 1 (nl_gb_marker_pairs markers)))
+                 (uni (if (= (ptr-read-u64 r 32) 3) 0 1))
+                 (bytes (nl_gb_need str uni))
+                 (capacity (logand (ptr-read-u64 h 0) 9223372036854775807))
+                 (gap (- capacity (sar (ptr-read-u64 r 152) 2))))
+            (if (or (= pairs 0) (/= bytes n) (= (nl_gb_wide_p str) 1)
+                    (> bytes (+ gap (- e s)))) 3
+              (nl_gb_replace_plain_commit r h from to str s e n pairs hi tick))))))
+
+    (defun nl_gb_replace_plain_commit (r h from to str s e n pairs hi tick)
+      (seq
+       (wf_dirty_escape)
+       (nl_gb_delete_text r h s e)
+       (let* ((gb (sar (ptr-read-u64 r 144) 2))
+              (change (shl (- n (- e s)) 2)))
+         (seq
+          (nl_gb_mcopy (ptr-read-u64 str 24) (+ (ptr-read-u64 h 24) gb) n)
+          (nl_gb_cache_ins r s n n)
+          (ptr-write-u64 r 112 (+ (shl (+ s n) 2) 1))
+          (ptr-write-u64 r 120 (+ (ptr-read-u64 r 120) (shl n 2)))
+          (ptr-write-u64 r 144 (+ (shl (+ gb n) 2) 1))
+          (ptr-write-u64 r 152 (+ (ptr-read-u64 r 152) (shl n 2)))
+          (if (= hi 3) 0 (ptr-write-u64 r 72 (+ hi change)))
+          (ptr-write-u64 r 40 7)
+          (ptr-write-u64 r 96 (+ tick (nl_gb_modiff (+ (- e s) n))))
+          (ptr-write-u64 r 104 3)
+          (ptr-write-u64 r 128 3)
+          (if (> pairs 1) (nl_gb_shift_replace_markers pairs from to change) 0)
+          7))))
+
+    (defun nl_gb_shift_replace_markers (pairs from to change)
+      (let* ((off 8)
+             (end (+ 8 (shl (sar (ptr-read-u64 pairs 0) 8) 3))))
+        (while (< off end)
+          (let* ((key (ptr-read-u64 pairs off)))
+            (seq
+             (if (= key 3) 0
+               (let* ((m (nl_gb_marker_address key)) (pos (ptr-read-u64 m 24)))
+                 (if (>= pos to) (ptr-write-u64 m 24 (+ pos change))
+                   (if (> pos from) (ptr-write-u64 m 24 from) 0))))
+             (setq off (+ off 16)))))))
+
     ;; Overwrite the characters at index S.. with those of the string SW (same count) when they
     ;; take the same bytes and the run lies wholly before or wholly after the gap; 3 on success,
     ;; 0 when declined.
@@ -1503,25 +1570,27 @@
             -3
           (if (= s e)
               (seq (ptr-write-u64 resw 0 3) 0)
-            (if (= (nl_gb_tp_del_ok (ptr-read-u64 r 80) (- s 1) (- e s) len) 0) -3
-            (let* ((delta (- e s)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
-                   (np (if (<= pt s) pt (if (>= pt e) (- pt delta) s))))
-              (seq
-               (wf_dirty_escape)
-               (nl_gb_delete_text r h (- s 1) (- e 1))
-               (if (= (ptr-read-u64 r 80) 3) 0
-                 (nl_gb_tp_set_root r (nl_gb_tp_del (ptr-read-u64 r 80) (- s 1) delta)))
-               (if (= ns 3) 0
-                 (let* ((om (sar ns 2)))
-                   (ptr-write-u64 r 64 (+ (shl (if (<= om s) om (if (>= om e) (- om delta) s)) 2) 1))))
-               (if (= ne 3) 0
-                 (let* ((om (sar ne 2)))
-                   (ptr-write-u64 r 72 (+ (shl (if (<= om s) om (if (>= om e) (- om delta) s)) 2) 1))))
-               (ptr-write-u64 r 40 7)
-               (ptr-write-u64 r 96 (+ tick (nl_gb_modiff delta)))
-               (ptr-write-u64 r 104 (if (= np s) 3 (+ (shl np 2) 1)))
-               (ptr-write-u64 resw 0 3)
-               0)))))))
+            (let* ((root (ptr-read-u64 r 80)) (start (- s 1)) (delta (- e s)))
+              (if (and (/= root 3) (= (nl_gb_tp_del_ok root start delta len) 0))
+                  -3
+                (let* ((ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+                       (np (if (<= pt s) pt (if (>= pt e) (- pt delta) s))))
+                  (seq
+                   (wf_dirty_escape)
+                   (nl_gb_delete_text r h start (- e 1))
+                   (if (= root 3) 0
+                     (nl_gb_tp_set_root r (nl_gb_tp_del root start delta)))
+                   (if (= ns 3) 0
+                     (let* ((om (sar ns 2)))
+                       (ptr-write-u64 r 64 (+ (shl (if (<= om s) om (if (>= om e) (- om delta) s)) 2) 1))))
+                   (if (= ne 3) 0
+                     (let* ((om (sar ne 2)))
+                       (ptr-write-u64 r 72 (+ (shl (if (<= om s) om (if (>= om e) (- om delta) s)) 2) 1))))
+                   (ptr-write-u64 r 40 7)
+                   (ptr-write-u64 r 96 (+ tick (nl_gb_modiff delta)))
+                   (ptr-write-u64 r 104 (if (= np s) 3 (+ (shl np 2) 1)))
+                   (ptr-write-u64 resw 0 3)
+                   0))))))))
     ;; Delete the characters at indexes [S, E) of the valid store H of record R: the gap moves to
     ;; E and grows over the range; the cache follows the text.
     (defun nl_gb_delete_text (r h s e)

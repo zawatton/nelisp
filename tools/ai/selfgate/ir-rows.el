@@ -2265,3 +2265,83 @@ and syntax invalidation then run on each edit."
   (defun selfgate-undo2-font-lock (n)
     "Check N insert/delete pairs in a fontified Emacs Lisp buffer with undo."
     (selfgate--undo2 n t nil nil t)))
+
+(when (member (getenv "SELFGATE_ROW")
+              '("replm-literal" "replm-regexp" "replm-case" "bufmodp"
+                "flush-lines-el"))
+  (defun selfgate-replm--elisp-hooks ()
+    (emacs-lisp-mode)
+    ;; Batch mode skips the normal Font Lock initialization.
+    (require 'font-lock)
+    (setq-local font-lock-mode t)
+    (font-lock-mode-internal t)
+    (syntax-ppss (point-max))
+    (unless (and (memq 'syntax-ppss-flush-cache before-change-functions)
+                 (memq 'jit-lock-after-change after-change-functions))
+      (error "Emacs Lisp change hooks are missing")))
+
+  (defun selfgate-replm--subr (n operation size end)
+    (with-temp-buffer
+      (insert-file-contents "vendor/emacs-lisp/subr.el")
+      (selfgate-replm--elisp-hooks)
+      (buffer-enable-undo)
+      (goto-char (point-min))
+      (when (> n 0)
+        (funcall operation)
+        (unless (and (= (buffer-size) size) (= (point) end))
+          (error "Unexpected replacement result in subr.el"))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-replm-literal (n)
+    (selfgate-replm--subr
+     n (byte-compile (lambda ()
+                       (while (search-forward "the" nil t)
+                         (replace-match "THE" t t))))
+     338195 337575))
+
+  (defun selfgate-replm-case (n)
+    (selfgate-replm--subr
+     n (byte-compile (lambda ()
+                       (while (search-forward "the" nil t)
+                         (replace-match "a" nil t))))
+     334171 333551))
+
+  (defun selfgate-replm-regexp (n)
+    (with-temp-buffer
+      (fundamental-mode)
+      (insert (mapconcat #'identity (make-list 1000 "cat dog ") ""))
+      (buffer-enable-undo)
+      (goto-char (point-min))
+      (funcall
+       (byte-compile (lambda (count)
+                       (dotimes (_ count)
+                         (re-search-forward "cat\\|dog")
+                         (replace-match "pet" t t))))
+       n)
+      (when (> n 0)
+        (unless (and (= (point) 8000)
+                     (equal (buffer-substring-no-properties 1 9) "pet pet "))
+          (error "Unexpected regexp replacement result"))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-bufmodp (n)
+    (with-temp-buffer
+      (insert "modified")
+      (selfgate-replm--elisp-hooks)
+      (buffer-enable-undo)
+      (let ((modified
+             (funcall
+              (byte-compile (lambda (count)
+                              (let (result)
+                                (dotimes (_ count)
+                                  (setq result (buffer-modified-p)))
+                                result)))
+              n)))
+        (when (and (> n 0) (not modified))
+          (error "Modified buffer reported as unmodified"))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-flush-lines-el (n)
+    (selfgate-replm--subr
+     n (lambda () (flush-lines "^;;" (point-min) (point-max)))
+     329211 1)))
