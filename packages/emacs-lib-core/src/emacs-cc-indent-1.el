@@ -218,18 +218,20 @@ itself, and only a line that can wrap or carries a prefix or display text
 needs rows."
   (or (> (abs n) 2)
       (save-excursion
-        ;; With SHOWN-ONLY the lines looked at are the shown ones: hidden
-        ;; lines lie between a heading and the wrapping one before it.
-        (let* ((start (if shown-only
-                          (emacs-cc-indent-1--shown-lines (min n 0))
-                        (forward-line (min n 0))
-                        (point)))
-               (end (progn (goto-char start)
-                           (if shown-only
-                               (emacs-cc-indent-1--shown-lines (1+ (abs n)))
-                             (forward-line (1+ (abs n)))
-                             (point))))
+        (let* ((here (point))
+               (start (progn (forward-line (min n 0)) (point)))
+               (end (progn (forward-line (1+ (abs n))) (point)))
                (width (window-body-width window)))
+          ;; With SHOWN-ONLY the lines looked at are the shown ones: hidden
+          ;; lines lie between a heading and the wrapping one before it.
+          ;; Without hidden text these are the lines just found.
+          (when (and shown-only
+                     (or (overlays-in start end)
+                         (text-property-not-all start end 'invisible nil)))
+            (goto-char here)
+            (setq start (emacs-cc-indent-1--shown-lines (min n 0)))
+            (goto-char start)
+            (setq end (emacs-cc-indent-1--shown-lines (1+ (abs n)))))
           (or (bound-and-true-p line-prefix) (bound-and-true-p wrap-prefix)
               (and (not shown-only) (overlays-in start end))
               (and (not shown-only)

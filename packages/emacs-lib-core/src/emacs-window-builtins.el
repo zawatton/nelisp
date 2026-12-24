@@ -715,7 +715,8 @@ the scroll bar, and a terminal window left of another gives its last column
 to the vertical divider."
   (let ((frame (window-frame w)))
     (if (not (or (emacs-window-builtins--beside-p w)
-                 (not (eql (emacs-window--decoration-excess w) 0))))
+                 (and emacs-window--any-decoration
+                      (not (eql (emacs-window--decoration-excess w) 0)))))
         (let ((cols (emacs-window-window-width w)))
           (cons cols (* cols (frame-char-width frame))))
       (let* ((gui-frame (and (not noninteractive)
@@ -793,7 +794,8 @@ command."
       ;; `emacs-window-builtins--body-width' computes first; only side by side
       ;; windows need the painter's geometry, which the cache keeps.
       (if (or (emacs-window-builtins--beside-p w)
-              (not (eql (emacs-window--decoration-excess w) 0)))
+              (and emacs-window--any-decoration
+                      (not (eql (emacs-window--decoration-excess w) 0))))
           (emacs-window-builtins--body-width-cached w pixelwise)
         (let ((cols (emacs-window-window-width w)))
           (if (and pixelwise (not (eq pixelwise 'remap)))

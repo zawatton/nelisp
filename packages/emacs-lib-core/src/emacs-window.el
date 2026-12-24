@@ -932,6 +932,10 @@ each split's total dimension equally among its children."
   (or (cdr (assq 'emacs-window--scroll-bars (emacs-window-parameters window)))
       '(nil t nil t nil)))
 
+(defvar emacs-window--any-decoration nil
+  "Non-nil once a window had fringes or a scroll bar of its own.
+Width queries run for every cursor key and look no further without it.")
+
 (defun emacs-window--set-decoration (window key value default)
   "Store VALUE under KEY in WINDOW; return t if the setting changed.
 A VALUE equal to DEFAULT removes the parameter."
@@ -943,7 +947,8 @@ A VALUE equal to DEFAULT removes the parameter."
         (setf (emacs-window-parameters window)
               (if (equal value default) rest (cons (cons key value) rest))))
       (emacs-window--layout-changed)
-      (setq emacs-window--decorations-dirty t)
+      (setq emacs-window--any-decoration t
+            emacs-window--decorations-dirty t)
       t)))
 
 (defun emacs-window--set-fringes (window left right outside persistent)
@@ -1038,7 +1043,9 @@ It is zero without per-window settings and off a graphic frame."
   (let ((columns (emacs-window-total-cols window))
         (decoration (emacs-window-decoration-cols window))
         (margins (emacs-window--margins window))
-        (excess (emacs-window--decoration-excess window)))
+        (excess (if emacs-window--any-decoration
+                    (emacs-window--decoration-excess window)
+                  0)))
     (unless (eql excess 0)
       (let ((cell (emacs-frame-frame-char-width)))
         (setq columns (+ decoration
