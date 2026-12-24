@@ -138,6 +138,43 @@
     (eval (edebug-read-and-maybe-wrap-form) t)))
 (par-evaltop-print 'edebug par-evaltop-edebug-result)
 
+(defvar par-evaltop-expansions 0)
+(defvar par-evaltop-load-result nil)
+
+(defun par-evaltop-load-form (form)
+  (let ((file (make-temp-file "par-evaltop-eager-" nil ".el")))
+    (unwind-protect
+        (progn
+          (with-temp-file file
+            (insert ";;; -*- lexical-binding: t; -*-\n")
+            (prin1 form (current-buffer)))
+          (load file nil t t))
+      (delete-file file))))
+
+(par-evaltop-load-form
+ '(progn
+    (defmacro par-evaltop-eager-macro ()
+      (setq par-evaltop-expansions (1+ par-evaltop-expansions))
+      ''initial)
+    (let (values)
+      (dotimes (i 4)
+        (push (par-evaltop-eager-macro) values)
+        (when (= i 1)
+          (fset 'par-evaltop-eager-macro '(macro lambda () ''redefined))))
+      (setq par-evaltop-load-result (nreverse values)))))
+(par-evaltop-print 'eager-load
+                   (list par-evaltop-expansions par-evaltop-load-result))
+
+(defmacro par-evaltop-eager-failure ()
+  (error "round2 macro failure"))
+
+(par-evaltop-print
+ 'eager-load-error
+ (condition-case err
+     (par-evaltop-load-form
+      '(dotimes (_ 0) (par-evaltop-eager-failure)))
+   (error (string-prefix-p "Eager macro-expansion failure:" (cadr err)))))
+
 (defvar par-evaltop-events nil)
 (defvar par-evaltop-watched 0)
 (defun par-evaltop-watch (_symbol value operation _where)

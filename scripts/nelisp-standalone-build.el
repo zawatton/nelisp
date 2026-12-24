@@ -46332,6 +46332,85 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; GNU lread.c:readevalloop_eager_expand_eval. This is evaluator glue,
     ;; not a new Lisp native: macro expansion remains the genuine Lisp
     ;; internal-macroexpand-for-load, including its error/abort behavior.
+    ,@(when (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+        '((defun nl_load_loop_source_head_p (cursor end)
+         (let* ((p cursor))
+           (seq
+            (while (and (< p end) (<= (ptr-read-u8 p 0) 32))
+              (setq p (+ p 1)))
+            (if (< p end)
+                (let* ((a (ptr-read-u8 p 0)))
+                  (if (or (= a 35) (= a 59) (= a 92) (>= a 128)) 1
+                    (if (and (or (= a 119) (= a 100) (= a 99)) (< (+ p 1) end))
+                        (let* ((b (ptr-read-u8 p 1))
+                               (c (if (< (+ p 2) end) (ptr-read-u8 p 2) 0)))
+                          (if (or (= b 92)
+                                  (and (= a 119) (= b 104) (or (= c 105) (= c 92)))
+                                  (and (= a 100) (= b 111) (or (= c 116) (= c 108) (= c 92)))
+                                  (and (= a 99) (= b 108)
+                                       (if (= c 92) 1
+                                         (if (and (= c 45) (< (+ p 4) end))
+                                             (let* ((d (ptr-read-u8 p 3))
+                                                    (e (ptr-read-u8 p 4)))
+                                               (or (= d 92)
+                                                   (and (or (= d 100) (= d 108))
+                                                        (or (= e 111) (= e 92)))))
+                                           0))))
+                              1
+                            0))
+                      0)))
+              0))))))
+    (defun nl_load_loop_source_p (source _pad)
+      ,(if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+           '(let* ((cursor (nl_bi_strptr source))
+                   (end (+ cursor (m5_strlen source)))
+                   (match 0))
+              (seq
+               (while (< cursor end)
+                 (setq cursor (extern-call nl_load_source_next_paren cursor end))
+                 (if (< cursor end)
+                     (seq
+                      (setq cursor (+ cursor 1))
+                      (if (= (nl_load_loop_source_head_p cursor end) 1)
+                          (seq (setq match 1) (setq cursor end))
+                        0))
+                   0))
+               match))
+         1))
+    (defun nl_load_loop_form_p (form depth)
+      (if (and (= (logand form 7) 2) (< depth 64))
+          (let* ((head (ptr-read-u64 form -2))
+                 (name (if (= (nl_val_tag head) 4) (wf_word_view head) 0)))
+            (if (and (/= name 0)
+                     (or (sexp-name-eq name "while")
+                         (sexp-name-eq name "dotimes")
+                         (sexp-name-eq name "dolist")
+                         (sexp-name-eq name "cl-loop")
+                         (sexp-name-eq name "cl-dotimes")
+                         (sexp-name-eq name "cl-dolist")))
+                1
+              (if (and (/= name 0)
+                       (or (sexp-name-eq name "quote")
+                           (sexp-name-eq name "function")
+                           (sexp-name-eq name "lambda")
+                           (sexp-name-eq name "defun")
+                           (sexp-name-eq name "defmacro")
+                           (sexp-name-eq name "defsubst")
+                           (sexp-name-eq name "cl-defun")
+                           (sexp-name-eq name "cl-defmacro")))
+                  0
+                (let* ((tail (if (= (logand head 7) 2) form
+                               (ptr-read-u64 form 6)))
+                       (found 0) (remaining 262144))
+                  (seq
+                   (while (and (= (logand tail 7) 2) (= found 0) (> remaining 0))
+                     (seq
+                      (setq found (nl_load_loop_form_p (ptr-read-u64 tail -2)
+                                                       (+ depth 1)))
+                      (setq tail (ptr-read-u64 tail 6))
+                      (setq remaining (- remaining 1))))
+                   found)))))
+        0))
     (defun nl_load_eager_eval_w (form env _pad)
       ;; Root the six live inputs. After a recursive result, advancing the
       ;; rooted tail and returning the value cannot allocate or call Lisp.
@@ -46404,6 +46483,30 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                   (setq answer (nelisp_eval_call_w expanded env 0)))))))))))))))
          (nl_root_release env mark)
          answer)))
+    ;; The one-shot source loader wraps the file in a synthetic progn. Apply
+    ;; the selection to its individual source forms. A source-level progn
+    ;; selected here still gets GNU's sequential eager expansion.
+    (defun nl_load_eval_selected_source_w (form env _pad)
+      (if (/= (nl_load_loop_form_p (nl_word_canon form) 0) 1)
+          (nelisp_eval_call_w form env 0)
+        (if (and (= (sexp-tag form) 7)
+                 (= (nl_sp_eq_progn (nl_cons_car_ptr form)) 1))
+            (let* ((mark (nl_root_mark env)) (tail (nl_root_reserve_checked env))
+                   (answer 3))
+              (if (= tail 0) 0
+                (seq
+                 (wf_word_store_out tail (nl_cons_cdr_word form))
+                 (while (and (/= answer 0) (= (sexp-tag tail) 7))
+                   (let* ((child (nl_cons_car_ptr tail)))
+                     (seq
+                      (setq answer
+                            (if (= (nl_load_loop_form_p (nl_word_canon child) 0) 1)
+                                (nl_load_eager_eval_w child env 0)
+                              (nelisp_eval_call_w child env 0)))
+                      (wf_word_store_out tail (nl_cons_cdr_word tail)))))
+                 (nl_root_release env mark)
+                 answer)))
+          (nl_load_eager_eval_w form env 0))))
     (defun nl_driver_eval_with_recorded_roots (result env out pool src cursor bsym eager)
       ;; Capture nesting before publishing this frame: nested `load' calls
       ;; must leave queued JIT work for the successful outer form boundary.
@@ -46576,14 +46679,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
   (if (= (bf_require_file_readable_p (wf_arg_ptr args 0)) 1)
       (bf_load_with_lfn_rooted_w args env old-root)
     (bf_load_searched_w args env 0)))
-    (defun nl_driver_eval_word_with_recorded_roots (form env result out pool src cursor bsym state discard)
+    (defun nl_driver_eval_word_with_recorded_roots (form env result out pool src cursor bsym state mode)
   (let* ((depth-before (heap-read-u64 (data-addr nl_gc_loop_ctx) 0))
          (pushed (nl_gc_ctx_push env result out pool src cursor bsym)))
     (seq
      (ptr-write-u64 (data-addr nl_bt_snapshot) 0 0)
-     (let* ((word (nelisp_eval_call_w form env 0)))
+     (let* ((word (if (= mode 2)
+                      (nl_load_eval_selected_source_w result env 0)
+                    (nelisp_eval_call_w form env 0))))
        (seq
-        (if (and (/= word 0) (= discard 0))
+        (if (and (/= word 0) (/= mode 1))
             (seq
              (ptr-write-u64 (heap-sexp-payload state) 8 (nl_word_canon word))
              (wf_word_store_out out word)) 0)
@@ -46593,7 +46698,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (seq
            (if (= pushed 1) (nl_gc_ctx_pop) 0)
            (if (and (/= word 0) (= drain-rc 0))
-               (if (= discard 1) 3 (nl_cons_cdr_word state)) 0))))))))
+               (if (= mode 1) 3 (nl_cons_cdr_word state)) 0))))))))
     (defun bf_eval_stream_read_compiled_w (src cursor pool env)
       ;; The source stays byte-indexed. Only the reader view interprets
       ;; utf-8-emacs, including the two-byte on-disk encodings of byte8.
@@ -46617,7 +46722,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 ;; Return the start of the unread form to the Lisp loader.
                 ;; None of the earlier forms in the stream will be replayed.
                 (seq (ptr-write-u64 cursor 8 start) 0))))))))
-    (defun bf_eval_source_string_loop_w (src cursor result pool env out bsym state compiled)
+    (defun bf_eval_source_string_loop_w (src cursor result pool env out bsym state mode)
   (let* ((more 1))
     (seq
      (while (= more 1)
@@ -46628,7 +46733,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (nl_mxcache_evict result)
         (wf_write_nil result)
         (ptr-write-u64 268435472 0 0)
-        (let* ((form (if (= compiled 1)
+        (let* ((form (if (= mode 1)
                          (bf_eval_stream_read_compiled_w src cursor pool env)
                        (nelisp_reader_parse_one_with_context_w src cursor 0 pool 0 3))))
           (if (= form 2) (setq more 0)
@@ -46639,7 +46744,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (wf_word_store_out result form)
                (wf_write_nil out)
                (if (= (nl_driver_eval_word_with_recorded_roots
-                        form env result out pool src cursor bsym state compiled) 0)
+                        form env result out pool src cursor bsym state mode) 0)
                    (setq more 2)
                  (if (= (nl_gc_boundary_due) 0)
                      0
@@ -46648,7 +46753,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           (lo (+ (* live 3) 1048576)) (hi (+ bump 16777216)))
                      (ptr-write-u64 268435560 0 (if (< lo hi) hi lo)))))))))))
      (if (= more 2) 0
-       (if (= compiled 1)
+       (if (= mode 1)
            (seq (ptr-write-u64 268435472 0 0)
                 (nl_imm_int (heap-sexp-payload cursor)))
          (if (= more 3) (seq (bf_read_syntax_error src) 0)
@@ -46659,9 +46764,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_eval_source_string_inner_rooted_w (args env state)
   ;; Doc 216 S6.2: STATE is a WORD root slot holding the loop's state cons.
   ;; The parse result and the value view are recorded by the GC context.
+  ;; An integer selects a compiled stream offset. The source loader passes
+  ;; t for eager expansion on its ordinary native reader path.
   (let* ((src (wf_arg_ptr args 0)) (cursor (alloc-bytes 32 8))
          (offset (bf_eval_source_string_offset_w args))
          (compiled (if (= (nl_val_tag offset) 2) 1 0))
+         (mode (if (= compiled 1) 1
+                 (if (= offset 7)
+                     (if (= (nl_load_eager_enabled env) 1) 2 0)
+                   0)))
          (start (if (= compiled 1) (nl_word_payload offset) 0))
          (cap (let* ((n (* 4 (- (m5_strlen src) start)))
                      (max (if (= compiled 1) 4096 32768)))
@@ -46697,7 +46808,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (logior source-mode
                        (if (= compiled 1) ,nelisp-standalone--compiled-load-flag 0))))
      (let* ((word (bf_eval_source_string_loop_w
-                   src cursor result pool env out bsym statew compiled)))
+                   src cursor result pool env out bsym statew mode)))
        (seq
         (ptr-write-u64 env 112
                            (logior (logand (heap-read-u64 env 112)
@@ -47011,7 +47122,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; Doc 215: the producer returns its canonical WORD directly.
     (defun bf_eval_source_string_w (args env _pad)
   (let* ((offset (bf_eval_source_string_offset_w args)) (src (wf_arg_ptr args 0)))
-    (if (and (/= (nl_val_tag offset) 0)
+    (if (and (/= offset 7)
+             (/= (nl_val_tag offset) 0)
              (if (= (nl_val_tag offset) 2)
                  (or (/= (bf_string_unibyte_p src) 1)
                      (< (nl_word_payload offset) 0)
@@ -49058,6 +49170,15 @@ into that constant unconditionally is what broke every aarch64 build."
     ;; paths and use a post-load proof form to verify the file actually ran.
     ((:lit "load")        :word . (bf_load_w args env 0))
     ((:lit "nelisp--eval-source-string") :word . (bf_eval_source_string_w args env 0))
+    ((:lit "nelisp--load-loop-form-p") :word
+     . (if (= (wf_arg_word args 1) 7)
+           (let* ((source (wf_arg_ptr args 0))
+                  (tag (sexp-tag source)))
+             (if (and (or (= tag 5) (= tag 6) (= tag 14) (= tag 15))
+                      (= (nl_load_loop_source_p source 0) 1))
+                 7
+               3))
+         (if (= (nl_load_loop_form_p (wf_arg_word args 0) 0) 1) 7 3)))
     ((:lit "nelisp--syscall-read-file") :word . (nl_bi_read_file_maybe_raw_w args 0))
     ((:lit "nl-write-file") :word . (nl_bi_write_file_t_w args 0))
     ((:lit "nelisp--syscall-path") :word . (nl_bi_syscall_path_w args 0))
@@ -50549,7 +50670,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((1 . 2)
       commandp delete-char
       atan butlast ceiling eval featurep floor intern intern-soft last log make-char-table
-      nelisp--debug-switch nelisp--gc-diag nelisp--eval-source-string
+      nelisp--debug-switch nelisp--gc-diag nelisp--eval-source-string nelisp--load-loop-form-p
       nelisp--syscall-read-file nelisp-socket-accept
       provide rdf signal string-to-number truncate)
     ((1 . 3)
@@ -56652,6 +56773,7 @@ NELISP_LINK_HOT_ORDER=FILE overrides it; NELISP_LINK_HOT=0 turns the layout off.
     ;; doc comments: AOT syscall<->f64 codegen aborts at runtime).
     ("reader-float.o"     :raw    nelisp-standalone--reader-float-unit)
     ("float-time.o"       :raw    nelisp-standalone--float-time-unit)
+    ("source-loop-scan.o" :raw    nelisp-standalone--source-loop-scan-unit)
     ("cons-write.o"       :raw    nelisp-standalone--cons-write-unit)
     ("gc-regs.o"          :raw    nelisp-standalone--gc-regs-unit)
     ("trap.o"             :glue   nelisp-standalone--trap-source)
@@ -57866,6 +57988,52 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
                                :section 'text :bind 'global :type 'func))
      relocs)))
 
+(defun nelisp-standalone--source-loop-scan-unit ()
+  "Build the Linux x86-64 source-load prefilter. SSE2 is part of the x86-64 baseline."
+  (let ((name (nelisp-standalone--target-object-name "source-loop-scan.o")))
+    (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+        (nelisp-link-unit-make
+         name
+         (list (cons 'text
+                     ;; Inputs are CURSOR and END. Return the next open
+                     ;; paren or END, skipping a following double quote in
+                     ;; full blocks. Never read beyond END.
+                     (unibyte-string
+                    #xb8 #x28 #x28 #x28 #x28       ; mov    $0x28282828,%eax
+                    #x66 #x0f #x6e #xc0            ; movd   %eax,%xmm0
+                    #x66 #x0f #x70 #xc0 #x00       ; pshufd $0x0,%xmm0,%xmm0
+                    #xb8 #x22 #x22 #x22 #x22       ; mov    $0x22222222,%eax
+                    #x66 #x0f #x6e #xd0            ; movd   %eax,%xmm2
+                    #x66 #x0f #x70 #xd2 #x00       ; pshufd $0x0,%xmm2,%xmm2
+                    #x48 #x8d #x56 #xf0            ; lea    -0x10(%rsi),%rdx
+                    #x48 #x39 #xd7                 ; cmp    %rdx,%rdi
+                    #x73 #x23                      ; jae    48
+                    #xf3 #x0f #x6f #x0f            ; movdqu (%rdi),%xmm1
+                    #xf3 #x0f #x6f #x5f #x01       ; movdqu 0x1(%rdi),%xmm3
+                    #x66 #x0f #x74 #xc8            ; pcmpeqb %xmm0,%xmm1
+                    #x66 #x0f #x74 #xda            ; pcmpeqb %xmm2,%xmm3
+                    #x66 #x0f #xdf #xd9            ; pandn  %xmm1,%xmm3
+                    #x66 #x0f #xd7 #xc3            ; pmovmskb %xmm3,%eax
+                    #x85 #xc0                      ; test   %eax,%eax
+                    #x75 #x19                      ; jne    5b
+                    #x48 #x83 #xc7 #x10            ; add    $0x10,%rdi
+                    #xeb #xd8                      ; jmp    20
+                    #x48 #x39 #xf7                 ; cmp    %rsi,%rdi
+                    #x73 #x0a                      ; jae    57
+                    #x80 #x3f #x28                 ; cmpb   $0x28,(%rdi)
+                    #x74 #x05                      ; je     57
+                    #x48 #xff #xc7                 ; inc    %rdi
+                    #xeb #xf1                      ; jmp    48
+                    #x48 #x89 #xf8                 ; mov    %rdi,%rax
+                    #xc3                           ; ret
+                    #x0f #xbc #xc0                 ; bsf    %eax,%eax
+                    #x48 #x8d #x04 #x07            ; lea    (%rdi,%rax,1),%rax
+                    #xc3)))                        ; ret
+         (list (nelisp-link-symbol "nl_load_source_next_paren" 0
+                                   :section 'text :bind 'global :type 'func))
+         nil)
+      (nelisp-link-unit-make name nil nil nil))))
+
 (defun nelisp-standalone--cons-write-unit ()
   "Keep ordinary cons writes on a leaf escape barrier."
   (let ((name (nelisp-standalone--target-object-name "cons-write.o")))
@@ -57989,7 +58157,8 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; M7 file I/O
     "wrf" "rdf" "slen" "load" "str-count-nl" "str-line-start" "str-kv-line"
     "str-filter-prefix-lines" "nl-nanosleep"
-    "nelisp--eval-source-string" "nelisp--syscall-read-file" "nl-write-file"
+    "nelisp--eval-source-string" "nelisp--load-loop-form-p"
+    "nelisp--syscall-read-file" "nl-write-file"
     "nelisp--syscall-path" "nelisp--syscall-path2" "nelisp--syscall-path-int"
     "nelisp--syscall-stat-field" "nelisp--syscall-stat-buf"
     "nelisp--syscall-lstat-buf" "nelisp--syscall-readlink"
@@ -79597,6 +79766,7 @@ is unchanged by this argument."
                          nelisp-standalone--reader-extra-manifest))
          (float-stub (nelisp-standalone--reader-float-unit))
          (float-time-stub (nelisp-standalone--float-time-unit))
+         (source-loop-scan (nelisp-standalone--source-loop-scan-unit))
          (cons-write-stub (nelisp-standalone--cons-write-unit))
          (gc-regs-stub (nelisp-standalone--gc-regs-unit))
          ;; real-sf: all real special-form units EXCEPT sf-cc.o (built from the
@@ -79744,7 +79914,7 @@ is unchanged by this argument."
              (nelisp-standalone--rooted-protocol-startup-src
            (append (list start applyfn) applyfn-frames helpers
                    (list eval-inner combiner-cons combiner)
-                   extras (nelisp-standalone--vmproto-units (list float-stub float-time-stub cons-write-stub gc-regs-stub)) real-sf
+                   extras (nelisp-standalone--vmproto-units (list float-stub float-time-stub cons-write-stub gc-regs-stub source-loop-scan)) real-sf
                    (list sf-cc capture errstub fileio catch-throw boundary)
                    (delq nil (list eval-source neln-demo))
                    (list gc arena)
@@ -79761,7 +79931,7 @@ is unchanged by this argument."
             (and eval-os (list eval-os))
             (list applyfn) applyfn-frames helpers
             (list eval-inner combiner-cons combiner)
-            extras (nelisp-standalone--vmproto-units (list float-stub float-time-stub cons-write-stub gc-regs-stub)) real-sf
+            extras (nelisp-standalone--vmproto-units (list float-stub float-time-stub cons-write-stub gc-regs-stub source-loop-scan)) real-sf
             (list sf-cc capture errstub fileio catch-throw boundary)
             (delq nil (list eval-source neln-demo))
             (list gc arena)
