@@ -505,3 +505,7 @@ emacs-font-lock-mark-dirty-region
 kill-new
 insert-for-yank
 insert-for-yank-1
+
+# Type1 round three: the live GNU editing hooks and region extension.
+font-lock-extend-jit-lock-region-after-change
+electric-indent-post-self-insert-function
