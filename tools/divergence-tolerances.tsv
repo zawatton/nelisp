@@ -2,10 +2,10 @@
 # Checked against the live sources by divergence-ledger-check.el.
 # 2026-12-24, merge of the r181 line into main: 7 note keys moved by +7 lines
 # (same text), 1 par-skip row added.
-fuzz-abort/tools/nelisp-parity-fuzz.el:617	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-result-masks
-fuzz-abort/tools/nelisp-parity-fuzz.el:824	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-result-masks
-fuzz-abort/tools/nelisp-parity-fuzz.el:840	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-result-masks
-fuzz-abort/tools/nelisp-parity-fuzz.el:876	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-result-masks
+fuzz-abort/tools/nelisp-parity-fuzz.el:620	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-result-masks
+fuzz-abort/tools/nelisp-parity-fuzz.el:827	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-result-masks
+fuzz-abort/tools/nelisp-parity-fuzz.el:843	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-result-masks
+fuzz-abort/tools/nelisp-parity-fuzz.el:879	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-result-masks
 fuzz-disagreement/Snarf-documentation	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/abbrev-mode	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
 fuzz-disagreement/abort-if-file-too-large	known-defect	bench/census/divergence-ledger1-census.md#gnu-fuzz-baseline
@@ -1505,6 +1505,7 @@ fuzz-skip/completing-read	control	Generated result-only calls do not control set
 fuzz-skip/completing-read-multiple	control	Generated result-only calls do not control setup, side effects or ambient state
 fuzz-skip/current-buffer	control	Generated result-only calls do not control setup, side effects or ambient state
 fuzz-skip/current-time	control	Generated result-only calls do not control setup, side effects or ambient state
+fuzz-skip/decode-time	control	Generated result-only calls do not control setup, side effects or ambient state
 fuzz-skip/current-time-string	control	Generated result-only calls do not control setup, side effects or ambient state
 fuzz-skip/delete-dups	control	Generated result-only calls do not control setup, side effects or ambient state
 fuzz-skip/delete-file	control	Generated result-only calls do not control setup, side effects or ambient state
