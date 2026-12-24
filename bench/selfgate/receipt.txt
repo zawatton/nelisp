@@ -1,0 +1,36 @@
+selfgate-receipt v1
+status: FAIL
+tree: 1047d67511d66b195e625d517134780c04a25ecc
+commit: 5174d673d40c251530c252b6cceea24443fbb07c
+base: 37b003e5cee14a0ed3f0ee69b9b34b8cbeb45f1c
+targets: fill-region-el rx-sentence-end rx-ja-class str-mb-aref-walk
+date: 2026-12-24T06:55Z
+binary-sha256: af4b459116240f5eb5ec9c859b81307fb2d43e9c65050f6854e541ca07d6124a
+dump-sha256: 8667102ef67d4f262d1242d90c39a75055681d14c199022d28215ab63fcd63eb
+ok tier-static (tier-precheck: PASS callees checked=6 base=origin/lane/speed-base-r181)
+ok vendor
+ok rust
+ok pins
+tier: PASS (GATE-COUNT checked=21540 findings=0 promotions=0 allowed=0)
+tier base artifacts: ef62bc5b331061386c743f6629b7abb87ef861b3c8d785b4e06a7a4143b89cca c4ba04880e4505bfcc7340ffe8bdc2371734b604e38e53bdbe2cdb8dc0294904 
+tier candidate artifacts: af4b459116240f5eb5ec9c859b81307fb2d43e9c65050f6854e541ca07d6124a 8667102ef67d4f262d1242d90c39a75055681d14c199022d28215ab63fcd63eb 
+ok goldens (1 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-comp-limple-unit par-comp-subr-x-census par-compiled-core par-elc-load par-natcall-allocation par-natcall-bytecode par-natcall-frame par-natcall-native par-native-comp-async-capability par-native-comp-async-cleanup par-native-comp-async-enqueue par-native-comp-async-internal-error par-native-comp-async-large-load-path par-native-comp-async-queue par-native-comp-async-responsive par-native-comp-async-unwritable par-native-comp-availability par-native-comp-jit-redefinition par-native-comp-load-swap par-native-entry par-native-load-without-linker par-native-loop-gc par-process-environment par-process-spawn par-r96-dired-timestamps par-time-encode-components
+FAIL owed: st-rest(no-result,exit=124)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok bundle specials (files=381 functions=9309 without-source=0 lost=0)
+FAIL size: payload 12336791 bytes > base 12142181 + 128
+ok unsafe (4 <= base 4)
+ir backend: callgrind (vcd/prw/ldsw/pf-insert retain Callgrind)
+ir reference: historical ir-baseline.tsv
+ir rows use the shared measure-ir.sh runner
+FAIL ir: shared measurement helper failed
+ok Japanese Org scaling (11497451570 to 40177386625 Ir, 4.4x limit)
+work: /workspace/fill1-final/.lane-tmp/irref.H9fn
+FAIL ir: shared measurement helper did not return the complete ordered baseline row set
+FAIL ir: target fill-region-el is not a row in ir-baseline.tsv
+FAIL ir: target rx-sentence-end is not a row in ir-baseline.tsv
+FAIL ir: target rx-ja-class is not a row in ir-baseline.tsv
+FAIL ir: target str-mb-aref-walk is not a row in ir-baseline.tsv
+ir rows: 
+ir-table:
