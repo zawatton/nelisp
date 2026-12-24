@@ -1,0 +1,250 @@
+selfgate-receipt v1
+status: FAIL
+tree: d6cfb11f501bf456dcf521e414a7fc6402ced827
+commit: 04b2b1d577b6a6ee9a04c79016fd40bdc2434446
+base: be460b2faff699a6064dcabaf96b5b1ebec9371c
+targets: fmt2-three fmt-prin-string fmt-prin-symbol fmt-prin-list fmt-S
+date: 2026-12-24T03:19Z
+binary-sha256: 5b11639d430b921aac7fd86a0c1335242e380e88747d143fe403bad217f41992
+dump-sha256: 5d87227f13ebb95e0a6e881b97e2bf20524a84faec7bf36b28bc7affc808758f
+ok tier-static (tier-precheck: PASS callees checked=0 base=origin/lane/speed-base-r180)
+ok vendor
+ok rust
+ok pins
+tier: PASS (GATE-COUNT checked=21524 findings=0 promotions=0 allowed=0)
+tier base artifacts: bb730f6fea07f1326a094f6c18d8bbb222e64e4a2f28258d0e7606f8a72dceb2 afd35dc42fe87687919d985f97e0d8727cc9858af5bc217bdc7587c3d364daac
+tier candidate artifacts: 5b11639d430b921aac7fd86a0c1335242e380e88747d143fe403bad217f41992 5d87227f13ebb95e0a6e881b97e2bf20524a84faec7bf36b28bc7affc808758f
+ok goldens (2 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-compiled-core par-native-comp-async-responsive par-r96-dired-timestamps par-time-encode-components
+FAIL owed: st-rest(no-result,exit=124)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok bundle specials (files=381 functions=9302 without-source=0 lost=0)
+FAIL size: payload 12327684 bytes > base 12142181 + 128
+ok unsafe (4 <= base 4)
+ir backend: callgrind (vcd/prw/ldsw/pf-insert retain Callgrind)
+ir reference: historical ir-baseline.tsv
+ir rows use the shared measure-ir.sh runner
+FAIL ir: shared measurement helper failed
+ok Japanese Org scaling (11489646222 to 40298469979 Ir, 4.4x limit)
+ok bcm fixture compiled with /workspace/nelisp-toolchain/emacs-31.1/bin/emacs-31.1
+==69445== Callgrind, a call-graph generating cache profiler
+==69445== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==69445== Using Valgrind-3.24.0 and LibVEX; rerun with -h for copyright info
+==69445== Command: target/nelisp --cold-load-from build/nemacs-runtime.dump --eval (progn\ (nemacs-runtime-dump-reinit)\ (load\ "/workspace/fmt2ready/tools/ai/selfgate/ir-rows.el"\ nil\ t\ t)\ (selfgate-run))
+==69445==
+==69445== For interactive control, run 'callgrind_control -h'.
+nelisp: uncaught error: in <eval>, top-level form #1 (byte 0, line 1): error: ("Expected byte-compiled Tramp")
+backtrace (innermost first):
+  10: error
+  9: selfgate-tramp-reload
+  8: funcall
+  7: selfgate-trl
+  6: funcall
+  5: if
+  4: let
+  3: selfgate-run
+  2: progn
+  1: progn
+  0: let
+==69445==
+==69445== Events    : Ir
+==69445== Collected : 4387755635
+==69445==
+==69445== I   refs:      4,387,755,635
+FAIL ir: trl control run failed
+work: /workspace/scratch/fmt2/ready-gate
+FAIL ir: shared measurement helper did not return the complete ordered baseline row set
+FAIL ir: obarray-empty +0.64% (40756828 vs 40496133 Ir), limit +0.3%
+FAIL ir: flpy +1.59% (31384213495 vs 30891700442 Ir), limit +0.3%
+FAIL ir: apr +0.57% (10136995 vs 10079627 Ir), limit +0.3%
+FAIL ir: dcl +97.09% (2058931 vs 1044645 Ir), limit +0.3%
+FAIL ir: dcl-eval +132.40% (3538654 vs 1522685 Ir), limit +0.3%
+FAIL ir: dcl-elc +257.97% (131732291 vs 36799839 Ir), limit +0.3%
+FAIL ir: cic +0.50% (8692934 vs 8649692 Ir), limit +0.3%
+FAIL ir: target fmt2-three is not a row in ir-baseline.tsv
+FAIL ir: target fmt-prin-string is not a row in ir-baseline.tsv
+FAIL ir: target fmt-prin-symbol is not a row in ir-baseline.tsv
+FAIL ir: target fmt-prin-list is not a row in ir-baseline.tsv
+FAIL ir: target fmt-S is not a row in ir-baseline.tsv
+ir rows: obarray-empty +0.64% mapc -0.32% la -0.54% vp -1.97% hp -2.00% sm -2.45% dv -3.76% sl -1.37% pe -0.34% native-fx -0.78% bs -2.19% fw -2.27% bw -2.22% to -1.16% cmps -1.12% csv -3.85% ucj -0.37% pbs -1.07% pbb -0.84% ac -0.72% ap -1.38% cb -5.86% fx -0.74% sps -0.49% spsb -0.51% flpy +1.59% apr +0.57% dcl +97.09% dcl-eval +132.40% dcl-elc +257.97% tadd -0.44% tsub -0.46% cpl -0.36% cic +0.50% rcj -4.25%
+ir-table:
+  obarray-empty	40496133	40756828	+0.64
+  mapc	78179	77928	-0.32
+  la	46482	46232	-0.54
+  vp	1272	1247	-1.97
+  hp	1301	1275	-2.00
+  sm	10406	10151	-2.45
+  dv	6778	6523	-3.76
+  sl	1894	1868	-1.37
+  pe	301939	300917	-0.34
+  native-fx	3346	3320	-0.78
+  bs	4144490	4053684	-2.19
+  fw	22814	22295	-2.27
+  bw	23142	22628	-2.22
+  to	2239	2213	-1.16
+  cmps	26061	25769	-1.12
+  csv	66946	64368	-3.85
+  ucj	7015	6989	-0.37
+  pbs	271654	268759	-1.07
+  pbb	6318892	6265614	-0.84
+  ac	3627	3601	-0.72
+  ap	1806	1781	-1.38
+  cb	444	418	-5.86
+  fx	3503	3477	-0.74
+  sps	40226	40028	-0.49
+  spsb	38235	38040	-0.51
+  flpy	30891700442	31384213495	+1.59
+  apr	10079627	10136995	+0.57
+  dcl	1044645	2058931	+97.09
+  dcl-eval	1522685	3538654	+132.40
+  dcl-elc	36799839	131732291	+257.97
+  tadd	57619	57363	-0.44
+  tsub	55855	55600	-0.46
+  cpl	13991164	13940127	-0.36
+  cic	8649692	8692934	+0.50
+  rcj	1220103	1168211	-4.25
+untouched-base failures (pinned / base / candidate):
+  obarray-empty	40496133	40753062	40756828
+  flpy	30891700442	31384256607	31384213495
+  apr	10079627	10136479	10136995
+  dcl	1044645	2058948	2058931
+  dcl-eval	1522685	3540794	3538654
+  dcl-elc	36799839	131743527	131732291
+  cic	8649692	8692830	8692934
+  payload-bytes	12142181	12325711	12327684
+supplemental paired runs (pinned / base / candidate):
+  trl	194736012	187411060	187410174
+  efd	22907	22777	22777
+  ftr	104752	83344	83372
+  dfr	930474	955156	955290
+  eld	13319720	13264442	13265695
+  maw	37304714	37640561	37641053
+  cmdp	5804031	5754711	5754863
+  ld1	694072	640046	639819
+  rqtr	561075360	1681650298	1682319576
+  ldsw	745728	713055	713653
+  gcf	401677749	694564053	694375335
+  sbr	3000076	2974624	2974268
+  nas	148121	147617	147613
+  maw2	37305565	37641859	37642303
+  cmw	122589229	123455755	123460892
+  acw	41221666	41478166	41478184
+  acf	5459714	5443595	5440184
+  rxb	7747	7722	7721
+  rxc	112664	110067	110107
+  rxe	8624	8599	8598
+  rcjs	52103	51848	51849
+  smd	2723	2468	2471
+  gmd	14659	14399	14404
+  rcjb	4894061	4842789	4842944
+  eth	41703	40920	40926
+  fth	188736	163706	163941
+  fta	118919	101366	101563
+  acp	105773427	106243155	106241231
+  gcl	363754736	572809042	572843536
+  acpr	16265333	16375380	16373266
+  drd	264405676	381873329	381909693
+  cts	13480	13223	13225
+  rxwf	2307349	2281402	2281157
+  orgfl	875257731	1056343331	1056330012
+  sfx	1368147	1317644	1316805
+  sfi	279063	227337	227698
+  tfo	12921565	19903346	19901136
+  lto	15596047	27520652	27514781
+  gft	29493797	55940033	55905462
+  gfs	277155758	278544100	278526019
+  nrw	11965994	12132661	12136081
+  cfl	698631203	703403566	703422657
+  pfl	97375241	129687193	129683470
+  sfl	42829671	85120915	85115796
+  tpn	400757	395638	395592
+  stsw	130348	120193	120156
+  ssx	7797312	7771069	7771479
+  sbk	5200146	5174559	5174634
+  dlcf	8367	8110	8109
+  bpcf	1475	1218	1216
+  svcf	1453	1201	1200
+  svgl	2896	1584	1584
+  fbcf	1261	1010	1004
+  cbcf	1592	1335	1336
+  ptcf	4075	3821	3819
+  atcf	1522	1264	1263
+  rxcls-word	5323206	5297283	5297712
+  rxcls-boundary	7019873	6994043	6994263
+  rxcls-symbol	4921957	4896061	4895974
+  rxcls-category	1279194	1253845	1253970
+  rxcls-break	3469681	3444412	3444178
+  rxcls-alnum	1650783	1625195	1625372
+  rxcls-range	1225834	1200542	1200447
+  rxcls-fill-ja	162790977	165945812	165949205
+  call1-bc1	314	303	304
+  call1-bc3	335	324	324
+  rxstr-match	37423	37202	37248
+  fmt-s-string	3574	3471	3472
+  fmt-s-symbol	4562	4459	4458
+  fmt-s-number	6650	6549	6549
+  fmt-d	4031	3931	3935
+  fmt-f	16796	16695	16693
+  fmt-f-plain	16613	16511	16512
+  fmt-fields	9979	9879	9879
+  fmt-S	49873	49776	46767
+  fmt-S-number	8757	8657	8660
+  fmt-percent	3453	3354	3355
+  fmt-c	5515	5414	5414
+  fmt-x	5686	5586	5586
+  fmt-o	5850	5750	5750
+  fmt-arg-props	158355	158267	155271
+  fmt-message	5664	5565	5564
+  fmt-number	2941	2843	2841
+  fmt-prin-number	9743	9642	9643
+  fmt-prin-string	46424	46327	43315
+  fmt-prin-symbol	48071	47971	44960
+  fmt-prin-list	51895	51796	48785
+  fmt-concat	961	861	860
+  fmt-pad	5478	5377	5378
+  fmt2-three	46944	46946	3414
+  rxcall-looking-at	6078	6052	6053
+  rxcall-string-miss	8500	8474	8474
+  rxcall-string-p	8299	8273	8273
+  prim1-ptr-aref	142	117	116
+  prim1-concat-aref	142	117	116
+  prim1-ptr-substring	626	601	601
+  prim1-concat-substring	626	601	601
+  prim1-ash-right	194	168	168
+  prim1-ash-left	199	174	174
+  prim1-logand	185	159	159
+  prim1-logior	190	164	164
+  prim1-logxor	191	165	165
+  prim1-lognot	182	156	156
+  prim1-logcount	968	942	943
+  prim1-lsh	1967	1941	1941
+  sexp1-el-skip-chars-forward	19452	19177	19170
+  sexp1-el-skip-chars-backward	18654	18381	18381
+  sexp1-el-forward-comment	63381	63109	63110
+  sexp1-tx-forward-word	28450	28175	28175
+  sexp1-tx-backward-word	26514	26238	26242
+  sexp1-tx-skip-syntax-forward	24175	23900	23899
+  sexp1-tx-skip-syntax-backward	23038	22760	22757
+  sexp1-tx-skip-chars-forward	19452	19173	19172
+  sexp1-tx-skip-chars-backward	18658	18380	18376
+  sexp1-tx-forward-comment	44057	43776	43781
+  type1-insert-fundamental	258230	257211	257245
+  type1-kill-yank-fundamental	870163	867482	867484
+  hs1-hash	1560	1508	1508
+  hs1-rem	871	819	820
+untouched-base fixture failure: trl: Expected byte-compiled Tramp
+candidate fixture failure: trl: Expected byte-compiled Tramp
+fresh parity control
+  Ran all 657 candidate par files with goldens, including 7 outside the
+  default runner. The 8 mismatches reproduce on untouched r180 here.
+  Reproduced all 351 observations in the two new goldens with GNU 31.1.
+  The standalone ERT shard that timed out in the gate passed 141/141
+  on both runtimes when rerun with the available CPUs.
+supplemental instruction control
+  The formal runner stopped at trl before it reached the format targets.
+  Separate Callgrind runs measured all 28 format and printer rows.
+  The trl pair used matching GNU 31.1 Tramp bytecode outside vendor.
+  The ldsw and ldn1 pairs used the same writable test home.
+  The ftr pair shared its fixture path. The svgl pair used equal-length
+  checkout paths because the runner prints the returned load-path.
+  Matched rows 297 within the raw +0.3% budget at receipt time.
