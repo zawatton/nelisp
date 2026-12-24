@@ -464,3 +464,5 @@ nelisp--json-reader	native-review	Minimal native surface clauses 1 and 3: walk r
 nelisp--json-writer	native-review	Minimal native surface clauses 1 and 3: read Lisp value slots and write UTF-8 into a rooted byte workspace. Lisp reference nelisp--w302-json-encode.
 nelisp--json-insert-bytes	native-review	Minimal native surface clause 1: copy the writer byte workspace to the gap and update native buffer positions.
 nelisp--looking-at-p-words	native-must-stay	Clause 2: a resolved predicate call uses the matcher word entry while retaining normal evaluator dispatch on decline.
+nelisp--re-search-forward-words	native-must-stay	Clause 2: evaluator word entry for a resolved search with ordinary evaluator dispatch on decline.
+nelisp--re-search-backward-words	native-must-stay	Clause 2: evaluator word entry for a resolved search with ordinary evaluator dispatch on decline.
