@@ -3281,8 +3281,10 @@ the region."
            (span (- right left))
            (total (max 1 (if horizontal (emacs-window-total-cols node)
                            (emacs-window-total-lines node))))
-           (shares (nelisp-gui-pango--split-shares
-                    children horizontal span total))
+           ;; Children on top of each other all get the full width.
+           (shares (and horizontal
+                        (nelisp-gui-pango--split-shares
+                         children horizontal span total)))
            (remaining span)
            (offset 0)
            (rest children)
@@ -3292,7 +3294,7 @@ the region."
                (units (if horizontal (emacs-window-total-cols child)
                         (emacs-window-total-lines child)))
                (extent
-                (if (cdr rest)
+                (if (and horizontal (cdr rest))
                     (or (and horizontal realized
                              (emacs-window-window-parameter
                               child 'emacs-window--realized-pixel-width))
@@ -3321,10 +3323,7 @@ the region."
 This is the one reader of the per-window settings: a plist with
 :left-fringe, :right-fringe, :scrollbar-width (pixels), :side (left,
 right or nil) and :excess (pixels beyond the frame's defaults)."
-  (let* ((parameters (emacs-window-parameters window))
-         (fringes (cdr (assq 'emacs-window--fringes parameters)))
-         (bars (cdr (assq 'emacs-window--scroll-bars parameters)))
-         (frame-left (if nelisp-gui-pango--frame-fringes
+  (let* ((frame-left (if nelisp-gui-pango--frame-fringes
                          (car nelisp-gui-pango--frame-fringes)
                        nelisp-gui-pango-left-fringe))
          (frame-right (if nelisp-gui-pango--frame-fringes
@@ -3336,19 +3335,26 @@ right or nil) and :excess (pixels beyond the frame's defaults)."
          (theme-width (max 0 (or (and (fboundp 'nelisp-gui-scrollbar-width)
                                       (nelisp-gui-scrollbar-width))
                                  0)))
-         (frame-bar (if frame-side theme-width 0))
-         (side (cond ((not bars) frame-side)
-                     ((eq (nth 1 bars) t) frame-side)
-                     (t (nth 1 bars))))
-         (bar (cond ((not side) 0)
-                    ((car bars))
-                    (t theme-width)))
-         (left (or (car fringes) frame-left))
-         (right (or (nth 1 fringes) frame-right)))
-    (list :left-fringe left :right-fringe right
-          :scrollbar-width bar :side (and (> bar 0) side)
-          :excess (- (+ left right bar)
-                     (+ frame-left frame-right frame-bar)))))
+         (frame-bar (if frame-side theme-width 0)))
+    (if (not emacs-window--any-decoration)
+        (list :left-fringe frame-left :right-fringe frame-right
+              :scrollbar-width frame-bar
+              :side (and (> frame-bar 0) frame-side) :excess 0)
+      (let* ((parameters (emacs-window-parameters window))
+             (fringes (cdr (assq 'emacs-window--fringes parameters)))
+             (bars (cdr (assq 'emacs-window--scroll-bars parameters)))
+             (side (cond ((not bars) frame-side)
+                         ((eq (nth 1 bars) t) frame-side)
+                         (t (nth 1 bars))))
+             (bar (cond ((not side) 0)
+                        ((car bars))
+                        (t theme-width)))
+             (left (or (car fringes) frame-left))
+             (right (or (nth 1 fringes) frame-right)))
+        (list :left-fringe left :right-fringe right
+              :scrollbar-width bar :side (and (> bar 0) side)
+              :excess (- (+ left right bar)
+                         (+ frame-left frame-right frame-bar)))))))
 
 (defun nelisp-gui-pango--window-geometry (window frame)
   "Return WINDOW's shared frame-pixel intervals on FRAME.
@@ -3367,10 +3373,11 @@ contains further splits."
                  (while (emacs-window-parent node)
                    (setq node (emacs-window-parent node)))
                  node))
+         (layout (emacs-window-window-parameter
+                  root 'emacs-window--realized-layout))
          (realized
-          (and (equal (emacs-window-window-parameter
-                       root 'emacs-window--realized-layout)
-                      (list frame-width cell-width))
+          (and layout
+               (equal layout (list frame-width cell-width))
                (emacs-window--realized-pixel-layout-valid-p root)))
          (boxes (nelisp-gui-pango--collect-window-boxes
                  root 0 content-width realized))
@@ -3383,9 +3390,7 @@ contains further splits."
          (scrollbar-width (plist-get decorations :scrollbar-width))
          (left-fringe (plist-get decorations :left-fringe))
          (right-fringe (plist-get decorations :right-fringe)))
-    (let* ((box (cdr (assq window
-                           (mapcar (lambda (entry) (cons (car entry) (cdr entry)))
-                                   boxes))))
+    (let* ((box (cdr (assq window boxes)))
            (box-left (+ border (or (car box) 0)))
            (box-right (+ border (or (cadr box) content-width)))
            (bar-left (if (eq side 'left) scrollbar-width 0))
