@@ -1,4 +1,4 @@
-((default-escaping) "\"a\\\"b\"" "\"a\\\\b\"" "a\\ b" "\\+12")
+((default-escaping) "\"a\\\"b\"" "\"a\\\\b\"" "a\\ b" "\\+12" "#(\"abc\" 0 3 (face bold))" "(alpha 'beta)")
 ((print-length global) "(alpha ...)" "(alpha ...)" "(alpha ...)" "(alpha ...)")
 ((print-length let) "(alpha ...)" "(alpha ...)" "(alpha ...)" "(alpha ...)")
 ((print-length buffer-local) "(alpha beta)" "(alpha beta)" "(alpha beta)" "(alpha beta)")
