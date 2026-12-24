@@ -3419,8 +3419,10 @@ work is done once per compiled pattern, never on entry to the native VM."
     (dolist (r (nth 2 node))
       (push (car r) bounds) (push (1+ (cdr r)) bounds))
     (if (null (nth 3 node))
+        ;; An explicit set changes membership only at a range endpoint or
+        ;; at a member's canonical image or preimage.
         (when nlre--nat-fold
-          (setq bounds (append (nelisp-unicode-canonical-range-bounds (nth 2 node)) bounds)))
+          (setq bounds (nconc (nelisp-unicode-canonical-range-bounds (nth 2 node)) bounds)))
     (dolist (table (list nelisp--unicode-category-ranges nelisp--unicode-syntax-ranges))
       (setq i 0)
       (while (< i (length table))
@@ -3708,21 +3710,21 @@ Unicode ranges use character SETs, including on unibyte ASCII subjects."
       (nlre--nat-emit 14 (nth 1 node)))
      ((and (eq tag :star) (eq (car (nth 1 node)) :any))
       (nlre--nat-emit 25))
-     ((eq tag :star)
-      (let* ((atom (nth 1 node)) (words (nlre--nat-atom-words atom)))
-        (if words
-            (nlre--nat-repeat words 0 nlre--nat-inf)
-          (nlre--nat-star atom nil))))
-     ((and (eq tag :plus) (nlre--nat-unicode-set-p (nth 1 node))
-           (not (nlre--nat-finite-wide-set (nth 1 node)))
+     ((and (memq tag '(:star :plus)) (nlre--nat-unicode-set-p (nth 1 node))
            (not (nlre--nat-ascii-ranges-p (nth 1 node)))
+           (not (nlre--nat-finite-wide-set (nth 1 node)))
            (not (nlre--nat-wide-set-p (nth 1 node)))
            (not (nlre--nat-wide-range (nth 1 node)))
            (null (nlre--nat-high-class (nth 1 node))))
       ;; Greedy character repeat over one shared range payload. ASCII uses
       ;; its bitmap; wide characters use the GNU-derived disjoint ranges.
-      (nlre--nat-emit 33 1 nlre--nat-inf)
-      (nlre--nat-node (nth 1 node)))
+      (nlre--nat-emit 33 (if (eq tag :star) 0 1) nlre--nat-inf)
+      (nlre--nat-unicode-set (nth 1 node)))
+     ((eq tag :star)
+      (let* ((atom (nth 1 node)) (words (nlre--nat-atom-words atom)))
+        (if words
+            (nlre--nat-repeat words 0 nlre--nat-inf)
+          (nlre--nat-star atom nil))))
      ((eq tag :plus)
       (let* ((atom (nth 1 node)) (words (nlre--nat-atom-words atom)))
         (if words
