@@ -127,10 +127,11 @@
    (with-temp-buffer
      (insert "[1,2]")
      (goto-char 1)
-     (string-match "b" "abc")
-     (let ((calls (par-json1-callers
-                   'json-parse-buffer (byte-compile '(lambda () (json-parse-buffer))))))
-       (list calls (point) (match-data t))))))
+     ;; Compile first: the compiler may load files and change the match data.
+     (let ((caller (byte-compile '(lambda () (json-parse-buffer)))))
+       (string-match "b" "abc")
+       (let ((calls (par-json1-callers 'json-parse-buffer caller)))
+         (list calls (point) (match-data t)))))))
 
 (par-json1-report
  'collection

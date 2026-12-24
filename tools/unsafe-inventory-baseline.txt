@@ -376,7 +376,7 @@
 # 1972 -> 1973 excess noted above) and +3 from b00e9036e (the in-loop setcar/setcdr/nreverse/
 # nconc arms of `wf_bytecode_w_fast_run' and `wf_bytecode_w_get_fast', the 1972 -> 1975 entry
 # above).  Counts measured per commit with `make unsafe-inventory' (2581 -> 2582 -> 2585).
-unsafe-call 8137
+unsafe-call 8140
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -647,7 +647,7 @@ pinned-kernel-call scripts/nelisp-gc-pause-growth.el 2
 # forwarded variable's value cell inline at the end of each completed collection (one raw read of the cached symbol
 # word, one raw ptr-write-u64; no allocation), and `nl_gcs_done_init' stores that word once per boot.
 # 2026-11-19: 1977 -> 1978.  `nl_alloc_bump_try' reserves a small block with one CAS bump (`nl_chunk_try_alloc' call site) when every free list is empty.
-pinned-kernel-call scripts/nelisp-standalone-build.el 6856
+pinned-kernel-call scripts/nelisp-standalone-build.el 6875
 pinned-kernel-call scripts/nelisp-aot-bytecode.el 69
 # 2026-09-11: one GC snapshot raw-address probe, bounded by the named table
 # contract and used only for structured diagnostics.
@@ -706,7 +706,7 @@ pinned-kernel-call lisp/nelisp-eln-raw-call.el 3
 
 pinned-kernel-call lisp/nelisp-eln-registration-objects.el 4
 
-pinned-kernel-call lisp/nelisp-eln-registration.el 45
+pinned-kernel-call lisp/nelisp-eln-registration.el 46
 
 pinned-kernel-call lisp/nelisp-eln-string.el 9
 

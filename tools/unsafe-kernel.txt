@@ -411,7 +411,7 @@ lisp/nelisp-runtime-prims-decl.el
 # helpers moved out of the prelude).
 # 2026-11-12: +2, lisp/nelisp-com-dsl.el and lisp/nelisp-com-wstr-lib.el.
 # 2026-11-13: +1, lisp/nelisp-runtime-prims-decl.el (declarations only).
-kernel-files 147
+kernel-files 149
 pinned-kernel-touch lisp/nelisp-runtime-prims-decl.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-emit.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-shared-emit.el
@@ -526,3 +526,9 @@ pinned-kernel-touch lisp/nelisp-cc-reader-lexer.el
 pinned-kernel-touch lisp/nelisp-cc-string-compare.el
 # Kernel file count 136 -> 147 (2026-12-24, merge of the r181 line into main):
 # seven files listed above, the rest generators whose calls were already pinned.
+# Native JSON (2026-12-25, r183): generators whose quoted source reads the
+# input bytes of a rooted string or buffer and writes a workspace that their
+# own root frame owns.  Kernel file count 147 -> 149, unsafe-call 8137 -> 8140
+# (the rest of the rise: mixed formats, native argv calls, one registration check).
+pinned-kernel-touch lisp/nelisp-cc-json-reader.el
+pinned-kernel-touch lisp/nelisp-cc-json-writer.el
