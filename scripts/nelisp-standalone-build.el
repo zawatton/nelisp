@@ -1092,6 +1092,10 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
 (defconst nelisp-standalone--fx-dependency-multiplier #x13c6ef372fe94f83
   "Golden-ratio multiplier rounded to eighths for aligned byte addresses.")
 
+(defconst nelisp-standalone--smd-cache-bytes 424
+  "Size of `nl_smd_cache'.  The symbol placed after it uses the same constant,
+so a lane that grows the cache cannot leave the next one overlapping it.")
+
 (defun nelisp-standalone--driver-bss-size ()
   "Return driver BSS size including roots, loader state and catch head."
   (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96
@@ -1142,9 +1146,9 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; `nl_smd_cache': the match-state leaves' symbol words and their
      ;; compaction epoch; from +64 those of `looking-at'.  String entry state
      ;; includes a private refill flag at +368 and the string content write
-     ;; generation at +376.  The two reference cache symbol words start at
-     ;; +384.  Zero-fresh on every start.
-     400
+     ;; generation at +376.  Reference cache words start at +384, then the
+     ;; looking-at-p references.  Zero-fresh on every start.
+     nelisp-standalone--smd-cache-bytes
      ;; Printer control symbols, tagged with the mirror and compaction epoch.
      160
      ;; Write masks indexed by a hash of each watched cons address.
@@ -1638,7 +1642,7 @@ storage — not an arena reservation."
     (list (nelisp-link-symbol "nl_printer_settings"
                               (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
                                  (if (nelisp-standalone--census-p) 512 0)
-                                 8 464 400)
+                                 8 464 nelisp-standalone--smd-cache-bytes)
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_cons_filter"
                               (- (nelisp-standalone--driver-bss-size)
@@ -15600,6 +15604,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "set-match-data") :word . (nl_smd_w args env))
     ((:lit "match-data") :word . (nl_md_w args env))
     ((:lit "looking-at") :word . (nl_la_w args env))
+    ((:lit "looking-at-p") :word . (nl_la_p_w args env))
     ((:lit "string-match") :word . (nl_rxsm_w args env 0))
     ((:lit "string-match-p") :word . (nl_rxsm_w args env 1))
     ((:lit "nelisp--gb-overwrite") :word . (nl_gb_wprim_w 78 args env))
@@ -50869,7 +50874,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       exit float-time nelisp--exit-process)
     ((0 . 3)
       nelisp--intern-table-symbols nelisp--match-data-words match-data)
-    ((1 . 1) nelisp--nconc-tail)
+    ((1 . 1) nelisp--nconc-tail nelisp--looking-at-p-words looking-at-p)
     ((1 . 2)
       nelisp--set-match-data set-match-data nelisp--looking-at looking-at nelisp--profiler-control)
     ((2 . 4) nelisp--string-match-words string-match)
@@ -58385,7 +58390,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--gb-find-nonascii"
     "nelisp--json-reader" "nelisp--json-writer" "nelisp--json-insert-bytes"
     ;; match state
-    "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at" "nelisp--string-match-words"
+    "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at" "nelisp--looking-at-p-words" "nelisp--string-match-words"
     "nelisp--string-match-p-words"
     ;; List search hot paths
     "memq" "member" "assq" "assoc" "rassoc" "rassq" "alist-get" "assoc-string"
@@ -61079,6 +61084,7 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
             "  (nelisp--match-data integers reuse reseat))\n"
             "(when (fboundp 'nelisp--match-data-words)\n  (fset 'nelisp--match-data-reference (symbol-function 'nelisp--match-data))\n  (fset 'match-data (symbol-function 'nelisp--match-data-words)))\n"
             "(when (fboundp 'nelisp--looking-at)\n  (fset 'nelisp--looking-at-reference (symbol-function 'looking-at))\n  (fset 'looking-at (symbol-function 'nelisp--looking-at)))\n"
+            "(when (fboundp 'nelisp--looking-at-p-words)\n  (fset 'looking-at-p (symbol-function 'nelisp--looking-at-p-words)))\n"
             (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
             (nelisp-standalone--regexp-split-replace-src)
             ;; fix/small-primitives-parity: `current-time' derived from the
@@ -62451,6 +62457,7 @@ src', defensively, even though that path never actually loads
    "(when (fboundp 'nelisp--match-data-words)\n  (fset 'nelisp--match-data-reference (symbol-function 'nelisp--match-data))\n  (fset 'match-data (symbol-function 'nelisp--match-data-words)))\n"
    ")\n"
    "(when (fboundp 'nelisp--looking-at)\n  (fset 'nelisp--looking-at-reference (symbol-function 'looking-at))\n  (fset 'looking-at (symbol-function 'nelisp--looking-at)))\n"
+   "(when (fboundp 'nelisp--looking-at-p-words)\n  (fset 'looking-at-p (symbol-function 'nelisp--looking-at-p-words)))\n"
    "(unless (fboundp 'save-match-data)\n"
    (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
    ")\n"
@@ -64409,6 +64416,7 @@ has none."
   '(("nelisp--set-match-data" . "set-match-data")
     ("nelisp--match-data-words" . "match-data")
     ("nelisp--looking-at" . "looking-at")
+    ("nelisp--looking-at-p-words" . "looking-at-p")
     ("nelisp--string-match-words" . "string-match")
     ("nelisp--string-match-p-words" . "string-match-p"))
   "(PRIVATE . PUBLIC): builtins installed under PRIVATE whose Subr is named PUBLIC.
@@ -77325,7 +77333,8 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     ("nelisp--set-match-data" 144)
     ("nelisp--match-data-words" 145)
     ;; `looking-at' (`nl_la_leaf').
-    ("nelisp--looking-at" 146)
+    ("nelisp--looking-at" 393)
+    ("nelisp--looking-at-p-words" 394)
     ("nelisp--string-match-words" 391)
     ("nelisp--string-match-p-words" 390)
     ;; Existing native command classifier, shared by every callback caller.
@@ -77886,7 +77895,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ,(if nelisp-standalone--callpath-disabled
              '(if (or (= id 1) (= id 87) (= id 88)
                       (and (>= id 90) (<= id 102))
-                      (and (>= id 123) (<= id 146)) (or (= id 390) (= id 391))) 1 0)
+                      (and (>= id 123) (<= id 146)) (or (= id 390) (= id 391) (= id 393) (= id 394))) 1 0)
            (let ((small (apply #'logior
                                (mapcar (lambda (entry) (ash 1 (+ entry 16)))
                                        '(-16 1 3 4 7 10 11))))
@@ -77897,7 +77906,7 @@ remains the reference. No production hit/fallback counters are emitted."
                   (if (< id -16) 0 (logand (shr ,small (+ id 16)) 1))
                 (if (< id 112)
                     (if (< id 87) 0 (logand (shr ,middle (- id 87)) 1))
-                  (if (< id 123) 0 (or (<= id 146) (or (= id 390) (= id 391)))))))))
+                  (if (< id 123) 0 (or (<= id 146) (= id 390) (= id 391) (= id 393) (= id 394))))))))
       (defun nl_directcall_length_w (value)
         ;; Count only direct proper lists on the fast path. The checked
         ;; sequence implementation handles cycles, other kinds and errors.
@@ -77915,9 +77924,10 @@ remains the reference. No production hit/fallback counters are emitted."
           (let* ((length (vector-len value)))
             (if (and (>= length 0) (/= length 7)) (+ (shl length 2) 1) 0)))
          (t 0)))
-      (defun nl_directcall_looking_at (base argc result env)
-        (let* ((word (nl_la_leaf (ptr-read-u64 base 0)
-                                 (if (> argc 1) (ptr-read-u64 base 8) 3) env)))
+      (defun nl_directcall_looking_at (id base argc result env)
+        (let* ((regexp (ptr-read-u64 base 0))
+               (word (if (= id 394) (nl_la_predicate_leaf regexp env)
+                       (nl_la_leaf regexp (if (> argc 1) (ptr-read-u64 base 8) 3) env))))
           (if (or (= word 3) (= word 7))
               (seq (ptr-write-u64 result 0 word) 0)
             ;; +208: 1 when the Lisp definition can run at once; 0 when
@@ -77928,7 +77938,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; Resume on the caller's operand words through the reference's
         ;; current dispatch tier. A looking-at memo miss still needs its fill path.
         (if (if (or (= id 390) (= id 391)) (= (nl_sym_direct_env_p env) 1)
-              (if (= id 146)
+              (if (or (= id 146) (= id 393) (= id 394))
                   (if (= (ptr-read-u64 (data-addr nl_smd_cache) 208) 1)
                       (if (= (nl_sym_direct_env_p env) 1) (/= (nl_smd_symbols 0) 0) 0)
                     0)
@@ -77936,7 +77946,7 @@ remains the reference. No production hit/fallback counters are emitted."
             (let* ((prime (if (or (= id 390) (= id 391))
                                (ptr-read-u64 (data-addr nl_smd_cache) 368) 0))
                    (known (nl_la_symbols 0))
-                   (reference (ptr-read-u64 (data-addr nl_smd_cache) (if (= id 390) 360 (if (= id 391) 352 192))))
+                   (reference (ptr-read-u64 (data-addr nl_smd_cache) (if (= id 390) 360 (if (= id 391) 352 (if (= id 394) 400 192)))))
                    (target (ptr-read-u64 (- reference 6) 24))
                    (box (if (or (= id 390) (= id 391)) (m5_fx_prepared_box target) 0))
                    (prepared (if (= box 0) 0 (m5_fx_prepared_hit box)))
@@ -77957,7 +77967,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ;; `match-data' (145), `set-match-data' (144) and `looking-at' (146);
         ;; -3 declines.
         (cond
-         ((= id 146) (nl_directcall_looking_at base argc result env))
+         ((or (= id 146) (= id 393) (= id 394)) (nl_directcall_looking_at id base argc result env))
          ((or (= id 390) (= id 391))
           (let* ((word (nl_rxsm_leaf (ptr-read-u64 base 0) (ptr-read-u64 base 8)
                                       (if (>= argc 3) (ptr-read-u64 base 16) 3)
@@ -78627,7 +78637,7 @@ remains the reference. No production hit/fallback counters are emitted."
            (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                         (or (<= id 114) (= id 116) (and (>= id 122) (<= id 134))
                             (and (>= id 136) (<= id 146))
-                            (and (>= id 221) (<= id 225)) (or (= id 390) (= id 391))))
+                            (and (>= id 221) (<= id 225)) (or (= id 390) (= id 391) (= id 393) (= id 394))))
                    (let* ((state (ptr-read-u64 env 176)))
                      (if (= state 0) 0 (< (ptr-read-u64 state 0) 32768)))
                  0)
@@ -78646,7 +78656,7 @@ remains the reference. No production hit/fallback counters are emitted."
                             fast)))
               (if (= st 0) 0
                 (if (= st -3)
-                    (if (or (= id 146) (or (= id 390) (= id 391)))
+                    (if (or (= id 146) (= id 390) (= id 391) (= id 393) (= id 394))
                         (nl_regexp_declined id original base argc env out) 2)
                   1)))
             ;; GNU Bcall records call_args directly (bytecode.c:792-797).
@@ -78674,7 +78684,7 @@ remains the reference. No production hit/fallback counters are emitted."
                             fast)))
                   (if (= st -3)
                       (seq (nl_n4_finish_w 0 env 0 frame)
-                           (if (or (= id 146) (or (= id 390) (= id 391)))
+                           (if (or (= id 146) (= id 390) (= id 391) (= id 393) (= id 394))
                                (nl_regexp_declined id original base argc env out) 2))
                     (let* ((w (nl_n4_finish_w (if (= st 0) (heap-read-u64 out 0) 0)
                                               env 0 frame)))

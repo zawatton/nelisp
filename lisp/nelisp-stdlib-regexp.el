@@ -3709,7 +3709,12 @@ Unicode ranges use character SETs, including on unibyte ASCII subjects."
         (unless (consp nlre--nat-nonascii)
           (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil))))
       (nlre--nat-emit 14 (nth 1 node)))
-     ((and (eq tag :star) (eq (car (nth 1 node)) :any))
+     ;; A singleton complement of newline has the same character set as dot.
+     ((and (eq tag :star)
+           (let ((atom (nth 1 node)))
+             (or (eq (car atom) :any)
+                 (and (eq (car atom) :set) (nth 1 atom)
+                      (null (nth 3 atom)) (equal (nth 2 atom) '((10 . 10)))))))
       (nlre--nat-emit 25))
      ((and (memq tag '(:star :plus)) (nlre--nat-unicode-set-p (nth 1 node))
            (not (nlre--nat-ascii-ranges-p (nth 1 node)))
@@ -8712,12 +8717,14 @@ The former occupant of ROW moves to the second way."
 (unless (fboundp 'looking-at)
   (fset 'looking-at (symbol-function 'nlre--looking-at)))
 
+(defun nlre--looking-at-p-entry (regexp)
+  "Return non-nil if text after point matches REGEXP, leaving match data alone."
+  (unless (stringp regexp)
+    (signal 'wrong-type-argument (list 'stringp regexp)))
+  (looking-at regexp t))
+
 (unless (fboundp 'looking-at-p)
-  (defun looking-at-p (regexp)
-    "Return non-nil if text after point matches REGEXP, leaving match data alone."
-    (unless (stringp regexp)
-      (signal 'wrong-type-argument (list 'stringp regexp)))
-    (looking-at regexp t)))
+  (fset 'looking-at-p (symbol-function 'nlre--looking-at-p-entry)))
 
 (unless (fboundp 're-search-forward)
   (fset 're-search-forward (symbol-function 'nlre--re-search-forward-cls)))

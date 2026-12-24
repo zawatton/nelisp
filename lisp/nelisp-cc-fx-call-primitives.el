@@ -2870,6 +2870,26 @@
              (ptr-write-u64 name 16 8027153364009708589)
              (ptr-write-u64 name 24 25708)
              (nl_smd_word name 26))))
+    (defun nl_la_predicate_reference_symbol (_pad)
+      ;; `nlre--looking-at-p-entry'
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 8028841908693527662)
+             (ptr-write-u64 name 8 8386033903397858159)
+             (ptr-write-u64 name 16 8751185043426996269)
+             (nl_smd_word name 24))))
+    (defun nl_la_public_symbol (_pad)
+      ;; `looking-at'
+      (let* ((name (alloc-bytes 16 1)))
+        (seq (ptr-write-u64 name 0 3271705053361041260)
+             (ptr-write-u64 name 8 29793)
+             (nl_smd_word name 10))))
+    (defun nl_la_primitive_symbol (_pad)
+      ;; `nelisp--looking-at'
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 3255381746650998126)
+             (ptr-write-u64 name 8 3271705053361041260)
+             (ptr-write-u64 name 16 29793)
+             (nl_smd_word name 18))))
     (defun nl_la_refetch (_pad)
       (seq
              (ptr-write-u64 (data-addr nl_smd_cache) 72 (nl_la_name0 0))
@@ -2910,6 +2930,9 @@
              (ptr-write-u64 (data-addr nl_smd_cache) 360 (nl_rxsm_predicate_reference_symbol 0))
              (ptr-write-u64 (data-addr nl_smd_cache) 384 (nl_rxsm_last_symbol 0))
              (ptr-write-u64 (data-addr nl_smd_cache) 392 (nl_rxsm_folded_symbol 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 400 (nl_la_predicate_reference_symbol 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 408 (nl_la_public_symbol 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 416 (nl_la_primitive_symbol 0))
              (ptr-write-u64 (data-addr nl_smd_cache) 64 (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
              1))
     (defun nl_la_symbols (_pad)
@@ -3233,20 +3256,33 @@
                       (seq (ptr-write-u64 box 16392 (+ (* row 4) 1)) 1))))))))))
     ;; 7 or nil (3) when answered; 0 to run the Lisp definition; 1 to run it
     ;; and fill the memo row.
+    (defun nl_la_lookup_live (regexp inhibit env)
+      (let* ((memo (nl_la_value env 0)))
+        (if (= (nl_la_vector_p memo) 1)
+            (let* ((box (- memo 6)) (len (sar (ptr-read-u64 box 0) 8)))
+              (if (or (= len 2049) (= len 2053))
+                  (nl_la_lookup regexp inhibit env box len (if (= (nl_la_value env 4) 3) 3 7))
+                0))
+          0)))
     (defun nl_la_leaf (regexp inhibit env)
-      (if (= (nl_sym_direct_env_p env) 0) 0
-        (if (/= (m5_string_tag_p (nl_val_tag regexp)) 1) 0
-          (if (= (nl_smd_symbols 0) 0) 0
-            (let* ((known (nl_la_symbols 0))
-                   (memo (nl_la_value env 0)))
-              (if (= (nl_la_vector_p memo) 1)
-                  (let* ((box (- memo 6))
-                         (len (sar (ptr-read-u64 box 0) 8)))
-                    (if (or (= len 2049) (= len 2053))
-                        (nl_la_lookup regexp inhibit env box len
-                                      (if (= (nl_la_value env 4) 3) 3 7))
-                      0))
-                0))))))
+      (if (and (= (nl_sym_direct_env_p env) 1)
+               (= (m5_string_tag_p (nl_val_tag regexp)) 1)
+               (/= (nl_smd_symbols 0) 0))
+          (seq (nl_la_symbols 0) (nl_la_lookup_live regexp inhibit env))
+        0))
+    (defun nl_la_predicate_leaf (regexp env)
+      (if (and (= (nl_sym_direct_env_p env) 1)
+               (= (m5_string_tag_p (nl_val_tag regexp)) 1)
+               (/= (nl_smd_symbols 0) 0))
+          (let* ((known (nl_la_symbols 0))
+                 (public (ptr-read-u64 (data-addr nl_smd_cache) 408))
+                 (primitive (ptr-read-u64 (data-addr nl_smd_cache) 416))
+                 (fn (ptr-read-u64 (- primitive 6) 24)))
+            ;; The Lisp predicate calls the live public looking-at.
+            (if (and (/= fn 3) (= (ptr-read-u64 (- public 6) 24) fn))
+                (nl_la_lookup_live regexp 7 env)
+              0))
+        0))
     ;; Apply the Lisp function of cached symbol I to ARGS.
     (defun nl_la_delegate (args env i)
       (let* ((known (nl_la_symbols 0))
@@ -3264,6 +3300,10 @@
                               (if (= argc 2) (wf_arg_word args 1) 3) env))))
         (if (or (= v 3) (= v 7)) v
           (nl_la_delegate args env (if (= v 1) 16 15)))))
+    (defun nl_la_p_w (args env)
+      (let* ((word (nl_la_predicate_leaf (wf_arg_word args 0) env)))
+        (if (or (= word 3) (= word 7)) word
+          (seq (nl_la_symbols 0) (nl_la_delegate args env 41)))))
     ;; A fast identity hit uses the generation written by string mutations.
     ;; A generation change or a fresh object requires the private snapshot.
     (defun nl_rxsm_ring_find (ring regexp folded snapshot env)
