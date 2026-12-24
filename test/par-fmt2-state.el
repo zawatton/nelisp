@@ -21,7 +21,9 @@
    (list (prin1-to-string "a\"b")
          (format "%S" "a\\b")
          (prin1-to-string (intern "a b"))
-         (prin1-to-string (intern "+12")))))
+         (prin1-to-string (intern "+12"))
+         (format "%S" (propertize "abc" 'face 'bold))
+         (format "%S" '(alpha 'beta)))))
 
 (dolist (case (list '(print-length 1 (alpha beta))
                     '(print-level 1 ((alpha)))
