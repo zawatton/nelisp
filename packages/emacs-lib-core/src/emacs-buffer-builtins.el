@@ -4399,7 +4399,8 @@ off here.  The registers are read again after the before hooks."
 (defconst emacs-buffer-builtins--replace-match-context
   [buffer-undo-list buffer-read-only before-change-functions after-change-functions
    combine-after-change-calls emacs-buffer-builtins--after-change-buffer
-   emacs-buffer-builtins--indirect-made match-beginning match-end])
+   emacs-buffer-builtins--indirect-made match-beginning match-end
+   nelisp--match-beginning-words nelisp--match-end-words])
 
 (defun emacs-buffer-builtins--replace-match-around
     (newtext &optional fixedcase literal string subexp)
