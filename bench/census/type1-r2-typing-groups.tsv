@@ -1,0 +1,127 @@
+engine	mode	entry	command	iterations	group	self_ir	self_pct
+gnu	emacs-lisp-mode	command-execute	self-insert-command	500	total	38591.38	100
+gnu	emacs-lisp-mode	command-execute	self-insert-command	500	variable access	10407.77	26.97
+gnu	emacs-lisp-mode	command-execute	self-insert-command	500	command dispatch and interactive spec	7398.60	19.17
+gnu	emacs-lisp-mode	command-execute	self-insert-command	500	post-self-insert hook	7256.00	18.80
+gnu	emacs-lisp-mode	command-execute	self-insert-command	500	text properties and markers	5821.02	15.08
+gnu	emacs-lisp-mode	command-execute	self-insert-command	500	VM, allocation and other unclassified work	4873.69	12.63
+gnu	emacs-lisp-mode	command-execute	self-insert-command	500	text insertion and deletion	1029.26	2.67
+gnu	emacs-lisp-mode	command-execute	self-insert-command	500	change hooks	945.95	2.45
+gnu	emacs-lisp-mode	command-execute	self-insert-command	500	command body and other work	793.00	2.05
+gnu	emacs-lisp-mode	command-execute	self-insert-command	500	undo record	66.10	0.17
+gnu	emacs-lisp-mode	command-execute	self-insert-command	500	syntax-ppss and font-lock	0.00	0.00
+gnu	emacs-lisp-mode	direct	self-insert-command	500	total	28296.31	100
+gnu	emacs-lisp-mode	direct	self-insert-command	500	variable access	9375.77	33.13
+gnu	emacs-lisp-mode	direct	self-insert-command	500	post-self-insert hook	7256.00	25.64
+gnu	emacs-lisp-mode	direct	self-insert-command	500	text properties and markers	5811.13	20.54
+gnu	emacs-lisp-mode	direct	self-insert-command	500	VM, allocation and other unclassified work	3018.51	10.67
+gnu	emacs-lisp-mode	direct	self-insert-command	500	text insertion and deletion	1028.91	3.64
+gnu	emacs-lisp-mode	direct	self-insert-command	500	change hooks	945.89	3.34
+gnu	emacs-lisp-mode	direct	self-insert-command	500	command body and other work	794.00	2.81
+gnu	emacs-lisp-mode	direct	self-insert-command	500	undo record	66.10	0.23
+gnu	emacs-lisp-mode	direct	self-insert-command	500	syntax-ppss and font-lock	0.00	0.00
+gnu	emacs-lisp-mode	direct	self-insert-command	500	command dispatch and interactive spec	0.00	0.00
+gnu	fundamental-mode	command-execute	self-insert-command	500	total	18246.43	100
+gnu	fundamental-mode	command-execute	self-insert-command	500	command dispatch and interactive spec	7391.68	40.51
+gnu	fundamental-mode	command-execute	self-insert-command	500	variable access	3484.52	19.10
+gnu	fundamental-mode	command-execute	self-insert-command	500	VM, allocation and other unclassified work	2588.51	14.19
+gnu	fundamental-mode	command-execute	self-insert-command	500	post-self-insert hook	2066.00	11.32
+gnu	fundamental-mode	command-execute	self-insert-command	500	change hooks	844.75	4.63
+gnu	fundamental-mode	command-execute	self-insert-command	500	command body and other work	741.00	4.06
+gnu	fundamental-mode	command-execute	self-insert-command	500	text insertion and deletion	549.96	3.01
+gnu	fundamental-mode	command-execute	self-insert-command	500	text properties and markers	513.93	2.82
+gnu	fundamental-mode	command-execute	self-insert-command	500	undo record	66.10	0.36
+gnu	fundamental-mode	direct	self-insert-command	500	total	7958.17	100
+gnu	fundamental-mode	direct	self-insert-command	500	variable access	2452.52	30.82
+gnu	fundamental-mode	direct	self-insert-command	500	post-self-insert hook	2066.00	25.96
+gnu	fundamental-mode	direct	self-insert-command	500	change hooks	844.69	10.61
+gnu	fundamental-mode	direct	self-insert-command	500	command body and other work	742.00	9.32
+gnu	fundamental-mode	direct	self-insert-command	500	VM, allocation and other unclassified work	732.74	9.21
+gnu	fundamental-mode	direct	self-insert-command	500	text insertion and deletion	550.06	6.91
+gnu	fundamental-mode	direct	self-insert-command	500	text properties and markers	504.07	6.33
+gnu	fundamental-mode	direct	self-insert-command	500	undo record	66.10	0.83
+gnu	fundamental-mode	direct	self-insert-command	500	command dispatch and interactive spec	0.00	0.00
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	500	total	583136.63	100
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	500	VM, allocation and other unclassified work	234494.89	40.21
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	500	variable access	117773.44	20.20
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	500	text properties and markers	85560.47	14.67
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	500	change hooks	56586.47	9.70
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	500	text insertion and deletion	31307.95	5.37
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	500	command body and other work	18072.32	3.10
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	500	undo record	17725.01	3.04
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	500	post-self-insert hook	14031.87	2.41
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	500	command dispatch and interactive spec	6193.41	1.06
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	500	undo amalgamation and boundaries	1390.80	0.24
+nelisp	emacs-lisp-mode	direct	self-insert-command	500	total	537319.21	100
+nelisp	emacs-lisp-mode	direct	self-insert-command	500	VM, allocation and other unclassified work	223400.09	41.58
+nelisp	emacs-lisp-mode	direct	self-insert-command	500	variable access	89442.39	16.65
+nelisp	emacs-lisp-mode	direct	self-insert-command	500	text properties and markers	85508.35	15.91
+nelisp	emacs-lisp-mode	direct	self-insert-command	500	change hooks	56552.69	10.52
+nelisp	emacs-lisp-mode	direct	self-insert-command	500	text insertion and deletion	31276.28	5.82
+nelisp	emacs-lisp-mode	direct	self-insert-command	500	command body and other work	17909.46	3.33
+nelisp	emacs-lisp-mode	direct	self-insert-command	500	undo record	17689.11	3.29
+nelisp	emacs-lisp-mode	direct	self-insert-command	500	post-self-insert hook	14024.38	2.61
+nelisp	emacs-lisp-mode	direct	self-insert-command	500	undo amalgamation and boundaries	1382.80	0.26
+nelisp	emacs-lisp-mode	direct	self-insert-command	500	command dispatch and interactive spec	133.66	0.02
+nelisp	fundamental-mode	command-execute	self-insert-command	500	total	264993.57	100
+nelisp	fundamental-mode	command-execute	self-insert-command	500	VM, allocation and other unclassified work	114345.54	43.15
+nelisp	fundamental-mode	command-execute	self-insert-command	500	variable access	59910.76	22.61
+nelisp	fundamental-mode	command-execute	self-insert-command	500	text insertion and deletion	19620.54	7.40
+nelisp	fundamental-mode	command-execute	self-insert-command	500	command body and other work	18079.83	6.82
+nelisp	fundamental-mode	command-execute	self-insert-command	500	undo record	17998.41	6.79
+nelisp	fundamental-mode	command-execute	self-insert-command	500	text properties and markers	12897.99	4.87
+nelisp	fundamental-mode	command-execute	self-insert-command	500	change hooks	8629.92	3.26
+nelisp	fundamental-mode	command-execute	self-insert-command	500	command dispatch and interactive spec	6218.31	2.35
+nelisp	fundamental-mode	command-execute	self-insert-command	500	post-self-insert hook	5901.48	2.23
+nelisp	fundamental-mode	command-execute	self-insert-command	500	undo amalgamation and boundaries	1390.80	0.52
+nelisp	fundamental-mode	direct	self-insert-command	500	total	222460.40	100
+nelisp	fundamental-mode	direct	self-insert-command	500	VM, allocation and other unclassified work	106311.91	47.79
+nelisp	fundamental-mode	direct	self-insert-command	500	variable access	31597.33	14.20
+nelisp	fundamental-mode	direct	self-insert-command	500	text insertion and deletion	19621.44	8.82
+nelisp	fundamental-mode	direct	self-insert-command	500	undo record	17998.41	8.09
+nelisp	fundamental-mode	direct	self-insert-command	500	command body and other work	17976.89	8.08
+nelisp	fundamental-mode	direct	self-insert-command	500	text properties and markers	12897.99	5.80
+nelisp	fundamental-mode	direct	self-insert-command	500	change hooks	8629.92	3.88
+nelisp	fundamental-mode	direct	self-insert-command	500	post-self-insert hook	5901.48	2.65
+nelisp	fundamental-mode	direct	self-insert-command	500	undo amalgamation and boundaries	1390.80	0.63
+nelisp	fundamental-mode	direct	self-insert-command	500	command dispatch and interactive spec	134.24	0.06
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	1	total	630411.00	100
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	1	VM, allocation and other unclassified work	269116.00	42.69
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	1	variable access	125813.00	19.96
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	1	text properties and markers	89890.00	14.26
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	1	change hooks	56507.00	8.96
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	1	text insertion and deletion	31283.00	4.96
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	1	command body and other work	18795.00	2.98
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	1	undo record	17051.00	2.70
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	1	post-self-insert hook	14006.00	2.22
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	1	command dispatch and interactive spec	6580.00	1.04
+nelisp	emacs-lisp-mode	command-execute	self-insert-command	1	undo amalgamation and boundaries	1370.00	0.22
+nelisp	emacs-lisp-mode	direct	self-insert-command	1	total	684532.00	100
+nelisp	emacs-lisp-mode	direct	self-insert-command	1	VM, allocation and other unclassified work	295052.00	43.10
+nelisp	emacs-lisp-mode	direct	self-insert-command	1	text properties and markers	119462.00	17.45
+nelisp	emacs-lisp-mode	direct	self-insert-command	1	variable access	101538.00	14.83
+nelisp	emacs-lisp-mode	direct	self-insert-command	1	change hooks	71105.00	10.39
+nelisp	emacs-lisp-mode	direct	self-insert-command	1	text insertion and deletion	39350.00	5.75
+nelisp	emacs-lisp-mode	direct	self-insert-command	1	command body and other work	20559.00	3.00
+nelisp	emacs-lisp-mode	direct	self-insert-command	1	post-self-insert hook	17739.00	2.59
+nelisp	emacs-lisp-mode	direct	self-insert-command	1	undo record	15645.00	2.29
+nelisp	emacs-lisp-mode	direct	self-insert-command	1	undo amalgamation and boundaries	4082.00	0.60
+nelisp	fundamental-mode	command-execute	self-insert-command	1	total	260156.00	100
+nelisp	fundamental-mode	command-execute	self-insert-command	1	VM, allocation and other unclassified work	119301.00	45.86
+nelisp	fundamental-mode	command-execute	self-insert-command	1	variable access	64423.00	24.76
+nelisp	fundamental-mode	command-execute	self-insert-command	1	command body and other work	19497.00	7.49
+nelisp	fundamental-mode	command-execute	self-insert-command	1	undo record	17313.00	6.65
+nelisp	fundamental-mode	command-execute	self-insert-command	1	text insertion and deletion	15696.00	6.03
+nelisp	fundamental-mode	command-execute	self-insert-command	1	text properties and markers	9215.00	3.54
+nelisp	fundamental-mode	command-execute	self-insert-command	1	command dispatch and interactive spec	7449.00	2.86
+nelisp	fundamental-mode	command-execute	self-insert-command	1	post-self-insert hook	5892.00	2.26
+nelisp	fundamental-mode	command-execute	self-insert-command	1	undo amalgamation and boundaries	1370.00	0.53
+nelisp	fundamental-mode	direct	self-insert-command	1	total	364161.00	100
+nelisp	fundamental-mode	direct	self-insert-command	1	VM, allocation and other unclassified work	185356.00	50.90
+nelisp	fundamental-mode	direct	self-insert-command	1	variable access	82748.00	22.72
+nelisp	fundamental-mode	direct	self-insert-command	1	text insertion and deletion	24286.00	6.67
+nelisp	fundamental-mode	direct	self-insert-command	1	command body and other work	24152.00	6.63
+nelisp	fundamental-mode	direct	self-insert-command	1	undo record	18799.00	5.16
+nelisp	fundamental-mode	direct	self-insert-command	1	text properties and markers	17115.00	4.70
+nelisp	fundamental-mode	direct	self-insert-command	1	post-self-insert hook	5901.00	1.62
+nelisp	fundamental-mode	direct	self-insert-command	1	undo amalgamation and boundaries	5804.00	1.59

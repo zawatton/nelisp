@@ -1,0 +1,10 @@
+# Control 90e1f0dd3 and GNU Emacs 31.1. Callgrind 3.24 Ir with checked byte-compiled callers.
+# Both modes have undo. Emacs Lisp mode has Font Lock and its ordinary hooks.
+# Steady numbers are (N=500 minus N=0)/500. NeLisp single samples use client-request windows.
+# Different single windows share the initialized process but start with fresh buffers.
+# GNU single numbers are whole-process N=1 minus N=0 and include cold first-call effects.
+mode	entry	nelisp_gate_ir	nelisp_steady_ir	gnu_steady_ir	nelisp_single_ir	gnu_single_ir
+fundamental-mode	direct	221805	222460.40	7958.17	364161.00	8949
+fundamental-mode	command-execute	264288	264993.57	18246.43	260156.00	19242
+emacs-lisp-mode	direct	539481	537319.21	28296.31	684532.00	32696
+emacs-lisp-mode	command-execute	585280	583136.63	38591.38	630411.00	42957

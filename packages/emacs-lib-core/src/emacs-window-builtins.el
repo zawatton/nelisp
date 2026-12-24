@@ -714,7 +714,9 @@ graphic window has the text width its painter leaves after the fringes and
 the scroll bar, and a terminal window left of another gives its last column
 to the vertical divider."
   (let ((frame (window-frame w)))
-    (if (not (emacs-window-builtins--beside-p w))
+    (if (not (or (emacs-window-builtins--beside-p w)
+                 (and emacs-window--any-decoration
+                      (not (eql (emacs-window--decoration-excess w) 0)))))
         (let ((cols (emacs-window-window-width w)))
           (cons cols (* cols (frame-char-width frame))))
       (let* ((gui-frame (and (not noninteractive)
@@ -729,8 +731,12 @@ to the vertical divider."
                                      (nelisp-gui-pango--window-geometry
                                       w gui-frame))))
                      (and geometry
+                          ;; The display margins are not part of the body.
                           (- (plist-get geometry :text-right)
-                             (plist-get geometry :text-left)))))))
+                             (plist-get geometry :text-left)
+                             (* (emacs-frame-frame-char-width gui-frame)
+                                (+ (or (car (emacs-window--margins w)) 0)
+                                   (or (cdr (emacs-window--margins w)) 0)))))))))
         (if (and (integerp text-pixels) (> text-pixels 0))
             ;; The painter's own cell width, as its rows wrap by it.
             (cons (max 1 (/ text-pixels
@@ -787,7 +793,9 @@ command."
       ;; A window no split puts beside another has its columns, as
       ;; `emacs-window-builtins--body-width' computes first; only side by side
       ;; windows need the painter's geometry, which the cache keeps.
-      (if (emacs-window-builtins--beside-p w)
+      (if (or (emacs-window-builtins--beside-p w)
+              (and emacs-window--any-decoration
+                      (not (eql (emacs-window--decoration-excess w) 0))))
           (emacs-window-builtins--body-width-cached w pixelwise)
         (let ((cols (emacs-window-window-width w)))
           (if (and pixelwise (not (eq pixelwise 'remap)))
@@ -884,7 +892,9 @@ Batch windows have an initial end distance of zero from the buffer end."
             (setf (emacs-window-buffer w) buffer
                   (emacs-window-point w) (with-current-buffer buffer (point))
                   (emacs-window-start w) (with-current-buffer buffer (point-min)))))
-        (unless keep-margins (emacs-window--apply-buffer-margins w buffer))
+        (unless keep-margins
+          (emacs-window--apply-buffer-margins w buffer)
+          (emacs-window--apply-buffer-decorations w buffer))
         nil))))
 
 (when (emacs-window-builtins--install-function-p 'set-window-point)

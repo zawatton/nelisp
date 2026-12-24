@@ -496,3 +496,8 @@ call1-seq-do	12	7523988	verify
 call1-cl-loop-list	12	6739547	verify
 rxstr-match-data	3000	2219	verify
 rxstr-replace-match	3000	64107	verify
+natcall-varref	20000	8387	window
+natcall-symbol-value	20000	8395	window
+natcall-varset	20000	52949	window
+type1-direct-insert-fundamental	500	221805	verify
+type1-direct-insert-elisp	500	539481	verify

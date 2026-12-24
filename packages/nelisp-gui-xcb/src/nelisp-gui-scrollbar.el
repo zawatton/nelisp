@@ -10,6 +10,7 @@
 (require 'scroll-bar)
 (require 'cl-lib)
 
+(defvar emacs-window--any-decoration)
 (defvar nelisp-gui-scrollbar--width 0)
 (defvar nelisp-gui-scrollbar--scale 1)
 (defvar nelisp-gui-scrollbar--widgets (make-hash-table :test 'eql))
@@ -259,7 +260,11 @@ argument block per prepared CIF instead of allocating one on every call."
 (defun nelisp-gui-scrollbar-layout (frame)
   "Allocate one themed GTK scrollbar per visible text window in FRAME."
   (setq nelisp-gui-scrollbar--boxes nil)
-  (when (nelisp-gui-scrollbar--enabled-p frame)
+  (when (or (nelisp-gui-scrollbar--enabled-p frame)
+            (cl-some (lambda (window)
+                       (assq 'emacs-window--scroll-bars
+                             (emacs-window-parameters window)))
+                     (emacs-window-window-list)))
     (let* ((cell-width (emacs-frame-frame-char-width frame))
            (line-height (emacs-frame-frame-char-height frame))
            (windows (emacs-window-window-list))
@@ -270,22 +275,26 @@ argument block per prepared CIF instead of allocating one on every call."
           (let* ((edges (emacs-window-window-edges window))
                  (height (* line-height (window-body-height window)))
                  (top (emacs-frame-pixels-body-y (nth 1 edges) frame))
-                 (x (if (fboundp 'nelisp-gui-pango--window-geometry)
-                        (plist-get
-                         (nelisp-gui-pango--window-geometry window frame)
-                         :scrollbar-x)
+                 (geometry (and (fboundp 'nelisp-gui-pango--window-geometry)
+                                (nelisp-gui-pango--window-geometry
+                                 window frame)))
+                 (width (if geometry
+                            (plist-get geometry :scrollbar-width)
+                          nelisp-gui-scrollbar--width))
+                 (x (if geometry
+                        (plist-get geometry :scrollbar-x)
                       (+ nelisp-gui-pango-left-fringe
                          (* (nth 2 edges) cell-width)
                          nelisp-gui-pango-right-fringe)))
                  (state (nelisp-gui-scrollbar--widget window)))
-            (when (> height 0)
+            (when (and (> height 0) (> width 0))
               (nelisp-gui-scrollbar--configure state window height)
               (when nelisp-gui-scrollbar--trace-enabled
                 (princ (format "GUI-SCROLLBAR-MODEL|window=%d|rect=(%d %d %d %d)|range=%S|slider=%S|\n"
                                (emacs-window-id window) x top
-                               nelisp-gui-scrollbar--width height
+                               width height
                                (aref state 6) (aref state 7))))
-              (push (list window x top nelisp-gui-scrollbar--width height state)
+              (push (list window x top width height state)
                     nelisp-gui-scrollbar--boxes)
               (push (emacs-window-id window) live)))))
       (maphash (lambda (id state)
@@ -441,16 +450,37 @@ argument block per prepared CIF instead of allocating one on every call."
       nelisp-gui-scrollbar--width 0))
 
 (defun nelisp-gui-scrollbar-window-width (&optional window)
-  "Return the realized scrollbar width for WINDOW in pixels."
-  (if (nelisp-gui-scrollbar--enabled-p (emacs-frame-selected-frame))
-      nelisp-gui-scrollbar--width 0))
+  "Return the realized scrollbar width for WINDOW in pixels.
+A window outside the shared window model has no settings of its own."
+  ;; Several width queries follow each key: without per-window settings the
+  ;; frame's bar is the answer.
+  (if (or (not emacs-window--any-decoration)
+          (and window (not (emacs-window-p window))))
+      (nelisp-gui-scrollbar-frame-width)
+    (plist-get (nelisp-gui-pango--window-decorations
+                (or window (emacs-window-selected-window))
+                (emacs-frame-selected-frame))
+               :scrollbar-width)))
 
 (defun nelisp-gui-scrollbar-window-bars (&optional window)
   "Return WINDOW's public scrollbar metrics using the measured GTK width."
-  (if (> (nelisp-gui-scrollbar-window-width window) 0)
-      (list nil (ceiling nelisp-gui-scrollbar--width
-                         (emacs-frame-frame-char-width)) t nil 0 t nil)
-    (list nil 0 nil nil 0 nil nil)))
+  (if (not emacs-window--any-decoration)
+      ;; No window has settings of its own.
+      (if (nelisp-gui-scrollbar--enabled-p (emacs-frame-selected-frame))
+          (list nil (ceiling nelisp-gui-scrollbar--width
+                             (emacs-frame-frame-char-width))
+                t nil 0 t nil)
+        (list nil 0 nil nil 0 t nil))
+    (let* ((window (or window (emacs-window-selected-window)))
+           (settings (emacs-window--scroll-bar-settings window))
+           (width (nelisp-gui-scrollbar-window-width window))
+           (cell (emacs-frame-frame-char-width))
+           (frame-bars (nelisp-gui-scrollbar--enabled-p
+                        (emacs-frame-selected-frame))))
+      (list (nth 0 settings)
+            (/ (+ width cell -1) cell)
+            (if (eq (nth 1 settings) t) (and frame-bars t) (nth 1 settings))
+            (nth 2 settings) 0 (nth 3 settings) (nth 4 settings)))))
 
 (when (fboundp 'frame-scroll-bar-width)
   (defalias 'frame-scroll-bar-width #'nelisp-gui-scrollbar-frame-width))

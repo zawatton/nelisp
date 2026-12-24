@@ -74064,36 +74064,89 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
           (nl_native_poll_due_v2 env state scratch) 1)
     1))
 
+;; An assignment has the same live function-cell guard as an ordinary
+;; cached call. Its fallback is the original set-internal wrapper. Check
+;; the variable before unpacking the builtin or publishing a call frame.
+(defun nl_native_limple_set_v2 (env bank target indexes argc result)
+  (let* ((name (+ bank (* (logand indexes 255) 32)))
+         (symbol (if (= (ptr-read-u8 name 0) 4) (nl_symview_object name) 0)))
+    (if (or (= symbol 0)
+            (/= (logand (ptr-read-u64 (- symbol 6) 0) 36671) 4)
+            (/= argc 2)
+            (/= (logand (ptr-read-u64 env 112) 2097152) 0)
+            (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+            (= (bf_keyword_raw symbol) 1))
+        3
+      (let* ((legacy (ptr-read-u64 target 8))
+             (tail (if (= (logand legacy 7) 2) (nl_cons_cdr_word legacy) 0)))
+        (if (or (/= (logand tail 7) 2)
+                (= (symbol-name-eq (nl_cons_car_word legacy) "builtin") 0)
+                (= (symbol-name-eq (nl_cons_car_word tail) "set") 0)
+                (/= (nl_cons_cdr_word tail) 3))
+            3
+          (let* ((mark (nl_root_mark env))
+                 (roots (nl_root_frame env 2))
+                 (value (+ bank (* (logand (shr indexes 8) 255) 32)))
+                 (out (+ bank (* result 32))))
+            (if (= roots 0) 3
+              (seq
+               (nl_val_clone_into name roots)
+               (nl_val_clone_into value (+ roots 8))
+               (let* ((frame (nl_n4_push_words env (ptr-read-u64 target 24) roots 2))
+                      (status
+                       (if (= frame 0) 3
+                         (let* ((word (if (= (extern-call bf_set_dynamic_value env name value) 0)
+                                          (ptr-read-u64 roots 8) 0))
+                                (answer (nl_n4_finish_w word env 0 frame)))
+                           (if (= answer 0)
+                               (nl_native_limple_take_exit_v2 out result)
+                             (seq (wf_write_nil out) 0))))))
+                 (seq (nl_root_release env mark) status))))))))))
+
 ;; Borrow the already-published boxed bank. Pack exactly one precise argv
 ;; frame at this safepoint, with no intermediate boxed argument copies or
 ;; per-operand pin authentication. The generated caller has guarded TARGET.
+;; The two rare uses are told apart where an ordinary call has already failed:
+;; an assignment (top byte of INDEXES) targets the legacy `set', which has no
+;; argv entry, and the capability probe's ARGC -1 fails the arity test.  Tests
+;; in front of the ordinary call cost it 10 instructions, a second entry 32.
 (defun nl_native_limple_subr_v2 (env bank target indexes argc result)
+ (let* ((entry (ptr-read-u64 target 16)))
+ (if (= entry 0)
+     (if (/= (shr indexes 56) 0)
+         (nl_native_limple_set_v2 env bank target indexes argc result)
+       (if (= argc -1) 4 3))
   (let* ((fn (ptr-read-u64 target 8))
-         (entry (ptr-read-u64 target 16))
-         (operator (ptr-read-u64 target 24))
-         (offset (ptr-read-u64 fn 10))
          (legacy (ptr-read-u64 fn 2))
-         (name (nl_cons_car_word (nl_cons_cdr_word legacy)))
-         (mode (logand (ptr-read-u64 env 112) 3145728)))
-    (if (or (= (nl_subr_argv_arity_p fn offset argc) 0)
-            (and (/= mode 0)
-                 (or (/= mode 1048576)
-                     (and (= (symbol-name-eq name "intern") 0)
+         ;; (builtin NAME): a plain cons word answers without the generic
+         ;; readers' type walk, about 50 instructions of every call.
+         (tail (if (= (logand legacy 7) 2) (ptr-read-u64 (- legacy 2) 8)
+                 (nl_cons_cdr_word legacy)))
+         (name (if (= (logand tail 7) 2) (ptr-read-u64 (- tail 2) 0)
+                 (nl_cons_car_word tail))))
+    (if (or (= (nl_subr_argv_arity_p fn (ptr-read-u64 fn 10) argc) 0)
+            (and (/= (logand (ptr-read-u64 env 112) 3145728) 0)
+                 (or (/= (logand (ptr-read-u64 env 112) 3145728) 1048576)
+                     (and ;; A variable read cannot notify a watcher. Use
+                          ;; the live Subr's argv entry, which still resolves
+                          ;; the variable in the current dynamic environment.
+                          (or (/= (ptr-read-u8 fn -5) 105) ; symbol-value (88 + 17)
+                              (= (ptr-read-u64 (data-addr nl_prof_state) 8) env))
+                          (= (symbol-name-eq name "intern") 0)
                           (= (symbol-name-eq name "intern-soft") 0)))))
-        3
+        (if (= argc -1) 4 3)
       (let* ((mark (nl_root_mark env))
              (roots (nl_root_frame env (+ argc 1))))
         (if (= roots 0) 3
           (let* ((argv (+ roots 8))
-                 (out (+ bank (* result 32)))
-                 (remaining indexes) (i 0))
+                 (slot argv)
+                 (end (+ argv (* argc 8))))
             (seq
-             (while (< i argc)
-               (nl_val_clone_into (+ bank (* (logand remaining 255) 32))
-                                  (+ argv (* i 8)))
-               (setq remaining (shr remaining 8))
-               (setq i (+ i 1)))
-             (let* ((frame (nl_n4_push_words env operator argv argc))
+             (while (< slot end)
+               (nl_val_clone_into (+ bank (* (logand indexes 255) 32)) slot)
+               (setq indexes (shr indexes 8))
+               (setq slot (+ slot 8)))
+             (let* ((frame (nl_n4_push_words env (ptr-read-u64 target 24) argv argc))
                     (status
                      (if (= frame 0) 3
                        (let* ((word (call-ptr entry 0 legacy argv env name argc)))
@@ -74103,10 +74156,10 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                             (if (= word 0) 0 (ptr-write-u64 roots 0 word))
                             (setq word (nl_n4_finish_w word env 0 frame))
                             (if (= word 0)
-                                (nl_native_limple_take_exit_v2 out result)
+                                (nl_native_limple_take_exit_v2 (+ bank (* result 32)) result)
                               (seq (ptr-write-u64 roots 0 word)
-                                   (wf_word_store_out out word) 0))))))))
-               (seq (nl_root_release env mark) status)))))))))
+                                   (wf_word_store_out (+ bank (* result 32)) word) 0))))))))
+               (seq (nl_root_release env mark) status)))))))))))
 
 ;; The LIMPLE loader owns TARGET, which pairs an authenticated code entry
 ;; with its registered subr. Generated callers check the live function WORD

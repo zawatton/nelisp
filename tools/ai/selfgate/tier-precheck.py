@@ -141,6 +141,21 @@ def evidence_bounds():
     return False
 
 
+def baked_pins():
+    """Baked pins must be functions of the dump; GUI package files load later.
+    2026-12-24: three GUI pins stopped a formal build after ten minutes."""
+    pins = {line.split()[0] for line in open('tools/ai/compall-baked-pin.txt', encoding='utf-8')
+            if line.strip() and not line.startswith('#')}
+    gui, other = set(), set()
+    for path in Path('packages').glob('*/src/*.el'):
+        names = set(re.findall(r'\(def(?:un|subst|alias) \'?([^\s()]+)', path.read_text(encoding='utf-8', errors='replace')))
+        (gui if path.parts[1].startswith('nelisp-gui') else other).update(names)
+    bad = sorted(pins & gui - other)
+    if bad:
+        print(f'tier-precheck: FAIL baked pins defined only in a GUI package: {" ".join(bad)}', file=sys.stderr)
+    return not bad
+
+
 def main():
     if len(sys.argv) != 2:
         print('usage: tier-precheck.py BASE_REF', file=sys.stderr)
@@ -235,7 +250,7 @@ def main():
               'called from a native/bytecode/pinned caller (add a pin or fixture cell, or list it in tier-allow.txt with a reason)',
               file=sys.stderr)
         return 1
-    if not evidence_bounds():
+    if not evidence_bounds() or not baked_pins():
         return 1
     print(f'tier-precheck: PASS callees checked={len(callees)} base={base}')
     return 0
