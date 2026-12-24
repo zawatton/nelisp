@@ -10,6 +10,8 @@
 
 ;;; Code:
 
+(declare-function nelisp-eln-limple-load "nelisp-eln-limple" (path))
+
 (defvar nelisp-eln-registration-debug nil)
 
 (defun nelisp-eln-registration--trace (text)

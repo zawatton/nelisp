@@ -40,6 +40,8 @@
 
 ;;; Code:
 
+(declare-function nelisp-native-value-abi-preparation-id-matches-p "nelisp-native-value-abi" (id))
+
 (declare-function nelisp-bytecode-native-rooted-cfg-data-print
                   "nelisp-bytecode-native-rooted-cfg-data" (value))
 (declare-function nelisp-native-windows-map "nelisp-native-windows" (size))
@@ -776,7 +778,7 @@ so a new switch cannot be forgotten.")
   (nelisp-aot-compiler-buffer-leaves-inline))
  :compiler-sha256
  "19a9c479c7aae0cebb0537bd90bba94cbe59c108369251197e3115aca8675b6a")
-  "Codegen settings and compiler source hash a loader without the compiler enforces.
+  "Codegen settings and source hash that a compilerless loader enforces.
 Generated from the default session of `nelisp-aot-compiler'.  A host test fails
 when this drifts from the compiler (regenerate with
 `nelisp-native-load-codegen-settings' after loading it).  A process that has

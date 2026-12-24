@@ -11755,7 +11755,8 @@ for direct calls."
   "Non-nil while parsing the rewrite's own output (recursion guard).")
 (defvar nelisp-aot-compiler--fxloop-new nil)
 (defvar nelisp-aot-compiler--fxloop-mutation nil
-  "Test hook: one of old-temps per-setq-commit drop-guard drop-check no-poll, else nil.
+  "Test hook: one of old-temps per-setq-commit drop-guard drop-check no-poll,
+else nil.
 Each deliberately breaks the rewrite so a test can prove it detects the defect.")
 (defvar nelisp-aot-compiler--while-id-stem nil)
 (defvar nelisp-aot-compiler--fxloop-log nil

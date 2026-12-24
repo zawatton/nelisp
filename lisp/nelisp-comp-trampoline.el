@@ -3,6 +3,8 @@
 (require 'emacs-cc-comp-1)
 (require 'comp-common)
 
+(declare-function nelisp--load-eln-registration "emacs-cc-comp-2" (filename))
+
 (defun comp-trampoline-search (subr-name)
   "Return the installed or cached trampoline for SUBR-NAME, if any."
   (or (gethash subr-name comp-installed-trampolines-h)
