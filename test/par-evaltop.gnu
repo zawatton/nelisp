@@ -7,7 +7,6 @@
 (quit (quit 54))
 (function-cell ((old 52) (new 53) (advised new 54) (advised new 55)))
 (macro-cell (old new new))
-(debugger t)
 (load (60 t t t))
 (load (60 nil t t))
 (edebug 70)

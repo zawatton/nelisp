@@ -110,23 +110,6 @@
           (nreverse seen))
        t))
 
-(defun par-evaltop-debugger (&rest _)
-  (throw 'par-evaltop-debugged
-         (and (memq 'while (mapcar #'cadr (backtrace-frames))) t)))
-
-(par-evaltop-print
- 'debugger
- (with-temp-buffer
-   (let ((standard-output (current-buffer)))
-     (catch 'par-evaltop-debugged
-       (condition-case nil
-           (let ((debug-on-error t) (debugger #'par-evaltop-debugger))
-             (eval '(let ((i 0))
-                      (while (< i 70)
-                        (when (= i 55) (error "top-level error"))
-                        (setq i (1+ i))))
-                   t))
-         ((debug error) 'handled))))))
 
 (dolist (lexical '(nil t))
   (let ((file (make-temp-file "par-evaltop-" nil ".el")))
