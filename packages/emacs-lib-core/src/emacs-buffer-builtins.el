@@ -1755,7 +1755,16 @@ nil with nothing done when the short path does not apply."
           (before buffer-undo-list))
       (emacs-buffer-builtins--short-delete-text buffer beg end count)
       (when (eq buffer-undo-list before)
-        (files--record-edit beg end string point unmodified nil)))))
+        ;; An ordinary deletion adds one record to a local, open list; the
+        ;; shared recorder handles boundaries and the first change.
+        (if (and (not unmodified) (car-safe before)
+                 (local-variable-p 'buffer-undo-list))
+            (progn
+              (files--note-undoable-change)
+              (setq buffer-undo-list
+                    (cons (cons string (if (= point end) (- beg) beg))
+                          buffer-undo-list)))
+          (files--record-edit beg end string point unmodified nil))))))
   (when (and after-change-functions (not inhibit-modification-hooks))
     (emacs-buffer-builtins--run-after-change beg beg (- end beg))))
 
