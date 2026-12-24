@@ -6202,9 +6202,10 @@ a string or live buffer subject)."
              (< syntax-propertize--done (point-max)))
     syntax-propertize--done))
 
-(defun nelisp--syntax-propertize-at (pos &optional end)
+(defun nelisp--syntax-propertize-at (pos &optional end limit-only)
   "Propertize at POS and refresh the scan's property lookup through END.
-When END is nil the scanner may traverse the entire accessible buffer."
+When END is nil the scanner may traverse the entire accessible buffer.
+LIMIT-ONLY skips refreshing the scanner's temporary property lookup."
   (let ((tick (buffer-chars-modified-tick))
         (parse-sexp-lookup-properties t))
     ;; GNU syntax.c calls the vendored helper with the position just after
@@ -6221,15 +6222,16 @@ When END is nil the scanner may traverse the entire accessible buffer."
     (when (and nelisp--syntax-propertize-limit
                (<= nelisp--syntax-propertize-limit pos))
       (error "internal--syntax-propertize did not move syntax-propertize--done")))
-  (setq parse-sexp-lookup-properties
-        (if end
-            (nelisp-syntax-table-properties-p
-             nil pos (min end (or nelisp--syntax-propertize-limit end)))
-          (nelisp-syntax-table-properties-p)))
-  (when nelisp--syntax-plain-ascii
-    (setq nelisp--syntax-plain-ascii
-          (and (not parse-sexp-lookup-properties)
-               (nelisp--syntax-scan-ascii (syntax-table))))))
+  (unless limit-only
+    (setq parse-sexp-lookup-properties
+          (if end
+              (nelisp-syntax-table-properties-p
+               nil pos (min end (or nelisp--syntax-propertize-limit end)))
+            (nelisp-syntax-table-properties-p)))
+    (when nelisp--syntax-plain-ascii
+      (setq nelisp--syntax-plain-ascii
+            (and (not parse-sexp-lookup-properties)
+                 (nelisp--syntax-scan-ascii (syntax-table)))))))
 
 (defun nelisp--syntax-propertize-step (pos)
   "Propertize for a syntax read at POS and return the new pending position.
@@ -6238,7 +6240,7 @@ the caller's `parse-sexp-lookup-properties' and match data are kept."
   (let ((nelisp--syntax-propertize-limit nil)
         (parse-sexp-lookup-properties t)
         (nelisp--syntax-plain-ascii nil))
-    (save-match-data (nelisp--syntax-propertize-at pos))
+    (save-match-data (nelisp--syntax-propertize-at pos nil t))
     nelisp--syntax-propertize-limit))
 
 (defun nelisp--syntax-ready-before (pos)
