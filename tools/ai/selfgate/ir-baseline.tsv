@@ -523,3 +523,8 @@ rx-ja-class	100	12265	verify
 str-mb-aref-walk	2000	4777	verify
 fill-paragraph-ja	8	22404173	verify
 forward-sentence	100	376333	verify
+# Round three direct editing controls on accepted 57680ac18, Callgrind.
+type1-direct-delete-elisp	200	621869	verify
+type1-direct-newline-elisp	200	1154615	verify
+type1-direct-newline-fundamental	200	357278	verify
+type1-direct-kill-yank-fundamental	200	787059	verify
