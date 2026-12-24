@@ -1006,10 +1006,10 @@ while IFS='|' read -r gate file expr what scope; do
   fi
   if [ -n "$shard_budget" ]; then
     row_worst=$(row_worst_case "$gate" "$file")
-    # A row with a measured time is charged three times that (at least 600 s)
+    # A row with a measured time is charged twice that (at least 600 s)
     # when this is less than the estimate of its class.
     row_measured=$(LC_ALL=C awk -F'\t' -v key="$(sed -n "${row_index}p" "$row_keys_file")" \
-      '!/^#/ && key != "" && $1 == key { m = 3 * $2; print (m < 600 ? 600 : m); exit }' \
+      '!/^#/ && key != "" && $1 == key { m = 2 * $2; print (m < 600 ? 600 : m); exit }' \
       tools/gate-mutation-weights.txt 2>/dev/null || true)
     if [ -n "$row_measured" ] && [ "$row_measured" -lt "$row_worst" ]; then row_worst=$row_measured; fi
     # Per-row check, no latch: an expensive row that does not fit must not
