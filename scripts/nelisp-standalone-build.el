@@ -1135,8 +1135,9 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; compaction epoch; from +64 those of `looking-at'. String entry state
      ;; includes a private refill flag at +368 and a write generation at +376.
      ;; Reference cache words start at +384, then the looking-at-p references.
-     ;; Buffer entry state follows at +424. Zero-fresh on start.
-     512
+     ;; Buffer entry state follows at +424 and replacement context at +512.
+     ;; Zero-fresh on start.
+     520
      ;; Write masks indexed by a hash of each watched cons address.
      (ash 1 nelisp-standalone--fx-cons-filter-bits)
      ;; FX table storage validated and watched for a structural epoch.
@@ -15586,6 +15587,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "re-search-backward") :word . (nl_rxbuf_w args env 1))
     ((:lit "string-match") :word . (nl_rxsm_w args env 0))
     ((:lit "string-match-p") :word . (nl_rxsm_w args env 1))
+    ((:lit "nelisp--replace-match-same-capture") :word . (nl_rxreplace_w args env))
     ((:lit "nelisp--gb-overwrite") :word . (nl_gb_wprim_w 78 args env))
     ((:lit "nelisp--gb-insert-file") :word . (nl_gb_wprim_w 81 args env))
     ;; Private fixture for the opaque byte-code object storage tests. This
@@ -26589,9 +26591,13 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                            (if (>= n (+ (shl (vector-len caps) 2) 1)) (seq (ptr-write-u64 slot 0 3) 0)
                              (let* ((ent (ptr-read-u64 (+ (nl_word_payload caps) 8) (* (sar n 2) 8))))
                                (if (= ent 3) (seq (ptr-write-u64 slot 0 3) 0)
-                                 (if (= (logand ent 7) 2)
-                                     (seq (ptr-write-u64 slot 0 (ptr-read-u64 (- ent 2) (if (= opcode 148) 0 8))) 0)
-                                   -1))))
+                                 (if (= (logand ent 3) 1)
+                                     (seq (ptr-write-u64 slot 0 (if (= opcode 148)
+                                                                    (nl_rxentry_span_start ent)
+                                                                  (nl_rxentry_span_end ent))) 0)
+                                   (if (= (logand ent 7) 2)
+                                       (seq (ptr-write-u64 slot 0 (ptr-read-u64 (- ent 2) (if (= opcode 148) 0 8))) 0)
+                                     -1)))))
                          -1)))))))))))
 ;; flprim1: set-marker (opcode 147) on a fixnum position in the marker's own buffer.
     ;; The buffer must be the marker's current buffer (the explicit argument, or the
@@ -50523,6 +50529,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
               nelisp--re-search-backward-words re-search-backward)
     ((2 . 4) nelisp--string-match-words string-match)
     ((2 . 3) nelisp--string-match-p-words string-match-p)
+    ((1 . 1) nelisp--replace-match-same-capture)
     ((0 . many)
       * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
@@ -57984,7 +57991,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; match state
     "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at" "nelisp--looking-at-p-words" "nelisp--string-match-words"
     "nelisp--re-search-forward-words" "nelisp--re-search-backward-words"
-    "nelisp--string-match-p-words"
+    "nelisp--string-match-p-words" "nelisp--replace-match-same-capture"
     ;; List search hot paths
     "memq" "member" "assq" "assoc" "rassoc" "rassq" "alist-get" "assoc-string"
     "try-completion" "all-completions" "test-completion" "unintern" "obarrayp"

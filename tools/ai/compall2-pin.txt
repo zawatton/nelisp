@@ -427,3 +427,4 @@ nelisp--copy-file-times
 nelisp-backtrace--hidden-p
 nelisp-backtrace--select
 backtrace-frame--internal
+nlre--caps-vector
