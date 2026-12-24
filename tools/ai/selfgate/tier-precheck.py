@@ -125,6 +125,22 @@ def hot_new_callees(head, where, callees, pinned, tiers, allow, cells, known):
     return out
 
 
+def evidence_bounds():
+    """The startup evidence bound lives in two files; both must agree.
+    2026-12-24: only one was raised, and a start without the dump could not
+    load native code."""
+    found = {}
+    for path in ('lisp/nelisp-native-rooted-startup-evidence.el',
+                 'templates/nelisp-native-rooted-abi-proof.el.in'):
+        with open(path, encoding='utf-8') as handle:
+            found[path] = re.findall(r'\(unless \(and \(<= nodes (\d+)\)', handle.read())
+    values = {v for vs in found.values() for v in vs}
+    if len(values) == 1 and all(found.values()):
+        return True
+    print(f'tier-precheck: FAIL root evidence node bounds differ: {found}', file=sys.stderr)
+    return False
+
+
 def main():
     if len(sys.argv) != 2:
         print('usage: tier-precheck.py BASE_REF', file=sys.stderr)
@@ -218,6 +234,8 @@ def main():
         print(f'tier-precheck: FAIL {len(suspects)} suspect(s): new/changed callee without a bytecode cell or pin '
               'called from a native/bytecode/pinned caller (add a pin or fixture cell, or list it in tier-allow.txt with a reason)',
               file=sys.stderr)
+        return 1
+    if not evidence_bounds():
         return 1
     print(f'tier-precheck: PASS callees checked={len(callees)} base={base}')
     return 0
