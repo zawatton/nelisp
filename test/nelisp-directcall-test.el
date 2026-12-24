@@ -20,11 +20,15 @@ Walks list tails in a loop, so long bodies do not exhaust the eval depth."
     (or found (eq form symbol))))
 
 (defvar ndc--descriptors nil)
+(defvar ndc--token-ids nil)
 
 (defun ndc--host (form)
   "Adapt IR syntax/truth and raw shifts, retaining the production algorithm."
   (cond ((atom form) form)
-        ((eq (car form) 'data-addr) 'ndc--descriptors)
+        ((eq (car form) 'data-addr)
+         (if (eq (cadr form) 'nl_directcall_token_ids)
+             'ndc--token-ids
+           'ndc--descriptors))
         ;; Binding initialisers are code too (cbfast: `sar', 0/1 truth).
         ((memq (car form) '(let let*))
          (cons (car form)
@@ -51,11 +55,15 @@ Walks list tails in a loop, so long bodies do not exhaust the eval depth."
   (should (fboundp 'nelisp-standalone--directcall-defuns))
   (let* ((forms (nelisp-standalone--directcall-defuns))
          (ndc--descriptors (nth 2 (cl-find-if (lambda (f) (eq (car f) 'data-blob)) forms)))
+         (ndc--token-ids (nth 2 (cl-find 'nl_directcall_token_ids forms :key #'cadr)))
          (defs (cl-remove-if-not (lambda (f) (eq (car f) 'defun)) forms))
          (old (mapcar (lambda (f) (cons (cadr f) (and (fboundp (cadr f))
                                                      (symbol-function (cadr f))))) defs)))
     (unwind-protect
-        (cl-letf (((symbol-function 'heap-read-u32)
+        (cl-letf (((symbol-function 'ptr-read-u16)
+                   (lambda (table offset)
+                     (logior (aref table offset) (ash (aref table (1+ offset)) 8))))
+                  ((symbol-function 'heap-read-u32)
                    (lambda (table offset)
                      (let ((v 0))
                        (dotimes (i 4 v)

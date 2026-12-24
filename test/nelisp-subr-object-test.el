@@ -82,6 +82,12 @@
          (should (= (nl_directcall_id 41006 1 0) 114))
          (should (= (nl_directcall_id 41006 1 255) 114))
          (should (= (nl_directcall_id 41006 1 256) 0))
+         ;; The token table preserves both negative and regexp IDs.
+         (dolist (entry '(("length" 1 -16) ("nelisp--string-match-p-words" 2 390)
+                          ("nelisp--re-search-backward-words" 1 395)))
+           (let ((desc (nelisp-standalone--subr-desc (nth 0 entry))))
+             (puthash 43000 (+ 20 (ash desc 8)) mem)
+             (should (= (nl_directcall_id 43006 1 (nth 1 entry)) (nth 2 entry)))))
          ;; another object kind declines.
          (should (= (nl_directcall_id 42006 1 1) 0))
          ;; the descriptor is never read for a negative count.
