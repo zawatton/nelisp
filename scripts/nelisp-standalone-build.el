@@ -74113,17 +74113,17 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                              (seq (wf_write_nil out) 0))))))
                  (seq (nl_root_release env mark) status))))))))))
 
-(defun nl_native_limple_subr_v2 (env bank target indexes argc result)
-  (if (= argc -1) 4 ; assignment capability probe, outside the plan's arity range
-    (if (/= (shr indexes 56) 0)
-        (nl_native_limple_set_v2 env bank target indexes argc result)
-      (if (= (ptr-read-u64 target 16) 0) 3
-        (nl_native_limple_cached_subr_v2 env bank target indexes argc result)))))
-
 ;; Borrow the already-published boxed bank. Pack exactly one precise argv
 ;; frame at this safepoint, with no intermediate boxed argument copies or
 ;; per-operand pin authentication. The generated caller has guarded TARGET.
-(defun nl_native_limple_cached_subr_v2 (env bank target indexes argc result)
+;; ARGC -1 is the assignment capability probe, outside the plan's arity range;
+;; the top byte of INDEXES marks an assignment.  One body: a separate entry
+;; that only passes six arguments on costs every primitive call 32 instructions.
+(defun nl_native_limple_subr_v2 (env bank target indexes argc result)
+ (if (= argc -1) 4
+ (if (/= (shr indexes 56) 0)
+     (nl_native_limple_set_v2 env bank target indexes argc result)
+ (if (= (ptr-read-u64 target 16) 0) 3
   (let* ((fn (ptr-read-u64 target 8))
          (entry (ptr-read-u64 target 16))
          (operator (ptr-read-u64 target 24))
@@ -74147,13 +74147,13 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
         (if (= roots 0) 3
           (let* ((argv (+ roots 8))
                  (out (+ bank (* result 32)))
-                 (remaining indexes) (i 0))
+                 (remaining indexes) (slot argv)
+                 (end (+ argv (* argc 8))))
             (seq
-             (while (< i argc)
-               (nl_val_clone_into (+ bank (* (logand remaining 255) 32))
-                                  (+ argv (* i 8)))
+             (while (< slot end)
+               (nl_val_clone_into (+ bank (* (logand remaining 255) 32)) slot)
                (setq remaining (shr remaining 8))
-               (setq i (+ i 1)))
+               (setq slot (+ slot 8)))
              (let* ((frame (nl_n4_push_words env operator argv argc))
                     (status
                      (if (= frame 0) 3
@@ -74167,7 +74167,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                                 (nl_native_limple_take_exit_v2 out result)
                               (seq (ptr-write-u64 roots 0 word)
                                    (wf_word_store_out out word) 0))))))))
-               (seq (nl_root_release env mark) status)))))))))
+               (seq (nl_root_release env mark) status))))))))))))
 
 ;; The LIMPLE loader owns TARGET, which pairs an authenticated code entry
 ;; with its registered subr. Generated callers check the live function WORD
