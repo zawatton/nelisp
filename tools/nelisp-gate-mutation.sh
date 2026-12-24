@@ -1294,7 +1294,7 @@ while IFS='|' read -r gate file expr what scope; do
       echo "  $gate: SKIP (gate not runnable on this host: $skip_after)"
       skipped=$((skipped+1))
     else
-      echo "  $gate: STAYED GREEN BY SKIPPING once the defect landed -- the clean tree does not skip for the same reason, so the injection itself trips the skip path and hides behind it ($what)"
+      echo "  $gate: STAYED GREEN BY SKIPPING once the defect landed -- the clean tree does not skip for the same reason, so the injection itself trips the skip path and hides behind it ($what); skip reason: $skip_after"
       failed=$((failed+1))
     fi
     rm -f "$backup"

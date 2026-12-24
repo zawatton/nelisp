@@ -81003,27 +81003,16 @@ contract."
                "(200) (511) (56) (10))\n")))
       (error "Doc 200 numeric reader literals exit=%S stdout=%S"
              rc reader-literals))
-    (dolist (mixed (list "\"\\310あ\"" "\"あ\\310\""))
-      (let ((stderr-file (make-temp-file "nelisp-doc200-reader-stderr-"))
-            (stderr-text nil))
-        (unwind-protect
-            (progn
-              (with-temp-buffer
-                (setq rc
-                      (call-process nelisp-standalone--reader-out nil
-                                    (list t stderr-file) nil
-                                    "--eval" mixed)))
-              (with-temp-buffer
-                (insert-file-contents stderr-file)
-                (setq stderr-text (buffer-string)))
-              (unless
-                  (and (= rc 1)
-                       (string-match-p
-                        "nelisp-raw-byte-unrepresentable" stderr-text))
-                (error "Doc 200 mixed reader literal %S exit=%S stderr=%S"
-                       mixed rc stderr-text)))
-          (when (file-exists-p stderr-file)
-            (delete-file stderr-file)))))))
+    ;; A literal mixing a raw byte with a multibyte character holds the raw
+    ;; byte as an eight-bit character; the values are GNU Emacs 31.1's.
+    (dolist (mixed '(("(append \"\\310あ\" nil)" . "(4194248 12354)\n")
+                     ("(append \"あ\\310\" nil)" . "(12354 4194248)\n")))
+      (with-temp-buffer
+        (setq rc (call-process nelisp-standalone--reader-out nil t nil
+                               "--eval" (car mixed)))
+        (unless (and (= rc 0) (equal (buffer-string) (cdr mixed)))
+          (error "Doc 200 mixed reader literal %S exit=%S output=%S"
+                 (car mixed) rc (buffer-string)))))))
 
 (defun nelisp-standalone--reader-eq-identity-smoke ()
   "Assert Doc 201 §6.17: `eq' is identity for strings and the eq-family
@@ -82758,8 +82747,10 @@ the saved stack top instead of leaking a root entry."
           ;; invariant it exists to prove.  Lowering the allocation-debt
           ;; floor (debug-switch 30, tried at 64 KiB / 1 MiB / 16 MiB) did
           ;; not make it fire at 200k either, so the iteration count is what
-          ;; has to move.  Every other target keeps 200000 exactly.
-          (if (eq (nelisp-standalone-arena-rewrite-target) 'macos-aarch64) 2000000 200000))
+          ;; has to move.  2026-12-25: Linux needs it as well now that the limit
+          ;; follows `gc-cons-threshold' and the live size: 0 collections at
+          ;; 200k, 2 at 1M, 5 at 3M (3.7 s and 4.8 s wall).
+          2000000)
          (src
           (concat
            "(progn\n"
