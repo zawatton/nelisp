@@ -7116,10 +7116,17 @@ of STRING.  Sets `nlre--match-data' as usual."
       r)))
 
 (defun nlre--caps-vector (caps)
-  "Materialize packed whole-match CAPS for consumers needing a vector."
-  (if (fixnump caps)
-      (vector (cons (ash caps -31) (logand caps #x7fffffff)))
-    caps))
+  "Return the capture vector as pairs of positions."
+  (cond
+   ((fixnump caps) (vector (cons (ash caps -31) (logand caps #x7fffffff))))
+   ((and (vectorp caps) (> (length caps) 0) (fixnump (aref caps 0)))
+    (let* ((n (length caps)) (result (make-vector n nil)) (i 0))
+      (while (< i n)
+        (let ((span (aref caps i)))
+          (when span (aset result i (cons (ash span -31) (logand span #x7fffffff)))))
+        (setq i (1+ i)))
+      result))
+   (t caps)))
 
 (defun nlre-match-beginning (n)
   (unless (fixnump n)
@@ -7128,7 +7135,8 @@ of STRING.  Sets `nlre--match-data' as usual."
   (if (fixnump nlre--last-caps)
       (and (= n 0) (ash nlre--last-caps -31))
     (and nlre--last-caps (< n (length nlre--last-caps))
-         (let ((c (aref nlre--last-caps n))) (and c (car c))))))
+         (let ((c (aref nlre--last-caps n)))
+           (if (fixnump c) (ash c -31) (car c))))))
 
 (defun nlre-match-end (n)
   (unless (fixnump n)
@@ -7137,7 +7145,8 @@ of STRING.  Sets `nlre--match-data' as usual."
   (if (fixnump nlre--last-caps)
       (and (= n 0) (logand nlre--last-caps #x7fffffff))
     (and nlre--last-caps (< n (length nlre--last-caps))
-         (let ((c (aref nlre--last-caps n))) (and c (cdr c))))))
+         (let ((c (aref nlre--last-caps n)))
+           (if (fixnump c) (logand c #x7fffffff) (cdr c))))))
 
 (defun nlre--reuse-list (reuse data)
   (if (not (consp reuse)) data
@@ -7205,8 +7214,7 @@ of STRING.  Sets `nlre--match-data' as usual."
         (t nil)))))
 
 (defun nlre--caps-offset (offset)
-  (when (fixnump nlre--last-caps)
-    (setq nlre--last-caps (nlre--caps-vector nlre--last-caps)))
+  (setq nlre--last-caps (nlre--caps-vector nlre--last-caps))
   (let ((i 0) (n (length nlre--last-caps)))
     (while (< i n)
       (let ((span (aref nlre--last-caps i)))

@@ -466,3 +466,4 @@ nelisp--json-insert-bytes	native-review	Minimal native surface clause 1: copy th
 nelisp--looking-at-p-words	native-must-stay	Clause 2: a resolved predicate call uses the matcher word entry while retaining normal evaluator dispatch on decline.
 nelisp--re-search-forward-words	native-must-stay	Clause 2: evaluator word entry for a resolved search with ordinary evaluator dispatch on decline.
 nelisp--re-search-backward-words	native-must-stay	Clause 2: evaluator word entry for a resolved search with ordinary evaluator dispatch on decline.
+nelisp--replace-match-same-capture	native-review	Minimal native surface clause 1 (tagged capture register and gap-buffer access for replacing a span with identical text).

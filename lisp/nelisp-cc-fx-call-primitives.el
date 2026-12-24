@@ -2475,7 +2475,9 @@
               (if (= s 3) (setq out (nl_md_span 3 3 out))
                 (if (= (logand s 7) 2)
                     (setq out (nl_md_span (ptr-read-u64 (- s 2) 0) (ptr-read-u64 (- s 2) 8) out))
-                  (seq (setq out 0) (setq i 0)))))))
+                  (if (= (logand s 3) 1)
+                      (setq out (nl_md_span (nl_rxentry_span_start s) (nl_rxentry_span_end s) out))
+                    (seq (setq out 0) (setq i 0))))))))
          out)))
     ;; The number of registers of vector CAPS without its trailing nils.
     (defun nl_md_count (caps)
@@ -2507,8 +2509,9 @@
              (seq
               (setq i (+ i 1))
               (if (= s 3) 0
-                (if (if (= (logand s 7) 2)
-                        (= (logand (logand (ptr-read-u64 (- s 2) 0) (ptr-read-u64 (- s 2) 8)) 3) 1) 0)
+                (if (if (= (logand s 3) 1) 1
+                      (if (= (logand s 7) 2)
+                          (= (logand (logand (ptr-read-u64 (- s 2) 0) (ptr-read-u64 (- s 2) 8)) 3) 1) 0))
                     (setq k (+ k 1))
                   (seq (setq k -1) (setq i n)))))))
          k)))
@@ -2543,8 +2546,11 @@
             (setq i (- i 1))
             (let* ((s (ptr-read-u64 (- caps 6) (+ 8 (* i 8)))))
               (if (= s 3) (setq out (nl_md_span 3 3 out))
-                (setq out (nl_md_markers buffer table (ptr-read-u64 (- s 2) 0)
-                                         (ptr-read-u64 (- s 2) 8) out))))))
+                (if (= (logand s 3) 1)
+                    (setq out (nl_md_markers buffer table
+                                             (nl_rxentry_span_start s) (nl_rxentry_span_end s) out))
+                  (setq out (nl_md_markers buffer table (ptr-read-u64 (- s 2) 0)
+                                           (ptr-read-u64 (- s 2) 8) out)))))))
          out)))
     ;; The marker list for CAPS and BUFFER, or 0 with nothing done.
     (defun nl_md_marked (caps buffer)
@@ -2967,6 +2973,16 @@
              (ptr-write-u64 name 8 8315737774265412980)
              (ptr-write-u64 name 16 431315969581)
              (nl_smd_word name 21))))
+    (defun nl_rxreplace_context_symbol (_pad)
+      (let* ((name (alloc-bytes 48 1)))
+        (seq
+         (ptr-write-u64 name 0 8458373023767031141)
+         (ptr-write-u64 name 8 7599087893589878374)
+         (ptr-write-u64 name 16 8227282068072658028)
+         (ptr-write-u64 name 24 7867055601596788837)
+         (ptr-write-u64 name 32 7957688113262982241)
+         (ptr-write-u64 name 40 1954047348)
+         (nl_smd_word name 44))))
     (defun nl_la_refetch (_pad)
       (seq
              (ptr-write-u64 (data-addr nl_smd_cache) 72 (nl_la_name0 0))
@@ -3021,6 +3037,7 @@
              (ptr-write-u64 (data-addr nl_smd_cache) 488 (nl_rxbuf_std_cache_symbol 0))
              (ptr-write-u64 (data-addr nl_smd_cache) 496 (nl_rxbuf_class_cache_symbol 0))
              (ptr-write-u64 (data-addr nl_smd_cache) 504 (nl_rxbuf_fold_class_cache_symbol 0))
+             (ptr-write-u64 (data-addr nl_smd_cache) 512 (nl_rxreplace_context_symbol 0))
              (ptr-write-u64 (data-addr nl_smd_cache) 64 (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
              1))
     (defun nl_la_symbols (_pad)
@@ -3029,13 +3046,19 @@
                (heap-read-u64 (data-addr nl_mxcache_epoch) 0)))
           1
         (nl_la_refetch 0)))
-    ;; The value word of cached symbol I.
-    (defun nl_la_value (env i)
-      (let* ((sym (ptr-read-u64 (data-addr nl_smd_cache) (+ 72 (* 8 i))))
-             (plain (logand (ptr-read-u64 (- sym 6) 0) 831)))
+    (defun nl_rxentry_value (env sym)
+      (let* ((plain (logand (ptr-read-u64 (- sym 6) 0) 831)))
         (if (if (= plain 4) 1 (= plain 16))
             (ptr-read-u64 sym 10)
           (nl_sym_find_value_general_w env sym))))
+    ;; The value word of cached symbol I.
+    (defun nl_la_value (env i)
+      (nl_rxentry_value env (ptr-read-u64 (data-addr nl_smd_cache) (+ 72 (* 8 i)))))
+    ;; Two fixnum positions in one fixnum word.
+    (defun nl_rxentry_span_start (word)
+      (+ (* (shr (sar word 2) 31) 4) 1))
+    (defun nl_rxentry_span_end (word)
+      (+ (* (logand (sar word 2) 2147483647) 4) 1))
     ;; 1 when W is a vector word.
     (defun nl_la_vector_p (w)
       (if (= (logand w 7) 6) (if (= (logand (ptr-read-u64 (- w 6) 0) 63) 8) 1 0) 0))
@@ -3093,15 +3116,44 @@
                                (nelisp_cons_construct_w (+ s bias) (+ e bias) 0)))
               (setq i (+ i 1)))))
          (+ box 6))))
+    ;; Buffer registers use one fixnum per participating group. The existing
+    ;; vector is immutable and can be reused when every capture is unchanged.
+    (defun nl_rxentry_packed_caps (caps n old)
+      (let* ((same (if (= (nl_la_vector_p old) 1) (= (nl_vector_length old) n) 0))
+             (i 0) (span 3) (answer old))
+        (seq
+         (while (< i n)
+           (let* ((start (ptr-read-u64 caps (+ 2 (* i 16))))
+                  (end (ptr-read-u64 caps (+ 10 (* i 16)))))
+             (seq
+              (setq span (if (< start 0) 3
+                           (+ (* (+ (* (+ (sar start 2) 1) 2147483648) (+ (sar end 2) 1)) 4) 1)))
+              (if (if (= same 1) (= span (ptr-read-u64 old (+ 2 (* i 8)))) 0) 0
+                (seq
+                 (if (= answer old)
+                     (seq (setq answer (+ (alloc-bytes (+ 8 (* n 8)) 8) 6))
+                          (ptr-write-u64 (- answer 6) 0 (+ 8 (* n 256)))
+                          (let* ((j 0))
+                            (while (< j i)
+                              (seq (ptr-write-u64 answer (+ 2 (* j 8)) (ptr-read-u64 old (+ 2 (* j 8))))
+                                   (setq j (+ j 1))))))
+                   0)
+                 (setq same 0)
+                 (ptr-write-u64 answer (+ 2 (* i 8)) span)))
+              (setq i (+ i 1)))))
+         answer)))
     ;; Store the registers of hit R; 7, or 0 with nothing done.
     (defun nl_la_publish (env r ng chars caps buffer)
       (let* ((caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
              (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8)))
         (if (if (= (nl_smd_plain_p caps-sym) 1) (= (nl_smd_plain_p buf-sym) 1) 0)
-            (let* ((capture-word
-                    (if (if (= ng 1) (< chars 1073741824) 0)
-                        (+ (* (+ r 2147483649) 4) 1)
-                      (nl_la_caps caps ng 4))))
+            ;; The final 1-based position must fit in 30 bits, including
+            ;; an empty match just beyond the last character.
+            (let* ((small (< chars 1073741823))
+                   (capture-word
+                    (if (= small 0) (nl_la_caps caps ng 4)
+                      (if (= ng 1) (+ (* (+ r 2147483649) 4) 1)
+                        (nl_rxentry_packed_caps caps ng (ptr-read-u64 caps-sym 10))))))
               (seq
                (if (= (ptr-read-u64 caps-sym 10) capture-word) 0
                  (nl_sym_set_w env caps-sym capture-word))
@@ -3720,6 +3772,82 @@
                          (if (= program 0) 2
                            (if (= program 3) 0
                              (nl_rxbuf_run program record start clip noerror backward env))))))))))))
+    ;; Replace a capture with identical, unpropertized text on a plain buffer.
+    ;; The range and the remaining registers must survive the normal change
+    ;; adjustment. Move the gap and account for both halves of the replacement
+    ;; in the modified tick (one modification covering twice the span length).
+    (defun nl_rxreplace_registers_p (caps n lo hi)
+      (let* ((i 1) (ok 1))
+        (seq
+         (while (and (= ok 1) (< i n))
+           (let* ((span (ptr-read-u64 caps (+ 2 (* i 8)))))
+             (seq
+              (if (= span 3) 0
+                (if (/= (logand span 3) 1) (setq ok 0)
+                  (let* ((start (nl_rxentry_span_start span)) (end (nl_rxentry_span_end span)))
+                    (if (or (and (> start lo) (< start hi)) (and (> end lo) (< end hi)))
+                        (setq ok 0) 0))))
+              (setq i (+ i 1)))))
+         ok)))
+    (defun nl_rxreplace_write (record caps index)
+      (let* ((r (- record 6)) (n (nl_vector_length caps))
+             (span (ptr-read-u64 caps 2))
+             (start (nl_rxentry_span_start span)) (end (nl_rxentry_span_end span))
+             (from (- (sar start 2) 1)) (to (- (sar end 2) 1))
+             (h (nl_gb_ok r)))
+        (if (or (= h 0) (>= index n) (/= (logand span 3) 1)
+                (/= (ptr-read-u64 caps (+ 2 (* index 8))) span)
+                (< from 0) (>= from to) (> to (sar (ptr-read-u64 r 120) 2))
+                (/= (ptr-read-u64 r 64) 3) (/= (ptr-read-u64 r 72) 3)
+                (/= (ptr-read-u64 r 40) 7) (/= (logand (ptr-read-u64 r 96) 3) 1)
+                (= (nl_rxreplace_registers_p caps n start end) 0)) 3
+          (seq (wf_dirty_escape)
+               (if (= (sar (ptr-read-u64 r 112) 2) to) 0 (nl_gb_move r h to))
+               (ptr-write-u64 r 96 (+ (ptr-read-u64 r 96) (nl_gb_modiff (* 2 (- to from)))))
+               (nl_rxbuf_point r (sar end 2))
+               7))))
+    (defun nl_rxreplace_normal_accessor_p (sym)
+      (if (if (= (logand sym 7) 6) (= (logand (ptr-read-u64 (- sym 6) 0) 63) 4) 0)
+          (= (nl_k23_name (ptr-read-u64 sym 18)) sym)
+        0))
+    (defun nl_rxreplace_cell (env sym)
+      (if (if (= (logand sym 7) 6) (= (logand (ptr-read-u64 (- sym 6) 0) 63) 4) 0)
+          (nl_rxentry_value env sym)
+        0))
+    (defun nl_rxreplace_context_p (env ctx)
+      (if (if (= (nl_la_vector_p ctx) 1) (= (nl_vector_length ctx) 9) 0)
+          (let* ((i 1) (ok (= (nl_rxreplace_cell env (ptr-read-u64 ctx 2)) 7)))
+            (seq
+             (while (and (= ok 1) (< i 7))
+               (seq (setq ok (= (nl_rxreplace_cell env (ptr-read-u64 ctx (+ 2 (* i 8)))) 3))
+                    (setq i (+ i 1))))
+             (and (= ok 1)
+                  (= (nl_rxreplace_normal_accessor_p (ptr-read-u64 ctx 58)) 1)
+                  (= (nl_rxreplace_normal_accessor_p (ptr-read-u64 ctx 66)) 1))))
+        0))
+    (defun nl_rxreplace_w (args env)
+      (let* ((text (wf_arg_word args 0)))
+        (if (or (= (nl_sym_direct_env_p env) 0)
+                (= (m5_string_tag_p (nl_val_tag text)) 0)
+                (/= (m5_strlen text) 2)) 3
+          (let* ((data (nl_bi_strptr text)) (byte (ptr-read-u8 data 1)))
+            (if (or (/= (ptr-read-u8 data 0) 92)
+                    (and (/= byte 38) (or (< byte 49) (> byte 57)))) 3
+              (seq (nl_la_symbols 0)
+                   (let* ((buffer (nl_la_value env 3))
+                          (record (nl_gb_record buffer))
+                          (caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
+                          (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8)))
+                     (if (or (= record 0) (= (nl_smd_plain_p caps-sym) 0)
+                             (= (nl_smd_plain_p buf-sym) 0)
+                             (/= (ptr-read-u64 buf-sym 10) buffer)
+                             (= (nl_rxreplace_context_p env (nl_la_value env 55)) 0)) 3
+                       (let* ((caps (ptr-read-u64 caps-sym 10))
+                              (r (- record 6)))
+                         (if (or (= (nl_la_vector_p caps) 0) (= (nl_vector_length caps) 0)
+                                 (/= (ptr-read-u64 r 48) 3) (/= (ptr-read-u64 r 56) 3)
+                                 (/= (ptr-read-u64 r 80) 3)) 3
+                           (nl_rxreplace_write record caps (if (= byte 38) 0 (- byte 48)))))))))))))
     (defun nl_rxbuf_w (args env backward)
       (let* ((argc (m5_list_len args 0)) (regexp (wf_arg_word args 0))
              (answer (nl_rxbuf_leaf regexp (if (>= argc 2) (wf_arg_word args 1) 3)

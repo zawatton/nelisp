@@ -446,3 +446,4 @@ nelisp--w302-json-parse-reference
 nelisp--w302-json-value
 nelisp--w302-json-build-container
 nelisp--w302-json-encode
+nlre--caps-vector

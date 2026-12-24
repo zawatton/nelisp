@@ -14345,10 +14345,12 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
   "Return the current regexp registers, building fresh output in one pass."
   (let ((caps nlre--last-caps)
         (buffer nlre--last-buffer))
-    (if (or reuse (null caps) (fixnump caps))
-        (if (or reuse (null caps))
-            (nlre-match-data integers reuse reseat)
-          (nelisp--packed-match-data caps integers buffer))
+    (cond
+     ((or reuse (null caps)) (nlre-match-data integers reuse reseat))
+     ((fixnump caps) (nelisp--packed-match-data caps integers buffer))
+     ((and (> (length caps) 0) (fixnump (aref caps 0)))
+      (nlre-match-data integers nil reseat))
+     (t
       (let ((n (length caps))
             (out (and integers buffer (list buffer))))
         (while (and (> n 0) (null (aref caps (1- n))))
@@ -14376,7 +14378,7 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
                                          (record 'nelisp-marker nil 1))))
                             (cons first (cons last out)))
                         (cons nil (cons nil out))))))))
-        out))))
+        out)))))
 
 (defun nelisp-set-marker (marker pos &optional buf)
   "Re-point MARKER at POS, optionally moving it to BUF."
@@ -33463,7 +33465,7 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
                             (nlre-match-beginning n))
                         (and nlre--last-caps (< n (length nlre--last-caps))
                              (let ((span (aref nlre--last-caps n)))
-                               (and span (car span)))))))
+                               (if (fixnump span) (ash span -31) (car span)))))))
                    ((eq name 'match-end)
                     (lambda (n)
                       (if (fixnump nlre--last-caps)
@@ -33472,7 +33474,7 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
                             (nlre-match-end n))
                         (and nlre--last-caps (< n (length nlre--last-caps))
                              (let ((span (aref nlre--last-caps n)))
-                               (and span (cdr span)))))))
+                               (if (fixnump span) (logand span #x7fffffff) (cdr span)))))))
                    (t (symbol-function name)))))
           '(set-marker match-beginning match-end upcase downcase insert)))
 (unless (boundp 'indent-tabs-mode) (defvar indent-tabs-mode t))

@@ -4287,7 +4287,7 @@ representation (UTF-8, raw bytes as two bytes), a unibyte one as its bytes."
   "Move the match registers by CHANGE for a replaced OLD-START..OLD-END.
 The registers are written directly: a round trip through `match-data' and
 `set-match-data' costs more than a short replacement itself."
-  (let ((caps nlre--last-caps))
+  (let ((caps (nlre--caps-vector nlre--last-caps)))
     (cond
      ((vectorp caps)
       (let* ((n (length caps)) (new (make-vector n nil)) (i 0) span start end)
@@ -4396,37 +4396,44 @@ off here.  The registers are read again after the before hooks."
            intervals beg (- new-end end end (- beg))))
         nil))))
 
+(defconst emacs-buffer-builtins--replace-match-context
+  [buffer-undo-list buffer-read-only before-change-functions after-change-functions
+   combine-after-change-calls emacs-buffer-builtins--after-change-buffer
+   emacs-buffer-builtins--indirect-made match-beginning match-end])
+
 (defun emacs-buffer-builtins--replace-match-around
     (newtext &optional fixedcase literal string subexp)
   "`replace-match' with GNU's read-only check, change hooks and match data."
-  (let* ((sub (or subexp 0))
-         (b (and (null string) (match-beginning sub)))
-         (e (and (null string) (match-end sub))))
-    (if (not (and (integerp b) (integerp e)
-                  (<= (point-min) (min b e)) (<= (max b e) (point-max))))
-        (emacs-buffer-builtins--primitive-replace-match
-         newtext fixedcase literal string subexp)
-      (let* ((lo (min b e)) (hi (max b e))
-             ;; A before hook may edit elsewhere; only then measure the whole
-             ;; buffer, else point ends HI plus the size change.
-             (size (and before-change-functions (buffer-size))))
-        (emacs-buffer-builtins--barf-if-buffer-read-only lo (if (= lo hi) nil hi))
-        ;; replace_range notifies once: before-change for the match, then
-        ;; after-change for the replacement with the match's old length.
-        (when before-change-functions
-          (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi))
-        (prog1 (let ((inhibit-modification-hooks t))
-                 (prog1 (emacs-buffer-builtins--replace-recording
-                         sub newtext fixedcase literal subexp)
-                   (setq size (if size (- (buffer-size) size) (- (point) hi)))
-                   ;; A packed register holds the whole match, END in its low bits.
-                   (let ((caps nlre--last-caps))
-                     (if (integerp caps)
-                         (unless (= size 0) (setq nlre--last-caps (+ caps size)))
-                       (emacs-buffer-builtins--update-match-data lo hi size)))))
-          (when after-change-functions
-            (emacs-buffer-builtins--run-change-hook
-             'after-change-functions lo (+ hi size) (- hi lo))))))))
+  (unless (and fixedcase (null literal) (null string) (null subexp)
+               (nelisp--replace-match-same-capture newtext))
+    (let* ((sub (or subexp 0))
+           (b (and (null string) (match-beginning sub)))
+           (e (and (null string) (match-end sub))))
+      (if (not (and (integerp b) (integerp e)
+                    (<= (point-min) (min b e)) (<= (max b e) (point-max))))
+          (emacs-buffer-builtins--primitive-replace-match
+           newtext fixedcase literal string subexp)
+        (let* ((lo (min b e)) (hi (max b e))
+               ;; A before hook may edit elsewhere; only then measure the whole
+               ;; buffer, else point ends HI plus the size change.
+               (size (and before-change-functions (buffer-size))))
+          (emacs-buffer-builtins--barf-if-buffer-read-only lo (if (= lo hi) nil hi))
+          ;; replace_range notifies once: before-change for the match, then
+          ;; after-change for the replacement with the match's old length.
+          (when before-change-functions
+            (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi))
+          (prog1 (let ((inhibit-modification-hooks t))
+                   (prog1 (emacs-buffer-builtins--replace-recording
+                           sub newtext fixedcase literal subexp)
+                     (setq size (if size (- (buffer-size) size) (- (point) hi)))
+                     ;; A packed register holds the whole match, END in its low bits.
+                     (let ((caps nlre--last-caps))
+                       (if (integerp caps)
+                           (unless (= size 0) (setq nlre--last-caps (+ caps size)))
+                         (emacs-buffer-builtins--update-match-data lo hi size)))))
+            (when after-change-functions
+              (emacs-buffer-builtins--run-change-hook
+               'after-change-functions lo (+ hi size) (- hi lo)))))))))
 
 ;; A named wrapper, as for `delete-region'; reloading must not wrap twice.
 ;; It is no advice any more, but keeps its name: the native row and tier
