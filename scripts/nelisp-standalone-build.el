@@ -39278,10 +39278,20 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((chars (nl_str_charlen_c sx)))
         (if (or (< target 0) (>= target chars)) -1
           (nl_str_cached_byte_off sx (nl_bi_strptr sx) nb chars target))))
+    ;; A search that moves on line by line lands shortly after the cursor.
+    ;; The bounded walk rejects an end past the string by itself, so that
+    ;; case needs no character count.
     (defun nl_str_sub_byte_off (sx nb target)
-      (let* ((chars (nl_str_charlen_c sx)))
-        (if (or (< target 0) (> target chars)) -1
-          (nl_str_cached_byte_off sx (nl_bi_strptr sx) nb chars target))))
+      (let* ((data (nl_bi_strptr sx))
+             (packed (nl_aref_cache_lookup data nb))
+             (step (if (< packed 0) -1 (- target (/ packed 4294967296)))))
+        (if (if (>= step 0) (< step 256) 0)
+            (nl_str_aref_commit data nb target
+              (nl_u8_cidx_byte_bounded_incl
+               sx (mod packed 4294967296) nb (- target step) target))
+          (let* ((chars (nl_str_charlen_c sx)))
+            (if (or (< target 0) (> target chars)) -1
+              (nl_str_cached_byte_off sx data nb chars target))))))
     ;; decode the codepoint at byte offset BI
     ;; Left shifts are expressed as multiplications: `ash' is not linked into
     ;; the applyfn-reader unit, but `*' is.  <<6 = *64, <<12 = *4096, <<18 = *262144.

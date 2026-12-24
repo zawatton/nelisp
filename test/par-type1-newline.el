@@ -60,9 +60,9 @@
    (let ((saved (symbol-function 'looking-at)) (calls 0))
      (unwind-protect
          (progn
-           (fset 'looking-at (lambda (regexp)
+           (fset 'looking-at (lambda (regexp &optional inhibit)
                                (setq calls (1+ calls))
-                               (funcall saved regexp)))
+                               (funcall saved regexp inhibit)))
            (newline 1)
            calls)
        (fset 'looking-at saved)))))
