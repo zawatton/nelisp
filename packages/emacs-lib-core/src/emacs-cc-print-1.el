@@ -432,7 +432,7 @@ Skip escaped syntax and vertical-bar-quoted symbol names."
       (funcall native object))))
 
 (defun emacs-cc-print-1--prin1-to-string-around
-    (orig object &optional noescape overrides)
+    (orig object &optional noescape overrides native-tried)
   "Preserve managed properties and forward NOESCAPE and OVERRIDES.
 The closure for managed strings lives in
 `emacs-cc-print-1--prin1-to-string-managed': on the standalone VM a
@@ -441,7 +441,7 @@ slower even when it takes the other branch."
   ;; The tagged printer checks the interval marker on each string it emits.
   ;; A successful result also rules out objects needing the sidecar pass,
   ;; so a plain list or vector need only be traversed by the printer.
-  (or (and (not noescape) (not overrides)
+  (or (and (not native-tried) (not noescape) (not overrides)
            (nelisp--native-format "%S" object))
       (emacs-cc-print-1--render-fallback orig object noescape overrides)))
 
@@ -658,8 +658,12 @@ The underlying printer already reads dynamically bound print variables."
   (when more
     (signal 'wrong-number-of-arguments
             (list 'prin1-to-string (+ 3 (length more)))))
-  (emacs-cc-print-1--prin1-to-string-around
-   #'emacs-cc-print-1--native-prin1-to-string object noescape overrides))
+  ;; The tagged printer checks the interval marker on every string it emits.
+  ;; A successful result also rules out a managed-properties traversal.
+  (or (and (not noescape) (not overrides)
+           (nelisp--native-format "%S" object))
+      (emacs-cc-print-1--prin1-to-string-around
+       #'emacs-cc-print-1--native-prin1-to-string object noescape overrides t)))
 
 (defun emacs-cc-print-1--prn-to-string (object escape &optional depth)
   "Native `nelisp--prn-to-string' that prints dead buffers as GNU does."

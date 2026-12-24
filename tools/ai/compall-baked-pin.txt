@@ -537,3 +537,5 @@ emacs-tui-backend--cup
 emacs-tui-backend--emit
 emacs-tui-backend--sgr-from-face
 emacs-tui-backend-canvas-draw-text
+
+emacs-cc-print-1--prin1-to-string
