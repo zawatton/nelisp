@@ -4216,6 +4216,9 @@ loop that searches and then checks the match needs both.")
 (defvar nlre--entry-string-ring (vector 0 nil nil nil nil)
   "Most recent slot followed by four compiled string regexp entries.")
 
+(defvar nlre--entry-buffer-ring (vector 0 nil nil nil nil)
+  "Most recent slot followed by four compiled buffer search entries.")
+
 (defun nlre--nat-syntax-key ()
   (and nlre--syntax-table-reader (funcall nlre--syntax-table-reader)))
 

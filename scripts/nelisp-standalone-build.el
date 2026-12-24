@@ -1135,8 +1135,8 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; compaction epoch; from +64 those of `looking-at'. String entry state
      ;; includes a private refill flag at +368 and a write generation at +376.
      ;; Reference cache words start at +384, then the looking-at-p references.
-     ;; Zero-fresh on start.
-     424
+     ;; Buffer entry state follows at +424. Zero-fresh on start.
+     512
      ;; Write masks indexed by a hash of each watched cons address.
      (ash 1 nelisp-standalone--fx-cons-filter-bits)
      ;; FX table storage validated and watched for a structural epoch.
@@ -15582,6 +15582,8 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "match-data") :word . (nl_md_w args env))
     ((:lit "looking-at") :word . (nl_la_w args env))
     ((:lit "looking-at-p") :word . (nl_la_p_w args env))
+    ((:lit "re-search-forward") :word . (nl_rxbuf_w args env 0))
+    ((:lit "re-search-backward") :word . (nl_rxbuf_w args env 1))
     ((:lit "string-match") :word . (nl_rxsm_w args env 0))
     ((:lit "string-match-p") :word . (nl_rxsm_w args env 1))
     ((:lit "nelisp--gb-overwrite") :word . (nl_gb_wprim_w 78 args env))
@@ -50517,6 +50519,8 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((1 . 1) nelisp--nconc-tail nelisp--looking-at-p-words looking-at-p)
     ((1 . 2)
       nelisp--set-match-data set-match-data nelisp--looking-at looking-at nelisp--profiler-control)
+    ((1 . 4) nelisp--re-search-forward-words re-search-forward
+              nelisp--re-search-backward-words re-search-backward)
     ((2 . 4) nelisp--string-match-words string-match)
     ((2 . 3) nelisp--string-match-p-words string-match-p)
     ((0 . many)
@@ -57979,6 +57983,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--gb-find-nonascii"
     ;; match state
     "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at" "nelisp--looking-at-p-words" "nelisp--string-match-words"
+    "nelisp--re-search-forward-words" "nelisp--re-search-backward-words"
     "nelisp--string-match-p-words"
     ;; List search hot paths
     "memq" "member" "assq" "assoc" "rassoc" "rassq" "alist-get" "assoc-string"
@@ -60667,6 +60672,8 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
             "(when (fboundp 'nelisp--match-data-words)\n  (fset 'nelisp--match-data-reference (symbol-function 'nelisp--match-data))\n  (fset 'match-data (symbol-function 'nelisp--match-data-words)))\n"
             "(when (fboundp 'nelisp--looking-at)\n  (fset 'nelisp--looking-at-reference (symbol-function 'looking-at))\n  (fset 'looking-at (symbol-function 'nelisp--looking-at)))\n"
             "(when (fboundp 'nelisp--looking-at-p-words)\n  (fset 'looking-at-p (symbol-function 'nelisp--looking-at-p-words)))\n"
+            "(when (fboundp 'nelisp--re-search-forward-words)\n  (fset 're-search-forward (symbol-function 'nelisp--re-search-forward-words)))\n"
+            "(when (fboundp 'nelisp--re-search-backward-words)\n  (fset 're-search-backward (symbol-function 'nelisp--re-search-backward-words)))\n"
             (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
             (nelisp-standalone--regexp-split-replace-src)
             ;; fix/small-primitives-parity: `current-time' derived from the
@@ -62040,6 +62047,8 @@ src', defensively, even though that path never actually loads
    ")\n"
    "(when (fboundp 'nelisp--looking-at)\n  (fset 'nelisp--looking-at-reference (symbol-function 'looking-at))\n  (fset 'looking-at (symbol-function 'nelisp--looking-at)))\n"
    "(when (fboundp 'nelisp--looking-at-p-words)\n  (fset 'looking-at-p (symbol-function 'nelisp--looking-at-p-words)))\n"
+   "(when (fboundp 'nelisp--re-search-forward-words)\n  (fset 're-search-forward (symbol-function 'nelisp--re-search-forward-words)))\n"
+   "(when (fboundp 'nelisp--re-search-backward-words)\n  (fset 're-search-backward (symbol-function 'nelisp--re-search-backward-words)))\n"
    "(unless (fboundp 'save-match-data)\n"
    (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
    ")\n"
@@ -63999,6 +64008,8 @@ has none."
     ("nelisp--match-data-words" . "match-data")
     ("nelisp--looking-at" . "looking-at")
     ("nelisp--looking-at-p-words" . "looking-at-p")
+    ("nelisp--re-search-forward-words" . "re-search-forward")
+    ("nelisp--re-search-backward-words" . "re-search-backward")
     ("nelisp--string-match-words" . "string-match")
     ("nelisp--string-match-p-words" . "string-match-p"))
   "(PRIVATE . PUBLIC): builtins installed under PRIVATE whose Subr is named PUBLIC.
@@ -76752,6 +76763,8 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     ;; `looking-at' (`nl_la_leaf').
     ("nelisp--looking-at" 393)
     ("nelisp--looking-at-p-words" 394)
+    ("nelisp--re-search-forward-words" 392)
+    ("nelisp--re-search-backward-words" 395)
     ("nelisp--string-match-words" 391)
     ("nelisp--string-match-p-words" 390)
     ;; Existing native command classifier, shared by every callback caller.
@@ -77312,7 +77325,7 @@ remains the reference. No production hit/fallback counters are emitted."
         ,(if nelisp-standalone--callpath-disabled
              '(if (or (= id 1) (= id 87) (= id 88)
                       (and (>= id 90) (<= id 102))
-                      (and (>= id 123) (<= id 146)) (or (= id 390) (= id 391) (= id 393) (= id 394))) 1 0)
+                      (and (>= id 123) (<= id 146)) (and (>= id 390) (<= id 395))) 1 0)
            (let ((small (apply #'logior
                                (mapcar (lambda (entry) (ash 1 (+ entry 16)))
                                        '(-16 1 3 4 7 10 11))))
@@ -77323,7 +77336,7 @@ remains the reference. No production hit/fallback counters are emitted."
                   (if (< id -16) 0 (logand (shr ,small (+ id 16)) 1))
                 (if (< id 112)
                     (if (< id 87) 0 (logand (shr ,middle (- id 87)) 1))
-                  (if (< id 123) 0 (or (<= id 146) (= id 390) (= id 391) (= id 393) (= id 394))))))))
+                  (if (< id 123) 0 (or (<= id 146) (and (>= id 390) (<= id 395)))))))))
       (defun nl_directcall_length_w (value)
         ;; Count only direct proper lists on the fast path. The checked
         ;; sequence implementation handles cycles, other kinds and errors.
@@ -77354,18 +77367,18 @@ remains the reference. No production hit/fallback counters are emitted."
       (defun nl_regexp_declined (id original base argc env out)
         ;; Resume on the caller's operand words through the reference's
         ;; current dispatch tier. A looking-at memo miss still needs its fill path.
-        (if (if (or (= id 390) (= id 391)) (= (nl_sym_direct_env_p env) 1)
+        (if (if (or (= id 390) (= id 391) (= id 392) (= id 395)) (= (nl_sym_direct_env_p env) 1)
               (if (or (= id 146) (= id 393) (= id 394))
                   (if (= (ptr-read-u64 (data-addr nl_smd_cache) 208) 1)
                       (if (= (nl_sym_direct_env_p env) 1) (/= (nl_smd_symbols 0) 0) 0)
                     0)
                 0))
-            (let* ((prime (if (or (= id 390) (= id 391))
+            (let* ((prime (if (or (= id 390) (= id 391) (= id 392) (= id 395))
                                (ptr-read-u64 (data-addr nl_smd_cache) 368) 0))
                    (known (nl_la_symbols 0))
-                   (reference (ptr-read-u64 (data-addr nl_smd_cache) (if (= id 390) 360 (if (= id 391) 352 (if (= id 394) 400 192)))))
+                   (reference (ptr-read-u64 (data-addr nl_smd_cache) (cond ((= id 390) 360) ((= id 391) 352) ((= id 392) 440) ((= id 394) 400) ((= id 395) 448) (t 192))))
                    (target (ptr-read-u64 (- reference 6) 24))
-                   (box (if (or (= id 390) (= id 391)) (m5_fx_prepared_box target) 0))
+                   (box (if (or (= id 390) (= id 391) (= id 392) (= id 395)) (m5_fx_prepared_box target) 0))
                    (prepared (if (= box 0) 0 (m5_fx_prepared_hit box)))
                    (rec (if (= prepared 0) (m5_fx_covered (nl_cl_unwrap target) argc env 0) prepared))
                    (kind (if (= prepared 0) 5 (ptr-read-u64 box 24))))
@@ -77377,7 +77390,10 @@ remains the reference. No production hit/fallback counters are emitted."
                                      (m5_fx_native_callout_row rec kind original base argc env out arity)
                                    (m5_fx_call_words_entry rec original base argc env 0 out arity kind)))))
                   (if (= status 0)
-                      (seq (if (= prime 1) (nl_rxsm_prime (ptr-read-u64 base 0) env) 0) 0)
+                      (seq (if (= prime 1)
+                               (if (or (= id 392) (= id 395))
+                                   (nl_rxbuf_prime (ptr-read-u64 base 0) env)
+                                 (nl_rxsm_prime (ptr-read-u64 base 0) env)) 0) 0)
                     (if (or (= status -3) (= status -2)) 2 1)))))
           2))
       (defun nl_directcall_match_state (id base argc result env)
@@ -77390,6 +77406,15 @@ remains the reference. No production hit/fallback counters are emitted."
                                       (if (>= argc 3) (ptr-read-u64 base 16) 3)
                                       (if (= argc 4) (ptr-read-u64 base 24) 3)
                                       (if (= id 390) 1 0) env)))
+            (if (or (= word 0) (= word 2))
+                (seq (ptr-write-u64 (data-addr nl_smd_cache) 368 (if (= word 2) 1 0)) -3)
+              (m5_fx_take word result))))
+         ((or (= id 392) (= id 395))
+          (let* ((word (nl_rxbuf_leaf (ptr-read-u64 base 0)
+                                       (if (>= argc 2) (ptr-read-u64 base 8) 3)
+                                       (if (>= argc 3) (ptr-read-u64 base 16) 3)
+                                       (if (>= argc 4) (ptr-read-u64 base 24) 3)
+                                       (if (= id 395) 1 0) env)))
             (if (or (= word 0) (= word 2))
                 (seq (ptr-write-u64 (data-addr nl_smd_cache) 368 (if (= word 2) 1 0)) -3)
               (m5_fx_take word result))))
@@ -78054,7 +78079,7 @@ remains the reference. No production hit/fallback counters are emitted."
            (if (if (and (/= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
                         (or (<= id 114) (= id 116) (and (>= id 122) (<= id 134))
                             (and (>= id 136) (<= id 146))
-                            (and (>= id 221) (<= id 225)) (or (= id 390) (= id 391) (= id 393) (= id 394))))
+                            (and (>= id 221) (<= id 225)) (and (>= id 390) (<= id 395))))
                    (let* ((state (ptr-read-u64 env 176)))
                      (if (= state 0) 0 (< (ptr-read-u64 state 0) 32768)))
                  0)
@@ -78073,7 +78098,7 @@ remains the reference. No production hit/fallback counters are emitted."
                             fast)))
               (if (= st 0) 0
                 (if (= st -3)
-                    (if (or (= id 146) (= id 390) (= id 391) (= id 393) (= id 394))
+                    (if (or (= id 146) (and (>= id 390) (<= id 395)))
                         (nl_regexp_declined id original base argc env out) 2)
                   1)))
             ;; GNU Bcall records call_args directly (bytecode.c:792-797).
@@ -78101,7 +78126,7 @@ remains the reference. No production hit/fallback counters are emitted."
                             fast)))
                   (if (= st -3)
                       (seq (nl_n4_finish_w 0 env 0 frame)
-                           (if (or (= id 146) (= id 390) (= id 391) (= id 393) (= id 394))
+                           (if (or (= id 146) (and (>= id 390) (<= id 395)))
                                (nl_regexp_declined id original base argc env out) 2))
                     (let* ((w (nl_n4_finish_w (if (= st 0) (heap-read-u64 out 0) 0)
                                               env 0 frame)))
@@ -84810,6 +84835,68 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; START remains the upper limit on how far a match may consume.
     ;; re_search_2 subject: no snapshot or window allocation, including a
     ;; match/backreference crossing the gap. GC cannot run inside this VM.
+    (defun m5_rx_gap_byte (data gap skipped position)
+      (ptr-read-u8 data (if (< position gap) position (+ position skipped))))
+    (defun m5_rx_ascii_class_end (map data gap skipped first limit)
+      (let* ((end first) (ok 1))
+        (while (and (< end limit) (= ok 1))
+          (let* ((c (m5_rx_gap_byte data gap skipped end)))
+            (if (if (< c 128) (/= (ptr-read-u8 map c) 0) 0)
+                (setq end (+ end 1))
+              (setq ok 0))))
+        end))
+    (defun m5_rx_ascii_class_registers (caps first end)
+      (seq (ptr-write-u64 caps 2 (nl_imm_int first))
+           (ptr-write-u64 caps 10 (nl_imm_int end))
+           (+ (* first 2147483648) end)))
+    (defun m5_rx_ascii_class_forward (map data gap skipped start bound min max caps)
+      (let* ((i start) (result -1))
+        (while (and (< result 0) (<= (+ i min) bound))
+          (let* ((limit (if (< (+ i max) bound) (+ i max) bound))
+                 (end (m5_rx_ascii_class_end map data gap skipped i limit)))
+            (if (>= (- end i) min)
+                (setq result (m5_rx_ascii_class_registers caps i end))
+              (setq i (+ end 1)))))
+        result))
+    (defun m5_rx_ascii_class_anchored (map data gap skipped start bound min max caps)
+      (let* ((limit (if (< (+ start max) bound) (+ start max) bound))
+             (end (m5_rx_ascii_class_end map data gap skipped start limit)))
+        (if (>= (- end start) min) (m5_rx_ascii_class_registers caps start end) -1)))
+    (defun m5_rx_ascii_class_backward (map data gap skipped start bound min suffix caps)
+      (let* ((i (- start 1)) (result -1))
+        (while (and (< result 0) (>= (- i min) bound))
+          (if (= (m5_rx_gap_byte data gap skipped i) suffix)
+              (let* ((first (- i min)))
+                (if (= (m5_rx_ascii_class_end map data gap skipped first i) i)
+                    (setq result (m5_rx_ascii_class_registers caps first (+ i 1))) 0)) 0)
+          (setq i (- i 1)))
+        result))
+    ;; Two whole programs can run without the general automaton: a greedy
+    ;; ASCII bitmap repeat, and the same repeat followed by a literal byte
+    ;; when searching backwards. A backward search chooses the closest
+    ;; eligible start, so its repeat takes the minimum before the suffix.
+    (defun m5_rx_buffer_ascii_class (pp buffer start bound backward caps)
+      (let* ((r (- buffer 6)) (store (nl_gb_ok r))
+             (bytes (sar (ptr-read-u64 r 152) 2)) (chars (sar (ptr-read-u64 r 120) 2))
+             (entry (m5_rx_w pp 3)))
+        (if (and (/= store 0) (= bytes chars) (= (m5_rx_w pp 1) 1)
+                 (= (logand (m5_rx_w pp 2) 16505) 0) (>= (nl_vector_length caps) 2)
+                 (= (m5_rx_w pp entry) 15) (= (m5_rx_w pp (+ entry 3)) 4)
+                 (= (m5_rx_w pp (+ entry 4)) 0))
+            (let* ((min (m5_rx_w pp (+ entry 1))) (max (m5_rx_w pp (+ entry 2)))
+                   (tail (+ entry 37)) (map (+ pp (* (+ entry 5) 4)))
+                   (data (ptr-read-u64 store 24)) (gap (sar (ptr-read-u64 r 144) 2))
+                   (skipped (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes)))
+              (if (or (= min 0) (< max min)) -2
+                (if (= backward 1)
+                    (if (and (= (m5_rx_w pp tail) 1) (= (m5_rx_w pp (+ tail 2)) 0))
+                      (m5_rx_ascii_class_backward map data gap skipped start bound min
+                                                 (m5_rx_w pp (+ tail 1)) caps) -2)
+                  (if (= (m5_rx_w pp tail) 0)
+                      (if (= backward 2)
+                          (m5_rx_ascii_class_anchored map data gap skipped start bound min max caps)
+                        (m5_rx_ascii_class_forward map data gap skipped start bound min max caps)) -2))))
+          -2)))
     (defun m5_rx_buffer_search (prog buffer start lim flags capw scr env)
       (let* ((hint (nl_gb_record buffer)) (r (if (= hint 0) 0 (- hint 6)))
              (store (if (= r 0) 0 (nl_gb_ok r)))

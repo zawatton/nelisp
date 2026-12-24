@@ -360,6 +360,7 @@ nelisp--display-table-empty-p
 nelisp-buffer--shift-markers-on-delete
 nelisp-buffer--deletion-marker-adjustments
 nelisp--cc03-scan-sexp
+nelisp--cc03-search-args
 nelisp--cc03-scan-lists-forward
 nelisp--cc03-scan-lists-backward
 nelisp--syntax-class
