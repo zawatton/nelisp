@@ -216,13 +216,7 @@ inside BASE's mapped page."
       ;; These strings are shorter than the checkpoint interval.
       (defun nl_str_checkpoint_offset (src _data nb target)
         (nl_u8_cidx_byte_bounded_incl src 0 nb 0 target))
-      ;; Bookkeeping around a mutation; none of it applies to these strings
-      ;; (no views, checkpoint rows, escape counter or code strings).
-      (defun wf_dirty_escape () 1)
-      (defun nl_str_checkpoint_invalidate (bufptr) 0)
       (defun nl_str_view_header (p) 0)
-      (defun wf_vl_code_string_p (sp) 0)
-      (defun wf_vl_trip () 0)
       ,@m5-forms
       ,@bf-aset-forms
       (defun doc200_write_int (slot value)
