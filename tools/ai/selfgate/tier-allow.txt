@@ -118,3 +118,6 @@ nelisp--w302-json-check-list	Retired: the native JSON reader and writer (nelisp-
 nelisp--w302-json-container	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
 nelisp--json-escape	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
 nelisp--json-key	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+emacs-keymap-event-basic-type	No longer called in the image: event-basic-type is now GNU's own definition (native row) instead of an alias of this fallback, so no FX record is made for it.
+emacs-subr-extras-event-basic-type	No longer called in the image: event-basic-type is now GNU's own definition (native row) instead of an alias of this fallback, so no FX record is made for it.
+emacs-subr-extras--split-symbol-modifiers	No longer called in the image: event-basic-type is now GNU's own definition (native row) instead of an alias of this fallback, so no FX record is made for it.

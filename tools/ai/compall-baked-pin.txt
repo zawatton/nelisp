@@ -567,3 +567,8 @@ emacs-cc-json-1--write-gap
 emacs-cc-pgtkfns-3--check-terminal
 emacs-command-loop-builtins--sit-for
 emacs-keymap-builtins--define-key-after
+event-basic-type
+event-modifiers
+nelisp-process-buffer-user-plist
+nelisp-boot-library--map-keymap
+internal-event-symbol-parse-modifiers

@@ -66,7 +66,10 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
       (not (fboundp symbol))))
 
 (when (emacs-keymap-builtins--install-function-p 'event-modifiers)
-  (unless (fboundp 'internal-event-symbol-parse-modifiers)
+  ;; The boot bundle loads that unit's byte code further on; requiring it here
+  ;; would load the source first, and its guarded functions would stay so.
+  (unless (or (fboundp 'internal-event-symbol-parse-modifiers)
+              (boundp 'nelisp-bootstrap-bytecode-directory))
     (require 'emacs-cc-census-buffer-w202))
   (defun event-modifiers (event)
     "Return a list of symbols representing the modifier keys in event EVENT.
@@ -105,7 +108,8 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
   	      (push 'alt list))
   	  list))))))
 (when (emacs-keymap-builtins--install-function-p 'event-basic-type)
-  (unless (fboundp 'internal-event-symbol-parse-modifiers)
+  (unless (or (fboundp 'internal-event-symbol-parse-modifiers)
+              (boundp 'nelisp-bootstrap-bytecode-directory))
     (require 'emacs-cc-census-buffer-w202))
   (defun event-basic-type (event)
     "Return the basic type of the given event (all modifiers removed).
