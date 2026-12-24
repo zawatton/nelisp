@@ -1292,6 +1292,101 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
           (princ "IR-ROW-COMPLETE\n"))
       (funcall (intern (concat "selfgate-" row)) n))))
 
+(when (member (getenv "SELFGATE_ROW")
+              '("fill-region-el" "rx-sentence-end" "rx-ja-class"
+                "str-mb-aref-walk" "fill-paragraph-ja" "forward-sentence"))
+  (defvar selfgate-fill1-subr
+    (expand-file-name "../../../vendor/emacs-lisp/subr.el"
+                      (file-name-directory load-file-name)))
+  (defvar selfgate-fill1-sentence
+    (concat (make-string 59 ?a) ".  Next sentence."))
+  (defvar selfgate-fill1-japanese
+    "日本語の文章を編集するとき、行の途中で改行します。括弧（日本語）や句読点の位置を調べます。")
+
+  (defun selfgate-fill-region-el (n)
+    (let ((sample (with-temp-buffer
+                    (insert-file-contents selfgate-fill1-subr)
+                    (forward-line 200)
+                    (buffer-substring-no-properties (point-min) (point))))
+          (fill-column 70))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (dotimes (_ n)
+          (erase-buffer)
+          (insert sample)
+          (goto-char (point-min))
+          (fill-region (point-min) (point-max))
+          (when (equal sample (buffer-string))
+            (error "fill-region did not edit subr.el")))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rx-sentence-end (n)
+    (let ((regexp (sentence-end))
+          (search (byte-compile
+                   (lambda (regexp bound count)
+                     (dotimes (_ count)
+                       (goto-char (point-min))
+                       (setq selfgate-sink (re-search-forward regexp bound)))))))
+      (with-temp-buffer
+        (insert selfgate-fill1-sentence)
+        (let ((bound (copy-marker (point-max) t)))
+          (funcall search regexp bound 1)
+          (funcall search regexp bound n)
+          (unless (= selfgate-sink 63)
+            (error "Unexpected sentence-end match")))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rx-ja-class (n)
+    (let ((search (byte-compile
+                   (lambda (count)
+                     (dotimes (_ count)
+                       (goto-char (point-min))
+                       (setq selfgate-sink (re-search-forward "[ぁ-ん]+")))))))
+      (with-temp-buffer
+        (insert "日本語あいうえお混在")
+        (goto-char 6)
+        (insert "隙")
+        (delete-char -1)
+        (funcall search 1)
+        (funcall search n)
+        (unless (= selfgate-sink 9)
+          (error "Unexpected hiragana match"))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-str-mb-aref-walk (n)
+    (let ((text (make-string 1000 ?あ))
+          (walk (byte-compile
+                 (lambda (text count)
+                   (let ((i 0) (ch ?あ))
+                     (dotimes (_ count)
+                       (setq ch (aref text i) i (1+ i))
+                       (when (= i 1000) (setq i 0)))
+                     ch)))))
+      (unless (= (funcall walk text n) ?あ)
+        (error "Unexpected multibyte character")))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-fill-paragraph-ja (n)
+    (let ((fill-column 30))
+      (dotimes (_ n)
+        (with-temp-buffer
+          (insert selfgate-fill1-japanese selfgate-fill1-japanese)
+          (goto-char (point-min))
+          (fill-paragraph)
+          (unless (> (count-lines (point-min) (point-max)) 1)
+            (error "fill-paragraph did not wrap Japanese text")))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-forward-sentence (n)
+    (with-temp-buffer
+      (insert selfgate-fill1-sentence)
+      (dotimes (_ n)
+        (goto-char (point-min))
+        (forward-sentence))
+      (when (and (> n 0) (/= (point) 61))
+        (error "Unexpected forward-sentence destination")))
+    (princ "IR-ROW-COMPLETE\n")))
+
 (defun selfgate-tadd (n)
   "Add a list4 timestamp and a one-second list4 timestamp."
   (let ((current-time-list t))

@@ -496,3 +496,11 @@ call1-seq-do	12	7523988	verify
 call1-cl-loop-list	12	6739547	verify
 rxstr-match-data	3000	2219	verify
 rxstr-replace-match	3000	64107	verify
+
+# fill1, measured on the untouched r181 base. The fill-region row measures 200 lines per call.
+fill-region-el	3	798764150	verify
+rx-sentence-end	100	87366	verify
+rx-ja-class	100	12265	verify
+str-mb-aref-walk	2000	4777	verify
+fill-paragraph-ja	8	22404173	verify
+forward-sentence	100	376333	verify
