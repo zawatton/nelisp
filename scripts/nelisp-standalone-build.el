@@ -74116,12 +74116,10 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
  (if (= (ptr-read-u64 target 16) 0) 3
   (let* ((fn (ptr-read-u64 target 8))
          (entry (ptr-read-u64 target 16))
-         (operator (ptr-read-u64 target 24))
-         (offset (ptr-read-u64 fn 10))
          (legacy (ptr-read-u64 fn 2))
          (name (nl_cons_car_word (nl_cons_cdr_word legacy)))
          (mode (logand (ptr-read-u64 env 112) 3145728)))
-    (if (or (= (nl_subr_argv_arity_p fn offset argc) 0)
+    (if (or (= (nl_subr_argv_arity_p fn (ptr-read-u64 fn 10) argc) 0)
             (and (/= mode 0)
                  (or (/= mode 1048576)
                      (and ;; A variable read cannot notify a watcher. Use
@@ -74136,15 +74134,14 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
              (roots (nl_root_frame env (+ argc 1))))
         (if (= roots 0) 3
           (let* ((argv (+ roots 8))
-                 (out (+ bank (* result 32)))
-                 (remaining indexes) (slot argv)
+                 (slot argv)
                  (end (+ argv (* argc 8))))
             (seq
              (while (< slot end)
-               (nl_val_clone_into (+ bank (* (logand remaining 255) 32)) slot)
-               (setq remaining (shr remaining 8))
+               (nl_val_clone_into (+ bank (* (logand indexes 255) 32)) slot)
+               (setq indexes (shr indexes 8))
                (setq slot (+ slot 8)))
-             (let* ((frame (nl_n4_push_words env operator argv argc))
+             (let* ((frame (nl_n4_push_words env (ptr-read-u64 target 24) argv argc))
                     (status
                      (if (= frame 0) 3
                        (let* ((word (call-ptr entry 0 legacy argv env name argc)))
@@ -74154,9 +74151,9 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                             (if (= word 0) 0 (ptr-write-u64 roots 0 word))
                             (setq word (nl_n4_finish_w word env 0 frame))
                             (if (= word 0)
-                                (nl_native_limple_take_exit_v2 out result)
+                                (nl_native_limple_take_exit_v2 (+ bank (* result 32)) result)
                               (seq (ptr-write-u64 roots 0 word)
-                                   (wf_word_store_out out word) 0))))))))
+                                   (wf_word_store_out (+ bank (* result 32)) word) 0))))))))
                (seq (nl_root_release env mark) status))))))))))))
 
 ;; The LIMPLE loader owns TARGET, which pairs an authenticated code entry
