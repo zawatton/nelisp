@@ -556,3 +556,11 @@ emacs-window--apply-buffer-decorations
 emacs-window--decoration-excess
 emacs-cc-indent-1--shown-lines
 emacs-cc-indent-1--past-shown-text
+
+# JSON insertion
+emacs-cc-json-1-insert
+emacs-cc-json-1--insert-native
+emacs-cc-json-1--change
+emacs-cc-json-1--prepare
+emacs-cc-json-1--insert-with-format
+emacs-cc-json-1--write-gap

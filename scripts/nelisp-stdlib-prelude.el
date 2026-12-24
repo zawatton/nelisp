@@ -7155,7 +7155,7 @@ path, which asks for a NUMBER first and only then for an integer."
 ;; are still skipped, which is what makes `(nconc (list 1) nil)' = (1).
 (defun nelisp--w302-json-options (args parse)
   "Validate ARGS and return [OBJECT-TYPE ARRAY-TYPE NULL FALSE]."
-  (unless (= (mod (length args) 2) 0)
+  (unless (= (logand (length args) 1) 0)
     (signal 'wrong-type-argument (list 'plistp args)))
   (let ((options (vector 'hash-table 'array :null :false)) (seen nil))
     (while args
@@ -7360,62 +7360,97 @@ path, which asks for a NUMBER first and only then for an integer."
         (nelisp--w302-json-error state 'json-parse-error)))
     value))
 
-(defun nelisp--w302-json-container (state object)
-  "Read an object or array from STATE according to OBJECT."
-  (nelisp--w302-json-step state)
-  (nelisp--w302-json-space state)
-  (let ((end (if object 125 93)) (items nil) (done nil))
-    (if (eq (nelisp--w302-json-peek state) end)
-        (nelisp--w302-json-step state)
-      (while (not done)
-        (let ((key nil))
-          (when object
-            (unless (eq (nelisp--w302-json-peek state) 34)
-              (nelisp--w302-json-unexpected state))
-            (setq key (nelisp--w302-json-string state))
-            (nelisp--w302-json-space state)
-            (unless (eq (nelisp--w302-json-peek state) 58)
-              (nelisp--w302-json-unexpected state))
-            (nelisp--w302-json-step state))
-          (let ((value (nelisp--w302-json-value state)))
-            (setq items (cons (if object (cons key value) value) items))))
-        (nelisp--w302-json-space state)
-        (cond
-         ((eq (nelisp--w302-json-peek state) end)
-          (nelisp--w302-json-step state) (setq done t))
-         ((eq (nelisp--w302-json-peek state) 44)
-          (nelisp--w302-json-step state) (nelisp--w302-json-space state))
-         (t (nelisp--w302-json-unexpected state)))))
-    (setq items (nreverse items))
-    (let ((options (aref state 2)))
-      (if object
-          (cond
-           ((eq (aref options 0) 'hash-table)
-            (let ((table (make-hash-table :test 'equal :size (length items))))
-              (dolist (pair items) (puthash (car pair) (cdr pair) table))
-              table))
-           ((eq (aref options 0) 'alist)
-            (mapcar (lambda (pair) (cons (intern (car pair)) (cdr pair))) items))
-           (t
-            (let ((plist nil))
-              (dolist (pair items)
-                (setq plist (cons (cdr pair) (cons (intern (concat ":" (car pair))) plist))))
-              (nreverse plist))))
-        (if (eq (aref options 1) 'list) items (vconcat items))))))
+(defun nelisp--w302-json-build-container (items kind)
+  "Build container KIND from the reverse-order ITEMS."
+  (cond
+   ((eq kind 'list) (nreverse items))
+   ((eq kind 'array) (vconcat (nreverse items)))
+   ((eq kind 'hash-table)
+    (let ((table (make-hash-table :test 'equal :size (length items)))
+          (remaining (nreverse items)))
+      (while remaining
+        (let ((pair (car remaining)))
+          (puthash (car pair) (cdr pair) table))
+        (setq remaining (cdr remaining)))
+      table))
+   ((eq kind 'alist) (nreverse items))
+   (t
+    (let (result)
+      (while items
+        (let ((pair (car items)))
+          (setq result (cons (car pair) (cons (cdr pair) result))))
+        (setq items (cdr items)))
+      result))))
 
 (defun nelisp--w302-json-value (state)
-  "Read one JSON value from STATE."
-  (nelisp--w302-json-space state)
-  (let ((c (nelisp--w302-json-peek state)) (options (aref state 2)))
-    (cond
-     ((eq c 34) (nelisp--w302-json-string state))
-     ((eq c 123) (nelisp--w302-json-container state t))
-     ((eq c 91) (nelisp--w302-json-container state nil))
-     ((eq c 116) (nelisp--w302-json-literal state "true" t))
-     ((eq c 102) (nelisp--w302-json-literal state "false" (aref options 3)))
-     ((eq c 110) (nelisp--w302-json-literal state "null" (aref options 2)))
-     ((or (eq c 45) (nelisp--w302-json-digit-p c)) (nelisp--w302-json-number state))
-     (t (nelisp--w302-json-unexpected state)))))
+  "Read one JSON value from STATE, using an explicit container stack."
+  (let ((options (aref state 2))
+        (frames nil) (depth 0) (done nil) (value nil)
+        (read-symbol-shorthands nil))
+    (while (not done)
+      (let* ((frame (car frames))
+             (end (and frame (aref frame 0)))
+             (key nil)
+             (ready t))
+        (when (eq end 125)
+          (nelisp--w302-json-space state)
+          (unless (eq (nelisp--w302-json-peek state) 34)
+            (nelisp--w302-json-unexpected state))
+          (setq key (nelisp--w302-json-string state))
+          (when (memq (aref frame 1) '(alist plist))
+            (condition-case err
+                (setq key (intern (if (eq (aref frame 1) 'plist)
+                                      (concat ":" key) key)))
+              (wrong-type-argument
+               (when (eq (cadr err) 'obarrayp)
+                 (setq obarray nelisp--initial-obarray))
+               (signal (car err) (cdr err)))))
+          (nelisp--w302-json-space state)
+          (unless (eq (nelisp--w302-json-peek state) 58)
+            (nelisp--w302-json-unexpected state))
+          (nelisp--w302-json-step state))
+        (nelisp--w302-json-space state)
+        (let ((c (nelisp--w302-json-peek state)))
+          (cond
+           ((memq c '(91 123))
+            (let ((stop (if (= c 91) 93 125))
+                  (kind (aref options (if (= c 91) 1 0))))
+              (nelisp--w302-json-step state)
+              (nelisp--w302-json-space state)
+              (if (eq (nelisp--w302-json-peek state) stop)
+                  (progn
+                    (nelisp--w302-json-step state)
+                    (setq value (nelisp--w302-json-build-container nil kind)))
+                (unless (nelisp--w302-json-peek state)
+                  (nelisp--w302-json-unexpected state))
+                (when (= depth 10000)
+                  (nelisp--w302-json-error state 'json-object-too-deep (1+ (aref state 1))))
+                (push (vector stop kind nil key) frames)
+                (setq depth (1+ depth) ready nil))))
+           ((eq c 34) (setq value (nelisp--w302-json-string state)))
+           ((eq c 116) (setq value (nelisp--w302-json-literal state "true" t)))
+           ((eq c 102) (setq value (nelisp--w302-json-literal state "false" (aref options 3))))
+           ((eq c 110) (setq value (nelisp--w302-json-literal state "null" (aref options 2))))
+           ((or (eq c 45) (nelisp--w302-json-digit-p c)) (setq value (nelisp--w302-json-number state)))
+           (t (nelisp--w302-json-unexpected state))))
+        (while ready
+          (if (null frame)
+              (setq ready nil done t)
+            (aset frame 2 (cons (if (eq end 125) (cons key value) value) (aref frame 2)))
+            (nelisp--w302-json-space state)
+            (let ((c (nelisp--w302-json-peek state)))
+              (cond
+               ((eq c end)
+                (nelisp--w302-json-step state)
+                (setq value (nelisp--w302-json-build-container (aref frame 2) (aref frame 1))
+                      key (aref frame 3)
+                      frames (cdr frames)
+                      depth (1- depth)
+                      frame (car frames)
+                      end (and frame (aref frame 0))))
+               ((eq c 44) (nelisp--w302-json-step state) (setq ready nil))
+               (t (nelisp--w302-json-unexpected state))))))))
+    value))
 
 (defun nelisp--w302-json-quote (string)
   "Quote STRING, escaping all JSON control characters."
@@ -7434,43 +7469,20 @@ path, which asks for a NUMBER first and only then for an integer."
       (setq i (1+ i)))
     (concat "\"" (apply #'concat (nreverse pieces)) "\"")))
 
-(defun nelisp--w302-json-check-list (object &optional defer-dotted)
-  "Require a proper OBJECT spine and report dotted or circular input.
-With DEFER-DOTTED a dotted end is left to the caller's walk, which reports the
-element errors GNU raises first."
-  (let ((fast object) (slow object))
-    (while (consp fast)
-      (setq fast (cdr fast))
-      (when (consp fast)
-        (setq fast (cdr fast) slow (cdr slow))
-        (when (eq fast slow) (signal 'circular-list (list object)))))
-    (when (and fast (not defer-dotted))
-      (signal 'wrong-type-argument (list 'listp object)))))
-
-(defun nelisp--w302-json-check-cycle (object)
-  "Signal `circular-list' when OBJECT's spine is circular; a dotted tail is fine."
-  (let ((fast object) (slow object))
-    (while (consp fast)
-      (setq fast (cdr fast))
-      (when (consp fast)
-        (setq fast (cdr fast) slow (cdr slow))
-        (when (eq fast slow) (signal 'circular-list (list object)))))))
-
 (defun nelisp--w302-json-encode (object options parents)
   "Encode OBJECT recursively with OPTIONS, detecting ancestor cycles."
-  (when (> (length parents) 50)
-    (signal 'error (list "Maximum JSON serialization depth exceeded")))
   (cond
    ((eq object (aref options 2)) "null")
    ((eq object (aref options 3)) "false")
    ((eq object t) "true")
+   ((null object) "{}")
    ((numberp object)
     (when (nelisp--w302-json-nonfinite-p object)
       (signal 'error (list "JSON does not allow Inf or NaN" object)))
     (number-to-string object))
    ((stringp object) (nelisp--w302-json-quote object))
    ((or (vectorp object) (listp object) (hash-table-p object))
-    (when (memq object parents)
+    (when (or (>= (length parents) 50) (memq object parents))
       (signal 'error (list "Maximum JSON serialization depth exceeded")))
     (let ((parents (cons object parents)) (parts nil))
       (cond
@@ -7489,13 +7501,9 @@ element errors GNU raises first."
          object)
         (concat "{" (mapconcat #'identity (nreverse parts) ",") "}"))
        (t
-        ;; Validate the spine before encoding; dotted and circular lists are
-        ;; not JSON objects, even when their first members are valid.
-        ;; A dotted plist is walked so its key and tail errors come in GNU's
-        ;; order (the cdr is checked with `consp' before the key is checked).
-        (nelisp--w302-json-check-list object (not (consp (car object))))
         (let ((tail object) (alist (consp (car object)))
-              (seen (make-hash-table :test 'eq)))
+              (seen (make-hash-table :test 'eq))
+              (slow object) (steps 0) (period 2))
           (while tail
             (unless (consp tail)
               (signal 'wrong-type-argument (list 'listp object)))
@@ -7516,8 +7524,11 @@ element errors GNU raises first."
                     (setq name (substring name 1)))
                   (setq parts (cons (concat (nelisp--w302-json-quote name) ":"
                                             (nelisp--w302-json-encode value options parents))
-                                    parts))))))
-          (when tail (signal 'wrong-type-argument (list 'listp object)))
+                                    parts)))))
+            (setq steps (1+ steps))
+            (if (= steps period)
+                (setq slow tail steps 0 period (* period 2))
+              (when (eq tail slow) (signal 'circular-list (list tail)))))
           (concat "{" (mapconcat #'identity (nreverse parts) ",") "}"))))))
    (t (signal 'wrong-type-argument (list 'json-value-p object)))))
 
@@ -28971,35 +28982,42 @@ Return the decoded unibyte string, or nil for invalid base64 data."
 (unless (fboundp 'nelisp--add2) (defun nelisp--add2 (a b) (+ a b)))
 (unless (fboundp 'nelisp--sub2) (defun nelisp--sub2 (a b) (- a b)))
 (unless (fboundp 'nelisp--mul2) (defun nelisp--mul2 (a b) (* a b)))
-;; json-serialize: anvil-pkg's compat layer prefers the native `json-serialize'
-;; when fbound (passing :null-object/:false-object).  The NeLisp json backend
-;; (nelisp-json-serialize) is not loaded by the suite AND aborts on a nil hash
-;; value (expires-at:nil -> JSON null).  Provide a self-contained encoder that
-;; maps hash-table->object, list->array, nil->null, t->true, with minimal string
-;; escaping -- enough for anvil-pkg-state's JSON shape.
-(unless (fboundp 'nelisp--json-key)
-  (defun nelisp--json-key (sym)
-    "SYM's name as a JSON key: a keyword loses its leading colon."
-    (let ((n (symbol-name sym)))
-      (if (and (> (length n) 0) (= (aref n 0) ?:)) (substring n 1) n))))
-(unless (fboundp 'nelisp--json-escape)
-  (defun nelisp--json-escape (s)
-    (let ((out "") (i 0) (n (length s)))
-      (while (< i n)
-        (let ((c (aref s i)))
-          (setq out (concat out (cond ((= c 34) "\\\"") ((= c 92) "\\\\")
-                                      ((= c 10) "\\n") ((= c 9) "\\t") ((= c 13) "\\r")
-                                      (t (char-to-string c))))))
-        (setq i (1+ i)))
-      out)))
+(defun nelisp--json-writer-result (result)
+  (if (not (vectorp result)) result
+    (let ((code (aref result 0)) (value (aref result 1)))
+      (cond
+       ((= code 1) (signal 'wrong-type-argument (list 'json-value-p value)))
+       ((= code 2) (signal 'wrong-type-argument (list 'stringp value)))
+       ((= code 3) (signal 'wrong-type-argument (list 'consp value)))
+       ((= code 4) (signal 'wrong-type-argument (list 'symbolp value)))
+       ((= code 5) (error "Maximum JSON serialization depth exceeded"))
+       ((= code 6) (signal 'wrong-type-argument (list 'listp value)))
+       ((= code 7) (signal 'circular-list (list value)))
+       ((= code 8) (signal 'memory-full nil))
+       (t (signal 'error (list "JSON does not allow Inf or NaN" value)))))))
+
+(defvar nelisp--json-native-writer-p (fboundp 'nelisp--json-writer))
+
+(defun nelisp--json-serialize-value (object options)
+  "Write OBJECT using validated OPTIONS and the available writer."
+  (if nelisp--json-native-writer-p
+      (or (nelisp--json-writer-result (nelisp--json-writer object options nil))
+          (signal 'memory-full nil))
+    (string-as-unibyte (substring-no-properties
+                        (nelisp--w302-json-encode object options nil)))))
+
 (unless (fboundp 'json-serialize)
   (defun json-serialize (object &rest args)
-    "Encode OBJECT as JSON with configurable null and false objects."
-    (let* ((options (nelisp--w302-json-options args nil))
-           (float-output-format nil)
-           (text (or (nelisp--json-serialize-fast object options)
-                     (nelisp--w302-json-encode object options nil))))
-      (string-as-unibyte (substring-no-properties text)))))
+    "Return OBJECT as compact unibyte JSON, with configurable null and false."
+    (let ((options (if args (nelisp--w302-json-options args nil)
+                     nelisp--json-default-parse-options)))
+      (if float-output-format
+          (let ((saved-format float-output-format)
+                (float-output-format nil))
+            (unwind-protect
+                (nelisp--json-serialize-value object options)
+              (setq float-output-format saved-format)))
+        (nelisp--json-serialize-value object options)))))
 
 ;; ---- Doc 22 reader-core gap fixes (A1/A2/A3/A5/A10/A12) ----
 ;;
@@ -32910,437 +32928,58 @@ See also `with-temp-file' and `with-output-to-string'."
            (and (buffer-name ,temp-buffer)
                 (kill-buffer ,temp-buffer)))))))
 
-;; JSON fast paths for every option combination.  The parser scans the string by
-;; index with local variables, takes a string between quotes with one `string-search',
-;; and memoises object keys; the encoder collects its output as a flat piece list and
-;; builds the text with one `concat'.  Both decline (signal `nelisp--jf-decline') at the first
-;; irregularity (syntax error, end of text, surrogate escapes, characters that need UTF-8
-;; decoding, nonfinite numbers, unusual objects), so the reference parser/encoder
-;; (nelisp--w302-json-*) still produces every error value and every unusual result.
-;; Declining is a `signal' of `nelisp--jf-decline', never `throw' or `catch': a function with
-;; a `throw', `catch', `condition-case' or lambda in its body is not compiled (measured on
-;; v17: 1750 vs 670 ns per character in the same loop), so the hot functions here contain none.
-;; A parse position past the end of the text signals `args-out-of-range' from `aref',
-;; which the entry point turns into a decline as well; this keeps bounds checks out of
-;; the inner loops.
+(defconst nelisp--json-default-parse-options [hash-table array :null :false])
 
-(put 'nelisp--jf-decline 'error-conditions '(nelisp--jf-decline error))
-(put 'nelisp--jf-decline 'error-message "JSON fast path declined")
+(defvar nelisp--json-native-reader-p (fboundp 'nelisp--json-reader))
 
-(defun nelisp--jp-hex4 (s i)
-  "Value of the four hex digits of S at I, or decline."
-  (let ((v 0) (k 0) (c 0))
-    (while (< k 4)
-      (setq c (aref s (+ i k)))
-      (setq v (+ (* v 16)
-                 (cond ((<= 48 c 57) (- c 48))
-                       ((<= 97 c 102) (- c 87))
-                       ((<= 65 c 70) (- c 55))
-                       (t (signal 'nelisp--jf-decline nil)))))
-      (setq k (1+ k)))
-    v))
+(defconst nelisp--json-reader-errors
+  [nil json-end-of-file json-parse-error json-escape-sequence-error
+   json-utf8-decode-error json-invalid-surrogate-error
+   json-number-out-of-range-error json-object-too-deep
+   json-out-of-memory json-error json-trailing-content])
 
-(defun nelisp--jp-string-esc (s st)
-  "Read the string whose opening quote is at ST's position, decoding escapes."
-  (let* ((i (1+ (aref st 0))) (seg i) (pieces nil) (c 0) (lim (aref st 6)))
-    (while (/= (setq c (aref s i)) 34)
-      (cond
-       ((or (< c 32) (> c lim) (<= #xd800 c #xdfff)) (signal 'nelisp--jf-decline nil))
-       ((= c 92)
-        (setq pieces (cons (substring s seg i) pieces))
-        (setq i (1+ i) c (aref s i))
-        (cond ((= c 110) (setq pieces (cons "\n" pieces)))
-              ((= c 34) (setq pieces (cons "\"" pieces)))
-              ((= c 92) (setq pieces (cons "\\" pieces)))
-              ((= c 47) (setq pieces (cons "/" pieces)))
-              ((= c 116) (setq pieces (cons "\t" pieces)))
-              ((= c 114) (setq pieces (cons "\r" pieces)))
-              ((= c 98) (setq pieces (cons "\b" pieces)))
-              ((= c 102) (setq pieces (cons "\f" pieces)))
-              ((= c 117)
-               (let ((code (nelisp--jp-hex4 s (1+ i))))
-                 (when (or (= code 0) (<= 55296 code 57343)) (signal 'nelisp--jf-decline nil))
-                 (setq pieces (cons (char-to-string code) pieces))
-                 (setq i (+ i 4))))
-              (t (signal 'nelisp--jf-decline nil)))
-        (setq i (1+ i) seg i))
-       (t (setq i (1+ i)))))
-    (setq pieces (cons (substring s seg i) pieces))
-    (aset st 0 (1+ i))
-    (string-to-multibyte (apply #'concat (nreverse pieces)))))
-
-(defconst nelisp--json-ascii-stop-pattern "[^]\x20-\x21\x23-\x5b\x5e-\x7f]"
-  "Match a character outside JSON's plain ASCII string alphabet.")
-
-(defvar nelisp--json-ascii-stop-program nil)
-(defvar nelisp--json-ascii-document-program nil)
-
-(defun nelisp--json-plain-document-p (s)
-  "Return non-nil if S contains only printable ASCII without backslashes."
-  (let ((program (or nelisp--json-ascii-document-program
-                     (setq nelisp--json-ascii-document-program
-                           (nlre--nat-program "[^]\x20-\x5b\x5e-\x7f]" nil nil))))
-        (end (length s)))
-    (and program (not (nlre--nat-run-start program s 0 end end)))))
-
-(defun nelisp--json-ascii-stop (s start)
-  "Find the first character in S at or after START needing JSON handling.
-Return nil at the end or t if the native matcher declines."
-  (let ((program (or nelisp--json-ascii-stop-program
-                     (setq nelisp--json-ascii-stop-program
-                           (nlre--nat-program nelisp--json-ascii-stop-pattern nil nil))))
-        (end (length s)))
-    (if program (nlre--nat-run-start program s start end end) t)))
-
-(defun nelisp--jp-string (s st)
-  "Read the string whose opening quote is at ST's position."
-  (let* ((start (1+ (aref st 0)))
-         (plain (aref st 5))
-         (end (if plain (nelisp--string-search "\"" s start)
-                (nelisp--json-ascii-stop s start))))
-    (unless end (signal 'nelisp--jf-decline nil))
-    (if (or plain (and (integerp end) (= (aref s end) 34)))
-        (progn
-          (aset st 0 (1+ end))
-          (let ((text (substring (or plain s) start end)))
-            (if plain text (string-to-multibyte text))))
-      (nelisp--jp-string-esc s st))))
-
-(defun nelisp--jp-key (s st)
-  "Read an object key at ST's position in the requested representation."
-  (let ((key (nelisp--jp-string s st)) (type (aref st 1)))
-    (cond ((eq type 'alist) (intern key))
-          ((eq type 'plist) (intern (concat ":" key)))
-          (t key))))
-
-(defun nelisp--jp-value (s st)
-  "Read one JSON value at ST's position (index 0); leave the position after it."
-  (let* ((pos (aref st 0)) (c (aref s pos)))
-    (when (<= c 32)
-      (while (<= c 32)
-        (unless (or (= c 32) (= c 10) (= c 13) (= c 9)) (signal 'nelisp--jf-decline nil))
-        (setq pos (1+ pos) c (aref s pos))))
-    (cond
-     ((= c 34) (aset st 0 pos) (nelisp--jp-string s st))
-     ((or (<= 48 c 57) (= c 45))
-      (let ((start pos) (float nil) (go t))
-        (when (= c 45) (setq pos (1+ pos) c (aref s pos)))
-        (cond ((= c 48) (setq pos (1+ pos) c (aref s pos)))
-              ((<= 49 c 57)
-               (setq go t)
-          (while go
-            (setq pos (1+ pos) c (aref s pos))
-            (unless (<= 48 c 57) (setq go nil))))
-              (t (signal 'nelisp--jf-decline nil)))
-        (when (= c 46)
-          (setq float t pos (1+ pos) c (aref s pos))
-          (unless (<= 48 c 57) (signal 'nelisp--jf-decline nil))
-          (setq go t)
-          (while go
-            (setq pos (1+ pos) c (aref s pos))
-            (unless (<= 48 c 57) (setq go nil))))
-        (when (or (= c 101) (= c 69))
-          (setq float t pos (1+ pos) c (aref s pos))
-          (when (or (= c 43) (= c 45)) (setq pos (1+ pos) c (aref s pos)))
-          (unless (<= 48 c 57) (signal 'nelisp--jf-decline nil))
-          (setq go t)
-          (while go
-            (setq pos (1+ pos) c (aref s pos))
-            (unless (<= 48 c 57) (setq go nil))))
-        (aset st 0 pos)
-        (let ((n (string-to-number (substring s start pos))))
-          (when (and float (nelisp--w302-json-nonfinite-p n))
-            (signal 'nelisp--jf-decline nil))
-          n)))
-     ((= c 91)
-      (setq pos (1+ pos) c (aref s pos))
-      (when (<= c 32)
-        (while (<= c 32)
-          (unless (or (= c 32) (= c 10) (= c 13) (= c 9)) (signal 'nelisp--jf-decline nil))
-          (setq pos (1+ pos) c (aref s pos))))
-      (if (= c 93)
-          (progn (aset st 0 (1+ pos)) (if (eq (aref st 2) 'list) nil (vector)))
-        (let ((items nil) (count 0) (go t))
-          (while go
-            (aset st 0 pos)
-            (setq items (cons (nelisp--jp-value s st) items) count (1+ count))
-            (setq pos (aref st 0) c (aref s pos))
-            (when (<= c 32)
-              (while (<= c 32)
-                (unless (or (= c 32) (= c 10) (= c 13) (= c 9)) (signal 'nelisp--jf-decline nil))
-                (setq pos (1+ pos) c (aref s pos))))
-            (cond ((= c 44) (setq pos (1+ pos)))
-                  ((= c 93) (setq pos (1+ pos) go nil))
-                  (t (signal 'nelisp--jf-decline nil))))
-          (aset st 0 pos)
-          (cond ((eq (aref st 2) 'list) (nreverse items))
-                ((< count 50000) (apply 'vector (nreverse items)))
-                (t (let ((v (make-vector count nil)) (k count))
-                     (while items
-                       (setq k (1- k))
-                       (aset v k (car items))
-                       (setq items (cdr items)))
-                     v))))))
-     ((= c 123)
-      (setq pos (1+ pos) c (aref s pos))
-      (when (<= c 32)
-        (while (<= c 32)
-          (unless (or (= c 32) (= c 10) (= c 13) (= c 9)) (signal 'nelisp--jf-decline nil))
-          (setq pos (1+ pos) c (aref s pos))))
-      (let ((type (aref st 1)))
-        (if (= c 125)
-            (progn (aset st 0 (1+ pos))
-                   (if (eq type 'hash-table) (make-hash-table :test 'equal) nil))
-          (let ((acc nil) (key nil) (go t) (count 0))
-            (while go
-              (unless (= c 34) (signal 'nelisp--jf-decline nil))
-              (aset st 0 pos)
-              (setq key (if (eq type 'hash-table) (nelisp--jp-string s st)
-                          (nelisp--jp-key s st)))
-              (setq pos (aref st 0) c (aref s pos))
-              (when (<= c 32)
-                (while (<= c 32)
-                  (unless (or (= c 32) (= c 10) (= c 13) (= c 9)) (signal 'nelisp--jf-decline nil))
-                  (setq pos (1+ pos) c (aref s pos))))
-              (unless (= c 58) (signal 'nelisp--jf-decline nil))
-              (aset st 0 (1+ pos))
-              (let ((value (nelisp--jp-value s st)))
-                (if (eq type 'plist)
-                    (setq acc (cons value (cons key acc)))
-                  (setq acc (cons (cons key value) acc) count (1+ count))))
-              (setq pos (aref st 0) c (aref s pos))
-              (when (<= c 32)
-                (while (<= c 32)
-                  (unless (or (= c 32) (= c 10) (= c 13) (= c 9)) (signal 'nelisp--jf-decline nil))
-                  (setq pos (1+ pos) c (aref s pos))))
-              (cond ((= c 44)
-                     (setq pos (1+ pos) c (aref s pos))
-                     (when (<= c 32)
-                       (while (<= c 32)
-                         (unless (or (= c 32) (= c 10) (= c 13) (= c 9)) (signal 'nelisp--jf-decline nil))
-                         (setq pos (1+ pos) c (aref s pos)))))
-                    ((= c 125) (setq pos (1+ pos) go nil))
-                    (t (signal 'nelisp--jf-decline nil))))
-            (aset st 0 pos)
-            (setq acc (nreverse acc))
-            (if (eq type 'hash-table)
-                (let ((table (make-hash-table :test 'equal :size count)))
-                  (while acc
-                    (puthash (caar acc) (cdar acc) table)
-                    (setq acc (cdr acc)))
-                  table)
-              acc)))))
-     ((= c 116)
-      (unless (and (= (aref s (+ pos 1)) 114) (= (aref s (+ pos 2)) 117) (= (aref s (+ pos 3)) 101))
-        (signal 'nelisp--jf-decline nil))
-      (setq pos (+ pos 4))
-      (when (and (< pos (length s)) (nelisp--json-token-char-p (aref s pos)))
-        (signal 'nelisp--jf-decline nil))
-      (aset st 0 pos)
-      t)
-     ((= c 102)
-      (unless (and (= (aref s (+ pos 1)) 97) (= (aref s (+ pos 2)) 108)
-                   (= (aref s (+ pos 3)) 115) (= (aref s (+ pos 4)) 101))
-        (signal 'nelisp--jf-decline nil))
-      (setq pos (+ pos 5))
-      (when (and (< pos (length s)) (nelisp--json-token-char-p (aref s pos)))
-        (signal 'nelisp--jf-decline nil))
-      (aset st 0 pos)
-      (aref st 4))
-     ((= c 110)
-      (unless (and (= (aref s (+ pos 1)) 117) (= (aref s (+ pos 2)) 108) (= (aref s (+ pos 3)) 108))
-        (signal 'nelisp--jf-decline nil))
-      (setq pos (+ pos 4))
-      (when (and (< pos (length s)) (nelisp--json-token-char-p (aref s pos)))
-        (signal 'nelisp--jf-decline nil))
-      (aset st 0 pos)
-      (aref st 3))
-     (t (signal 'nelisp--jf-decline nil)))))
-
-(defun nelisp--json-parse-fast (string &optional options start)
-  "Parse STRING from START with OPTIONS ([OBJECT ARRAY NULL FALSE]); (VALUE . END) or nil to decline.
-Text after the value is not examined; the caller decides whether it is an error."
-  (let* ((string (substring-no-properties string))
-         (options (or options (vector 'hash-table 'array :null :false)))
-         (multibyte (multibyte-string-p string))
-         ;; On validated ASCII input, positions are both byte and character
-         ;; offsets. A multibyte source lets substring return each JSON string
-         ;; in its final representation, without another conversion.
-         (plain (and (nelisp--json-plain-document-p string)
-                     (if multibyte string
-                       (concat (make-string 0 0 t) string))))
-         (lim (if multibyte 1114111 127))
-         (st (vector (or start 0) (aref options 0) (aref options 1) (aref options 2)
-                     (aref options 3) plain lim)))
-    (condition-case nil
-        (let ((value (nelisp--jp-value string st)))
-          (cons value (aref st 0)))
-      (nelisp--jf-decline nil)
-      (args-out-of-range nil))))
-
-(defun nelisp--jp-trailing-ws-p (string pos)
-  "Non-nil when only JSON whitespace follows POS in STRING."
-  (let ((n (length string)) (ok t) (c 0))
-    (while (and ok (< pos n))
-      (setq c (aref string pos))
-      (if (or (= c 32) (= c 10) (= c 13) (= c 9)) (setq pos (1+ pos)) (setq ok nil)))
-    ok))
+(defun nelisp--json-reader-result (result)
+  "Return the native result pair or signal the error recorded in RESULT."
+  (cond ((consp result) result)
+        ((vectorp result)
+         (signal (aref nelisp--json-reader-errors (aref result 0))
+                 (list (aref result 1) nil (aref result 2))))
+        (t (signal 'json-out-of-memory '(1 nil 0)))))
 
 (defun json-parse-string (string &rest args)
   "Parse JSON STRING using the representation and sentinel options in ARGS."
   (unless (stringp string) (signal 'wrong-type-argument (list 'stringp string)))
-  (let* ((options (nelisp--w302-json-options args t))
-         (fast (nelisp--json-parse-fast string options)))
-    (if (and fast (nelisp--jp-trailing-ws-p string (cdr fast)))
-        (car fast)
-      (nelisp--w302-json-parse-reference string args))))
+  (let ((options (if (not args) nelisp--json-default-parse-options
+                   (nelisp--w302-json-options args t))))
+    (if nelisp--json-native-reader-p
+        (car (nelisp--json-reader-result (nelisp--json-reader string options 'equal)))
+      (nelisp--w302-json-parse-reference string options))))
 
-;; ---- encoder ----
-
-(defun nelisp--jf-plain-string-p (string)
-  "Non-nil when STRING needs no escaping or encoding checks."
-  (let ((i 0) (n (length string)) (ok t) (uni (not (multibyte-string-p string))))
-    (while (and ok (< i n))
-      (let ((c (aref string i)))
-        (if (or (< c 32) (= c 34) (= c 92) (> c #x10ffff)
-                (<= #xd800 c #xdfff) (and uni (>= c 128)))
-            (setq ok nil)
-          (setq i (1+ i)))))
-    ok))
-
-(defun nelisp--jq (str)
-  "Return STR as a JSON string literal in UTF-8 bytes."
-  ;; The serializer returns bytes. Keep quoted keys and values in that
-  ;; representation so assembling the pieces does not promote ASCII fragments.
-  (string-as-unibyte
-   (if (and (nelisp--json-ascii-stop str 0)
-            (not (nelisp--jf-plain-string-p str)))
-       (nelisp--w302-json-quote str)
-     (concat "\"" str "\""))))
-
-(defun nelisp--jc (pieces)
-  "Concatenate the reversed piece list PIECES."
-  (apply #'concat (nreverse pieces)))
-
-(defun nelisp--jk (key plist ctx)
-  "Return the quoted key text (with colon) for symbol KEY, memoised in CTX."
-  (let* ((memo (aref ctx (if plist 3 2))) (hit (gethash key memo)))
-    (or hit
-        (let ((name (symbol-name key)))
-          (when (and plist (> (length name) 1) (= (aref name 0) 58))
-            (setq name (substring name 1)))
-          (puthash key (concat (nelisp--jq name) ":") memo)))))
-
-(defun nelisp--jhash-pairs (table)
-  "The (KEY . VALUE) pairs of TABLE in `maphash' order."
-  (let ((pairs nil))
-    (maphash (lambda (key value) (setq pairs (cons (cons key value) pairs))) table)
-    (nreverse pairs)))
-
-(defun nelisp--json-emit-value (o pieces ctx depth)
-  "Add the JSON text of O to the reversed piece list PIECES."
-  (cond
-   ((eq o (aref ctx 0)) (cons "null" pieces))
-   ((eq o (aref ctx 1)) (cons "false" pieces))
-   ((eq o t) (cons "true" pieces))
-   ((integerp o) (cons (number-to-string o) pieces))
-   ((stringp o)
-    ;; Adjacent records often share the same string object.
-    (unless (eq o (aref ctx 4))
-      (aset ctx 5 (nelisp--jq o))
-      (aset ctx 4 o))
-    (cons (aref ctx 5) pieces))
-   ((floatp o)
-    (when (nelisp--w302-json-nonfinite-p o) (signal 'nelisp--jf-decline nil))
-    (cons (number-to-string o) pieces))
-   ((> depth 40) (signal 'nelisp--jf-decline nil))
-   ((vectorp o)
-    (let ((i 0) (n (length o)))
-      (setq pieces (cons "[" pieces))
-      (while (< i n)
-        (when (> i 0) (setq pieces (cons "," pieces)))
-        (setq pieces (nelisp--json-emit-value (aref o i) pieces ctx (1+ depth)))
-        (setq i (1+ i)))
-      (cons "]" pieces)))
-   ((hash-table-p o)
-    (let ((first t) (pairs (nelisp--jhash-pairs o)) (pair nil))
-      (setq pieces (cons "{" pieces))
-      (while pairs
-        (setq pair (car pairs) pairs (cdr pairs))
-        (unless (stringp (car pair)) (signal 'nelisp--jf-decline nil))
-        (if first (setq first nil) (setq pieces (cons "," pieces)))
-        (setq pieces (nelisp--json-emit-value (cdr pair) (cons ":" (cons (nelisp--jq (car pair)) pieces)) ctx (1+ depth))))
-      (cons "}" pieces)))
-   ((listp o)
-    (if (null o)
-        (cons "{}" pieces)
-      ;; `length' and `proper-list-p' do not stop on a circular list here, so the walk
-      ;; itself declines on a dotted tail or after more steps than any real object has.
-      (let ((tail o) (alist (consp (car o))) (seen nil) (nseen 0) (seen-h nil)
-            (first t) (key nil) (value nil) (steps 0))
-        (setq pieces (cons "{" pieces))
-        (while tail
-          (setq steps (1+ steps))
-          (when (or (> steps 200000) (not (consp tail))) (signal 'nelisp--jf-decline nil))
-          (if alist
-              (progn (unless (consp (car tail)) (signal 'nelisp--jf-decline nil))
-                     (setq key (caar tail) value (cdar tail) tail (cdr tail)))
-            (setq key (car tail) tail (cdr tail))
-            (unless (consp tail) (signal 'nelisp--jf-decline nil))
-            (setq value (car tail) tail (cdr tail)))
-          (unless (symbolp key) (signal 'nelisp--jf-decline nil))
-          (unless (if seen-h (gethash key seen-h) (memq key seen))
-            (if seen-h
-                (puthash key t seen-h)
-              (setq seen (cons key seen) nseen (1+ nseen))
-              (when (> nseen 24)
-                (setq seen-h (make-hash-table :test 'eq :size nseen))
-                (dolist (k seen) (puthash k t seen-h))))
-            (if first (setq first nil) (setq pieces (cons "," pieces)))
-            (setq pieces (nelisp--json-emit-value value (cons (nelisp--jk key (not alist) ctx) pieces)
-                                     ctx (1+ depth)))))
-        (cons "}" pieces))))
-   (t (signal 'nelisp--jf-decline nil))))
-
-(defun nelisp--jse (object pieces context depth)
-  "Add OBJECT to reversed PIECES using the JSON encoder CONTEXT."
-  (nelisp--json-emit-value object pieces
-                          (if (= (length context) 4) (vconcat context [nil nil]) context)
-                          depth))
-
-(defun nelisp--json-serialize-fast (object &optional options)
-  "Encode OBJECT with OPTIONS ([OBJECT ARRAY NULL FALSE]); the text, or nil to decline."
-  (let ((options (or options (vector 'hash-table 'array :null :false))))
-    (condition-case nil
-        (nelisp--jc (nelisp--json-emit-value object nil
-                                 (vector (aref options 2) (aref options 3)
-                                         (make-hash-table :test 'eq) (make-hash-table :test 'eq)
-                                         nil nil)
-                                 0))
-      (nelisp--jf-decline nil))))
-
-(defun nelisp--w302-json-parse-reference (string args)
-  "Reference parser behind `json-parse-string'; ARGS are its option arguments."
-  (let* ((state (vector string 0 (nelisp--w302-json-options args t)))
+(defun nelisp--w302-json-parse-reference (string options &optional partial)
+  "Read STRING using validated OPTIONS, returning (VALUE . END) if PARTIAL."
+  (let* ((state (vector string 0 options))
          (value (nelisp--w302-json-value state)))
-    (nelisp--w302-json-space state)
-    (when (nelisp--w302-json-peek state)
-      (nelisp--w302-json-step state)
-      (nelisp--w302-json-error state 'json-trailing-content))
-    value))
+    (if partial
+        (cons value (aref state 1))
+      (nelisp--w302-json-space state)
+      (when (nelisp--w302-json-peek state)
+        (nelisp--w302-json-step state)
+        (nelisp--w302-json-error state 'json-trailing-content))
+      value)))
 
 (defun json-parse-buffer (&rest args)
   "Parse one JSON value at point and advance point only on success."
-  (let* ((options (nelisp--w302-json-options args t))
-         (start (point))
-         (text (buffer-substring start (point-max)))
-         (fast (nelisp--json-parse-fast text options)))
-    (if fast
-        (progn (goto-char (+ start (cdr fast))) (car fast))
-      (let* ((state (vector text 0 options))
-             (value (nelisp--w302-json-value state)))
-        (goto-char (+ start (aref state 1)))
-        value))))
+  (let* ((options (if (not args) nelisp--json-default-parse-options
+                    (nelisp--w302-json-options args t)))
+         (native nelisp--json-native-reader-p)
+         (start (if native 0 (point)))
+         (result
+          (if native
+              (nelisp--json-reader-result (nelisp--json-reader (current-buffer) options 'equal))
+            (nelisp--w302-json-parse-reference
+             (buffer-substring-no-properties start (point-max)) options t))))
+    (nelisp-goto-char (+ start (cdr result)) (current-buffer))
+    (car result)))
 
 (defun process-contact (process &optional key _no-block)
   "Return PROCESS's contact information, or the field specified by KEY."

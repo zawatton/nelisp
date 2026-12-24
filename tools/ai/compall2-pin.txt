@@ -429,3 +429,16 @@ nelisp-eln-registration-subr-info
 # Native LIMPLE assignment capability negotiation
 nelisp-eln-registration--limple-function-cells
 nelisp-eln-registration--limple-native-set-p
+
+# JSON reader and writer
+json-parse-string
+json-parse-buffer
+json-serialize
+nelisp--json-serialize-value
+nelisp--json-writer-result
+nelisp--json-reader-result
+nelisp--w302-json-options
+nelisp--w302-json-parse-reference
+nelisp--w302-json-value
+nelisp--w302-json-build-container
+nelisp--w302-json-encode
