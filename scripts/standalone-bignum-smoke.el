@@ -186,6 +186,10 @@
 (bignum-smoke--check "demotion fencepost: N+1-1 is a fixnum, not a bignum"
   (let ((r (- (+ most-positive-fixnum 1) 1)))
     (and (= r most-positive-fixnum) (not (bignump r)) (integerp r))))
+;; `bignump' is value-based, so the checks above also pass for a Bignum object
+;; that was never demoted.  `eq' sees the representation: a fixnum is one word.
+(bignum-smoke--check "demoted result is the fixnum itself (eq)"
+  (eq (- (+ most-positive-fixnum 1) 1) most-positive-fixnum))
 (bignum-smoke--check "demotion fencepost matches host type-of"
   (eq (type-of (- (+ most-positive-fixnum 1) 1)) 'integer))
 

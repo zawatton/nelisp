@@ -657,18 +657,17 @@ standalone-reader-splitstring-perf-smoke|scripts/nelisp-standalone-build.el|s/(i
 # windows-native path defects Doc 201 §1/§2 and its §4 follow-up fixed:
 # `path-separator' vs `system-type', `file-exists-p' answering yes/no at all,
 # and `expand-file-name' keeping a drive designator instead of anchoring it
-# onto "/".  The injection puts a bogus component into every expanded name,
-# which is structural (the constant is wrong; nothing depends on timing or
-# on which platform runs it) and lethal on Linux and Windows alike -- the
-# gate's `exp-ok' and `find-ok' assertions both fail.
+# onto "/".  The injection corrupts the separator that the native clean-name
+# join (`nl_file_name_join_bytes') writes on the POSIX fast path, which is
+# structural (the constant is wrong; nothing depends on timing or
+# on which platform runs it); the gate's `exp-ok' assertion fails.  The
+# prelude `nelisp--expand-clean-file-name' defun is not a usable target: the
+# native builtin of the same name shadows it.
 #
-# Evidence, windows-x86_64, 2026-08-30.  RED with the injection:
-#   [winpath-smoke] FAIL: sep=";" abs-ok=t exp-ok=nil yes-ok=t no-ok=t
-#     found=nil pass=nil
-# GREEN restored:
-#   [winpath-smoke] PASS: sep=";" abs-ok=t exp-ok=t yes-ok=t no-ok=t
-#     found=".../target/tmp/winpath-smoke/nelisp-doc201-marker" pass=t
-standalone-reader-winpath-smoke|scripts/nelisp-stdlib-prelude.el|s#(concat base "/" path)#(concat base "/zz/" path)#|expand-file-name injects a bogus component into every relative name it expands against a plain absolute base (the POSIX fast path the smoke walks)
+# Evidence, linux-x86_64, 2026-12-25.  RED with the injection:
+#   [winpath-smoke] FAIL: sep=":" abs-ok=t exp-ok=nil yes-ok=t no-ok=t
+#     found=".../target/tmp/winpath-smoke.nelisp-doc201-marker" pass=nil
+standalone-reader-winpath-smoke|scripts/nelisp-standalone-build.el|s#(ptr-write-u8 dest base-length 47) 0)#(ptr-write-u8 dest base-length 46) 0)#|the native clean-name join writes "." instead of "/" between an absolute base and a relative name (the POSIX fast path of expand-file-name the smoke walks)
 # Doc 201 §5.3.  `standalone-reader-defvar-alloc-smoke' polices §5.1's
 # replacement of `nl_sf_defvar'/`nl_sf_defconst''s per-call AST synthesis
 # with direct primitives.  The row targets the half of that fix with a
