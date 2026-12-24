@@ -85226,12 +85226,14 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                        (if (= data 0) 0 (nl_gb_cache r start sb))
                                        ;; Share the forward scan dispatch for bits 512, 1024 and 4096.
                                        (if (if (= (logand pflags 5632) 0)
-                                               (if (>= (- lb sb) 64)
+                                               ;; Flag 256 proves the first opcode is BOL.
+                                               (if (and (= (logand pflags 256) 0) (>= (- lb sb) 64))
                                                    (and (< lower 0) (= (logand flags 1) 0)
                                                         (let* ((op (m5_rx_w pp (m5_rx_w pp 3))))
-                                                          (or (= op 1) (= op 2) (= op 15)
-                                                              (and (or (= op 9) (= op 10))
-                                                                   (= (logand pflags 16819) 2)))))
+                                                          (and (<= op 15)
+                                                               (or (= op 1) (= op 2) (= op 15)
+                                                                   (and (or (= op 9) (= op 10))
+                                                                        (= (logand pflags 16819) 2))))))
                                                  0)
                                              (if (and (< lower 0) (= (logand flags 1) 0))
                                                  (if (/= (logand pflags 512) 0)
@@ -85973,189 +85975,190 @@ retains the checkout default. Application outputs still go to OUTPUT."
                         (if (>= special 0)
                             (seq (setq found (ptr-read-u64 rb 0)) (setq endb special))
                           (if (= special -2) (setq found -2) 0)))) 0)))
-         ;; The compiler's BOL proof excludes wide starting characters.
-         ;; Use byte bounds only when the subject is byte-indexed or the
-         ;; lower bound is its beginning. Resolve the character index on a hit.
-         (if (= backward-byte 256)
-             (while (= done 0)
-               (seq
-                (if (and (< i lb) (if (= i 0) 1 (= (heap-read-u8 tp (- i 1)) 10))
-                         (let* ((byte (heap-read-u8 tp i)))
-                           (if (< byte 128) (/= (heap-read-u8 pp (+ 20 byte)) 0) 0)))
-                    (seq
-                     (setq rr (m5_rx_run pp tp hnb lb entry i sc sm huni))
-                     (if (>= rr 0) (seq (setq found i) (setq endb rr) (setq done 1))
-                       (if (= rr -2) (seq (setq found -2) (setq done 1)) 0)))
-                  0)
-                (if (= done 0)
-                    (if (= i lower) (setq done 1)
-                      (let* ((end (- i 1)))
+         (if (= back 1)
+             (seq
+                ;; The compiler's BOL proof excludes wide starting characters.
+                ;; Use byte bounds only when the subject is byte-indexed or the
+                ;; lower bound is its beginning. Resolve the character index on a hit.
+                (if (< backward-byte 0) 0
+                  (if (= backward-byte 256)
+                      (while (= done 0)
                         (seq
-                         (while (if (>= (- end 8) lower)
-                                    (let* ((x (logxor (ptr-read-u64 tp (- end 8)) 723401728380766730)))
-                                      (= (logand (logand (- x 72340172838076673) (logxor x -1))
-                                                 -9187201950435737472) 0))
-                                  0)
-                           (setq end (- end 8)))
-                         (while (if (> end lower) (/= (heap-read-u8 tp (- end 1)) 10) 0)
-                           (setq end (- end 1)))
-                         (setq i end))))
-                  0)))
-           0)
-         (if (and (>= backward-byte 0) (< backward-byte 128))
-             (let* ((spread (* backward-byte 72340172838076673))
-                    (map (+ pp (* (+ entry 5) 4)))
-                    (first (+ lower 1)))
-               (while (= done 0)
-                 (seq
-                  (while (if (>= (- i 8) first)
-                             (let* ((x (logxor (ptr-read-u64 tp (- i 8)) spread)))
-                               (= (logand (logand (- x 72340172838076673) (logxor x -1))
-                                          -9187201950435737472) 0))
+                         (if (and (< i lb) (if (= i 0) 1 (= (heap-read-u8 tp (- i 1)) 10))
+                                  (let* ((byte (heap-read-u8 tp i)))
+                                    (if (< byte 128) (/= (heap-read-u8 pp (+ 20 byte)) 0) 0)))
+                             (seq
+                              (setq rr (m5_rx_run pp tp hnb lb entry i sc sm huni))
+                              (if (>= rr 0) (seq (setq found i) (setq endb rr) (setq done 1))
+                                (if (= rr -2) (seq (setq found -2) (setq done 1)) 0)))
                            0)
-                    (setq i (- i 8)))
-                  (while (if (> i first) (/= (heap-read-u8 tp (- i 1)) backward-byte) 0)
-                    (setq i (- i 1)))
-                  (if (<= i first) (setq done 1)
-                    (let* ((candidate (- i 2)) (byte (heap-read-u8 tp candidate)))
-                      (if (< byte 128)
-                          (let* ((hit (heap-read-u8 map byte)))
-                            (if (= hit 1)
-                                (seq (setq found candidate) (setq endb i) (setq done 1))
-                              (if (= hit 0) 0
-                                (seq (setq found -2) (setq done 1)))))
-                        0)))
-                  (setq i (- i 1)))))
-           0)
-         (while (if (= back 1) (= done 0) 0)
-           (seq
-            (if (if (if (= first-op 5)
-                        (if (> i 0) (/= (heap-read-u8 tp (- i 1)) 10) 0)
-                      0)
-                    1
-                  (if (= usef 1)
-                      (if (>= i lb) 1
-                        (let* ((b (heap-read-u8 tp i)))
-                          (if (< b 128) (= (heap-read-u8 pp (+ 20 b)) 0)
-                            (if (= ascii-literal 1) 1
-                              (if (= (logand pflags 128) 0) 0
-                                (if (= fold 0) 1 (if (= b 197) 0 (/= b 226))))))))
-                    0))
-                0
-              (seq
-               (setq rr (if (if (< pflags 32768) 0
-                                   (if (/= (logand pflags 163840) 0)
-                                       (if (= usef 1) (< i lb) 0) 0))
-                   (let* ((allowed (if (/= (logand pflags 32768) 0)
-                                       (m5_rx_cat_start pp tp i lb huni sc)
-                                     (m5_rx_category_first pp tp i lb huni sc))))
-                     (if (= allowed 1) (m5_rx_run pp tp hnb lb entry i sc sm huni)
-                       (if (= allowed 0) -1 -2)))
-                 (m5_rx_run pp tp hnb lb entry i sc sm huni)))
-               (if (>= rr 0) (seq (setq found i) (setq endb rr) (setq done 1))
-                 (if (= rr -2) (seq (setq found -2) (setq done 1)) 0))))
-            ;; Count character positions in parallel with the byte cursor.
-            (if (= done 0)
-                (if (= c lower) (setq done 1)
-                  (seq (setq i (- i 1))
-                       (if (= huni 1) 0
-                         (while (= (logand (heap-read-u8 tp i) 192) 128)
-                           (setq i (- i 1))))
-                       (setq c (- c 1))))
-              0)))
-         ;; SET24 is the negated ASCII bitmap loop. When there is
-         ;; only one excluded byte, accepting at the end or consuming
-         ;; that excluded byte cannot require a shorter match.
-         (if (and (= first-op 10) (= back 0) (= done 0) (= ng 1)
-                  (= (logand pflags -7) 0) (>= (- lb sb) 64)
-                  (= (m5_rx_w pp (+ entry 1)) (+ entry 3))
-                  (= (m5_rx_w pp (+ entry 2)) (+ entry 43))
-                  (= (m5_rx_w pp (+ entry 3)) 12)
-                  (= (m5_rx_w pp (+ entry 5)) 24)
-                  (= (m5_rx_w pp (+ entry 38)) 13)
-                  (= (m5_rx_w pp (+ entry 39)) (m5_rx_w pp (+ entry 4)))
-                  (= (m5_rx_w pp (+ entry 40)) (+ entry 43))
-                  (= (m5_rx_w pp (+ entry 41)) 11)
-                  (= (m5_rx_w pp (+ entry 42)) entry))
-             (let* ((tail (m5_rx_w pp (+ entry 43)))
-                    (literal (if (= tail 1) (m5_rx_w pp (+ entry 44)) 128))
-                    (map (+ pp (* (+ entry 6) 4)))
-                    (offset 0) (excluded -1) (valid 1))
-               (if (or (= tail 0)
-                       (and (< literal 128) (= (m5_rx_w pp (+ entry 45)) 0)
-                            (= (heap-read-u8 map literal) 0)))
-                   (seq
-                    (while (and (= valid 1) (< offset 128))
-                      (let* ((left (logxor (ptr-read-u64 map offset) 72340172838076673))
-                             (right (logxor (ptr-read-u64 map (+ offset 8)) 72340172838076673))
-                             (bits (logior left right)))
-                        (seq
-                         (if (/= bits 0)
-                             (if (or (>= excluded 0) (and (/= left 0) (/= right 0))
-                                     (/= (logand bits (- bits 1)) 0))
-                                 (setq valid 0)
-                               (let* ((byte (if (= left 0) (+ offset 8) offset)))
+                         (if (= done 0)
+                             (if (= i lower) (setq done 1)
+                               (let* ((end (- i 1)))
                                  (seq
-                                  (while (= (heap-read-u8 map byte) 1) (setq byte (+ byte 1)))
-                                  (setq excluded byte))))
-                           0)
-                         (setq offset (+ offset 16)))))
-                    (if (and (= valid 1) (>= excluded 0))
-                        (let* ((end (m5_rx_next_literal tp sb lb excluded)))
+                                  (while (if (>= (- end 8) lower)
+                                             (let* ((x (logxor (ptr-read-u64 tp (- end 8)) 723401728380766730)))
+                                               (= (logand (logand (- x 72340172838076673) (logxor x -1))
+                                                          -9187201950435737472) 0))
+                                           0)
+                                    (setq end (- end 8)))
+                                  (while (if (> end lower) (/= (heap-read-u8 tp (- end 1)) 10) 0)
+                                    (setq end (- end 1)))
+                                  (setq i end))))
+                           0)))
+                      (let* ((spread (* backward-byte 72340172838076673))
+                             (map (+ pp (* (+ entry 5) 4)))
+                             (first (+ lower 1)))
+                        (while (= done 0)
                           (seq
-                           (if (or (= tail 0) (< end lb))
-                               (seq (setq found sb) (setq endb (if (= tail 0) end (+ end 1))))
+                           (while (if (>= (- i 8) first)
+                                      (let* ((x (logxor (ptr-read-u64 tp (- i 8)) spread)))
+                                        (= (logand (logand (- x 72340172838076673) (logxor x -1))
+                                                   -9187201950435737472) 0))
+                                    0)
+                             (setq i (- i 8)))
+                           (while (if (> i first) (/= (heap-read-u8 tp (- i 1)) backward-byte) 0)
+                             (setq i (- i 1)))
+                           (if (<= i first) (setq done 1)
+                             (let* ((candidate (- i 2)) (byte (heap-read-u8 tp candidate)))
+                               (if (< byte 128)
+                                   (let* ((hit (heap-read-u8 map byte)))
+                                     (if (= hit 1)
+                                         (seq (setq found candidate) (setq endb i) (setq done 1))
+                                       (if (= hit 0) 0
+                                         (seq (setq found -2) (setq done 1)))))
+                                 0)))
+                           (setq i (- i 1)))))))
+                (while (= done 0)
+                  (seq
+                   (if (if (if (= first-op 5)
+                               (if (> i 0) (/= (heap-read-u8 tp (- i 1)) 10) 0)
                              0)
-                           (setq done 1)))
+                           1
+                         (if (= usef 1)
+                             (if (>= i lb) 1
+                               (let* ((b (heap-read-u8 tp i)))
+                                 (if (< b 128) (= (heap-read-u8 pp (+ 20 b)) 0)
+                                   (if (= ascii-literal 1) 1
+                                     (if (= (logand pflags 128) 0) 0
+                                       (if (= fold 0) 1 (if (= b 197) 0 (/= b 226))))))))
+                           0))
+                       0
+                     (seq
+                      (setq rr (if (if (< pflags 32768) 0
+                                          (if (/= (logand pflags 163840) 0)
+                                              (if (= usef 1) (< i lb) 0) 0))
+                          (let* ((allowed (if (/= (logand pflags 32768) 0)
+                                              (m5_rx_cat_start pp tp i lb huni sc)
+                                            (m5_rx_category_first pp tp i lb huni sc))))
+                            (if (= allowed 1) (m5_rx_run pp tp hnb lb entry i sc sm huni)
+                              (if (= allowed 0) -1 -2)))
+                        (m5_rx_run pp tp hnb lb entry i sc sm huni)))
+                      (if (>= rr 0) (seq (setq found i) (setq endb rr) (setq done 1))
+                        (if (= rr -2) (seq (setq found -2) (setq done 1)) 0))))
+                   ;; Count character positions in parallel with the byte cursor.
+                   (if (= done 0)
+                       (if (= c lower) (setq done 1)
+                         (seq (setq i (- i 1))
+                              (if (= huni 1) 0
+                                (while (= (logand (heap-read-u8 tp i) 192) 128)
+                                  (setq i (- i 1))))
+                              (setq c (- c 1))))
+                     0))))
+           (seq
+              ;; SET24 is the negated ASCII bitmap loop. When there is
+              ;; only one excluded byte, accepting at the end or consuming
+              ;; that excluded byte cannot require a shorter match.
+              (if (and (= first-op 10) (= done 0) (= ng 1)
+                       (= (logand pflags -7) 0) (>= (- lb sb) 64)
+                       (= (m5_rx_w pp (+ entry 1)) (+ entry 3))
+                       (= (m5_rx_w pp (+ entry 2)) (+ entry 43))
+                       (= (m5_rx_w pp (+ entry 3)) 12)
+                       (= (m5_rx_w pp (+ entry 5)) 24)
+                       (= (m5_rx_w pp (+ entry 38)) 13)
+                       (= (m5_rx_w pp (+ entry 39)) (m5_rx_w pp (+ entry 4)))
+                       (= (m5_rx_w pp (+ entry 40)) (+ entry 43))
+                       (= (m5_rx_w pp (+ entry 41)) 11)
+                       (= (m5_rx_w pp (+ entry 42)) entry))
+                  (let* ((tail (m5_rx_w pp (+ entry 43)))
+                         (literal (if (= tail 1) (m5_rx_w pp (+ entry 44)) 128))
+                         (map (+ pp (* (+ entry 6) 4)))
+                         (offset 0) (excluded -1) (valid 1))
+                    (if (or (= tail 0)
+                            (and (< literal 128) (= (m5_rx_w pp (+ entry 45)) 0)
+                                 (= (heap-read-u8 map literal) 0)))
+                        (seq
+                         (while (and (= valid 1) (< offset 128))
+                           (let* ((left (logxor (ptr-read-u64 map offset) 72340172838076673))
+                                  (right (logxor (ptr-read-u64 map (+ offset 8)) 72340172838076673))
+                                  (bits (logior left right)))
+                             (seq
+                              (if (/= bits 0)
+                                  (if (or (>= excluded 0) (and (/= left 0) (/= right 0))
+                                          (/= (logand bits (- bits 1)) 0))
+                                      (setq valid 0)
+                                    (let* ((byte (if (= left 0) (+ offset 8) offset)))
+                                      (seq
+                                       (while (= (heap-read-u8 map byte) 1) (setq byte (+ byte 1)))
+                                       (setq excluded byte))))
+                                0)
+                              (setq offset (+ offset 16)))))
+                         (if (and (= valid 1) (>= excluded 0))
+                             (let* ((end (m5_rx_next_literal tp sb lb excluded)))
+                               (seq
+                                (if (or (= tail 0) (< end lb))
+                                    (seq (setq found sb) (setq endb (if (= tail 0) end (+ end 1))))
+                                  0)
+                                (setq done 1)))
+                           0))
                       0))
-                 0))
-           0)
-         (while (if (= back 0) (= done 0) 0)
-           (if (> i lb) (setq done 1)
-             (if (if (= forward-bol 1) (if (> i 0) (/= (heap-read-u8 tp (- i 1)) 10) 0) 0)
-                 (if (= anch 1) (setq done 1) (setq i (m5_rx_next_bol tp i lb)))
-               (let* ((skip (if (= usef 1)
-                              (if (>= i lb) 2
-                                (let* ((b (heap-read-u8 tp i)))
-                                  (if (< b 128)
-                                      (if (= (heap-read-u8 pp (+ 20 b)) 0) 1 0)
-                                    (if (and (= huni 0) (< b 192)) 1
-                                      (if (/= (logand pflags 256) 0) 1
-                                      (if (= (logand pflags 128) 0) 0
-                                        ;; Default-fold long s and Kelvin sign
-                                        ;; are conservative exceptions.
-                                        (if (= fold 0) 1
-                                          (if (= b 197) 0 (if (= b 226) 0 1)))))))))
-                            0)))
-               (if (= skip 2) (setq done 1)
-                 (if (= skip 1)
-                     (if (= anch 1) (setq done 1) (setq i (+ i 1)))
-                   (seq (setq rr (if (= prefix-count 0)
-                                     (if (if (< pflags 32768) 0
-                                   (if (/= (logand pflags 163840) 0)
-                                       (if (= usef 1) (< i lb) 0) 0))
-                   (let* ((allowed (if (/= (logand pflags 32768) 0)
-                                       (m5_rx_cat_start pp tp i lb huni sc)
-                                     (m5_rx_category_first pp tp i lb huni sc))))
-                     (if (= allowed 1) (m5_rx_run pp tp hnb lb entry i sc sm huni)
-                       (if (= allowed 0) -1 -2)))
-                 (m5_rx_run pp tp hnb lb entry i sc sm huni))
-                                   (let* ((prefix-end (+ i prefix-count)))
-                                     (if (> prefix-end lb) -1
-                                       (if (= (m5_rx_probe tp prefix-end prefix-count probe fold) 0) -1
-                                         (if (if (< pflags 32768) 0
-                                   (if (/= (logand pflags 163840) 0)
-                                       (if (= usef 1) (< i lb) 0) 0))
-                   (let* ((allowed (if (/= (logand pflags 32768) 0)
-                                       (m5_rx_cat_start pp tp i lb huni sc)
-                                     (m5_rx_category_first pp tp i lb huni sc))))
-                     (if (= allowed 1) (m5_rx_run pp tp hnb lb entry i sc sm huni)
-                       (if (= allowed 0) -1 -2)))
-                 (m5_rx_run pp tp hnb lb entry i sc sm huni)))))))
-                        (if (>= rr 0)
-                            (seq (setq found i) (setq endb rr) (setq done 1))
-                          (if (= rr -2) (seq (setq found -2) (setq done 1))
-                            (if (= anch 1) (setq done 1) (setq i (+ i (if (or (= huni 1) (>= i lb)) 1 (nl_u8_clen_at (heap-read-u8 tp i)))))))))))))))
+                0)
+              (while (= done 0)
+                (if (> i lb) (setq done 1)
+                  (if (if (= forward-bol 1) (if (> i 0) (/= (heap-read-u8 tp (- i 1)) 10) 0) 0)
+                      (if (= anch 1) (setq done 1) (setq i (m5_rx_next_bol tp i lb)))
+                    (let* ((skip (if (= usef 1)
+                                   (if (>= i lb) 2
+                                     (let* ((b (heap-read-u8 tp i)))
+                                       (if (< b 128)
+                                           (if (= (heap-read-u8 pp (+ 20 b)) 0) 1 0)
+                                         (if (and (= huni 0) (< b 192)) 1
+                                           (if (/= (logand pflags 256) 0) 1
+                                           (if (= (logand pflags 128) 0) 0
+                                             ;; Default-fold long s and Kelvin sign
+                                             ;; are conservative exceptions.
+                                             (if (= fold 0) 1
+                                               (if (= b 197) 0 (if (= b 226) 0 1)))))))))
+                                 0)))
+                    (if (= skip 2) (setq done 1)
+                      (if (= skip 1)
+                          (if (= anch 1) (setq done 1) (setq i (+ i 1)))
+                        (seq (setq rr (if (= prefix-count 0)
+                                          (if (if (< pflags 32768) 0
+                                        (if (/= (logand pflags 163840) 0)
+                                            (if (= usef 1) (< i lb) 0) 0))
+                        (let* ((allowed (if (/= (logand pflags 32768) 0)
+                                            (m5_rx_cat_start pp tp i lb huni sc)
+                                          (m5_rx_category_first pp tp i lb huni sc))))
+                          (if (= allowed 1) (m5_rx_run pp tp hnb lb entry i sc sm huni)
+                            (if (= allowed 0) -1 -2)))
+                      (m5_rx_run pp tp hnb lb entry i sc sm huni))
+                                        (let* ((prefix-end (+ i prefix-count)))
+                                          (if (> prefix-end lb) -1
+                                            (if (= (m5_rx_probe tp prefix-end prefix-count probe fold) 0) -1
+                                              (if (if (< pflags 32768) 0
+                                        (if (/= (logand pflags 163840) 0)
+                                            (if (= usef 1) (< i lb) 0) 0))
+                        (let* ((allowed (if (/= (logand pflags 32768) 0)
+                                            (m5_rx_cat_start pp tp i lb huni sc)
+                                          (m5_rx_category_first pp tp i lb huni sc))))
+                          (if (= allowed 1) (m5_rx_run pp tp hnb lb entry i sc sm huni)
+                            (if (= allowed 0) -1 -2)))
+                      (m5_rx_run pp tp hnb lb entry i sc sm huni)))))))
+                             (if (>= rr 0)
+                                 (seq (setq found i) (setq endb rr) (setq done 1))
+                               (if (= rr -2) (seq (setq found -2) (setq done 1))
+                                 (if (= anch 1) (setq done 1) (setq i (+ i (if (or (= huni 1) (>= i lb)) 1 (nl_u8_clen_at (heap-read-u8 tp i)))))))))))))))))
          (if (< found 0) found
            (let* ((cs (if (= back 1)
                            (if (< backward-byte 0) c
