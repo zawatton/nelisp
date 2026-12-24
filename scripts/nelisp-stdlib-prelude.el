@@ -21009,9 +21009,11 @@ With STRING, return an edited copy; otherwise edit the current buffer."
       (unless (and b e) (error "No match data, or match data corrupted"))
       ;; The matched text decides the case conversion only.  A stale buffer
       ;; match still extracts it, which signals `args-out-of-range'.
-      (let* ((matched (unless (and fixedcase (null string)
-                                   (<= (point-min) b) (<= e (point-max)))
-                        (nelisp--cc03-match-slice string n)))
+      (let* ((matched (if string
+                          (substring string b e)
+                        (unless (and fixedcase
+                                     (<= (point-min) b) (<= e (point-max)))
+                          (nelisp--cc03-match-slice string n))))
              (action (unless fixedcase (nelisp--cc03-replacement-case matched)))
              (replacement (nelisp--cc03-expand-replacement newtext literal string action)))
         (if string
@@ -22410,33 +22412,89 @@ If FUNC is a function alias, return the function alias chain."
 (unless (boundp 'debugger-stack-frame-as-list)
   (defvar debugger-stack-frame-as-list nil
     "Non-nil means display call stack frames as lists."))
+(defun nelisp--native-loader-p ()
+  ;; Both readers publish nl-ffi-call, but only the dynamic reader runs it.
+  (and (eq system-type 'gnu/linux)
+       (string-prefix-p "x86_64" system-configuration)
+       (fboundp 'nelisp--native-subr-create)
+       (condition-case nil (progn (nl-ffi-call "dlerror") t)
+         (error nil))))
+
+(defun nelisp-comp--find-linker (&optional any)
+  "Find ld on this process's PATH.
+When ANY is non-nil, only a usable pathname is needed, not search order."
+  ;; The saved application can carry an exec-path from the build process.
+  (let ((path (getenv "PATH")))
+    (when (and path (not (equal path "")))
+      (if (and any
+               (string-search ":/usr/bin:" (concat ":" path ":"))
+               (file-regular-p "/usr/bin/ld")
+               (file-executable-p "/usr/bin/ld"))
+          "/usr/bin/ld"
+        (let ((exec-path (split-string path path-separator)))
+          (executable-find "ld"))))))
+
 (defvar nelisp-comp--available 'unprobed
   "Cached native compiler availability for the current process.")
-(defvar nelisp-comp--backend-probe-function nil
-  "Availability probe supplied by the optional compiler library.")
-
+(defvar nelisp-comp--loading nil)
 (defvar after-load-alist nil)
+
+(defun nelisp-comp--check-availability ()
+  "Settle an uncached or unavailable native compiler capability."
+  ;; Use the marker operations behind save-excursion so the prelude
+  ;; bytecode can run the protected body.
+  (when (eq nelisp-comp--available 'unprobed)
+    (setq nelisp-comp--available
+          (let ((saved-match-data (match-data))
+                (saved-point (nelisp--point-marker)))
+            (unwind-protect
+                (unwind-protect
+                  (condition-case nil
+                      (when (nelisp--native-loader-p)
+                        (let* ((home (getenv "NELISP_HOME"))
+                               (dir (expand-file-name
+                                     "lisp" (if (and home (not (equal home "")))
+                                                home
+                                              (expand-file-name ".." invocation-directory))))
+                               (source (concat dir "/nelisp-comp.el"))
+                               (suffixes (get-load-suffixes)))
+                          ;; Only existence matters. Check the installed
+                          ;; library first if its directory is on load-path.
+                          (when (or (and (or (member dir load-path)
+                                             (member (file-name-as-directory dir) load-path))
+                                         (member ".el" suffixes)
+                                         (file-regular-p source)
+                                         (file-readable-p source))
+                                    (locate-file "nelisp-comp" load-path suffixes))
+                            (if (nelisp-comp--find-linker t) t 'no-linker))))
+                    (error nil))
+                  (nelisp--restore-excursion saved-point))
+              (set-match-data saved-match-data)))))
+  ;; GNU's guard calls this before the first compiler pass. Give that
+  ;; guard the linker diagnostic while ordinary capability queries return nil.
+  (when (and (eq nelisp-comp--available 'no-linker)
+             (featurep 'comp-common)
+             (backtrace-frame 0 'comp-ensure-native-compiler))
+    (signal 'native-compiler-error '("Cannot find linker program ld")))
+  (eq nelisp-comp--available t))
 
 (unless (fboundp 'native-comp-available-p)
   (defun native-comp-available-p ()
-    "Return non-nil if this process can compile and load native Lisp."
-    (if (eq nelisp-comp--available 'unprobed)
-        (setq nelisp-comp--available
-              (let ((nelisp-comp--available nil)
-                    (saved-match-data (match-data)))
-                (unwind-protect
-                    (save-excursion
-                      (condition-case nil
-                          (and (require 'nelisp-comp nil t)
-                               (funcall nelisp-comp--backend-probe-function))
-                        (error nil)))
-                  (set-match-data saved-match-data))))
-      nelisp-comp--available))
+    "Return non-nil if this process has the tools for native compilation."
+    (if (eq nelisp-comp--available t)
+        t
+      (nelisp-comp--check-availability)))
   (autoload 'comp-ensure-native-compiler "comp-common")
+  (autoload 'native--compile-async-skip-p "nelisp-comp")
   (autoload 'native-elisp-load "emacs-cc-comp-2")
-  ;; GNU's guard checks build support before asking about the toolchain.
-  ;; Loading the compiler interface advertises support without starting it.
-  (push '(comp-common (lambda () (provide 'native-compile)))
+  ;; GNU's compiled comp.elc declares its group; a start without the dump
+  ;; has no Custom yet.  The first use loads the fallback declarations.
+  (unless (fboundp 'custom-declare-group)
+    (autoload 'custom-declare-group "emacs-stub"))
+  ;; GNU separates build support from the current toolchain's availability.
+  (push '(comp-common (lambda () (provide 'native-compile))) after-load-alist)
+  (push '(comp (lambda ()
+                 (unless nelisp-comp--loading (require 'nelisp-comp))))
         after-load-alist))
 ;; GNU 31.1 subr.el error-object accessors (verbatim, guarded); GNU ert.el's
 ;; `should-error' calls `error-has-type-p'.
@@ -28760,10 +28818,13 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
             (let ((next-from whole-e))
               ;; Keep the rest of the whole match when replacing a subgroup,
               ;; and the character skipped to advance after an empty match.
-              (setq pieces (cons (substring string me next-from)
-                                 (cons (if fixedcase text (nelisp--rris-case matched text))
-                                       (cons (substring string from mb) pieces)))
-                    from next-from))))
+              (let* ((suffix (unless (eq me next-from)
+                               (substring string me next-from)))
+                     (replacement (if fixedcase text (nelisp--rris-case matched text)))
+                     (prefix (substring string from mb)))
+                (setq pieces (cons replacement (cons prefix pieces)))
+                (when suffix (push suffix pieces))
+                (setq from next-from)))))
         (setq pieces (cons (substring string from l) pieces))
         (apply #'concat (nreverse pieces))))))
 (unless (fboundp 'nelisp--base64-value)
@@ -38110,6 +38171,10 @@ SYNTAX should be \" \", \"w\", \".\" or \"_\"."
     (cond ((not (subrp subr)) (signal 'wrong-type-argument (list 'subrp subr)))
           ((nelisp--lisp-primitive-p subr)
            (symbol-name (nelisp--lisp-primitive-name subr)))
+          ((and (native-comp-function-p subr)
+                (fboundp 'nelisp-eln-registration-subr-info))
+           (or (cdr (nelisp-eln-registration-subr-info subr))
+               (substring (prin1-to-string subr) 7 -1)))
           (t (substring (prin1-to-string subr) 7 -1)))))
 (unless (fboundp 'subr-primitive-p)
   (defun subr-primitive-p (object)

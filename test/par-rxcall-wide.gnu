@@ -1,0 +1,7 @@
+(word-in-first 5 5 "@日本語")
+(word-in-second 5 5 "日本語")
+(mutated-pattern 2 2 "@")
+(bitmap-first 5 5 "@日本語")
+(bitmap-second 5 5 "日本語")
+(fold-programs-differ t class-programs-differ t)
+(cold-class-program t)

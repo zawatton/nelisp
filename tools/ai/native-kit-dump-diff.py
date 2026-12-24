@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect v5 cold-image sections and relocation-neutral block differences.
+"""Inspect Linux cold-image sections and relocation-neutral block differences.
 
 Offsets in the report are zero based. This is structural classification, not
 graph equivalence. Use under ulimit -v 8388608. Input is mmap-backed; relocation
@@ -24,7 +24,7 @@ def output_file(path):
 
 
 def layout(data, pointers):
-    """Classify physical bytes from v5 blocks, not guessed address ranges."""
+    """Classify physical bytes from packed blocks, not guessed address ranges."""
     u = lambda off: struct.unpack_from('<Q', data, off)[0]
     total, fixed = u(8), u(72)
     starts = array('Q')
@@ -94,22 +94,30 @@ def image(path):
         data = mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ)
     def u(off):
         return struct.unpack_from('<Q', data, off)[0]
-    if u(0) != 1179407692 or u(64) != 0x35425553 or u(88) != 5120:
-        raise ValueError('requires v5 image')
+    version = {0x35425553: 5, 0x36425553: 6}.get(u(64))
+    if u(0) != 1179407692 or version is None or u(88) != 5120:
+        raise ValueError('requires a Linux v5 or v6 image')
     total, intern, count = u(8), u(16), u(24)
     end = 5120 + total
     if u(end) != 1397773107:
         raise ValueError('missing sparse intern section')
     trailer = end + 16 + 24 * u(end + 8) + intern - min(intern, 16777216)
     reloc = trailer + 48
-    if u(trailer) != 1195655758 or u(trailer + 8) != 5 or u(reloc) != 1380732980:
+    if u(trailer) != 1195655758 or u(trailer + 8) != version or u(reloc) != 1380732980:
         raise ValueError('invalid trailer/relocations')
-    if reloc + 16 + u(reloc + 8) != len(data):
+    reloc_end = reloc + 16 + u(reloc + 8)
+    if version == 6:
+        slots_off, slots_size = u(96), u(104)
+        aligned_end = (reloc_end + 4095) & -4096
+        if (slots_size != 1 << 24 or slots_off != aligned_end
+                or slots_off + slots_size != len(data)):
+            raise ValueError('invalid mapped intern extent')
+    elif reloc_end != len(data):
         raise ValueError('unclassified trailing bytes')
     pointers = bytearray(total // 8)
     nreloc = 0
     prev = value = shift = 0
-    for pos in range(reloc + 16, len(data)):
+    for pos in range(reloc + 16, reloc_end):
         byte = data[pos]
         value |= (byte & 127) << shift
         if byte & 128:
@@ -128,7 +136,10 @@ def image(path):
         raise ValueError('invalid relocation count')
     sections = [('header', 0, 5120), ('arena', 5120, end),
                 ('intern', end, trailer), ('trailer', trailer, reloc),
-                ('relocations', reloc, len(data))]
+                ('relocations', reloc, reloc_end)]
+    if version == 6:
+        sections.extend([('slot-padding', reloc_end, slots_off),
+                         ('slots', slots_off, len(data))])
     return data, sections, pointers, count
 
 
@@ -155,6 +166,10 @@ def compare(left, right, regions=None):
     ca, cb = (collections.Counter(x[0] for x in blocks(data, ptrs))
               for data, ptrs in ((a, pa), (b, pb)))
     ka, kb = layout(a, pa), layout(b, pb)
+    if len(sa) < len(sb):
+        sa.extend((name, len(a), len(a)) for name, _, _ in sb[len(sa):])
+    elif len(sb) < len(sa):
+        sb.extend((name, len(b), len(b)) for name, _, _ in sa[len(sb):])
     def digest(data):
         h = hashlib.sha256()
         for off in range(0, len(data), 65536):

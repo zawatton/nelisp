@@ -39,7 +39,7 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
     arities)
   "Primitive name to original arity, for the native compiler.")
 
-(defvar nelisp-comp--available)
+(defvar nelisp-comp--loading)
 (defvar comp-running-batch-compilation)
 (defvar comp-file-preloaded-p nil)
 (defvar comp-sanitizer-active nil)
@@ -50,7 +50,6 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
 
 (defvar nelisp--initial-obarray)
 (defvar nelisp--apropos-mapatoms-owner)
-(defvar nelisp-eln-system-loader--private-copy-root)
 (declare-function nelisp--intern-table-symbols nil (&rest arguments))
 
 (define-hash-table-test 'nelisp-comp--lambda-equal #'equal #'sxhash-equal)
@@ -80,7 +79,8 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
   (byte-compile 'nelisp-comp--scan-classes))
 (defalias 'comp--all-classes #'nelisp-comp--scan-classes)
 
-(require 'comp)
+(let ((nelisp-comp--loading t))
+  (require 'comp))
 
 (defun nelisp-comp--spill-lap (input)
   "Spill INPUT using structural byte-function keys in the GNU context."
@@ -95,29 +95,6 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
         (make-hash-table :test 'nelisp-comp--lambda-equal))
   (comp--spill-lap input))
 
-(defun nelisp-comp--probe-leaf ()
-  17)
-
-(defun nelisp-comp--probe ()
-  "Verify that the GNU driver can emit, register and call a native leaf."
-  (let ((original (symbol-function 'nelisp-comp--probe-leaf))
-        (directory (make-temp-file "nelisp-comp-probe-" t))
-        (comp-running-batch-compilation t)
-        ;; The platform and linker checks have succeeded. Allow the
-        ;; compiler's ordinary guard during this one provisional compile.
-        (nelisp-comp--available t)
-        output)
-    (unwind-protect
-        (let* ((nelisp-eln-system-loader--private-copy-root directory)
-               (path (setq output (expand-file-name "probe.eln" directory)))
-               (function (comp--native-compile 'nelisp-comp--probe-leaf nil path)))
-          (and (native-comp-function-p function)
-               (eq function (symbol-function 'nelisp-comp--probe-leaf))
-               (eql 17 (funcall function))))
-      (fset 'nelisp-comp--probe-leaf original)
-      (when (and output (file-exists-p output)) (delete-file output))
-      (delete-directory directory t))))
-
 (defun nelisp-comp--final-in-process (input)
   "Run the GNU final pass on INPUT in this process."
   (let ((comp-running-batch-compilation t))
@@ -131,11 +108,8 @@ The emitter independently uses the ordered imports of its GNU ABI profile.")
                   (_ pass)))
               comp-passes))
 
-(setq nelisp-comp--backend-probe-function
-      (lambda ()
-        (and (nelisp--native-loader-p)
-             (executable-find "ld")
-             (nelisp-comp--probe))))
 (defalias 'nelisp-comp--initialize-backend 'native-comp-available-p)
+
+(require 'comp-run)
 
 (provide 'nelisp-comp)

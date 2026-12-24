@@ -1,9 +1,13 @@
 ;;; call1.el --- Checked byte-code call census -*- lexical-binding: t; -*-
 
+(require 'seq)
+(require 'cl-lib)
+
 (declare-function pcf-ir-request nil (which))
 
 (defvar call1-special 41)
 (defvar call1-cleanups 0)
+(defvar call1-other-buffer nil)
 
 (defun call1-install ()
   (dolist (entry
@@ -14,7 +18,12 @@
              (call1-opt . (lambda (x &optional y) (if y y x)))
              (call1-rest . (lambda (x &rest more) (+ x (car more))))
              (call1-advised . (lambda (x) (1+ x)))
+             (call1-advised-before . (lambda (x) (1+ x)))
+             (call1-advised-after . (lambda (x) (1+ x)))
+             (call1-advised-around . (lambda (x) (1+ x)))
              (call1-advice . (lambda (x) (1- x)))
+             (call1-advice-hook . (lambda (_x) nil))
+             (call1-advice-around . (lambda (next x) (funcall next x)))
              (call1-cleanup . (lambda () (setq call1-cleanups (1+ call1-cleanups))))
              (call1-fib . (lambda (x)
                             (if (< x 2) x
@@ -46,7 +55,10 @@
       (error "Expected builtin Subrs")))
   (defalias 'call1-alias 'symbol-name)
   (defalias 'call1-record-alias 'recordp)
-  (advice-add 'call1-advised :filter-return #'call1-advice))
+  (advice-add 'call1-advised :filter-return #'call1-advice)
+  (advice-add 'call1-advised-before :before #'call1-advice-hook)
+  (advice-add 'call1-advised-after :after #'call1-advice-hook)
+  (advice-add 'call1-advised-around :around #'call1-advice-around))
 
 (defconst call1-cases
   '((bc0 200000 42 (call1-zero))
@@ -62,16 +74,49 @@
     (leaf 200000 t (recordp sym))
     (leaf-alias 200000 t (call1-record-alias sym))
     (advised 200000 42 (call1-advised v))
+    (advised-before 200000 43 (call1-advised-before v))
+    (advised-after 200000 43 (call1-advised-after v))
+    (advised-around 200000 43 (call1-advised-around v))
     (tree 200000 43 (call1-tree v))
     (funcall 200000 43 (funcall fn v))
     (apply 200000 43 (apply fn args))
     (mapcar 25 :sequence (mapcar fn data))
+    (mapc 25 :unchanged-sequence (mapc fn data))
+    (seq-do 25 :unchanged-sequence (progn (seq-do fn data) data))
+    (cl-loop-list 25 :sequence (cl-loop for x in data collect (funcall fn x)))
     (dolist 25 430000 (let ((sum 0)) (dolist (x data sum) (setq sum (+ sum (funcall fn x))))))
     (bind 200000 42 (let ((call1-special v)) (call1-read-special)))
     (read-special 200000 41 (call1-read-special))
     (condition 200000 42 (condition-case nil (call1-zero) (error nil)))
     (unwind 200000 42 (unwind-protect v (call1-cleanup)))
     (excursion 200000 42 (save-excursion (goto-char 2) v))
+    (excursion-still 200000 42 (save-excursion (goto-char 1) v))
+    (excursion-edit 10000 42
+      (save-excursion
+        (goto-char 1)
+        (insert "x")
+        (goto-char (point-max))
+        (insert "y")
+        (delete-region (1- (point-max)) (point-max))
+        (delete-region 1 2)
+        v))
+    (excursion-switch 20000 42
+      (save-excursion (set-buffer call1-other-buffer) v))
+    (excursion-kill 1000 42
+      (let ((outer (current-buffer)))
+        (with-temp-buffer
+          (save-excursion (kill-buffer (current-buffer)) (set-buffer outer) v))))
+    (excursion-throw 20000 42
+      (catch 'call1-excursion
+        (save-excursion (goto-char 2) (throw 'call1-excursion v))))
+    (excursion-error 20000 42
+      (condition-case nil
+          (save-excursion (goto-char 2) (signal 'error nil))
+        (error v)))
+    (current-buffer 200000 42 (save-current-buffer (set-buffer (current-buffer)) v))
+    (with-current-buffer 200000 42 (with-current-buffer call1-other-buffer v))
+    (restriction 200000 42 (save-restriction (widen) v))
+    (restriction-narrowed 200000 42 (save-restriction (widen) v))
     (match-data 200000 42 (save-match-data (set-match-data replacement) v))
     (fib 6 75025 (call1-fib 25))
     (loop 200000 42 v)))
@@ -94,15 +139,22 @@
                     (byte-compile '(lambda (delta) (lambda (x) (+ x delta))))))
          (fn (funcall factory 1))
          (data (make-list 10000 42))
-         (expected (if (eq (nth 2 fixture) :sequence)
-                       (make-list 10000 43)
-                     (nth 2 fixture))))
+         (expected (pcase (nth 2 fixture)
+                     (:sequence (make-list 10000 43))
+                     (:unchanged-sequence data)
+                     (_ (nth 2 fixture)))))
     (unless (and (byte-code-function-p loop) (byte-code-function-p fn))
       (error "Expected byte-compiled caller and capturing closure"))
     (with-temp-buffer
       (insert "abc")
-      (goto-char 1)
-      (let* ((original '(0 2))
+      (when (eq row 'restriction-narrowed)
+        (narrow-to-region 1 3))
+      (goto-char (if (eq row 'excursion-edit) 2 1))
+      (let* ((original-point (point))
+             (original-buffer (current-buffer))
+             (original-max (point-max))
+             (call1-other-buffer (get-buffer-create " *call1-other*"))
+             (original '(0 2))
              (replacement '(1 2))
              (args (list 42))
              (subject (cond ((eq row 'native) t)
@@ -110,7 +162,7 @@
                              (record 'call1-record 42))
                             (t 'call1-special)))
              (call1-cleanups 0)
-             (count (if (memq row '(mapcar dolist fib)) 1 32))
+             (count (if (memq row '(mapcar mapc dolist seq-do cl-loop-list fib)) 1 32))
              ;; Test even the N=0 Callgrind control before measurement.
              (warm (funcall loop count 42 subject fn args data replacement))
              start result duration)
@@ -127,7 +179,10 @@
         (unless (and (equal result (and (> n 0) expected))
                      (= call1-cleanups (if (eq row 'unwind) n 0))
                      (= call1-special 41)
-                     (= (point) 1)
+                     (eq (current-buffer) original-buffer)
+                     (= (point) original-point)
+                     (= (point-max) original-max)
+                     (equal (buffer-string) (if (eq row 'restriction-narrowed) "ab" "abc"))
                      (equal (match-data t) original))
           (error "Unexpected result or leaked state for %S: %S" row (car result)))
         duration))))

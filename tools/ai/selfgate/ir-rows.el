@@ -12,6 +12,11 @@
 ;; cost does not change with TMPDIR.  The file row also binds its own
 ;; default-directory so the checkout path is never scanned for handlers.
 
+;; intern-start and intern-cold-start count the entire process. The runner
+;; takes this form directly as --eval so its ordinary startup runs without
+;; loading this fixture or running an explicit dump reinit.
+;; startup-eval: (progn (princ "IR-ROW-COMPLETE\n") (kill-emacs))
+
 (defvar selfgate-sink nil)
 (defvar selfgate-path "/usr/share/foo/bar.el")
 (defvar selfgate-alist (let (r) (dotimes (i 300) (push (cons i i) r)) r))
@@ -1831,16 +1836,42 @@ Setup is the same at every N and cancels in the N minus 0 difference."
   (defun selfgate-rxcls-fill-ja (n)
     (selfgate-rxcls-fill
      n "日本語の文章を編集するとき、行の途中で改行します。括弧（日本語）や句読点の位置を調べます。" 42)))
-(when (member (getenv "SELFGATE_ROW") '("call1-bc1" "call1-bc3" "call1-fib"))
+(when (member (getenv "SELFGATE_ROW")
+              '("call1-bc1" "call1-bc3" "call1-fib"
+                "call1-excursion" "call1-unwind" "call1-match-data"
+                "call1-current-buffer" "call1-with-current-buffer"
+                "call1-restriction" "call1-restriction-narrowed"
+                "call1-apply" "call1-advised" "call1-mapcar" "call1-mapc"
+                "call1-advised-before" "call1-advised-after" "call1-advised-around"
+                "call1-dolist" "call1-seq-do" "call1-cl-loop-list" "call1-tree"))
   (load (expand-file-name "../../../bench/callpath/call1.el"
                           (file-name-directory load-file-name))
         nil t t)
   (defun selfgate-call1-bc1 (n) (call1-gate 'bc1 n))
   (defun selfgate-call1-bc3 (n) (call1-gate 'bc3 n))
-  (defun selfgate-call1-fib (n) (call1-gate 'fib n)))
+  (defun selfgate-call1-fib (n) (call1-gate 'fib n))
+  (defun selfgate-call1-excursion (n) (call1-gate 'excursion n))
+  (defun selfgate-call1-unwind (n) (call1-gate 'unwind n))
+  (defun selfgate-call1-match-data (n) (call1-gate 'match-data n))
+  (defun selfgate-call1-current-buffer (n) (call1-gate 'current-buffer n))
+  (defun selfgate-call1-with-current-buffer (n) (call1-gate 'with-current-buffer n))
+  (defun selfgate-call1-restriction (n) (call1-gate 'restriction n))
+  (defun selfgate-call1-restriction-narrowed (n) (call1-gate 'restriction-narrowed n))
+  (defun selfgate-call1-apply (n) (call1-gate 'apply n))
+  (defun selfgate-call1-advised (n) (call1-gate 'advised n))
+  (defun selfgate-call1-mapcar (n) (call1-gate 'mapcar n))
+  (defun selfgate-call1-mapc (n) (call1-gate 'mapc n))
+  (defun selfgate-call1-tree (n) (call1-gate 'tree n))
+  (defun selfgate-call1-advised-before (n) (call1-gate 'advised-before n))
+  (defun selfgate-call1-advised-after (n) (call1-gate 'advised-after n))
+  (defun selfgate-call1-advised-around (n) (call1-gate 'advised-around n))
+  (defun selfgate-call1-dolist (n) (call1-gate 'dolist n))
+  (defun selfgate-call1-seq-do (n) (call1-gate 'seq-do n))
+  (defun selfgate-call1-cl-loop-list (n) (call1-gate 'cl-loop-list n)))
 ;; Register these only for their own rows so unrelated workloads keep their setup.
 (when (member (getenv "SELFGATE_ROW")
-              '("rxstr-replace" "rxstr-split" "rxstr-match"))
+              '("rxstr-replace" "rxstr-split" "rxstr-match"
+                "rxstr-match-data" "rxstr-replace-match"))
   (defun selfgate-rxstr-replace (n)
     "Replace whitespace runs in a short string."
     (replace-regexp-in-string "[ \t]+" "-" "a b  c   d e")
@@ -1869,6 +1900,24 @@ Setup is the same at every N and cancels in the N minus 0 difference."
     (unless (or (= n 0)
                 (equal-including-properties selfgate-sink (propertize "b" 'face 'bold)))
       (error "Unexpected match-string result"))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rxstr-match-data (n)
+    "Save and restore one pair of string match registers."
+    (string-match "[ ]+" "a  b")
+    (dotimes (_ n)
+      (set-match-data (match-data) t))
+    (unless (equal (match-data) '(1 3))
+      (error "Unexpected match-data after restore"))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-rxstr-replace-match (n)
+    "Replace a string match with case adjustment and expansion enabled."
+    (string-match "[ ]+" "a  b")
+    (dotimes (_ n)
+      (setq selfgate-sink (replace-match "-" nil nil "a  b")))
+    (unless (or (= n 0) (equal selfgate-sink "a-b"))
+      (error "Unexpected replace-match result"))
     (princ "IR-ROW-COMPLETE\n")))
 (defun selfgate-orgline-positions (n)
   "Query the start and end of the next short line through a byte-compiled caller."
@@ -2117,3 +2166,102 @@ Setup is the same at every N and cancels in the N minus 0 difference."
 (defun selfgate-flock-org (n)
   (selfgate-flock-workload 'org n)
   (princ "IR-ROW-COMPLETE\n"))
+
+(when (string-prefix-p "natcall-" (or (getenv "SELFGATE_ROW") ""))
+  (load (expand-file-name "ir-natcall-workload.el"
+                          (file-name-directory load-file-name)) nil t t)
+  (let* ((row (intern (substring (getenv "SELFGATE_ROW") (length "natcall-"))))
+         (arguments (cdr (assq row (natcall-census-rows))))
+         function)
+    ;; Compile and validate the exact tier before entering the measured window.
+    (natcall-census-initialize 'native)
+    (setq function (natcall-census-compile row 'native))
+    (natcall-census-check row 1 (apply function 1 arguments))
+    (defalias (intern (concat "selfgate-" (getenv "SELFGATE_ROW")))
+      (lambda (n)
+        (let ((natcall-special 23) result)
+          (pcf-ir-request 0)
+          (setq result (apply function n arguments))
+          (pcf-ir-request 1)
+          (when (> n 0)
+            (natcall-census-check row n result))
+          (princ "IR-ROW-COMPLETE\n"))))))
+
+;; Keep these definitions out of unrelated rows' load and FX registration.
+(when (member (getenv "SELFGATE_ROW")
+              '("undo2-plain" "undo2-undo" "undo2-hook" "undo2-properties" "undo2-font-lock"))
+  (defvar selfgate-undo2-changes 0)
+
+  (defun selfgate--undo2 (n undo hook properties fontify)
+    "Check N insert/delete pairs with the given edit features.
+Return the elapsed seconds for the byte-compiled loop, excluding setup
+and validation.  Fontification is done once before the loop; font-lock
+and syntax invalidation then run on each edit."
+    (let ((step (byte-compile
+                 (lambda (count)
+                   (dotimes (_ count)
+                     (insert "x")
+                     (delete-char -1)))))
+          (selfgate-undo2-changes 0))
+      (with-temp-buffer
+        (when fontify (emacs-lisp-mode))
+        (insert "(message \"hi\")\n")
+        (when properties
+          (put-text-property 2 9 'face 'bold))
+        (when fontify
+          ;; The public mode command skips initialization in batch.
+          (require 'font-lock)
+          (setq-local font-lock-mode t)
+          (font-lock-mode-internal t)
+          (font-lock-ensure)
+          (syntax-ppss (point-max))
+          (unless (and (memq 'syntax-ppss-flush-cache before-change-functions)
+                       (memq 'jit-lock-after-change after-change-functions)
+                       (get-text-property 11 'face))
+            (error "Font Lock did not install change hooks")))
+        (goto-char 5)
+        (when hook
+          (add-hook 'before-change-functions
+                    (byte-compile
+                     (lambda (_beg _end)
+                       (setq selfgate-undo2-changes (1+ selfgate-undo2-changes))))
+                    nil t))
+        (if undo (buffer-enable-undo) (buffer-disable-undo))
+        (set-buffer-modified-p nil)
+        (let* ((start (float-time))
+               (_ (funcall step n))
+               (seconds (- (float-time) start)))
+          (unless (and (= (point) 5)
+                       (equal (buffer-substring-no-properties (point-min) (point-max))
+                              "(message \"hi\")\n")
+                       (if undo
+                           (if (= n 0)
+                               (null buffer-undo-list)
+                             (equal (car buffer-undo-list) '("x" . -5)))
+                         (eq buffer-undo-list t))
+                       (= selfgate-undo2-changes (if hook (* 2 n) 0))
+                       (or (not properties) (eq (get-text-property 5 'face) 'bold))
+                       (or (= n 0) (buffer-modified-p)))
+            (error "Unexpected edit result"))
+          (princ "IR-ROW-COMPLETE\n")
+          seconds))))
+
+  (defun selfgate-undo2-plain (n)
+    "Check N plain insert/delete pairs."
+    (selfgate--undo2 n nil nil nil nil))
+
+  (defun selfgate-undo2-undo (n)
+    "Check N insert/delete pairs with undo recording."
+    (selfgate--undo2 n t nil nil nil))
+
+  (defun selfgate-undo2-hook (n)
+    "Check N insert/delete pairs with a local before-change hook."
+    (selfgate--undo2 n nil t nil nil))
+
+  (defun selfgate-undo2-properties (n)
+    "Check N insert/delete pairs inside a face interval with undo and a hook."
+    (selfgate--undo2 n t t t nil))
+
+  (defun selfgate-undo2-font-lock (n)
+    "Check N insert/delete pairs in a fontified Emacs Lisp buffer with undo."
+    (selfgate--undo2 n t nil nil t)))

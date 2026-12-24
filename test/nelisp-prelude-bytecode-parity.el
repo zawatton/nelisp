@@ -240,7 +240,7 @@
    (mapcar (lambda (name)
              (list name (list name (list 'quote nelisp-prelude-bytecode-parity--cxxr-tree))))
            nelisp-prelude-bytecode-parity--cxxr-names)
-   ;; Keep last: the smoke joins these cases to the fixture rows positionally.
+   ;; The smoke joins these cases to the fixture rows positionally.
    '((function-get
       (list (progn (put 'nl--fg-a 'p 7) (fset 'nl--fg-a 'car) (fset 'nl--fg-b 'nl--fg-a)
                    (function-get 'nl--fg-b 'p))
@@ -249,7 +249,13 @@
      (autoload-do-load
       (list (autoload-do-load 5) (autoload-do-load nil 'x 'macro) (autoload-do-load '(a b))
             (autoload-do-load '(autoload "f" nil nil nil) 'zz 'macro)
-            (autoload-do-load "s" 'y)))))
+            (autoload-do-load "s" 'y)))
+     (nelisp--native-loader-p
+      (let ((system-type 'windows-nt)) (nelisp--native-loader-p)))
+     (nelisp-comp--find-linker
+      (let ((process-environment '("PATH="))) (nelisp-comp--find-linker t)))
+     (nelisp-comp--check-availability
+      (let ((nelisp-comp--available t)) (nelisp-comp--check-availability)))))
   "One deterministic, meaningful invocation for each selected prelude defun.")
 
 (defun nelisp-prelude-bytecode-parity--host-source-defuns ()

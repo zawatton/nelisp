@@ -50,11 +50,14 @@ access modes; functional predicates may return `dir-ok' for directories."
         (setq directories (cdr directories)))
       result)))
 
+(defvar nelisp-eln-registration-objects--live-units)
+
 (unless (fboundp 'native-comp-unit-file)
   (defun native-comp-unit-file (comp-unit)
-    "Return COMP-UNIT's file, requiring a GNU native compilation unit.
-This runtime does not allocate GNU native compilation unit objects."
-    (signal 'wrong-type-argument (list 'native-comp-unit comp-unit))))
+    "Return the ELF file of the live native compilation unit COMP-UNIT."
+    (unless (memq comp-unit (bound-and-true-p nelisp-eln-registration-objects--live-units))
+      (signal 'wrong-type-argument (list 'native-comp-unit comp-unit)))
+    (plist-get (aref comp-unit 1) :path)))
 
 (unless (fboundp 'native-comp-unit-set-file)
   (defun native-comp-unit-set-file (comp-unit new-file)
@@ -167,10 +170,12 @@ Integer flags must be -1 or 0.  Other arguments are Lisp timestamps."
 
 (unless (fboundp 'subr-native-comp-unit)
   (defun subr-native-comp-unit (subr)
-    "Return SUBR's GNU native unit, or nil for ordinary builtin subrs.
-The runtime's subrs have no GNU native compilation unit."
+    "Return SUBR's native compilation unit, or nil for ordinary builtin subrs."
     (unless (subrp subr)
-      (signal 'wrong-type-argument (list 'subrp subr)))))
+      (signal 'wrong-type-argument (list 'subrp subr)))
+    (when (and (native-comp-function-p subr)
+               (fboundp 'nelisp-eln-registration-subr-info))
+      (car (nelisp-eln-registration-subr-info subr)))))
 
 (unless (fboundp 'visited-file-modtime)
   (defun visited-file-modtime ()

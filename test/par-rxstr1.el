@@ -32,6 +32,10 @@
  'trim
  (split-string " a ; ; b " "[;]+" t " +"))
 
+(par-rxstr1-print 'split-captured-separator
+                  (let ((fields (split-string "a  b   c" "\\([ ]+\\)")))
+                    (list fields (match-data))))
+
 (with-temp-buffer
   (insert "mark")
   (goto-char 2)
@@ -84,10 +88,25 @@
            (get-text-property 0 'tag capture)
            (match-string 2 text)))))
 
+(let ((text (concat (propertize "L" 'tag 'left) "CAT"
+                    (propertize "R" 'tag 'right)))
+      (replacement (propertize "dog" 'tag 'new)))
+  (string-match "\\(CAT\\)" text)
+  (let ((result (replace-match replacement nil nil text 1)))
+    (par-rxstr1-print 'replace-match-string
+                      (list (substring-no-properties result)
+                            (mapcar (lambda (i) (get-text-property i 'tag result))
+                                    '(0 1 4))
+                            (replace-match "<\\1>" t nil text 1)
+                            (replace-match "\\&" t t text 1)
+                            (match-data)))))
+
 (string-match "a" "a")
 (dolist (entry '((split-string "a b" "[ ]+")
                  (replace-regexp-in-string "a" "x" "a")
-                 (match-string 0 "a")))
+                 (replace-match "x" t t "a")
+                 (match-string 0 "a")
+                 (set-match-data (0 1))))
   (let* ((name (car entry))
          (args (cdr entry))
          (original (symbol-function name))
@@ -101,3 +120,24 @@
             (par-rxstr1-print name (list redefined (apply name args)))))
       (advice-remove name override)
       (fset name original))))
+
+(par-rxstr1-print
+ 'restore-string-registers
+ (mapcar (lambda (positions)
+           (let ((data (copy-sequence positions)))
+             (set-match-data data t)
+             (list data (match-data) (match-beginning 0) (match-end 0))))
+         '((0 0) (3 7) (3 7 4 6) (nil 3) (-1 4) (2 -1)
+           (1073741823 2147483647) (1073741824 4) (2 2147483648))))
+
+(with-temp-buffer
+  (insert "abcd")
+  (let* ((begin (copy-marker 2))
+         (data (list begin 4)))
+    (set-match-data data t)
+    (par-rxstr1-print 'restore-markers
+                      (list data (marker-position begin)
+                            (eq (car (last (match-data t))) (current-buffer)))))
+  (set-match-data (list 1 4 (current-buffer)))
+  (par-rxstr1-print 'restore-origin
+                    (eq (car (last (match-data t))) (current-buffer))))

@@ -55,8 +55,8 @@
     (should (nelisp-cold-reloc-pack-test--has
              w "(nl_cold_reloc_pack_write fd tbl tlen ctotal)"
              "(nl_fa_write_all fd tbl (* tlen 8) 0)"
-             "(ptr-write-u64 trl 8 (if (= dense 1) 2 ,(if (nelisp-standalone--cold-v5-p) 5 4)))"
-             "(+ ,(if (nelisp-standalone--cold-v5-p) '(if (= dense 1) 64 5120) 64) (+ rw (+ ctotal (+ esz 48))))"))))
+             "(ptr-write-u64 trl 8 (if (= dense 1) 2 ,(if (nelisp-standalone--cold-mapped-p) nelisp-standalone--cold-mapped-version 4)))"
+             "(+ ,(if (nelisp-standalone--cold-mapped-p) '(if (= dense 1) 64 5120) 64) (+ rw (+ ctotal (+ esz 48))))"))))
 
 (ert-deftest nelisp-cold-reloc-pack-loader-decodes-with-bounds-checks ()
   (let ((u (nelisp-cold-reloc-pack-test--defun "nl_cold_reloc_unpack"))
@@ -69,7 +69,7 @@
              r "1380732980" "(> rsz (* tlen 8))"))
     (should (nelisp-cold-reloc-pack-test--has
              ld "(nl_cold_reloc_read fd tbl tlen)" "(nl_cold_reloc_unpack tbl tlen ds slen ib)"
-             "(nl_cold_diag_bad_reloc)" "(/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-v5-p) 5 4))"))
+             "(nl_cold_diag_bad_reloc)" "(/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-mapped-p) nelisp-standalone--cold-mapped-version 4))"))
     (should (equal (nelisp-cold-reloc-pack-test--count "nl_cold_reloc_unpack") 1))))
 
 (ert-deftest nelisp-cold-reloc-pack-loader-verifies-digest-before-relocating ()

@@ -21,6 +21,7 @@
           (condition-case err
               (if (not (native-comp-available-p))
                   '(fallback "native compilation unavailable")
+                (require 'nelisp-comp)
                 (let ((output (comp-el-to-eln-filename source)))
                   (unless (file-writable-p output)
                     (signal 'file-error (list "Cannot write output" output)))

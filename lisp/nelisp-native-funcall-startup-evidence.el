@@ -75,7 +75,9 @@ policies remain unchanged. All boundary bytes and relocations are verified."
                                      (member (cdr (assq 'target edge))
                                              (plist-get nelisp-native-compiler-runtime-proof--expected :os-imports))))
                                         (plist-get record :direct))))
-             '(or (member (plist-get record :name) '("nl_apply_function" "nl_apply_function_w"))
+             '(or (member (plist-get record :name)
+                          '("nl_apply_function" "nl_apply_function_w"
+                            "wf_bytecode_word_call" "wf_native_rooted_word_call" "bf_make_closure_argv"))
                   (cl-every (lambda (edge) (or (member (cdr (assq 'target edge)) names)
                                      (member (cdr (assq 'target edge))
                                              (plist-get nelisp-native-compiler-f1-runtime-proof--expected :os-imports))))

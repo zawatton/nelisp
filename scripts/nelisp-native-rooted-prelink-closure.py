@@ -71,11 +71,14 @@ def verify_manifest(manifest, metadata, directory, data_owner, source_root):
 
 def prove(metadata, directory, roots, data_owner, claimed=None, max_functions=128, evaluator_boundary=None):
     """Reject unresolved edges; this source certificate grants no runtime capability."""
-    # The evaluator boundary is the combiner entry, in its rc form or its
-    # Doc 215 word form; a tuple names both (each record is marked).
+    # F1 can also enter the bytecode evaluator with a rooted argv. The
+    # boundary itself still has every instruction and relocation proved.
     boundaries = ((evaluator_boundary,) if isinstance(evaluator_boundary, str)
                   else tuple(evaluator_boundary or ()))
-    if not set(boundaries) <= {"nl_apply_function", "nl_apply_function_w"}:
+    allowed = {"nl_apply_function", "nl_apply_function_w"}
+    if max_functions == 416 and "nl_native_funcall_v2" in roots:
+        allowed.update(("wf_bytecode_word_call", "wf_native_rooted_word_call", "bf_make_closure_argv"))
+    if not set(boundaries) <= allowed:
         raise ValueError("Unknown evaluator boundary")
     if max_functions not in (128, 192, 200, 272, 280, 288, 296, 304, 320, 352, 384, 416):
         raise ValueError("Unknown direct helper count policy")

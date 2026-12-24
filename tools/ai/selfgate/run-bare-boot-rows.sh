@@ -47,4 +47,28 @@ for kind in nelc neln; do
     status=1
   fi
 done
+row=$work/native-eln
+mkdir -p "$row"/{home,tmp,cwd}
+if NELISP_COMP_TEST_ELN="$row/cwd/leaf.eln" NELISP_COMP_SMOKE_TEST="$root/test/nelisp-comp-backend-smoke.el" \
+   run "$row" --eval '(progn
+                        (if (and (fboundp (quote nelisp--native-loader-p))
+                                 (nelisp--native-loader-p))
+                            (load (getenv "NELISP_COMP_SMOKE_TEST") nil t t)
+                          (princ "Native loader unavailable\n"))
+                        (kill-emacs 0))' >"$row/out" 2>"$row/err"; then
+  if grep -Fxq 'S11 native constant passed' "$row/out" &&
+     test -s "$row/cwd/leaf.eln"; then
+    echo 'PASS bare-native-eln'
+  elif grep -Fxq 'Native loader unavailable' "$row/out"; then
+    echo 'SKIP bare-native-eln (no dynamic loader)'
+  else
+    echo 'FAIL bare-native-eln'
+    cat "$row/out" "$row/err"
+    status=1
+  fi
+else
+  echo 'FAIL bare-native-eln'
+  cat "$row/out" "$row/err"
+  status=1
+fi
 exit "$status"

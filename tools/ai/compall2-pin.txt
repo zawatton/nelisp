@@ -423,3 +423,6 @@ nelisp--copy-file-times
 nelisp-backtrace--hidden-p
 nelisp-backtrace--select
 backtrace-frame--internal
+nelisp-comp--find-linker
+nelisp-comp--check-availability
+nelisp-eln-registration-subr-info

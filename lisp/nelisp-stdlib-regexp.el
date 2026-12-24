@@ -4594,8 +4594,14 @@ char-table was written, so a raw `aset' on a syntax table is seen.")
   "Return (PROGRAM . GROUPS) for RE with syntax reads or a syntax bitmap.
 Include word/symbol assertions: a buffer route can decline before the
 string fallback, whose subject has independently checked syntax properties."
-  (nlre--nat-cache-entry re (if fold nlre--nat-cprogs-fold nlre--nat-cprogs)
-                         fold nil t t))
+  (let ((table (if fold nlre--nat-cprogs-fold nlre--nat-cprogs))
+        (last nlre--nat-last))
+    ;; A three-slot entry reads the current maps during matching. Only a
+    ;; larger entry embeds a syntax bitmap and must validate its table.
+    (if (and last (= (length last) 3) (eq table (aref last 0))
+             (equal re (aref last 1)))
+        (aref last 2)
+      (nlre--nat-cache-entry re table fold nil t t))))
 
 (defconst nlre--nat-proof-widths
   [1 2 3 1 34 1 1 1 1 2 3 2 2 3 2 0 1 1 1 1 1 1 3 3 33 1 4 2 4 0 0 0 0 0 2 35]
@@ -5107,19 +5113,22 @@ Only buffers with a `syntax-propertize-function' are remembered.")
            nlre--nat-unsafe)
   nil)
 
-(defun nlre--nat-class-properties-safe-p (program &optional search-end from)
+(defun nlre--nat-class-properties-safe-p (program &optional search-end from buffer)
   "Whether the native class program can use buffer-global syntax.
 SEARCH-END and FROM bound the text the proof covers, as for
-`nlre--nat-syntax-properties-safe-p'; without them it covers the buffer."
+`nlre--nat-syntax-properties-safe-p'; without them it covers the buffer.
+BUFFER has already passed the native layout check, when supplied."
   (or (not parse-sexp-lookup-properties)
       (and (not (and (boundp 'syntax-propertize-function) syntax-propertize-function))
-           (or (and (boundp 'nelisp--current-buffer)
-                    nelisp--current-buffer
-                    (nlre--nat-layout-ok nelisp--current-buffer)
-                    (null (aref nelisp--current-buffer 9)))
+           (or (if buffer
+                   (null (aref buffer 9))
+                 (and (boundp 'nelisp--current-buffer)
+                      (let ((current nelisp--current-buffer))
+                        (and current (nlre--nat-layout-ok current)
+                             (null (aref current 9))))))
                (nlre--nat-syntax-keys-absent-p)))
       (and (stringp program)
-           (let* ((buffer nelisp--current-buffer)
+           (let* ((buffer (or buffer nelisp--current-buffer))
                   (end (and buffer (or (and (integerp search-end) search-end)
                                        (1+ (aref buffer 14))))))
              (and (not (and buffer (nlre--nat-unsafe-p buffer program end)))
@@ -5133,14 +5142,15 @@ SEARCH-END and FROM bound the text the proof covers, as for
                            (null (nelisp-buffer-overlays buffer))
                            (nlre--nat-unsafe-note buffer program end))))))))
 
-(defun nlre--nat-cls-ensure (entry &optional search-end from)
+(defun nlre--nat-cls-ensure (entry &optional search-end from buffer)
   "Ready the syntax maps ENTRY reads; POSIX uses its validated cache owner.
-SEARCH-END and FROM bound the text the property proof covers."
+SEARCH-END and FROM bound the text the property proof covers.
+BUFFER has already passed the native layout check, when supplied."
   (if (nlre--nat-property-independent-p (car entry))
       ;; Compilation installed the owner; cache validation refreshes its key.
       t
     (and (>= (length nlre--nat-caps) 460)
-         (nlre--nat-class-properties-safe-p (car entry) search-end from)
+         (nlre--nat-class-properties-safe-p (car entry) search-end from buffer)
          (progn (nlre--nat-cls-fill) t))))
 
 (defun nlre--nat-string-properties-safe-p (program string)
@@ -6420,17 +6430,18 @@ match on the region copy would, or t when declined."
 ;; F418: `nlre--nat-bsearch' declines class atoms, so the route below
 ;; handles them with the same preconditions and result protocol.
 
-(defun nlre--nat-entry-ready (entry &optional search-end from)
+(defun nlre--nat-entry-ready (entry &optional search-end from buffer)
   "Ready the syntax maps ENTRY reads; nil when it must not run natively.
 SEARCH-END is the search limit and FROM the first position the search can
-read, which bound the property proof; each defaults to the buffer's edge."
+read, which bound the property proof; each defaults to the buffer's edge.
+BUFFER has already passed the native layout check, when supplied."
   (let ((program (car entry)))
     (if (= 0 (logand (aref program 8) 32))
         (if (= 0 (logand (aref program 8) 16)) t
           (and (or (not parse-sexp-lookup-properties)
-                   (nlre--nat-class-properties-safe-p program search-end from))
+                   (nlre--nat-class-properties-safe-p program search-end from buffer))
                (progn (nlre--nat-syn-ensure) t)))
-      (nlre--nat-cls-ensure entry search-end from))))
+      (nlre--nat-cls-ensure entry search-end from buffer))))
 
 (defun nlre--nat-bsearch-cls (regexp bound noerror)
   "Native forward search from point for a class program.  Return t when declined."
@@ -6455,7 +6466,7 @@ read, which bound the property proof; each defaults to the buffer's edge."
           'syntax)
          (t
           (let* ((ready (nlre--nat-entry-ready
-                         entry bound (1- (or (aref b 12) (1+ (aref b 13))))))
+                         entry bound (1- (or (aref b 12) (1+ (aref b 13)))) b))
                  (blen (aref b 13))
                  (pt (or (aref b 12) (1+ blen)))
                  (pmax (1+ (aref b 14)))
@@ -8372,22 +8383,23 @@ it does not bounce through `nlre--string-match-entry'."
                                        (eq (aref re 1) ?`)))))
                     t (nlre--sm-quick re s))))
     (if (not (eq quick t))
-        (let ((position (and (fixnump quick) (ash quick -31))))
-          (or position (and quick 0)))
+        (cond ((fixnump quick) (ash quick -31))
+              (quick 0))
       (when start
         (unless (fixnump start)
           (signal 'wrong-type-argument (list 'fixnump start)))
-        (when (or (< start (- 0 (length s))) (> start (length s)))
-          (signal 'args-out-of-range (list s start)))
-        (when (< start 0) (setq start (+ (length s) start))))
+        (let ((subject-length (length s)))
+          (when (or (< start (- 0 subject-length)) (> start subject-length))
+            (signal 'args-out-of-range (list s start)))
+          (when (< start 0) (setq start (+ subject-length start)))))
       (let ((result (if nlre--nat-have
                         (nlre--nat-sm re s start nil t fold t)
                       t)))
-        (when (eq result t)
-          (let ((nlre--last-caps nlre--last-caps)
-                (nlre--last-buffer nlre--last-buffer))
-            (setq result (nlre--public-string-match-lisp re s start))))
-        result))))
+        (if (eq result t)
+            (let ((nlre--last-caps nlre--last-caps)
+                  (nlre--last-buffer nlre--last-buffer))
+              (nlre--public-string-match-lisp re s start))
+          result)))))
 
 (defun nlre--match-string-entry (n &optional str)
   (let ((b (nlre-match-beginning n)) (e (nlre-match-end n)))
@@ -8672,7 +8684,12 @@ An empty match splits between characters and leaves the empty first and last
 pieces that GNU keeps; the next search starts one character after the last."
   (let ((len (length string)) (next 0) (start 0) (parts nil) sep)
     (while (and (setq sep (nlre-string-match separators string next))
-                (let ((sep-end (nlre-match-end 0)))
+                ;; The matcher has already published a whole-match register.
+                (let* ((caps nlre--last-caps)
+                       (sep-end (if (fixnump caps)
+                                    (logand caps #x7fffffff)
+                                  (and caps (< 0 (length caps))
+                                       (cdr (aref caps 0))))))
                   (when (or (not omit-nulls) (< start sep))
                     (push (substring string start sep) parts))
                   (setq next (max (1+ next) sep-end) start sep-end)

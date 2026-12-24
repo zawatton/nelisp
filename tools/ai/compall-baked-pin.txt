@@ -537,3 +537,10 @@ emacs-tui-backend--cup
 emacs-tui-backend--emit
 emacs-tui-backend--sgr-from-face
 emacs-tui-backend-canvas-draw-text
+
+# undo2: native recorder shared by insertion and deletion.
+files--record-edit
+files--note-undoable-change
+# Callees of functions pinned for r181: byte code would run them on the word VM.
+files--undo-point-context
+file-regular-p

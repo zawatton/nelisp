@@ -321,7 +321,7 @@ by `nelisp-comp-async--queue-late'."
 
 (defun nelisp-comp-async--enqueue (enqueue files &optional recursively load selector)
   "Use GNU's selection and queue with child NeLisp workers."
-  (require 'emacs-cc-comp-1)
+  (require 'nelisp-comp)
   (let ((output-name (symbol-function 'comp-el-to-eln-filename))
         (skip (symbol-function 'native--compile-async-skip-p)))
     (when (functionp selector)

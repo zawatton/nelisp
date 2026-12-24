@@ -2313,24 +2313,22 @@
         (if (< s 0) 3 (nelisp_cons_construct_w s e 0))))
     ;; The capture vector of the N > 0 register pairs of LIST: (START . END), or
     ;; nil for a nil or negative start.  SOURCE receives the buffer of the last
-    ;; start marker.
+    ;; start marker.  No collection runs before the completed vector is
+    ;; installed, so each slot can be initialized directly to its value.
     (defun nl_smd_caps (list n reseat source)
       (let* ((box (alloc-bytes (+ 8 (* n 8)) 8)) (p list) (i 0))
         (seq
          (ptr-write-u64 box 0 (+ 8 (* n 256)))
-         (while (< i n) (seq (ptr-write-u64 box (+ 8 (* i 8)) 3) (setq i (+ i 1))))
-         (setq i 0)
          (while (< i n)
-           (let* ((s (ptr-read-u64 (- p 2) 0)) (next (ptr-read-u64 (- p 2) 8)))
+           (let* ((s (ptr-read-u64 (- p 2) 0))
+                  (next (ptr-read-u64 (- p 2) 8))
+                  (e (if (= (logand s 3) 1) (ptr-read-u64 (- next 2) 0) 0))
+                  (span (if (= s 3) 3
+                          (if (= (logand e 3) 1)
+                              (if (< s 0) 3 (nelisp_cons_construct_w s e 0))
+                            (nl_smd_marked_pair p next reseat source)))))
              (seq
-              (if (= s 3) 0
-                (if (if (= (logand s 3) 1)
-                        (= (logand (ptr-read-u64 (- next 2) 0) 3) 1) 0)
-                    (if (< s 0) 0
-                      (ptr-write-u64 box (+ 8 (* i 8))
-                                     (nelisp_cons_construct_w s (ptr-read-u64 (- next 2) 0) 0)))
-                  (ptr-write-u64 box (+ 8 (* i 8))
-                                 (nl_smd_marked_pair p next reseat source))))
+              (ptr-write-u64 box (+ 8 (* i 8)) span)
               (setq p (ptr-read-u64 (- next 2) 8))
               (setq i (+ i 1)))))
          (+ box 6))))
@@ -2414,7 +2412,22 @@
              (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8)))
         (if (if (= (nl_smd_plain_p caps-sym) 1) (= (nl_smd_plain_p buf-sym) 1) 0)
             (let* ((source (if (= (logand shape 2) 0) 0 (nl_smd_source 0)))
-                   (caps (if (= n 0) 3 (nl_smd_caps list n reseat source)))
+                   ;; A single string register uses the matcher's packed
+                   ;; representation if both offsets fit in a fixnum together.
+                   ;; SHAPE 4 guarantees the two cells and excludes markers
+                   ;; and a trailing buffer.  A nil start is still unmatched.
+                   (caps (cond
+                          ((= n 0) 3)
+                          ((= shape 4)
+                           (let* ((start (ptr-read-u64 (- list 2) 0))
+                                  (next (ptr-read-u64 (- list 2) 8))
+                                  (end (ptr-read-u64 (- next 2) 0)))
+                             (if (and (= (logand start 3) 1)
+                                      (>= start 1) (<= start 4294967293)
+                                      (>= end 1) (<= end 8589934589))
+                                 (+ (shl (sar start 2) 33) end)
+                               (nl_smd_caps list n reseat source))))
+                          (t (nl_smd_caps list n reseat source))))
                    (buf (if (= source 0) 3 (ptr-read-u64 source 0))))
               (seq
                (nl_sym_set_w env caps-sym caps)
@@ -3071,10 +3084,15 @@
                 (asked (if (= context 3) 3 (ptr-read-u64 slots 64))))
            (seq
             (if (= context 3) 0
-              (seq (ptr-write-u64 slot 0 -3)
-                   (ptr-write-u64 slots 0 3)
-                   (ptr-write-u64 slots 24 3)
-                   (ptr-write-u64 slots 56 (+ (* 1099511627776 4) 1))))
+              (seq
+               ;; The matcher releases a context it borrowed. If it declined
+               ;; before borrowing this one, release it here.
+               (if (= (ptr-read-u64 slot 0) -3) 0
+                 (seq (ptr-write-u64 slot 0 -3)
+                      (ptr-write-u64 slots 0 3)
+                      (ptr-write-u64 slots 24 3)
+                      (ptr-write-u64 slots 32 3)))
+               (ptr-write-u64 slots 56 (+ (* 1099511627776 4) 1))))
             (if (/= asked 3) 0
               (if (= found -1) 3
                 (if (< found 0) 0

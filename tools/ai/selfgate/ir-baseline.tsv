@@ -458,3 +458,41 @@ flock-font	1	561745312	verify
 flock-comment	1	145038443	verify
 flock-indent	1	558956255	verify
 flock-org	1	249068617	window
+
+# intern1 full-process startup, counted from exec through exit.
+intern-start	1	149032570	startup
+intern-cold-start	1	105566342	startup
+# natcall1: 20,000 loop trips on 82acc15d1, Callgrind 3.24.0.
+natcall-empty	20000	219	window
+natcall-add	20000	270	window
+natcall-bytecall	20000	6390	window
+natcall-nativecall	20000	7693	window
+natcall-cons	20000	5947	window
+natcall-bind	20000	275481	window
+natcall-handler	20000	56312	window
+# undo2: r178, Callgrind 3.24.0, matched 500-pair and zero-pair runs.
+undo2-plain	500	17824
+undo2-undo	500	126327
+undo2-hook	500	92714
+undo2-properties	500	233759
+undo2-font-lock	500	772308
+call1-excursion	10000	17799	verify
+call1-unwind	20000	2780	verify
+call1-match-data	10000	8547	verify
+call1-current-buffer	20000	1898	verify
+call1-with-current-buffer	10000	9200	verify
+call1-restriction	20000	1425	verify
+call1-restriction-narrowed	10000	24455	verify
+call1-apply	20000	2539	verify
+call1-advised	10000	7779	verify
+call1-mapcar	12	13135132	verify
+call1-mapc	12	7502346	verify
+call1-tree	10000	8100	verify
+call1-advised-before	10000	9185	verify
+call1-advised-after	10000	9199	verify
+call1-advised-around	10000	7510	verify
+call1-dolist	12	3230245	verify
+call1-seq-do	12	7503284	verify
+call1-cl-loop-list	12	6726024	verify
+rxstr-match-data	3000	2409	verify
+rxstr-replace-match	3000	76859	verify
