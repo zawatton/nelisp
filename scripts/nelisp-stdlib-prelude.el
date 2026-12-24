@@ -22487,6 +22487,10 @@ When ANY is non-nil, only a usable pathname is needed, not search order."
   (autoload 'comp-ensure-native-compiler "comp-common")
   (autoload 'native--compile-async-skip-p "nelisp-comp")
   (autoload 'native-elisp-load "emacs-cc-comp-2")
+  ;; GNU's compiled comp.elc declares its group; a start without the dump
+  ;; has no Custom yet.  The first use loads the fallback declarations.
+  (unless (fboundp 'custom-declare-group)
+    (autoload 'custom-declare-group "emacs-stub"))
   ;; GNU separates build support from the current toolchain's availability.
   (push '(comp-common (lambda () (provide 'native-compile))) after-load-alist)
   (push '(comp (lambda ()

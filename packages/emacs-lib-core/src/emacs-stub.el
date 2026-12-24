@@ -3611,7 +3611,8 @@ The POST-FILTER should also take a single argument, the value after
 being customized, and should return a value suitable for setting the
 given face attribute."))
 
-(unless (fboundp 'custom-declare-group)
+(when (or (not (fboundp 'custom-declare-group))
+          (autoloadp (symbol-function 'custom-declare-group)))
   (defun custom-declare-group (symbol members doc &rest args)
     "Standalone load-time fallback for evaluated Custom groups."
     (put symbol 'custom-group members)
