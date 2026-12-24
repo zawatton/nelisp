@@ -564,3 +564,6 @@ emacs-cc-json-1--change
 emacs-cc-json-1--prepare
 emacs-cc-json-1--insert-with-format
 emacs-cc-json-1--write-gap
+emacs-cc-pgtkfns-3--check-terminal
+emacs-command-loop-builtins--sit-for
+emacs-keymap-builtins--define-key-after
