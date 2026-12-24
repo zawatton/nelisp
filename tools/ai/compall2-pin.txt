@@ -426,3 +426,4 @@ backtrace-frame--internal
 nelisp-comp--find-linker
 nelisp-comp--check-availability
 nelisp-eln-registration-subr-info
+nelisp-process-buffer-user-plist

@@ -544,3 +544,6 @@ files--note-undoable-change
 # Callees of functions pinned for r181: byte code would run them on the word VM.
 files--undo-point-context
 file-regular-p
+emacs-cc-pgtkfns-3--check-terminal
+emacs-command-loop-builtins--sit-for
+emacs-keymap-builtins--define-key-after
