@@ -27,7 +27,8 @@
                   (number path integer))
 
 (declare-function nelisp--eval-source-string "nelisp-standalone"
-                  (source &optional compiled-start))
+                  (source &optional compiled-start-or-eager))
+(declare-function nelisp--load-loop-form-p "nelisp-standalone" (form &optional source-p))
 (defvar nelisp--lh-file)
 (defvar nelisp--lh-parked)
 (defvar nelisp--lh-seg)
@@ -953,7 +954,10 @@ scripts/build-nelisp-bootstrap.el writes `;;; >>> FILE' before and
      ((eq (car-safe form) 'progn)
       (mapc #'nelisp--load-note-local-specials (cdr form)))))
 
-  (defun nelisp--load-eval-one-form (form)
+  (defvar emacs-load--eager-loops nil)
+  (defvar macroexp--pending-eager-loads)
+
+  (defun nelisp--load-eval-one-form (form &optional eager)
     "Evaluate FORM, treating a top-level `cc-provide' as `provide'.
 NeLisp's source evaluator bare-aborts on the CC Mode compile-time
 marker even when `cc-provide' is callable.  At interpreted load time
@@ -968,14 +972,25 @@ In a lexical file, FORM sees the file's earlier initializer-free
     ;; macro object, so later target redefinitions still follow GNU aliases.
     ;; Function bodies need this too: the native function compiler otherwise
     ;; retains nested aliases such as `cl-flet*' as ordinary calls.
-    (when (emacs-load--macro-alias-form-p form)
-      (setq form (macroexpand-all form)))
-    (let ((lexical (and (boundp 'lexical-binding) lexical-binding)))
-      (prog1 (eval form (if (and lexical nelisp--load-file-local-specials)
-                            (append nelisp--load-file-local-specials '(t))
-                          lexical))
-        (when lexical
-          (nelisp--load-note-local-specials form)))))
+    (setq eager (or eager (and emacs-load--eager-loops
+                               (nelisp--load-loop-form-p form))))
+    (when eager
+      (setq form (internal-macroexpand-for-load form nil)))
+    (if (and eager (eq (car-safe form) 'progn))
+        ;; Read-eval recursion lets an earlier child install a macro before
+        ;; the later child is expanded, as in GNU's readevalloop.
+        (let (value)
+          (dolist (child (cdr form) value)
+            (setq value (nelisp--load-eval-one-form child t))))
+      (cond (eager (setq form (internal-macroexpand-for-load form t)))
+            ((emacs-load--macro-alias-form-p form)
+             (setq form (macroexpand-all form))))
+      (let ((lexical (and (boundp 'lexical-binding) lexical-binding)))
+        (prog1 (eval form (if (and lexical nelisp--load-file-local-specials)
+                              (append nelisp--load-file-local-specials '(t))
+                            lexical))
+          (when lexical
+            (nelisp--load-note-local-specials form))))))
 
   (defun emacs-load--source-lexical-binding (source)
     "Return the `lexical-binding' value SOURCE's first-line cookie selects.
@@ -1103,7 +1118,8 @@ plain substring check is applied here."
                                (emacs-load--single-form-rewrite-inert-p tail))))
                    (nelisp--load-normalize-source-rewriting tail)
                  tail)
-               "\n)"))))
+               "\n)")
+       emacs-load--eager-loops)))
 
   (defun nelisp--load-eval-source-declined-form (source pos form-end)
     "Evaluate one form whose initial native read was declined.
@@ -1385,7 +1401,8 @@ standard harmless artifact staging comment."
 This is the correctness-first standalone load path; cache and throughput
 work belong elsewhere."
     (nelisp--eval-source-string
-     (nelisp--load-one-shot-source source)))
+     (nelisp--load-one-shot-source source)
+     emacs-load--eager-loops))
 
   (defun nelisp--load-source-large-p (source)
     "Return non-nil when SOURCE should use incremental loading."
@@ -4544,7 +4561,13 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                    " (pop nelisp--cc-replay-file-stack))"))))
         ;; Start with this file's history selected so GNU Lisp can push
         ;; directly onto current-load-list from the first form.
-        (let ((loader (if read-symbol-shorthands
+        (let* ((emacs-load--eager-loops
+                (and (fboundp 'nelisp--load-loop-form-p)
+                     (fboundp 'internal-macroexpand-for-load)
+                     ;; Shorthands can change the parsed head's spelling.
+                     (if read-symbol-shorthands t
+                       (nelisp--load-loop-form-p source t))))
+               (loader (if read-symbol-shorthands
                           #'emacs-load--eval-source-with-shorthands
                         (nelisp--load-source-loader source)))
               (load-file-name resolved)
@@ -4554,7 +4577,11 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
               (nelisp--lh-file resolved)
               (nelisp--lh-parked nil)
               (nelisp--lh-seg nil))
-          (funcall loader source)
+          ;; Only a reentrant load inherits an eager expansion stack.
+          (if (and emacs-load--eager-loops macroexp--pending-eager-loads)
+              (let ((macroexp--pending-eager-loads macroexp--pending-eager-loads))
+                (funcall loader source))
+            (funcall loader source))
           ;; Publish only after a successful read/eval loop. Dynamic
           ;; bindings restore the caller's history on errors and throws.
           (when (fboundp 'nelisp--lh-record)

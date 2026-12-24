@@ -10,6 +10,8 @@
 (load (60 t t t))
 (load (60 nil t t))
 (edebug 70)
+(eager-load (1 (initial initial initial initial)))
+(eager-load-error t)
 (watcher ((7 let) (0 unlet) (8 let) (0 unlet)))
 (empty-let (nil 1))
 (empty-let-error ("initializer"))

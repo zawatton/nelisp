@@ -520,7 +520,7 @@ The r147 external-memory cohort must not depend on incidental loader calls.")
     advice--normalize-place advice--tweak cl--generic-build-combined-method
     cl--generic-isnot-nnm-p cl--generic-lambda cl--generic-method-qualifiers
     cl--generic-options--inliner cl--slot-descriptor-props--inliner
-    cl--struct-class-children-sym cl--struct-class-parents
+    cl--struct-class-children-sym cl--struct-class-parents cl--struct-class-slots
     cl-generic--method-qualifier-p cl-ldiff cl-member cl-position
     cl-slot-descriptor-p custom-add-link custom-declare-face easy-menu-binding
     easy-menu-define-key easy-menu-get-map easy-menu-name-match
