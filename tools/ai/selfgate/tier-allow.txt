@@ -116,3 +116,5 @@ nelisp--json-serialize-fast	Retired: the native JSON reader and writer (nelisp--
 nelisp--w302-json-check-cycle	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
 nelisp--w302-json-check-list	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
 nelisp--w302-json-container	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--json-escape	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--json-key	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
