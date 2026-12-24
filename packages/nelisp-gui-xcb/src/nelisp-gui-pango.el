@@ -10,6 +10,16 @@
 (require 'emacs-frame-pixels)
 (require 'emacs-cc-fontset-1)
 
+(declare-function emacs-font-ffi-fontconfig-match
+                  "emacs-font-ffi" (family foundry charcode))
+(declare-function emacs-font-ffi--pattern-string
+                  "emacs-font-ffi" (pattern property))
+(declare-function emacs-font-ffi-available-p "emacs-font-ffi" ())
+(declare-function emacs-font-ffi--address "emacs-font-ffi" (owner))
+(declare-function emacs-font-ffi--fc-call
+                  "emacs-font-ffi" (func result arguments &rest args))
+(declare-function emacs-font-ffi--cstring "emacs-font-ffi" (string))
+(defvar nelisp-gui-frontend--redisplay)
 (declare-function ptr-call "ext:nelisp-runtime")
 (declare-function ptr-call-typed "ext:nelisp-runtime")
 (declare-function ptr-read-u64 "ext:nelisp-runtime")
@@ -643,7 +653,7 @@ font name, whose trailing size follows GNU's point-size convention."
           ((or (and (<= #x3100 character) (<= character #x312f))
                (and (<= #x31a0 character) (<= character #x31bf))) 'bopomofo))))
 
-(defun nelisp-gui-pango--cjk-registry-representative (script character)
+(defun nelisp-gui-pango--cjk-registry-representative (script _character)
   "Return GNU's representative character for the fallback registry SCRIPT."
   (pcase script
     ('han #x4e13)
@@ -1168,7 +1178,7 @@ The ordered FcFontList projection is cached independently of frame rules."
     (let ((size (nelisp-gui-pango--size layout r)))
       (if cjk-width (cons cjk-width (cdr size)) size))))
 
-(defun nelisp-gui-pango-measure (r text)
+(defun nelisp-gui-pango-measure (_r text)
   "Measure the realized grid-aligned Pango run, including fallback and tabs."
   (cons (* (emacs-frame-pixels-string-columns text emacs-redisplay-default-tab-width)
            nelisp-gui-pango-cell-width)
@@ -1704,12 +1714,12 @@ pixels as four edge strips with half the scalar calls."
         (when (and (<= y pixel-y) (< pixel-y (+ y height)))
           (while (< column 8)
             (while (and (< column 8)
-                        (= 0 (logand bits (lsh 1 (- 7 column)))))
+                        (= 0 (logand bits (ash 1 (- 7 column)))))
               (setq column (1+ column)))
             (when (< column 8)
               (let ((start column))
                 (while (and (< column 8)
-                            (/= 0 (logand bits (lsh 1 (- 7 column)))))
+                            (/= 0 (logand bits (ash 1 (- 7 column)))))
                   (setq column (1+ column)))
                 (let ((left (max x (+ origin-x start)))
                       (right (min (+ x width) (+ origin-x column))))
@@ -2887,7 +2897,7 @@ and DIRTY so that the row is painted again."
 
 (defun nelisp-gui-pango--paint-cursor-number-only-rows
     (renderer rows cache dirty height cursor edges text-left text-right
-              body-top row-pixel-height row-offsets header-height text-bottom
+              body-top row-pixel-height row-offsets _header-height text-bottom
               row-inset &optional old-cursor region iteration-guard
               shape-changed old-shape)
   "Paint and cache the numbered rows in a proven cursor-only update.
@@ -3991,7 +4001,7 @@ Rows already painted keep their old background until a full paint."
         (nreverse result))
     list))
 
-(defun nelisp-gui-pango--list-fonts (font-spec &optional frame num _prefer)
+(defun nelisp-gui-pango--list-fonts (font-spec &optional frame num prefer)
   "List Pango font entities matching FONT-SPEC on the XCB frame."
   (if (nelisp-gui-pango--gui-frame-p frame)
       (progn
@@ -4010,9 +4020,9 @@ Rows already painted keep their old background until a full paint."
                      (nelisp-gui-pango--font-entity family pixel-size weight style))
                    families)
            num)))
-    (funcall nelisp-gui-pango--native-list-fonts font-spec frame num _prefer)))
+    (funcall nelisp-gui-pango--native-list-fonts font-spec frame num prefer)))
 
-(defun nelisp-gui-pango--x-list-fonts (pattern &optional face frame maximum _width)
+(defun nelisp-gui-pango--x-list-fonts (pattern &optional face frame maximum width)
   "List Pango family names in XLFD form, filtered by PATTERN."
   (if (nelisp-gui-pango--gui-frame-p frame)
       (progn
@@ -4030,7 +4040,7 @@ Rows already painted keep their old background until a full paint."
                 (push name names))))
           (nelisp-gui-pango--take (nreverse names) maximum)))
     (funcall nelisp-gui-pango--native-x-list-fonts
-             pattern face frame maximum _width)))
+             pattern face frame maximum width)))
 
 (defun nelisp-gui-pango--x-family-fonts (&optional family frame)
   "List Pango font names for FAMILY on the XCB frame."
@@ -4605,7 +4615,7 @@ unchanged from PREVIOUS."
            (equal (nth 4 old) (nth 4 new)))))
 
 (defun nelisp-gui-pango--skip-unchanged-rows-p
-    (full cache-rebuilt cached-window saved-fingerprint current-fingerprint dirty
+    (full _cache-rebuilt cached-window saved-fingerprint current-fingerprint dirty
           cursor-changed cache-height matrix-height)
   "Whether a clean matrix can skip its full painted-row walk."
   (and (not full) cached-window saved-fingerprint
@@ -4643,8 +4653,8 @@ unchanged from PREVIOUS."
                 (>= (length dirty) height)))))
 
 (defun nelisp-gui-pango--cursor-number-only-fast-path-p
-    (full saved-fingerprint current-fingerprint dirty height cursor-changed
-          number-mode cursor rows cache &optional popup dropdown tooltip line-cache)
+    (full saved-fingerprint current-fingerprint dirty height _cursor-changed
+          number-mode cursor rows _cache &optional popup dropdown tooltip line-cache)
   "Whether cursor movement can repaint number cells and status rows.
 Echo and scrollbar damage are repainted independently after the row loop, so
 they do not block this path.  POPUP, DROPDOWN, and TOOLTIP may overlap rows and
@@ -5718,7 +5728,6 @@ lazily with shared glyph rows.  Expose/resize and menu changes force repaint."
                (rows (emacs-redisplay-glyph-matrix-rows m))
                (row-offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets m))
                (height (emacs-redisplay-glyph-matrix-height m))
-               (width (emacs-redisplay-glyph-matrix-width m))
                (inputs (emacs-redisplay-glyph-matrix-line-cache m))
                (header-height (if (and inputs (eq (car-safe (aref inputs 0)) :header))
                                   row-pixel-height 0))

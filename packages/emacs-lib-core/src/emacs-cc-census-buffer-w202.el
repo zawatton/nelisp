@@ -215,7 +215,7 @@ CHECK-TIMERS is accepted; this implementation examines the Lisp input queues."
     ("S-" shift 33554432) ("H-" hyper 16777216)
     ("s-" super 8388608) ("A-" alt 4194304)
     ("triple-" triple 32) ("double-" double 16)
-    ("drag-" drag 4) ("down-" down 2) ("up-" up 1))
+    ("drag-" drag 4) ("click-" click 8) ("down-" down 2) ("up-" up 1))
   "Recognized event prefixes in canonical modifier order.")
 
 (unless (fboundp 'internal-event-symbol-parse-modifiers)
@@ -235,6 +235,12 @@ CHECK-TIMERS is accepted; this implementation examines the Lisp input queues."
                 (setq name (substring name (length prefix))
                       mask (logior mask (nth 2 entry))
                       more t)))))
+        ;; A bare mouse button name is an implicit click (keyboard.c).
+        (when (and (zerop (logand mask (logior 2 4 16 32)))
+                   (= (length name) 7)
+                   (string= "mouse-" (substring name 0 6))
+                   (<= ?0 (aref name 6) ?9))
+          (setq mask (logior mask 8)))
         (dolist (entry emacs-cc-census-buffer-w202--modifiers)
           (unless (zerop (logand mask (nth 2 entry)))
             (push (nth 1 entry) modifiers)))

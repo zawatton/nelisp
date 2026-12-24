@@ -17,7 +17,9 @@
           "nl_gc_policy" "nl_gc_done_cell" "nl_os_read_file_cpath"
           "nl_os_float_time" "nl_float_bits" "nl_big_sign"
           "nl_gc_extent_state" "nl_string_note_fixup"
-          "nl_fx_mutation_epoch" "wf_dirty_escape")))
+          "nl_fx_mutation_epoch" "wf_dirty_escape"
+          ;; Written by the string helpers since 9422665f6.
+          "nl_vmproto_mode")))
 
 (defvar nelisp-runtime-reload--digest-cache nil
   "One bounded, private ABI snapshot and its digest.")

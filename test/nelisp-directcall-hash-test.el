@@ -41,13 +41,26 @@
                  ((symbol-function 'nl_ht_custom_function_w) (lambda (_ i) (push (list 'custom i) events) custom))
                  ((symbol-function 'nl_ht_find_in) (lambda (h k) (push (list 'find h k) events) entry))
                  ((symbol-function 'nl_ht_entry_value) (lambda (h i) (push (list 'value h i) events) value))
+                 ;; 6791de287: puthash and remhash go through checked native
+                 ;; leaves which read argv with `ptr-read-u64'.  The general
+                 ;; writer is the production one, so its dirtying is observed.
+                 ((symbol-function 'ptr-read-u64)
+                  (lambda (p i) (if (integerp p) (gethash (+ p i) mem) 0)))
+                 ((symbol-function 'nl_ht_put_public_w)
+                  (eval (cons 'lambda (cddr (ndc--host
+                                             (ndc--find 'nl_ht_put_public_w
+                                                        nelisp-standalone--applyfn-ht-helpers))))
+                        t))
+                 ((symbol-function 'wf_dirty_escape) (lambda () (push 'dirty events) 0))
+                 ((symbol-function 'wf_dirty_hash_table) (lambda (_) (push 'dirty events) 0))
+                 ;; The remhash leaf declines, leaving the body under test.
+                 ((symbol-function 'nl_ht_rem_leaf) (lambda (_ _) 1))
                  ((symbol-function 'nl_ht_put_values_w)
                   (lambda (k v h _) (push (list 'put k v h) events) v))
                  ((symbol-function 'nl_ht_identity_sync) (lambda (h) (push (list 'sync h) events) 0))
                  ((symbol-function 'nl_directcall_hash_rem)
                   (lambda (k h) (push (list 'remove k h) events) 3))
                  ((symbol-function 'nl_ht_meta_count) (lambda (h) (push (list 'count h) events) count))
-                 ((symbol-function 'wf_dirty) (lambda () (push 'dirty events) 0))
                  ;; hashtab fast path: 0 declines to the general path under test.
                  ((symbol-function 'nl_ht_fast_hdr) (lambda (_) 0))
                  ((symbol-function 'm5_fx_primitive_run) (lambda (&rest _) -3)))
@@ -129,6 +142,9 @@
      (let ((mem (make-hash-table :test #'eql)) (live nil) (lazy nil) (finished nil))
        (cl-letf (((symbol-function 'nl_directcall_id) (lambda (&rest _) 112))
                  ((symbol-function 'heap-read-u64) (lambda (p i) (gethash (+ p i) mem 0)))
+                 ;; `data-addr' words (profiler state) read as zero.
+                 ((symbol-function 'ptr-read-u64)
+                  (lambda (p i) (if (integerp p) (gethash (+ p i) mem 0) 0)))
                  ((symbol-function 'ptr-write-u64) (lambda (p i v) (puthash (+ p i) v mem)))
                  ((symbol-function 'nl_root_mark) (lambda (&rest _) (ert-fail "root mark")))
                  ((symbol-function 'nl_root_frame) (lambda (&rest _) (ert-fail "root frame")))

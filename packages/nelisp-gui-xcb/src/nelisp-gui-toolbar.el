@@ -7,6 +7,8 @@
 (require 'cl-lib)
 (require 'emacs-cc-xsettings-1)
 
+(declare-function ptr-read-u32 "ext:nelisp" (address &optional offset))
+
 (defvar nelisp-gui-toolbar--gtk-initialized nil)
 (defvar nelisp-gui-toolbar--state nil
   "Process-local GTK3 offscreen toolbar and its current shared item model.")
@@ -339,11 +341,10 @@ image paths are mapped as the GNU installation would spell them."
   "Build the current effective GNU tool-bar map, including separators."
   (when (and (boundp 'tool-bar-mode) tool-bar-mode
              (fboundp 'tool-bar-make-keymap))
-    (let* ((source-map (nelisp-gui-toolbar--source-map))
-           ;; GNU's builder decides item structure and event bindings.  Its
+    (let* (;; GNU's builder decides item structure and event bindings.  Its
            ;; image expressions are evaluated through native image APIs that
            ;; are not available in this XCB process; a private copy leaves
-           ;; those specs intact in SOURCE-MAP for GTK resolution below.
+           ;; those specs intact in the source map for GTK resolution below.
            (map (nelisp-gui-toolbar-keymap))
            (style (nelisp-gui-toolbar--style))
            items)
@@ -663,8 +664,8 @@ Refresh its process-local hit rectangles and return the native pixel height."
                         (push (list x y w h (plist-get item :sequence)
                                     (plist-get item :label) (plist-get item :enabled)
                                     native)
-                              nelisp-gui-toolbar--boxes))))))
-          (nl-ffi-memory-release allocation))))
+                              nelisp-gui-toolbar--boxes)))))))
+          (nl-ffi-memory-release allocation)))
     (when nelisp-gui-toolbar--trace-enabled
       (princ (format "GUI-TOOLBAR-BOXES|height=%d|items=%S|boxes=%S|\n"
                      (if state (aref state 3) 0)

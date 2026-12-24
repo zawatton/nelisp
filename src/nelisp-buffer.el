@@ -27,6 +27,9 @@
 
 (require 'cl-lib)
 
+(defvar nelisp-ec--buffers)
+(declare-function nelisp-ec-buffer-name "nelisp-emacs-compat" (buffer))
+
 (cl-defstruct (nelisp-buffer
                (:constructor nelisp-buffer--make)
                (:copier nil))

@@ -20,9 +20,15 @@
                          (or load-file-name buffer-file-name default-directory)))))
 
 (defun nelisp-ht-fastpath3-test--defun (name)
-  "Return the text of the first DSL defun NAME in the build script."
+  "Return the text of the first DSL defun NAME in the build script.
+The raw byte hashing functions moved to scripts/native/nk-hash.el
+\(d72b0b373), which is searched after the build script."
   (with-temp-buffer
     (insert-file-contents nelisp-ht-fastpath3-test--build)
+    (goto-char (point-max))
+    (insert-file-contents
+     (expand-file-name "native/nk-hash.el"
+                       (file-name-directory nelisp-ht-fastpath3-test--build)))
     (let* ((text (buffer-string))
            (start (string-match (format "^ +(defun %s " (regexp-quote name)) text))
            (end (and start (string-match "^ +(defun " text (1+ start)))))
@@ -44,7 +50,7 @@
   (should (string-match-p "4095" (nelisp-ht-fastpath3-test--defun "nl_ht_dbytes_eq"))))
 
 (ert-deftest nelisp-ht-fastpath3-direct-hash-dispatch ()
-  (let ((b (nelisp-ht-fastpath3-test--defun "nl_directcall_invoke")))
+  (let ((b (nelisp-ht-fastpath3-test--defun "nl_directcall_invoke_id")))
     (should (= 3 (length (split-string b "(nl_directcall_hash_run id base argc out env)"))))))
 
 ;; Host model of the hash: OLD = per-byte masked tail, NEW = word-extracted.

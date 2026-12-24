@@ -170,6 +170,13 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
 (when (emacs-process-builtins--install-function-p 'start-process)
   (defun start-process (name buffer program &rest args)
     "Start PROGRAM with ARGS and retain its original command spelling."
+    ;; Same order as GNU `make-process': buffer, name, command.
+    (unless (or (null buffer) (stringp buffer) (bufferp buffer))
+      (signal 'wrong-type-argument (list 'stringp buffer)))
+    (unless (stringp name)
+      (error ":name value not a string"))
+    (unless (or (null program) (stringp program))
+      (signal 'wrong-type-argument (list 'stringp program)))
     (emacs-process-builtins--initialize-command
      (apply #'emacs-process-start-process name buffer program args)
      (cons program args) (list :buffer buffer))))

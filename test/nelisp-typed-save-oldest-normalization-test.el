@@ -111,7 +111,7 @@
                                (setq f (cl-subst '(= (nl_cons_car_word event) 9)
                                                 '(= (nl_cons_car_word event) 13) f :test #'equal))))
                       ('chronology (when (eq n 'nl_ps_outer_saved_select)
-                                     (setq f (cl-subst '(< at-depth oldest) '(<= at-depth oldest) f :test #'equal))))
+                                     (setq f (cl-subst '(< saved-depth oldest) '(<= saved-depth oldest) f :test #'equal))))
                       ('order (when (eq n 'wf_bytecode_w_aux_spill)
                                 (setq f (cl-subst '(+ aux (+ 104 (* (- (- cnt 1) i) 16)))
                                                  '(+ aux (+ 104 (* i 16))) f :test #'equal)))))

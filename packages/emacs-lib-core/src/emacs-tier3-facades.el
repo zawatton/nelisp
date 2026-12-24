@@ -147,16 +147,20 @@
     "Tier 3 facade: signal unsupported nXML completion."
     (emacs-tier3-facades--unsupported 'nxml 'nxml-complete)))
 
+;; These are not autoloaded by GNU, but the facade below used to shadow
+;; the vendored definitions; point at the real files instead.
 (unless (fboundp 'nxml-scan-prolog)
-  (defun nxml-scan-prolog (&rest _args)
-    "Tier 3 facade: signal unsupported nXML scanning."
-    (emacs-tier3-facades--unsupported 'nxml 'nxml-scan-prolog)))
+  (autoload 'nxml-scan-prolog "nxml-rap"))
+
+(declare-function nxml-balanced-close-start-tag-block "nxml-mode" ())
 
 (unless (fboundp 'nxml-balanced-close-start-tag-block)
-  (defun nxml-balanced-close-start-tag-block (&rest _args)
-    "Tier 3 facade: signal unsupported nXML tag balancing."
-    (emacs-tier3-facades--unsupported
-     'nxml 'nxml-balanced-close-start-tag-block)))
+  ;; A real definition rather than an autoload, so that `func-arity'
+  ;; answers as GNU does; loading nxml-mode replaces it.
+  (defun nxml-balanced-close-start-tag-block ()
+    (interactive)
+    (require 'nxml-mode)
+    (nxml-balanced-close-start-tag-block)))
 
 (provide 'nxml)
 

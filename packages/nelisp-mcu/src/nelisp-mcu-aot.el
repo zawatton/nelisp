@@ -17,6 +17,9 @@
 (require 'nelisp-mcu-avr-closure-pool)
 (require 'nelisp-mcu-aot-lists)
 
+(defvar nelisp-mcu--root-limit)
+(defvar nelisp-mcu-console-program-forms)
+
 (defconst nelisp-mcu--fixnum-min -8192)
 (defconst nelisp-mcu--fixnum-max 8191)
 
@@ -86,7 +89,7 @@
   "Preserve interrupt state while executing BODY in foreground context."
   (cons 'nelisp-mcu--atomic body))
 
-(defun nelisp-mcu--irq-declarations (forms functions device)
+(defun nelisp-mcu--irq-declarations (forms functions _device)
   "Validate and return top-level IRQ declarations in FORMS."
   (let (result)
     (dolist (form forms)
@@ -174,7 +177,7 @@
       (cl-remove-if-not #'symbolp (mapcar #'car (nelisp-mcu-avr-literals-entries scratch)))))))
     (dolist (symbol symbols)
       (let* ((name (if (null symbol) "nil" (if (eq symbol t) "t" (symbol-name symbol))))
-             (raw (string-as-unibyte name))
+             (raw (encode-coding-string name 'utf-8-unix))
              (word (if (null symbol) 0
                      (if (eq symbol t) 4
                        (nelisp-mcu-avr-literals-value pool symbol)))))
@@ -538,7 +541,7 @@
       (nelisp-mcu-avr-ldi a 24 0) (nelisp-mcu-avr-ldi a 25 0)
       (nelisp-mcu-avr-label a done)))
    ((and (symbolp (car x)) (assq (car x) nelisp-mcu--functions))
-    (let* ((def (cdr (assq (car x) nelisp-mcu--functions))) (params (car def)) (body (cdr def)))
+    (let* ((def (cdr (assq (car x) nelisp-mcu--functions))) (params (car def)))
       (unless (= (length params) (length (cdr x))) (error "Wrong arity for %S" (car x)))
       (let ((n 0))
        (dolist (arg (cdr x))

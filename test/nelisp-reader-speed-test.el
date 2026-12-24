@@ -14,7 +14,13 @@
   "nl_word_data answers a String/UnibyteStr view before the kind scan."
   (let ((body (nelisp-reader-speed-test--defun (nelisp-reader-speed-test--text) "nl_word_data")))
     (should (string-match-p "Reader fast path" body))
-    (should (< (string-match "(= k0 5)" body) (string-match "(= kind 8)" body)))))
+    ;; 76f71cb75 emits the view test through a layout helper.
+    (require 'nelisp-value-layout)
+    (should (string-match-p
+             "(= k0 5)"
+             (format "%S" (nelisp-value-layout-word-inline-string-test 'w 'k0))))
+    (should (< (string-match "(nelisp-value-layout-word-inline-string-test 'w 'k0)" body)
+               (string-match "(= kind 8)" body)))))
 (ert-deftest nelisp-reader-speed-compat-scan-hoists-data-pointer ()
   "The post-parse compatibility scan reads through one data pointer."
   (let ((body (nelisp-reader-speed-test--defun (nelisp-reader-speed-test--text)

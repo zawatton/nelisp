@@ -193,8 +193,9 @@
       (funcall record (concat "par-oracle/" path) (concat "test/" path)))
     (let ((path "tools/substrate-parity-accepted.el"))
       (divergence-ledger--with-file path
+        ;; These keys hold tabs, which separate the index's columns: write them as "|" there.
         (dolist (key (plist-get (read (current-buffer)) :keys))
-          (funcall record (concat "substrate-allow/" key) path))))
+          (funcall record (concat "substrate-allow/" (string-replace "\t" "|" key)) path))))
     (divergence-ledger--scan-list "tools/parity-fuzz-known-divergences.txt" "fuzz-disagreement/" record)
     (divergence-ledger--scan-list "tools/parity-fuzz-known-hangs.txt" "fuzz-hang/" record)
     (divergence-ledger--lines fuzzer "^ +\\( *(string-match-p \"aborted without signal\"\\)"

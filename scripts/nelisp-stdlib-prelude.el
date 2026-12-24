@@ -7011,7 +7011,10 @@ path, which asks for a NUMBER first and only then for an integer."
     (unless (= (length a) 2)
       (signal 'wrong-number-of-arguments (list '(2 . 2) (length a))))
     (let ((seq (car a)) (n (car (cdr a))))
-    (when (and (numberp n) (<= n 0) (not (listp seq)))
+    (when (and (numberp n) (<= n 0) (not (listp seq)) (sequencep seq))
+      ;; GNU takes (max N 0) here, and (max 0.0 0) is still the float.
+      (when (and (floatp n) (= n 0))
+        (signal 'wrong-type-argument (list 'integerp n)))
       (setq seq (substring seq 0 0)))
     (nelisp--check-seq-count seq n)
     (if (listp seq)
@@ -9498,54 +9501,70 @@ without the `nelisp-' prefix."
 (unless (fboundp 'merge-ordered-lists)
   (defun merge-ordered-lists (lists &optional error-function)
     "Merge LISTS in a consistent order.
-LISTS is a list of lists of elements.
-Merge them into a single list containing the same elements (removing
-duplicates), obeying their relative positions in each list.
-The order of the (sub)lists determines the final order in those cases where
-the order within the sublists does not impose a unique choice.
-Equality of elements is tested with `eql'.
+  LISTS is a list of lists of elements.
+  Merge them into a single list containing the same elements (removing
+  duplicates), obeying their relative positions in each list.
+  The order of the (sub)lists determines the final order in those cases where
+  the order within the sublists does not impose a unique choice.
+  Equality of elements is tested with `eql'.
 
-If a consistent order does not exist, call ERROR-FUNCTION with
-a remaining list of lists that we do not know how to merge.
-It should return the candidate to use to continue the merge, which
-has to be the head of one of the lists.
-By default we choose the head of the first list."
+  If a consistent order does not exist, call ERROR-FUNCTION with
+  a remaining list of lists that we do not know how to merge.
+  It should return the candidate to use to continue the merge, which
+  has to be the head of one of the lists.
+  By default we choose the head of the first list."
     ;; Algorithm inspired from
     ;; [C3](https://en.wikipedia.org/wiki/C3_linearization)
     (let ((result '()))
       (setq lists (remq nil lists)) ;Don't mutate the original `lists' argument.
-      (while (cdr (setq lists (delq nil lists)))
-        ;; Try to find the next element of the result. This
-        ;; is achieved by considering the first element of each
-        ;; (non-empty) input list and accepting a candidate if it is
-        ;; consistent with the rests of the input lists.
-        (let* ((next nil)
-               (tail lists))
-          (while tail
-            (let ((candidate (caar tail))
-                  (other-lists lists))
-              ;; Ensure CANDIDATE is not in any position but the first
-              ;; in any of the element lists of LISTS.
-              (while other-lists
-                (if (not (memql candidate (cdr (car other-lists))))
-                    (setq other-lists (cdr other-lists))
-                  (setq candidate nil)
-                  (setq other-lists nil)))
-              (if (not candidate)
-                  (setq tail (cdr tail))
-                (setq next candidate)
-                (setq tail nil))))
-          (unless next ;; The graph is inconsistent.
-            (setq next (funcall (or error-function #'caar) lists))
-            (unless (assoc next lists #'eql)
-              (error "Invalid candidate returned by error-function: %S" next)))
-          ;; The graph is consistent so far, add NEXT to result and
-          ;; merge input lists, dropping NEXT from their heads where
-          ;; applicable.
-          (push next result)
-          (setq lists
-                (mapcar (lambda (l) (if (eql (car l) next) (cdr l) l))
-                        lists))))
+      (while (cdr lists)
+        ;; Try to find the next element of the result.  This is achieved
+        ;; by considering the first element of each input list and accepting
+        ;; a candidate if it is consistent with the rest of the input lists.
+        (let* ((find-next
+  	      (lambda (lists)
+  	        (let ((next nil)
+  	              (tail lists))
+  	          (while tail
+  	            (let ((candidate (caar tail))
+  	                  (other-lists lists))
+  	              ;; Ensure CANDIDATE is not in any position but the first
+  	              ;; in any of the element lists of LISTS.
+  	              (while other-lists
+  	                (if (not (memql candidate (cdr (car other-lists))))
+  	                    (setq other-lists (cdr other-lists))
+  	                  (setq candidate nil)
+  	                  (setq other-lists nil)))
+  	              (if (not candidate)
+  	                  (setq tail (cdr tail))
+  	                (setq next candidate)
+  	                (setq tail nil))))
+  	          next)))
+  	     (next (funcall find-next lists)))
+  	(unless next ;; The graph is inconsistent.
+  	  (let ((tail lists))
+              ;; Try and reduce the "remaining-list" such that its `caar`
+              ;; participates in the inconsistency (is part of an actual cycle).
+  	    (while (and (cdr tail) (null (funcall find-next (cdr tail))))
+  	      (setq tail (cdr tail)))
+  	    (setq next (funcall (or error-function
+  	                            (lambda (remaining-lists)
+                                        (message "Inconsistent hierarchy: %S"
+                                                 remaining-lists)
+                                        (caar remaining-lists)))
+  	                        tail))
+  	    (unless (assoc next lists #'eql)
+  	      (error "Invalid candidate returned by error-function: %S" next))
+  	    ;; Break the cycle, while keeping other dependencies.
+              (dolist (list lists) (setcdr list (remq next (cdr list))))))
+  	;; The graph is consistent so far, add NEXT to result and
+  	;; merge input lists, dropping NEXT from their heads where
+  	;; applicable.
+  	(push next result)
+  	(setq lists
+  	      (delq nil
+  		    (mapcar (lambda (l) (if (eql (car l) next) (cdr l) l))
+  		            lists)))))
       (if (null result) (car lists) ;; Common case.
         (append (nreverse result) (car lists))))))
 
@@ -10797,6 +10816,8 @@ cl-generic method-arg liveness heuristic."
   (defmacro with-memoization (place &rest code)
     "Return PLACE if non-nil, else evaluate CODE, cache it in PLACE, return it.
 Minimal: PLACE is evaluated twice (cl-generic's places are side-effect free)."
+    (unless (or (symbolp place) (consp place))
+      (signal 'gv-invalid-place (list place)))
     (list 'or place (list 'setf place (cons 'progn code)))))
 ;; General builtins (defuns persist into the AOT boot image and are needed by
 ;; oclosure, cl-generic, and many packages).
@@ -10894,7 +10915,10 @@ Does not distinguish between functions implemented in machine code
 or byte-code.
 
 \(fn OBJECT)"
-    (or (subrp object) (byte-code-function-p object))))
+    (or (and (subrp object)
+             ;; Special forms are subrs, but not compiled functions.
+             (not (eq (cdr (subr-arity object)) 'unevalled)))
+        (byte-code-function-p object))))
 ;; GNU 31.1 alloc.c Fmake_closure: return a COPY of PROTOTYPE (a byte-code
 ;; object whose constants vector -- slot 2 -- starts with as many
 ;; placeholder values as the compiler left room for) with CLOSURE-VARS
@@ -16692,8 +16716,14 @@ both must lie in the accessible portion, else `args-out-of-range'."
     (nelisp--insert-buffer-substring buffer start end t)))
 (unless (fboundp 'insert-buffer-substring-no-properties)
   (defun insert-buffer-substring-no-properties (buffer &optional start end)
-    "Insert before point a substring of BUFFER, without text properties."
-    (nelisp--insert-buffer-substring buffer start end nil)))
+    "Insert before point a substring of BUFFER, without text properties.
+  BUFFER may be a buffer or a buffer name.
+  Arguments START and END are character positions specifying the substring.
+  They default to the values of (point-min) and (point-max) in BUFFER."
+    (let ((opoint (point)))
+      (insert-buffer-substring buffer start end)
+      (let ((inhibit-read-only t))
+        (set-text-properties opoint (point) nil)))))
 (unless (fboundp 'buffer-list)
   (defun buffer-list (&optional _frame)
     "Return a list of all live buffers, in creation order.
@@ -20587,20 +20617,22 @@ nil, matching the honest answer for every variable here.
   (make-variable-buffer-local 'fill-column))
 
 (unless (fboundp 'derived-mode-p)
-  (defun derived-mode-p (&rest modes)
-    "Non-nil if MAJOR-MODE (this substrate's ordinary global, not a
-per-buffer value) is, or is derived from -- via the `derived-mode-parent'
-symbol property `define-derived-mode' sets -- one of MODES.  Returns the
-matching mode symbol, not merely t, matching Emacs.  DIVERGES from
-Emacs: no zero-argument \"is this any known mode's descendant\" case (no
-consumer in this tree needs it), and no implicit `fundamental-mode'
-ancestor -- only the explicit property chain is walked.
+  (defun derived-mode-p (&optional modes &rest old-modes)
+    "Non-nil if the current major mode is derived from one of MODES.
+MODES is a list of mode symbols; the older form passes them as separate
+arguments.
 
-(fn &rest MODES)"
-    (let ((m major-mode))
-      (while (and m (not (memq m modes)))
-        (setq m (get m 'derived-mode-parent)))
-      m)))
+(fn MODES)"
+    (if old-modes
+        (setq modes (cons modes old-modes))
+      (unless (listp modes) (setq modes (list modes))))
+    (if (fboundp 'provided-mode-derived-p)
+        (provided-mode-derived-p major-mode modes)
+      ;; Before subr.el is available only the parent chain exists.
+      (let ((m major-mode))
+        (while (and m (not (memq m modes)))
+          (setq m (get m 'derived-mode-parent)))
+        m))))
 
 ;; feat/standalone-agent-segC-prelude item 4: `fundamental-mode' was
 ;; `void-function' (also reported on Windows).  Real Emacs's own is a
@@ -21216,12 +21248,14 @@ fresh temp buffer current, same as `with-temp-buffer', then its
 `buffer-string' is written to FILE.  Replaces the old dedicated
 `nelisp--with-temp-file-contents' variable, which `insert' used to
 write instead of ever touching a real buffer."
-    (let ((b (make-symbol "buf")))
-      `(let* ((,b (nelisp-generate-new-buffer " *temp-file*"))
+    (let ((b (make-symbol "buf"))
+          (f (make-symbol "file")))
+      `(let* ((,f ,file)
+              (,b (nelisp-generate-new-buffer " *temp-file*"))
               (nelisp--current-buffer ,b))
          (unwind-protect
-             (progn ,@body
-                    (write-region (nelisp-buffer-string ,b) nil ,file))
+             (prog1 (progn ,@(or body (list b)))
+               (write-region (nelisp-buffer-string ,b) nil ,f))
            (nelisp-kill-buffer ,b))))))
 (defun nelisp--insert-file-contents-fast (filename beg end literal)
   "The text of FILENAME between byte offsets BEG and END inserted at point, read straight into
@@ -22070,22 +22104,22 @@ No-ops on substrates without `nelisp--syscall-path-int' (the historic stub)."
 ;; conventional plist props.  No-op-safe if the matcher never consults them.
 (unless (fboundp 'define-error)
   (defun define-error (name message &optional parent)
-    (when (consp parent)
-      (dolist (p parent)
-        (unless (symbolp p) (signal 'wrong-type-argument (list 'symbolp p)))
-        (unless (get p 'error-conditions)
-          (signal 'error (list (format-message "Unknown signal `%s'" p))))))
-    (let* ((parent (or parent 'error))
-           (conditions
-            (if (consp parent)
-                (apply #'append
-                       (mapcar (lambda (p) (get p 'error-conditions)) parent))
-              (get parent 'error-conditions))))
-      (put name 'error-conditions (cons name conditions))
-      (put name 'error-message message)
-      ;; Emacs answers what its LAST `put' returned, which is MESSAGE --
-      ;; measured, not reasoned from the name.
-      message)))
+    (unless parent (setq parent 'error))
+    (let ((conditions
+           (if (consp parent)
+               (apply #'append
+                      (mapcar (lambda (p)
+                                (cons p (or (get p 'error-conditions)
+                                            (error "Unknown signal `%s'" p))))
+                              parent))
+             (cons parent (get parent 'error-conditions))))
+          (all (list name)))
+      ;; GNU uses `delete-dups', which is not yet defined here.
+      (dolist (c conditions)
+        (unless (memq c all)
+          (setq all (cons c all))))
+      (put name 'error-conditions (nreverse all))
+      (when message (put name 'error-message message)))))
 ;; Seed the root `error' condition so derived errors inherit it.
 (unless (get 'error 'error-conditions)
   (put 'error 'error-conditions (list 'error))
@@ -23008,7 +23042,12 @@ about 49 us a character, a millisecond to print a 19-character name."
               (nelisp--prn-chunks-add chunks
                                       (string-as-unibyte (substring s start i))))
             (nelisp--prn-chunks-add chunks "\\")
-            (setq start i))
+            ;; An escaped non-ASCII character (U+00A0) must not join an ASCII
+            ;; span: `string-as-unibyte' would print its UTF-8 bytes.
+            (if (< c 128)
+                (setq start i)
+              (nelisp--prn-chunks-add chunks (char-to-string c))
+              (setq start (1+ i))))
            ((>= c 128)
             (when (> i start)
               (nelisp--prn-chunks-add chunks
@@ -27254,6 +27293,8 @@ See the Doc-comment above for the dropped file-name-handler dispatch."
         (let ((removed (nelisp--syscall-path 87 path)))
           (when (< removed 0)
             (nelisp--signal-file-errno "Removing old name" removed (list path)))))
+       ;; GNU ignores a tree that is already gone when RECURSIVE is non-nil.
+       ((= rc -2) nil)
        ((< rc 0)
         (nelisp--signal-file-errno "Removing directory" rc (list path)))))))
 
@@ -28758,7 +28799,9 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
                                                 ""))))
                     (setq i (+ i 2)))
                    ((= d ?\\) (setq out (concat out "\\")) (setq i (+ i 2)))
-                   (t (setq out (concat out (char-to-string d))) (setq i (+ i 2)))))
+                   ;; `\\?' is left as is for the caller.
+                   ((= d ??) (setq out (concat out "\\?")) (setq i (+ i 2)))
+                   (t (error "Invalid use of `\\' in replacement text"))))
               (setq out (concat out (char-to-string c)))
               (setq i (1+ i)))))
         out)))
@@ -31089,8 +31132,7 @@ for DEPTH.
                  (not (get hook 'permanent-local))
                  (put hook 'permanent-local 'permanent-local-hook))
             (set hook hook-value))
-        (set-default hook hook-value)))
-    nil))
+        (set-default hook hook-value)))))
 
 (unless (fboundp 'remove-hook)
   (defun remove-hook (hook function &optional local)
@@ -31132,8 +31174,7 @@ With non-nil LOCAL, operate on the buffer-local value.
             (set-default hook hook-value)
           (if (equal hook-value '(t))
               (kill-local-variable hook)
-            (set hook hook-value)))))
-    nil))
+            (set hook hook-value)))))))
 
 (unless (fboundp 'nelisp--run-hook-call)
   (defun nelisp--run-hook-call (fn args mode)

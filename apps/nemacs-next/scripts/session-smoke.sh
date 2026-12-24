@@ -396,12 +396,11 @@ cat >> "$tmp" <<EOF
                 "$mx_ff_file")
          (not (featurep (quote emacs-init)))
          (not (featurep (quote nemacs-main)))
-         (not (featurep (quote nemacs-gtk-frontend)))
-         (not (featurep (quote nemacs-gui-file-bridge-runtime))))
+         (not (featurep (quote nemacs-gtk-frontend))))
     (nl-write-file "$marker" "ok")
   (nl-write-file
    "$marker"
-   (format "fail count=%s missing=%s fbound=%s facade=%s init=%s main=%s gtk=%s bridge=%s splash=%S splash-snapshot=%S goto=%S fwd=%S back=%S del=%S oor=%S yank-empty=%S nl=%S undo-nl=%S kill-region=%S yank-1=%S kill-line=%S yank-2=%S bad-kill=%S undo-empty=%S alive=%S find-file=%S file-append=%S save=%S buffer-complete=%S generic-complete=%S switch=%S kill-file=%S missing-kill=%S org-open=%S org-parse-ok=%S toolbar-unicode=%S toolbar-ascii=%S mx-enter=%S mx-state-0=%S mx-state-1=%S mx-state-2=%S mx-commit=%S mx-state-3=%S mx-state-abort=%S mx-unknown=%S mx-ff-state=%S mx-ff-final=%S mx-file=%S"
+   (format "fail count=%s missing=%s fbound=%s facade=%s init=%s main=%s gtk=%s splash=%S splash-snapshot=%S goto=%S fwd=%S back=%S del=%S oor=%S yank-empty=%S nl=%S undo-nl=%S kill-region=%S yank-1=%S kill-line=%S yank-2=%S bad-kill=%S undo-empty=%S alive=%S find-file=%S file-append=%S save=%S buffer-complete=%S generic-complete=%S switch=%S kill-file=%S missing-kill=%S org-open=%S org-parse-ok=%S toolbar-unicode=%S toolbar-ascii=%S mx-enter=%S mx-state-0=%S mx-state-1=%S mx-state-2=%S mx-commit=%S mx-state-3=%S mx-state-abort=%S mx-unknown=%S mx-ff-state=%S mx-ff-final=%S mx-file=%S"
            nemacs-next-session-smoke-count
            nemacs-next-session-smoke-missing
            (fboundp (quote nemacs-next-session-plan))
@@ -409,7 +408,6 @@ cat >> "$tmp" <<EOF
            (featurep (quote emacs-init))
            (featurep (quote nemacs-main))
            (featurep (quote nemacs-gtk-frontend))
-           (featurep (quote nemacs-gui-file-bridge-runtime))
            nemacs-next-session-smoke-splash-buffer
            nemacs-next-session-smoke-splash-snapshot
            nemacs-next-session-smoke-goto

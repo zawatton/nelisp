@@ -102,7 +102,7 @@ printf 'PASS: rewritten IR has isolated transport and config paths\n'
 
 printf '\n== fixed native artifact references ==\n'
 rg -n --no-heading '/tmp/nemacs(\.cfg|-win\.bin|-win\.transport-dir|-win\.x-display)' \
-  bin/nemacs nemacs-build.sh nemacs-editor-transport.el >"$artifact_refs_file" || true
+  nemacs-build.sh nemacs-editor-transport.el >"$artifact_refs_file" || true
 
 if [ -s "$artifact_refs_file" ]; then
   if [ "$strict_artifacts" = 1 ]; then

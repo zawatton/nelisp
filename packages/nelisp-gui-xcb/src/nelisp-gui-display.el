@@ -11,6 +11,8 @@
 
 (require 'nelisp-gui-xcb)
 
+(declare-function ptr-read-u8 "ext:nelisp" (address &optional offset))
+
 (defvar nelisp-gui-frontend--xcb)
 
 (defvar nelisp-gui-display--name nil

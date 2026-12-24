@@ -123,6 +123,16 @@ host Emacs defines, so only the public name is renamed."
                 (error "nelisp-sh-fast-test: no (defun %S ...) in %s"
                        name nelisp-sh-fast-test--prelude-file))
             t))
+    ;; md5 is computed in Lisp: its tables and functions are top level.
+    (let ((md5 0))
+      (dolist (form forms)
+        (when (and (memq (car-safe form) '(defun defconst))
+                   (string-prefix-p "nelisp--md5-" (symbol-name (nth 1 form))))
+          (setq md5 (1+ md5))
+          (eval form t)))
+      (unless (> md5 0)
+        (error "nelisp-sh-fast-test: no nelisp--md5-* in %s"
+               nelisp-sh-fast-test--prelude-file)))
     (eval (nelisp-sh-fast-test--guarded-defun
            forms 'nelisp--secure-hash-helper)
           t)

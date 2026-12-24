@@ -205,6 +205,35 @@ A symbol missing from it is widened to `t' when bound.")
 
 ;;;; Walker -----------------------------------------------------------
 
+(defun nl-typecheck--widen (env base form)
+  "Return ENV without its refinements of variables that FORM assigns.
+ENV is BASE with refined bindings consed on by `nl-typecheck--narrow'.  A
+condition says nothing about a variable once FORM may have changed it."
+  (if (eq env base)
+      env
+    (let ((assigned (make-hash-table :test 'eq)) (keep nil) (out base))
+      (nl-typecheck--collect-assigned form assigned)
+      (while (and (consp env) (not (eq env base)))
+        (unless (gethash (car (car env)) assigned)
+          (setq keep (cons (car env) keep)))
+        (setq env (cdr env)))
+      (dolist (b keep) (setq out (cons b out)))
+      out)))
+
+(defun nl-typecheck--infer-narrowed (forms env base)
+  "Infer FORMS in order under ENV, a narrowed BASE; return the last info."
+  (let ((info (cons nil t)))
+    (while (consp forms)
+      ;; Go into a `progn' (the body of `when'): its forms before an
+      ;; assignment still see the refinement.
+      (if (eq (car-safe (car forms)) 'progn)
+          (setq info (nl-typecheck--infer-narrowed (cdr (car forms)) env base))
+        (setq info (nl-typecheck--infer
+                    (car forms) (nl-typecheck--widen env base (car forms)))))
+      (setq env (nl-typecheck--widen env base (car forms)))
+      (setq forms (cdr forms)))
+    info))
+
 (defun nl-typecheck--infer-seq (forms env)
   "Infer FORMS in order under ENV and return the info of the last."
   (let ((info (cons nil t)))
@@ -263,14 +292,18 @@ An assigned VAR gets the join of INFO and the assumed assigned types."
   (let ((infos nil) (cur env) (total nil))
     (dolist (cl clauses)
       (when (consp cl)
+        (setq cur (nl-typecheck--widen cur env (car cl)))
         (let* ((ti (nl-typecheck--infer (car cl) cur))
                (r (nl-typecheck--narrow (car cl) cur)))
           (if (cdr cl)
-              (setq infos (cons (nl-typecheck--infer-seq (cdr cl) (car r))
+              (setq infos (cons (nl-typecheck--infer-narrowed
+                                 (cdr cl)
+                                 (nl-typecheck--widen (car r) env (car cl))
+                                 env)
                                 infos))
             (setq infos (cons ti infos)))
           (when (eq (car cl) t) (setq total t))
-          (setq cur (cdr r)))))
+          (setq cur (nl-typecheck--widen (cdr r) env (car cl))))))
     (unless total (setq infos (cons '(null . t) infos)))
     (nl-typecheck--join infos)))
 
@@ -361,9 +394,13 @@ An assigned VAR gets the join of INFO and the assumed assigned types."
           '(t)
         (nl-typecheck--infer (car args) env)
         (let* ((r (nl-typecheck--narrow (car args) env))
-               (a (nl-typecheck--infer (car (cdr args)) (car r)))
+               (a (nl-typecheck--infer-narrowed
+                   (list (car (cdr args)))
+                   (nl-typecheck--widen (car r) env (car args)) env))
                (b (if (cdr (cdr args))
-                      (nl-typecheck--infer-seq (cdr (cdr args)) (cdr r))
+                      (nl-typecheck--infer-narrowed
+                       (cdr (cdr args))
+                       (nl-typecheck--widen (cdr r) env (car args)) env)
                     '(null . t))))
           (nl-typecheck--join (list a b)))))
      ((eq head 'cond) (nl-typecheck--infer-cond args env))
@@ -375,19 +412,27 @@ An assigned VAR gets the join of INFO and the assumed assigned types."
      ((eq head 'and)
       (let ((cur env) (infos nil))
         (dolist (a args)
+          (setq cur (nl-typecheck--widen cur env a))
           (setq infos (cons (nl-typecheck--infer a cur) infos))
-          (setq cur (car (nl-typecheck--narrow a cur))))
+          (setq cur (nl-typecheck--widen (car (nl-typecheck--narrow a cur))
+                                         env a)))
         (nl-typecheck--join (cons '(null . t) (list (car infos))))))
      ((eq head 'or)
       (let ((cur env) (infos nil))
         (dolist (a args)
+          (setq cur (nl-typecheck--widen cur env a))
           (setq infos (cons (nl-typecheck--infer a cur) infos))
-          (setq cur (cdr (nl-typecheck--narrow a cur))))
+          (setq cur (nl-typecheck--widen (cdr (nl-typecheck--narrow a cur))
+                                         env a)))
         (nl-typecheck--join infos)))
      ((eq head 'while)
       (when (consp args)
         (nl-typecheck--infer (car args) env)
-        (nl-typecheck--infer-seq (cdr args) (car (nl-typecheck--narrow (car args) env))))
+        (nl-typecheck--infer-narrowed
+         (cdr args)
+         (nl-typecheck--widen (car (nl-typecheck--narrow (car args) env))
+                              env (car args))
+         env))
       '(null . t))
      ((eq head 'let) (nl-typecheck--infer-let form env nil))
      ((eq head 'let*) (nl-typecheck--infer-let form env t))

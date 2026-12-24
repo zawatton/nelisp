@@ -64,6 +64,13 @@ missing from even one target is absent from the returned intersection."
     "nelisp--push-captured" "nelisp--set-use-elisp" "nelisp--env-globals-op")
   "Names the apply combiner executes directly (cls 1) — no dispatch arm needed.")
 
+(defconst nelisp-reader-surface-audit--leaf-dispatched
+  ;; Applied through their direct-call leaf, without a reader table arm.
+  ;; `apply' of all three was checked on the r181 binary (2026-12-24).
+  '("nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at")
+  "Names that only a leaf of `nelisp-standalone--directcall-specs' runs.
+The audit still reports one whose leaf is gone.")
+
 (defconst nelisp-reader-surface-audit--combiner-deferred
   '("signal" "nelisp--syscall-stat" "nelisp--syscall-readdir"
     "nelisp--syscall-read-file" "nelisp--syscall-canonicalize"
@@ -81,7 +88,9 @@ these; prefer the dispatch-armed equivalents (e.g.
          (hidden nil))
     (dolist (name claimed)
       (unless (or (member name dispatch)
-                  (member name nelisp-reader-surface-audit--combiner-handled))
+                  (member name nelisp-reader-surface-audit--combiner-handled)
+                  (and (member name nelisp-reader-surface-audit--leaf-dispatched)
+                       (assoc name nelisp-standalone--directcall-specs)))
         (push name liars)))
     (dolist (name dispatch)
       (unless (member name claimed)

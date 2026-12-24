@@ -75,7 +75,6 @@ This metadata helper returns the source ID and required clobber-save set."
   "Emit bounded IRQ ring enqueue into ASM using SRAM BASE.
 Layout is head, tail, overflow, then 16 byte slots. Keep one slot empty."
   (let ((full (make-symbol "irq-ring-full"))
-        (store (make-symbol "irq-ring-store"))
         (done (make-symbol "irq-ring-done")))
     (nelisp-mcu-avr-lds asm 19 base)       ; head
     (nelisp-mcu-avr-mov asm 20 19)

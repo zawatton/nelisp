@@ -2358,7 +2358,7 @@
 
 (ert-deftest gui-incremental/default-mode-line-percent-l-fast-path-skips-full-eval ()
   "The standard mode line's point-independent evals keep `%l' eligible."
-  (load "bindings" nil t)
+  (load (locate-library "bindings") nil t)
   (with-temp-buffer
     (insert "one\ntwo\nthree\n")
     (setq-local mode-line-format (default-value 'mode-line-format)
@@ -2734,7 +2734,7 @@
 (defvar mode-line-minor-mode-keymap)
 
 (ert-deftest gui-incremental/mode-line-minor-mode-eval-skips-empty-hidden-format ()
-  (load "bindings" nil t)
+  (load (locate-library "bindings") nil t)
   (let ((minor-mode-alist '((r33-test-mode " R33")))
         (mode-line-collapse-minor-modes nil)
         (format-calls 0) result)

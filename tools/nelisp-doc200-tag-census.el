@@ -140,9 +140,18 @@ provide, and must not invoke, the git executable."
                   (setq offset (+ start (* 8 (/ (+ entry-size 7) 8))))))))
           (sort (delete-dups paths) #'string<))))))
 
+(defconst nelisp-doc200-tag-census--unreadable-fixtures
+  '("tools/dev/nl-elcheck-tests/extra-close.el"
+    "tools/dev/nl-elcheck-tests/swallow-balanced.el"
+    "tools/dev/nl-elcheck-tests/unclosed-paren.el"
+    "tools/dev/nl-elcheck-tests/unterminated-string.el")
+  "Fixtures that are unreadable on purpose (inputs of the paren checker).
+Listed one by one: any other unreadable file is still an error.")
+
 (defun nelisp-doc200-tag-census--included-file-p (path)
   "Return non-nil when tracked PATH is in the Doc 200 ledger scan set."
   (and (string-suffix-p ".el" path)
+       (not (member path nelisp-doc200-tag-census--unreadable-fixtures))
        (or (string-match-p "\\`\\(?:scripts\\|lisp\\|src\\|tools\\)/" path)
            (string-match-p "\\`packages/[^/]+/src/" path))))
 

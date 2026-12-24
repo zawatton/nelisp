@@ -20,7 +20,11 @@
                           (when (eq (cadr x) name) (push x found))
                         (push (car x) todo) (push (cdr x) todo)))))))
           (end-of-file nil))))
-    (unless (= (length found) 1) (error "Provider uniqueness %s" name)) (car found)))
+    (unless (= (length found) 1) (error "Provider uniqueness %s" name))
+    ;; The definitions sit in backquoted lists; fill their unquoted build
+    ;; constants the way the builder does.
+    (require 'nelisp-standalone-build)
+    (eval (list '\` (car found)) t)))
 (defun cp--lower (form)
   "Lower executable while only, preserving identifiers and literal data."
   (if (not (consp form)) form

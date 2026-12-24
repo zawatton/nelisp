@@ -731,9 +731,13 @@ Empty elements become nil, meaning `default-directory'."
     nil))
 
 (unless (fboundp 'combine-change-calls)
-  (defmacro combine-change-calls (_beg _end &rest body)
-    "Standalone fallback: evaluate BODY without buffer-change coalescing."
-    (cons 'progn body)))
+  (defmacro combine-change-calls (beg end &rest body)
+    "Evaluate BODY, running the change hooks only once around BEG..END.
+Without `combine-change-calls-1' BODY is evaluated uncombined."
+    (declare (debug (form form def-body)) (indent 2))
+    (if (fboundp 'combine-change-calls-1)
+        (list 'combine-change-calls-1 beg end (cons 'lambda (cons nil body)))
+      (cons 'progn body))))
 
 (defun emacs-stub--advice-records (symbol)
   "Return SYMBOL's advice records."
@@ -2351,6 +2355,8 @@ result is the value of the last binding."
     "Return the value of CODE, caching it in PLACE.
 If PLACE is already non-nil, return it without evaluating CODE."
     (declare (indent 1) (debug (gv-place body)))
+    (unless (or (symbolp place) (consp place))
+      (signal 'gv-invalid-place (list place)))
     (let ((val (make-symbol "val")))
       `(or ,place
            (let ((,val (progn ,@code)))

@@ -8,16 +8,13 @@
 #
 # Stages (each bucketed PASS / FAIL / SKIP):
 #   1. fast-gate         : `make test'                    (host ERT, fast gate)
-#   2. standalone-smoke  : `make test-nemacs-gui-bridge'  (reader-binary smoke)
-#   3. in-process-soak   : `make soak'                    (buffer soak, buckets)
-#   4. vendor-load-replay: `make diagnose-vendor-load-replay-fast'
+#   2. in-process-soak   : `make soak'                    (buffer soak, buckets)
+#   3. vendor-load-replay: `make diagnose-vendor-load-replay-fast'
 #                          (opt-in via REPLAY_CHECK=1; needs bootstrap bundle)
-#   5. soak              : repeated standalone smoke runs (opt-in via SOAK_ITER)
 #
 # Usage:
-#   scripts/release-preflight.sh                  # fast-gate + smoke + soak
+#   scripts/release-preflight.sh                  # fast-gate + soak
 #   REPLAY_CHECK=1 scripts/release-preflight.sh   # also vendor-load replay
-#   SOAK_ITER=5 scripts/release-preflight.sh      # also 5 extra smoke runs
 #   scripts/release-preflight.sh --dry-run        # list stages, run nothing
 #
 # Exit status: 0 when every non-skipped stage passes, 1 otherwise.
@@ -27,11 +24,9 @@ set -u
 DRY_RUN=0
 [ "${1:-}" = "--dry-run" ] && DRY_RUN=1
 
-SOAK_ITER="${SOAK_ITER:-0}"
 # 38 bridge scenarios (incl. the goto-line / save-and-transform mega-tests
 # and the dired/org/magit/tramp lanes) measure ~655s warm; 1200s leaves
 # headroom for cold image bakes without masking a hang.
-SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-1200}"
 
 # Resolve repo root from this script's location (works from any cwd).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -67,28 +62,15 @@ run_stage() { # name command...
 # Stage 1: fast gate.
 run_stage "fast-gate" make test
 
-# Stage 2: standalone reader-binary smoke.
-run_stage "standalone-smoke" timeout "$SMOKE_TIMEOUT" make test-nemacs-gui-bridge
-
-# Stage 3: in-process soak diagnostic (fast: buffer create/edit/search/kill,
-# bucketed errors).  Complements the smoke; always run.
+# Stage 2: in-process soak diagnostic (fast: buffer create/edit/search/kill,
+# bucketed errors).  Always run.
 run_stage "in-process-soak" make soak SOAK_ITER=50
 
-# Stage 4: vendor-load replay diagnostic (opt-in via REPLAY_CHECK=1).  Replays
+# Stage 3: vendor-load replay diagnostic (opt-in via REPLAY_CHECK=1).  Replays
 # vendor library loading through the standalone reader; needs the bootstrap
 # bundle (`make build-nelisp-bootstrap' once), hence opt-in.
 if [ "${REPLAY_CHECK:-0}" != "0" ]; then
   run_stage "vendor-load-replay" make diagnose-vendor-load-replay-fast
-fi
-
-# Stage 5: soak (opt-in) -- repeat the smoke to surface intermittent / leak
-# failures.  Each iteration is its own bucket so a single flake is visible.
-if [ "$SOAK_ITER" -gt 0 ]; then
-  i=1
-  while [ "$i" -le "$SOAK_ITER" ]; do
-    run_stage "soak-$i" timeout "$SMOKE_TIMEOUT" make test-nemacs-gui-bridge
-    i=$((i + 1))
-  done
 fi
 
 # Failure-bucket report.

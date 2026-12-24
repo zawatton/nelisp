@@ -55,6 +55,8 @@
                nelisp--fx-ll--node
                nelisp--fx-ll--walk-list
                nelisp--fx-ll--walk
+               ;; c6 split the compiler driver out of `nelisp--fx-compile'.
+               nelisp--fx-compile-1 nelisp--fx-dynamic nelisp--fx-boxed-names nelisp--fxc-boxed
                nelisp--fx-inline-local-lambdas)))
   (with-temp-buffer
     (insert-file-contents
@@ -62,11 +64,17 @@
                        (file-name-directory (or load-file-name buffer-file-name))))
     (goto-char (point-min))
     (condition-case nil
-        (while names
+        (while t
           (let ((form (read (current-buffer))))
-            (when (memq (cadr form) names)
+            (cond
+             ((memq (cadr form) names)
               (eval form t)
-              (setq names (cl-remove (cadr form) names :count 1)))))
+              (setq names (cl-remove (cadr form) names :count 1)))
+             ;; The rest of the compiler and its dynamic state, wherever declared.
+             ((and (memq (car-safe form) '(defun defvar defconst))
+                   (string-prefix-p "nelisp--fx" (symbol-name (cadr form)))
+                   (not (fboundp (cadr form))))
+              (eval form t)))))
       (end-of-file nil))))
 ;; Expand the compiler's own cl-labels before mocking source macro expansion.
 (byte-compile 'nelisp--fx-compile)

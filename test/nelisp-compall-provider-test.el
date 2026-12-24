@@ -14,7 +14,9 @@
             (eval form t))))
     (end-of-file nil)))
 (ert-deftest compall-provider-canonical-budget ()
-  (should (= compall-gen-meta-budget 350000)))
+  ;; Commit c6e479d57 raised the budget from 350000 to restore the native
+  ;; rows lost since m7.
+  (should (= compall-gen-meta-budget 675000)))
 (ert-deftest compall-provider-actual-assembly ()
   (let* ((default-directory compall-provider-test-root)
          (names (compall-gen--embedded-bytecode-providers)))

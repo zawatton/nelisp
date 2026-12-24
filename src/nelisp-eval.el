@@ -160,6 +160,16 @@ Populated by `defmacro' (see `nelisp-macro.el').  Keys stay distinct
 from `nelisp--functions': a name is either a function or a macro,
 never both.")
 
+(declare-function nelisp--host-boundp "ext:host" (symbol))
+(declare-function nelisp--host-symbol-value "ext:host" (symbol))
+(declare-function nelisp--host-fboundp "ext:host" (symbol))
+(declare-function nelisp--host-symbol-function "ext:host" (symbol))
+(declare-function nelisp--host-apply "ext:host" (function &rest arguments))
+(declare-function nelisp--host-fmakunbound "ext:host" (symbol))
+(declare-function nelisp--builtin-require "nelisp-load"
+                  (feature &optional filename noerror))
+(declare-function nelisp--builtin-provide "nelisp-load"
+                  (feature &optional subfeatures))
 (declare-function nelisp--eval-defmacro "nelisp-macro" (args env))
 (declare-function nelisp-macroexpand "nelisp-macro" (form))
 (declare-function nelisp-bc-run "nelisp-bytecode" (bcl &optional args))
@@ -276,9 +286,10 @@ transferred to TARGET.  Function cells and plists are not changed."
 
 (defsubst nelisp-eval--closure-p (x)
   "Non-nil when X is this evaluator's (nelisp-closure ENV PARAMS BODY) list.
-Named apart from the runtime's `nelisp--closure-p' (heap closures): defining that
-name here replaced the runtime predicate, so `closurep' answered nil for every
-closure and advice-add failed in `oclosure--copy' once this file was loaded."
+Named apart from the runtime's `nelisp--closure-p' (heap closures):
+defining that name here replaced the runtime predicate, so `closurep'
+answered nil for every closure and advice-add failed in
+`oclosure--copy' once this file was loaded."
   (and (consp x) (eq (car x) 'nelisp-closure)))
 
 (defsubst nelisp--native-function-p (x)

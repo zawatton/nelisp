@@ -2,8 +2,7 @@
 
 ;;; Commentary:
 
-;; Regression tests for the local SKK conversion baked into the GUI bridge
-;; runtime image: nouns (okuri-nasi: みらい -> 未来) and conjugated verbs /
+;; Regression tests for the local SKK conversion in the runtime image: nouns (okuri-nasi: みらい -> 未来) and conjugated verbs /
 ;; adjectives (okuri-ari: はしる -> 走る, たかい -> 高い).  Two layers:
 ;;
 ;;   1. Host ERT pins the source shape of nemacs-runtime-skk.el (the okuri
@@ -14,7 +13,7 @@
 ;;      fixture CDB (its own temp dict + temp .cdb -- never the host's
 ;;      /usr/share/skk dictionary or /tmp/skk.cdb), then asserts the actual
 ;;      conversions on the standalone runtime: the engine (skk-convert-okuri*)
-;;      and the editor keystroke loop (files--ime-convert buffer transform).
+;;      and a lookup against a CDB made by build-skk-dict.sh.
 ;;
 ;; The standalone layer is what makes these byte-string-model behaviours real
 ;; (substring is byte-indexed; a hiragana is 3 bytes) -- they cannot be
@@ -40,13 +39,10 @@
 (defconst skk-okuri-conversion-test--skk-source
   (skk-okuri-conversion-test--path "src/nemacs-runtime-skk.el"))
 
-(defconst skk-okuri-conversion-test--bridge-source
-  (skk-okuri-conversion-test--path "src/nemacs-gui-file-bridge-runtime.el"))
-
 (defconst skk-okuri-conversion-test--cdb-builder
   (skk-okuri-conversion-test--path "scripts/skk-jisyo-to-cdb.py"))
 
-;; Vendor-core files baked before the bridge, in the launcher's dependency
+;; Vendor-core files baked into the image, in the launcher's dependency
 ;; order (nemacs-mx.sh NEMACS_STDLIB_PRELUDE + NEMACS_VENDOR_CORE).
 (defconst skk-okuri-conversion-test--prelude
   (skk-okuri-conversion-test--path "../nelisp/scripts/nelisp-stdlib-prelude.el"))
@@ -106,15 +102,6 @@
                (regexp-quote (format "(\"%s\" . \"%s\")" (car pair) (cdr pair)))
                source)))))
 
-(ert-deftest skk-okuri-conversion-test/bridge-fetch-prefers-auto ()
-  "The editor fetch path prefers `skk-convert-auto' (nouns + verbs)."
-  (let ((source (skk-okuri-conversion-test--slurp
-                 skk-okuri-conversion-test--bridge-source)))
-    (should (string-match-p
-             (regexp-quote "(fboundp 'skk-convert-auto)") source))
-    (should (string-match-p
-             (regexp-quote "(skk-convert-auto reading)") source))))
-
 ;;; --- standalone gate (opt-in) --------------------------------------------
 
 (defun skk-okuri-conversion-test--reader ()
@@ -148,8 +135,8 @@ relative program name as a PATH lookup, not a CWD-relative path."
      (ert-skip "scripts/skk-jisyo-to-cdb.py not found"))
     (t ,@body)))
 
-(defun skk-okuri-conversion-test--build-image (with-bridge)
-  "Write a source-v1 vendor-core image; bake the bridge too when WITH-BRIDGE.
+(defun skk-okuri-conversion-test--build-image ()
+  "Write a source-v1 vendor-core image.
 Reads + writes as UTF-8 so the embedded hiragana (e.g. the okuri column table)
 round-trip byte-for-byte -- a literal raw-byte read would re-encode them."
   (let ((image (make-temp-file "skk-okuri-image-" nil ".nlri"))
@@ -164,9 +151,6 @@ round-trip byte-for-byte -- a literal raw-byte read would re-encode them."
         (when (file-readable-p f)
           (insert-file-contents f)
           (goto-char (point-max))))
-      (when with-bridge
-        (insert-file-contents skk-okuri-conversion-test--bridge-source)
-        (goto-char (point-max)))
       (insert "\n)\n"))
     image))
 
@@ -228,7 +212,7 @@ merged stream is fine."
   "Standalone runtime converts nouns + conjugated verbs / adjectives."
   (skk-okuri-conversion-test--skip-unless-standalone
     (let ((reader (skk-okuri-conversion-test--reader))
-          (image (skk-okuri-conversion-test--build-image nil))
+          (image (skk-okuri-conversion-test--build-image))
           (cdb (skk-okuri-conversion-test--build-fixture-cdb)))
       (unwind-protect
           (let ((out (skk-okuri-conversion-test--run
@@ -248,104 +232,13 @@ merged stream is fine."
         (delete-file image)
         (delete-file cdb)))))
 
-(ert-deftest skk-okuri-conversion-test/standalone-keystroke-e2e ()
-  "Editor IME loop: buffer はしる + SPC -> 走る, cycle -> 迸る (verb okuri)."
-  (skk-okuri-conversion-test--skip-unless-standalone
-    (let ((reader (skk-okuri-conversion-test--reader))
-          (image (skk-okuri-conversion-test--build-image t))
-          (cdb (skk-okuri-conversion-test--build-fixture-cdb)))
-      (unwind-protect
-          (let ((out (skk-okuri-conversion-test--run
-                      reader image
-                      (format "(progn (setq skk-cdb-dict-path %S)
-  (setq files--buffer-string \"はしる\")
-  (setq files--point (length files--buffer-string))
-  (nl-write-file (files--ime-seg-path) \"0\")
-  (nl-write-file (files--ime-cands-path) \"\")
-  (nl-write-file (files--ime-idx-path) \"\")
-  (files--ime-convert) (princ (concat \"spc1=\" files--buffer-string \"\\n\"))
-  (files--ime-convert) (princ (concat \"spc2=\" files--buffer-string \"\\n\")))"
-                              cdb))))
-            (should (string-match-p "spc1=走る" out))
-            (should (string-match-p "spc2=迸る" out)))
-        (delete-file image)
-        (delete-file cdb)))))
-
-(ert-deftest skk-okuri-conversion-test/standalone-okuri-marking-keystrokes ()
-  "SKK okuri marking: a mid-reading capital routes the okurigana so the verb
-converts directly.  か K u SPC -> 書く (not the noun 核 the plain reading gives).
-Drives the real self-insert-command dispatch (lowercase compose, capital marker,
-SPC convert)."
-  (skk-okuri-conversion-test--skip-unless-standalone
-    (let ((reader (skk-okuri-conversion-test--reader))
-          (image (skk-okuri-conversion-test--build-image t))
-          (cdb (skk-okuri-conversion-test--build-fixture-cdb)))
-      (unwind-protect
-          (let ((out (skk-okuri-conversion-test--run
-                      reader image
-                      (format "(progn (setq skk-cdb-dict-path %S)
-  (setq files--input-method \"default\")
-  ;; --- か K u SPC : capital K marks the okurigana start ---
-  (setq files--buffer-string \"\") (setq files--point 0)
-  (files--ime-commit-state) (nl-write-file (files--ime-pending-path) \"\")
-  (setq files--bridge-arg \"k\") (self-insert-command)
-  (setq files--bridge-arg \"a\") (self-insert-command)
-  (setq files--bridge-arg \"K\") (self-insert-command)
-  (setq files--bridge-arg \"u\") (self-insert-command)
-  (princ (concat \"reading=\" files--buffer-string
-                 \" mark=\" (number-to-string (files--ime-read-num (files--ime-okuri-path))) \"\\n\"))
-  (setq files--bridge-arg \" \") (self-insert-command)
-  (princ (concat \"okuri=\" files--buffer-string \"\\n\"))
-  ;; --- plain か く SPC : no capital -> the noun, unchanged ---
-  (setq files--buffer-string \"\") (setq files--point 0)
-  (files--ime-commit-state) (nl-write-file (files--ime-pending-path) \"\")
-  (setq files--bridge-arg \"k\") (self-insert-command)
-  (setq files--bridge-arg \"a\") (self-insert-command)
-  (setq files--bridge-arg \"k\") (self-insert-command)
-  (setq files--bridge-arg \"u\") (self-insert-command)
-  (setq files--bridge-arg \" \") (self-insert-command)
-  (princ (concat \"noun=\" files--buffer-string \"\\n\")))"
-                              cdb))))
-            (should (string-match-p "reading=かく mark=3" out))
-            (should (string-match-p "okuri=書く" out))
-            (should (string-match-p "noun=核" out)))
-        (delete-file image)
-        (delete-file cdb)))))
-
-(ert-deftest skk-okuri-conversion-test/standalone-candidate-learning ()
-  "SKK candidate learning (MRU): a cycled-to choice becomes the future default.
-かく first converts to 核; after cycling to 格, a fresh かく conversion defaults
-to 格 (the learned choice floated to the front)."
-  (skk-okuri-conversion-test--skip-unless-standalone
-    (let ((reader (skk-okuri-conversion-test--reader))
-          (image (skk-okuri-conversion-test--build-image t))
-          (cdb (skk-okuri-conversion-test--build-fixture-cdb)))
-      (unwind-protect
-          (let ((out (skk-okuri-conversion-test--run
-                      reader image
-                      (format "(progn (setq skk-cdb-dict-path %S)
-  (nl-write-file (files--ime-learn-path) \"\")
-  (setq files--buffer-string \"かく\") (setq files--point (length files--buffer-string))
-  (nl-write-file (files--ime-seg-path) \"0\") (nl-write-file (files--ime-cands-path) \"\") (nl-write-file (files--ime-idx-path) \"\")
-  (files--ime-convert) (princ (concat \"first=\" files--buffer-string \"\\n\"))
-  (files--ime-convert) (princ (concat \"cycled=\" files--buffer-string \"\\n\"))
-  (setq files--buffer-string \"かく\") (setq files--point (length files--buffer-string))
-  (nl-write-file (files--ime-seg-path) \"0\") (nl-write-file (files--ime-cands-path) \"\") (nl-write-file (files--ime-idx-path) \"\")
-  (files--ime-convert) (princ (concat \"second-default=\" files--buffer-string \"\\n\")))"
-                              cdb))))
-            (should (string-match-p "first=核" out))
-            (should (string-match-p "cycled=格" out))
-            (should (string-match-p "second-default=格" out)))
-        (delete-file image)
-        (delete-file cdb)))))
-
 (ert-deftest skk-okuri-conversion-test/standalone-dict-builder ()
   "build-skk-dict.sh produces a working CDB the runtime can convert against.
 Builds from a UTF-8 fixture jisyo (the iconv/EUC path is exercised by the real
 system dict) and checks a runtime lookup against the result."
   (skk-okuri-conversion-test--skip-unless-standalone
     (let* ((reader (skk-okuri-conversion-test--reader))
-           (image (skk-okuri-conversion-test--build-image t))
+           (image (skk-okuri-conversion-test--build-image))
            (script (skk-okuri-conversion-test--path "scripts/build-skk-dict.sh"))
            (src (make-temp-file "skk-builder-src-" nil ".tsv"))
            (out (make-temp-file "skk-builder-out-" nil ".cdb")))

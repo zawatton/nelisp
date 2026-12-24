@@ -89,10 +89,13 @@
       (should (= (nl_eic_let_bind_w 50002 0 70000) 0))
       (should (equal (reverse events) '((pair 24582 5) (32 24582 5) (pair 24614 70010) (32 24614 70010)))))))
 
+;; The head's special index is read once; the general special dispatch is now
+;; `nl_apply_special_index_w' (see `git log -S' on that name).
 (ert-deftest i4-dispatch-routes-quote-before-the-special-dispatch ()
   (let ((text (prin1-to-string (i3--definition 'nl_eval_inner_cons_w))))
     (should (string-match-p "nl_eic_quote_w" text))
-    (should (< (string-match "nl_eic_quote_w" text) (string-match "nl_apply_special_w" text)))))
+    (should (< (string-match "nl_eic_quote_w" text)
+               (string-match "nl_apply_special_index_w" text)))))
 
 (ert-deftest i4-generic-let-binder-tries-the-parameter-binder-first ()
   ;; `nl_let_bind_one' is built by `nelisp-standalone--patch-n3'; its source is in the build script.
@@ -161,7 +164,8 @@
 (ert-deftest i4-dispatch-routes-if-before-the-special-dispatch ()
   (let ((text (prin1-to-string (i3--definition 'nl_eval_inner_cons_w))))
     (should (string-match-p "nl_eic_if_w" text))
-    (should (< (string-match "nl_eic_if_w" text) (string-match "nl_apply_special_w" text)))))
+    (should (< (string-match "nl_eic_if_w" text)
+               (string-match "nl_apply_special_index_w" text)))))
 
 
 (ert-deftest i4-setq-store-writes-a-hybrid-binding-in-its-pair ()
@@ -286,7 +290,8 @@
 (ert-deftest i4-dispatch-routes-let-star ()
   (let ((text (prin1-to-string (i3--definition 'nl_eval_inner_cons_w))))
     (should (string-match-p "nl_eic_let_star_w" text))
-    (should (< (string-match "nl_eic_let_star_w" text) (string-match "nl_apply_special_w" text)))))
+    (should (< (string-match "nl_eic_let_star_w" text)
+               (string-match "nl_apply_special_index_w" text)))))
 
 
 (defvar i4--slot-sets nil)

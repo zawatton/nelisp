@@ -90,6 +90,9 @@
   (let* ((forms (nelisp-boot-image--windows-native-forms))
          (valid (nelisp-boot-links-test--function forms 'nl_boot_image_windows_valid))
          (companion (nelisp-boot-links-test--function forms 'nl_boot_image_companion))
+         ;; f27e1235e: the entry delegates to the shared companion opener.
+         (windows-companion
+          (nelisp-boot-links-test--function forms 'nl_boot_windows_companion))
          (release (nelisp-boot-links-test--function forms 'nl_boot_image_release))
          (settings (append changes '(:links 2 :attributes 0 :type 1 :metadata 1
                                     :exe-security 1 :image-security 1 :exe-owner 1 :image-owner 1
@@ -127,6 +130,7 @@
               ((symbol-function 'ptr-write-u64)
                (lambda (ptr offset value) (puthash (cons ptr offset) value memory)))
               ((symbol-function 'nl_boot_image_windows_valid) valid)
+              ((symbol-function 'nl_boot_windows_companion) windows-companion)
               ((symbol-function 'nl_os_alloc_chunk) (lambda (_) 1000))
               ((symbol-function 'nl_os_close_handle) (lambda (fd) (push fd closed) 0))
               ((symbol-function 'nl_os_free_chunk) (lambda (ptr bytes) (push (list ptr bytes) freed) 0)))

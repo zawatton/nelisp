@@ -1,6 +1,11 @@
 #+TITLE: nelisp-gui — NeLisp 純elisp/native GUI・ディスプレイ層 (nemacs editor)
 #+OPTIONS: toc:2
 
+*Note (2026-12-24):* the frontend described here (=bin/nemacs=, its file bridge
+runtime and verification scripts) was removed. The GUI is now =bin/nemacs-xcb= at
+the repository root (=packages/nelisp-gui-xcb= and =nelisp-gui-win32=). The other
+files in =gui/= remain but may be orphaned.
+
 NeLisp standalone 上で動く純elisp/native-compiled の **GUI / ディスプレイ層**。
 X11 wire protocol を *生で喋り*（GTK / Xlib / libX11 非依存、UNIX socket + バイト列）、
 Phase-47/aot compiler（=dev/nelisp/lisp/nelisp-aot-compiler.el=）で elisp(低層IR)→native

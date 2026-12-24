@@ -19,15 +19,22 @@
 
 (defun nelisp-cold-load-fast-test--defun (name)
   "Return the source text of DSL defun NAME, or nil when absent."
-  (with-temp-buffer
-    (insert-file-contents nelisp-cold-load-fast-test--script)
-    (when (re-search-forward (format "^    (defun %s " (regexp-quote name)) nil t)
-      (let ((start (match-beginning 0)))
-        (goto-char (match-end 0))
-        (let ((end (if (re-search-forward "^    (defun " nil t)
-                       (match-beginning 0)
-                     (point-max))))
-          (buffer-substring-no-properties start end))))))
+  ;; 7d44902ab moved the intern reader into a form generator, so read the
+  ;; generated form for it instead of the script text.
+  (if (equal name "nl_cold_read_intern")
+      (progn (require 'nelisp-standalone-build)
+             (let ((print-length nil) (print-level nil))
+               (prin1-to-string (nelisp-standalone--cold-intern-reader-form
+                                 'nl_cold_read_intern t))))
+    (with-temp-buffer
+      (insert-file-contents nelisp-cold-load-fast-test--script)
+      (when (re-search-forward (format "^    (defun %s " (regexp-quote name)) nil t)
+        (let ((start (match-beginning 0)))
+          (goto-char (match-end 0))
+          (let ((end (if (re-search-forward "^    (defun " nil t)
+                         (match-beginning 0)
+                       (point-max))))
+            (buffer-substring-no-properties start end)))))))
 
 (defun nelisp-cold-load-fast-test--has (text &rest needles)
   (and text (cl-every (lambda (s) (string-search s text)) needles)))

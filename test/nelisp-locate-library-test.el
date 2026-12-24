@@ -2,6 +2,11 @@
 
 (require 'ert)
 
+(defconst nelisp-locate-library-test--root
+  (file-name-directory
+   (directory-file-name
+    (file-name-directory (or load-file-name buffer-file-name)))))
+
 (defconst nelisp-locate-library-test--prelude
   (expand-file-name "../scripts/nelisp-stdlib-prelude.el"
                     (file-name-directory (or load-file-name buffer-file-name))))
@@ -39,13 +44,24 @@
             (goto-char (match-beginning 0))
             (let ((start (point)))
               (forward-sexp)
-              (eval (read (buffer-substring-no-properties start (point)))))
-            (goto-char (point-min))
-            (search-forward "(unless (fboundp 'locate-library)")
-            (goto-char (match-beginning 0))
-            (let ((start (point)))
-              (forward-sexp)
               (eval (read (buffer-substring-no-properties start (point))))))
+          ;; 10e24a906 removed the prelude's `locate-library' fallback: the
+          ;; standalone now takes the pinned GNU subr.el definition.
+          (with-temp-buffer
+            (insert-file-contents
+             (expand-file-name "vendor/staged-emacs-lisp/subr.el"
+                               nelisp-locate-library-test--root))
+            (goto-char (point-min))
+            (search-forward "\n(defun locate-library ")
+            (goto-char (1+ (match-beginning 0)))
+            (eval (read (current-buffer)) t))
+          (with-temp-buffer
+            (insert-file-contents
+             (expand-file-name "scripts/nelisp-standalone-build.el"
+                               nelisp-locate-library-test--root))
+            (should (search-forward
+                     "\"vendor/staged-emacs-lisp/subr.el\" 'locate-library)"
+                     nil t)))
           (should (equal (locate-file "shadow" (list root) '(".elc" ".el"))
                          shadow-source))
           (should-not (locate-file "directory-only" (list root) '(".elc")))

@@ -21,7 +21,11 @@
       (unless (search-forward pattern nil t) (error "Missing %s" name))
       (goto-char (match-beginning 0))
       (setq form (read (current-buffer)))
-      form)))
+      ;; Some kernels sit in a backquoted source list and splice build-time
+      ;; address expressions with `,'; expand them exactly as the build does.
+      (require 'nelisp-value-width)
+      (require 'nelisp-value-layout)
+      (eval (list '\` form) t))))
 (defun hr--truth (x) (and x (not (equal x 0))))
 (defun hr--host (form)
   (cond ((atom form) form)

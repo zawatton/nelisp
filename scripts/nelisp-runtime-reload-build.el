@@ -52,8 +52,15 @@ the process's existing BSS addresses; it must never create a second heap."
                                  (eq (cadr form) 'wf_bytecode_w_int)))
                           nelisp-standalone--applyfn-bytecode-helpers)
                          (error "Runtime reload lacks the WORD integer provider")))
-                    (cdr (nelisp-runtime-reload-instrument-gc
-                          nelisp-standalone--gc-source))))))))
+                    ;; The slow-path tripwire sits in the collector source but
+                    ;; only evaluator call sites use it.  It calls into Lisp,
+                    ;; so it would drag five evaluator imports into the unit.
+                    (cl-remove-if
+                     (lambda (form)
+                       (and (eq (car-safe form) 'defun)
+                            (memq (cadr form) '(nl_slow_trip nl_slow_trip_name))))
+                     (cdr (nelisp-runtime-reload-instrument-gc
+                           nelisp-standalone--gc-source)))))))))
 
 (defun nelisp-runtime-reload-export-source (output)
   "Write the complete native production source to OUTPUT for inspection.

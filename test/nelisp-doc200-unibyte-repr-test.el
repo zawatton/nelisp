@@ -133,22 +133,6 @@ inside BASE's mapped page."
                    rc (buffer-string))))
         (buffer-string)))))
 
-(defun nelisp-doc200-unibyte-repr-test--eval-standalone-error (expression)
-  "Evaluate EXPRESSION and return (EXIT-CODE STDERR) for a failing read."
-  (let ((binary (nelisp-doc200-unibyte-repr-test--binary))
-        (stderr-file (make-temp-file "nelisp-doc200-reader-stderr-")))
-    (unless (file-executable-p binary)
-      (ert-skip "Selected standalone binary is not built; set NELISP_BIN"))
-    (unwind-protect
-        (with-temp-buffer
-          (let ((rc (call-process binary nil (list t stderr-file) nil
-                                  "--eval" expression)))
-            (with-temp-buffer
-              (insert-file-contents stderr-file)
-              (list rc (buffer-string)))))
-      (when (file-exists-p stderr-file)
-        (delete-file stderr-file)))))
-
 (defun nelisp-doc200-unibyte-repr-test--mutation-probe-source ()
   "Return a freestanding proof of fixed-width `aset' on all string tags."
   (let* ((base nelisp-doc200-unibyte-repr-test--page)
@@ -220,6 +204,17 @@ inside BASE's mapped page."
       ,@bf-layout-forms
       (defun m5_strlen (src) (bf_str_len src))
       (defun m5_byte_at (src i) (ptr-read-u8 (bf_str_ptr src) i))
+      ;; 6d736545c2: long jumps of 256 characters or more use stride
+      ;; checkpoints; these strings are tiny, so reaching it exits 9.
+      (defun nl_str_aref_checkpoint (sx bufptr nb target)
+        (syscall-direct 60 9 0 0 0 0 0))
+      ;; Bookkeeping around a mutation; none of it applies to these strings
+      ;; (no views, checkpoint rows, escape counter or code strings).
+      (defun wf_dirty_escape () 1)
+      (defun nl_str_checkpoint_invalidate (bufptr) 0)
+      (defun nl_str_view_header (p) 0)
+      (defun wf_vl_code_string_p (sp) 0)
+      (defun wf_vl_trip () 0)
       ,@m5-forms
       ,@bf-aset-forms
       (defun doc200_write_int (slot value)
@@ -752,14 +747,14 @@ inside BASE's mapped page."
       " (string-bytes \"\\310\") (unibyte-string-p \"\\310\"))"))
     "((200) (65) (65) (10) (1) nil 1 t)\n")))
 
-(ert-deftest nelisp-doc200-unibyte-repr/reader-rejects-raw-multibyte-mixtures ()
-  "A raw byte and a multibyte character cannot share a literal in either order."
-  (dolist (source '("\"\\310あ\"" "\"あ\\310\""))
-    (pcase-let ((`(,rc ,stderr)
-                 (nelisp-doc200-unibyte-repr-test--eval-standalone-error
-                  source)))
-      (should (= rc 1))
-      (should (string-match-p "nelisp-raw-byte-unrepresentable" stderr)))))
+(ert-deftest nelisp-doc200-unibyte-repr/reader-mixes-raw-bytes-and-multibyte ()
+  "A raw byte beside a multibyte character reads as GNU reads it, in either order."
+  (let ((source (concat "(list (append \"\\310あ\" nil) (append \"あ\\310\" nil)"
+                        " (multibyte-string-p \"\\310あ\") (string-bytes \"あ\\310\"))")))
+    (should (equal (eval (car (read-from-string source)) t)
+                   '((4194248 12354) (12354 4194248) t 5)))
+    (should (equal (nelisp-doc200-unibyte-repr-test--eval-standalone source)
+                   "((4194248 12354) (12354 4194248) t 5)\n"))))
 
 (ert-deftest nelisp-doc200-unibyte-repr/cli-symbol-name-source-kind ()
   "Preserve argv source kind through precheck, wrapping, and action sequences."

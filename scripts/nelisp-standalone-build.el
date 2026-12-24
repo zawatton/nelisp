@@ -330,7 +330,9 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
   (if (nelisp-standalone--opcount-p)
       ;; Counting build: no batch loop; every opcode runs through the full arm below.
       '(+ (shl pc 17) sp)
-  (if (not (nelisp-standalone--vmproto-p))
+  ;; The loop is x86-64 machine code: other architectures keep the older loop.
+  (if (or (not (nelisp-standalone--vmproto-p))
+          (not (eq (nelisp-standalone--target-arch) 'x86_64)))
       '(wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
     '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
              (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 0)
@@ -367,7 +369,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (defun nelisp-standalone--vmproto-units (units)
   (if (not (nelisp-standalone--vmproto-p)) units
     (load (expand-file-name "nelisp-vmproto.el" (file-name-directory nelisp-standalone--this-file)) nil t t)
-    (append units (list (funcall 'nelisp-vmproto-unit)))))
+    (append units (list (funcall 'nelisp-vmproto-unit (nelisp-standalone--target-abi))))))
 
 (defconst nelisp-standalone--repo-root
   (file-name-directory
@@ -16301,7 +16303,8 @@ static id is in that range, a range test where the chain compared names.")
                    nelisp-argframe-static-symbol-suffix
                    '("error-conditions" "error-message"
                      "nelisp--copy-reversed-string" "risky-local-variable"
-                     "nelisp--logcount-fixnum")))
+                     "nelisp--logcount-fixnum")
+                   nelisp-argframe-static-symbol-late))
       (when (and (stringp name) (not (member name '("nil" "t")))
                  (<= (length (encode-coding-string name 'utf-8 t)) 120)
                  (not (gethash name seen)))
@@ -59969,6 +59972,19 @@ skipped and re-run once cl-preloaded has defined the base types."
   "Names staged from vendor/staged-emacs-lisp/subr.el by
 `nelisp-standalone--load-path-src', exact GNU source.")
 
+(defun nelisp-standalone--vendor-mode-hook-section ()
+  "Return GNU's whole mode-hook section of subr.el.
+Kept together because compiled major modes make and dynamically bind a
+permanent buffer-local variable.  `nelisp-staged-handler-guard--sections'
+names what it stages."
+  (let* ((file "vendor/staged-emacs-lisp/subr.el")
+         (source (nelisp-vendor-source-whole-file file))
+         (begin (string-match "^(defvar delay-mode-hooks " source))
+         (macro (string-match "^(defmacro delay-mode-hooks " source)))
+    (unless (and begin macro (< begin macro))
+      (error "Missing GNU mode-hook section"))
+    (concat "\n" (substring source begin (cdr (read-from-string source macro))) "\n")))
+
 (defun nelisp-standalone--load-path-src (&optional defer-easy-mmode defer-libraries)
   "Return shared load-path and staged-provider source every bootstrap needs.
 `load-path' shipped empty and nothing filled it, so `require' resolved no
@@ -60387,15 +60403,7 @@ resolved fine.  Same feature, different answer per entry point."
     "vendor/emacs-lisp/emacs-lisp/subr-x.el" 'string-pad)
    (nelisp-standalone--vendor-function-source
     "vendor/emacs-lisp/emacs-lisp/subr-x.el" 'string-chop-newline)
-   ;; Keep the whole GNU mode-hook section together. In particular, compiled
-   ;; major modes make and dynamically bind a permanent buffer-local variable.
-   (let* ((file "vendor/staged-emacs-lisp/subr.el")
-          (source (nelisp-vendor-source-whole-file file))
-          (begin (string-match "^(defvar delay-mode-hooks " source))
-          (macro (string-match "^(defmacro delay-mode-hooks " source)))
-     (unless (and begin macro (< begin macro))
-       (error "Missing GNU mode-hook section"))
-     (concat "\n" (substring source begin (cdr (read-from-string source macro))) "\n"))
+   (nelisp-standalone--vendor-mode-hook-section)
    "\n;; --- GNU Emacs 31.1 subr.el: remaining definitions ---\n"
    (nelisp-vendor-source-forms
     "vendor/staged-emacs-lisp/subr.el" nelisp-standalone--vendor-subr-extra-names)
@@ -78466,11 +78474,25 @@ two flag bits 20 and 21."
         (if (= (nl_sp_gate_cell head args (nl_apply_list_nth object 1)) 1)
             (nl_n3_special_call_w object args env form_ptr)
           0))
+      ;; `dolist' checks its SPEC while it expands (subr.el): a cons of two or
+      ;; three elements.  1 when it passes, else 0 with the error signalled.
+      ;; Only the first evaluation of a call site gets here.
+      (defun nl_sp_check_dolist_spec (spec _pad)
+        (if (= (sexp-tag spec) 7)
+            (let* ((n (nl_sp_nargs spec)))
+              (if (< n 0) (seq (bf_wrong_type_listp (nl_sp_tail_view spec)) 0)
+                (if (if (< n 2) 1 (> n 3))
+                    (seq (bf_wrong_number_of_args
+                          (nelisp_cons_construct_w (nl_imm_int 2) (nl_imm_int 3) 0) n)
+                         0)
+                  1)))
+          (seq (bf_wrong_type_consp (wf_word_view spec)) 0)))
       (defun nl_eic_dolist_w (tail_ptr env form_ptr _pad)
         (let* ((cached (nl_mxcache_lookup form_ptr)))
           (if (/= cached 0)
               (nelisp_eval_call_w cached env 0)
-            (if (= (nl_sp_check_macro tail_ptr 1 1) 1)
+            (if (if (= (nl_sp_check_macro tail_ptr 1 1) 1)
+                    (nl_sp_check_dolist_spec (nl_cons_car_word tail_ptr) 0) 0)
                 (nl_sf_dolist_w tail_ptr env 0 form_ptr)
               0))))
       ;; Whether FN is (builtin NAME): NAME, else 0.  A special form's subr is the
@@ -79697,13 +79719,10 @@ baked driver of its own, so it gets the very same forms as a separate unit."
      ,@(nk-registry-forms 'mem-cstr)
      ,@(nelisp-standalone--reader-os-source-forms)
      ,@(nelisp-standalone--reader-cold-source-forms)
-     ;; Windows' cold loader opens the image through the pinned boot-image
-     ;; helpers (`nl_boot_image_open_pinned', `nl_boot_image_read_header'),
-     ;; which the reader build gets from its driver; without them the
-     ;; Windows eval link failed (stage-d run 42793702779).  Other targets'
-     ;; cold loader uses `nl_os_open_read' and needs none of them.
-     ,@(and (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
-            (nelisp-boot-image-native-forms)))
+     ;; The cold loader checks a substrate image's footer on every target
+     ;; (`nl_artifact_image_footer_p'), and Windows' one also opens the image
+     ;; through these forms.  The reader build gets them from its driver.
+     ,@(nelisp-boot-image-native-forms))
    nelisp-standalone--this-file))
 
 (defun nelisp-standalone--reader-units (&optional eval-p)

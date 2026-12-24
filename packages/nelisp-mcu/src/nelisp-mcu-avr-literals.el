@@ -11,7 +11,7 @@
   "Encode TEXT as ASCII, rejecting non-ASCII."
   (unless (and (stringp text) (cl-every (lambda (c) (< c 128)) text))
     (error "Non-ASCII MCU flash literal"))
-  (string-as-unibyte text))
+  (encode-coding-string text 'us-ascii))
 
 (defun nelisp-mcu-avr-literals-add (pool object)
   "Add OBJECT to flash literal POOL; return its byte-address label.

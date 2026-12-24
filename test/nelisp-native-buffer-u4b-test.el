@@ -34,8 +34,18 @@
              (emitted (nelisp-bytecode-native-rooted-cfg-emit safe nelisp-bytecode-native-rooted-cfg-safe-contract-entry)))
         (should (nelisp-bytecode-native-rooted-cfg-safe-contract-valid-p
                  (nelisp-bytecode-native-rooted-cfg-safe-contract-create input safe emitted)))))))
+;; 895ef21c8: these operations resolve through a provider table the prelude
+;; freezes at load.  Simulate that freeze from the host cells before a test
+;; rebinds any of them.
+(defvar nelisp--bytecode-lisp-providers)
+(defun native-buffer-u4b--providers ()
+  (let (table)
+    (dolist (row native-buffer-u4b-family table)
+      (unless (= (car row) 116)
+        (push (cons (cadr row) (symbol-function (cadr row))) table)))))
 (ert-deftest u4b/frozen-values-and-defensive-table ()
-  (let ((native-comp-enable-subr-trampolines nil))
+  (let ((native-comp-enable-subr-trampolines nil)
+        (nelisp--bytecode-lisp-providers (native-buffer-u4b--providers)))
     (dolist (row native-buffer-u4b-family)
       (unless (= (car row) 116)
         (let* ((name (cadr row)) (value (nelisp-native-funcall-v2-initializer name))
@@ -49,7 +59,8 @@
         (setcar (cdr copy) 'poison)
         (should (equal row (nelisp-native-funcall-v2-primitive (car row))))))))
 (ert-deftest u4b/gnu-results-errors-multibyte-narrowing-point-and-markers ()
-  (dolist (row native-buffer-u4b-family)
+  (let ((nelisp--bytecode-lisp-providers (native-buffer-u4b--providers)))
+   (dolist (row native-buffer-u4b-family)
     (unless (= (car row) 116)
       (let ((vm (native-buffer-u4b-function row))
             (value (nelisp-native-funcall-v2-initializer (cadr row))))
@@ -57,7 +68,7 @@
           (dolist (p (if narrow '(2 3 4 5 6) '(1 2 3 4 5 6 7)))
             (dolist (args (native-buffer-u4b-cases (car row)))
               (should (equal (native-buffer-u4b-observe vm args p narrow)
-                             (native-buffer-u4b-observe value args p narrow))))))))))
+                             (native-buffer-u4b-observe value args p narrow)))))))))))
 (ert-deftest u4b/interactive-p-follows-current-cell-and-exact-errors ()
   (let ((vm (native-buffer-u4b-function '(116 interactive-p 0))))
     (dolist (value '(nil t rebound))

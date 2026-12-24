@@ -87,20 +87,24 @@
 (defvar nbat--src (make-hash-table :test 'eq))
 (defvar nbat--loaded nil)
 (defun nbat--collect ()
-  "Collect every DSL defun held in a quoted list of the build script."
+  "Collect every DSL defun held in a list constant of the build script.
+The constants are read in file order; their loaded values are used so that
+backquoted lists are collected as well as quoted ones."
   (let ((file (locate-library "nelisp-standalone-build.el")))
     (with-temp-buffer
       (insert-file-contents file)
       (goto-char (point-min))
       (condition-case nil
           (while t
-            (let ((form (read (current-buffer))))
-              (when (and (eq (car-safe form) 'defconst) (eq (car-safe (nth 2 form)) 'quote)
-                         (listp (cadr (nth 2 form))))
-                (dolist (f (cadr (nth 2 form)))
+            (let* ((form (read (current-buffer)))
+                   (value (and (eq (car-safe form) 'defconst)
+                               (boundp (cadr form))
+                               (symbol-value (cadr form)))))
+              (when (proper-list-p value)
+                (dolist (f value)
                   (when (and (eq (car-safe f) 'defun) (symbolp (cadr f)))
                     (puthash (cadr f) f nbat--src))))))
-        (error nil)))))
+        (end-of-file nil)))))
 (defun nbat--install (&optional patch)
   "Define the host translation of the DSL defuns.  PATCH, if non-nil, is a
 function (NAME FORM) -> FORM used by negative controls."
