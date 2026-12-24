@@ -66,6 +66,9 @@
 ;; `setf' below signals inside `ignore-errors' and does nothing.
 (declare-function \(setf\ emacs-frame-frame-parameters\) "emacs-frame"
                   (value &optional frame))
+;; Unknown to an Emacs built without a window system.
+(defvar scroll-bar-mode)
+(defvar previous-scroll-bar-mode)
 (defvar nemacs-main--repaint-hint)
 (defvar nemacs-main--single-key-cache)
 (defvar nemacs-main--single-key-cache-map)

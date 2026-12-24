@@ -12,6 +12,8 @@
 (defvar nelisp-gui-toolbar--gtk-initialized nil)
 (defvar nelisp-gui-toolbar--state nil
   "Process-local GTK3 offscreen toolbar and its current shared item model.")
+;; Unknown to an Emacs built without a window system.
+(defvar tool-bar-map)
 (defvar nelisp-gui-frontend--paint-needed)
 (defvar nelisp-gui-pango-force-paint)
 (defvar nelisp-gui-toolbar--boxes nil

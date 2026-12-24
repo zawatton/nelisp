@@ -447,6 +447,7 @@ compile: nl-check-gate typecheck-gate
 	@status=0; \
 	$(EMACS) --batch -Q -L src -L lisp \
 	  $(PACKAGE_SRC_LOADS) \
+	  -l tools/compile-as-terminal-build.el \
 	  --eval '(setq byte-compile-error-on-warn t)' \
 	  -f batch-byte-compile $(SRCS) $(PACKAGE_SRCS) || status=$$?; \
 	rm -f $(COMPILE_ELCS); \
@@ -3262,7 +3263,7 @@ standalone-reader-number-token-smoke: standalone-reader
 standalone-reader-bignum-smoke: standalone-reader
 	@out="$$($(STANDALONE_ULIMIT); timeout $(STANDALONE_SMOKE_TIMEOUT) $(STANDALONE_BIN) --load scripts/standalone-bignum-smoke.el)"; \
 	echo "$$out"; \
-	if echo "$$out" | grep -q 'BIGNUM-SMOKE cases=120 mismatches=0'; then \
+	if echo "$$out" | grep -q 'BIGNUM-SMOKE cases=121 mismatches=0'; then \
 	  echo "[standalone-reader-bignum-smoke] PASS"; \
 	else \
 	  echo "[standalone-reader-bignum-smoke] FAIL"; \

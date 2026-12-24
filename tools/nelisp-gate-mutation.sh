@@ -77,6 +77,17 @@ build_timeout=${NELISP_GATE_MUTATION_BUILD_TIMEOUT:-2700}
 slow_row=${NELISP_GATE_MUTATION_SLOW_ROW:-60}
 require_positive_int NELISP_GATE_MUTATION_ROW_TIMEOUT "$row_timeout"
 require_positive_int NELISP_GATE_MUTATION_BUILD_TIMEOUT "$build_timeout"
+
+# An injected defect can make a program allocate without end, so outside CI
+# every process started here gets an address-space limit (KiB; 0 = none).  A
+# runner is thrown away after the job; a workstation is not.
+default_vmem=8388608; [ -n "${CI:-}" ] && default_vmem=0
+vmem_kb=${NELISP_GATE_MUTATION_VMEM_KB:-$default_vmem}
+if [ "$vmem_kb" != 0 ]; then
+  require_positive_int NELISP_GATE_MUTATION_VMEM_KB "$vmem_kb"
+  ulimit -v "$vmem_kb" 2>/dev/null ||
+    echo "gate-mutation: note: no address-space limit on this host (ulimit -v $vmem_kb refused)"
+fi
 require_positive_int NELISP_GATE_MUTATION_SLOW_ROW "$slow_row"
 # Shard-budget ESTIMATE for a rebuild row (a row that rebuilds the default
 # binary around its injection).  The default is the hard worst case with the
@@ -680,6 +691,7 @@ trap 'mutation_cleanup; exit 129' HUP
 # `test_files()' ITSELF (source: `tools/ai/nelisp-ai.sh'), so it must run
 # UNSCOPED: scoping would bypass the very line the row exists to test.
 run_gate_budget=$row_timeout
+run_gate_signalled=0
 run_gate() {
   local g="$1" f="$2" log="$3" generic=1 rc t0=$SECONDS
   local budget=$row_timeout
@@ -688,6 +700,7 @@ run_gate() {
   run_gate_budget=$budget
   local bounded=(timeout --kill-after=10s "$budget")
   run_gate_timeout=0
+  run_gate_signalled=0
   if [ "$g" = "ert-full" ]; then
     if [ "$f" = "tools/ai/nelisp-ai.sh" ]; then
       NELISP_GATE_DIR="$mutation_gate_dir" \
@@ -747,6 +760,9 @@ run_gate() {
      [ $((SECONDS - t0)) -ge "$budget" ]; then
     run_gate_timeout=1
   fi
+  # HUP, INT or TERM from outside: the gate was stopped, it did not find
+  # anything.  Without this the row would read "went red as it should".
+  case "$rc" in 129|130|143) run_gate_signalled=1 ;; esac
   return "$rc"
 }
 
@@ -1160,6 +1176,7 @@ while IFS='|' read -r gate file expr what scope; do
   run_gate "$gate" "$file" "$gate_log"
   gate_rc=$?
   gate_timed_out=$run_gate_timeout
+  gate_signalled=$run_gate_signalled
   gate_ok=0; [ "$gate_rc" -eq 0 ] && gate_ok=1
   if [ "$gate" = "nl-num-standalone-smoke" ]; then
     # Restore before judging a timeout.  Then rerun the same clean gate and
@@ -1286,6 +1303,9 @@ while IFS='|' read -r gate file expr what scope; do
   if [ "$gate_timed_out" = 1 ]; then
     echo "  $gate: TIMEOUT (gate run with injection after ${run_gate_budget}s; file $file)"
     row_timed_out=1
+    failed=$((failed+1))
+  elif [ "$gate_signalled" = 1 ]; then
+    echo "  $gate: HARNESS ERROR (the gate run was stopped by a signal from outside; not a mutation verdict; file $file)"
     failed=$((failed+1))
   elif [ "$gate_ok" = 1 ]; then
     echo "  $gate: STAYED GREEN with a real defect in front of it ($what)"
