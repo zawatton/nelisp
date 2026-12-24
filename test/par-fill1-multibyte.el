@@ -27,9 +27,12 @@
           (dolist (pattern '("^\\(\\w[ぁ-ん]+ω\\)$"
                              "[。！？][ \t]+\\|[ぁ-ん]+"
                              "\\(\\cj+\\)\\|[ぁ-ん]+$"))
-            (goto-char (point-min))
             (let* ((bound (and (memq gap '(5 11)) (copy-marker (point-max) t)))
-                   (hit (re-search-forward pattern bound t)))
+                   (hit (progn
+                          (goto-char (point-min))
+                          (re-search-forward pattern bound t)
+                          (goto-char (point-min))
+                          (re-search-forward pattern bound t))))
               (prin1 (list hit (point)
                            (and hit (butlast (match-data t)))
                            (and hit (match-string-no-properties 0))))

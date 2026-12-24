@@ -5996,7 +5996,9 @@ a memoized copy of the region and positions are shifted by its start."
             (and (not (eq syntax-bits 0))
                  (not (nlre--nat-entry-ready entry lim (1- pt)))))
         t
-      (let ((text (nlre--nat-narrow-text b (- lim pt))))
+      (let ((text (if (and (= base 1) (= end (1+ (aref b 14))))
+                      b
+                    (nlre--nat-narrow-text b (- lim pt)))))
         (if (null text) t
           (let ((result (nlre--nat-run-region entry b text (- pt base) (- lim base)
                                               (- end base))))
@@ -7980,29 +7982,45 @@ of characters that have no regexp meaning or built-in case partners."
     ;; Each buffer primitive is a call into the buffer layer, so fetch point
     ;; and the extent once and track the search start locally between
     ;; repetitions instead of re-reading point after every goto-char.
-    (when (markerp bound) (setq bound (marker-position bound)))
-    (when (and bound (not (integerp bound)))
-      (signal 'wrong-type-argument (list 'integer-or-marker-p bound)))
-    (let* ((origin (funcall nlre--point-function))
+    (let* ((marker-bound (markerp bound))
+           (bound (let ((position (if marker-bound (marker-position bound) bound)))
+                    (unless (or (null position) (integerp position))
+                      (signal 'wrong-type-argument (list 'integer-or-marker-p position)))
+                    position))
+           (origin (funcall nlre--point-function))
            (pmax (funcall nlre--point-max-function))
            (pmin (funcall nlre--point-min-function))
-           (left (or count 1)) (limit (if bound (min bound pmax) pmax)) result
+           (left (or count 1)) (limit (if bound (min bound pmax) pmax)) (result t)
            (found nil) (good nil)
            (base origin))
       (when (and bound (< bound origin))
         (signal 'error (list "Invalid search bound (wrong side of point)")))
-      (if (and (>= (length regexp) 4) (= left 1)
-               (eq (aref regexp 0) ?\\)
-               (memq (aref regexp 1) '(?c ?C))
-               (<= 32 (aref regexp 2) 126)
-               enable-multibyte-characters
-               (not search-spaces-regexp) (not nlre--cap-track)
-               (not (eq t (setq result
-                                (if (and (= (length regexp) 4) (eq (aref regexp 3) ?+))
-                                    (if (>= (- limit origin) 4096)
-                                        (nlre--category-buffer-plus-cached regexp origin limit noerror)
-                                      (nlre--category-buffer-plus regexp origin limit noerror))
-                                  (nlre--category-buffer-suffix regexp origin limit noerror))))))
+      ;; A complete string window can prepare a plain multibyte program
+      ;; even when its buffer search had a marker limit. Reuse that program
+      ;; on the accessible buffer after resolving the live marker.
+      (when (and marker-bound nlre--nat-have (= left 1)
+                 (multibyte-string-p regexp) (not search-spaces-regexp)
+                 (not nlre--cap-track))
+        (let* ((cached (if case-fold-search nlre--nat-string-last-fold
+                         nlre--nat-string-last))
+               (entry (and cached (aref cached 2))))
+          (when (and entry (equal regexp (aref cached 1))
+                     (nlre--nat-layout-ok nelisp--current-buffer))
+            (setq result (nlre--nat-bsearch-narrow
+                          entry nelisp--current-buffer regexp bound noerror)))))
+      (if (or (not (memq result '(t syntax)))
+              (and (>= (length regexp) 4) (= left 1)
+                   (eq (aref regexp 0) ?\\)
+                   (memq (aref regexp 1) '(?c ?C))
+                   (<= 32 (aref regexp 2) 126)
+                   enable-multibyte-characters
+                   (not search-spaces-regexp) (not nlre--cap-track)
+                   (not (eq t (setq result
+                                    (if (and (= (length regexp) 4) (eq (aref regexp 3) ?+))
+                                        (if (>= (- limit origin) 4096)
+                                            (nlre--category-buffer-plus-cached regexp origin limit noerror)
+                                          (nlre--category-buffer-plus regexp origin limit noerror))
+                                      (nlre--category-buffer-suffix regexp origin limit noerror)))))))
           result
         (let ((prepared-regexp (nlre--buffer-search-regexp regexp))
               (old-caps nlre--last-caps) (old-buffer nlre--last-buffer))
