@@ -155,6 +155,9 @@ the one call that caused them."
   ;; "hiding a failure": a differential over these compares noise.
   '(;; time, environment, randomness
     current-time float-time current-time-string format-time-string random
+    ;; `(decode-time nil)' is the current second; the two processes can
+    ;; straddle a tick (CI job 159669841581).
+    decode-time
     getenv setenv emacs-version emacs-pid system-name user-login-name
     ;; Answers how the HOST Emacs was built (native compilation), not a
     ;; function of its arguments: a native-comp host and a CI host without
