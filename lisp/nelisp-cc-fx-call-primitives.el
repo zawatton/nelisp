@@ -4017,14 +4017,16 @@
            0))))
     
     (defun nl_aref_flat_string_w (string index)
-      ;; A canonical unibyte or ASCII string has one character per byte.
-      ;; Return 0 for other layouts and indices so the checked route owns
-      ;; decoding and every error.
+      ;; The header supplies both lengths.  A multibyte access can use the
+      ;; shared cursor directly without materializing an argument list.
       (if (/= (logand index 3) 1) 0
         (let* ((header (- string 4)) (i (sar index 2))
                (chars (ptr-read-u64 header 0)) (bytes (ptr-read-u64 header 8)))
           (if (if (< i 0) 1 (>= i chars)) 0
-            (if (if (>= bytes 0) (/= bytes chars) 0) 0
+            (if (if (>= bytes 0) (/= bytes chars) 0)
+                (let* ((data (ptr-read-u64 header 24))
+                       (byte (nl_str_cached_byte_off string data bytes chars i)))
+                  (+ (shl (nl_u8_decode_data data byte) 2) 1))
               (let* ((ch (ptr-read-u8 (ptr-read-u64 header 24) i)))
                 (if (if (>= bytes 0) (>= ch 128) 0) 0 (+ (shl ch 2) 1))))))))
 

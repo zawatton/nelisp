@@ -15889,10 +15889,10 @@ argument (reachability + in-arena bounds checks).")
                                                                                (m5_observably_unibyte_p s))))
                                                                    (let* ((begin (if (= direct 1) cf
                                                                                     (if (= (m5_unibyte_tag_p (heap-read-u64 s 0)) 1) cf
-                                                                                      (nl_u8_cidx_byte s 0 nb 0 cf))))
+                                                                                      (nl_str_cached_byte_off s (bf_str_ptr s) nb clen cf))))
                                                                           (end (if (= direct 1) ct
                                                                                   (if (= (m5_unibyte_tag_p (heap-read-u64 s 0)) 1) ct
-                                                                                    (nl_u8_cidx_byte s 0 nb 0 ct)))))
+                                                                                    (nl_str_cached_byte_off s (bf_str_ptr s) nb clen ct)))))
                                                                      (nl_string_new (+ (bf_str_ptr s) begin) (- end begin) uni)))))))))
                                                   (nl_abi_fail (bf_wrong_type_integerp (wf_arg_ptr args 1)) 0)))))
                                    ;; GNU Fsubstring reaches copy_text_properties, which returns
@@ -39051,71 +39051,14 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (if (= (logand (m5_byte_at p i) 192) 128) nil (setq acc (+ acc 1)))
           (setq i (+ i 1)))
         acc))))))
-    ;; char index TARGET -> byte offset (walks whole codepoints)
-    (defun nl_u8_cidx_byte (p bi n c target)
-      ;; Keep native stack use constant for substring and mutable strings.
-      (while (and (< c target) (< bi n))
-        (setq bi (+ bi (nl_u8_clen_at (m5_byte_at p bi))))
-        (setq c (+ c 1)))
-      bi)
-    ;; --- O(1)-amortized char-index -> byte-offset scan (tag 5 Str only) ---
-    ;;
-    ;; Consequence measured against a real consumer: `(while (< i len)
-    ;; (aref s i) (setq i (1+ i)))' over a string with ONE non-ASCII
-    ;; character was O(n^2) -- every `aref' re-walked from byte 0 via
-    ;; `nl_u8_cidx_byte' above, AND separately re-counted the whole string
-    ;; via `nl_str_charlen' just for its bounds check (bf_aref_checked
-    ;; called both, unconditionally, on every call).  A 25 KB header took
-    ;; 11.4s; the same shape recurs in every prelude function that indexes
-    ;; a string in a loop (nelisp-stdlib-regexp.el's matcher included,
-    ;; since `string-match' is elisp built on repeated `aref').
-    ;;
-    ;; The char-index -> byte-offset mapping is IMMUTABLE for a Str's whole
-    ;; lifetime: Doc 200 P3 restricts `aset' on a multibyte string to an
-    ;; ASCII-for-ASCII byte swap (`bf_aset_multibyte_string' below), which
-    ;; can never move a UTF-8 boundary, and nothing else mutates a Str in
-    ;; place.  So a (char-idx, byte-idx) pair discovered on one call stays
-    ;; correct for that string forever, however many later calls read it --
-    ;; which is what makes caching it sound at all.  Where that cache
-    ;; actually lives (a global ptr-keyed table, NOT a per-Sexp field) is
-    ;; explained below, after the plain byte-walkers this file already had.
-    ;;
-    ;; Walking backward mirrors walking forward: `nl_u8_back_one' steps one
-    ;; UTF-8 lead byte to the left (skipping 10xxxxxx continuation bytes),
-    ;; so a descending scan is O(delta) via the cache exactly like an
-    ;; ascending one, not just O(1) in the forward direction.
-    ;;
-    ;; Iterative (`while'/`setq'), not self-recursive: `nl_u8_cidx_byte'
-    ;; above already carries a stack-depth caveat for a huge single-call
-    ;; walk (one native frame per character; see the `nl_str_charlen_loop'
-    ;; rewrite note further up this file) and every new walker here is
-    ;; written the same explicit-loop way from the start, so this cache
-    ;; does not add a second instance of that class of bug.
-    (defun nl_u8_back_one (p bi)
-      (let* ((j (- bi 1)))
-        (while (if (> j 0) (= (logand (m5_byte_at p j) 192) 128) nil)
-          (setq j (- j 1)))
-        j))
-    (defun nl_u8_walk_back (p bi n)
-      (let* ((j bi) (k n))
-        (while (> k 0)
-          (seq (setq j (nl_u8_back_one p j)) (setq k (- k 1))))
-        j))
-    ;; Forward walk from (BI,C) to TARGET, fused with the aref-style bounds
-    ;; check (TARGET must have a byte AFTER it, i.e. TARGET < true char
-    ;; length): -1 if TARGET turns out to be out of range, else the byte
-    ;; offset.  Replaces the old separate `nl_str_charlen' + `nl_u8_cidx_byte'
-    ;; pair (two full-string passes) with one pass bounded by the walk
-    ;; actually needed, whether starting from scratch or from the cache.
-    (defun nl_u8_cidx_byte_bounded (p bi n c target)
-      (let* ((bb bi) (cc c) (go 1))
-        (while (= go 1)
-          (if (>= cc target) (setq go 0)
-            (if (>= bb n) (setq go -1)
-              (seq (setq bb (+ bb (nl_u8_clen_at (m5_byte_at p bb))))
-                   (setq cc (+ cc 1))))))
-        (if (= go -1) -1
-          (if (< bb n) bb -1))))
+    ;; Walk backwards from a known character boundary.
+    (defun nl_u8_walk_back (data byte count)
+      (while (> count 0)
+        (setq byte (- byte 1))
+        (while (= (logand (heap-read-u8 data byte) 192) 128)
+          (setq byte (- byte 1)))
+        (setq count (- count 1)))
+      byte)
     ;; Same walk, but TARGET may legitimately equal the true char length
     ;; (one-past-the-end): the shape `substring''s FROM/TO indices need.
     ;; -1 only when TARGET exceeds the true char length.
@@ -39226,7 +39169,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (or (> nb 2147483647)
                     (= (heap-read-u64 (data-addr nl_thread_parallel_ctx) 16) 1)))
             (nl_str_charlen p)
-          (let* ((bufptr (heap-sexp-data p))
+          (let* ((bufptr (nl_bi_strptr p))
                  (slot (nl_aref_cache_slot bufptr))
                  (w (heap-read-u64 slot 8))
                  (hit (if (= (heap-read-u64 slot 0) bufptr)
@@ -39308,87 +39251,63 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (nl_u8_cidx_byte_bounded_incl
                    sx (if (= wanted 0) 0 (heap-read-u32 offsets (* wanted 4)))
                    nb (* wanted 256) target)))))))))
-    (defun nl_str_aref_checkpoint (sx bufptr nb target)
-      (let* ((offset (nl_str_checkpoint_offset sx bufptr nb target)))
-        (if (>= offset nb) -1 (nl_str_aref_commit bufptr nb target offset))))
-    ;; Char index TARGET -> byte offset for a tag-5 Str. Keep short walks
-    ;; on the cursor; long jumps use the checkpoint index. SX is the Sexp
-    ;; (any copy of it -- only ptr/nb identify the cache row); NB is SX's byte
-    ;; length.  A cache miss (-1 from the lookup) is unambiguous -- unlike
-    ;; a per-Sexp (0,0) seed, it can never be confused with a genuinely
-    ;; validated char index 0 -- so TARGET=0 needs no special case: the
-    ;; bounded walker below already answers correctly from a cold start
-    ;; (zero steps, then checks NB > 0).
+    ;; CHAR and BYTE lengths are proved by the caller.  As in GNU Emacs,
+    ;; start at the closest of the endpoints and the last conversion.
+    (defun nl_str_cached_byte_off (sx data nb chars target)
+      (if (or (= chars nb) (= target 0)) target
+        (if (= target chars) nb
+          (let* ((packed (nl_aref_cache_lookup data nb))
+                 (c (if (< packed 0) 0 (/ packed 4294967296)))
+                 (b (if (< packed 0) 0 (mod packed 4294967296)))
+                 (d (- target c))
+                 (distance (if (< d 0) (- d) d))
+                 (tail (- chars target)))
+            (if (= d 0) b
+              (nl_str_aref_commit data nb target
+                (if (if (< tail distance) (< tail target) 0)
+                    (nl_u8_walk_back data nb tail)
+                  (if (<= distance target)
+                      (if (< d 0) (nl_u8_walk_back data b distance)
+                        (if (< d 256)
+                            (nl_u8_cidx_byte_bounded_incl sx b nb c target)
+                          (nl_str_checkpoint_offset sx data nb target)))
+                    (if (< target 256)
+                        (nl_u8_cidx_byte_bounded_incl sx 0 nb 0 target)
+                      (nl_str_checkpoint_offset sx data nb target))))))))))
     (defun nl_str_aref_byte_off (sx nb target)
-      (let* ((bufptr (heap-read-u64 sx 16))
-             (packed (nl_aref_cache_lookup bufptr nb)))
-        (if (< packed 0)
-            (if (>= target 256)
-                (nl_str_aref_checkpoint sx bufptr nb target)
-              (nl_str_aref_commit bufptr nb target
-                (nl_u8_cidx_byte_bounded sx 0 nb 0 target)))
-          (let* ((c-char (/ packed 4294967296)) (c-byte (mod packed 4294967296)))
-            (if (= target c-char) (if (< c-byte nb) c-byte -1)
-              (if (> target c-char)
-                  (if (>= (- target c-char) 256)
-                      (nl_str_aref_checkpoint sx bufptr nb target)
-                    (nl_str_aref_commit bufptr nb target
-                      (nl_u8_cidx_byte_bounded sx c-byte nb c-char target)))
-                (if (<= (- c-char target) target)
-                    (if (>= (- c-char target) 256)
-                        (nl_str_aref_checkpoint sx bufptr nb target)
-                      (nl_str_aref_commit bufptr nb target
-                        (nl_u8_walk_back sx c-byte (- c-char target))))
-                  (if (>= target 256)
-                      (nl_str_aref_checkpoint sx bufptr nb target)
-                    (nl_str_aref_commit bufptr nb target
-                      (nl_u8_cidx_byte_bounded sx 0 nb 0 target))))))))))
-    ;; Same cache row, `substring''s inclusive semantics (TARGET may equal
-    ;; the true char length -- one-past-the-end, a valid FROM/TO).
+      (let* ((chars (nl_str_charlen_c sx)))
+        (if (or (< target 0) (>= target chars)) -1
+          (nl_str_cached_byte_off sx (nl_bi_strptr sx) nb chars target))))
     (defun nl_str_sub_byte_off (sx nb target)
-      (let* ((bufptr (heap-read-u64 sx 16))
-             (packed (nl_aref_cache_lookup bufptr nb)))
-        (if (< packed 0)
-            (nl_str_aref_commit bufptr nb target
-              ;; A literal search can lose the cursor to another string.
-              ;; Reuse its checkpoints without rejecting the end offset.
-              (if (>= target 256)
-                  (nl_str_checkpoint_offset sx bufptr nb target)
-                (nl_u8_cidx_byte_bounded_incl sx 0 nb 0 target)))
-          (let* ((c-char (/ packed 4294967296)) (c-byte (mod packed 4294967296)))
-            (if (= target c-char) c-byte
-              (if (> target c-char)
-                  (nl_str_aref_commit bufptr nb target
-                    (nl_u8_cidx_byte_bounded_incl sx c-byte nb c-char target))
-                (if (<= (- c-char target) target)
-                    (nl_str_aref_commit bufptr nb target
-                      (nl_u8_walk_back sx c-byte (- c-char target)))
-                  (nl_str_aref_commit bufptr nb target
-                    (nl_u8_cidx_byte_bounded_incl sx 0 nb 0 target)))))))))
+      (let* ((chars (nl_str_charlen_c sx)))
+        (if (or (< target 0) (> target chars)) -1
+          (nl_str_cached_byte_off sx (nl_bi_strptr sx) nb chars target))))
     ;; decode the codepoint at byte offset BI
     ;; Left shifts are expressed as multiplications: `ash' is not linked into
     ;; the applyfn-reader unit, but `*' is.  <<6 = *64, <<12 = *4096, <<18 = *262144.
-    (defun nl_u8_decode (p bi)
-      (let* ((b (m5_byte_at p bi)))
+    (defun nl_u8_decode_data (data bi)
+      (let* ((b (heap-read-u8 data bi)))
         (if (< b 128) b
           (if (< b 194)
               (+ 4194176 (* (logand b 1) 64)
-                 (logand (m5_byte_at p (+ bi 1)) 63))
+                 (logand (heap-read-u8 data (+ bi 1)) 63))
           (if (< b 224)
-              (logior (* (logand b 31) 64) (logand (m5_byte_at p (+ bi 1)) 63))
+              (logior (* (logand b 31) 64) (logand (heap-read-u8 data (+ bi 1)) 63))
             (if (< b 240)
                 (logior (* (logand b 15) 4096)
-                        (logior (* (logand (m5_byte_at p (+ bi 1)) 63) 64)
-                                (logand (m5_byte_at p (+ bi 2)) 63)))
+                        (logior (* (logand (heap-read-u8 data (+ bi 1)) 63) 64)
+                                (logand (heap-read-u8 data (+ bi 2)) 63)))
               (if (< b 248)
               (logior (* (logand b 7) 262144)
-                      (logior (* (logand (m5_byte_at p (+ bi 1)) 63) 4096)
-                              (logior (* (logand (m5_byte_at p (+ bi 2)) 63) 64)
-                                      (logand (m5_byte_at p (+ bi 3)) 63))))
-                (logior (* (logand (m5_byte_at p (+ bi 1)) 15) 262144)
-                        (logior (* (logand (m5_byte_at p (+ bi 2)) 63) 4096)
-                                (logior (* (logand (m5_byte_at p (+ bi 3)) 63) 64)
-                                        (logand (m5_byte_at p (+ bi 4)) 63)))))))))))
+                      (logior (* (logand (heap-read-u8 data (+ bi 1)) 63) 4096)
+                              (logior (* (logand (heap-read-u8 data (+ bi 2)) 63) 64)
+                                      (logand (heap-read-u8 data (+ bi 3)) 63))))
+                (logior (* (logand (heap-read-u8 data (+ bi 1)) 15) 262144)
+                        (logior (* (logand (heap-read-u8 data (+ bi 2)) 63) 4096)
+                                (logior (* (logand (heap-read-u8 data (+ bi 3)) 63) 64)
+                                        (logand (heap-read-u8 data (+ bi 4)) 63)))))))))))
+    (defun nl_u8_decode (p bi)
+      (nl_u8_decode_data (nl_bi_strptr p) bi))
     ;; encode codepoint CP as UTF-8 into mut-str MS (right shift = `/' since
     ;; `ash' is not linked here; >>6 = /64, >>12 = /4096, >>18 = /262144).
     (defun nl_u8_encode (ms cp)
@@ -42768,18 +42687,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         (nl_abi_fail (bf_args_out_of_range arr (wf_arg_word args 1)) 0)
                       (wf_write_int_w 0 (m5_byte_at arr idx)))
                   ;; Multibyte strings (5 Str, 6 MutStr) return the decoded codepoint.
-                  (if (= tg 5)
-                      (if (< idx 0)
-                          (nl_abi_fail (bf_args_out_of_range arr (wf_arg_word args 1)) 0)
-                        (let* ((byte-off (nl_str_aref_byte_off arr (m5_strlen arr) idx)))
-                          (if (< byte-off 0)
-                              (nl_abi_fail (bf_args_out_of_range arr (wf_arg_word args 1)) 0)
-                            (wf_write_int_w 0 (nl_u8_decode arr byte-off)))))
-                    (if (= tg 6)
-                        (if (if (< idx 0) 1 (if (< idx (nl_str_charlen arr)) 0 1))
+                  (if (or (= tg 5) (= tg 6))
+                      (let* ((byte-off (nl_str_aref_byte_off arr (m5_strlen arr) idx)))
+                        (if (< byte-off 0)
                             (nl_abi_fail (bf_args_out_of_range arr (wf_arg_word args 1)) 0)
-                          (wf_write_int_w 0
-                            (nl_u8_decode arr (nl_u8_cidx_byte arr 0 (m5_strlen arr) 0 idx))))
+                          (wf_write_int_w 0 (nl_u8_decode arr byte-off))))
                       ;; BoolVector(10): bit IDX as nil/t.
                       (if (= tg 10)
                           (let* ((box (heap-sexp-payload arr)))
@@ -42789,7 +42701,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         ;; Not an array; an interpreted closure indexes as its slots (GNU Emacs 31).
                         (if (or (= tg 23) (= (nl_closure_shape_p arr) 1))
                             (bf_aref_closure_w arr (wf_arg_ptr args 1) 0)
-                          (nl_abi_fail (bf_wrong_type_arrayp arr) 0))))))))))))
+                          (nl_abi_fail (bf_wrong_type_arrayp arr) 0)))))))))))
     (defun bf_aref_checked (args out)
       (nl_abi_word_to_rc (bf_aref_checked_w args 0) out))
     ;; `aref' on an interpreted closure: GNU Emacs 31's slot view (see
@@ -43444,10 +43356,6 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_aset_unibyte_string (arr idx idx-slot val out)
       (let* ((rc (bf_aset_unibyte_string_status arr idx idx-slot val)))
         (if (= rc 0) (seq (wf_copy32 out val) 0) rc)))
-    ;; Tag 5 goes through the same O(1)-amortized cache `bf_aref_checked'
-    ;; uses (fusing the bounds check into the walk); tag 6 keeps the old
-    ;; unconditional `nl_str_charlen' + `nl_u8_cidx_byte' pair -- see the
-    ;; `bf_aref_checked' comment for why tag 6 is left as-is.
     ;; Doc 215 builtin word ABI: bf_aset_multibyte_string_w returns the result WORD (0 = signal stashed); bf_aset_multibyte_string keeps the (rc, OUT) ABI.
     (defun bf_aset_multibyte_string_status (arr idx idx-slot val)
       (if (= (nl_word_tag64 val) 2)
@@ -43456,18 +43364,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (bf_wrong_type_characterp val)
               (if (< idx 0)
                   (bf_args_out_of_range arr idx-slot)
-                (let* ((byte-idx
-                        (if (= (sexp-tag arr) 5)
-                            (nl_str_aref_byte_off arr (bf_str_len arr) idx)
-                          (if (< idx (nl_str_charlen arr))
-                              (nl_u8_cidx_byte arr 0 (bf_str_len arr) 0 idx) -1))))
+                (let* ((nb (bf_str_len arr))
+                       (byte-idx (nl_str_aref_byte_off arr nb idx)))
                   (if (< byte-idx 0)
                       (bf_args_out_of_range arr idx-slot)
                     (if (> cp 127)
                         (seq (bf_aset_fixed_width_rejected_w 1) 1)
                       (if (>= (m5_byte_at arr byte-idx) 128)
                           (seq (bf_aset_fixed_width_rejected_w 2) 1)
-                        (bf_aset_string_write_status arr byte-idx val))))))))
+                        (seq (nl_aref_cache_invalidate (bf_str_ptr arr) nb)
+                             (bf_aset_string_write_status arr byte-idx val)))))))))
         (bf_wrong_type_characterp val)))
     (defun bf_aset_multibyte_string_w (arr idx idx-slot val _pad)
       (if (= (bf_aset_multibyte_string_status arr idx idx-slot val) 0) val 0))

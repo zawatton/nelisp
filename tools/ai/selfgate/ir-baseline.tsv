@@ -515,3 +515,11 @@ ji1-lsp	2	779297456	checked
 rxscan-backward-hyphen	3	354050289	verify
 rxscan-negated-line	64	2112724	verify
 rxscan-string-suffix	64	302169	verify
+
+# fill1, measured on the untouched r181 base. The fill-region row measures 200 lines per call.
+fill-region-el	3	798764150	verify
+rx-sentence-end	100	87366	verify
+rx-ja-class	100	12265	verify
+str-mb-aref-walk	2000	4777	verify
+fill-paragraph-ja	8	22404173	verify
+forward-sentence	100	376333	verify
