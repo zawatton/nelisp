@@ -1,3 +1,12 @@
 # FUNCTION BUILTIN reason (see tools/ai/compall-gen.el)
 match-data nelisp--match-data-words Integer match data is read by a C-level builtin; its Lisp body keeps its own row.
 set-match-data nelisp--set-match-data The setter is a C-level builtin; its Lisp body keeps its own row.
+nelisp--jc - Deleted: the native JSON reader and writer replace it.
+nelisp--jk - Deleted: the native JSON reader and writer replace it.
+nelisp--jp-key - Deleted: the native JSON reader and writer replace it.
+nelisp--jp-string - Deleted: the native JSON reader and writer replace it.
+nelisp--jp-trailing-ws-p - Deleted: the native JSON reader and writer replace it.
+nelisp--jq - Deleted: the native JSON reader and writer replace it.
+nelisp--jse - Deleted: the native JSON reader and writer replace it.
+nelisp--json-parse-fast - Deleted: the native JSON reader and writer replace it.
+nelisp--json-serialize-fast - Deleted: the native JSON reader and writer replace it.

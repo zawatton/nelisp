@@ -123,6 +123,7 @@ bytes) plus about 100 per call node (the call-out's relocations).  Fitted on a
 ;; tools/ai/compall-retired-rows.txt as "FUNCTION BUILTIN reason", and the
 ;; running image must agree: FUNCTION holds the very object BUILTIN holds, and
 ;; that object is a real builtin rather than a closure marked as a primitive.
+;; "-" for BUILTIN declares a deleted function: it must be void in the image.
 (defconst compall-gen-retired-rows-file "tools/ai/compall-retired-rows.txt")
 
 (defun compall-gen--retired-names (file)
@@ -138,11 +139,13 @@ bytes) plus about 100 per call node (the call-out's relocations).  Fitted on a
                 (error "Invalid retired native row line: %s" line))
               (let ((name (intern (car words)))
                     (builtin (intern (nth 1 words))))
-                (unless (and (fboundp name) (fboundp builtin)
-                             (eq (symbol-function name) (symbol-function builtin))
-                             (subrp (symbol-function name))
-                             (not (and (fboundp 'nelisp--closure-p)
-                                       (nelisp--closure-p (symbol-function name)))))
+                (unless (if (eq builtin '-)
+                            (not (fboundp name))
+                          (and (fboundp name) (fboundp builtin)
+                               (eq (symbol-function name) (symbol-function builtin))
+                               (subrp (symbol-function name))
+                               (not (and (fboundp 'nelisp--closure-p)
+                                         (nelisp--closure-p (symbol-function name))))))
                   (error "Retired native row %s is not the builtin %s" name builtin))
                 (push name out)))))))
     out))
