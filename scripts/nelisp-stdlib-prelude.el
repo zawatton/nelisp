@@ -4245,9 +4245,11 @@ Filtered private walks advance before the callback for completion."
   ;; absolute-start anchor. In particular, an alternation, quantifier or
   ;; escape anywhere in the tail goes through the original walk.
   (when (and (let ((matcher (symbol-function 'string-match)))
-               (or (and (subrp matcher) (equal (subr-name matcher) "string-match"))
-                   (and matcher
-                        (eq matcher (symbol-function 'nlre--string-match-entry)))))
+               (and matcher
+                    (or (eq matcher (symbol-function 'nelisp--string-match-words))
+                        (eq matcher (symbol-function 'nlre--string-match-entry))
+                        (and (subrp matcher)
+                             (equal (subr-name matcher) "string-match")))))
              ;; A string-match miss can still clear the buffer match context.
              (or (not (boundp 'nlre--last-buffer))
                  (not nlre--last-buffer)
@@ -6142,11 +6144,12 @@ With INCLUDE-OVERLAYS, also return non-nil if the buffer has overlays."
         (setq nelisp--syntax-scan-ascii-cache (vector table epoch entries))
         entries))))
 
-(defmacro nelisp--syntax-buffer-subject (buffer)
+(defmacro nelisp--syntax-buffer-subject (buffer &optional guard-properties)
   "Return BUFFER's current text memo or a directly readable subject.
 Never materialize text here: edit/scan loops must not copy the buffer on
 each tick. Small buffers can share an already current memo with regexp
 readers; large scans retain their direct subject. A pending syntax propertizer keeps a live subject when no memo exists.
+With GUARD-PROPERTIES, skip the pending check when property lookup is disabled.
 Slot numbers follow `nelisp-buffer': store 2, tick 11, character length 14,
 text memo 15, gap byte 17, total bytes 18."
   (let ((value (make-symbol "buffer"))
@@ -6157,7 +6160,8 @@ text memo 15, gap byte 17, total bytes 18."
        (cond
         ((and ,memo (= (car ,memo) (aref ,value 11)))
          (cdr ,memo))
-        ((and (eq ,value (current-buffer))
+        ((and ,@(when guard-properties '(parse-sexp-lookup-properties))
+              (eq ,value (current-buffer))
               (fboundp 'nelisp--syntax-pending-propertize)
               (nelisp--syntax-pending-propertize))
          ,value)
@@ -6588,7 +6592,10 @@ walks the text-property intervals, which is dear over a long distance."
 (defun nelisp--cc03-scan (from count depth sexpflag)
   "GNU `scan_lists': scan COUNT lists (or sexps when SEXPFLAG) from FROM."
   (let* ((lo (point-min)) (hi (point-max))
-         (text (nelisp--syntax-buffer-subject nelisp--current-buffer))
+         (text (or (and (not parse-sexp-lookup-properties)
+                        (fboundp 'nelisp--syntax-plain-subject)
+                        (nelisp--syntax-plain-subject nelisp--current-buffer))
+                   (nelisp--syntax-buffer-subject nelisp--current-buffer t)))
          (table (syntax-table))
          (scan (nelisp--syntax-scan-boring table))
          (asc (aref scan 2))

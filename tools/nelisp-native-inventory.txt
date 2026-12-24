@@ -456,3 +456,6 @@ nelisp--looking-at-p-words	native-must-stay	Clause 2: a resolved predicate call 
 nelisp--re-search-forward-words	native-must-stay	Clause 2: evaluator word entry for a resolved search with ordinary evaluator dispatch on decline.
 nelisp--re-search-backward-words	native-must-stay	Clause 2: evaluator word entry for a resolved search with ordinary evaluator dispatch on decline.
 nelisp--replace-match-same-capture	native-review	Minimal native surface clause 1 (tagged capture register and gap-buffer access for replacing a span with identical text).
+nelisp--match-beginning-words	native-review	Minimal native surface clause 1 (tagged capture register reads for match-beginning).
+nelisp--match-end-words	native-review	Minimal native surface clause 1 (tagged capture register reads for match-end).
+nelisp--syntax-plain-subject	native-review	Clause 1: read the gap buffer's current text memo or ASCII backing store without copying it.

@@ -15588,6 +15588,9 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "string-match") :word . (nl_rxsm_w args env 0))
     ((:lit "string-match-p") :word . (nl_rxsm_w args env 1))
     ((:lit "nelisp--replace-match-same-capture") :word . (nl_rxreplace_w args env))
+    ((:lit "nelisp--syntax-plain-subject") :word . (nl_gb_plain_subject args))
+    ((:lit "match-beginning") :word . (nl_rxentry_match_position_w args env 148))
+    ((:lit "match-end") :word . (nl_rxentry_match_position_w args env 149))
     ((:lit "nelisp--gb-overwrite") :word . (nl_gb_wprim_w 78 args env))
     ((:lit "nelisp--gb-insert-file") :word . (nl_gb_wprim_w 81 args env))
     ;; Private fixture for the opaque byte-code object storage tests. This
@@ -26566,39 +26569,30 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; reader `symbol-value' uses, so a dynamic binding is honoured.  The symbol is
     ;; interned by name (no allocation of a new object: the variable exists), and no
     ;; collection can start before the next poll.
+    (defun nl_rxentry_match_position (env n opcode)
+      (if (or (/= (logand n 3) 1) (< n 0)) 0
+        (let* ((caps (if (= (nl_smd_symbols 0) 0) 0
+                       (bf_symbol_value_fast_w (ptr-read-u64 (data-addr nl_smd_cache) 0) env))))
+          (cond
+           ((= caps 0) 0)
+           ((= caps 3) 3)
+           ((= (logand caps 3) 1)
+            (if (= n 1) (if (= opcode 148) (nl_rxentry_span_start caps) (nl_rxentry_span_end caps)) 3))
+           ((= (nl_la_vector_p caps) 1)
+            (let* ((index (sar n 2)))
+              (if (>= index (nl_vector_length caps)) 3
+                (let* ((span (ptr-read-u64 caps (+ 2 (* index 8)))))
+                  (cond
+                   ((= span 3) 3)
+                   ((= (logand span 3) 1)
+                    (if (= opcode 148) (nl_rxentry_span_start span) (nl_rxentry_span_end span)))
+                   ((= (logand span 7) 2) (ptr-read-u64 (- span 2) (if (= opcode 148) 0 8)))
+                   (t 0))))))
+           (t 0)))))
     (defun wf_mb_kernel (env mem sp opcode)
-      (let* ((slot (+ mem (* (- sp 1) 8))) (n (ptr-read-u64 slot 0)))
-        (if (/= (logand n 3) 1) -1
-          (if (< n 0) -1
-            (let* ((name (alloc-bytes 16 1)) (sym (alloc-bytes 32 8)))
-              (seq
-               (ptr-write-u64 name 0 7020035592162536558)
-               (ptr-write-u64 name 8 32493185899787379)
-               (nl_alloc_symbol name 15 sym)
-               (let* ((caps (bf_symbol_value_fast_w (nl_word_canon sym) env)))
-                 (if (= caps 0) -1
-                   (if (= caps 3) (seq (ptr-write-u64 slot 0 3) 0)
-                     (if (= (logand caps 3) 1)
-                         (if (= n 1)
-                             (let* ((c (sar caps 2)))
-                               (seq (ptr-write-u64 slot 0
-                                      (if (= opcode 148)
-                                          (+ (shl (sar c 31) 2) 1)
-                                        (+ (shl (logand c 2147483647) 2) 1)))
-                                    0))
-                           (seq (ptr-write-u64 slot 0 3) 0))
-                       (if (= (heap-sexp-tag-word caps) 8)
-                           (if (>= n (+ (shl (vector-len caps) 2) 1)) (seq (ptr-write-u64 slot 0 3) 0)
-                             (let* ((ent (ptr-read-u64 (+ (nl_word_payload caps) 8) (* (sar n 2) 8))))
-                               (if (= ent 3) (seq (ptr-write-u64 slot 0 3) 0)
-                                 (if (= (logand ent 3) 1)
-                                     (seq (ptr-write-u64 slot 0 (if (= opcode 148)
-                                                                    (nl_rxentry_span_start ent)
-                                                                  (nl_rxentry_span_end ent))) 0)
-                                   (if (= (logand ent 7) 2)
-                                       (seq (ptr-write-u64 slot 0 (ptr-read-u64 (- ent 2) (if (= opcode 148) 0 8))) 0)
-                                     -1)))))
-                         -1)))))))))))
+      (let* ((slot (+ mem (* (- sp 1) 8)))
+             (value (nl_rxentry_match_position env (ptr-read-u64 slot 0) opcode)))
+        (if (= value 0) -1 (seq (ptr-write-u64 slot 0 value) 0))))
 ;; flprim1: set-marker (opcode 147) on a fixnum position in the marker's own buffer.
     ;; The buffer must be the marker's current buffer (the explicit argument, or the
     ;; current buffer when it is nil): no chain or unchain is needed then, so only the
@@ -50530,6 +50524,8 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((2 . 4) nelisp--string-match-words string-match)
     ((2 . 3) nelisp--string-match-p-words string-match-p)
     ((1 . 1) nelisp--replace-match-same-capture)
+    ((1 . 1) nelisp--syntax-plain-subject)
+    ((1 . 1) nelisp--match-beginning-words nelisp--match-end-words match-beginning match-end)
     ((0 . many)
       * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
@@ -57992,6 +57988,8 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at" "nelisp--looking-at-p-words" "nelisp--string-match-words"
     "nelisp--re-search-forward-words" "nelisp--re-search-backward-words"
     "nelisp--string-match-p-words" "nelisp--replace-match-same-capture"
+    "nelisp--syntax-plain-subject"
+    "nelisp--match-beginning-words" "nelisp--match-end-words"
     ;; List search hot paths
     "memq" "member" "assq" "assoc" "rassoc" "rassq" "alist-get" "assoc-string"
     "try-completion" "all-completions" "test-completion" "unintern" "obarrayp"
@@ -60667,8 +60665,8 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
     (goto-char (point-max))
     (insert "\n(fset 'string-match (symbol-function (if (fboundp 'nelisp--string-match-words) 'nelisp--string-match-words 'nlre--string-match-entry)))\n"
             "(fset 'string-match-p (symbol-function (if (fboundp 'nelisp--string-match-p-words) 'nelisp--string-match-p-words 'nlre--string-match-p-entry)))\n"
-            "(fset 'match-beginning (symbol-function 'nlre-match-beginning))\n"
-            "(fset 'match-end (symbol-function 'nlre-match-end))\n"
+            "(fset 'match-beginning (symbol-function (if (fboundp 'nelisp--match-beginning-words) 'nelisp--match-beginning-words 'nlre-match-beginning)))\n"
+            "(fset 'match-end (symbol-function (if (fboundp 'nelisp--match-end-words) 'nelisp--match-end-words 'nlre-match-end)))\n"
             "(fset 'match-string (symbol-function 'nlre--match-string-entry))\n"
             ;; fix/small-primitives-parity: `match-data' reads the same
             ;; `nlre--last-caps' vector `match-beginning'/`match-end' use,
@@ -62041,10 +62039,10 @@ src', defensively, even though that path never actually loads
    "  (fset 'string-match-p (symbol-function (if (fboundp 'nelisp--string-match-p-words) 'nelisp--string-match-p-words 'nlre--string-match-p-entry))))\n"
    ;; Same split/replace definitions as the reader prelude.
    (nelisp-standalone--regexp-split-replace-src)
-   "(unless (fboundp 'match-beginning)\n"
-   "  (fset 'match-beginning (symbol-function 'nlre-match-beginning)))\n"
-   "(unless (fboundp 'match-end)\n"
-   "  (fset 'match-end (symbol-function 'nlre-match-end)))\n"
+   "(when (or (fboundp 'nelisp--match-beginning-words) (not (fboundp 'match-beginning)))\n"
+   "  (fset 'match-beginning (symbol-function (if (fboundp 'nelisp--match-beginning-words) 'nelisp--match-beginning-words 'nlre-match-beginning))))\n"
+   "(when (or (fboundp 'nelisp--match-end-words) (not (fboundp 'match-end)))\n"
+   "  (fset 'match-end (symbol-function (if (fboundp 'nelisp--match-end-words) 'nelisp--match-end-words 'nlre-match-end))))\n"
    "(unless (fboundp 'match-string)\n"
    "  (fset 'match-string (symbol-function 'nlre--match-string-entry)))\n"
    "(unless (fboundp 'match-data)\n"
@@ -64014,6 +64012,8 @@ has none."
   '(("nelisp--set-match-data" . "set-match-data")
     ("nelisp--match-data-words" . "match-data")
     ("nelisp--looking-at" . "looking-at")
+    ("nelisp--match-beginning-words" . "match-beginning")
+    ("nelisp--match-end-words" . "match-end")
     ("nelisp--looking-at-p-words" . "looking-at-p")
     ("nelisp--re-search-forward-words" . "re-search-forward")
     ("nelisp--re-search-backward-words" . "re-search-backward")
@@ -76894,6 +76894,13 @@ remains the reference. No production hit/fallback counters are emitted."
          ;; `nelisp-standalone--copy-lit-u64-defuns'); other targets read the
          ;; same descriptors from an inline chain over the static ids.
          (rodata-p (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64))
+         (token-ids (and rodata-p (make-string 512 0)))
+         (decode-id
+          (if rodata-p
+              '(let* ((token (logand desc 255)))
+                 (- (ptr-read-u16 (data-addr nl_directcall_token_ids) (* token 2)) 17))
+            '(let* ((token (logand desc 255)))
+               (if (< token 250) (- token 17) (+ token 140)))))
          (sid-chain 0) (sid-lookup nil))
     (dolist (spec specs)
       (let* ((name (car spec)) (id (cadr spec)) (arity (assoc name arities))
@@ -76902,6 +76909,11 @@ remains the reference. No production hit/fallback counters are emitted."
              (match (if sid `(= name-sid ,sid)
                       `(= (sexp-name-eq name ,name) 1))))
         (unless arity (error "Directcall lacks full arity metadata: %s" name))
+        (when token-ids
+          ;; The bias keeps the negative IDs for `length', `aset' and `aref'.
+          (let ((biased-id (+ id 17)))
+            (aset token-ids (* token 2) (logand biased-id 255))
+            (aset token-ids (1+ (* token 2)) (ash biased-id -8))))
         ;; Read-only descriptors indexed by the symbol's bounded 12-bit sid.
         ;; Zero means decline. The high six tokens encode regexp direct calls.
         (when sid
@@ -76939,9 +76951,9 @@ remains the reference. No production hit/fallback counters are emitted."
     (setq sid-lookup (if rodata-p
                          '(heap-read-u32 (data-addr nl_directcall_descriptors) (* name-sid 4))
                        sid-chain))
-    `(,@(if rodata-p `((data-blob nl_directcall_descriptors ,descriptors rodata)))
-      (defun nl_directcall_token_id (token)
-        (if (< token 250) (- token 17) (+ token 140)))
+    `(,@(when rodata-p
+          `((data-blob nl_directcall_descriptors ,descriptors rodata)
+            (data-blob nl_directcall_token_ids ,token-ids rodata)))
       (defun nl_directcall_id (fn original argc)
         ;; Read the current cell's two conses on EVERY call. No object address
         ;; survives the call: typed conses do not move, but may be swept/reused.
@@ -76961,7 +76973,7 @@ remains the reference. No production hit/fallback counters are emitted."
                       (if (if (= (logand (sar desc 16) 255) 127) 0
                             (> argc (logand (sar desc 16) 255)))
                           0
-                        (nl_directcall_token_id (logand desc 255)))))))))
+                        ,decode-id)))))))
           (if (if (< fn 4096) 1 (/= (logand fn 7) 2)) 0
            ;; Metadata may reject a recognized original symbol before reading
            ;; FN. It never admits a call: the live descriptor below still owns
@@ -77009,7 +77021,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                             (if (if (= (logand original 7) 6) 1
                                                   (= (logand original 7) 0))
                                                 (= original-sid name-sid) 0))))
-                                    (nl_directcall_token_id (logand desc 255))
+                                    ,decode-id
                                   (if (= name-sid 0) ,dispatch-zero ,dispatch))))))))))))))))))
       (defun nelisp_env_lookup_function_raw_w (mirror-ptr unbound-ptr name-ptr _pad)
         ;; Directcall consumes the live Subr object itself.
@@ -77382,9 +77394,14 @@ remains the reference. No production hit/fallback counters are emitted."
                 0))
             (let* ((prime (if (or (= id 390) (= id 391) (= id 392) (= id 395))
                                (ptr-read-u64 (data-addr nl_smd_cache) 368) 0))
-                   (known (nl_la_symbols 0))
-                   (reference (ptr-read-u64 (data-addr nl_smd_cache) (cond ((= id 390) 360) ((= id 391) 352) ((= id 392) 440) ((= id 394) 400) ((= id 395) 448) (t 192))))
-                   (target (ptr-read-u64 (- reference 6) 24))
+                   (reference (cond
+                               ((= id 390) (nl_rxsm_reference 1))
+                               ((= id 391) (nl_rxsm_reference 0))
+                               (t (seq (nl_la_symbols 0)
+                                       (ptr-read-u64 (data-addr nl_smd_cache)
+                                                     (cond ((= id 392) 440) ((= id 394) 400)
+                                                           ((= id 395) 448) (t 192)))))))
+                   (target (if (= (logand reference 7) 6) (ptr-read-u64 (- reference 6) 24) 3))
                    (box (if (or (= id 390) (= id 391) (= id 392) (= id 395)) (m5_fx_prepared_box target) 0))
                    (prepared (if (= box 0) 0 (m5_fx_prepared_hit box)))
                    (rec (if (= prepared 0) (m5_fx_covered (nl_cl_unwrap target) argc env 0) prepared))
