@@ -1820,7 +1820,8 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
     (princ "IR-ROW-COMPLETE\n")))
 
 (when (member (getenv "SELFGATE_ROW")
-              '("evaltop-load-empty" "evaltop-load-push" "evaltop-load-while"))
+              '("evaltop-load-empty" "evaltop-load-push" "evaltop-load-while"
+                "evaltop-load-string" "evaltop-load-hash" "evaltop-load-word"))
   (defun selfgate-evaltop-load (source n)
     (let ((file (make-temp-file "selfgate-evaltop-" nil ".el")))
       (unwind-protect
@@ -1844,7 +1845,29 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
   (defun selfgate-evaltop-load-while (n)
     (selfgate-evaltop-load
      "(let ((count %05d) (i 0)) (while (< i count) (setq i (1+ i))))"
-     n)))
+     n))
+
+  (defun selfgate-evaltop-load-string (n)
+    (selfgate-evaltop-load
+     "(let ((count %05d)) (dotimes (i count) (number-to-string i)))"
+     n))
+
+  (defun selfgate-evaltop-load-hash (n)
+    (selfgate-evaltop-load
+     "(let ((count %05d) (h (make-hash-table :test 'equal)))
+        (dotimes (i count) (puthash (number-to-string i) i h))
+        (unless (= (hash-table-count h) count) (error \"Unexpected hash count\")))"
+     n))
+
+  (defun selfgate-evaltop-load-word (n)
+    (with-temp-buffer
+      (insert (apply #'concat (make-list 10000 "word ")))
+      (goto-char (point-min))
+      (selfgate-evaltop-load
+       "(let ((count %05d)) (dotimes (i count) (forward-word 1)))"
+       n)
+      (unless (= (point) (max 1 (* 5 n)))
+        (error "Unexpected word position")))))
 
 (when (equal (getenv "SELFGATE_ROW") "lookup-status")
 
