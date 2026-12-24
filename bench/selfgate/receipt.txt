@@ -1,0 +1,37 @@
+selfgate-receipt v1
+status: FAIL
+tree: 8269f60562cc575ca4a3c6335399b1a3f60a1463
+commit: 4ba93f29cb8127e6fcae706c7a954560beeece50
+base: 37b003e5cee14a0ed3f0ee69b9b34b8cbeb45f1c
+targets: replm-literal replm-regexp replm-case rxstr-replace rxstr-replace-match
+date: 2026-12-24T09:01Z
+binary-sha256: 93693618614fb19b6611cab096c18e3db0b07a4e48d3c316d8f7e97a69ab5e10
+dump-sha256: 071467070757f7c55ccd3c4b7db71cacff3738e08b47d39cef93acd2fc9308e4
+ok tier-static (tier-precheck: PASS callees checked=2 base=origin/lane/speed-base-r181)
+ok vendor
+ok rust
+ok pins
+tier: PASS (GATE-COUNT checked=21540 findings=0 promotions=1 allowed=0)
+tier base artifacts: ef62bc5b331061386c743f6629b7abb87ef861b3c8d785b4e06a7a4143b89cca e6b939f2f4a10d1136cc732f5f4858b7c369f41229e310b29b4f49353a41d01c 
+tier candidate artifacts: 93693618614fb19b6611cab096c18e3db0b07a4e48d3c316d8f7e97a69ab5e10 071467070757f7c55ccd3c4b7db71cacff3738e08b47d39cef93acd2fc9308e4 
+ok goldens (1 checked with GNU Emacs 31.1)
+FAIL par: rows failing that pass on the base: par-comp-limple-unit par-comp-subr-x-census par-compiled-core par-elc-load par-natcall-allocation par-natcall-bytecode par-natcall-frame par-natcall-native par-native-comp-async-capability par-native-comp-async-cleanup par-native-comp-async-enqueue par-native-comp-async-internal-error par-native-comp-async-large-load-path par-native-comp-async-queue par-native-comp-async-responsive par-native-comp-async-unwritable par-native-comp-availability par-native-comp-jit-redefinition par-native-comp-load-swap par-native-entry par-native-load-without-linker par-native-loop-gc par-process-environment par-process-spawn par-time-encode-components
+ok owed (220 tests, 1 skipped)
+ok bare boot (bare-cl-subseq bare-compile-nelc bare-compile-neln)
+ok bundle specials (files=381 functions=9309 without-source=0 lost=0)
+FAIL size: payload 12338143 bytes > base 12142181 + 128
+ok unsafe (4 <= base 4)
+ir backend: callgrind (vcd/prw/ldsw/pf-insert retain Callgrind)
+ir reference: historical ir-baseline.tsv
+ir rows use the shared measure-ir.sh runner
+FAIL ir: shared measurement helper failed
+ok Japanese Org scaling (11540145010 to 40349705591 Ir, 4.4x limit)
+work: /workspace/scratch/replm-string-candidate/.lane-tmp/irref.d4o7
+FAIL ir: shared measurement helper did not return the complete ordered baseline row set
+FAIL ir: target replm-literal is not a row in ir-baseline.tsv
+FAIL ir: target replm-regexp is not a row in ir-baseline.tsv
+FAIL ir: target replm-case is not a row in ir-baseline.tsv
+FAIL ir: target rxstr-replace is not a row in ir-baseline.tsv
+FAIL ir: target rxstr-replace-match is not a row in ir-baseline.tsv
+ir rows: 
+ir-table:
