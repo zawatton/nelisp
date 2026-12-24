@@ -74175,7 +74175,12 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
        (if (= argc -1) 4 3))
   (let* ((fn (ptr-read-u64 target 8))
          (legacy (ptr-read-u64 fn 2))
-         (name (nl_cons_car_word (nl_cons_cdr_word legacy))))
+         ;; (builtin NAME): a plain cons word answers without the generic
+         ;; readers' type walk, about 50 instructions of every call.
+         (tail (if (= (logand legacy 7) 2) (ptr-read-u64 (- legacy 2) 8)
+                 (nl_cons_cdr_word legacy)))
+         (name (if (= (logand tail 7) 2) (ptr-read-u64 (- tail 2) 0)
+                 (nl_cons_car_word tail))))
     (if (or (= (nl_subr_argv_arity_p fn (ptr-read-u64 fn 10) argc) 0)
             (and (/= (logand (ptr-read-u64 env 112) 3145728) 0)
                  (or (/= (logand (ptr-read-u64 env 112) 3145728) 1048576)
