@@ -33,9 +33,11 @@ export NELISP_NO_RUNTIME_DUMP = 1
 # Standalone builds verify the GNU 31.1 dialect; host gates may use 30.2.
 NELISP_BUILD_EMACS ?= $(EMACS)
 
-# make on MSYS strips TEMP/TMP from the environment, which makes
-# `make-temp-file' in the subprocess fall back to `c:/' (unwritable)
-# and fail every test that touches a temp file.  Force sane defaults.
+# MSYS2 make started from git-bash gets almost none of the caller's
+# environment (TEMP/TMP included), which makes `make-temp-file' in the
+# subprocess fall back to `c:/' (unwritable) and fail every test that
+# touches a temp file.  Force sane defaults.  Recipes must run them through
+# $(NELISP_BASH), not a bare `bash' (see below), or they are lost again.
 export TMPDIR ?= /tmp
 export TEMP   ?= /tmp
 export TMP    ?= /tmp
@@ -536,6 +538,21 @@ NELISP_NATIVE_STANDALONE_TARGET := windows-x86_64
 endif
 endif
 NELISP_NATIVE_STANDALONE_TARGET ?= $(if $(filter Windows_NT,$(OS)),windows-x86_64,linux-x86_64)
+# The shell recipes use to run tools/*.sh.  On an MSYS2/Cygwin host a bare
+# `bash' resolves through PATH, and from git-bash that is Git for Windows'
+# bash: another msys runtime, which receives none of make's exported
+# variables.  The Windows build then ran with TEMP/TMP unset, the host
+# Emacs set TMPDIR to `c:/', and `make standalone-reader' died with
+# "Creating file with prefix: Permission denied, c:/nelisp-compiler-proof-
+# template-" (measured 2026-12-14 at 97c0c6b4d).  /usr/bin/bash is make's
+# own runtime's bash there.  Keyed on MAKE_HOST, not uname: only an
+# MSYS2/Cygwin make (MAKE_HOST *-cygwin or *-msys) has that path.  A native
+# Windows make (the windows-latest runner's) cannot run /usr/bin/bash and
+# loses the recipe's quoting when it tries, so it keeps the bare `bash'.
+ifneq ($(filter %-cygwin %-msys,$(MAKE_HOST)),)
+NELISP_BASH ?= /usr/bin/bash
+endif
+NELISP_BASH ?= bash
 STANDALONE_GATE_TARGET ?= $(or $(NELISP_STANDALONE_TARGET),$(NELISP_NATIVE_STANDALONE_TARGET))
 
 # The standalone binary for the target the gates build and run.  ONE name,
@@ -611,7 +628,7 @@ standalone-eval-clean:
 # key); NELISP_STANDALONE_FORCE_REBUILD=1 always builds.  The target crosses
 # the make boundary as an argument, exactly as the old assignment prefix did.
 standalone-reader:
-	bash tools/nelisp-standalone-reader-build.sh --target '$(STANDALONE_GATE_TARGET)' -- \
+	$(NELISP_BASH) tools/nelisp-standalone-reader-build.sh --target '$(STANDALONE_GATE_TARGET)' -- \
 	  $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
 	  --eval '(setq load-prefer-newer t)' \
 	  -l nelisp-standalone-build -f nelisp-standalone-build-reader
@@ -624,7 +641,7 @@ standalone-reader:
 # logs it after downloading the shared binary.
 .PHONY: standalone-reader-status
 standalone-reader-status:
-	bash tools/nelisp-standalone-reader-build.sh --status --target '$(STANDALONE_GATE_TARGET)' -- \
+	$(NELISP_BASH) tools/nelisp-standalone-reader-build.sh --status --target '$(STANDALONE_GATE_TARGET)' -- \
 	  $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
 	  --eval '(setq load-prefer-newer t)' \
 	  -l nelisp-standalone-build -f nelisp-standalone-build-reader
@@ -884,7 +901,7 @@ project-distribution: $(if $(wildcard target/nelisp target/nelisp.exe),,standalo
 # the reason instead of a hard `user-error' crash from the builder itself.
 .PHONY: native-unit-repl-smoke
 lisp-byte-compile:
-	@bash tools/nelisp-lisp-byte-compile-gate.sh
+	@$(NELISP_BASH) tools/nelisp-lisp-byte-compile-gate.sh
 
 native-unit-repl-smoke:
 	@case "$$(uname -s)-$$(uname -m)" in \
@@ -1115,7 +1132,7 @@ precise-root-coverage: standalone-reader
 	  echo "precise-root-coverage: target runnable predicate failed"; \
 	  exit "$$host_rc"; \
 	fi; \
-	bash tools/nelisp-precise-root-gate.sh
+	$(NELISP_BASH) tools/nelisp-precise-root-gate.sh
 
 standalone-reader-buffer-smoke: $(if $(wildcard target/nelisp target/nelisp.exe),,standalone-reader)
 	@NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(EMACS) --batch -Q -L lisp -L src -L scripts -l nelisp-standalone-build \
@@ -2487,7 +2504,7 @@ tier-check-contract:
 	@tools/ai/selfgate/tier-check.sh test/fixtures/tier-contract-base.tsv test/fixtures/tier-contract-candidate.tsv
 
 version-consistency:
-	@bash tools/nelisp-version-consistency.sh
+	@$(NELISP_BASH) tools/nelisp-version-consistency.sh
 
 gate-selfcheck:
 	@$(EMACS) --batch -Q -l tools/nelisp-gate-selfcheck.el
@@ -5132,7 +5149,7 @@ native-inventory:
 	@emacs --batch -Q -l tools/nelisp-native-inventory.el
 
 core-purity:
-	@bash tools/core-purity.sh .
+	@$(NELISP_BASH) tools/core-purity.sh .
 
 # Doc 211 S3.1: reproducible call-cell tracing (long-running measurement)
 # and a fast committed-list validator for the progress-meter command.
@@ -5170,4 +5187,4 @@ doc211-api-inventory:
 	$(MAKE) ns-inventory emacs-compat
 
 doc211-api-consumer-smoke:
-	@bash -c 'set -e; args=(-L src); for d in packages/emacs-lib-*/src packages/nelisp-regex/src; do args+=(-L "$$d"); done; exec emacs --batch -Q "$${args[@]}" --eval "(require (quote nelisp-emacs))"'
+	@$(NELISP_BASH) -c 'set -e; args=(-L src); for d in packages/emacs-lib-*/src packages/nelisp-regex/src; do args+=(-L "$$d"); done; exec emacs --batch -Q "$${args[@]}" --eval "(require (quote nelisp-emacs))"'
