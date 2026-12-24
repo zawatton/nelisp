@@ -447,6 +447,7 @@ compile: nl-check-gate typecheck-gate
 	@status=0; \
 	$(EMACS) --batch -Q -L src -L lisp \
 	  $(PACKAGE_SRC_LOADS) \
+	  -l tools/compile-as-terminal-build.el \
 	  --eval '(setq byte-compile-error-on-warn t)' \
 	  -f batch-byte-compile $(SRCS) $(PACKAGE_SRCS) || status=$$?; \
 	rm -f $(COMPILE_ELCS); \
