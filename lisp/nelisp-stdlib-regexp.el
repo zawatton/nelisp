@@ -9,6 +9,7 @@
 (declare-function nelisp--closure-cons "ext:nelisp-runtime")
 
 (declare-function nelisp--function-epoch "ext:nelisp-runtime")
+(declare-function nelisp--string-content-epoch "ext:nelisp-runtime" ())
 
 (declare-function nelisp-buffer-blen "ext:nelisp-runtime")
 
@@ -4408,6 +4409,41 @@ the table object and `nlre--syntax-cache-generation' are unchanged."
   "Sum of the native and the Lisp char-table write counters."
   (+ (if nlre--ct-epoch-native (funcall 'nelisp--char-table-epoch) 0)
      nelisp--chartab-lisp-epoch))
+
+(defvar nlre--entry-context-state nil
+  "Current pair of regexp entry validity word and effective context.")
+
+(defun nlre--entry-context-read ()
+  "Read the state writers own for a regexp entry.
+Point, bounds, and buffer text belong to an invocation. Where text properties
+exist, use the property component of the modified tick for in-place edits."
+  (let ((intervals (and nelisp--current-buffer (aref nelisp--current-buffer 9))))
+    (list nelisp--current-buffer
+          case-fold-search search-spaces-regexp inhibit-changing-match-data
+          parse-sexp-lookup-properties syntax-propertize-function
+          syntax-propertize--done char-property-alias-alist default-text-properties
+          intervals (and intervals (- (buffer-modified-tick) (buffer-chars-modified-tick)))
+          (current-case-table) (syntax-table) (category-table)
+          nelisp-casetab--epoch (nlre--ct-epoch)
+          (and nlre--have-function-epoch (nelisp--function-epoch))
+          (and (fboundp 'nelisp--string-content-epoch) (nelisp--string-content-epoch))
+          nlre--cap-track)))
+
+(defun nlre--entry-context-refresh ()
+  "Return the validity word for the effective regexp entry context.
+Compare identities for table owners. Their writers advance the table epoch.
+The selected buffer and variable readers resolve effective local and dynamic
+values. Function-cell writers also cover changes to advice and translation."
+  (let* ((context (nlre--entry-context-read))
+         (fresh context)
+         (saved (cdr nlre--entry-context-state)))
+    (while (and saved fresh (eq (car fresh) (car saved)))
+      (setq fresh (cdr fresh) saved (cdr saved)))
+    (when fresh
+      (setq nlre--entry-context-state
+            (cons (1+ (or (car nlre--entry-context-state) 0))
+                  context)))
+    (car nlre--entry-context-state)))
 
 (defun nlre--ct-epoch-sync ()
   "Void the syntax maps when a char-table was written since the last call."
