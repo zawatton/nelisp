@@ -1136,7 +1136,7 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
      ;; start.
      384
      ;; Printer control symbols, tagged with the mirror and compaction epoch.
-     128
+     160
      ;; Write masks indexed by a hash of each watched cons address.
      (ash 1 nelisp-standalone--fx-cons-filter-bits)
      ;; FX table storage validated and watched for a structural epoch.
@@ -41103,6 +41103,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
        (ptr-write-u64 settings 80 (nl_word_canon 'print-quoted))
        (ptr-write-u64 settings 88 (nl_word_canon 'print-escape-newlines))
        (ptr-write-u64 settings 96 (nl_word_canon 'float-output-format))
+       (ptr-write-u64 settings 104 (nl_word_canon 'print-continuous-numbering))
+       (ptr-write-u64 settings 112 (nl_word_canon 'print-number-table))
+       (ptr-write-u64 settings 120 (nl_word_canon 'print-symbols-bare))
+       (ptr-write-u64 settings 128 (nl_word_canon 'print-unreadable-function))
+       (ptr-write-u64 settings 136 (nl_word_canon 'print-charset-text-property))
+       (ptr-write-u64 settings 144 (nl_word_canon 'default))
        settings))
     (defun bf_pf_symbol_cache (env scratch)
       (let* ((settings (data-addr nl_printer_settings))
@@ -41131,18 +41137,54 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                             (/= (logand (ptr-read-u64 (- name 6) 0) 16384) 0) 0)
                         (extern-call nl_gv_fast env name) -1)))
         (if (= value -1) (nl_env_lookup_val_w name env 0) value)))
+    ;; Test the default cells without looking up or materializing values.
+    ;; The shared global reader owns the general read, including void cells.
+    ;; GNU forwards print-escape-newlines to a boolean cell; the canonical
+    ;; symbol stores its live value in the same slot as a plain special.
+    (defun bf_pf_default_cell_p (settings slot expected)
+      (let* ((sym (ptr-read-u64 settings slot)))
+        (if (= (logand sym 7) 6)
+            (let* ((header (logand (ptr-read-u64 (- sym 6) 0) 17215)))
+              (if (if (= header 16388) 1
+                    (if (= slot 88) (= header 17156) 0))
+                  (= (nl_ent_w sym 0) expected) 0))
+          0)))
+    (defun bf_pf_defaults_p (settings env)
+      (if (if (= (logior (ptr-read-u64 env 168)
+                         (ptr-read-u64 (data-addr nl_thread_registry) 0)) 0)
+              (/= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 0)
+          (and (bf_pf_default_cell_p settings 16 3)
+               (bf_pf_default_cell_p settings 24 3)
+               (bf_pf_default_cell_p settings 32 3)
+               (bf_pf_default_cell_p settings 40 3)
+               (bf_pf_default_cell_p settings 48 3)
+               (bf_pf_default_cell_p settings 56 3)
+               (bf_pf_default_cell_p settings 64 3)
+               (bf_pf_default_cell_p settings 72 3)
+               (bf_pf_default_cell_p settings 80 7)
+               (bf_pf_default_cell_p settings 88 3)
+               (bf_pf_default_cell_p settings 96 3)
+               (bf_pf_default_cell_p settings 104 3)
+               (bf_pf_default_cell_p settings 112 3)
+               (bf_pf_default_cell_p settings 120 3)
+               (bf_pf_default_cell_p settings 128 3)
+               (bf_pf_default_cell_p settings 136 (ptr-read-u64 settings 144)))
+        0))
     ;; Nonzero when the native printer may run, answered once per call and kept
     ;; in ST slot 1: 1 = every variable the prelude printer honours is at its
-    ;; default; 16 + F = the only non-default variables are print-escape-nonascii,
+    ;; default; 4 = all controls have been verified; 16 + F = the
+    ;; only non-default variables are print-escape-nonascii,
     ;; print-escape-multibyte (F bit 0: strings must be pure ASCII),
     ;; print-gensym (F bit 1: uninterned symbols are declined) and
     ;; print-quoted (F bit 2: disable reader abbreviations), and
-    ;; print-escape-newlines (F bit 3); 2 = decline.
+    ;; print-escape-newlines (F bit 3); 2 = decline, 32 = all defaults.
     (defun bf_pf_vars_ok (env st)
       (let* ((s (ptr-read-u64 st 8)))
         (if (/= s 0) (if (= s 2) 0 1)
-          (let* ((settings (bf_pf_symbol_cache env (alloc-bytes 104 8)))
-                 (ok (if (= (bf_pf_nv (bf_pf_setting_w env settings 16)) 0) 0
+          (let* ((settings (bf_pf_symbol_cache env (alloc-bytes 152 8))))
+            (if (= (bf_pf_defaults_p settings env) 1)
+                (seq (ptr-write-u64 st 24 3) (ptr-write-u64 st 8 32) 1)
+              (let* ((ok (if (= (bf_pf_nv (bf_pf_setting_w env settings 16)) 0) 0
                        (if (= (bf_pf_nv (bf_pf_setting_w env settings 24)) 0) 0
                        (if (= (bf_pf_nv (bf_pf_setting_w env settings 32)) 0) 0
                        (if (= (bf_pf_nv (bf_pf_setting_w env settings 40)) 0) 0
@@ -41157,7 +41199,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                      (flags (+ (+ asc gen) (+ noquote newlines))))
                 (seq (ptr-write-u64 st 24 (bf_pf_setting_w env settings 96))
                      (ptr-write-u64 st 8 (if (= flags 0) 1 (+ 16 flags)))
-                     1)))))))
+                     1)))))))))
     ;; 1 when the cached mode requires pure-ASCII strings.
     (defun bf_pf_strict_ascii_p (st)
       (let* ((m (ptr-read-u64 st 8)))
@@ -41673,6 +41715,55 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                  (setq i (+ i 1))))
                         (setq ok 0)))))))))
          ok)))
+    ;; The small exact writer only handles the straight-copy cases. The
+    ;; general printer still owns escaping, reader abbreviations and Unicode.
+    (defun bf_pf_plain_bytes_p (data len symbol)
+      (let* ((i 0) (ok 1))
+        (seq
+         (while (if (< i len) (= ok 1) 0)
+           (let* ((byte (ptr-read-u8 data i)))
+             (seq
+              (setq ok (if (= symbol 1)
+                           (if (>= byte 127) 0 (= (bf_pf_sym_escape_byte byte) 0))
+                         (if (< byte 32) 0
+                           (if (>= byte 127) 0 (if (= byte 34) 0 (/= byte 92))))))
+              (setq i (+ i 1)))))
+         ok)))
+    (defun bf_pf_exact_string_w (arg unibyte)
+      (if (/= (logand arg 7) 4) 0
+        (let* ((h (- arg 4)) (len (ptr-read-u64 h 0)))
+          (if (if (> len 16) 1 (/= (ptr-read-u64 h 16) 0)) 0
+            (let* ((data (ptr-read-u64 h 24)))
+              (if (= (bf_pf_plain_bytes_p data len 0) 0) 0
+                (let* ((word (nl_string_new 0 (+ len 2) unibyte)))
+                  (if (= word 0) 0
+                    (let* ((dest (ptr-read-u64 (- word 4) 24)))
+                      (seq (ptr-write-u8 dest 0 34)
+                           (nl_string_copy_bytes (ptr-read-u64 (- arg 4) 24) (+ dest 1) len)
+                           (ptr-write-u8 dest (+ len 1) 34)
+                           word))))))))))
+    (defun bf_pf_exact_symbol_w (arg unibyte)
+      (if (/= (nl_val_tag arg) 4) 0
+        (let* ((len (nl_word_length arg)))
+          (if (if (> len 16) 1 (= len 0)) 0
+            (let* ((data (nl_word_data arg))
+                   (lower (logior (ptr-read-u8 data 0) 32)))
+              (if (if (>= lower 97)
+                      (if (<= lower 122) (bf_pf_plain_bytes_p data len 1) 0)
+                    0)
+                  (nl_string_new data len unibyte) 0))))))
+    (defun bf_pf_quoted_w (arg unibyte env st)
+      (if (= (bf_pf_vars_ok env st) 0) 0
+        (let* ((word (if (= (ptr-read-u64 st 8) 32)
+                         (if (= (logand arg 7) 4)
+                             (bf_pf_exact_string_w arg unibyte)
+                           (bf_pf_exact_symbol_w arg unibyte))
+                       0)))
+          (if (/= word 0) word
+            (let* ((builder (alloc-bytes 32 8)))
+              (seq (m5_make_builder builder 128 unibyte)
+                   (if (= (bf_pf_top builder arg 1 env st) 0) 0
+                     (m5_finish_string_w builder 0 (- 1 unibyte)))))))))
     ;; Doc 215 word ABI: result WORD, or 3 (nil) when the call needs the
     ;; prelude layer. Handles %s %S %d %i %x %X %o %c with flags - 0 + space,
     ;; width and precision over printable ASCII, plus a single %f float
@@ -41705,9 +41796,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                      3
                                    (let* ((number (bf_fmt1_decimal_if_fixnum arg unibyte)))
                                      (if (= number 0) 3 number)))
-                               (seq (m5_make_builder builder 128 unibyte)
-                                    (if (= (bf_pf_top builder arg 1 env st) 0) 3
-                                      (m5_finish_string_w builder 0 (- 1 unibyte)))))))
+                               (let* ((word (bf_pf_quoted_w arg unibyte env st)))
+                                 (if (= word 0) 3 word)))))
                        (let* ((spec (alloc-bytes 32 8)))
                          (seq (m5_count_builder builder unibyte)
                               (if (= (bf_fx_loop_w builder fmt n argl env spec st) 0) 3
