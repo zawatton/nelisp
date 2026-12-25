@@ -4794,12 +4794,14 @@ which is chunk 0.  A unit the build never reaches would make its child replay
 the whole build for nothing, so chunk names appear only when chunking is on."
   (let* ((k (nelisp-standalone-chunk-count))
          (split nil)
-         (base (cl-loop for unit in nelisp-standalone--prewarm-units
-                        for n = (nelisp-standalone--split-count unit)
-                        if (> n 1)
-                        do (cl-loop for i from 1 below n
-                                    do (push (format "%s#%dof%d" unit i n) split))
-                        else collect unit)))
+         (base nil))
+    (dolist (unit nelisp-standalone--prewarm-units)
+      (let ((n (nelisp-standalone--split-count unit)))
+        (if (> n 1)
+            (cl-loop for i from 1 below n
+                     do (push (format "%s#%dof%d" unit i n) split))
+          (push unit base))))
+    (setq base (nreverse base))
     ;; Split parts keep their slots: they follow the first unit.
     (append (list (car base))
             (nreverse split)
