@@ -130,3 +130,4 @@ nelisp--split-string-lisp	New name of the previous split-string body (same tier)
 nelisp--string-lines-lisp	New name of the previous string-lines body (same tier); called only when the native leaf declines.
 nelisp--vm-mapc	Not a function that is called: a cell holding the byte code vectors which the VM runs for mapc and mapcar.
 nlre--nat-canon-ast	Compile-time rewrite of a pattern tree under a custom case table in the Lisp compiler; the native compiler handles these patterns first.
+nelisp--split-string-trim	The TRIM part of the previous split-string body (same tier); called only when the native split declines a TRIM.
