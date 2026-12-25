@@ -5651,21 +5651,26 @@
                            0)
                          (nl_rxc_spaces (nl_bi_strptr regexp) len sp rlen src)
                          (nl_rx_compile_bytes regexp src full folded ring env))))))))))
+    ;; 1 when the N bytes at SRC may name a character class.
+    (defun nl_rx_names_class (src n)
+      (let* ((i 0) (classes 0))
+        (seq
+         (while (if (= classes 0) (< (+ i 1) n) 0)
+           (seq (if (if (= (heap-read-u8 src i) 91) (= (heap-read-u8 src (+ i 1)) 58) 0)
+                    (setq classes 1) 0)
+                (setq i (+ i 1))))
+         classes)))
     ;; Write the 128 case bytes of the compiler to OUT: 1 lowercasep, 2
     ;; uppercasep, as GNU's buffer.h defines them, under the current buffer's
     ;; case table.  The standard letters serve the built-in table, and a
-    ;; pattern of N bytes at SRC which names no class.
-    (defun nl_rx_case_fill (env out src n)
-      (let* ((c 0) (i 0) (classes 0))
+    ;; pattern which names no class (CLASSES 0).
+    (defun nl_rx_case_fill (env out classes)
+      (let* ((c 0))
         (seq
          (while (< c 128)
            (seq (ptr-write-u8 out c (if (if (>= c 97) (<= c 122) 0) 1
                                       (if (if (>= c 65) (<= c 90) 0) 2 0)))
                 (setq c (+ c 1))))
-         (while (if (= classes 0) (< (+ i 1) n) 0)
-           (seq (if (if (= (heap-read-u8 src i) 91) (= (heap-read-u8 src (+ i 1)) 58) 0)
-                    (setq classes 1) 0)
-                (setq i (+ i 1))))
          (if (if (= classes 0) 1
                (if (= (nl_la_fold_ok env (nl_la_value env 3)) 1) 1
                  (= (nl_la_case_owner env) 0)))
@@ -5696,15 +5701,18 @@
              ;; large enough and does not move.
              (arena (nl_rx_compile_arena (+ bytes (+ 256 n)))))
         (if (= arena 0) 0
-          (let* ((c 0))
+          (let* ((c 0) (classes (nl_rx_names_class src n)))
             (seq
              (ptr-write-u64 arena (- bytes 8)
                             (nl_rx_custom_canon env regexp folded buffer))
-             (while (< c 128)
-               (let* ((code (nk_chars_syntax_code table c env)))
-                 (seq (ptr-write-u8 (+ arena bytes) c (if (< code 0) 16 code))
-                      (setq c (+ c 1)))))
-             (nl_rx_case_fill env (+ arena (+ bytes 128)) src n)
+             ;; Only `nl_rxc_inclass_in' reads the codes and the case bytes.
+             (if (= classes 0) 0
+               (seq
+                (while (< c 128)
+                  (let* ((code (nk_chars_syntax_code table c env)))
+                    (seq (ptr-write-u8 (+ arena bytes) c (if (< code 0) 16 code))
+                         (setq c (+ c 1)))))
+                (nl_rx_case_fill env (+ arena (+ bytes 128)) classes)))
              (let* ((size (nl_rxc_compile
                            src n
                            (+ 4 (+ (if (if (= (m5_unibyte_tag_p (nl_val_tag regexp)) 0) 1
