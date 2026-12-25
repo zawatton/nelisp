@@ -14534,8 +14534,8 @@ REPL-facing module it feeds."
          (nl_seq2 (nl_gc_mark_block (heap-read-u64 268436336 0))
                   (nl_gc_mark_slot (heap-read-u64 268436336 0))))))
     ;; The symbols the search and match-data leaves keep in `nl_smd_cache'
-    ;; (+0, +8, +24..+48 valid under the epoch at +16; +72..+552 under the one at
-    ;; +64) are roots while their epoch is current.  A symbol nobody has bound
+    ;; (+0, +8, +24..+48 valid under the epoch at +16; those `nl_la_refetch' stores
+    ;; under the one at +64) are roots while their epoch is current.  A symbol nobody has bound
     ;; or named yet has no other reference: the sweep would free its cell and
     ;; the leaf read a reused one.  Words of an older epoch may have moved and
     ;; are refetched before use, so they are not looked at.
@@ -14549,10 +14549,17 @@ REPL-facing module it feeds."
                     (if (= (logand word 7) 6) (nl_gc_mark_word word) 0)
                     (setq i (+ i 1))))
            0)
+         ;; The block also holds raw counters and epochs, whose low bits can look
+         ;; like a tag: words 26, 46 and 47 (+208, +368, +376) and those from
+         ;; 70 on except 75, 78, 79 and 83 (+600, +624, +632, +664) are no symbols.
          (setq i 9)
          (if (= (heap-read-u64 cache 64) epoch)
-             (while (< i 70)
-               (seq (setq word (heap-read-u64 cache (* i 8)))
+             (while (< i 84)
+               (seq (setq word
+                          (if (or (= i 26) (= i 46) (= i 47)
+                                  (and (> i 69)
+                                       (/= i 75) (/= i 78) (/= i 79) (/= i 83)))
+                              0 (heap-read-u64 cache (* i 8))))
                     (if (= (logand word 7) 6) (nl_gc_mark_word word) 0)
                     (setq i (+ i 1))))
            0)
