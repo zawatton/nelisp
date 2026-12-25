@@ -14528,9 +14528,35 @@ REPL-facing module it feeds."
     ;; Doc 226 D9: the shared unbound-marker view of symbol objects
     ;; (268436336, `nl_sym_unbound'), marked like the shared symentry.
     (defun nl_gc_mark_symunbound ()
-      (if (= (heap-read-u64 268436336 0) 0) 0
-        (nl_seq2 (nl_gc_mark_block (heap-read-u64 268436336 0))
-                 (nl_gc_mark_slot (heap-read-u64 268436336 0)))))
+      (nl_seq2
+       (nl_gc_mark_smd_symbols)
+       (if (= (heap-read-u64 268436336 0) 0) 0
+         (nl_seq2 (nl_gc_mark_block (heap-read-u64 268436336 0))
+                  (nl_gc_mark_slot (heap-read-u64 268436336 0))))))
+    ;; The symbols the search and match-data leaves keep in `nl_smd_cache'
+    ;; (+0, +8, +24..+48 valid under the epoch at +16; +72..+552 under the one at
+    ;; +64) are roots while their epoch is current.  A symbol nobody has bound
+    ;; or named yet has no other reference: the sweep would free its cell and
+    ;; the leaf read a reused one.  Words of an older epoch may have moved and
+    ;; are refetched before use, so they are not looked at.
+    (defun nl_gc_mark_smd_symbols ()
+      (let* ((cache (data-addr nl_smd_cache))
+             (epoch (heap-read-u64 (data-addr nl_mxcache_epoch) 0)) (i 0) (word 0))
+        (seq
+         (if (= (heap-read-u64 cache 16) epoch)
+             (while (< i 7)
+               (seq (setq word (if (= i 2) 0 (heap-read-u64 cache (* i 8))))
+                    (if (= (logand word 7) 6) (nl_gc_mark_word word) 0)
+                    (setq i (+ i 1))))
+           0)
+         (setq i 9)
+         (if (= (heap-read-u64 cache 64) epoch)
+             (while (< i 70)
+               (seq (setq word (heap-read-u64 cache (* i 8)))
+                    (if (= (logand word 7) 6) (nl_gc_mark_word word) 0)
+                    (setq i (+ i 1))))
+           0)
+         0)))
     ;; Doc 226 D9: the view of an uninterned symbol object holds the
     ;; object's backing address at +8 (a legacy identity number is small).
     ;; A view can outlive its object off the precise paths (a dead scratch
