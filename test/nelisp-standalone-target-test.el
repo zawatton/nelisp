@@ -3282,6 +3282,7 @@ without the async core and process adapter that define the standard names."
            ("nelisp--gb-find-nonascii" . 3) ("nelisp--var-probe" . 3)
            ("nelisp--syntax-parse-run" . 9)
            ("nelisp--syntax-scan-run" . 4)
+           ("nelisp--split-string" . 6) ("nelisp--join-strings" . 2)
            ("nelisp--gb-find-char" . 5) ("nelisp--gb-insert-file" . 5)
            ("nelisp--tp-find" . 3) ("nelisp--tp-attach" . 3) ("nelisp--tp-span" . 4) ("nelisp--tp-seek" . 7))))
     (dolist (contract (nelisp-standalone--builtin-fixed-arities))

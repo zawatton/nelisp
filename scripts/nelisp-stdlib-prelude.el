@@ -1954,7 +1954,12 @@ The elements before the error are removed first, as there."
   (let* ((n (length seq))
          (i 0)
          (parts nil)
-         (tail seq))
+         (tail seq)
+         (joined (if (and (eq fn 'identity) (consp seq))
+                     (nelisp--join-strings seq sep)
+                   t)))
+   (if (not (eq joined t))
+       joined
     (if (listp seq)
         (while (and (< i n) (consp tail))
           (setq parts (cons (funcall fn (car tail)) parts))
@@ -1972,7 +1977,7 @@ The elements before the error are removed first, as there."
           (if first (setq first nil) (setq out (cons sep out)))
           (setq out (cons (car rest) out))
           (setq rest (cdr rest)))
-        (apply #'concat (nreverse out))))))
+        (apply #'concat (nreverse out)))))))
 
 (defun nelisp--case-pair-p (c lo hi even-is-upper)
   "Non-nil when C sits in the LO..HI block of alternating case pairs."

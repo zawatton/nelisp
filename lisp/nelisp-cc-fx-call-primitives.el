@@ -3197,6 +3197,375 @@
     (defun nl_sc_run_w (args env)
       (if (/= (m5_list_len args 0) 4) 3
         (nl_sc_start (alloc-bytes 176 8) (wf_arg_word args 0) args)))
+    ;; split-string, string-lines and the identity case of mapconcat.
+    ;; A separator or TRIM that is a sequence of at most eight bytes or
+    ;; ASCII classes, each optionally repeated, where greedy matching never
+    ;; needs to back up, is matched here; anything else answers t and the
+    ;; Lisp definition runs.  Nothing is changed before t is answered.
+    ;; A pattern block: +0 element count, +8 non-ASCII flag, then 56 bytes per
+    ;; element: minimum, repeated, literal byte or -1, 256-bit map.
+    (defun nl_ssp_has (el c)
+      (logand (sar (ptr-read-u64 el (+ 24 (* 8 (sar c 6)))) (logand c 63)) 1))
+    (defun nl_ssp_set (el c)
+      (let* ((at (+ 24 (* 8 (sar c 6)))))
+        (ptr-write-u64 el at (logior (ptr-read-u64 el at) (shl 1 (logand c 63))))))
+    ;; Under case folding a letter of EL stands for both cases.
+    (defun nl_ssp_fold (pat el)
+      (let* ((c 65))
+        (while (<= c 90)
+          (seq
+           (if (or (= (nl_ssp_has el c) 1) (= (nl_ssp_has el (+ c 32)) 1))
+               (seq (nl_ssp_set el c) (nl_ssp_set el (+ c 32))
+                    (ptr-write-u64 el 16 -1)
+                    (ptr-write-u64 pat 8 (logior (ptr-read-u64 pat 8) 2)))
+             0)
+           (setq c (+ c 1))))))
+    ;; Parse the class that starts after "[" at I; the index after "]", or -1.
+    (defun nl_ssp_class (el data i n)
+      (let* ((done 0) (first 1))
+        (seq
+         (while (= done 0)
+           (if (>= i n) (setq done -1)
+             (let* ((c (ptr-read-u8 data i)))
+               (cond
+                ((= c 93) (if (= first 1) (setq done -1) (seq (setq done 1) (setq i (+ i 1)))))
+                ((or (>= c 128) (and (= c 94) (= first 1))) (setq done -1))
+                ((if (and (= c 91) (< (+ i 1) n)) (= (ptr-read-u8 data (+ i 1)) 58) 0) (setq done -1))
+                (t
+                 (let* ((last c) (step 1))
+                   (seq
+                    (if (if (< (+ i 2) n)
+                            (if (= (ptr-read-u8 data (+ i 1)) 45)
+                                (/= (ptr-read-u8 data (+ i 2)) 93) 0) 0)
+                        (seq (setq last (ptr-read-u8 data (+ i 2))) (setq step 3))
+                      0)
+                    (if (or (>= last 128) (< last c)) (setq done -1)
+                      (while (<= c last)
+                        (seq (nl_ssp_set el c)
+                             (setq c (+ c 1)))))
+                    (setq i (+ i step))
+                    (setq first 0))))))))
+         (if (= done 1) i -1))))
+    (defun nl_ssp_meta_p (c)
+      (or (= c 46) (= c 42) (= c 43) (= c 63) (= c 94) (= c 36)))
+    (defun nl_ssp_quantifier_p (c) (or (= c 42) (= c 43) (= c 63)))
+    ;; Parse one atom at I into EL; the next index, or -1.
+    (defun nl_ssp_atom (pat el data i n fold)
+      (let* ((c (ptr-read-u8 data i)))
+        (cond
+         ((= c 91)
+          (seq (ptr-write-u64 el 16 -1) (nl_ssp_class el data (+ i 1) n)))
+         ((= c 92)
+          (if (>= (+ i 1) n) -1
+            (let* ((d (ptr-read-u8 data (+ i 1))))
+              (if (or (nl_ssp_meta_p d) (= d 91) (= d 93) (= d 92))
+                  (seq (nl_ssp_set el d) (ptr-write-u64 el 16 d) (+ i 2))
+                -1))))
+         ((nl_ssp_meta_p c) -1)
+         (t
+          ;; Only the lead bytes of U+3000..U+9FFF have no case partner.
+          (if (if (= fold 1) (if (>= c 192) (or (< c 227) (> c 233)) 0) 0) -1
+            (seq (nl_ssp_set el c)
+                 (if (>= c 128) (ptr-write-u64 pat 8 (logior (ptr-read-u64 pat 8) 1)) 0)
+                 (ptr-write-u64 el 16 c)
+                 (+ i 1)))))))
+    ;; 1 when no repeated element shares a byte with what may follow it.
+    (defun nl_ssp_greedy_p (pat)
+      (let* ((count (ptr-read-u64 pat 0)) (i 0) (ok 1))
+        (seq
+         (while (< i count)
+           (let* ((el (+ pat (+ 16 (* i 56)))) (j (+ i 1)))
+             (seq
+              (if (= (ptr-read-u64 el 8) 1)
+                  (while (< j count)
+                    (let* ((other (+ pat (+ 16 (* j 56)))) (k 24))
+                      (seq
+                       (while (< k 56)
+                         (seq (if (= (logand (ptr-read-u64 el k) (ptr-read-u64 other k)) 0) 0
+                                (setq ok 0))
+                              (setq k (+ k 8))))
+                       (setq j (if (= (ptr-read-u64 other 0) 1) count (+ j 1))))))
+                0)
+              (setq i (+ i 1)))))
+         ok)))
+    ;; The pattern block of the string word W, or 0.
+    (defun nl_ssp_parse (w fold)
+      (let* ((h (- w 4)) (data (ptr-read-u64 h 24)) (sb (ptr-read-u64 h 8))
+             (n (if (< sb 0) (logand (ptr-read-u64 h 0) 9223372036854775807) sb))
+             (pat (alloc-bytes (+ 16 (* 56 (if (< n 8) n 8))) 8)) (i 0) (count 0))
+        (seq
+         (ptr-write-u64 pat 0 0)
+         (ptr-write-u64 pat 8 0)
+         (if (if (= n 0) 1 (> n 64)) (setq i -1) 0)
+         (while (if (>= i 0) (< i n) 0)
+           (if (>= count 8) (setq i -1)
+             (let* ((el (+ pat (+ 16 (* count 56)))) (min 1) (many 0))
+               (seq
+                (ptr-write-u64 el 24 0) (ptr-write-u64 el 32 0)
+                (ptr-write-u64 el 40 0) (ptr-write-u64 el 48 0)
+                (setq i (nl_ssp_atom pat el data i n fold))
+                (if (if (>= i 0) (< i n) 0)
+                    (let* ((q (ptr-read-u8 data i)))
+                      (if (nl_ssp_quantifier_p q)
+                          (if (if (= q 63) 1
+                                (if (>= (ptr-read-u64 el 16) 128) 1
+                                  (if (< (+ i 1) n)
+                                      (nl_ssp_quantifier_p (ptr-read-u8 data (+ i 1))) 0)))
+                              (setq i -1)
+                            (seq (setq many 1)
+                                 (if (= q 42) (setq min 0) 0)
+                                 (setq i (+ i 1))))
+                        0))
+                  0)
+                (if (if (= fold 1) (>= i 0) 0) (nl_ssp_fold pat el) 0)
+                (ptr-write-u64 el 0 min)
+                (ptr-write-u64 el 8 many)
+                (setq count (+ count 1))))))
+         (ptr-write-u64 pat 0 count)
+         (if (= (logand (ptr-read-u64 pat 8) 1) 1) (if (< sb 0) (setq i -1) 0) 0)
+         (if (< i 0) 0 (if (= (nl_ssp_greedy_p pat) 1) pat 0)))))
+    ;; The end of the match of PAT at P, not past END, or -1.
+    (defun nl_ssp_match (pat data p end)
+      (let* ((count (ptr-read-u64 pat 0)) (el (+ pat 16)) (i 0))
+        (while (< i count)
+          (seq
+           (if (= (ptr-read-u64 el 0) 1)
+               (if (if (>= p end) 1 (= (nl_ssp_has el (ptr-read-u8 data p)) 0))
+                   (seq (setq p -1) (setq i count))
+                 (setq p (+ p 1)))
+             0)
+           (if (if (< i count) (= (ptr-read-u64 el 8) 1) 0)
+               (while (if (< p end) (= (nl_ssp_has el (ptr-read-u8 data p)) 1) 0)
+                 (setq p (+ p 1)))
+             0)
+           (setq el (+ el 56))
+           (setq i (+ i 1))))
+        p))
+    ;; The next character boundary after P; LEN + 1 at the end.
+    (defun nl_ssp_next (data p len mb)
+      (seq
+       (setq p (+ p 1))
+       (if (= mb 1)
+           (while (if (< p len) (= (logand (ptr-read-u8 data p) 192) 128) 0)
+             (setq p (+ p 1)))
+         0)
+       p))
+    ;; The start of the first match at or after P, or -1; its end goes to OUT.
+    (defun nl_ssp_search (pat data p len mb out)
+      (let* ((el (+ pat 16)) (need (ptr-read-u64 el 0)) (lit (ptr-read-u64 el 16))
+             (found -1) (go 1))
+        (seq
+         (while (if (= go 1) (<= p len) 0)
+           (seq
+            (if (= need 1)
+                (if (>= lit 0)
+                    (let* ((hit (nl_gb_fscan data p (- len 1) lit)))
+                      (setq p (if (< hit 0) len hit)))
+                  (while (if (< p len) (= (nl_ssp_has el (ptr-read-u8 data p)) 0) 0)
+                    (setq p (+ p 1))))
+              0)
+            (if (if (= need 1) (>= p len) 0)
+                (setq go 0)
+              (let* ((e (nl_ssp_match pat data p len)))
+                (if (>= e 0)
+                    (seq (ptr-write-u64 out 0 e) (setq found p) (setq go 0))
+                  (setq p (nl_ssp_next data p len mb)))))))
+         found)))
+    ;; Where the match of TRIM that ends at END starts, or END.
+    (defun nl_ssp_trim_end (pat data beg end mb)
+      (if (= (ptr-read-u64 pat 0) 1)
+          (let* ((el (+ pat 16)) (q end) (many (ptr-read-u64 el 8)))
+            (seq
+             (while (if (> q beg) (= (nl_ssp_has el (ptr-read-u8 data (- q 1))) 1) 0)
+               (seq (setq q (- q 1))
+                    (if (= many 0) (setq beg q) 0)))
+             q))
+        (let* ((p beg) (found -1))
+          (seq
+           (while (if (< found 0) (<= p end) 0)
+             (if (= (nl_ssp_match pat data p end) end)
+                 (setq found p)
+               (setq p (nl_ssp_next data p end mb))))
+           (if (< found 0) end found)))))
+    ;; State: +0 subject data, +8 length, +16 multibyte, +24 TRIM block or 0,
+    ;; +32 KEEP-EMPTY, +40 pieces, +48 count, +56 capacity, +64 LINES,
+    ;; +72 last match base (-1: none), +80 its start, +88 its end, +96 match end.
+    (defun nl_ssp_match_set (p base b e)
+      (seq (ptr-write-u64 p 72 base) (ptr-write-u64 p 80 b) (ptr-write-u64 p 88 e)))
+    (defun nl_ssp_push (p beg end)
+      (let* ((n (ptr-read-u64 p 48)) (cap (ptr-read-u64 p 56)) (v (ptr-read-u64 p 40)))
+        (seq
+         (if (= n cap)
+             (let* ((big (alloc-bytes (* cap 32) 8)) (i 0))
+               (seq
+                (while (< i (* n 2))
+                  (seq (ptr-write-u64 big (* i 8) (ptr-read-u64 v (* i 8)))
+                       (setq i (+ i 1))))
+                (setq v big)
+                (ptr-write-u64 p 40 big)
+                (ptr-write-u64 p 56 (* cap 2))))
+           0)
+         (ptr-write-u64 v (* n 16) beg)
+         (ptr-write-u64 v (+ (* n 16) 8) end)
+         (ptr-write-u64 p 48 (+ n 1)))))
+    ;; Trim the piece [BEG, END) and record it.  FINAL marks the piece after
+    ;; the last separator, WHOLE the one that is STRING itself.
+    (defun nl_ssp_emit (p beg end final whole)
+      (let* ((data (ptr-read-u64 p 0)) (trim (ptr-read-u64 p 24))
+             (keep (ptr-read-u64 p 32)) (b beg) (e end))
+        (seq
+         (if (= trim 0) 0
+           (let* ((m (nl_ssp_match trim data beg end)))
+             (seq
+              (if (>= m 0) (seq (nl_ssp_match_set p beg 0 (- m beg)) (setq b m)) 0)
+              (setq e (nl_ssp_trim_end trim data b end (ptr-read-u64 p 16))))))
+         (if (if (= keep 1)
+                 (if (= (ptr-read-u64 p 64) 0) 1
+                   (if (= final 0) 1 (if (> e b) 1 (= (ptr-read-u64 p 8) 0))))
+               (if (> e b) 1 (if (= final 0) (= trim 0) 0)))
+             (if (if (= whole 1) (if (= b beg) (= e end) 0) 0)
+                 (nl_ssp_push p -1 -1)
+               (nl_ssp_push p b e))
+           0))))
+    (defun nl_ssp_loop (p sep)
+      (let* ((data (ptr-read-u64 p 0)) (len (ptr-read-u64 p 8)) (mb (ptr-read-u64 p 16))
+             (next 0) (start 0) (go 1))
+        (seq
+         (while (= go 1)
+           (let* ((s (nl_ssp_search sep data next len mb (+ p 96))))
+             (if (< s 0) (setq go 0)
+               (let* ((e (ptr-read-u64 p 96)) (after (nl_ssp_next data next len mb)))
+                 (seq
+                  (nl_ssp_match_set p 0 s e)
+                  (if (if (= (ptr-read-u64 p 32) 1) 1 (< start s))
+                      (nl_ssp_emit p start s 0 0)
+                    0)
+                  (setq next (if (> after e) after e))
+                  (setq start e)
+                  (if (< start len) 0 (setq go 0)))))))
+         (nl_ssp_emit p start len 1 (if (= start 0) 1 0)))))
+    (defun nl_ssp_chars (data n mb) (if (= mb 1) (nl_string_char_count data n) n))
+    ;; Leave the match data of the last successful match, as `string-match' does.
+    (defun nl_ssp_publish (p env)
+      (let* ((base (ptr-read-u64 p 72)))
+        (if (if (< base 0) 1 (= (ptr-read-u64 p 64) 1)) 0
+          (let* ((data (ptr-read-u64 p 0)) (mb (ptr-read-u64 p 16))
+                 (b (+ base (ptr-read-u64 p 80))) (e (+ base (ptr-read-u64 p 88)))
+                 (start (nl_ssp_chars (+ data base) (- b base) mb))
+                 (end (+ start (nl_ssp_chars (+ data b) (- e b) mb))))
+            (seq
+             (nl_sym_set_w env (ptr-read-u64 (data-addr nl_smd_cache) 8) 3)
+             (nl_sym_set_w env (ptr-read-u64 (data-addr nl_smd_cache) 0)
+                           (nl_imm_int (+ (shl start 31) end))))))))
+    ;; The list of the recorded pieces, built from the last one.
+    (defun nl_ssp_list (p w)
+      (let* ((v (ptr-read-u64 p 40)) (i (ptr-read-u64 p 48)) (data (ptr-read-u64 p 0))
+             (unibyte (if (= (ptr-read-u64 p 16) 1) 0 1)) (list 3))
+        (seq
+         (while (> i 0)
+           (seq
+            (setq i (- i 1))
+            (let* ((b (ptr-read-u64 v (* i 16)))
+                   (s (if (< b 0) w
+                        (nl_string_new (+ data b) (- (ptr-read-u64 v (+ (* i 16) 8)) b)
+                                       unibyte))))
+              (setq list (wf_bytecode_w_cons2 s list)))))
+         list)))
+    (defun nl_ssp_plain_string_p (w)
+      (if (= (logand w 7) 4) (= (ptr-read-u64 (- w 4) 16) 0) 0))
+    ;; A non-ASCII separator needs a multibyte subject.  A folded letter may
+    ;; also match a non-ASCII character (KELVIN SIGN), so needs an ASCII one.
+    (defun nl_ssp_refuse_p (flags mb chars sb)
+      (if (= mb 0) (= (logand flags 1) 1)
+        (if (= (logand flags 2) 2) (/= (logand chars 9223372036854775807) sb) 0)))
+    (defun nl_ssp_run (w sep trim keep lines env)
+      (let* ((h (- w 4)) (sb (ptr-read-u64 h 8))
+             (p (alloc-bytes 112 8)) (mb (if (< sb 0) 0 1)))
+        (if (nl_ssp_refuse_p (logior (ptr-read-u64 sep 8) (if (= trim 0) 0 (ptr-read-u64 trim 8)))
+                             mb (ptr-read-u64 h 0) sb)
+            7
+          (seq
+           (ptr-write-u64 p 0 (ptr-read-u64 h 24))
+           (ptr-write-u64 p 8 (if (= mb 1) sb (logand (ptr-read-u64 h 0) 9223372036854775807)))
+           (ptr-write-u64 p 16 mb)
+           (ptr-write-u64 p 24 trim)
+           (ptr-write-u64 p 32 keep)
+           (ptr-write-u64 p 40 (alloc-bytes 64 8))
+           (ptr-write-u64 p 48 0)
+           (ptr-write-u64 p 56 4)
+           (ptr-write-u64 p 64 lines)
+           (ptr-write-u64 p 72 -1)
+           (nl_ssp_loop p sep)
+           (nl_ssp_publish p env)
+           (nl_ssp_list p w)))))
+    ;; (STRING SEPARATORS KEEP-EMPTY TRIM FOLD LINES): the pieces, or t.
+    (defun nl_split_w (args env)
+      (let* ((w (wf_arg_word args 0)) (sw (wf_arg_word args 1))
+             (tw (wf_arg_word args 3))
+             (fold (if (= (wf_arg_word args 4) 3) 0 1)))
+        (if (if (= (nl_ssp_plain_string_p w) 0) 1
+              (if (/= (logand sw 7) 4) 1
+                (if (= tw 3) 0 (/= (logand tw 7) 4))))
+            7
+          (if (if (= (nl_smd_symbols 0) 0) 1
+                (if (= (nl_smd_plain_p (ptr-read-u64 (data-addr nl_smd_cache) 0)) 0) 1
+                  (= (nl_smd_plain_p (ptr-read-u64 (data-addr nl_smd_cache) 8)) 0)))
+              7
+            (let* ((sep (nl_ssp_parse sw fold))
+                   (trim (if (= tw 3) 0 (nl_ssp_parse tw fold))))
+              (if (if (= sep 0) 1 (if (= tw 3) 0 (= trim 0))) 7
+                (nl_ssp_run w sep trim
+                            (if (= (wf_arg_word args 2) 3) 0 1)
+                            (if (= (wf_arg_word args 5) 3) 0 1)
+                            env)))))))
+    ;; Measure the string word W into T: +0 bytes, +8 chars, +16 multibyte
+    ;; seen, +24 unibyte with a high byte seen.  0 when W is not plain.
+    (defun nl_ssj_add (tally w)
+      (if (= (nl_ssp_plain_string_p w) 0) 0
+        (let* ((h (- w 4)) (sb (ptr-read-u64 h 8))
+               (chars (logand (ptr-read-u64 h 0) 9223372036854775807)))
+          (seq
+           (ptr-write-u64 tally 0 (+ (ptr-read-u64 tally 0) (if (< sb 0) chars sb)))
+           (ptr-write-u64 tally 8 (+ (ptr-read-u64 tally 8) chars))
+           (if (< sb 0)
+               (if (< (nl_gb_hiscan (ptr-read-u64 h 24) 0 chars) chars)
+                   (ptr-write-u64 tally 24 1) 0)
+             (ptr-write-u64 tally 16 1))
+           1))))
+    (defun nl_ssj_copy (dst w)
+      (let* ((h (- w 4)) (sb (ptr-read-u64 h 8))
+             (n (if (< sb 0) (logand (ptr-read-u64 h 0) 9223372036854775807) sb)))
+        (seq (nl_string_copy_bytes (ptr-read-u64 h 24) dst n)
+             (+ dst n))))
+    ;; (LIST SEPARATOR): their concatenation, or t.
+    (defun nl_join_w (args env)
+      (let* ((list (wf_arg_word args 0)) (sw (wf_arg_word args 1))
+             (tally (alloc-bytes 32 8)) (cur list) (ok 1) (count 0))
+        (seq
+         (ptr-write-u64 tally 0 0) (ptr-write-u64 tally 8 0)
+         (ptr-write-u64 tally 16 0) (ptr-write-u64 tally 24 0)
+         (while (if (= ok 1) (= (nl_val_tag cur) 7) 0)
+           (seq (setq ok (nl_ssj_add tally (nl_cons_car_word cur)))
+                (if (if (> count 0) (/= sw 3) 0)
+                    (if (= (nl_ssj_add tally sw) 0) (setq ok 0) 0)
+                  0)
+                (setq count (+ count 1))
+                (setq cur (nl_cons_cdr_word cur))))
+         (if (if (= ok 0) 1 (if (/= cur 3) 1 (if (= (ptr-read-u64 tally 16) 1) (= (ptr-read-u64 tally 24) 1) 0)))
+             7
+           (let* ((mb (ptr-read-u64 tally 16))
+                  (out (nl_string_new 0 (ptr-read-u64 tally 0) (if (= mb 1) 0 1))))
+             (if (= out 0) 7
+               (let* ((dst (ptr-read-u64 (- out 4) 24)) (i 0))
+                 (seq
+                  (setq cur list)
+                  (while (< i count)
+                    (seq (if (if (> i 0) (/= sw 3) 0) (setq dst (nl_ssj_copy dst sw)) 0)
+                         (setq dst (nl_ssj_copy dst (nl_cons_car_word cur)))
+                         (setq cur (nl_cons_cdr_word cur))
+                         (setq i (+ i 1))))
+                  (if (= mb 1) (ptr-write-u64 (- out 4) 0 (ptr-read-u64 tally 8)) 0)
+                  out))))))))
     ;; set-match-data natively: fixnum, marker and nil pairs with an optional
     ;; trailing buffer (GNU search.c Fset_match_data).  `nl_smd_count' answers
     ;; the number of registers times two, plus one when a trailing buffer is

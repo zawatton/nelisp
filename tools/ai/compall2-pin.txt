@@ -462,3 +462,5 @@ nelisp--cc03-scan-fast
 nelisp--cc03-scan-window
 nelisp--cc03-scan-runs
 nelisp--cc03-codes
+nelisp--split-string
+nelisp--join-strings

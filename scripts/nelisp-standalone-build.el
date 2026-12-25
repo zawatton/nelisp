@@ -15603,6 +15603,8 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--var-probe") :word . (nl_var_probe_w args env))
     ((:lit "nelisp--syntax-parse-run") :word . (nl_sp_run_w args env))
     ((:lit "nelisp--syntax-scan-run") :word . (nl_sc_run_w args env))
+    ((:lit "nelisp--split-string") :word . (nl_split_w args env))
+    ((:lit "nelisp--join-strings") :word . (nl_join_w args env))
     ((:lit "set-match-data") :word . (nl_smd_w args env))
     ((:lit "match-data") :word . (nl_md_w args env))
     ((:lit "looking-at") :word . (nl_la_w args env))
@@ -51012,7 +51014,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       / < <= = > >= apply error format funcall make-closure max min nelisp--native-format nelisp-process-call-process
       nelisp-process-start nelisp-process-start-process nl-ffi-call record sort)
     ((2 . 2)
-      nelisp--gb-delete-interval
+      nelisp--join-strings nelisp--gb-delete-interval
       nelisp--hash-set-index nelisp--hash-make nelisp--make-lisp-primitive
       nelisp--region-u8-ref nelisp--region-i64-ref
       narrow-to-region nelisp--gb-column delete-region buffer-substring buffer-substring-no-properties nelisp--gb-char nelisp--gb-move nelisp--gb-reserve nelisp--gb-insert
@@ -51067,6 +51069,8 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--syscall-mount nelisp-thread-spawn nelisp--gb-find-char nelisp--gb-insert-file)
     ((7 . 7)
       nelisp--rx-exec ptr-call syscall-direct nelisp--tp-seek)
+    ((6 . 6)
+      nelisp--split-string)
     ((6 . 7) compare-strings)
     ((8 . 8)
       ptr-call-typed)
@@ -58461,6 +58465,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--var-probe"
     "nelisp--syntax-parse-run"
     "nelisp--syntax-scan-run"
+    "nelisp--split-string" "nelisp--join-strings"
     "nelisp--json-reader" "nelisp--json-writer" "nelisp--json-insert-bytes"
     ;; match state
     "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at" "nelisp--looking-at-p-words" "nelisp--string-match-words"
@@ -60385,6 +60390,11 @@ resolved fine.  Same feature, different answer per entry point."
    "\n;; --- GNU Emacs 31.1 subr.el: string-lines ---\n"
    (nelisp-standalone--vendor-function-source
     "vendor/staged-emacs-lisp/subr.el" 'string-lines)
+   "\n(defalias 'nelisp--string-lines-lisp (symbol-function 'string-lines))\n"
+   "(defun string-lines (string &optional omit-nulls keep-newlines)\n"
+   "  (let ((r (if keep-newlines t\n"
+   "             (nelisp--split-string string \"\\n\" (not omit-nulls) nil nil t))))\n"
+   "    (if (eq r t) (nelisp--string-lines-lisp string omit-nulls keep-newlines) r)))\n"
    ;; This formatter calls the single-line filler when easy-mmode expands
    ;; minor-mode docstrings, so stage the dependency first.
    "\n;; --- GNU Emacs 31.1 subr.el: internal--fill-string-single-line ---\n"
@@ -62446,7 +62456,12 @@ Shared by the reader prelude and the artifact command bootstraps."
             "      (setq pos (+ i n)))\n"
             "    (unless (and omit (= pos (length s))) (setq out (cons (substring s pos) out)))\n"
             "    (nreverse out)))\n"
+            "(defvar split-string-default-separators \"[ \\f\\t\\n\\r\\v]+\")\n"
             "(defun split-string (s &optional sep omit trim)\n"
+            "  (let ((r (nelisp--split-string s (or sep split-string-default-separators)\n"
+            "                                 (and sep (not omit)) trim case-fold-search nil)))\n"
+            "    (if (eq r t) (nelisp--split-string-lisp s sep omit trim) r)))\n"
+            "(defun nelisp--split-string-lisp (s sep omit trim)\n"
             "  (length s)\n"
             "  (when sep (unless (stringp sep) (signal 'wrong-type-argument (list 'stringp sep))))\n"
             "  (unless (stringp s) (signal 'wrong-type-argument (list 'stringp s)))\n"
