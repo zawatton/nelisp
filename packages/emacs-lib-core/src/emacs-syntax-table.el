@@ -780,6 +780,33 @@ Large subjects retain direct reads. Never copy text on an edit tick."
     (vector i depth mindepth open instr incomment scan-style afterq
             last-sexp last-start scstart tok-start quoted-syntax done)))
 
+(declare-function nelisp--syntax-parse-run "ext:nelisp-runtime"
+                  (region ascii scan end n offset targetdepth flags style))
+
+(defun emacs-syntax-table--parse-native
+    (region ascii tbl offset end n scan
+     comment-escape targetdepth stopbefore commentstop)
+  "Like `emacs-syntax-table--parse-interval' without a syntax property.
+The runtime scans and updates SCAN in place; what it does not take is left
+to the Lisp loop."
+  (let ((flags (+ (if comment-escape 1 0) (if stopbefore 2 0)
+                  (cond ((eq commentstop 'syntax-table) 8) (commentstop 4) (t 0))))
+        miss last last-at)
+    ;; The same character reported twice at one index was not recorded; the
+    ;; Lisp loop then takes the rest.
+    (while (and (setq miss (nelisp--syntax-parse-run
+                            region ascii scan end n offset targetdepth flags
+                            'syntax-table))
+                (not (and (eql miss last) (eql (aref scan 0) last-at))))
+      (setq last miss last-at (aref scan 0))
+      ;; A character missing from the code cache; this records it.
+      (emacs-syntax-table--parse-code tbl ascii miss nil))
+    (if (or (aref scan 13) (>= (aref scan 0) end))
+        scan
+      (emacs-syntax-table--parse-interval
+       region ascii tbl nil offset end n scan
+       comment-escape targetdepth stopbefore commentstop))))
+
 (defvar emacs-syntax-table--parse-roots nil
   "Live objects for the dynamically active partial parse.")
 
@@ -906,10 +933,17 @@ nesting, escapes and continuation states use the raw syntax flag bits."
             (setq region (aset roots 1 (string-as-unibyte region)))))
         (aset scan 0 (- i offset)))
       (setq scan (aset roots 2
-                       (emacs-syntax-table--parse-interval
-                        region ascii tbl syntax-property offset
-                        (- (min property-end region-end) offset) (- n offset) scan
-                        comment-escape targetdepth stopbefore commentstop)))
+                       (if (and (null syntax-property)
+                                (or (null targetdepth) (integerp targetdepth))
+                                (fboundp 'nelisp--syntax-parse-run))
+                           (emacs-syntax-table--parse-native
+                            region ascii tbl offset
+                            (- (min property-end region-end) offset) (- n offset) scan
+                            comment-escape targetdepth stopbefore commentstop)
+                         (emacs-syntax-table--parse-interval
+                          region ascii tbl syntax-property offset
+                          (- (min property-end region-end) offset) (- n offset) scan
+                          comment-escape targetdepth stopbefore commentstop))))
       (setq i (+ offset (aref scan 0))))
     (let ((tok-start (aref scan 11))
           (stop-pos (or (aref scan 13) (max from to))))

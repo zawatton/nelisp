@@ -15603,6 +15603,8 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--json-writer") :word . (nl_json_writer_w args env))
     ((:lit "nelisp--json-insert-bytes") :word . (nl_json_insert_bytes_w args env))
     ((:lit "nelisp--gb-find-nonascii") :word . (nl_gb_nonascii_w args env))
+    ((:lit "nelisp--syntax-parse-run") :word . (nl_sp_run_w args env))
+    ((:lit "nelisp--syntax-scan-run") :word . (nl_sc_run_w args env))
     ((:lit "set-match-data") :word . (nl_smd_w args env))
     ((:lit "match-data") :word . (nl_md_w args env))
     ((:lit "looking-at") :word . (nl_la_w args env))
@@ -51002,7 +51004,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((3 . 6)
       nelisp--native-subr-create)
     ((4 . 4)
-      nelisp--tp-span nelisp--pbkdf2-sha256 nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count nelisp--gb-replace-plain)
+      nelisp--syntax-scan-run nelisp--tp-span nelisp--pbkdf2-sha256 nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count nelisp--gb-replace-plain)
     ((4 . many)
       make-byte-code)
     ((5 . 5)
@@ -51012,6 +51014,8 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((6 . 7) compare-strings)
     ((8 . 8)
       ptr-call-typed)
+    ((9 . 9)
+      nelisp--syntax-parse-run)
     )
   "Reader builtin min/max contracts, checked before any operand access.
 Public contracts follow GNU Emacs 31.1 `func-arity'; private contracts describe
@@ -58398,6 +58402,8 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--gb-char" "nelisp--gb-move" "nelisp--gb-reserve" "nelisp--gb-insert" "nelisp--gb-delete"
     "nelisp--gb-substring" "nelisp--gb-find-char" "nelisp--gb-count-nl" "nelisp--gb-overwrite" "nelisp--gb-insert-file"
     "nelisp--gb-find-nonascii"
+    "nelisp--syntax-parse-run"
+    "nelisp--syntax-scan-run"
     "nelisp--json-reader" "nelisp--json-writer" "nelisp--json-insert-bytes"
     ;; match state
     "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at" "nelisp--looking-at-p-words" "nelisp--string-match-words"
