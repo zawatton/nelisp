@@ -5414,6 +5414,7 @@
                    0))
               0
             (nl_imm_int (+ start 1))))))
+    ;; R is the untagged record address.
     ;; N repetitions, each from the end of the one before.  Point is restored
     ;; when one fails; the match data keeps the last success, as GNU's does.
     ;; With NOERROR nil the reference repeats the search and signals.
