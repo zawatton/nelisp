@@ -546,6 +546,9 @@ under two tables that agree on ASCII."
 (defvar nlre--nat-canon-eqv nil
   "Equivalence table of the case table while compiling a canon program.")
 
+(defvar nlre--nat-canon-backref nil
+  "Non-nil when the canon program being compiled has a back reference.")
+
 (defvar nlre--nat-canon-last nil
   "[TRANSLATION REGEXP (PROGRAM . GROUPS) GENERATION SYNTAX-TABLE EPOCH].
 The last program prepared for a case table other than the built-in one; the
@@ -4422,8 +4425,11 @@ and lower classes need translation in the matcher, so they decline."
                              (cons (nth 1 node) others)))
         node)))
    ((eq (car node) :set)
+    ;; GNU: under a translation [:upper:] and [:lower:] both match a
+    ;; character of either case.
     (when (or (memq 'upper (nth 3 node)) (memq 'lower (nth 3 node)))
-      (nlre--nat-decline :canon-class))
+      (setq node (copy-sequence node))
+      (setcar (nthcdr 3 node) (append '(upper lower) (nth 3 node))))
     (let ((ranges (nth 2 node)) (more nil))
       (dolist (range ranges)
         (let ((c (car range)))
@@ -4438,7 +4444,10 @@ and lower classes need translation in the matcher, so they decline."
             (when (nthcdr 4 copy) (setcar (nthcdr 4 copy) nil))
             copy)
         node)))
-   ((eq (car node) :backref) (nlre--nat-decline :canon-backref))
+   ((eq (car node) :backref)
+    ;; The matcher compares the two captures through the case table.
+    (setq nlre--nat-canon-backref t)
+    node)
    (t (cons (nlre--nat-canon-ast (car node))
             (nlre--nat-canon-ast (cdr node))))))
 
@@ -4458,7 +4467,11 @@ and lower classes need translation in the matcher, so they decline."
                 (nelisp-casetab--get-extra-slot (current-case-table) 2))
                (nlre--nat-allow-syn t)
                (nlre--nat-allow-cls t)
+               (nlre--nat-canon-backref nil)
                (program (and nlre--nat-canon-eqv (nlre--nat-compile regexp nil))))
+          (when (and program nlre--nat-canon-backref)
+            ;; Flag 131072, in byte 2 of the little-endian flags word.
+            (aset program 10 (logior (aref program 10) 2)))
           (when (>= (hash-table-count nlre--nat-canon-cache) 500)
             (clrhash nlre--nat-canon-cache))
           (setq entry (vector translation (copy-sequence regexp)

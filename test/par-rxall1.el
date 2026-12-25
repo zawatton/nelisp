@@ -213,3 +213,59 @@
           (prin1 (list 'subject regexp (length subject) start
                        (string-match regexp subject start) (match-data t)))
           (terpri))))))
+
+;; Backtracking far past the small stacks, and past GNU's limit.
+(dolist (regexp '("\\`\\(a\\|b\\)*c" "\\`\\(?:a\\|b\\)*?c" "\\`\\(a\\|ab\\)+\\'"))
+  (dolist (size '(10 30000 200000))
+    (let ((subject (make-string size ?a)))
+      (with-temp-buffer
+        (insert subject)
+        (goto-char 1)
+        (prin1 (list 'long regexp size
+                     (condition-case err
+                         (progn (string-match "zz" "a") (and (string-match regexp subject) (match-end 0)))
+                       (error (cadr err)))
+                     (condition-case err (re-search-forward regexp nil t) (error (cadr err)))
+                     (progn (goto-char 1)
+                            (condition-case err (looking-at regexp) (error (cadr err))))))
+        (terpri)))))
+
+;; `syntax-table' properties which change along the subject, propertized
+;; lazily while the match runs, with the variable on and off.
+(with-temp-buffer
+  (dotimes (_ 200) (insert "foo-bar_baz qux, "))
+  (setq-local syntax-propertize-function
+              (lambda (start end)
+                (goto-char start)
+                (while (search-forward "-" end t)
+                  (put-text-property (1- (point)) (point) 'syntax-table '(2)))))
+  (dolist (lookup '(t nil t))
+    (setq-local parse-sexp-lookup-properties lookup)
+    (dolist (regexp '("\\(?:\\w+ ?\\)+," "\\<\\w+\\>" "\\bbar" "\\_<[a-z_-]+\\_>" "\\sw+\\s-" "\\W\\w"))
+      (dolist (position (list 1 1200 (point-max)))
+        (goto-char position)
+        (prin1 (list 'prop lookup regexp position (re-search-forward regexp nil t)
+                     (progn (goto-char position) (re-search-backward regexp nil t))
+                     (progn (goto-char position) (looking-at regexp))))
+        (terpri)))
+    (remove-text-properties 1 (point-max) '(syntax-table nil))
+    (syntax-ppss-flush-cache 1)))
+
+;; A custom case table with back references and the upper and lower classes.
+(with-temp-buffer
+  (insert "qA aQ AA qq Zz 12 éÉ q")
+  (let ((table (copy-case-table (standard-case-table))))
+    (set-case-syntax-pair ?A ?q table)
+    (with-case-table table
+      (dotimes (_ 3)
+        (dolist (regexp '("\\(a\\)\\1" "\\(.\\)\\1" "[[:upper:]]+" "[[:lower:]A]+" "[^[:upper:] ]+" "\\([[:upper:]]\\)\\1"))
+          (dolist (case-fold-search '(t nil))
+            (par-rxall1-both regexp)
+            (set-match-data '(1 1))
+            (prin1 (list 'canon regexp (string-match regexp (buffer-string)) (match-data t)
+                         (progn (goto-char 1) (looking-at regexp))))
+            (terpri)))))))
+
+;; Calls the native leaves declined and Lisp answered (none allowed).
+(prin1 (list 'lisp-route (if (fboundp 'nelisp--debug-switch) (nelisp--debug-switch 87) 0)))
+(terpri)
