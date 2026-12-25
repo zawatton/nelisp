@@ -11,7 +11,7 @@ nelisp--jse - Deleted: the native JSON reader and writer replace it.
 nelisp--json-parse-fast - Deleted: the native JSON reader and writer replace it.
 nelisp--json-serialize-fast - Deleted: the native JSON reader and writer replace it.
 string-match-p nelisp--string-match-p-words The predicate is a C-level builtin; its Lisp body keeps its own row (nlre--string-match-p-entry).
-run-hooks  # native builtin (lane editcore)
-run-hook-with-args  # native builtin (lane editcore)
-run-hook-with-args-until-success  # native builtin (lane editcore)
-run-hook-with-args-until-failure  # native builtin (lane editcore)
+run-hooks nelisp--run-hooks The hook runner is a native builtin.
+run-hook-with-args nelisp--run-hook-with-args The hook runner is a native builtin.
+run-hook-with-args-until-success nelisp--run-hook-until-success The hook runner is a native builtin.
+run-hook-with-args-until-failure nelisp--run-hook-until-failure The hook runner is a native builtin.
