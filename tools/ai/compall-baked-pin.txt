@@ -14,7 +14,6 @@ window-list-1
 all-completions
 emacs-minibuffer-builtins--completion-result
 emacs-minibuffer-builtins--plain-list-completions
-string-match-p
 emacs-minibuffer-builtins--try-plain-list
 file-attributes
 file-directory-p
