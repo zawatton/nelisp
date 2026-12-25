@@ -955,11 +955,182 @@
              (object_kind (if (= (sexp-name-eq object "alist") 1) 3
                             (if (= (sexp-name-eq object "plist") 1) 4 2)))
              (array_kind (if (= (sexp-name-eq array "list") 1) 1 0))
-             (frame -1) (kind 0) (depth 0) (phase 0) (done 0))
+             (frame -1) (kind 0) (depth 0) (phase 0) (done 0)
+             (vfalse (nl_vector_slot_word (ptr-read-u64 roots 16) 3))
+             (vnull (nl_vector_slot_word (ptr-read-u64 roots 16) 2))
+             (data 0) (pos 0) (lim 0) (slots 0) (count 0) (cap 0) (cache 0)
+             (c 0) (q 0) (start 0) (e 0) (n 0) (word 0) (entry 0)
+             (old 0) (i 0) (same 0) (neg 0) (m 0) (digits 0) (d 0) (nk 0) (tail 0))
         (seq
          (while (and (= done 0) (= (ptr-read-u64 p 40) 0))
            (let* ((value 0))
              (seq
+              ;; Token scan.  The loop below contains no call, so the compiler
+              ;; keeps its most used variables in registers (Doc 224 CG3).  It
+              ;; consumes only well formed tokens which need no allocation:
+              ;; white space, commas, container openings, small integers,
+              ;; literals and cached keys.  Anything else ends the loop with
+              ;; the cursor at the start of the token, and the general step
+              ;; below handles it, including every error.
+              (if (>= frame 0)
+                  (seq
+                   ;; This call also keeps the set up and the loop from being
+                   ;; planned as one region, so the loop gets its own registers.
+                   (nl_json_read_poll p)
+                   (setq data (ptr-read-u64 p 64))
+                   (setq pos (ptr-read-u64 p 32))
+                   (setq lim (ptr-read-u64 p 8))
+                   (if (< (ptr-read-u64 p 16) lim) (setq lim (ptr-read-u64 p 16)) 0)
+                   (setq slots (nl_json_read_slots p))
+                   (setq count (ptr-read-u64 p 48))
+                   (setq cap (ptr-read-u64 p 56))
+                   (setq cache (ptr-read-u64 roots 48))
+                   (setq cache (if (= cache 3) 0 (+ cache 2)))
+                   (setq c 0)
+                   ;; A negative C ends the loop: one variable less to keep.
+                   (while (>= c 0)
+                     (seq
+                      (setq c (if (< pos lim) (ptr-read-u8 data pos) 0))
+                      (cond
+                       ((<= c 32)
+                        (if (or (= c 32) (= c 10) (= c 9) (= c 13))
+                            (setq pos (+ pos 1))
+                          (setq c -1)))
+                       ((= phase 2)
+                        (if (= c 44)
+                            (seq (setq pos (+ pos 1))
+                                 (setq phase (if (< kind 2) 0 1)))
+                          (setq c -1)))
+                       ((= phase 1)
+                        ;; A key already in the cache, followed by a colon.
+                        (if (and (= c 34) (> kind 2) (/= cache 0) (< count cap))
+                            (seq (setq c -1) (seq
+                               (setq start (+ pos 1)) (setq e (+ pos 1)) (setq q 0)
+                               (while (and (= q 0) (<= (+ e 8) lim))
+                                 (let* ((w (ptr-read-u64 data e)))
+                                   (seq
+                                    (setq q
+                                          (logand -9187201950435737472
+                                                  (logior (logior w (- w 2314885530818453536))
+                                                          (logior (- (logxor w 2459565876494606882) 72340172838076673)
+                                                                  (- (logxor w 6655295901103053916) 72340172838076673)))))
+                                    (if (= q 0) (setq e (+ e 8)) 0))))
+                               (if (/= q 0)
+                                   (seq
+                                    (if (= (logand q 4294967295) 0)
+                                        (seq (setq q (shr q 32)) (setq e (+ e 4))) 0)
+                                    (if (= (logand q 65535) 0)
+                                        (seq (setq q (shr q 16)) (setq e (+ e 2))) 0)
+                                    (if (= (logand q 255) 0) (setq e (+ e 1)) 0))
+                                 0)
+                               (if (and (/= q 0) (= (ptr-read-u8 data e) 34)
+                                        (<= (+ start 8) lim))
+                                   (seq
+                                     (setq n (- e start))
+                                     (setq word (logand (ptr-read-u64 data start)
+                                                        (if (< n 8) (- (shl 1 (* n 8)) 1) -1)))
+                                     (setq entry (+ cache (* (logand (+ (shr (* word 2654435761) 24) n) 63) 24)))
+                                     (if (= (ptr-read-u64 entry 8) (+ (shl n 2) 1))
+                                         (seq (seq
+                                            (setq old (+ data (sar (ptr-read-u64 entry 0) 2)))
+                                            (setq i 0) (setq same 1)
+                                            (if (<= n 8)
+                                                (if (= (logand (ptr-read-u64 old 0)
+                                                               (if (< n 8) (- (shl 1 (* n 8)) 1) -1))
+                                                       word)
+                                                    0 (setq same 0))
+                                              (seq
+                                               (while (and (= same 1) (< (+ i 8) n))
+                                                 (if (= (ptr-read-u64 old i) (ptr-read-u64 (+ data start) i))
+                                                     (setq i (+ i 8))
+                                                   (setq same 0)))
+                                               (if (= (ptr-read-u64 old (- n 8)) (ptr-read-u64 data (- e 8)))
+                                                   0 (setq same 0))))
+                                            (setq q (+ e 1))
+                                            (while (and (< q lim)
+                                                        (seq (setq c (ptr-read-u8 data q))
+                                                             (or (= c 32) (= c 10) (= c 9) (= c 13))))
+                                              (setq q (+ q 1)))
+                                            (setq c -1)
+                                            (if (and (= same 1) (< q lim) (= (ptr-read-u8 data q) 58))
+                                                (seq
+                                                 (ptr-write-u64 slots (* count 8) (ptr-read-u64 entry 16))
+                                                 (setq count (+ count 1))
+                                                 (setq pos (+ q 1))
+                                                 (setq phase 0)
+                                                 (setq c 0))
+                                              0)))
+                                       0))
+                                 0)))
+                          (setq c -1)))
+                       ((>= count cap) (setq c -1))
+                       ((or (= c 45) (< (logand (- c 48) 255) 10))
+                        ;; An integer of at most 18 digits.
+                        (seq (seq
+                           (setq neg (if (= c 45) 1 0)) (setq m 0) (setq digits 0)
+                           (setq q (+ pos neg))
+                           (setq c (if (< q lim) (- (ptr-read-u8 data q) 48) -1))
+                           (while (and (< (logand c 255) 10) (< digits 18))
+                             (seq (setq m (+ (* m 10) c))
+                                  (setq digits (+ digits 1))
+                                  (setq q (+ q 1))
+                                  ;; No digit may follow a leading zero.
+                                  (if (= m 0) (setq digits 18) 0)
+                                  (setq c (if (< q lim) (- (ptr-read-u8 data q) 48) -1))))
+                           (setq c (+ c 48))
+                           (if (and (> digits 0) (< q lim)
+                                    (or (= c 44) (= c 93) (= c 125) (= c 32) (= c 10)))
+                               (seq
+                                (ptr-write-u64 slots (* count 8)
+                                               (+ (shl (if (= neg 1) (- 0 m) m) 2) 1))
+                                (setq count (+ count 1))
+                                (setq pos q)
+                                (setq phase 2)
+                                (setq c 0))
+                             (setq c -1)))))
+                       ((or (= c 91) (= c 123))
+                        ;; Open a container which has at least one element.
+                        (seq (seq
+                           (setq nk (if (= c 91) array_kind object_kind))
+                           (setq q (+ pos 1))
+                           (while (and (< q lim)
+                                       (seq (setq c (ptr-read-u8 data q))
+                                            (or (= c 32) (= c 10) (= c 9) (= c 13))))
+                             (setq q (+ q 1)))
+                           (if (and (< q lim) (< depth 10000)
+                                    (/= c (if (< nk 2) 93 125)))
+                               (seq
+                                (ptr-write-u64 slots (* count 8)
+                                               (+ (+ (shl (+ frame 1) 5) (shl kind 2)) 1))
+                                (setq frame count)
+                                (setq count (+ count 1))
+                                (setq depth (+ depth 1))
+                                (setq kind nk)
+                                (setq phase (if (< nk 2) 0 1))
+                                (setq pos q)
+                                (setq c 0))
+                             (setq c -1)))))
+                       ((or (= c 116) (= c 102) (= c 110))
+                        (setq q (+ pos (if (= c 102) 5 4)))
+                        (if (< q lim)
+                            (seq
+                              (setq tail (ptr-read-u32 data (+ pos 1)))
+                              (setq d (ptr-read-u8 data q))
+                              (if (and (or (= d 44) (= d 125) (= d 93) (= d 32) (= d 10))
+                                       (if (= c 102) (= tail 1702063201)
+                                         (= (logand tail 16777215) (if (= c 116) 6649202 7105653))))
+                                  (seq
+                                   (ptr-write-u64 slots (* count 8)
+                                                  (if (= c 116) 7 (if (= c 102) vfalse vnull)))
+                                   (setq count (+ count 1))
+                                   (setq pos q)
+                                   (setq phase 2))
+                                (setq c -1)))
+                          (setq c -1)))
+                       (t (setq c -1)))))
+                   (ptr-write-u64 p 32 pos)
+                   (ptr-write-u64 p 48 count))
+                0)
               (if (= phase 2)
                   (let* ((c (nl_json_read_space p)))
                     (if (= c (nl_json_read_stop kind))
