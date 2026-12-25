@@ -266,6 +266,29 @@
                          (progn (goto-char 1) (looking-at regexp))))
             (terpri)))))))
 
+;; Buffer searches under a custom case table (program flag of the canonical
+;; table), with a back reference and without one.
+(with-temp-buffer
+  (insert "zz qA Aq qq aa \u00e9\u00c9 xqx ")
+  (let ((table (copy-case-table (standard-case-table))))
+    (set-case-syntax-pair ?A ?q table)
+    (with-case-table table
+      (let ((case-fold-search t))
+        (dotimes (_ 3)
+          (dolist (regexp '("\\(a\\)\\1" "\\(.\\)x\\1" "aa" "a[ x]" "\\_<q+\\_>"))
+            (goto-char (point-min))
+            (let (hits)
+              (while (re-search-forward regexp nil t)
+                (push (list (match-beginning 0) (match-end 0)) hits))
+              (prin1 (list 'canon-forward regexp hits)))
+            (terpri)
+            (goto-char (point-max))
+            (let (hits)
+              (while (re-search-backward regexp nil t)
+                (push (list (match-beginning 0) (match-end 0)) hits))
+              (prin1 (list 'canon-backward regexp hits)))
+            (terpri)))))))
+
 ;; Calls the native leaves declined and Lisp answered (none allowed).
 ;; Worker 5: one case per closed path.
 (defun par-rxall1-w5 (tag &rest values) (prin1 (cons tag values)) (terpri))
@@ -369,6 +392,203 @@
         (goto-char 1)
         (prin1 (list 'table re (re-search-forward re nil t) (match-data t)))
         (terpri)))))
+
+;; A sample of the regexp literals of the Emacs Lisp sources (every 91st of
+;; 18,242), so that the two counters below cover ordinary expressions.
+(dolist (regexp '("\0\10[index\0\10]"
+                  "\n\\'"
+                  "   \\[forms-last-record]:last"
+                  " *-I"
+                  " *\\(%s+\\.\\)?%s+[?!]? *\\(([^()]*)\\)? +="
+                  " *join text*"
+                  " *vc-git-prepare-patch*"
+                  " [%c]     %s"
+                  " as part of outline - rectify? "
+                  "\"\\(([a-z0-9-]+)[ \n][^\"]\\{1,80\\}\\)\""
+                  "#+call: "
+                  "%% -*- latex-run-command: %s -*-\n"
+                  "%\\([[:xdigit:]][[:xdigit:]]\\)"
+                  "%s- [%s] %s"
+                  "&=?"
+                  "&U*'"
+                  "&g+-"
+                  "&u*!"
+                  "(+ A2 100\15\2"
+                  "* C-p"
+                  "***************\n*** "
+                  "*Browse Widget*"
+                  "*ERT Backtrace*"
+                  "*Improper logarithmic unit"
+                  "*Modulo factorization not yet implemented"
+                  "*Positions*"
+                  "*Too many weekend days"
+                  "*edebug*"
+                  "*markdown-ts-convert errors*"
+                  "*vc-bzr : %s*"
+                  "+9"
+                  "+p"
+                  "-*-Courier New-bold-r-*-*-12-*-*-*-c-*-iso8859-1"
+                  "--\\(>\\)?"
+                  "-adobe-courier-bold-r-normal--*-140-*-*-m-*-iso8859-1"
+                  "-schumacher-clean-medium-r-normal--8-*-*-*-c-80-iso8859-1"
+                  ".*\\( \\(.+\\)\\)$"
+                  ".\\c^"
+                  "/\\(.:.*\\)$"
+                  "/etc/grid-security/certificates/*.crl.pem"
+                  "492892159375*10^(-11) ml"
+                  ":\\([0-9]+\\)\\(,\\([0-9]+\\)\\)?\\([ac]\\)\15?$"
+                  ";[ \11]*\\(%\\)"
+                  "<[ \11\15\n]*"
+                  "=?"
+                  "?\\N{%s}"
+                  "@\\(mixin\\|include\\)"
+                  "Abort game? "
+                  "BEGIN_\\S-+"
+                  "C-u C-c *"
+                  "Copy %s to %s? "
+                  "E-?"
+                  "FIXME?"
+                  "First line not a complete sentence.  Add RET here?"
+                  "HQqrwlntvfab/T/e*d/z?s"
+                  "Image[%s]"
+                  "Is this is a macOS 10.0 or later system?"
+                  "Last window the `*Apropos*' buffer was displayed in."
+                  "No %s buffer; use \\[help-for-help] first"
+                  "O+"
+                  "Passive mode:? "
+                  "Put C++ style \"::\" on one line (scope-operator)"
+                  "Sign? "
+                  "Teile?"
+                  "Undo all commands in folder? "
+                  "Visit attachment `%s' in Dired? "
+                  "Y*'"
+                  "[\n|]"
+                  "[ \11\15\n]*[\"']"
+                  "[ \11]*<!--"
+                  "[ \11]*\\(package\\)\\s-"
+                  "[ \n\15\11]"
+                  "[%3d]"
+                  "['`][a-z][ \11]*"
+                  "[, \11\15\n}]"
+                  "[-] "
+                  "[0-9]+"
+                  "[:alpha:]"
+                  "[?]"
+                  "[Hit return to confirm] "
+                  "[[#`]"
+                  "[\\\"]"
+                  "[^ \11\15\n]"
+                  "[^-/0-9]"
+                  "[^\\\"]%\\|\n\\|\\'"
+                  "[_[:alpha:]]"
+                  "[architecture name]"
+                  "[execute in %s]:"
+                  "[no series]"
+                  "[unknown %s]"
+                  "\\$\\|\\\\[([]\\|^[ \11]*\\\\begin{[A-Za-z0-9*]+}"
+                  "\\(#\\(?:[[:xdigit:]][[:xdigit:]]\\)\\{3,4\\}\\b\\)"
+                  "\\(.*\\)\n\\(.*\\)"
+                  "\\(:\\([0-9]\\{2\\}\\)\\)?"
+                  "\\(?://+\\|/\\*+\\)\\s *"
+                  "\\(?:\\s-\\|\n\\)+"
+                  "\\(To:\\)\\(..............\\)"
+                  "\\([-a-zA-Z]\\)'O"
+                  "\\([0-9]\\)`\\([0-9]\\)"
+                  "\\([^\11 ]+\\)"
+                  "\\(\\(\\(interface\\|virtual\\)\\s-+\\)?\\<class\\>\\)\\|"
+                  "\\(\\<begin\\>\\)\\|\\(\\<end\\>\\)\\|\\(\\<if\\>\\)\\|\\(\\<assert\\>\\)"
+                  "\\(\\S-+\\)[ \11]*$"
+                  "\\(\\b[a-zA-Z0-9`_$]\\|\\]\\)"
+                  "\\(^@node\\).*\n"
+                  "\\(component[ \11\n\15\f]+\\)?\\(\\w+\\)"
+                  "\\(struct\\|union\\|enum\\)\\s "
+                  "\\*fontification"
+                  "\\.Xdefaults\\'"
+                  "\\.\\(bat\\|cmd\\)\\'"
+                  "\\.dtd\\'"
+                  "\\.l\\'"
+                  "\\.s\\(v\\|iv\\|ieve\\)\\'"
+                  "\\.xls"
+                  "\\<dnl\\>"
+                  "\\<table-with-cache-buffer\\>"
+                  "\\?[-imsx]+[:)]"
+                  "\\SEG"
+                  "\\[\\(%s\\)\\]"
+                  "\\[quit-window] to quit; \\[describe-mode] for help"
+                  "\\\\[][]\\|"
+                  "\\\\`{i}"
+                  "\\_<.*\\_>"
+                  "\\`\n"
+                  "\\`--\\(resign\\|addsign\\)\\'"
+                  "\\`/tmp/Re\\|/draft\\'"
+                  "\\`M-x "
+                  "\\`[.]?#\\|\\`[.][.]?\\'"
+                  "\\`\\([0-9]+\\) \\(.*\\)"
+                  "\\`\\*Finder.*\\*\\'"
+                  "\\`calc-."
+                  "\\`mouse-1': go to beginning\n"
+                  "\\`x86_64"
+                  "\\backsimeq"
+                  "\\bis[^_]"
+                  "\\cite[][]{%l}"
+                  "\\glossary{*}"
+                  "\\s-"
+                  "\\s-+\\([^ =\n\15]+\\)="
+                  "\\sh"
+                  "\\supsetneqq"
+                  "\\|=>"
+                  "\\|^Output written on .*"
+                  "^\15*200"
+                  "^ *\\|%s"
+                  "^#[ \11]*\\(?:import\\|include\\)[ \11]*\\(<[^>\"\n]*>?\\)"
+                  "^([a-z]+   [A-Z]*"
+                  "^-]:?;}=*/%&|,<>!@+"
+                  "^200 \\(PORT\\|Port\\) \\|^331 \\|^150 \\|^350 \\|^[0-9]+ bytes \\|"
+                  "^====\\(.?\\)\15?$"
+                  "^CLIENTINFO\\(\\s-*\\|\\s-+.*\\)$"
+                  "^Message-ID:"
+                  "^W: "
+                  "^[ \11]*#\\+end_comment"
+                  "^[-+]?[0-9]+$"
+                  "^[A-Z]"
+                  "^[^:]+:"
+                  "^\\(% \\|\\)"
+                  "^\\([^\n\15]*\\)\\s-*="
+                  "^\\(\\*\\*\\)+ "
+                  "^\\*+[ \11]+\\(%s\\)\\(?:[ \11]\\|$\\)"
+                  "^\\\\[sb][a-z]*{.*}\\s-*$\\|"
+                  "^\\s-*\\(?:\\w-?\\)+:\\(\\s-*\\).*;"
+                  "^\\s-*attribute\\s-+\\w+\\s-+of\\s-+\\(\\w+\\(,\\s-*\\w+\\)*\\)\\s-*:"
+                  "^_l"
+                  "^dumb"
+                  "^mips-[^-]*-osf1"
+                  "^w"
+                  "a?`"
+                  "by\\|with\\|that\\|its"
+                  "csh$\\|csh.exe$"
+                  "else\\b\\([^_]\\|\\'\\)"
+                  "footnotes?"
+                  "highlights\\.scm\\'"
+                  "ipconfig\\'"
+                  "ln+1"
+                  "o`?"
+                  "r?bash2?"
+                  "smbclient [%s\\%s]"
+                  "type \\[vc-next-action] to merge in changes"
+                  "w+-"
+                  "{.+?}"
+                  "}\\|\\<\\(if\\|else\\)\\>"
+                  ))
+  (dolist (case-fold-search '(nil t))
+    (prin1 (list 'corpus regexp
+                 (condition-case err
+                     (list (string-match regexp "(defun foo (a b) \"Doc.\" 12 #x1F) ;; x\n")
+                           (with-temp-buffer
+                             (insert "(defun foo (a b) 12)\n;; see `bar' http://x.y/z\n")
+                             (goto-char (point-min))
+                             (re-search-forward regexp nil t)))
+                   (error (car err)))))
+    (terpri)))
 
 (prin1 (list 'lisp-route (if (fboundp 'nelisp--debug-switch) (nelisp--debug-switch 87) 0)))
 (terpri)

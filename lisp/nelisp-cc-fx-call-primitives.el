@@ -4755,7 +4755,7 @@
     ;; 1 when the per-run state of PROGRAM-DATA's tables is ready in CAPS.
     (defun nl_rx_tables_ready (env program-data caps)
       (seq
-       (if (= (logand (m5_rx_w program-data 2) 262144) 0) 0
+       (if (= (logand (m5_rx_w program-data 2) 524288) 0) 0
          (let* ((memo (nl_la_value env 9))
                 (kept (ptr-read-u64 (data-addr nl_smd_cache) 616)))
            (if (/= kept 3)
@@ -4858,23 +4858,25 @@
                                    folded ring env)
             (let* ((len (m5_strlen regexp)) (slen (m5_strlen spaces))
                    (multibyte (if (= (m5_unibyte_tag_p (nl_val_tag regexp)) 0) 1 0)))
-              ;; Raw bytes of a unibyte SPACES need recoding in a multibyte
-              ;; pattern: Lisp does that.
-              (if (if (= multibyte 1)
-                      (if (= (m5_unibyte_tag_p (nl_val_tag spaces)) 0) 0
-                        (= (nl_gb_ascii_p (nl_bi_strptr spaces) 0 slen) 0))
-                    0) 0
-                (if (if (> len 32768) 1 (> slen 1024)) 0
-                  (let* ((full (nl_rxc_spaces (nl_bi_strptr regexp) len
-                                              (nl_bi_strptr spaces) slen 0))
-                         (arena (if (> full 32768) 0
-                                  (nl_rx_compile_arena
-                                   (+ (nl_rxc_arena_bytes full) (+ 128 full))))))
-                    (if (= arena 0) 0
-                      (let* ((src (+ arena (+ (nl_rxc_arena_bytes full) 128))))
-                        (seq (nl_rxc_spaces (nl_bi_strptr regexp) len
-                                            (nl_bi_strptr spaces) slen src)
-                             (nl_rx_compile_bytes regexp src full folded ring env))))))))))))
+              ;; Raw bytes of a unibyte SPACES are recoded for a multibyte
+              ;; pattern.  The arena grows with the pattern and SPACES.
+              (let* ((recode (if (= multibyte 1)
+                                 (if (= (m5_unibyte_tag_p (nl_val_tag spaces)) 0) 0
+                                   (if (= (nl_gb_ascii_p (nl_bi_strptr spaces) 0 slen) 0) 1 0))
+                               0))
+                     (rlen (if (= recode 1) (nl_rxc_recode (nl_bi_strptr spaces) slen 0) slen))
+                     (full (nl_rxc_spaces (nl_bi_strptr regexp) len
+                                          (nl_bi_strptr spaces) rlen 0))
+                     (arena (nl_rx_compile_arena
+                             (+ (nl_rxc_arena_bytes full) (+ 128 (+ full rlen))))))
+                (if (= arena 0) 0
+                  (let* ((src (+ arena (+ (nl_rxc_arena_bytes full) 128)))
+                         (sp (if (= recode 1) (+ src full) (nl_bi_strptr spaces))))
+                    (seq (if (= recode 1)
+                             (nl_rxc_recode (nl_bi_strptr spaces) slen sp)
+                           0)
+                         (nl_rxc_spaces (nl_bi_strptr regexp) len sp rlen src)
+                         (nl_rx_compile_bytes regexp src full folded ring env))))))))))
     ;; Compile the N bytes at SRC, the text REGEXP stands for.
     (defun nl_rx_compile_bytes (regexp src n folded ring env)
       (let* ((bytes (nl_rxc_arena_bytes n))
@@ -4882,7 +4884,7 @@
              (table (nl_rx_syntax_table env))
              ;; SRC may already lie after the arena proper, which then is
              ;; large enough and does not move.
-             (arena (if (> n 32768) 0 (nl_rx_compile_arena (+ bytes (+ 128 n))))))
+             (arena (nl_rx_compile_arena (+ bytes (+ 128 n)))))
         (if (= arena 0) 0
           (let* ((c 0))
             (seq

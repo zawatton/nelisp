@@ -85392,9 +85392,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                            (if (< e 0) (setq failing 1)
                                              (if (< e s) (setq failing 1)
                                                (if (and (= fold 0) (> (+ pos (- e s)) lim)) (setq failing 1)
-                                                 (let* ((prepared (/= (logand (m5_rx_w pp 2) 278528) 0))
+                                                 (let* ((prepared (/= (logand (m5_rx_w pp 2)
+                                                                         ,(logior nelisp-rx-canonical-flag nelisp-rx-category-flag)) 0))
                                                         (st (m5_rx_bref tp s pos (- e s)
-                                                             (if (= (logand (m5_rx_w pp 2) 262144) 0) fold 1) lim huni
+                                                             (if (= (logand (m5_rx_w pp 2) ,nelisp-rx-canonical-flag) 0) fold 1) lim huni
                                                              (if (= prepared 1) (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset) 0)
                                                              (if (= prepared 1) (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset) 0))))
                                                    (if (>= st 0)
@@ -85663,7 +85664,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; A nil canonical table (3) compares characters exactly.
     (defun m5_rx_category_words (pflags capw sc)
       (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset
-                                                             (if (= (logand pflags 262144) 0) 3 (nl_vector_slot_word capw 464)))
+                                                             (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 3
+                                                                 (if (= capw 3) 3
+                                                                   (if (< (nl_vector_length capw) 465) 3
+                                                                     (nl_vector_slot_word capw 464)))))
         (seq (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
              (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
              (ptr-write-u64 sc ,nelisp-rx-scratch-category-wide-offset (nl_vector_slot_word capw 463))
@@ -85872,6 +85876,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
             (if (or (> start chars) (> lim chars) (< sb 0) (< lb 0)
                     (> (m5_rx_w pp 0) 1000)
                     (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
+                    (and (/= (logand pflags ,nelisp-rx-category-flag) 0) (< (nl_vector_length capw) 465))
                     (and (/= (logand pflags 48) 0)
                          (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
               (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))
@@ -85885,7 +85890,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
                ;; A nil canonical table (3) compares characters exactly.
                (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
                (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset
-                                                             (if (= (logand pflags 262144) 0) 3 (nl_vector_slot_word capw 464)))
+                                                             (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 3
+                                                                 (if (= capw 3) 3
+                                                                   (if (< (nl_vector_length capw) 465) 3
+                                                                     (nl_vector_slot_word capw 464)))))
                  (seq (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-wide-offset (nl_vector_slot_word capw 463))
@@ -85991,7 +85999,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                        ;; Always written; see `m5_rx_buffer_search'.
                                        (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
                                        (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset
-                                                             (if (= (logand pflags 262144) 0) 3 (nl_vector_slot_word capw 464)))
+                                                             (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 3
+                                                                 (if (= capw 3) 3
+                                                                   (if (< (nl_vector_length capw) 465) 3
+                                                                     (nl_vector_slot_word capw 464)))))
                                          (seq
                                           (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
                                           (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
