@@ -420,7 +420,9 @@ nlre--nat-props-sm-cls
 nelisp--live-loop-p
 # flprim1: replace-match updates the match data after every replacement.
 emacs-buffer-builtins--replace-match-around
+emacs-buffer-builtins--record-plain-replacement
 emacs-buffer-builtins--replace-recording
+emacs-buffer-builtins--replace-match-plain
 files--insert-recorded-string
 emacs-buffer-builtins--update-match-data
 nlre--nat-narrow-fold-ok
