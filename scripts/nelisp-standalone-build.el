@@ -31461,6 +31461,35 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; runs.  A symbol is resolved through its function cell and accepted only when its code string and
     ;; constants vector are exactly the frame's (footer +24, +32).  Returns the function word when it is
     ;; prepared (VERIFY 1 prepares it first), else 0.
+    ;; The byte-code loop that stands for the builtin called through FW (a function word or a symbol),
+    ;; or 0.  The function cell of the symbol `nelisp--vm-mapc' holds [builtin loop builtin loop ...]; the
+    ;; symbol word is kept at block +5888 (symbols never move, and an interned symbol with a function is a
+    ;; root).  `symbol-function' gives a builtin as the word its subr object (kind 20) holds at +8.
+    (defun wf_vl_loop_at (vec f i n)
+      (if (>= i n) 0
+        (let* ((b (nl_vector_slot_word vec i)))
+          (if (if (= b f) 1
+                (if (if (= (logand f 7) 6) (= (logand (ptr-read-u64 f -6) 63) 20) 0)
+                    (= b (ptr-read-u64 f 2)) 0))
+              (nl_vector_slot_word vec (+ i 1))
+            (wf_vl_loop_at vec f (+ i 2) n)))))
+    (defun wf_vl_loopfn (fw)
+      (if (if (/= (logand fw 7) 6) 1 (< fw 4096)) 0
+        (let* ((slot (+ (data-addr nl_vmproto_mode) 5888))
+               (sym (ptr-read-u64 slot 0))
+               (f (if (= (logand (ptr-read-u64 fw -6) 63) 4) (ptr-read-u64 fw 18) fw)))
+          (seq
+           (if (= sym 0)
+               (let* ((name (alloc-bytes 16 1)) (cell (alloc-bytes 32 8)))
+                 (seq (ptr-write-u64 name 0 3255381746650998126)
+                      (ptr-write-u64 name 8 27989586440187254)
+                      (nl_alloc_symbol name 15 cell)
+                      (setq sym (nl_word_canon cell))
+                      (ptr-write-u64 slot 0 sym)))
+             0)
+           (let* ((vec (if (= (logand sym 7) 6) (ptr-read-u64 sym 18) 0)))
+             (if (/= (nl_la_vector_p vec) 1) 0
+               (wf_vl_loop_at vec f 0 (nl_vector_length vec))))))))
     (defun wf_vl_frame_fn (foot verify)
       (let* ((f0 (ptr-read-u64 foot 0)) (f8 (ptr-read-u64 foot 8)))
         (if (if (/= (logand f0 3) 1) 1 (/= (logand f8 3) 1)) 0
@@ -31472,6 +31501,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                     (let* ((k (logand (ptr-read-u64 fw -6) 63)))
                       (seq
                        (setq fn (if (= k 17) fw (if (= k 4) (ptr-read-u64 fw 18) 0)))
+                       ;; A builtin's frame may be running its byte-code loop.
+                       (if (if (= (logand fn 7) 6) (if (>= fn 4096) (/= (logand (ptr-read-u64 fn -6) 63) 17) 0) 0)
+                           (setq fn (wf_vl_loopfn fw))
+                         0)
                        (if (/= (logand fn 7) 6) 0
                          (if (< fn 4096) 0
                            (if (/= (logand (ptr-read-u64 fn -6) 63) 17) 0
@@ -44718,8 +44751,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; cycle by cons identity before signalling with its detected tail.
       (let ((slow cur) (power 2) (left 2) (cycle 0))
         (seq
-         (while (and (= cycle 0) (= (nl_val_tag cur) 7))
-           (seq (setq cur (nl_cons_cdr_word cur))
+         ;; A plain cons word (low bits 2) is walked inline; views go through the helpers.
+         (while (if (= cycle 0) (if (= (logand cur 7) 2) 1 (= (nl_val_tag cur) 7)) 0)
+           (seq (setq cur (if (= (logand cur 7) 2) (ptr-read-u64 (- cur 2) 8) (nl_cons_cdr_word cur)))
                 (setq acc (+ acc 1))
                 (setq left (- left 1))
                 (if (= left 0)

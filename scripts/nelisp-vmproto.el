@@ -175,6 +175,21 @@
   (vmp-ld 0 vmp-rsp 0) (vmp-addi vmp-rsp 16) (vmp-movq-to-xmm 1 0)
   (vmp--label 'gnr)
   (vmp-movq-from-xmm 0 1) (vmp-lea vmp-rbx (list 'M vmp-r14 0 0 8)))
+(defun vmp--emit-loop-hook (op site)
+  "Two-argument call of a non-byte-code callee with a byte-code first argument and a cons second one:
+ask `wf_vl_loopfn' for the loop function written in byte code and enter it in place of the callee.
+The frame record keeps the callee word, so backtraces name the builtin."
+  (let ((no (intern (format "lh%s_%d" site op))))
+    (vmp-ld 0 vmp-rbx -8) (vmp-andi32 0 7) (vmp-cmpi 0 2) (vmp-jcc 'ne no)
+    (vmp-ld 0 vmp-rbx -16) (vmp-mov vmp-rcx 0) (vmp-andi32 vmp-rcx 7) (vmp-cmpi vmp-rcx 6) (vmp-jcc 'ne no)
+    (vmp-cmpi32 0 4096) (vmp-jcc 'b no)
+    (vmp-movzx8 vmp-rdx (list 'M 0 -6)) (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 17) (vmp-jcc 'ne no)
+    (vmp-subi vmp-rsp 16) (vmp-st vmp-rsp 0 vmp-rsi) (vmp-ld vmp-rdi vmp-rbx -24)
+    (vmp-call-sym "wf_vl_loopfn")
+    (vmp-ld vmp-rsi vmp-rsp 0) (vmp-addi vmp-rsp 16)
+    (vmp-cmpi 0 0) (vmp-jcc 'e no)
+    (vmp-mov vmp-rsi 0) (vmp-jmp (intern (format "c-have_%d" op)))
+    (vmp--label no)))
 (defun vmp--emit-call (op k &optional width)
   "Call of a byte-code function with K (0..5) fixed arguments, or the general call (K nil, op 300)
 for &optional/&rest functions; argc is then in xmm0."
@@ -287,6 +302,7 @@ for &optional/&rest functions; argc is then in xmm0."
         ;; rc 0 done (value in the function slot), 2 declined before any effect, else signalled.
         (when (or direct (not gen))
           (vmp--label (L 'c-bi))
+          (when (and (eql k 2) (not direct) (not vmp--count)) (vmp--emit-loop-hook op "bi"))
           (vmp-subi vmp-rsp 64)
           (dolist (w '((8 . 0) (32 . 8) (2128 . 16) (56 . 24) (24 . 32) (40 . 40)))
             (vmp-ld 0 vmp-r15 (car w)) (vmp-st vmp-rsp (cdr w) 0))
@@ -324,6 +340,7 @@ for &optional/&rest functions; argc is then in xmm0."
           ;; vmloop14 (A): a kind 23 callee (primitive words; rsi = the resolved callee) goes straight to
           ;; wf_vl_call23 (env mem fi argc func cell); the saves and the tail are those of c-bi.
           (vmp--label (L 'c-w23))
+          (when (and (eql k 2) (not direct) (not vmp--count)) (vmp--emit-loop-hook op "w23"))
           (vmp-subi vmp-rsp 64)
           (dolist (w '((8 . 0) (32 . 8) (2128 . 16) (56 . 24) (24 . 32) (40 . 40)))
             (vmp-ld 0 vmp-r15 (car w)) (vmp-st vmp-rsp (cdr w) 0))
@@ -337,6 +354,7 @@ for &optional/&rest functions; argc is then in xmm0."
           (vmp-jmp (L 'c-bidone))
           (when w20
           (vmp--label (L 'c-w20))
+          (when (and (eql k 2) (not vmp--count)) (vmp--emit-loop-hook op "w20"))
           ;; vm2: a one-operand leaf subr (ids 92, 94-96, 126-131, 136-141: type predicates, fboundp,
           ;; boundp, functionp ...) runs its word body here, on the operand word, with the policy checks
           ;; of `wf_bytecode_call_leaf' (all mode bits clear, evaluator state present and below the depth
