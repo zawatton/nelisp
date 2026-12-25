@@ -48,7 +48,9 @@
     (should (= (gethash 'wf_bytecode_w_aux_spill calls) 6))
     (should (= (gethash 'wf_bytecode_w_aux_unwinds calls) 4))
     (should (= (gethash 'wf_bytecode_w_link_events calls) 3))
-    (should (= (gethash 'm5_fx_general_event calls) 1))
+    ;; 73c0c8386 records the three bytecode general-binding frames (VM and
+    ;; reference loop) through `m5_fx_general_event' too.
+    (should (= (gethash 'm5_fx_general_event calls) 4))
     (should (= (gethash 'nl_thread_lean_depth calls) 1))))
 (ert-deftest n4-cut-explicit-env-mutants-rejected ()
   (let ((forms (n4-cut-test--forms)))
