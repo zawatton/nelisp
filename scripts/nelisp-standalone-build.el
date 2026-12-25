@@ -85571,11 +85571,13 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (gap (sar (ptr-read-u64 r 144) 2))
                  (size (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes))
                  (flags (+ (* 2 chars) 1)))
-            ;; Syntax context (48) and category (16384) programs need more
-            ;; than the region.
+            ;; Category programs (16384) need more than the region.  Syntax
+            ;; programs (48) run here only without a syntax context.
             (if (or (< bb 0) (< eb bb) (< sb 0) (> (m5_rx_w pp 0) 1000)
                     (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
-                    (/= (logand pflags 16432) 0)) -2
+                    (/= (logand pflags 16384) 0)
+                    (and (/= (logand pflags 48) 0)
+                         (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
               (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))
                   (if (= (logand pflags 65536) 0) -2 -1)
                 (seq
@@ -85584,6 +85586,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset size)
                  (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
                  (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
+                 (if (= (logand pflags 48) 0) 0
+                   (m5_rx_syntax_seed -3 sb start sc))
                  (if (or (<= gap bb) (>= gap eb))
                      (m5_rx_scan pp (+ data (if (<= gap bb) (+ size bb) bb)) rb start sb rb
                                  flags capw sc -1 0 0 runi)
@@ -85596,7 +85600,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; match/backreference crossing the gap. GC cannot run inside this VM.
     ;; `m5_rx_buffer_search' on the accessible portion of BUFFER as the whole
     ;; subject.  START, LIM (encoded as there) and the answer are relative to
-    ;; the start of that portion.  Syntax and category programs are declined.
+    ;; the start of that portion.  Category programs are declined, and syntax
+    ;; programs run only without a syntax context.
     (defun m5_rx_region_search (prog buffer start lim capw scr env)
       (let* ((hint (nl_gb_record buffer)) (r (if (= hint 0) 0 (- hint 6)))
              (store (if (= r 0) 0 (nl_gb_ok r)))
@@ -85628,7 +85633,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
             (if (or (< bb 0) (< eb bb) (< sb 0) (< lb 0) (> start chars) (> lim chars)
                     (> (m5_rx_w pp 0) 1000)
                     (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
-                    (/= (logand pflags 16432) 0)) -2
+                    (/= (logand pflags 16384) 0)
+                    (and (/= (logand pflags 48) 0)
+                         (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
               (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))
                   (if (= (logand pflags 65536) 0) -2 -1)
                 (seq
@@ -85637,6 +85644,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset size)
                  (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
                  (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
+                 (if (= (logand pflags 48) 0) 0
+                   (m5_rx_syntax_seed -3 sb start sc))
                  (if (or (<= gap bb) (>= gap eb))
                      (m5_rx_scan pp (+ data (if (<= gap bb) (+ size bb) bb)) rb start sb
                                  (if (< lower 0) lb sb) flags capw sc lower 0 0 runi)

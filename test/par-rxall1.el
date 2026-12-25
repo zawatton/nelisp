@@ -89,3 +89,33 @@
           (par-rxall1-run 're-search-forward regexp 1 nil t nil))))
     (dotimes (_ 3)
       (par-rxall1-run 're-search-forward regexp 1 nil t nil))))
+
+;; Syntax programs in a narrowed buffer: the edges of the accessible
+;; portion are the edges of the text for word and symbol assertions.
+(with-temp-buffer
+  (insert "foobar foo_bar 日本語abc xfoo12 foo ")
+  (dotimes (_ 2)
+    (save-restriction
+      (narrow-to-region 4 (- (point-max) 3))
+      (dolist (regexp '("\\<\\w+\\>" "\\bfoo" "bar\\b" "\\_<[a-z_]+\\_>" "\\sw+\\s-"
+                        "\\W\\w" "\\B" "\\`\\w" "\\w\\'"))
+        (par-rxall1-sweep regexp)
+        (dolist (point (list (point-min) (+ (point-min) 4) (point-max)))
+          (goto-char point)
+          (set-match-data '(1 1))
+          (prin1 (list 'looking-at regexp point (looking-at regexp) (point) (par-rxall1-md)))
+          (terpri))))
+    ;; A changed syntax table between two searches with the same strings.
+    (modify-syntax-entry ?_ "w")))
+
+;; Long subjects, with and without START.
+(dolist (unit '("abc " "日本 "))
+  (let ((subject (concat (apply #'concat (make-list 3000 unit)) "needle=42")))
+    (dolist (regexp '("needle=\\([0-9]+\\)" "\\(c\\|本\\) n" "zzz" "\\`[^z]*42\\'" "\\bneedle\\b"))
+      (dolist (start '(nil 0 4097 9000 -20))
+        (set-match-data '(1 1))
+        (prin1 (list 'string regexp start (string-match regexp subject start) (match-data t)))
+        (terpri)
+        (set-match-data '(1 1))
+        (prin1 (list 'string-p regexp start (string-match-p regexp subject start) (match-data t)))
+        (terpri)))))

@@ -4279,6 +4279,19 @@
                                                          (- done 4)))
                                (ptr-write-u64 slots 64 3)
                                state))))))))))))))
+    ;; 1 when a syntax program needs no text properties in BUFFER: the class
+    ;; maps are then enough, also for a narrowed subject.  The context slot of
+    ;; CAPS is left saying none.
+    (defun nl_la_plain_syntax (env buffer table caps)
+      (let* ((context (nl_la_context env buffer table)))
+        (cond
+         ((= context 0) 0)
+         ((= context 3) (seq (ptr-write-u64 (+ (- caps 6) 8) (* 8 471) -3) 1))
+         (t (let* ((slots (+ (- context 6) 8)))
+              (seq (ptr-write-u64 slots 0 3)
+                   (ptr-write-u64 slots 24 3)
+                   (ptr-write-u64 slots 56 (+ (* 1099511627776 4) 1))
+                   0))))))
     ;; As `nl_la_match', after the class maps and the context are ready.
     ;; A run which needed unpropertized text declines.
     (defun nl_la_syntax_run (inhibit env buffer program context)
@@ -4337,7 +4350,12 @@
                                                             (ptr-read-u64 box (+ base 16))
                                                             context)))
                                     0)
-                                0))))))))))))))
+                                (if (if (= fold 3) 1 (= (nl_la_fold_ok env buffer) 1))
+                                    (if (= (nl_la_plain_syntax env buffer table caps) 1)
+                                        (nl_la_narrow inhibit env buffer
+                                                      (ptr-read-u64 box (+ base 16)))
+                                      0)
+                                  0)))))))))))))))
     (defun nl_la_kind (inhibit env box base)
       (let* ((kind (ptr-read-u64 box (+ base 24))))
         (if (= kind 5)
@@ -4724,7 +4742,7 @@
         (let* ((n (logand (heap-read-u64 (- subject 4) 0) 9223372036854775807))
                (offset (if (= start 3) 0 (sar start 2)))
                (offset (if (< offset 0) (+ n offset) offset)))
-          (if (or (> n 4096) (or (< offset 0) (> offset n))) 0
+          (if (or (>= n 1073741823) (or (< offset 0) (> offset n))) 0
             (if (= (nl_rxsm_symbols regexp) 0) 0
               (cond
                   ((if (= (nl_la_value env 5) 3) 0 (= (nl_rxentry_no_literal_spaces regexp) 0)) 0)
@@ -4828,7 +4846,14 @@
         (if (or (= (nl_la_vector_p caps) 0) (= (nl_la_bound env quiet) 0)) 0
           (let* ((found (cond
                          ((= narrow 1)
-                          (nl_rxbuf_narrow_run program buffer start limit caps scratch env))
+                          (if (= (logand flags 48) 0)
+                              (nl_rxbuf_narrow_run program buffer start limit caps scratch env)
+                            (let* ((table (nl_la_maps_current env)))
+                              (if (= table 0) -2
+                                (if (< (sar (ptr-read-u64 (- caps 6) 0) 8) 472) -2
+                                  (if (= (nl_la_plain_syntax env buffer table caps) 0) -2
+                                    (nl_rxbuf_narrow_run program buffer start limit
+                                                         caps scratch env)))))))
                          ((= (logand flags 48) 0)
                           (let* ((quick (m5_rx_buffer_ascii_class program-data buffer start bound backward caps)))
                             (if (= quick -2)
