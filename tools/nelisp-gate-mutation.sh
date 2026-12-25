@@ -930,6 +930,20 @@ row_keys_file="$mutation_gate_dir/row-keys"
 printf '%s\n' "$rows" | LC_ALL=C awk -F'|' -v table=tools/gate-mutations.txt -v mode=keys \
   -f "$(cd "$(dirname "$0")" && pwd)/gate-mutation-shard.awk" >"$row_keys_file" 2>/dev/null || : >"$row_keys_file"
 
+# The smallest shard count that keeps every shard within PLAN seconds by the
+# committed weights, for tools/ci-mutation-plan.sh.  Nothing is injected.
+if [ -n "${NELISP_GATE_MUTATION_PLAN:-}" ]; then
+  require_positive_int NELISP_GATE_MUTATION_PLAN "$NELISP_GATE_MUTATION_PLAN"
+  for plan_n in 1 2 3 4 6 8 10 12; do
+    plan_load=$(printf '%s\n' "$rows" | LC_ALL=C awk -F'|' -v table=tools/gate-mutations.txt \
+      -v wfile=tools/gate-mutation-weights.txt -v n="$plan_n" -v mode=loads \
+      -f "$(cd "$(dirname "$0")" && pwd)/gate-mutation-shard.awk" | LC_ALL=C sort -k2,2n | tail -1 | cut -f2)
+    [ "${plan_load:-999999}" -le "$NELISP_GATE_MUTATION_PLAN" ] && break
+  done
+  echo "gate-mutation: plan $plan_n shard(s), the longest ${plan_load:-?} s"
+  exit 0
+fi
+
 # Show the selection and stop.  Inspecting which rows a filter picks used
 # to mean starting a sweep and killing it, which is how an injected defect
 # once got left in the tree -- the harness restores the file at the END of

@@ -147,9 +147,15 @@ jobs:
             dist/anvil-stage-d-v3.0-linux-x86_64.tar.gz.sha256
 
   macos-aarch64:
-    name: macos-aarch64 standalone
+    name: macos-aarch64 standalone (${{ matrix.leg }})
     runs-on: macos-15
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [reader, eval, cache]
+    env:
+      PHASES: ${{ matrix.leg }}
     steps:
       - uses: actions/checkout@v4
 
@@ -210,16 +216,17 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p verification-logs
-          ./scripts/verify-cross-platform.sh --parallel-jobs 2 --include-tarball 2>&1 | tee verification-logs/macos-aarch64.log
+          ./scripts/verify-cross-platform.sh --parallel-jobs 2 --include-tarball --phases "$PHASES" 2>&1 | tee verification-logs/macos-aarch64.log
 
       - name: Upload macOS verification log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: stage-d-v3.0-macos-aarch64-log
+          name: stage-d-v3.0-macos-aarch64-${{ matrix.leg }}-log
           path: verification-logs/macos-aarch64.log
 
       - name: Upload macOS standalone tarball
+        if: matrix.leg == 'reader'
         uses: actions/upload-artifact@v4
         with:
           name: stage-d-v3.0-macos-aarch64

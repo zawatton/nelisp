@@ -157,7 +157,7 @@ def check_checked_smoke(doc):
 
 def check_stage_d(doc):
     bad = []
-    for name in ("linux-x86_64", "windows-x86_64"):
+    for name in ("linux-x86_64", "macos-aarch64", "windows-x86_64"):
         job = doc["jobs"][name]
         legs = job["strategy"]["matrix"]["leg"]
         expr = str(job.get("env", {}).get("PHASES", ""))
@@ -170,9 +170,6 @@ def check_stage_d(doc):
         run = "\n".join(s.get("run", "") for s in job["steps"])
         if ("$PHASES" if expr else "-Phases ${{ matrix.leg }}") not in run:
             bad.append("%s: the leg is not passed to the verifier" % name)
-    mac = "\n".join(s.get("run", "") for s in doc["jobs"]["macos-aarch64"]["steps"])
-    if "--phases" in mac:
-        bad.append("macos: must run every phase")
     return bad
 
 

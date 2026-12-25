@@ -38,7 +38,7 @@ ORIGINAL_STEPS = [
     "Record GNU bytecode compiler executable",
     "Set up Emacs",
     "Install rooted-protocol decoder dependencies (Linux)",
-    "gate-mutation, shard ${{ matrix.shard }} of 12",
+    "gate-mutation, shard ${{ matrix.shard }} of ${{ needs.mutation-plan.outputs.count }}",
     "Upload gate report",
 ]
 COSTLY = ORIGINAL_STEPS[1:6]
@@ -203,7 +203,7 @@ class FeaturePR(unittest.TestCase):
 
     def test_verify_needs_unchanged(self):
         self.assertEqual(self.doc["jobs"]["verify"]["needs"],
-                         ["smoke", "smoke-linux-b", "smoke-linux-c", "ert", "mutation", "subsystems", "parity-fuzz"])
+                         ["smoke", "smoke-linux-b", "smoke-linux-c", "ert", "mutation", "subsystems", "parity-fuzz", "mutation-plan"])
         self.assertNotIn("if", self.doc["jobs"]["mutation"])
 
     def test_original_steps_present_in_order(self):
@@ -216,7 +216,7 @@ class FeaturePR(unittest.TestCase):
         self.assertNotIn("types", on["pull_request"])
 
 
-ONLY_ON_SCHEDULE = ("build", "mutation", "verify")
+ONLY_ON_SCHEDULE = ("build", "mutation-plan", "mutation", "verify")
 NO_ROWS = "gate-mutation: no rows for this shard"
 
 
@@ -378,6 +378,71 @@ class SelectionStep(unittest.TestCase):
         self.assertNotEqual(mutated, script)
         (_p, kv), = self.run_step(script=mutated, shards=[0])
         self.assertNotEqual(kv["rows"], "false")
+
+
+class Plan(unittest.TestCase):
+    """tools/ci-mutation-plan.sh: enough shards, no more, 12 when unsure."""
+
+    def plan(self, event, rows=1, weight=60, before=None, damage=None):
+        with tempfile.TemporaryDirectory(prefix="nelisp-plan-") as root:
+            for d in ("tools", "lisp"):
+                os.mkdir(os.path.join(root, d))
+            for name in ("ci-mutation-plan.sh", "nelisp-gate-mutation.sh", "gate-mutation-shard.awk",
+                         "gate-mutation-select.py", "nelisp-standalone-reader-build.sh"):
+                shutil.copy2(os.path.join(ROOT, "tools", name), os.path.join(root, "tools", name))
+            with open(os.path.join(root, "tools", "gate-mutations.txt"), "w") as f:
+                f.writelines("g|lisp/a.el|s/%d)/x)/|row %d\n" % (i, i) for i in range(30))
+            with open(os.path.join(root, "tools", "gate-mutation-weights.txt"), "w") as f:
+                f.writelines("g|lisp/a.el|%d\t%d\n" % (i + 1, weight) for i in range(30))
+            source = os.path.join(root, "lisp", "a.el")
+            forms = ["(defun a%d ()\n  %d)\n" % (i, i) for i in range(30)]
+
+            def commit():
+                with open(source, "w") as f:
+                    f.write("\n".join(forms))
+                for args in (["add", "-A"], ["commit", "-q", "--allow-empty", "-m", "c"]):
+                    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                                    "-c", "commit.gpgsign=false", *args], cwd=root, check=True,
+                                   capture_output=True)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            commit()
+            base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+            for i in range(rows):
+                forms[i] = forms[i].replace("()\n", "()\n  (check)\n")
+            commit()
+            if damage:
+                os.remove(os.path.join(root, "tools", damage))
+            env = {a: b for a, b in os.environ.items() if not a.startswith("NELISP_GATE_MUTATION_")}
+            p = subprocess.run(["bash", "tools/ci-mutation-plan.sh", event, before or base], cwd=root,
+                               env=env, capture_output=True, text=True, timeout=60)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            kv = dict(l.split("=", 1) for l in p.stdout.splitlines())
+            self.assertEqual(json.loads(kv["shards"]), list(range(int(kv["count"]))))
+            return int(kv["count"])
+
+    def test_no_or_few_rows_take_one_shard(self):
+        self.assertEqual(self.plan("push", rows=0), 1)
+        self.assertEqual(self.plan("push", rows=3), 1)
+
+    def test_many_rows_take_more_shards(self):
+        self.assertEqual(self.plan("push", rows=30, weight=60), 2)
+        self.assertEqual(self.plan("push", rows=30, weight=100), 4)
+        self.assertEqual(self.plan("push", rows=30, weight=3000), 12)
+
+    def test_the_night_an_unknown_base_and_a_failure_take_twelve(self):
+        self.assertEqual(self.plan("schedule"), 12)
+        self.assertEqual(self.plan("workflow_dispatch"), 12)
+        self.assertEqual(self.plan("push", before="0" * 40), 12)
+        self.assertEqual(self.plan("push", damage="gate-mutations.txt"), 12)
+
+    def test_the_workflow_uses_the_plan_everywhere(self):
+        job = load()["jobs"]["mutation"]
+        self.assertIn("mutation-plan", job["needs"])
+        self.assertEqual(job["strategy"]["matrix"]["shard"],
+                         "${{ fromJSON(needs.mutation-plan.outputs.shards) }}")
+        with open(WORKFLOW) as f:
+            self.assertNotRegex(f.read(), r"matrix\.shard \}\}(/| of )12")
 
 
 class Nightly(unittest.TestCase):

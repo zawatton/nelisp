@@ -62,19 +62,24 @@ $Expected = @(
 
 $Missing = @()
 foreach ($Platform in $Expected) {
-    $Log = Get-ChildItem -LiteralPath $OutDir -Recurse -File -Filter ($Platform + ".log") | Select-Object -First 1
-    if (-not $Log) {
+    # One log per leg (reader, eval, cache); the SVG smoke is in one of them.
+    $Logs = @(Get-ChildItem -LiteralPath $OutDir -Recurse -File -Filter ($Platform + ".log"))
+    if ($Logs.Count -eq 0) {
         $Missing += $Platform
         continue
     }
-    $Text = Get-Content -LiteralPath $Log.FullName -Raw
-    if ($Text -notmatch "Cross-platform verify PASS") {
-        throw ("verification log missing PASS marker: " + $Log.FullName)
+    $Svg = $false
+    foreach ($Log in $Logs) {
+        $Text = Get-Content -LiteralPath $Log.FullName -Raw
+        if ($Text -notmatch "Cross-platform verify PASS") {
+            throw ("verification log missing PASS marker: " + $Log.FullName)
+        }
+        if ($Text -match "anvil-standalone-svg-smoke") { $Svg = $true }
     }
-    if ($Text -notmatch "anvil-standalone-svg-smoke") {
-        throw ("verification log missing anvil SVG smoke marker: " + $Log.FullName)
+    if (-not $Svg) {
+        throw ("no " + $Platform + " log has the anvil SVG smoke marker")
     }
-    Write-Host ("[standalone-logs] PASS: " + $Platform + " " + $Log.FullName)
+    Write-Host ("[standalone-logs] PASS: " + $Platform + " (" + $Logs.Count + " log(s))")
 }
 
 if ($Missing.Count -gt 0) {

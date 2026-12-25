@@ -190,7 +190,7 @@ def check(doc):
         n = [n] if isinstance(n, str) else (n or [])
         if name not in CONSUMERS and "build" in n:
             bad.append("%s must not need build" % name)
-    if jobs.get("verify", {}).get("needs") != ["smoke", "smoke-linux-b", "smoke-linux-c", "ert", "mutation", "subsystems", "parity-fuzz"]:
+    if jobs.get("verify", {}).get("needs") != ["smoke", "smoke-linux-b", "smoke-linux-c", "ert", "mutation", "subsystems", "parity-fuzz", "mutation-plan"]:
         bad.append("verify needs changed")
     return bad
 
