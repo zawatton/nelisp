@@ -799,7 +799,7 @@
     ;; The operand of opcode 34.  GNU translates a character of a unibyte
     ;; pattern only when the image fits in a byte; bit 30 marks a literal
     ;; which the matcher must not translate either.
-    (defun nl_rxc_literal (x c)
+    (defun nl_rxc_table_literal (x c)
       (if (/= (logand (nl_rxc_g x 48) 1) 0) c
         (if (>= c 128) (if (< c 256) (+ c 4194048) c)
           (if (= (nl_rxc_wide_image (nl_rxc_canon x c)) 1) (+ c 1073741824) c))))
@@ -1113,7 +1113,7 @@
     (defun nl_rxc_gen (x k)
       (let* ((tag (nl_rxc_f x k 0)) (a (nl_rxc_f x k 8)) (b (nl_rxc_f x k 16)))
         (if (if (nl_rxc_custom x) (if (= tag 1) 1 (= tag 5)) 0)
-            (if (= tag 1) (nl_rxc_emit2 x 34 (nl_rxc_literal x a))
+            (if (= tag 1) (nl_rxc_emit2 x 34 (nl_rxc_table_literal x a))
               (if (= (nl_rxc_cls x k) 0) (nl_rxc_runs x k) (nl_rxc_classwide x k)))
         (if (= tag 1)
             (if (< a 128) (nl_rxc_emit_atom x k)

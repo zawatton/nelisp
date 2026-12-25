@@ -85633,7 +85633,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                         (setq hit 1) 0)
                     (setq j (+ j 1))))
              (if (= hit 0)
-                 (setq hit (m5_rx_uclass_posix pp v (logand mask (lognot 24)) 0 sm sc)) 0)
+                 (setq hit (m5_rx_uclass_posix pp v (- mask (logand mask 24)) 0 sm sc)) 0)
              (if (if (= hit 0) (/= (logand mask 24) 0) 0)
                  (setq hit (m5_rx_uclass_posix pp c 24 1 sm sc)) 0)
              (if (< hit 0) -2 (if (= hit (m5_rx_w pp (+ pc 3))) 0 width)))))))
