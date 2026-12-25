@@ -3695,7 +3695,7 @@
                      (wf_dirty_fx_vector ring)
                      (ptr-write-u64 ring (+ 2 (* slot 8)) (+ row 6))
                      (ptr-write-u64 ring 2 (nl_imm_int slot))
-                     0)))
+                     1)))
           0))
     ;; Publish a program only after the ordinary entry has returned. It may
     ;; have used its quick path, in which case LAST can belong to another key.
