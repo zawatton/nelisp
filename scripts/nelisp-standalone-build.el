@@ -28531,6 +28531,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; is detached from the rooted original operand.
       (let* ((prev 3) (current value) (next 0) (cycle 0))
         (seq
+         (while (if (= cycle 0) (= (logand current 7) 2) 0)
+           (seq
+            (setq next (ptr-read-u64 (- current 2) 8))
+            (if (= next value)
+                (setq cycle 1)
+              (seq (wf_dirty_fx_cdr current)
+                   (ptr-write-u64 (- current 2) 8 prev)
+                   (setq prev current)
+                   (setq current next)))))
          (while (and (= cycle 0) (= (wf_bytecode_w_consp current) 1))
            (seq
             (setq next (nl_cons_cdr_word current))
@@ -31461,6 +31470,81 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; runs.  A symbol is resolved through its function cell and accepted only when its code string and
     ;; constants vector are exactly the frame's (footer +24, +32).  Returns the function word when it is
     ;; prepared (VERIFY 1 prepares it first), else 0.
+    ;; Direct `gethash' (id 118), `puthash' (119) and `remhash' (120) of the byte-code VM: the arguments
+    ;; stay on the VM stack at BASE, the value goes to the callee slot below.  0 done, 1 declined before
+    ;; any effect (the ordinary call route then owns policy, errors and every unusual table).
+    ;; The header test is `nl_ht_fast_hdr' without reading the type name: the self stamp at +64 is the
+    ;; address of the metadata vector itself, which only a table made by `nl_ht_make_w' carries.
+    (defun wf_vl_ht_hdr (table)
+      (if (= (if (= (logand table 7) 6) (if (= (logand (ptr-read-u8 (- table 6) 0) 127) 22) 1 0) 0) 0) 0
+        (let* ((meta (ptr-read-u64 (- table 6) 8)))
+          (if (/= (logand meta 7) 6) 0
+            (let* ((h (- meta 6)) (hd (ptr-read-u64 h 0)))
+              (if (if (/= (logand hd 63) 8) 1 (< (sar hd 8) 15)) 0
+                (if (/= (sar (ptr-read-u64 h 64) 2) h) 0
+                  (if (/= (sar (ptr-read-u64 h 56) 2) (ptr-read-u64 268436376 0)) 0
+                    (if (/= (ptr-read-u64 h 72) 3) 0
+                      (let* ((c (sar (ptr-read-u64 h 48) 2)))
+                        (if (if (> c -101) 1 (< c -103)) 0 h)))))))))))
+    ;; The pair index of KEY in an `eq' or `eql' table when the identical word is stored, -1 when no
+    ;; entry has its hash, -2 when `nl_ht_fast_find' must decide.
+    (defun wf_vl_ht_probe (h table key mode)
+      (let* ((pairs (ptr-read-u64 h 96)) (hashes (ptr-read-u64 h 104))
+             (next (ptr-read-u64 h 120)) (index (ptr-read-u64 (- table 6) 16)))
+        (if (if (/= (logand pairs 7) 6) 1
+              (if (/= (logand hashes 7) 6) 1
+                (if (/= (logand next 7) 6) 1 (/= (logand index 7) 6))))
+            -2
+          (let* ((hash (if (= (logand key 3) 1) (logand (sar key 2) 1073741823)
+                         (nl_ht_identity_key_hash key mode)))
+                 (i (sar (ptr-read-u64 (+ index 2)
+                                       (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- index 6) 0) 8))))
+                         2))
+                 (found -1))
+            (seq
+             (while (if (>= i 0) (= found -1) 0)
+               (if (= key (ptr-read-u64 (+ pairs 2) (* 16 i)))
+                   (setq found i)
+                 (if (= hash (sar (ptr-read-u64 (+ hashes 2) (* 8 i)) 2))
+                     (setq found -2)
+                   (setq i (sar (ptr-read-u64 (+ next 2) (* 8 i)) 2)))))
+             found)))))
+    (defun wf_vl_ht_index (h table key)
+      (let* ((mode (- -101 (sar (ptr-read-u64 h 48) 2)))
+             (i (if (= mode 0) -2 (wf_vl_ht_probe h table key mode))))
+        (if (= i -2) (nl_ht_fast_find h table key mode) i)))
+    (defun wf_vl_ht_get (base argc)
+      (let* ((key (ptr-read-u64 base 0)) (table (ptr-read-u64 base 8)) (h (wf_vl_ht_hdr table)))
+        (if (= h 0) 1
+          (let* ((i (wf_vl_ht_index h table key)))
+            (if (< i -1) 1
+              (seq (ptr-write-u64 (- base 8) 0
+                                  (if (>= i 0) (ptr-read-u64 (+ (ptr-read-u64 h 96) 2) (+ (* 16 i) 8))
+                                    (if (= argc 3) (ptr-read-u64 base 16) 3)))
+                   0))))))
+    (defun wf_vl_ht_put (base)
+      (let* ((key (ptr-read-u64 base 0)) (value (ptr-read-u64 base 8)) (table (ptr-read-u64 base 16))
+             (h (wf_vl_ht_hdr table)))
+        (if (if (= h 0) 1
+              (if (= table (ptr-read-u64 (data-addr nl_fx_watched_table) 0)) 1 (= (logand key 7) 2)))
+            1
+          (seq (ptr-write-u64 (- base 8) 0 (nl_ht_put_leaf h table key value)) 0))))
+    (defun wf_vl_ht (env base argc id)
+      ;; The mode bits `wf_bytecode_call_leaf' tests for these three read-only ids, and bit 2 as
+      ;; `wf_vl_call20'.  Bit 20 (watched variables) does not matter: none of them assigns a variable.
+      (if (/= (logand (ptr-read-u64 env 112) 2097156) 0) 1
+        (let* ((state (ptr-read-u64 env 176)))
+          (if (if (= state 0) 1 (>= (ptr-read-u64 state 0) 32768)) 1
+            (let* ((rc (if (= id 118) (wf_vl_ht_get base argc)
+                         (if (= id 119) (wf_vl_ht_put base)
+                           (if (= (nl_ht_rem_leaf base (- base 8)) 0) 0 1)))))
+              (seq
+               (if (= rc 0)
+                   (seq (ptr-write-u64 base 0 3)
+                        (ptr-write-u64 base 8 3)
+                        (if (= argc 3) (ptr-write-u64 base 16 3) 0))
+                 0)
+               rc))))))
     ;; The byte-code loop that stands for the builtin called through FW (a function word or a symbol),
     ;; or 0.  The function cell of the symbol `nelisp--vm-mapc' holds [builtin loop builtin loop ...]; the
     ;; symbol word is kept at block +5888 (symbols never move, and an interned symbol with a function is a

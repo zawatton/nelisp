@@ -175,6 +175,23 @@
   (vmp-ld 0 vmp-rsp 0) (vmp-addi vmp-rsp 16) (vmp-movq-to-xmm 1 0)
   (vmp--label 'gnr)
   (vmp-movq-from-xmm 0 1) (vmp-lea vmp-rbx (list 'M vmp-r14 0 0 8)))
+(defun vmp--emit-hash-hook (op k)
+  "Direct `gethash', `puthash' and `remhash' for a boxed callee in rsi: `wf_vl_ht' reads the arguments
+on the VM stack and writes the value into the callee slot.  A decline leaves everything unchanged."
+  (let ((no (intern (format "hh_%d" op)))
+        (yes (intern (format "hhy_%d" op))))
+    (vmp-movzx8 vmp-rdi (list 'M vmp-rsi -5))
+    (vmp-cmpi vmp-rdi (if (= k 3) 119 120)) (vmp-jcc 'e yes)
+    (vmp-cmpi vmp-rdi 118) (vmp-jcc 'ne no)
+    (vmp--label yes)
+    (vmp-subi vmp-rsp 16) (vmp-st vmp-rsp 0 vmp-rsi)
+    (vmp-mov vmp-rcx vmp-rdi) (vmp-ld vmp-rdi vmp-r15 24)
+    (vmp-lea vmp-rsi (list 'M vmp-rbx (* -8 k))) (vmp-movi32 vmp-rdx k)
+    (vmp-call-sym "wf_vl_ht")
+    (vmp-ld vmp-rsi vmp-rsp 0) (vmp-addi vmp-rsp 16)
+    (vmp-cmpi 0 0) (vmp-jcc 'ne no)
+    (vmp-subi vmp-rbx (* 8 k)) (vmp--dispatch)
+    (vmp--label no)))
 (defun vmp--emit-loop-hook (op site)
   "Two-argument call of a non-byte-code callee with a byte-code first argument and a cons second one:
 ask `wf_vl_loopfn' for the loop function written in byte code and enter it in place of the callee.
@@ -354,6 +371,7 @@ for &optional/&rest functions; argc is then in xmm0."
           (vmp-jmp (L 'c-bidone))
           (when w20
           (vmp--label (L 'c-w20))
+          (when (and (memq k '(2 3)) (not vmp--count)) (vmp--emit-hash-hook op k))
           (when (and (eql k 2) (not vmp--count)) (vmp--emit-loop-hook op "w20"))
           ;; vm2: a one-operand leaf subr (ids 92, 94-96, 126-131, 136-141: type predicates, fboundp,
           ;; boundp, functionp ...) runs its word body here, on the operand word, with the policy checks
