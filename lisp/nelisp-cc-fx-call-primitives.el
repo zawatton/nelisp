@@ -591,12 +591,16 @@
              (if (if (>= cc pos) (< cc hc) 0) (seq (setq hc cc) (setq hb cb)) 0)
              (if (= pos lc) lb
                (if (= pos hc) hb
+                 ;; CONSIDER in marker.c: as many bytes as characters between the
+                 ;; two known positions, so every character there is one byte.
+                 ;; The cache keeps its pair: a far one proves a longer run.
+                 (if (= (- hb lb) (- hc lc)) (+ lb (- pos lc))
                  (nl_gb_cache r pos
                               (if (<= (- pos lc) (- hc pos))
                                   (if (< lb gb) (nl_gb_fwd d lb (- pos lc))
                                     (- (nl_gb_fwd d (+ lb gapb) (- pos lc)) gapb))
                                 (if (<= hb gb) (nl_gb_bwd d hb (- hc pos))
-                                  (- (nl_gb_bwd d (+ hb gapb) (- hc pos)) gapb)))))))))))
+                                  (- (nl_gb_bwd d (+ hb gapb) (- hc pos)) gapb))))))))))))
     ;; buf_bytepos_to_charpos: the character index of the logical character boundary BPOS.
     (defun nl_gb_b2c (r d bpos)
       (let* ((len (sar (ptr-read-u64 r 120) 2)) (zb (sar (ptr-read-u64 r 152) 2)))
@@ -609,12 +613,13 @@
              (if (<= gb bpos) (seq (setq lc blen) (setq lb gb)) (seq (setq hc blen) (setq hb gb)))
              (if (if (<= cb bpos) (> cb lb) 0) (seq (setq lc cc) (setq lb cb)) 0)
              (if (if (>= cb bpos) (< cb hb) 0) (seq (setq hc cc) (setq hb cb)) 0)
+             (if (= (- hb lb) (- hc lc)) (+ lc (- bpos lb))
              (let* ((c (if (<= (- bpos lb) (- hb bpos))
                            (+ lc (if (< lb gb) (nl_gb_leads d lb bpos)
                                    (nl_gb_leads d (+ lb gapb) (+ bpos gapb))))
                          (- hc (if (<= hb gb) (nl_gb_leads d bpos hb)
                                  (nl_gb_leads d (+ bpos gapb) (+ hb gapb)))))))
-               (seq (nl_gb_cache r c bpos) c)))))))
+               (seq (nl_gb_cache r c bpos) c))))))))
     ;; The character at the physical byte P of a multibyte store (STRING_CHAR).
     (defun nl_gb_pchar (d p)
       (let* ((x (ptr-read-u8 d p)))

@@ -2695,3 +2695,33 @@ and syntax invalidation then run on each edit."
     (selfgate-replm--subr
      n (lambda () (flush-lines "^;;" (point-min) (point-max)))
      329211 1)))
+
+(when (member (getenv "SELFGATE_ROW") '("gbpos-jump" "sort-lines-el"))
+  (defun selfgate-gbpos--text ()
+    "Many ASCII lines and one multibyte character near the end."
+    (dotimes (i 6000)
+      (insert (format "%05d a line of plain text, number %d\n" (% (* i 7919) 6007) i)))
+    (goto-char (- (point-max) 4000))
+    (insert (string 12354))
+    (goto-char (point-min)))
+
+  (defun selfgate-gbpos-jump (n)
+    "Read a short substring at N scattered places before the character."
+    (with-temp-buffer
+      (selfgate-gbpos--text)
+      (let ((p 1))
+        (dotimes (_ n)
+          (setq p (1+ (% (+ p 87011) 200000)))
+          (buffer-substring-no-properties p (+ p 8)))))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-sort-lines-el (n)
+    "Sort N lines in a buffer that holds one multibyte character."
+    (with-temp-buffer
+      (selfgate-gbpos--text)
+      (when (> n 0)
+        (forward-line n)
+        (sort-lines nil (point-min) (point))
+        (goto-char (point-min))
+        (unless (looking-at-p "00000 ") (error "Not sorted"))))
+    (princ "IR-ROW-COMPLETE\n")))

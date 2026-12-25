@@ -565,3 +565,6 @@ replm-regexp	2000	229237	verify
 replm-case	2012	662498	verify
 bufmodp	20000	19201	verify
 flush-lines-el	190	1073068	verify
+# gbpos: scattered positions in a buffer with one multibyte character
+gbpos-jump	20000	108415	verify
+sort-lines-el	2000	498528	verify

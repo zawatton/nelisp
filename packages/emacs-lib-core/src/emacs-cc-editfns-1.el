@@ -4,16 +4,27 @@
 
 (unless (fboundp 'byte-to-position)
   (defun byte-to-position (bytepos)
-    "Return the character position for byte position BYTEPOS, or nil."
-    (unless (integerp bytepos) (signal 'wrong-type-argument (list 'fixnump bytepos)))
-    (let ((p (point-min)) (limit (point-max)) (bytes 1) found)
-      (while (and (<= p limit) (not found))
-        (when (= bytes bytepos) (setq found p))
-        (when (< p limit)
-          (setq bytes (+ bytes (string-bytes (encode-coding-string
-                                               (char-to-string (char-after p)) 'utf-8 t)))))
-        (setq p (1+ p)))
-      found)))
+    "Return the character position for byte position BYTEPOS, or nil.
+Narrowing does not matter; a byte inside a character belongs to it."
+    (unless (fixnump bytepos) (signal 'wrong-type-argument (list 'fixnump bytepos)))
+    (let* ((buffer (current-buffer))
+           (len (nelisp-buffer-len buffer))
+           ;; Slot 18 of the buffer record: the size of its text in bytes.
+           (bytes (aref buffer 18))
+           (byte (1- bytepos)))
+      (cond
+       ((or (< byte 0) (> byte bytes)) nil)
+       ((= len bytes) bytepos)
+       (t
+        ;; The last character that starts at or before BYTE.  Only
+        ;; (- BYTES LEN) bytes are not the first of a character.
+        (let ((lo (max 0 (- byte (- bytes len)))) (hi (min byte len)) mid)
+          (while (< lo hi)
+            (setq mid (ash (+ lo hi 1) -1))
+            (if (<= (nelisp--gb-c2b buffer mid) byte)
+                (setq lo mid)
+              (setq hi (1- mid))))
+          (1+ lo)))))))
 
 (unless (fboundp 'byte-to-string)
   (defun byte-to-string (byte)
