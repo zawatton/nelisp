@@ -636,7 +636,30 @@
          (ptr-write-u64 map 128 start)
          (ptr-write-u64 map 136 n)
          (nl_rxc_p x 208 total))))
-;; Wide members together with classes: opcode 40, [count mask negate
+;; Under a custom table the matcher indexes the map by the translated
+    ;; character.  As in GNU's bitmap, M is in the set when it is the image
+    ;; of a member or of a character of one of the classes.
+    (defun nl_rxc_cclassbit (x k m)
+      (let* ((neg (nl_rxc_neg x k)) (hit (nl_rxc_cmember x k m)) (c 0))
+        (seq
+         (if (= neg 1) (setq hit (- 1 hit)) 0)
+         (while (if (= hit 0) (< c 128) 0)
+           (seq (if (= (nl_rxc_canon x c) m)
+                    (setq hit (nl_rxc_inclass_in x (nl_rxc_cls x k) c))
+                  0)
+                (setq c (+ c 1))))
+         (if (= neg 1) (- 1 hit) hit))))
+    (defun nl_rxc_emit_classmap (x k)
+      (let* ((w 0))
+        (seq (while (< w 32)
+               (let* ((c (* w 4)) (v 0) (j 3))
+                 (seq (while (>= j 0)
+                        (seq (setq v (+ (* v 256) (nl_rxc_cclassbit x k (+ c j))))
+                             (setq j (- j 1))))
+                      (nl_rxc_emit x v)
+                      (setq w (+ w 1)))))
+             0)))
+    ;; Wide members together with classes: opcode 40, [count mask negate
     ;; ASCII-map(32) pairs...].  The matcher asks the classes for characters
     ;; outside the pairs.
     (defun nl_rxc_classwide (x k)
@@ -648,13 +671,14 @@
         (if (= (logand (nl_rxc_g x 48) 1) 0)
             (nl_rxc_unsup x)
           (seq
-           (if (/= (logand (nl_rxc_g x 48) 2) 0) (nl_rxc_widen x k) 0)
+           (if (nl_rxc_custom x) (nl_rxc_canon_widen x k)
+             (if (/= (logand (nl_rxc_g x 48) 2) 0) (nl_rxc_widen x k) 0))
            (if (/= (logand mask 100) 0) (nl_rxc_p x 168 1) 0)
            (if (/= (logand mask 124) 0) (nl_rxc_p x 152 1) 0)
            (nl_rxc_emit x 40)
            (setq slot (nl_rxc_emit x 0))
            (nl_rxc_emit2 x mask (nl_rxc_neg x k))
-           (nl_rxc_emit_map x k)
+           (if (nl_rxc_custom x) (nl_rxc_emit_classmap x k) (nl_rxc_emit_map x k))
            (while (< j (ptr-read-u64 map 136))
              (let* ((lo (nl_rxc_range_at x map j 0)) (hi (nl_rxc_range_at x map j 8)))
                (seq (if (>= hi 128)
@@ -1075,7 +1099,7 @@
       (let* ((tag (nl_rxc_f x k 0)) (a (nl_rxc_f x k 8)) (b (nl_rxc_f x k 16)))
         (if (if (nl_rxc_custom x) (if (= tag 1) 1 (= tag 5)) 0)
             (if (= tag 1) (nl_rxc_emit2 x 34 a)
-              (if (= (nl_rxc_cls x k) 0) (nl_rxc_runs x k) (nl_rxc_unsup x)))
+              (if (= (nl_rxc_cls x k) 0) (nl_rxc_runs x k) (nl_rxc_classwide x k)))
         (if (= tag 1)
             (if (< a 128) (nl_rxc_emit_atom x k)
               (nl_rxc_emit_char x a))

@@ -85270,9 +85270,14 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; Shared text/character helpers own decoding and interval lookup.
     ;; Opcode 32 under a custom case table: the runs hold canon images, so
     ;; translate the character C of WIDTH bytes before testing it.
-    (defun m5_rx_uclass_canon (pp pc c width sc)
+    ;; GNU keeps a character of unibyte text untranslated when its image
+    ;; does not fit in a byte.
+    (defun m5_rx_uclass_image (c huni sc)
       (let* ((v (nk_chars_fold (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset) c
                                (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))))
+        (if (and (= huni 1) (>= v 256)) c v)))
+    (defun m5_rx_uclass_canon (pp pc c width huni sc)
+      (let* ((v (m5_rx_uclass_image c huni sc)))
         (if (< v 0) -2
           (if (< v 128)
               (if (= (heap-read-u8 pp (+ (* (+ pc 2) 4) v)) 0) 0 width)
@@ -85284,20 +85289,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
                           (setq hit width) 0)
                       (setq j (+ j 1))))
                hit))))))
-;; Opcode 40 for the non-ASCII character C of WIDTH bytes: the pairs,
-    ;; else the classes of its mask; word 3 negates.
-    (defun m5_rx_uclass_class (pp pc c width sm sc)
-      (let* ((mask (m5_rx_w pp (+ pc 2))) (count (m5_rx_w pp (+ pc 1))) (j 0) (hit 0)
-             (dynamic (/= (logand mask ,(logior nelisp-nk-class-syntax-mask nelisp-nk-class-case-mask)) 0)))
-        (seq
-         (while (if (= hit 0) (< j count) 0)
-           (seq (if (if (>= c (m5_rx_w pp (+ pc 36 (* j 2))))
-                        (<= c (m5_rx_w pp (+ pc 37 (* j 2)))) 0)
-                    (setq hit 1) 0)
-                (setq j (+ j 1))))
-         (if (= hit 0)
-             (setq hit
-                   (nk_chars_posix c mask
+;; Whether character C is in a class of MASK.
+    (defun m5_rx_uclass_posix (pp c mask sm sc)
+      (let* ((dynamic (/= (logand mask ,(logior nelisp-nk-class-syntax-mask nelisp-nk-class-case-mask)) 0)))
+        (nk_chars_posix c mask
                      (if (= (logand (m5_rx_w pp 2) 4) 0) 0 1)
                      (if (= (logand mask ,nelisp-nk-class-syntax-mask) 0) 3
                        (let* ((owner (ptr-read-u64 sm ,(* (- nelisp-rx-context-case-owner-slot nelisp-rx-context-map-slot) 8))))
@@ -85308,16 +85303,51 @@ retains the checkout default. Application outputs still go to OUTPUT."
                      (if (= dynamic 0) 3 0)
                      (if (= dynamic 0) 3
                        (ptr-read-u64 sm ,(* (- nelisp-rx-context-case-owner-slot nelisp-rx-context-map-slot) 8)))
-                     (if (= dynamic 0) 0 (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))))
-           0)
+                     (if (= dynamic 0) 0 (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)))))
+    ;; Opcode 40 for the non-ASCII character C of WIDTH bytes: the pairs,
+    ;; else the classes of its mask; word 3 negates.
+    (defun m5_rx_uclass_class (pp pc c width sm sc)
+      (let* ((count (m5_rx_w pp (+ pc 1))) (j 0) (hit 0))
+        (seq
+         (while (if (= hit 0) (< j count) 0)
+           (seq (if (if (>= c (m5_rx_w pp (+ pc 36 (* j 2))))
+                        (<= c (m5_rx_w pp (+ pc 37 (* j 2)))) 0)
+                    (setq hit 1) 0)
+                (setq j (+ j 1))))
+         (if (= hit 0) (setq hit (m5_rx_uclass_posix pp c (m5_rx_w pp (+ pc 2)) sm sc)) 0)
          (if (< hit 0) -2 (if (= hit (m5_rx_w pp (+ pc 3))) 0 width)))))
+    ;; Opcode 40 under a custom case table.  An ASCII image is looked up in
+    ;; the map.  Otherwise the pairs and the classes see the image, except
+    ;; [:upper:] and [:lower:] (8, 16): GNU asks them about the character
+    ;; itself, and either of them accepts both cases.
+    (defun m5_rx_uclass_class_canon (pp pc c width huni sm sc)
+      (let* ((v (m5_rx_uclass_image c huni sc))
+             (count (m5_rx_w pp (+ pc 1))) (mask (m5_rx_w pp (+ pc 2)))
+             (j 0) (hit 0))
+        (if (< v 0) -2
+          (if (< v 128)
+              (if (= (heap-read-u8 pp (+ (* (+ pc 4) 4) v)) 0) 0 width)
+            (seq
+             (while (if (= hit 0) (< j count) 0)
+               (seq (if (if (>= v (m5_rx_w pp (+ pc 36 (* j 2))))
+                            (<= v (m5_rx_w pp (+ pc 37 (* j 2)))) 0)
+                        (setq hit 1) 0)
+                    (setq j (+ j 1))))
+             (if (= hit 0)
+                 (setq hit (m5_rx_uclass_posix pp v (logand mask (lognot 24)) sm sc)) 0)
+             (if (if (= hit 0) (/= (logand mask 24) 0) 0)
+                 (setq hit (m5_rx_uclass_posix pp c 24 sm sc)) 0)
+             (if (< hit 0) -2 (if (= hit (m5_rx_w pp (+ pc 3))) 0 width)))))))
     (defun m5_rx_uclass (pp pc tp pos lim huni sm sc)
       (if (>= pos lim) 0
         (if (/= (logand (m5_rx_w pp 2) ,nelisp-rx-canonical-flag) 0)
             (let* ((b (heap-read-u8 tp pos))
                    (dec (if (< b 128) (+ (* b 8) 1)
                           (if (= huni 1) (+ (* (+ b 4194048) 8) 1) (nl_gb_dec tp pos lim)))))
-              (if (< dec 0) 0 (m5_rx_uclass_canon pp pc (sar dec 3) (logand dec 7) sc)))
+              (if (< dec 0) 0
+                (if (= (m5_rx_w pp pc) 40)
+                    (m5_rx_uclass_class_canon pp pc (sar dec 3) (logand dec 7) huni sm sc)
+                  (m5_rx_uclass_canon pp pc (sar dec 3) (logand dec 7) huni sc))))
         (let* ((op (m5_rx_w pp pc)) (b (heap-read-u8 tp pos)))
           (if (< b 128) (heap-read-u8 pp (+ (* (+ pc (if (= op 35) 3 (if (= op 40) 4 2))) 4) b))
             (let* ((dec (if (= huni 1) (+ (* (+ b 4194048) 8) 1)
