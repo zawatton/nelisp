@@ -132,9 +132,13 @@
 
 ;; Directcall names without a static symbol id.  Besides `identity', later
 ;; leaves added these (de76c47c0, c74ccf3e9, b7d798666, 38c24d2a4, edea29e97,
-;; cbbf302c8, cacbc1978, 5f7a60ed8).
+;; cbbf302c8, cacbc1978, 5f7a60ed8), and the regexp word entries of
+;; e43cfc4a4, a312dd5b2 and 6ffa93e13.
 (defconst ndcid--id-less-names
-  '("identity" "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at"))
+  '("identity" "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at"
+    "nelisp--looking-at-p-words" "nelisp--re-search-forward-words"
+    "nelisp--re-search-backward-words" "nelisp--string-match-words"
+    "nelisp--string-match-p-words"))
 
 (ert-deftest ndcid-name-without-a-static-id-checks-only-the-id-less-names ()
   ;; A name without a static id cannot hit by id: the cold check names it from the
@@ -144,8 +148,11 @@
    (lambda (_)
      (let ((mem (make-hash-table :test #'eql)) (seen nil))
        (ndcid--cell mem 20022)
-       (dolist (name ndcid--id-less-names)
-         (should-not (nelisp-standalone--sid name)))
+       ;; The list is exactly the specs which have no static id.
+       (should (equal (sort (copy-sequence ndcid--id-less-names) #'string<)
+                      (sort (cl-remove-if #'nelisp-standalone--sid
+                                          (mapcar #'car nelisp-standalone--directcall-specs))
+                            #'string<)))
        (cl-letf (((symbol-function 'ptr-read-u64) (lambda (p i) (gethash (+ p i) mem)))
                  ((symbol-function 'nl_val_tag) (lambda (_) 4))
                  ((symbol-function 'nl_sym_sid)
