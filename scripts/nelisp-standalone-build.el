@@ -62757,7 +62757,8 @@ Shared by the reader prelude and the artifact command bootstraps."
             "    (while (setq i (string-search sep s pos))\n"
             "      (unless (and omit (= i pos)) (setq out (cons (substring s pos i) out)))\n"
             "      (setq pos (+ i n)))\n"
-            "    (unless (and omit (= pos (length s))) (setq out (cons (substring s pos) out)))\n"
+            "    (unless (and omit (= pos (length s)))\n"
+            "      (setq out (cons (if (= pos 0) s (substring s pos)) out)))\n"
             "    (nreverse out)))\n"
             "(defvar split-string-default-separators \"[ \\f\\t\\n\\r\\v]+\")\n"
             "(defun split-string (s &optional sep omit trim)\n"
@@ -62783,6 +62784,8 @@ Shared by the reader prelude and the artifact command bootstraps."
             "  (length s)\n"
             "  (when sep (unless (stringp sep) (signal 'wrong-type-argument (list 'stringp sep))))\n"
             "  (unless (stringp s) (signal 'wrong-type-argument (list 'stringp s)))\n"
+            "  (if trim (nelisp--split-string-trim\n"
+            "            s (or sep split-string-default-separators) (or omit (null sep)) trim)\n"
             ;; A separator with no regexp operator in it is a literal; split on
             ;; it with the native `string-search' instead of the interpreted
             ;; matcher (13 s -> under 1 s for the lines of a 709 KB SVG).
@@ -62793,13 +62796,26 @@ Shared by the reader prelude and the artifact command bootstraps."
             "                ((and sep (nelisp--literal-separator-p sep))\n"
             "                 (nelisp--split-string-literal s sep omit))\n"
             "                (t (nlre-split-string s sep omit)))))\n"
-            "    (if (null trim) parts\n"
-            "      (let ((out nil))\n"
-            "        (dolist (p parts)\n"
-            "          (let ((q (string-trim-left (string-trim-right p trim) trim)))\n"
-            "            (unless (and (or omit (null sep)) (equal q \"\"))\n"
-            "              (setq out (cons q out)))))\n"
-            "        (nreverse out)))))\n"
+            "    parts)))\n"
+            ;; With TRIM each piece is trimmed as soon as its separator is
+            ;; found, left side first, so the match data are the last ones
+            ;; `string-match' set in that order.
+            "(defun nelisp--split-string-trim (s sep omit trim)\n"
+            "  (let* ((left (concat \"\\\\`\\\\(?:\" trim \"\\\\)\"))\n"
+            "         (right (concat \"\\\\(?:\" trim \"\\\\)\\\\'\"))\n"
+            "         (n (length s)) (next 0) (start 0) (out nil) (more t))\n"
+            "    (while more\n"
+            "      (let* ((hit (and (or (= next 0) (< start n)) (string-match sep s next)))\n"
+            "             (end (and hit (match-end 0))))\n"
+            "        (when (or (null hit) (not omit) (< start hit))\n"
+            "          (let* ((p (if (and (null hit) (= start 0)) s (substring s start hit)))\n"
+            "                 (b (if (string-match left p) (match-end 0) 0))\n"
+            "                 (e (or (string-match-p right p b) (length p))))\n"
+            "            (when (or (> b 0) (< e (length p))) (setq p (substring p b e)))\n"
+            "            (unless (and omit (= b e)) (setq out (cons p out)))))\n"
+            "        (if hit (setq next (max (1+ next) end) start end)\n"
+            "          (setq more nil))))\n"
+            "    (nreverse out)))\n"
             ;; LIT/SUBEXP/START were accepted and dropped on the floor, so a
             ;; caller asking for a literal replacement got backreference
             ;; expansion and a caller passing SUBEXP had the whole match
@@ -85353,6 +85369,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; symend (regex-emacs.c): 1 holds, 0 fails, -2 unsupported context.
     ;; \\b holds and \\B fails at either end of the text whatever the neighbour.
     ,(nelisp-nk-chars-form 'nk_chars_syntax_code)
+    ,(nelisp-nk-chars-form 'nk_chars_ascii_codes)
     ;; SM points at capture slot 204; slot 465 roots the live syntax table.
     ;; NK: nk_chars_category_member -- Read one category bit from a live set.
     ;; ARGS: set=tagged bool-vector WORD; category=raw index.
@@ -87274,10 +87291,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (fold (if (= (logand pflags 4) 0) 0 1))
              (sm (+ (nl_word_payload capw) 1640))
              (usef (if (or (= (logand pflags 2) 0) (/= (logand flags 1) 0)) 0 1))
-             ;; A search, not a match at a given position, of a custom-table
-             ;; program.
-             (cstart (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 0
-                       (if (= (logand flags 1) 0) 1 0)))
+             ;; 1 when each start position has to be tested: a search, not
+             ;; a match at a given position, of a custom-table program, or a
+             ;; category program.
+             (cstart (if (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 0
+                           (= (logand flags 1) 0)) 1
+                       (if (= (logand pflags 163840) 0) 0 usef)))
              (anch (if (= (- flags (* (/ flags 2) 2)) 1) 1 (logand pflags 1)))
              (backward-byte
               (if (and (= back 1) (= usef 1) (or (= huni 1) (= lower 0)))
@@ -87420,10 +87439,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                            0))
                        0
                      (seq
-                      (setq rr (if (if (= cstart 1) (< i lb)
-                                          (if (< pflags 32768) 0
-                                          (if (/= (logand pflags 163840) 0)
-                                              (if (= usef 1) (< i lb) 0) 0)))
+                      (setq rr (if (if (= cstart 0) 0 (< i lb))
                           (let* ((allowed (m5_rx_start_allowed pp tp i lb huni sc 1)))
                             (if (= allowed 1) (m5_rx_run pp tp hnb lb entry i sc sm huni)
                               (if (= allowed 0) -1 -2)))
@@ -87508,10 +87524,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                       (if (= skip 1)
                           (if (= anch 1) (setq done 1) (setq i (+ i 1)))
                         (seq (setq rr (if (= prefix-count 0)
-                                          (if (if (= cstart 1) (< i lb)
-                                        (if (< pflags 32768) 0
-                                        (if (/= (logand pflags 163840) 0)
-                                            (if (= usef 1) (< i lb) 0) 0)))
+                                          (if (if (= cstart 0) 0 (< i lb))
                         (let* ((allowed (m5_rx_start_allowed pp tp i lb huni sc 0)))
                           (if (= allowed 1) (m5_rx_run pp tp hnb lb entry i sc sm huni)
                             (if (= allowed 0) -1 -2)))
@@ -87519,10 +87532,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                         (let* ((prefix-end (+ i prefix-count)))
                                           (if (> prefix-end lb) -1
                                             (if (= (m5_rx_probe tp prefix-end prefix-count probe fold) 0) -1
-                                              (if (if (= cstart 1) (< i lb)
-                                        (if (< pflags 32768) 0
-                                        (if (/= (logand pflags 163840) 0)
-                                            (if (= usef 1) (< i lb) 0) 0)))
+                                              (if (if (= cstart 0) 0 (< i lb))
                         (let* ((allowed (m5_rx_start_allowed pp tp i lb huni sc 0)))
                           (if (= allowed 1) (m5_rx_run pp tp hnb lb entry i sc sm huni)
                             (if (= allowed 0) -1 -2)))

@@ -4,6 +4,9 @@
 ;; GNU prints zero counters.  RZ_ONLY=NAME restricts the run to one
 ;; construct, RZ_D=1 prints every row.
 
+;; The sweep is split so that each test fits the gate's 180 seconds:
+;; par-rx-route-zero2 and 3 load this file with their own `rz-part'.
+(defvar rz-part 1)
 (defvar rz-hash 0)
 (defvar rz-rows 0)
 (defvar rz-tag nil)
@@ -169,6 +172,7 @@
 (defun rz-each (format-string items)
   (mapcar (lambda (x) (format format-string x)) items))
 
+(when (eq rz-part 1)
 (rz-run 'literal '("" "a" "ab" "foo_bar" "Q" "q\"Q"))
 (rz-run 'wide-literal '("\u00e9" "\u65e5\u672c" "a\u00e9*" "\u30a2" "\u0391+"))
 (rz-run 'raw (list (string #x3fff80) (unibyte-string #x80) (unibyte-string #xe9 #xc9)
@@ -182,11 +186,16 @@
           (list (format "[[:%s:]]" class) (format "[[:%s:]]+" class) (format "[^[:%s:]]" class)
                 (format "[[:%s:]A\u65e5]+" class) (format "[^[:%s:]q\u00e9]+" class)
                 (format "[[:%s:][:digit:]_]" class))))
+)
+(when (eq rz-part 2)
 (rz-run 'class-mix '("[[:nonascii:]\u65e5]" "[[:multibyte:]\u00e9]" "[[:upper:][:lower:]]+" "[[:lower:]\u0391-\u03a9]+"))
 (rz-run 'word '("\\w" "\\W" "\\w+" "\\b" "\\B" "\\<" "\\>" "\\_<" "\\_>" "\\bfoo" "a\\b" "\\<\\w+\\>" "\\_<\\(\\sw\\|\\s_\\)+\\_>"))
 (dolist (code (string-to-list " -.w_()'\"$\\/<>@!|"))
   (rz-run (intern (format "syntax-%d" code))
           (list (format "\\s%c" code) (format "\\S%c" code) (format "\\s%c+a?" code))))
+)
+(when (eq rz-part 3)
+(rz-run 'stacked '("a**" "a*+" "a+*b" "a??b" "a*??b" "a+?*b" "a?+" "**a" "^**a" "\\(a\\)**b" "a\\{2\\}*" "a\\{2\\}\\{2\\}" "a*\\{2\\}b" "a\\{0\\}*b" "\\(a\\|b\\)\\{1,2\\}+_" "a\\{1,\\}?b" "[ab]+*_" "\\w??_"))
 (rz-run 'category '("\\ca" "\\Ca" "\\cj+" "\\cl" "\\cg" "\\c|" "\\cq" "\\Cq" "\\(\\cq\\|\\sw\\)" "\\cH+\\|\\cK" "\\c!"))
 (rz-run 'groups '("\\(a\\)\\(b\\)?" "\\(?:ab\\)+" "\\(?1:a\\)\\|\\(?1:b\\)" "\\(?255:a\\)b" "\\(?2:a\\)\\(b\\)"
                   "\\(\\(a\\|b\\)*\\)c?" "\\(\\)" "\\(a\\)\\(a\\)\\(a\\)\\(a\\)\\(a\\)\\(a\\)\\(a\\)\\(a\\)\\(a\\)\\(a\\)"))
@@ -204,3 +213,4 @@
                              '((200 . "\\(") (2000 . "\\(?:"))))
 (rz-run 'many-alts (list (mapconcat (lambda (i) (format "w%d" i)) (number-sequence 1 2000) "\\|")))
 (rz-run 'wide-sets (mapcar (lambda (n) (concat (apply #'concat (make-list n "[\u0080-\U0010FFFF]?")) "a")) '(1 4 16)))
+)

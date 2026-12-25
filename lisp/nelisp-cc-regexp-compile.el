@@ -145,28 +145,50 @@
     (defun nl_rxc_append (x seqn tail k)
       (seq (if (= tail 0) (nl_rxc_setf x seqn 8 k) (nl_rxc_setf x tail 24 k))
            k))
-    ;; One atom with its quantifier; answer the new tail of SEQN.
+    ;; The node tag for the run of `*', `+' and `?' at the current position,
+    ;; which is skipped; 0 without one.  GNU regex-emacs.c collapses the run
+    ;; into one operator: any `*' or `?' allows zero, any `*' or `+' many, and
+    ;; a `?' after another operator only makes the loop lazy.
+    (defun nl_rxc_run_tag (x)
+      (let* ((zero 0) (many 0) (lazy 0) (q (nl_rxc_b x (nl_rxc_g x 16))))
+        (seq
+         (while (if (= q 42) 1 (if (= q 43) 1 (= q 63)))
+           (seq (if (if (= q 63) (if (= zero 1) 1 (= many 1)) 0) (setq lazy 1)
+                  (seq (if (/= q 43) (setq zero 1) 0)
+                       (if (/= q 63) (setq many 1) 0)))
+                (nl_rxc_p x 16 (+ (nl_rxc_g x 16) 1))
+                (setq q (nl_rxc_b x (nl_rxc_g x 16)))))
+         (if (= many 1) (+ (if (= zero 1) 19 21) lazy)
+           (if (= zero 1) (+ 23 lazy) 0)))))
+    ;; 1 when a repetition operator starts at the current position.
+    (defun nl_rxc_repeats_p (x)
+      (let* ((q (nl_rxc_b x (nl_rxc_g x 16))))
+        (if (if (= q 42) 1 (if (= q 43) 1 (= q 63))) 1 (nl_rxc_at2 x 92 123))))
+    ;; One atom with its operators, each applied to all before it; answer the
+    ;; new tail of SEQN.
     (defun nl_rxc_piece (x seqn tail)
-      (let* ((start (nl_rxc_g x 16))
-             (atom (nl_rxc_atom x))
-             (j (nl_rxc_g x 16))
-             (q (nl_rxc_b x j))
-             (lazy (= (nl_rxc_b x (+ j 1)) 63))
-             (tag (if (= q 42) 19 (if (= q 43) 21 (if (= q 63) 23 0)))))
-        (if (= (nl_rxc_g x 40) 0)
-            (if (if (if (= atom 0) 0 (= (nl_rxc_f x atom 0) 3))
-                    (if (/= tag 0) (= (nl_rxc_b x (- j 1)) 94) 0)
-                  0)
-                (nl_rxc_append x seqn tail atom)
-              (if (/= tag 0)
-                  (seq (nl_rxc_p x 16 (+ j (+ 1 lazy)))
-                       (nl_rxc_append x seqn tail
-                                      (nl_rxc_node x (+ tag lazy) atom 0)))
-                (if (if (= q 92) (= (nl_rxc_b x (+ j 1)) 123) 0)
-                    (seq (nl_rxc_p x 16 (+ j 2))
-                         (nl_rxc_brace x seqn tail atom))
-                  (nl_rxc_append x seqn tail atom))))
-          tail)))
+      (let* ((atom (nl_rxc_atom x)) (j (nl_rxc_g x 16)) (q (nl_rxc_b x j)) (more 1))
+        (if (/= (nl_rxc_g x 40) 0) tail
+          (if (if (if (= atom 0) 0 (= (nl_rxc_f x atom 0) 3))
+                  (if (if (= q 42) 1 (if (= q 43) 1 (= q 63))) (= (nl_rxc_b x (- j 1)) 94) 0)
+                0)
+              (nl_rxc_append x seqn tail atom)
+            (seq
+             (while (= more 1)
+               (let* ((tag (nl_rxc_run_tag x)))
+                 (if (/= tag 0) (setq atom (nl_rxc_node x tag atom 0))
+                   (if (= (nl_rxc_at2 x 92 123) 0)
+                       (seq (setq tail (nl_rxc_append x seqn tail atom)) (setq more 0))
+                     (let* ((sub (nl_rxc_node x 17 0 0))
+                            (last (seq (nl_rxc_p x 16 (+ (nl_rxc_g x 16) 2))
+                                       (nl_rxc_brace x sub 0 atom))))
+                       (if (/= (nl_rxc_g x 40) 0) (setq more 0)
+                         (if (= (nl_rxc_repeats_p x) 1) (setq atom sub)
+                           (seq (if (= last 0) 0
+                                  (seq (nl_rxc_append x seqn tail (nl_rxc_f x sub 8))
+                                       (setq tail last)))
+                                (setq more 0)))))))))
+             tail)))))
     ;; Digits at the current position, or DFLT without any.
     (defun nl_rxc_count (x dflt)
       (let* ((v -1) (c (nl_rxc_b x (nl_rxc_g x 16))))

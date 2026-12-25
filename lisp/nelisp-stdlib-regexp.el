@@ -760,37 +760,37 @@ Stops at \\| , \\) , or end."
          (t
           (let* ((ar (nlre--parse-atom pat i n))
                  (atom (car ar)) (j (cdr ar)))
-            ;; quantifier?
-            (if (< j n)
-                (let ((q (aref pat j)))
-                  (cond
-                   ;; GNU regex-emacs.c: `*', `+' and `?' right after `^' are
-                   ;; ordinary characters (nothing to repeat).
-                   ((and (eq (car atom) :bol) (memq q '(?* ?+ ??))
-                         (eq (aref pat (1- j)) ?^))
-                    (setq nodes (cons atom nodes)))
-                   ;; A `?' after *, + or ? makes the quantifier non-greedy.
-                   ;; It was consumed as a separate `:opt' over the quantified
-                   ;; node, which is not the same thing: "a.*?b" against
-                   ;; "axbxb" matched "ax" instead of "axb".
-                   ((eq q ?*)
-                    (if (and (< (1+ j) n) (eq (aref pat (1+ j)) ??))
-                        (setq nodes (cons (list :lazystar atom) nodes) j (+ j 2))
-                      (setq nodes (cons (list :star atom) nodes) j (1+ j))))
-                   ((eq q ?+)
-                    (if (and (< (1+ j) n) (eq (aref pat (1+ j)) ??))
-                        (setq nodes (cons (list :lazyplus atom) nodes) j (+ j 2))
-                      (setq nodes (cons (list :plus atom) nodes) j (1+ j))))
-                   ((eq q ??)
-                    (if (and (< (1+ j) n) (eq (aref pat (1+ j)) ??))
-                        (setq nodes (cons (list :lazyopt atom) nodes) j (+ j 2))
-                      (setq nodes (cons (list :opt atom) nodes) j (1+ j))))
-                   ((and (eq q ?\\) (< (1+ j) n) (eq (aref pat (1+ j)) ?{))
-                    (let* ((br (nlre--parse-brace atom pat (+ j 2) n)))
-                      ;; br = (REVERSED-NODES . newpos)
-                      (setq nodes (append (car br) nodes) j (cdr br))))
-                   (t (setq nodes (cons atom nodes)))))
-              (setq nodes (cons atom nodes)))
+            ;; Operators, each applied to all before it.
+            (let ((q (and (< j n) (aref pat j))) (more t) zero many lazy)
+              (while more
+                (cond
+                 ;; GNU regex-emacs.c: `*', `+' and `?' right after `^' are
+                 ;; ordinary characters (nothing to repeat).
+                 ((and (memq q '(?* ?+ ??))
+                       (not (and (eq (car atom) :bol) (eq (aref pat (1- j)) ?^))))
+                  ;; It collapses a run of them into one operator: any `*' or
+                  ;; `?' allows zero, any `*' or `+' many, and a `?' after
+                  ;; another operator only makes the loop non-greedy.
+                  (setq zero nil many nil lazy nil)
+                  (while (memq q '(?* ?+ ??))
+                    (if (and (eq q ??) (or zero many)) (setq lazy t)
+                      (unless (eq q ?+) (setq zero t))
+                      (unless (eq q ??) (setq many t)))
+                    (setq j (1+ j) q (and (< j n) (aref pat j))))
+                  (setq atom (list (if many
+                                       (if zero (if lazy :lazystar :star)
+                                         (if lazy :lazyplus :plus))
+                                     (if lazy :lazyopt :opt))
+                                   atom)))
+                 ((and (eq q ?\\) (< (1+ j) n) (eq (aref pat (1+ j)) ?{))
+                  (let ((br (nlre--parse-brace atom pat (+ j 2) n)))
+                    ;; br = (REVERSED-NODES . newpos)
+                    (setq j (cdr br) q (and (< j n) (aref pat j)))
+                    (if (or (memq q '(?* ?+ ??))
+                            (and (eq q ?\\) (< (1+ j) n) (eq (aref pat (1+ j)) ?{)))
+                        (setq atom (list :seq (reverse (car br))))
+                      (setq nodes (append (car br) nodes) more nil))))
+                 (t (setq nodes (cons atom nodes) more nil)))))
             (setq i j))))))
     ;; These are freshly allocated list cells.  Reverse their spine here,
     ;; reusing the finished loop state, rather than dispatching to the
@@ -9029,7 +9029,7 @@ repeated `string-match' calls would."
         (while (and (< i len)
                     (not (memq (aref string i) nlre--split-whitespace-chars)))
           (setq i (1+ i)))
-        (setq parts (cons (substring string start i) parts))
+        (setq parts (cons (if (and (= start 0) (= i len)) string (substring string start i)) parts))
         (let ((sep-start i))
           (while (and (< i len)
                       (memq (aref string i) nlre--split-whitespace-chars))

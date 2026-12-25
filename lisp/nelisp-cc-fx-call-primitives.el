@@ -5065,15 +5065,16 @@
                      (= (ptr-read-u64 cache 656) caps) (= (nl_la_value env 26) 3))
                 table
               (if (and (/= (nl_val_tag table) 9) (/= (nl_val_tag table) 8)) 0
-                (let* ((c 0) (ok 1))
+                (let* ((c 0) (ok 1) (codes (alloc-bytes 128 8)))
                   (seq
+                   (nk_chars_ascii_codes table env codes)
                    (wf_dirty_fx_vector caps)
                    (while (< c 128)
-                     (let* ((code (nk_chars_syntax_code table c env)))
+                     (let* ((code (ptr-read-u8 codes c)))
                        (seq
-                        (if (< code 0) (setq ok 0) 0)
+                        (if (= code 255) (setq ok 0) 0)
                         (ptr-write-u64 (- caps 6) (+ 8 (* 8 (+ 332 c)))
-                                       (nl_imm_int (if (< code 0) 16 code)))
+                                       (nl_imm_int (if (= code 255) 16 code)))
                         (ptr-write-u64 (- caps 6) (+ 8 (* 8 (+ 204 c)))
                                        (nl_imm_int (if (= code 2) 1 (if (= code 3) 2 0))))
                         (setq c (+ c 1)))))
@@ -5354,7 +5355,7 @@
                  (fn (ptr-read-u64 (- primitive 6) 24)))
             ;; The Lisp predicate calls the live public looking-at.
             (if (and (/= fn 3) (= (ptr-read-u64 (- public 6) 24) fn))
-                (nl_la_lookup_live regexp 7 env)
+                (nl_la_leaf regexp 7 env)
               0))
         0))
     (defun nl_rxentry_delegate (args env symbol)
@@ -5708,10 +5709,10 @@
              ;; Only `nl_rxc_inclass_in' reads the codes and the case bytes.
              (if (= classes 0) 0
                (seq
+                (nk_chars_ascii_codes table env (+ arena bytes))
                 (while (< c 128)
-                  (let* ((code (nk_chars_syntax_code table c env)))
-                    (seq (ptr-write-u8 (+ arena bytes) c (if (< code 0) 16 code))
-                         (setq c (+ c 1)))))
+                  (seq (if (= (ptr-read-u8 (+ arena bytes) c) 255) (ptr-write-u8 (+ arena bytes) c 16) 0)
+                       (setq c (+ c 1))))
                 (nl_rx_case_fill env (+ arena (+ bytes 128)) classes)))
              (let* ((size (nl_rxc_compile
                            src n
@@ -5746,7 +5747,8 @@
     (defun nl_rx_table_program (regexp folded ring env)
       (let* ((program (nl_rxsm_program regexp folded ring env)))
         (if (if (= program 0) 1 (= program 7))
-            (if (= (nl_rx_compile regexp folded ring env) 1)
+            (if (if (= (nl_rxsm_renew ring regexp folded env) 1) 1
+                  (= (nl_rx_compile regexp folded ring env) 1))
                 (nl_rxsm_program regexp folded ring env)
               program)
           program)))
@@ -5805,6 +5807,55 @@
       (let* ((row (ptr-read-u64 ring (+ 2 (* slot 8)))))
         (if (= (nl_la_vector_p row) 0) 1
           (and (= (ptr-read-u64 row 2) regexp) (= (ptr-read-u64 row 34) folded)))))
+    ;; The canon table a row for BUFFER names, 3 without a current memo.
+    (defun nl_rxsm_canon (env folded buffer)
+      (let* ((memo (if (= folded 3) 3 (nl_la_value env 9))))
+        (if (if (= (nl_la_vector_p memo) 1) (= (nl_la_value env 10) buffer) 0)
+            (ptr-read-u64 memo 2) 3)))
+    ;; A program made under the built-in fold (word 13 of its row) depends on
+    ;; the text, the fold, the spaces and the syntax the row names, but on no
+    ;; buffer, function or case table.  While the built-in fold is in force
+    ;; such a row is brought up to date instead of compiling the same program
+    ;; again: 1 when REGEXP has a current row now.
+    (defun nl_rxsm_renew (ring regexp folded env)
+      (if (or (= (nl_la_vector_p ring) 0) (/= (nl_vector_length ring) 3073)
+              (= (m5_string_tag_p (nl_val_tag regexp)) 0)) 0
+        (let* ((buffer (nl_la_value env 3)))
+          (if (/= (nl_la_fold_ok env buffer) 1) 0
+            (let* ((base (nl_rxsm_set_slot regexp)) (k 0) (done 0)
+                   (spaces (nl_rx_spaces env regexp)))
+              (seq
+               (while (and (= done 0) (< k 3))
+                 (let* ((slot (if (< k 2) (+ base k) (nl_rxsm_content_slot regexp folded)))
+                        (row (ptr-read-u64 ring (+ 2 (* slot 8)))))
+                   (seq
+                    (if (if (= (nl_la_vector_p row) 1) (= (nl_vector_length row) 14) 0)
+                        (if (and (= (ptr-read-u64 row 106) 7)
+                                 (= (ptr-read-u64 row 34) folded)
+                                 (= (ptr-read-u64 row 98) spaces)
+                                 (if (< k 2) (= (ptr-read-u64 row 2) regexp) 1)
+                                 (= (nl_rx_syntax_live env row) 1)
+                                 (= (nl_la_same regexp (nl_bi_strptr regexp)
+                                                (m5_strlen regexp) (ptr-read-u64 row 10)) 1))
+                            (seq
+                             (wf_dirty_fx_vector row)
+                             (if (if (= folded 3) (= (ptr-read-u64 row 42) 3) 0) 0
+                               (seq (ptr-write-u64 row 42 buffer)
+                                    (ptr-write-u64 row 50 (nl_la_value env 12))))
+                             (if (= folded 3) 0
+                               (seq
+                                (ptr-write-u64 row 58
+                                               (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0)))
+                                (if (= (ptr-read-u64 row 66) 3) 0
+                                  (ptr-write-u64 row 66
+                                                 (nl_imm_int (+ (logand (heap-read-u64 268436312 0) 1099511627775)
+                                                                (sar (nl_la_value env 33) 2)))))
+                                (ptr-write-u64 row 90 (nl_rxsm_canon env folded buffer))))
+                             (setq done 1))
+                          0)
+                      0)
+                    (setq k (+ k 1)))))
+               done))))))
     (defun nl_rxentry_ring_store (ring regexp snapshot program folded buffer env)
       (if (if (= (nl_la_vector_p ring) 1) (= (nl_vector_length ring) 3073) 0)
             (let* ((base (nl_rxsm_set_slot regexp))
@@ -5819,13 +5870,11 @@
                    (flagged (if (= (m5_string_tag_p (nl_val_tag program)) 0) 0
                               (logand (m5_rx_w (nl_bi_strptr program) 2) 64)))
                    (syntax (if (= flagged 0) 3 (nl_rx_syntax_table env)))
-                   (memo (if (= folded 3) 3 (nl_la_value env 9)))
-                   (canon (if (if (= (nl_la_vector_p memo) 1) (= (nl_la_value env 10) buffer) 0)
-                              (ptr-read-u64 memo 2) 3))
+                   (canon (nl_rxsm_canon env folded buffer))
                    (spaces (nl_rx_spaces env regexp))
-                   (row (alloc-bytes 112 8)))
+                   (row (alloc-bytes 120 8)))
               (if (or (= row 0) (= syntax 0)) 0
-                (seq (ptr-write-u64 row 0 (+ 8 (* 13 256)))
+                (seq (ptr-write-u64 row 0 (+ 8 (* 14 256)))
                      (ptr-write-u64 row 8 regexp)
                      (ptr-write-u64 row 16 snapshot)
                      (ptr-write-u64 row 24 program)
@@ -5840,6 +5889,8 @@
                      (ptr-write-u64 row 88 (if (= flagged 0) 3 (nl_la_value env 28)))
                      (ptr-write-u64 row 96 canon)
                      (ptr-write-u64 row 104 spaces)
+                     (ptr-write-u64 row 112
+                                    (if (= (nl_la_fold_ok env (nl_la_value env 3)) 1) 7 3))
                      (wf_dirty_fx_vector ring)
                      (let* ((slot (if (= (nl_rxsm_slot_free ring base regexp folded) 1) base
                                     (if (= (nl_rxsm_slot_free ring (+ base 1) regexp folded) 1)
@@ -6434,13 +6485,23 @@
                        (let* ((clip (if (< limit cb) cb (if (> limit ce) ce limit)))
                               (fold (nl_la_value env 4))
                               (folded (if (= fold 3) 3 7))
+                              (both (= (ptr-read-u64 r 32) 3))
                               (program (if (= (nl_la_bound env fold) 1)
                                            (nl_rx_table_program
-                                            (if (= (ptr-read-u64 r 32) 3)
-                                                (nl_rxbuf_both_regexp regexp folded buffer env)
+                                            (if (= both 1) regexp
                                               (nl_rxbuf_low_regexp regexp folded buffer env))
                                             folded (nl_la_value env 44) env)
-                                         3)))
+                                         3))
+                              ;; Only a program for a custom case table asks
+                              ;; whether the regexp has to be translated.
+                              (program (if (if (and (= both 1) (= folded 7))
+                                               (if (or (= program 0) (= program 3) (= program 7)) 0
+                                                 (/= (logand (m5_rx_w (nl_bi_strptr program) 2) 524288) 0))
+                                             0)
+                                           (nl_rx_table_program
+                                            (nl_rxbuf_both_regexp regexp folded buffer env)
+                                            folded (nl_la_value env 44) env)
+                                         program)))
                          (cond
                           ((= program 0) 2)
                           ((= program 3) 0)

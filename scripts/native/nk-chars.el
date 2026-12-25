@@ -90,6 +90,50 @@ The source is the generated GNU table, never a second Unicode database."
           (if (= (nl_val_tag entry) 7)
               (let* ((code (nl_cons_car_word entry)))
                 (if (= (nl_val_tag code) 2) (logand (nl_word_payload code) 255) -2)) 0))))
+    ;; NK: nk_chars_ascii_codes -- `nk_chars_syntax_code' of 0..127 at once.
+    ;; ARGS: syntax table WORD; env; OUT=128 bytes.  A byte is the code, or 255
+    ;; for an unsupported entry.
+    ;; EFFECTS: writes OUT; no GC. COST: one walk of the parents, not one per
+    ;; character.  Tables without an owned ASCII node take the single lookup.
+    ;; GNU: character.h CHAR_TABLE_REF (own entry, default, parent). ABI: nk-v1.
+    (defun nk_chars_ascii_codes (table env out)
+      (let* ((c 0) (left 128) (depth 0) (live table))
+        (seq
+         (while (< c 128) (seq (ptr-write-u8 out c 254) (setq c (+ c 1))))
+         (while (and (> left 0) (< depth 64))
+           (let* ((cont (if (= (nl_val_tag live) 9) 0
+                          (if (= (bf_nemacs_char_table_owned_vector_p live) 1)
+                              (nl_lct_owner_contents live env) 0))))
+             (if (= cont 0) (setq depth 64)
+               (let* ((default (nl_vector_slot_word live 2))
+                      (parent (nl_vector_slot_word live 3))
+                      (last (= (nl_val_tag parent) 0)))
+                 (seq
+                  (setq c 0)
+                  (while (< c 128)
+                    (seq
+                     (if (/= (ptr-read-u8 out c) 254) 0
+                       (let* ((own (nl_vector_slot_word cont c))
+                              (entry (if (= (nl_val_tag own) 0) default own))
+                              (tag (nl_val_tag entry)))
+                         (if (if (= tag 0) (= last 0) 0) 0
+                           (let* ((code (if (= tag 7) (nl_cons_car_word entry) 0)))
+                             (seq
+                              (ptr-write-u8 out c
+                                            (if (/= tag 7) 0
+                                              (if (= (nl_val_tag code) 2)
+                                                  (logand (nl_word_payload code) 255) 255)))
+                              (setq left (- left 1)))))))
+                     (setq c (+ c 1))))
+                  (setq live parent)
+                  (setq depth (+ depth 1)))))))
+         (setq c 0)
+         (while (if (> left 0) (< c 128) 0)
+           (seq (if (/= (ptr-read-u8 out c) 254) 0
+                  (let* ((code (nk_chars_syntax_code table c env)))
+                    (ptr-write-u8 out c (if (< code 0) 255 code))))
+                (setq c (+ c 1))))
+         1)))
     ;; SM points at capture slot 204; slot 465 roots the live syntax table.
     ;; NK: nk_chars_category_member -- Read one category bit from a live set.
     ;; ARGS: set=tagged bool-vector WORD; category=raw index.
