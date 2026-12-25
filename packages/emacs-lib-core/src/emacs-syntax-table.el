@@ -1307,6 +1307,14 @@ comments.  Whitespace is skipped only while looking for the next comment."
       (emacs-syntax-table-char-syntax char)))
   (when (fboundp 'nelisp--char-syntax)
     (defalias 'char-syntax (symbol-function 'nelisp--char-syntax)))
+  ;; The byte-code `char-syntax' opcode calls a provider frozen before this
+  ;; file, which knows none of these tables.  GNU's Bchar_syntax calls
+  ;; Fchar_syntax itself, so give the opcode the function installed here.
+  (let ((cell (and (boundp 'nelisp--bytecode-lisp-providers)
+                   (assq 'char-syntax nelisp--bytecode-lisp-providers))))
+    (when cell
+      (setcdr cell (symbol-function 'char-syntax))
+      (defalias 'nelisp--bytecode-char-syntax (cdr cell))))
   ;; gnu562: recognized by the prelude's `capitalize' / `upcase-initials'
   ;; fast path, which then fetches the current table once per string.
   (defvar emacs-syntax-table--char-syntax-def (symbol-function 'char-syntax)
