@@ -4176,7 +4176,7 @@ KIND 0 allows class programs, 1 syntax assertions only, 2 every anchored opcode.
                (fm (make-string 128 0))
                (top (nlre--seq-nodes ast))
                (flags (if fold 4 0)))
-          (when (> nlre--nat-ng 100) (nlre--nat-decline :capture-count))
+          (when (> nlre--nat-ng 230) (nlre--nat-decline :capture-count))
           (nlre--nat-node ast)
           (nlre--nat-emit 0)
           ;; This program is exactly one negated ASCII class and ACCEPT.
@@ -4428,7 +4428,7 @@ and an entry whose program doesn't depend on the case table names it."
                                           (>= (aref prog 9) 64))
                                     t)
                                 t)
-                              ;; The group count (at most 100) is word 1.
+                              ;; The group count (at most 230) is word 1.
                               (cons prog (aref prog 4))))
                  (key (copy-sequence re)))
             (when (>= (hash-table-count table) 2000) (clrhash table))

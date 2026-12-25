@@ -259,7 +259,7 @@
                     (nl_rxc_node x 12 (- d 48) 0))
                 (if (= d 96) (nl_rxc_node x 13 0 0)
                   (if (= d 39) (nl_rxc_node x 14 0 0)
-                    (if (= d 61) (seq (nl_rxc_unsup x) (nl_rxc_node x 15 0 0))
+                    (if (= d 61) (nl_rxc_node x 15 0 0)
                       (let* ((dec (nl_rxc_dec x (+ i 1))))
                         (seq (nl_rxc_p x 16 (+ i (+ 1 (logand dec 7))))
                              (nl_rxc_node x 1 (sar dec 3) 0))))))))))))
@@ -604,7 +604,8 @@
              (b (+ x (+ (nl_rxc_g x 200) (+ (* (nl_rxc_g x 8) 32) 137472))))
              (nb 0) (at 0) (runs 0) (last -2) (slot 0))
         (seq
-         (if (/= (logand (nl_rxc_g x 48) 2) 0) (nl_rxc_widen x k) 0)
+         (if (nl_rxc_custom x) (nl_rxc_canon_widen x k)
+           (if (/= (logand (nl_rxc_g x 48) 2) 0) (nl_rxc_widen x k) 0))
          (setq nb (nl_rxc_bound b nb 0))
          (setq nb (nl_rxc_bound b nb 128))
          (setq nb (nl_rxc_bound b nb 256))
@@ -621,7 +622,7 @@
          (while (< (+ at 1) nb)
            (let* ((lo (ptr-read-u64 b (* at 8)))
                   (hi (- (ptr-read-u64 b (* (+ at 1) 8)) 1)))
-             (seq (if (if (<= lo hi) (if (<= hi 4194303) (nl_rxc_wmember x k lo) 0) 0)
+             (seq (if (if (<= lo hi) (if (<= hi 4194303) (nl_rxc_runmember x k lo) 0) 0)
                       (seq (if (if (> runs 0) (= lo (+ last 1)) 0)
                                (nl_rxc_patch x (- (nl_rxc_g x 56) 1) hi)
                              (seq (nl_rxc_emit2 x lo hi) (setq runs (+ runs 1))))
@@ -632,13 +633,42 @@
          (ptr-write-u64 map 128 start)
          (ptr-write-u64 map 136 n)
          (nl_rxc_p x 208 total))))
+;; Wide members together with classes: opcode 40, [count mask negate
+    ;; ASCII-map(32) pairs...].  The matcher asks the classes for characters
+    ;; outside the pairs.
+    (defun nl_rxc_classwide (x k)
+      (let* ((map (nl_rxc_f x k 8)) (start (ptr-read-u64 map 128))
+             (n (ptr-read-u64 map 136)) (total (nl_rxc_g x 208)) (j 0)
+             (cls (nl_rxc_cls x k)) (mask (logand cls 3839)) (slot 0) (count 0))
+        (if (if (/= (logand cls 196608) 0) 1 (= (logand (nl_rxc_g x 48) 1) 0))
+            (nl_rxc_unsup x)
+          (seq
+           (if (/= (logand (nl_rxc_g x 48) 2) 0) (nl_rxc_widen x k) 0)
+           (if (/= (logand mask 100) 0) (nl_rxc_p x 168 1) 0)
+           (if (/= (logand mask 124) 0) (nl_rxc_p x 152 1) 0)
+           (nl_rxc_emit x 40)
+           (setq slot (nl_rxc_emit x 0))
+           (nl_rxc_emit2 x mask (nl_rxc_neg x k))
+           (nl_rxc_emit_map x k)
+           (while (< j (ptr-read-u64 map 136))
+             (let* ((lo (nl_rxc_range_at x map j 0)) (hi (nl_rxc_range_at x map j 8)))
+               (seq (if (>= hi 128)
+                        (seq (nl_rxc_emit2 x (if (< lo 128) 128 lo) hi)
+                             (setq count (+ count 1)))
+                      0)
+                    (setq j (+ j 1)))))
+           (nl_rxc_patch x slot count)
+           (ptr-write-u64 map 128 start)
+           (ptr-write-u64 map 136 n)
+           (nl_rxc_p x 208 total)))))
     (defun nl_rxc_gen_wide (x k)
+      (if (/= (nl_rxc_cls x k) 0) (nl_rxc_classwide x k)
       (let* ((kind (nl_rxc_wkind x k)) (map (nl_rxc_f x k 8)))
         (if (= kind 1) (nl_rxc_gen_alts x k)
           (if (= kind 2)
               (seq (nl_rxc_emit2 x 28 (nl_rxc_range_at x map 0 0))
                    (nl_rxc_emit2 x (nl_rxc_range_at x map 0 8) (nl_rxc_neg x k)))
-            (if (= kind 3) (nl_rxc_runs x k) (nl_rxc_unsup x))))))
+            (if (= kind 3) (nl_rxc_runs x k) (nl_rxc_unsup x)))))))
     (defun nl_rxc_alpha (c)
       (if (if (>= c 97) (<= c 122) 0) 1 (if (>= c 65) (<= c 90) 0)))
     (defun nl_rxc_cls (x k) (logand (sar (nl_rxc_f x k 16) 1) 262143))
@@ -725,12 +755,56 @@
     (defun nl_rxc_emit2 (x a b) (seq (nl_rxc_emit x a) (nl_rxc_emit x b)))
     (defun nl_rxc_emit3 (x a b c) (seq (nl_rxc_emit2 x a b) (nl_rxc_emit x c)))
     ;; A 32-word ASCII bitmap, one byte per character.
+;; A custom case table (FLAGS bit 3): the program keeps pattern characters and
+    ;; the matcher translates the text through the table's canon.  Literals are
+    ;; opcode 34; sets are runs over the canon images of their members.
+    (defun nl_rxc_custom (x) (/= (logand (nl_rxc_g x 48) 8) 0))
+    ;; The canon table word lies in the last word of the arena.
+    (defun nl_rxc_canon (x c)
+      (let* ((v (nl_char_table_get_raw_w
+                 (ptr-read-u64 x (- (nl_rxc_arena_bytes (nl_rxc_g x 8)) 8)) c 0)))
+        (if (= (logand v 3) 1) (sar v 2) c)))
+    ;; Point set node K at a new range list holding the canon images of its
+    ;; members.  More than 4000 ranges is unsupported.
+    (defun nl_rxc_canon_widen (x k)
+      (let* ((map (nl_rxc_f x k 8)) (start (ptr-read-u64 map 128))
+             (n (ptr-read-u64 map 136)) (total (nl_rxc_g x 208)) (j 0))
+        (seq
+         (while (< j n)
+           (let* ((p (+ x (+ (nl_rxc_g x 200) (* (+ start j) 16))))
+                  (c (ptr-read-u64 p 0)) (hi (ptr-read-u64 p 8)))
+             (seq (while (<= c hi)
+                    (let* ((m (nl_rxc_canon x c)) (end (nl_rxc_g x 208))
+                           (q (+ x (+ (nl_rxc_g x 200) (* (- end 1) 16)))))
+                      (seq (if (if (> end total)
+                                   (if (>= m (ptr-read-u64 q 0)) (<= m (+ (ptr-read-u64 q 8) 1)) 0) 0)
+                               (if (> m (ptr-read-u64 q 8)) (ptr-write-u64 q 8 m) 0)
+                             (if (< (- end total) 4000) (nl_rxc_addr x m m) (nl_rxc_unsup x)))
+                           (setq c (+ c 1)))))
+                  (setq j (+ j 1)))))
+         (ptr-write-u64 map 128 total)
+         (ptr-write-u64 map 136 (- (nl_rxc_g x 208) total))
+         total)))
+    ;; Membership of the translated character C, negation applied.
+    (defun nl_rxc_cmember (x k c)
+      (let* ((map (nl_rxc_f x k 8)) (n (ptr-read-u64 map 136)) (j 0) (hit 0))
+        (seq
+         (while (if (= hit 0) (< j n) 0)
+           (seq (if (if (>= c (nl_rxc_range_at x map j 0))
+                        (<= c (nl_rxc_range_at x map j 8)) 0)
+                    (setq hit 1) 0)
+                (setq j (+ j 1))))
+         (if (= (nl_rxc_neg x k) 1) (- 1 hit) hit))))
+    (defun nl_rxc_runmember (x k c)
+      (if (nl_rxc_custom x) (nl_rxc_cmember x k c) (nl_rxc_wmember x k c)))
+    (defun nl_rxc_mapbit (x k c)
+      (if (nl_rxc_custom x) (nl_rxc_cmember x k c) (nl_rxc_member x k c)))
     (defun nl_rxc_emit_map (x k)
       (let* ((w 0))
         (seq (while (< w 32)
                (let* ((c (* w 4)) (v 0) (j 3))
                  (seq (while (>= j 0)
-                        (seq (setq v (+ (* v 256) (nl_rxc_member x k (+ c j))))
+                        (seq (setq v (+ (* v 256) (nl_rxc_mapbit x k (+ c j))))
                              (setq j (- j 1))))
                       (nl_rxc_emit x v)
                       (setq w (+ w 1)))))
@@ -742,6 +816,7 @@
     ;; Number of program words of a single-character node, 0 if it has none.
     (defun nl_rxc_atomlen (x k)
       (let* ((tag (nl_rxc_f x k 0)))
+        (if (if (nl_rxc_custom x) (if (= tag 1) 1 (= tag 5)) 0) 0
         (if (= tag 1)
             (if (>= (nl_rxc_f x k 8) 128) 0
               (if (if (/= (logand (nl_rxc_g x 48) 2) 0)
@@ -750,7 +825,7 @@
           (if (= tag 5)
               (if (if (= (nl_rxc_wideset x k) 1) 1 (/= (nl_rxc_hasw x k) 0)) 0
                 (if (< (nl_rxc_high x k) 0) 34 0))
-            (if (= tag 27) 3 0)))))
+            (if (= tag 27) 3 0))))))
     (defun nl_rxc_emit_atom (x k)
       (let* ((c (nl_rxc_f x k 8)))
         (if (= (nl_rxc_f x k 0) 5)
@@ -918,7 +993,7 @@
       (seq
        (while (/= k 0)
          (seq
-          (if (if (= (nl_rxc_f x k 0) 8) 1 (= (nl_rxc_f x k 0) 9))
+          (if (if (nl_rxc_custom x) 0 (if (= (nl_rxc_f x k 0) 8) 1 (= (nl_rxc_f x k 0) 9)))
               (let* ((r (nl_rxc_inner x (nl_rxc_f x k 24) 0)))
                 (if (> r 0) (nl_rxc_emit3 x 23 (sar r 8) (logand r 255)) 0))
             0)
@@ -987,6 +1062,9 @@
                (nl_rxc_emit2 x 1 (logior 128 (logand c 63)))))))
     (defun nl_rxc_gen (x k)
       (let* ((tag (nl_rxc_f x k 0)) (a (nl_rxc_f x k 8)) (b (nl_rxc_f x k 16)))
+        (if (if (nl_rxc_custom x) (if (= tag 1) 1 (= tag 5)) 0)
+            (if (= tag 1) (nl_rxc_emit2 x 34 a)
+              (if (= (nl_rxc_cls x k) 0) (nl_rxc_runs x k) (nl_rxc_unsup x)))
         (if (= tag 1)
             (if (< a 128) (nl_rxc_emit_atom x k)
               (nl_rxc_emit_char x a))
@@ -1003,8 +1081,9 @@
                        (nl_rxc_emit x 16777473)
                        (while (< w 29) (seq (nl_rxc_emit x 16843009) (setq w (+ w 1))))
                        0))
-              (nl_rxc_gen2 x k tag a b)))))))
+              (nl_rxc_gen2 x k tag a b))))))))
     (defun nl_rxc_gen2 (x k tag a b)
+      (if (= tag 15) (nl_rxc_emit x 39)
       (if (= tag 3) (nl_rxc_emit x 5)
         (if (= tag 4) (nl_rxc_emit x 6)
           (if (= tag 13) (nl_rxc_emit x 7)
@@ -1016,7 +1095,7 @@
                     (let* ((neg (if (= tag 6) a b))
                            (m (if (= tag 6) 4 (nl_rxc_mask a))))
                       (seq (nl_rxc_p x 152 1) (nl_rxc_p x 192 1) (nl_rxc_emit3 x 22 m neg)))
-                  (nl_rxc_gen3 x k tag a b))))))))
+                  (nl_rxc_gen3 x k tag a b)))))))))
     ;; `nlre--syntax-designators': " .w_()'\"$\\/<>@!|".
     (defun nl_rxc_mask (c)
       (let* ((c (if (= c 45) 32 c)))
@@ -1065,7 +1144,7 @@
     (defun nl_rxc_dotlike (x k)
       (let* ((tag (nl_rxc_f x k 0)))
         (if (= tag 2) 1
-          (if (if (= tag 5) (= (nl_rxc_f x k 16) 16777217) 0)
+          (if (if (= tag 5) (if (nl_rxc_custom x) 0 (= (nl_rxc_f x k 16) 16777217)) 0)
               (let* ((map (nl_rxc_f x k 8)) (c 0) (ok 1))
                 (seq (while (< c 128)
                        (seq (if (= (ptr-read-u8 map c) (if (= c 10) 1 0)) 0 (setq ok 0))
@@ -1074,17 +1153,14 @@
             0))))
     ;; 1 when node K is a set emitted as character runs.
     (defun nl_rxc_runs_p (x k)
-      (if (if (= (nl_rxc_f x k 0) 5) (/= (nl_rxc_hasw x k) 0) 0)
-          (= (nl_rxc_wkind x k) 3) 0))
+      (if (if (nl_rxc_custom x) (= (nl_rxc_f x k 0) 5) 0) (= (nl_rxc_cls x k) 0)
+        (if (if (= (nl_rxc_f x k 0) 5) (/= (nl_rxc_hasw x k) 0) 0)
+            (= (nl_rxc_wkind x k) 3) 0)))
     (defun nl_rxc_quant (x tag a b)
       (if (if (= tag 19) (nl_rxc_dotlike x a) 0) (nl_rxc_emit x 25)
       (if (if (if (= tag 19) 1 (= tag 21)) (nl_rxc_runs_p x a) 0)
           (seq (nl_rxc_emit3 x 33 (if (= tag 19) 0 1) 4294967295)
                (nl_rxc_runs x a))
-      (if (if (= tag 25)
-              (if (> b 16)
-                  (if (= (nl_rxc_f x a 0) 5) (/= (nl_rxc_hasw x a) 0) 0) 0) 0)
-          (nl_rxc_unsup x)
         (if (if (= tag 19) 1 (= tag 21))
             (if (> (nl_rxc_atomlen x a) 0)
                 (nl_rxc_repeat x a (if (= tag 19) 0 1) 4294967295)
@@ -1099,7 +1175,7 @@
                   (if (= tag 25)
                       (if (> (nl_rxc_atomlen x a) 0) (nl_rxc_repeat x a 0 b)
                         (nl_rxc_bounded x a b))
-                    (nl_rxc_unsup x)))))))))))
+                    (nl_rxc_unsup x))))))))))
     ;; First map.  FM is 128 bytes; answer 1 when node K can be empty.
     (defun nl_rxc_fill (fm)
       (let* ((c 0))
@@ -1142,7 +1218,7 @@
                 (if (= tag 27) (seq (nl_rxc_p x 184 1) (nl_rxc_fill fm) 0)
                   (nl_rxc_first2 x k fm tag a))))))))
     (defun nl_rxc_first2 (x k fm tag a)
-      (if (if (= tag 3) 1 (if (= tag 4) 1 (if (= tag 13) 1 (if (= tag 14) 1
+      (if (if (= tag 3) 1 (if (= tag 4) 1 (if (= tag 13) 1 (if (if (= tag 14) 1 (= tag 15)) 1
             (if (>= tag 7) (<= tag 9) 0))))) 1
         (if (= tag 17) (nl_rxc_firstseq x a fm)
           (if (= tag 18)
@@ -1174,7 +1250,7 @@
                 (if (= tag 17)
                     (seq (while (if (= a 0) 0
                                   (if (if (= (nl_rxc_f x a 0) 3) 1 (if (= (nl_rxc_f x a 0) 4) 1
-                                        (if (= (nl_rxc_f x a 0) 13) 1 (if (= (nl_rxc_f x a 0) 14) 1
+                                        (if (= (nl_rxc_f x a 0) 13) 1 (if (if (= (nl_rxc_f x a 0) 14) 1 (= (nl_rxc_f x a 0) 15)) 1
                                           (if (>= (nl_rxc_f x a 0) 7) (<= (nl_rxc_f x a 0) 9) 0)))))
                                       1 0))
                            (setq a (nl_rxc_f x a 24)))
@@ -1383,7 +1459,7 @@
          ;; Group children at 256, open flags 2048 bytes further.
          (nl_rxc_p x 160 256)
          (if (= len 0) -100
-           (if (= (nl_rxc_plain x) 1) (nl_rxc_literal x)
+           (if (if (nl_rxc_custom x) 0 (= (nl_rxc_plain x) 1)) (nl_rxc_literal x)
              (nl_rxc_finish x (nl_rxc_parse_alt x)))))))
     (defun nl_rxc_finish (x root)
       (seq
@@ -1391,7 +1467,7 @@
            (nl_rxc_fail x 3) 0)
        (nl_rxc_p x 120 (+ 1 (if (< (nl_rxc_g x 24) 255) (nl_rxc_g x 24) 255)))
        (if (/= (nl_rxc_g x 40) 0) (- 0 (nl_rxc_g x 40))
-         (if (if (/= (nl_rxc_g x 72) 0) 1 (> (nl_rxc_g x 120) 100)) -100
+         (if (if (/= (nl_rxc_g x 72) 0) 1 (> (nl_rxc_g x 120) 230)) -100
            (seq
             (nl_rxc_gen x root)
             (nl_rxc_emit x 0)
@@ -1437,7 +1513,7 @@
          (while (< w 37) (seq (nl_rxc_word out w 0) (setq w (+ w 1))))
          (if (if (= pc 40) (if (= (nl_rxc_code x 37) 27) (= (nl_rxc_code x 38) 0) 0) 0)
              (setq flags (logior flags ,nelisp-rx-high-class-flag)) 0)
-         (if (= (nl_rxc_first x root fm) 0)
+         (if (if (nl_rxc_custom x) 0 (= (nl_rxc_first x root fm) 0))
              (seq (setq flags (logior flags ,nelisp-rx-first-map-flag))
                   (if (if (/= (nl_rxc_g x 144) 0) (nl_rxc_proof x root) 0)
                       (setq flags (logior flags ,nelisp-rx-starter-proof-flag)) 0))
@@ -1449,8 +1525,9 @@
               (if (/= (nl_rxc_g x 184) 0) (setq flags (logior flags ,nelisp-rx-category-union-flag)) 0)
               (setq flags (logior flags ,nelisp-rx-category-flag))
               (if (nl_rxc_cat_first x top) (setq flags (logior flags ,nelisp-rx-category-first-flag)) 0)
-              (if (= (nl_rxc_suffix x) 1) (setq flags (logior flags ,nelisp-rx-category-suffix-flag)) 0))
+              (if (if (nl_rxc_custom x) 0 (= (nl_rxc_suffix x) 1)) (setq flags (logior flags ,nelisp-rx-category-suffix-flag)) 0))
            0)
+         (if (nl_rxc_custom x) (setq flags (logior flags ,nelisp-rx-canonical-flag)) 0)
          (if (/= (nl_rxc_g x 176) 0) (setq flags (logior flags ,nelisp-rx-wide-literal-flag)) 0)
          (if (/= (nl_rxc_g x 168) 0) (setq flags (logior flags ,nelisp-rx-posix-syntax-flag)) 0)
          (if (/= (nl_rxc_g x 144) 0) (setq flags (logior flags ,nelisp-rx-syntax-assert-flag)) 0)
@@ -1463,7 +1540,7 @@
          (nl_rxc_word out 1 (nl_rxc_g x 120))
          (nl_rxc_word out 2 flags)
          (nl_rxc_word out 3 37)
-         (nl_rxc_word out 4 (nl_rxc_probe x top))
+         (nl_rxc_word out 4 (if (nl_rxc_custom x) 0 (nl_rxc_probe x top)))
          (while (< j pc) (seq (nl_rxc_word out j (nl_rxc_code x j)) (setq j (+ j 1))))
          (if (/= (nl_rxc_g x 72) 0) -100 (* 4 pc))))))
   "Native regexp compiler unit.")

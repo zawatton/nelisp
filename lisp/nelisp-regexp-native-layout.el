@@ -32,6 +32,8 @@
 (defconst nelisp-rx-scratch-interval-offset 3160040)
 (defconst nelisp-rx-scratch-prefix-stamp-offset 3160080)
 (defconst nelisp-rx-scratch-gap-offset 3160100)
+;; Byte position of point in the subject, -1 when it is not in it (opcode 39).
+(defconst nelisp-rx-scratch-point-offset 3160160)
 (defconst nelisp-rx-scratch-decline-opcode-offset 3160200)
 (defconst nelisp-rx-scratch-prefix-visits-offset 3170000)
 (defconst nelisp-rx-scratch-prefix-classes-offset 3195000)

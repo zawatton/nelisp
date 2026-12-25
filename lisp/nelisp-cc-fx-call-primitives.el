@@ -4845,13 +4845,27 @@
     ;; Compile REGEXP natively and publish it in RING.  1 when a row was
     ;; stored; 0 leaves the regexp to Lisp: a custom case table, a construct
     ;; the compiler does not handle, or an invalid regexp.
+;; The canon table the compiler needs for REGEXP searched FOLDED: 0 for
+    ;; the built-in fold, a char-table word for a custom case table whose memo
+    ;; is current, 3 when Lisp has to read it first.
+    (defun nl_rx_custom_canon (env regexp folded buffer)
+      (if (= folded 3) 0
+        (if (= (nl_la_fold_ok env buffer) 1) 0
+          (let* ((memo (nl_la_value env 9)))
+            (if (if (= (nl_la_vector_p memo) 1)
+                    (if (= (nl_la_value env 10) buffer)
+                        (if (= (nl_la_value env 11) (nl_la_value env 12))
+                            (if (= (m5_unibyte_tag_p (nl_val_tag regexp)) 0) 1 0) 0) 0) 0)
+                (let* ((canon (ptr-read-u64 memo 2)))
+                  (if (= (nl_val_tag canon) 9) canon 3))
+              3)))))
     (defun nl_rx_compile (regexp folded ring env)
       (let* ((buffer (if (= folded 3) 3 (nl_la_value env 3)))
              (table (nl_rx_syntax_table env))
              (spaces (nl_rx_spaces env regexp)))
         (if (or (= table 0)
                 (= (m5_string_tag_p (nl_val_tag regexp)) 0)
-                (if (= folded 3) 0 (= (nl_la_fold_ok env buffer) 0))) 0
+                (= (nl_rx_custom_canon env regexp folded buffer) 3)) 0
           ;; A `search-spaces-regexp' which is no string changes nothing.
           (if (if (= spaces 3) 1 (= (m5_string_tag_p (nl_val_tag spaces)) 0))
               (nl_rx_compile_bytes regexp (nl_bi_strptr regexp) (m5_strlen regexp)
@@ -4888,6 +4902,8 @@
         (if (= arena 0) 0
           (let* ((c 0))
             (seq
+             (ptr-write-u64 arena (- bytes 8)
+                            (nl_rx_custom_canon env regexp folded buffer))
              (while (< c 128)
                (let* ((code (nk_chars_syntax_code table c env)))
                  (seq (ptr-write-u8 (+ arena bytes) c (if (< code 0) 16 code))
@@ -4895,7 +4911,8 @@
              (let* ((size (nl_rxc_compile
                            src n
                            (+ 4 (+ (if (= (m5_unibyte_tag_p (nl_val_tag regexp)) 0) 1 0)
-                                   (if (= folded 7) 2 0)))
+                                   (+ (if (= folded 7) 2 0)
+                                      (if (= (ptr-read-u64 arena (- bytes 8)) 0) 0 8))))
                            arena)))
                (if (<= size 0) 0
                  (let* ((copy (nl_rx_compile_copy regexp (m5_strlen regexp)))
