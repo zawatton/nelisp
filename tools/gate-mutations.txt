@@ -1446,3 +1446,7 @@ tier-check-contract|test/fixtures/tier-contract-candidate.tsv|s/subr-fixture[[:s
 # delq must unlink from the list it is given (test/standalone-delq-read-smoke.el).
 # Injection: work on a copy, as the old non-destructive delq did.
 standalone-reader-delq-read-smoke|scripts/nelisp-stdlib-prelude.el|s/^(defun delq (elt list)$/(defun delq (elt list) (setq list (copy-sequence list))/|delq leaves the caller's list unchanged
+
+# Special float spellings are numbers to the positioning reader
+# (test/standalone-inf-nan-compile-smoke.el).
+standalone-reader-inf-nan-compile-smoke|scripts/nelisp-stdlib-prelude.el|s/(setq n (- n 5) special t))/(ignore special))/|INF and NaN constants compile as numbers

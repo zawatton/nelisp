@@ -103,6 +103,7 @@ standalone-reader-frame-stack-pop-desync-smoke|scripts/nelisp-standalone-build.e
 standalone-reader-host-parity-smoke|scripts/nelisp-standalone-build.el|1	810
 standalone-reader-host-parity-smoke|scripts/nelisp-stdlib-prelude.el|1	477
 standalone-reader-hosts-file-smoke|packages/nelisp-process-adapter/src/nelisp-process-adapter.el|1	442
+standalone-reader-inf-nan-compile-smoke|scripts/nelisp-stdlib-prelude.el|1	165
 standalone-reader-ipv6-socket-smoke|scripts/nelisp-standalone-build.el|1	1070
 standalone-reader-native-load-slot-pin-smoke|lisp/nelisp-native-load.el|1	7
 standalone-reader-native-load-slot-pin-smoke|lisp/nelisp-native-load.el|2	5

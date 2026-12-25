@@ -1643,6 +1643,7 @@ STANDALONE_READER_SMOKES = \
   standalone-reader-defvar-alloc-smoke \
   standalone-reader-declare-strip-smoke \
   standalone-reader-delq-read-smoke \
+  standalone-reader-inf-nan-compile-smoke \
   standalone-reader-derived-mode-shape-smoke \
   standalone-reader-dns-smoke \
   standalone-reader-elt-smoke \
@@ -3498,6 +3499,16 @@ standalone-reader-delq-read-smoke: standalone-reader
 	  echo "[standalone-reader-delq-read-smoke] PASS"; \
 	else \
 	  echo "[standalone-reader-delq-read-smoke] FAIL"; \
+	  exit 1; \
+	fi
+
+standalone-reader-inf-nan-compile-smoke: standalone-reader
+	@out="$$($(STANDALONE_ULIMIT); timeout $(STANDALONE_SMOKE_TIMEOUT) $(STANDALONE_BIN) --load test/standalone-inf-nan-compile-smoke.el)"; \
+	echo "$$out"; \
+	if echo "$$out" | grep -q 'INF-NAN-COMPILE-SMOKE mismatches=0'; then \
+	  echo "[standalone-reader-inf-nan-compile-smoke] PASS"; \
+	else \
+	  echo "[standalone-reader-inf-nan-compile-smoke] FAIL"; \
 	  exit 1; \
 	fi
 

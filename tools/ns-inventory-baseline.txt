@@ -2494,7 +2494,7 @@ pinned-collision ns-collision-divergent	nelisp--load-skip-space-and-comments	lis
 pinned-collision ns-collision-divergent	nelisp--prn-list-body	lisp/nelisp-stdlib-prn.el scripts/nelisp-stdlib-prelude.el	12196249334b
 pinned-collision ns-collision-divergent	nelisp--prn-reader-macro-abbrev	lisp/nelisp-stdlib-prn.el scripts/nelisp-stdlib-prelude.el	2c98096ce8d5
 pinned-collision ns-collision-divergent	nelisp--prn-symbol-char-needs-escape-p	lisp/nelisp-stdlib-prn.el scripts/nelisp-stdlib-prelude.el	eea6521cdb50
-pinned-collision ns-collision-divergent	nelisp--prn-symbol-needs-leading-escape-p	lisp/nelisp-stdlib-prn.el scripts/nelisp-stdlib-prelude.el	55a005a9316e
+pinned-collision ns-collision-divergent	nelisp--prn-symbol-needs-leading-escape-p	lisp/nelisp-stdlib-prn.el scripts/nelisp-stdlib-prelude.el	e7e171f8634e
 pinned-collision ns-collision-divergent	nelisp--prn-to-string	lisp/nelisp-stdlib-prn.el packages/emacs-lib-core/src/emacs-cc-print-1.el scripts/nelisp-stdlib-prelude.el	d11f911e4c90
 pinned-collision ns-collision-divergent	nelisp--tp-plist-at	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	42b4e3e7a17d
 pinned-collision ns-collision-divergent	nelisp-buffer--do-markers	scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	28d4ca032ce8
