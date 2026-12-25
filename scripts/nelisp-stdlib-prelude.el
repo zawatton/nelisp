@@ -24010,9 +24010,23 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
   "Validate the general argument forms for a property lookup."
   (nelisp--tp-textget (nelisp--tp-at-form position object) prop))
 
+;; `nelisp--tp-gate' holds what the native property leaves read; nil until the
+;; buffer layer fills it in.
+(defvar nelisp--tp-gate nil)
+
+(unless (fboundp 'nelisp--tp-read)
+  (defun nelisp--tp-read (_buffer gate _kind _position _prop _limit)
+    ;; GATE is the answer that declines.
+    gate))
+
 (unless (fboundp 'get-text-property)
   (defun get-text-property (position prop &optional object)
-    (let ((buffer nelisp--current-buffer))
+    (let* ((buffer nelisp--current-buffer)
+           (r (if (or (null object) (eq object nelisp--current-buffer))
+                 (nelisp--tp-read nelisp--current-buffer nelisp--tp-gate 0 position prop nil)
+               nelisp--tp-gate)))
+      (if (not (eq r nelisp--tp-gate))
+          r
       (cond
        ((and buffer (or (null object) (eq object buffer)) (integerp position)
              (<= (nelisp--tp-bmin buffer) position)
@@ -24041,11 +24055,16 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
             (when (and root (< position (aref root 4)))
               (nelisp--tp-textget (aref (nelisp--tp-find root position nil) 3) prop))))
          (t (nelisp--tp-read-property position prop object))))
-       (t (nelisp--tp-read-property position prop object))))))
+       (t (nelisp--tp-read-property position prop object)))))))
 
 (unless (fboundp 'text-properties-at)
   (defun text-properties-at (position &optional object)
-    (nelisp--tp-at-form position object)))
+    (let ((r (if (or (null object) (eq object nelisp--current-buffer))
+                 (nelisp--tp-read nelisp--current-buffer nelisp--tp-gate 3 position nil nil)
+               nelisp--tp-gate)))
+      (if (not (eq r nelisp--tp-gate))
+          r
+      (nelisp--tp-at-form position object)))))
 
 (unless (fboundp 'propertize)
   (defun propertize (string &rest properties)
@@ -24198,31 +24217,57 @@ Keep the change result for `put' too; public callers mask its return value."
               (emacs-buffer-builtins--mirror-string-mutation operation object lo hi payload value))
             result))))))
 
+(unless (fboundp 'nelisp--tp-edit)
+  (defun nelisp--tp-edit (_buffer _gate _op _start _end _payload _value)
+    ;; The Lisp path runs when the native transaction is absent.
+    0))
+
+(defun nelisp--tp-edit-notify (buffer start end)
+  "Tell the syntax and field memos that START..END of BUFFER changed a tracked key."
+  (nelisp--syntax-keys-note buffer (1- start) (1- end))
+  (nelisp--synmemo-clip buffer (1- start))
+  (setf (nelisp-buffer-tp-tail buffer) nil))
+
+(defun nelisp--tp-edit-or-mutate (op operation start end payload object)
+  "Apply OPERATION natively when `nelisp--tp-edit' accepts it, else in Lisp."
+  (let* ((buffer nelisp--current-buffer)
+         (done (if (or (null object) (eq object buffer))
+                   (nelisp--tp-edit buffer nelisp--tp-gate op start end payload nil)
+                 0)))
+    (cond ((eq done 0) (nelisp--tp-mutate operation start end payload nil object))
+          ((eq done 1) (nelisp--tp-edit-notify buffer start end) t)
+          (t done))))
+
 (unless (fboundp 'put-text-property)
   (defun put-text-property (start end property value &optional object)
     "Set PROPERTY to VALUE over START..END in OBJECT."
-    (nelisp--tp-mutate 'put start end property value object)
+    (let* ((buffer nelisp--current-buffer)
+           (done (if (or (null object) (eq object buffer))
+                     (nelisp--tp-edit buffer nelisp--tp-gate 0 start end property value)
+                   0)))
+      (cond ((eq done 0) (nelisp--tp-mutate 'put start end property value object))
+            ((eq done 1) (nelisp--tp-edit-notify buffer start end))))
     nil))
 
 (unless (fboundp 'add-text-properties)
   (defun add-text-properties (start end properties &optional object)
     "Merge PROPERTIES over START..END in OBJECT.  Return t on change."
-    (nelisp--tp-mutate 'add start end properties nil object)))
+    (nelisp--tp-edit-or-mutate 1 'add start end properties object)))
 
 (unless (fboundp 'set-text-properties)
   (defun set-text-properties (start end properties &optional object)
     "Replace the properties over START..END in OBJECT with PROPERTIES."
-    (nelisp--tp-mutate 'set start end properties nil object)))
+    (nelisp--tp-edit-or-mutate 2 'set start end properties object)))
 
 (unless (fboundp 'remove-text-properties)
   (defun remove-text-properties (start end properties &optional object)
     "Remove the keys in PROPERTIES over START..END in OBJECT."
-    (nelisp--tp-mutate 'remove start end properties nil object)))
+    (nelisp--tp-edit-or-mutate 3 'remove start end properties object)))
 
 (unless (fboundp 'remove-list-of-text-properties)
   (defun remove-list-of-text-properties (start end list-of-properties &optional object)
     "Remove the keys in LIST-OF-PROPERTIES over START..END in OBJECT."
-    (nelisp--tp-mutate 'remove-list start end list-of-properties nil object)))
+    (nelisp--tp-edit-or-mutate 4 'remove-list start end list-of-properties object)))
 
 (defun nelisp--w202-position (position)
   "Return POSITION as an integer, checking integer and marker arguments."
@@ -24543,12 +24588,22 @@ GNU signals `invalid-regexp' for these, even when the buffer is empty."
   (defun next-single-property-change (position prop &optional object limit)
   "Return the next change in PROP after POSITION in OBJECT.
 Compare property values with `eq'.  Return LIMIT if no change precedes it."
-  (nelisp--tp-forward-change position object limit t prop)))
+  (let ((r (if (or (null object) (eq object nelisp--current-buffer))
+                 (nelisp--tp-read nelisp--current-buffer nelisp--tp-gate 1 position prop limit)
+               nelisp--tp-gate)))
+      (if (not (eq r nelisp--tp-gate))
+          r
+    (nelisp--tp-forward-change position object limit t prop)))))
 (unless (fboundp 'previous-single-property-change)
   (defun previous-single-property-change (position prop &optional object limit)
   "Return the previous change in PROP before POSITION in OBJECT.
 Compare property values with `eq'.  Return LIMIT if no change follows it."
-  (nelisp--w202-property-change position object limit t t prop)))
+  (let ((r (if (or (null object) (eq object nelisp--current-buffer))
+                 (nelisp--tp-read nelisp--current-buffer nelisp--tp-gate 2 position prop limit)
+               nelisp--tp-gate)))
+      (if (not (eq r nelisp--tp-gate))
+          r
+    (nelisp--w202-property-change position object limit t t prop)))))
 (unless (fboundp 'next-property-change)
   (defun next-property-change (position &optional object limit)
   "Return the next text property change after POSITION in OBJECT.

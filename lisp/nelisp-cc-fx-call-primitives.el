@@ -1200,6 +1200,27 @@
            (if (= (nl_cons_car_word list) x) (setq found 1)
              (setq list (nl_cons_cdr_word list))))
          found)))
+    ;; The value word of KEY in the weak or strong eq table TABLE, or 0.
+    (defun nl_ec_ht_get (table key)
+      (let* ((h (if (= table 0) 0 (nl_ht_fast_hdr table))))
+        (if (= h 0) 0
+          (let* ((mode (- -101 (sar (ptr-read-u64 h 48) 2)))
+                 (i (nl_ht_find_index table key (nl_ht_hash key mode) mode)))
+            (if (< i 0) 0
+              (ptr-read-u64 (nl_word_payload (ptr-read-u64 h 96)) (+ 16 (* i 16))))))))
+    ;; The undo state for a change of buffer B (record R): 1 when undo is disabled,
+    ;; the private cell of `buffer-undo-list' when records can be added natively
+    ;; (the buffer is modified and already noted for a boundary), else 0.
+    (defun nl_ec_undo_cell (env gate out b r)
+      (let* ((list (nl_ec_val env gate 12 out)))
+        (if (= list 0) 0
+          (if (= list (ptr-read-u64 (+ (nl_word_payload gate) 8) 0)) 1
+            (let* ((cell (nl_ec_cell env (nl_vector_slot_word gate 12))))
+              (if (= cell 0) 0
+                (if (= (nl_ec_modified env gate out b r) 0) 0
+                  (if (if (= (nl_ec_nil env gate 17 out) 1) 1 (= (nl_ec_val env gate 17 out) 0)) 0
+                    (if (= (nl_ec_memq (nl_ec_val env gate 16 out) b) 0) 0
+                      cell)))))))))
     ;; Whether buffer B (record R) is modified, as `buffer-modified-p'; 0 also when unsure.
     (defun nl_ec_modified (env gate out b r)
       (let* ((saves (nl_ec_val env gate 18 out))
@@ -1209,10 +1230,7 @@
              (h (if (= table 0) 0 (nl_ht_fast_hdr table))))
         (if (if (= saves 0) 1 (if (= h 0) 1 (/= (logand tick 3) 1))) 0
           (let* ((save (nl_ec_assq saves b))
-                 (mode (- -101 (sar (ptr-read-u64 h 48) 2)))
-                 (i (nl_ht_find_index table b (nl_ht_hash b mode) mode))
-                 (ext (if (< i 0) 0
-                        (ptr-read-u64 (nl_word_payload (ptr-read-u64 h 96)) (+ 16 (* i 16)))))
+                 (ext (nl_ec_ht_get table b))
                  (delta 1))
             (seq
              (if (= save 0) (setq save init) 0)
@@ -1370,19 +1388,11 @@
                       (if (< s lo) 1 (if (> e hi) 1 (if (> s e) 1 (/= (logand (ptr-read-u64 r 96) 3) 1))))))))) 3
           (if (= (nl_ec_markers_ok (ptr-read-u64 r 48)) 0) 3
             (if (if (= str 3) (= s e) 0) 7
-              (let* ((list (nl_ec_val env gate 12 out))
-                     (tsym (ptr-read-u64 (+ (nl_word_payload gate) 8) 0))
-                     (cell 0))
-                (if (= list 0) 3
-                  (if (= list tsym)
+              (let* ((cell (nl_ec_undo_cell env gate out b r)))
+                (if (= cell 0) 3
+                  (if (= cell 1)
                       (nl_ec_apply env gate b from to str pt 0 0 0 0)
-                    (seq
-                     (setq cell (nl_ec_cell env (nl_vector_slot_word gate 12)))
-                     (if (= cell 0) 3
-                       (if (= (nl_ec_modified env gate out b r) 0) 3
-                         (if (if (= (nl_ec_nil env gate 17 out) 1) 1 (= (nl_ec_val env gate 17 out) 0)) 3
-                           (if (= (nl_ec_memq (nl_ec_val env gate 16 out) b) 0) 3
-                             (nl_ec_record env gate out b from to str pt cell))))))))))))))
+                    (nl_ec_record env gate out b from to str pt cell)))))))))
     ;; Allocate the records, then change.
     (defun nl_ec_record (env gate out b from to str pt cell)
       (let* ((r (- b 6)) (s (sar from 2)) (e (sar to 2))
@@ -1440,6 +1450,453 @@
               (extern-call wf_bytecode_w_local_set env (nl_vector_slot_word gate 12) tail))
            0)
          done)))
+    ;; (nelisp--tp-read BUFFER GATE KIND POS PROP LIMIT): property readers of the current
+    ;; buffer.  KIND 0 `get-text-property', 1 and 2 next- and previous-single-property-change,
+    ;; 3 `text-properties-at' (fixnums).  Answers GATE to decline.  It only reads.
+    ;; The node holding offset K under N, its start stored in OUT; 0 when unsound or absent.
+    (defun nl_tx_at (n k out)
+      (let* ((base 0) (found 0) (bad 0))
+        (seq
+         (while (if (= found 0) (if (= bad 0) (/= n 3) 0) 0)
+           (if (/= (nl_tp_vec_len n) 6) (setq bad 1)
+             (let* ((l (nl_tp_slot n 0)) (lenw (nl_tp_slot n 2)) (lt (nl_tp_left_total l)))
+               (if (if (< lt 0) 1 (/= (logand lenw 3) 1)) (setq bad 1)
+                 (if (< k (+ base lt)) (setq n l)
+                   (if (< k (+ base (+ lt (sar lenw 2))))
+                       (seq (ptr-write-u64 out 0 (+ base lt)) (setq found n))
+                     (seq (setq base (+ base (+ lt (sar lenw 2)))) (setq n (nl_tp_slot n 1)))))))))
+         found)))
+    ;; The value of PROP in the plist of NODE, or -1 when `category' or its shape decides.
+    (defun nl_tx_get (gate node prop)
+      (let* ((pl (nl_tp_slot node 3)) (cat (nl_tx_key gate 26)) (val 3) (st 0) (seen 0) (steps 0))
+        (seq
+         (while (if (= st 0) (= (nl_ec_consp pl) 1) 0)
+           (let* ((k (nl_cons_car_word pl)) (vc (nl_cons_cdr_word pl)))
+             (if (if (= (nl_ec_consp vc) 0) 1 (> steps 4000)) (setq st 2)
+               (if (= (wf_bytecode_w_eqw k prop) 1)
+                   (seq (setq val (nl_cons_car_word vc)) (setq st 1))
+                 (seq (if (= k cat) (setq seen 1) 0)
+                      (setq steps (+ steps 1))
+                      (setq pl (nl_cons_cdr_word vc)))))))
+         (if (= st 1) val
+           (if (= st 2) -1
+             (if (= seen 1) -1 (if (= pl 3) 3 -1)))))))
+    (defun nl_tx_next (gate root s stop prop limit decline)
+      (let* ((out (alloc-bytes 8 8))
+             (n (nl_tx_at root s out)))
+        (if (= n 0) decline
+          (let* ((v (nl_tx_get gate n prop))
+                 (off (+ (ptr-read-u64 out 0) (sar (nl_tp_slot n 2) 2)))
+                 (res 0) (done 0))
+            (if (= v -1) decline
+              (seq
+               (while (= done 0)
+                 (if (>= off stop) (seq (setq res limit) (setq done 1))
+                   (let* ((m (nl_tx_at root off out))
+                          (w (if (= m 0) -1 (nl_tx_get gate m prop))))
+                     (if (= w -1) (seq (setq res decline) (setq done 1))
+                       (if (= (wf_bytecode_w_eqw w v) 0)
+                           (seq (setq res (+ (shl (+ off 1) 2) 1)) (setq done 1))
+                         (setq off (+ off (sar (nl_tp_slot m 2) 2))))))))
+               res))))))
+    ;; S is the offset of the character before the position, STOP the lowest boundary offset.
+    (defun nl_tx_prev (gate root s stop prop limit decline)
+      (let* ((out (alloc-bytes 8 8))
+             (n (nl_tx_at root s out)))
+        (if (= n 0) decline
+          (let* ((v (nl_tx_get gate n prop))
+                 (off (ptr-read-u64 out 0))
+                 (res 0) (done 0))
+            (if (= v -1) decline
+              (seq
+               (while (= done 0)
+                 (if (<= off stop) (seq (setq res limit) (setq done 1))
+                   (let* ((m (nl_tx_at root (- off 1) out))
+                          (w (if (= m 0) -1 (nl_tx_get gate m prop))))
+                     (if (= w -1) (seq (setq res decline) (setq done 1))
+                       (if (= (wf_bytecode_w_eqw w v) 0)
+                           (seq (setq res (+ (shl (+ off 1) 2) 1)) (setq done 1))
+                         (setq off (ptr-read-u64 out 0)))))))
+               res))))))
+    (defun nl_tx_read_prim_w (args env)
+      (if (/= (m5_list_len args 0) 6) (wf_arg_word args 1)
+        (let* ((b (nl_gb_record (wf_arg_word args 0)))
+               (gate (wf_arg_word args 1)) (kind (wf_arg_word args 2))
+               (pos (wf_arg_word args 3)) (prop (wf_arg_word args 4))
+               (limit (wf_arg_word args 5)))
+          (if (if (= b 0) 1
+                (if (/= (nl_val_tag gate) 8) 1
+                  (if (/= (logand pos 3) 1) 1
+                    (if (= limit 3) 0 (/= (logand limit 3) 1))))) gate
+            (nl_tx_read env gate (- b 6) (sar kind 2) (sar pos 2) prop limit)))))
+    (defun nl_tx_read (env gate r kind pos prop limit)
+      (let* ((out (alloc-bytes 8 8))
+             (root (ptr-read-u64 r 80))
+             (len (sar (ptr-read-u64 r 120) 2))
+             (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+             (lo (if (= ns 3) 1 (if (= (logand ns 3) 1) (sar ns 2) -9)))
+             (hi (if (= ne 3) (+ len 1) (if (= (logand ne 3) 1) (sar ne 2) -9))))
+        (if (if (< lo 1) 1 (if (> hi (+ len 1)) 1 (if (< pos lo) 1 (> pos hi)))) gate
+          (if (if (= (nl_ec_nil env gate 21 out) 1) (/= (nl_ec_nil env gate 22 out) 1) 1) gate
+            (if (if (= root 3) 0 (if (/= (nl_tp_vec_len root) 6) 1 (/= (nl_tp_total root) len))) gate
+              (if (if (= kind 0) 1 (= kind 3))
+                  (if (= pos hi) gate
+                    (if (= root 3) 3
+                      (let* ((n (nl_tx_at root (- pos 1) out)))
+                        (if (= n 0) gate
+                          (if (= kind 3) (nl_tp_slot n 3)
+                            (let* ((v (nl_tx_get gate n prop))) (if (= v -1) gate v)))))))
+                (if (= kind 1)
+                    (if (if (= pos hi) 1 (= root 3)) limit
+                      (let* ((lim (if (= limit 3) hi (sar limit 2))))
+                        (nl_tx_next gate root (- pos 1) (- (if (< lim hi) lim hi) 1)
+                                    prop limit gate)))
+                  (if (if (= pos lo) 1 (= root 3)) limit
+                    (let* ((lim (if (= limit 3) lo (sar limit 2))))
+                      (nl_tx_prev gate root (- pos 2) (- (if (> lim lo) lim lo) 1)
+                                  prop limit gate))))))))))
+    ;; (nelisp--tp-edit BUFFER GATE OP START END PAYLOAD VALUE): one property change of
+    ;; the current buffer as textprop.c does it, with its undo records.  OP is 0 put,
+    ;; 1 add, 2 set, 3 remove, 4 remove-list (fixnum).  t when changed, nil when nothing
+    ;; changes, 1 when changed and the caller has to notify the syntax and field memos,
+    ;; 0 when declined with nothing changed.
+    (defun nl_tx_key (gate i) (nl_vector_slot_word gate i))
+    ;; The value cell of KEY in the plist PL (a cons whose car is the value), or 0.
+    (defun nl_tx_find (pl key)
+      (let* ((found 0))
+        (seq
+         (while (if (= found 0) (= (nl_ec_consp pl) 1) 0)
+           (let* ((vc (nl_cons_cdr_word pl)))
+             (if (= (nl_ec_consp vc) 0) (setq pl 3)
+               (if (= (wf_bytecode_w_eqw (nl_cons_car_word pl) key) 1) (setq found vc)
+                 (setq pl (nl_cons_cdr_word vc))))))
+         found)))
+    ;; 1 when PL is a proper plist of at most 32 pairs naming no key that needs the
+    ;; Lisp path; with DISTINCT also no key twice.
+    (defun nl_tx_plist_ok (gate pl distinct)
+      (let* ((cur pl) (cnt 0) (ok 1))
+        (seq
+         (while (if (= ok 1) (= (nl_ec_consp cur) 1) 0)
+           (let* ((k (nl_cons_car_word cur)) (vc (nl_cons_cdr_word cur)))
+             (if (if (= (nl_ec_consp vc) 0) 1 (> cnt 31)) (setq ok 0)
+               (if (= (nl_tx_bad_key gate k) 1) (setq ok 0)
+                 (seq (if (= distinct 1)
+                          (if (= (nl_tx_find (nl_cons_cdr_word vc) k) 0) 0 (setq ok 0))
+                        0)
+                      (setq cnt (+ cnt 1))
+                      (setq cur (nl_cons_cdr_word vc)))))))
+         (if (= ok 1) (if (= cur 3) 1 0) 0))))
+    (defun nl_tx_bad_key (gate k)
+      (if (= k (nl_tx_key gate 25)) 1
+        (if (= k (nl_tx_key gate 26)) 1
+          (if (= k (nl_tx_key gate 27)) 1 0))))
+    (defun nl_tx_memo_key (gate k)
+      (if (= k (nl_tx_key gate 28)) 1 (if (= k (nl_tx_key gate 29)) 1 0)))
+    (defun nl_tx_list_ok (gate l)
+      (let* ((cnt 0) (ok 1))
+        (seq
+         (while (if (= ok 1) (= (nl_ec_consp l) 1) 0)
+           (let* ((k (nl_cons_car_word l)))
+             (seq (setq l (nl_cons_cdr_word l))
+                  (setq cnt (+ cnt 1))
+                  (if (if (> cnt 32) 1 (if (= (nl_tx_bad_key gate k) 1) 1 (nl_ec_memq l k)))
+                      (setq ok 0) 0))))
+         (if (= ok 1) (if (= l 3) 1 0) 0))))
+    ;; 1 when some key of the payload is one the memos track.
+    (defun nl_tx_notify (gate op payload)
+      (if (= op 2) 1
+        (if (= op 0) (nl_tx_memo_key gate payload)
+          (let* ((found 0))
+            (seq
+             (while (= (nl_ec_consp payload) 1)
+               (seq (if (= (nl_tx_memo_key gate (nl_cons_car_word payload)) 1) (setq found 1) 0)
+                    (setq payload (nl_cons_cdr_word payload))
+                    (if (= op 4) 0
+                      (if (= (nl_ec_consp payload) 1) (setq payload (nl_cons_cdr_word payload)) 0))))
+             found)))))
+    ;; Collect (node, start) of the intervals of N that overlap [S, E) into ARR, in
+    ;; order.  The new count, or -1 for an unsound node or more than 64 intervals.
+    (defun nl_tx_collect (n base s e arr cnt)
+      (if (= n 3) cnt
+        (if (/= (nl_tp_vec_len n) 6) -1
+          (let* ((l (nl_tp_slot n 0)) (r (nl_tp_slot n 1)) (lenw (nl_tp_slot n 2))
+                 (lt (nl_tp_left_total l)))
+            (if (if (< lt 0) 1 (/= (logand lenw 3) 1)) -1
+              (let* ((st (+ base lt)) (end (+ st (sar lenw 2))) (c cnt))
+                (seq
+                 (if (< s st) (setq c (nl_tx_collect l base s e arr c)) 0)
+                 (if (< c 0) -1
+                   (seq
+                    (if (if (< st e) (> end s) 0)
+                        (if (< c 64)
+                            (seq (ptr-write-u64 arr (* c 16) n)
+                                 (ptr-write-u64 arr (+ (* c 16) 8) st)
+                                 (setq c (+ c 1)))
+                          (setq c -1))
+                      0)
+                    (if (if (< c 0) 0 (> e end)) (setq c (nl_tx_collect r end s e arr c)) 0)
+                    c)))))))))
+    ;; Whether OP changes the plist PL: 1 or 0, -1 to decline.
+    (defun nl_tx_probe (gate pl op payload value)
+      (if (= (nl_tx_plist_ok gate pl 0) 0) -1
+        (if (= op 0)
+            (let* ((vc (nl_tx_find pl payload)))
+              (if (= vc 0) 1 (- 1 (wf_bytecode_w_eqw (nl_cons_car_word vc) value))))
+          (let* ((cur payload) (change 0) (cnt 0))
+            (seq
+             (while (= (nl_ec_consp cur) 1)
+               (let* ((vc (nl_tx_find pl (nl_cons_car_word cur))))
+                 (seq
+                  (setq cnt (+ cnt 1))
+                  (if (= op 4)
+                      (seq (if (= vc 0) 0 (setq change 1)) (setq cur (nl_cons_cdr_word cur)))
+                    (let* ((pv (nl_cons_cdr_word cur)))
+                      (seq
+                       (if (= op 3) (if (= vc 0) 0 (setq change 1))
+                         (if (= vc 0) (setq change 1)
+                           (if (= (wf_bytecode_w_eqw (nl_cons_car_word vc) (nl_cons_car_word pv)) 1)
+                               0 (setq change 1))))
+                       (setq cur (nl_cons_cdr_word pv))))))))
+             (if (= op 2)
+                 (if (= (nl_tx_length pl) (+ cnt cnt)) change 1)
+               change))))))
+    (defun nl_tx_length (l)
+      (let* ((n 0))
+        (seq (while (= (nl_ec_consp l) 1)
+               (seq (setq n (+ n 1)) (setq l (nl_cons_cdr_word l))))
+             n)))
+    (defun nl_tx_copy (l)
+      (if (/= (nl_ec_consp l) 1) l
+        (let* ((rest (nl_tx_copy (nl_cons_cdr_word l))))
+          (nl_ec_cons (nl_cons_car_word l) rest))))
+    ;; A new interval node of LEN characters carrying PLIST.
+    (defun nl_tx_node (len plist)
+      (let* ((box (extern-call nl_alloc_vector 6))
+             (w (+ box 6)))
+        (seq
+         (nl_tp_vset w 2 (+ (shl len 2) 1))
+         (nl_tp_vset w 3 plist)
+         (nl_tp_vset w 4 (+ (shl len 2) 1))
+         (nl_tp_vset w 5 (+ (shl (logand (* (sar box 3) 2654435761) 2147483647) 2) 1))
+         w)))
+    ;; Split the interval NODE, which starts at FS, at offset K (FS < K < its end) in
+    ;; the tree of record R: the new right part, or 0.
+    (defun nl_tx_split (r node fs k)
+      (let* ((len (- (+ fs (sar (nl_tp_slot node 2) 2)) k))
+             (copy (nl_tx_copy (nl_tp_slot node 3)))
+             (m (nl_tx_node len copy))
+             (stk (alloc-bytes 24 8)) (res (alloc-bytes 8 8)))
+        (seq
+         (ptr-write-u64 stk 0 (ptr-read-u64 r 80))
+         (ptr-write-u64 stk 8 (+ (shl k 2) 1))
+         (ptr-write-u64 stk 16 m)
+         (if (/= (nl_tp_attach_run stk 3 res) 0) 0
+           (seq (nl_gb_tp_set_root r (ptr-read-u64 res 0)) m)))))
+    ;; (nil PROP OLD BEG . END) in front of TAIL.
+    (defun nl_tx_record (tail prop old beg end)
+      (nl_ec_cons (nl_ec_cons 3 (nl_ec_cons prop (nl_ec_cons old (nl_ec_cons beg end)))) tail))
+    (defun nl_tx_put (node prop value tail beg end undo)
+      (let* ((vc (nl_tx_find (nl_tp_slot node 3) prop)))
+        (if (= vc 0)
+            (seq
+             (if (= undo 1) (setq tail (nl_tx_record tail prop 3 beg end)) 0)
+             (let* ((inner (nl_ec_cons value (nl_tp_slot node 3)))
+                    (cell (nl_ec_cons prop inner)))
+               (nl_tp_vset node 3 cell))
+             tail)
+          (if (= (wf_bytecode_w_eqw (nl_cons_car_word vc) value) 1) tail
+            (seq
+             (if (= undo 1) (setq tail (nl_tx_record tail prop (nl_cons_car_word vc) beg end)) 0)
+             (wf_dirty_fx_object vc)
+             (cons-set-car vc value)
+             tail)))))
+    ;; Remove every pair of PROP from NODE's plist.
+    (defun nl_tx_unlink (node prop)
+      (let* ((prev 0) (cur (nl_tp_slot node 3)))
+        (seq
+         (while (= (nl_ec_consp cur) 1)
+           (let* ((vc (nl_cons_cdr_word cur)) (next (nl_cons_cdr_word vc)))
+             (seq
+              (if (= (wf_bytecode_w_eqw (nl_cons_car_word cur) prop) 1)
+                  (if (= prev 0) (nl_tp_vset node 3 next) (nl_ec_setcdr prev next))
+                (setq prev vc))
+              (setq cur next))))
+         0)))
+    ;; The records of `set' on NODE: changed or dropped old keys, then new keys.
+    (defun nl_tx_set_records (old payload tail beg end)
+      (let* ((cur old))
+        (seq
+         (while (= (nl_ec_consp cur) 1)
+           (let* ((k (nl_cons_car_word cur)) (vc (nl_cons_cdr_word cur))
+                  (new (nl_tx_find payload k)))
+             (seq
+              (if (if (= new 0) 0
+                    (wf_bytecode_w_eqw (nl_cons_car_word vc) (nl_cons_car_word new)))
+                  0
+                (setq tail (nl_tx_record tail k (nl_cons_car_word vc) beg end)))
+              (setq cur (nl_cons_cdr_word vc)))))
+         (setq cur payload)
+         (while (= (nl_ec_consp cur) 1)
+           (let* ((k (nl_cons_car_word cur)) (vc (nl_cons_cdr_word cur)))
+             (seq
+              (if (= (nl_tx_find old k) 0) (setq tail (nl_tx_record tail k 3 beg end)) 0)
+              (setq cur (nl_cons_cdr_word vc)))))
+         tail)))
+    ;; Change one interval NODE, whose changed part is [BEG, END) (fixnum words).  CUT
+    ;; is 1 when `set' split it, so GNU records its old properties as empty.
+    (defun nl_tx_node_edit (node op payload value tail beg end undo cut)
+      (if (= op 0) (nl_tx_put node payload value tail beg end undo)
+        (if (= op 2)
+            (seq
+             (if (= undo 1)
+                 (setq tail (nl_tx_set_records (if (= cut 1) 3 (nl_tp_slot node 3))
+                                               payload tail beg end))
+               0)
+             (let* ((copy (nl_tx_copy payload))) (nl_tp_vset node 3 copy))
+             tail)
+          (let* ((cur payload))
+            (seq
+             (while (= (nl_ec_consp cur) 1)
+               (let* ((k (nl_cons_car_word cur)) (next (nl_cons_cdr_word cur)))
+                 (if (= op 1)
+                     (seq (setq tail (nl_tx_put node k (nl_cons_car_word next) tail beg end undo))
+                          (setq cur (nl_cons_cdr_word next)))
+                   (let* ((vc (nl_tx_find (nl_tp_slot node 3) k)))
+                     (seq
+                      (if (= vc 0) 0
+                        (seq
+                         (if (= undo 1)
+                             (setq tail (nl_tx_record tail k (nl_cons_car_word vc) beg end))
+                           0)
+                         (nl_tx_unlink node k)))
+                      (setq cur (if (= op 4) next (nl_cons_cdr_word next))))))))
+             tail)))))
+    ;; The ext record of buffer B when its ticks can be advanced natively, else 0.
+    (defun nl_tx_ext (env gate out b r)
+      (let* ((ext (nl_ec_ht_get (nl_ec_val env gate 20 out) b)))
+        (if (= ext 0) 0
+          (if (/= (nl_record_slot_word ext 6) 3) 0
+            (if (/= (logand (nl_record_slot_word ext 4) 3) 1) 0
+              (if (/= (logand (nl_record_slot_word ext 8) 3) 1) 0
+                (if (/= (logand (ptr-read-u64 r 96) 3) 1) 0
+                  (if (= (nl_ec_nil env gate 23 out) 1) 0
+                    (if (= (nl_ec_snapshot env gate out b) 0) 0 ext)))))))))
+    (defun nl_ec_snapshot (env gate out b)
+      (let* ((e (nl_ec_ht_get (nl_ec_val env gate 24 out) b)))
+        (if (= e 0) 0 (if (= (nl_ec_consp e) 1) e 0))))
+    ;; As `emacs-buffer-builtins--note-property-commit'.
+    (defun nl_tx_commit (env gate out b r ext)
+      (let* ((delta (nl_record_slot_word ext 8))
+             (tick (ptr-read-u64 r 96))
+             (snap (nl_ec_snapshot env gate out b))
+             (p (+ (nl_word_payload ext) 16)))
+        (seq
+         (wf_dirty_escape)
+         (ptr-write-u64 p 24 3)
+         (ptr-write-u64 p 32 (+ (nl_record_slot_word ext 4) 4))
+         (if (if (= snap 0) 1 (= (nl_cons_car_word snap) tick)) 0
+           (seq (ptr-write-u64 (- snap 2) 0 tick) (nl_ec_setcdr snap delta)))
+         (ptr-write-u64 p 64 (+ delta 4))
+         0)))
+    ;; The variables only property changes depend on.
+    (defun nl_tx_quiet (env gate out b r)
+      (if (= (nl_ec_quiet env gate 0 out b) 0) 0
+        (if (/= (nl_ec_nil env gate 5 out) 1) 0
+          (if (/= (nl_ec_nil env gate 6 out) 1) 0
+            (if (/= (nl_ec_nil env gate 21 out) 1) 0
+              (if (/= (nl_ec_nil env gate 22 out) 1) 0
+                (if (= (ptr-read-u64 r 56) 3) 1
+                  (if (= (nl_ec_nil env gate 8 out) 1) 0 1))))))))
+    (defun nl_tx_prim_w (args env)
+      (if (/= (m5_list_len args 0) 7) 1
+        (let* ((b (nl_gb_record (wf_arg_word args 0)))
+               (gate (wf_arg_word args 1)) (op (wf_arg_word args 2))
+               (from (wf_arg_word args 3)) (to (wf_arg_word args 4))
+               (payload (wf_arg_word args 5)) (value (wf_arg_word args 6)))
+          (if (if (= b 0) 1
+                (if (/= (nl_val_tag gate) 8) 1
+                  (if (/= (logand from 3) 1) 1 (/= (logand to 3) 1)))) 1
+            (nl_tx_run env gate (- b 6) b (sar op 2) (sar from 2) (sar to 2) payload value)))))
+    (defun nl_tx_run (env gate r b op from to payload value)
+      (let* ((root (ptr-read-u64 r 80))
+             (len (sar (ptr-read-u64 r 120) 2))
+             (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+             (lo (if (= ns 3) 1 (if (= (logand ns 3) 1) (sar ns 2) -9)))
+             (hi (if (= ne 3) (+ len 1) (if (= (logand ne 3) 1) (sar ne 2) -9))))
+        (if (if (< lo 1) 1
+              (if (> hi (+ len 1)) 1
+                (if (< from lo) 1 (if (> to hi) 1 (>= from to))))) 1
+          (if (if (= op 0) (nl_tx_bad_key gate payload)
+                (if (= op 4) (- 1 (nl_tx_list_ok gate payload))
+                  (if (= payload 3) (if (= op 2) 0 1)
+                    (- 1 (nl_tx_plist_ok gate payload 1))))) 1
+            (if (= root 3) (if (< op 3) 1 3)
+              (if (/= (nl_tp_vec_len root) 6) 1
+                (if (/= (nl_tp_total root) len) 1
+                  (let* ((arr (alloc-bytes 1024 8))
+                         (s (- from 1)) (e (- to 1))
+                         (n (nl_tx_collect root 0 s e arr 0))
+                         (i 0) (change 0) (bad 0))
+                    (if (if (< n 1) 1 (if (= op 2) (> n 1) 0)) 1
+                      (seq
+                       (while (if (< i n) (= bad 0) 0)
+                         (let* ((c (nl_tx_probe gate (nl_tp_slot (ptr-read-u64 arr (* i 16)) 3)
+                                                op payload value)))
+                           (seq (if (< c 0) (setq bad 1) (setq change (logior change c)))
+                                (setq i (+ i 1)))))
+                       (if (= bad 1) 1
+                         (if (= change 0) (if (= op 2) 1 3)
+                           (nl_tx_change env gate r b op s e payload value arr n)))))))))))))
+    ;; Gates, then the split intervals, the plists, the undo list and the ticks.
+    (defun nl_tx_change (env gate r b op s e payload value arr n)
+      (let* ((out (alloc-bytes 8 8)))
+        (if (= (nl_tx_quiet env gate out b r) 0) 1
+          (let* ((ext (nl_tx_ext env gate out b r)))
+            (if (= ext 0) 1
+              (let* ((cell (nl_ec_undo_cell env gate out b r)))
+                (if (= cell 0) 1
+                  (nl_tx_apply env gate r b op s e payload value arr n out ext cell))))))))
+    (defun nl_tx_apply (env gate r b op s e payload value arr n out ext cell)
+      (let* ((undo (if (= cell 1) 0 1))
+             (tail (if (= cell 1) 3 (ptr-read-u64 (- cell 6) 16)))
+             (old-tail tail)
+             (first (ptr-read-u64 arr 0))
+             (fs (ptr-read-u64 arr 8))
+             (cut 0) (bad 0) (i 0))
+        (seq
+         (wf_dirty_escape)
+         ;; Split the first interval at S when it changes.
+         (if (if (< fs s) (= (nl_tx_probe gate (nl_tp_slot first 3) op payload value) 1) 0)
+             (let* ((m (nl_tx_split r first fs s)))
+               (if (= m 0) (setq bad 1)
+                 (seq (ptr-write-u64 arr 0 m) (ptr-write-u64 arr 8 s) (setq cut 1))))
+           0)
+         (if (= bad 0)
+             (let* ((j (* (- n 1) 16))
+                    (last (ptr-read-u64 arr j))
+                    (ls (ptr-read-u64 arr (+ j 8))))
+               (if (if (> (+ ls (sar (nl_tp_slot last 2) 2)) e)
+                       (= (nl_tx_probe gate (nl_tp_slot last 3) op payload value) 1)
+                     0)
+                   (if (= (nl_tx_split r last ls e) 0) (setq bad 1) (setq cut 1))
+                 0))
+           0)
+         (if (= bad 1) 1
+           (seq
+            (while (< i n)
+              (let* ((node (ptr-read-u64 arr (* i 16)))
+                     (st (ptr-read-u64 arr (+ (* i 16) 8)))
+                     (en (+ st (sar (nl_tp_slot node 2) 2)))
+                     (beg (+ (shl (+ (if (< st s) s st) 1) 2) 1))
+                     (end (+ (shl (+ (if (> en e) e en) 1) 2) 1)))
+                (seq
+                 (setq tail (nl_tx_node_edit node op payload value tail beg end undo cut))
+                 (setq i (+ i 1)))))
+            (if (if (= undo 1) (/= tail old-tail) 0)
+                (extern-call wf_bytecode_w_local_set env (nl_vector_slot_word gate 12) tail)
+              0)
+            (nl_tx_commit env gate out b r ext)
+            (if (= (nl_tx_notify gate op payload) 1) 5 7))))))
     ;; Insert the String word SV at the point of record R: t, or nil with nothing changed.
     (defun nl_ec_insert (r sv)
       (let* ((uni (if (= (ptr-read-u64 r 32) 3) 0 1)))

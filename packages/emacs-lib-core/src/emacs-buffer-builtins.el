@@ -478,6 +478,13 @@ must be no overlays, text property intervals or pending insert hooks."
      undo-auto-current-boundary-timer files--buffer-save-ticks
      files--buffer-initial-tick emacs-buffer--state])
 
+;; `nelisp--tp-edit' reads the edit gate, then these.
+(setq nelisp--tp-gate
+      (vconcat emacs-buffer-builtins--edit-gate
+               [char-property-alias-alist default-text-properties
+                emacs-buffer--char-props-seen emacs-buffer--native-char-tick-snapshots
+                read-only category modification-hooks syntax-table field]))
+
 (defvar files--undo-auto-change-definition nil)
 (defvar files--undo-auto-timer-definition nil)
 

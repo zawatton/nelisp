@@ -16191,7 +16191,9 @@ argument (reachability + in-arena bounds checks).")
                             (wf_write_int_w 0 code))))
     ;; Keep this at the end so existing builtin static symbol IDs stay stable.
     ((:lit "nelisp--gb-replace-plain") :word . (nl_gb_replace_plain_prim_w args env))
-    ((:lit "nelisp--gb-edit") :word . (nl_ec_prim_w args env)))
+    ((:lit "nelisp--gb-edit") :word . (nl_ec_prim_w args env))
+    ((:lit "nelisp--tp-edit") :word . (nl_tx_prim_w args env))
+    ((:lit "nelisp--tp-read") :word . (nl_tx_read_prim_w args env)))
   "Unified (MATCH . IMPL) builtin dispatch table for `nelisp_apply_function'.
 MATCH = (:u8 NAME) for <=8-byte u64-packed names, (:lit NAME) for full-length
 `sexp-name-eq' compare (any length).")
@@ -51076,9 +51078,9 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((5 . 5)
       nelisp--syscall-mount nelisp-thread-spawn nelisp--gb-find-char nelisp--gb-insert-file)
     ((5 . 6)
-      nelisp--gb-edit)
+      nelisp--gb-edit nelisp--tp-read)
     ((7 . 7)
-      nelisp--rx-exec ptr-call syscall-direct nelisp--tp-seek)
+      nelisp--rx-exec ptr-call syscall-direct nelisp--tp-seek nelisp--tp-edit)
     ((6 . 7) compare-strings)
     ((8 . 8)
       ptr-call-typed)
@@ -58594,7 +58596,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--native-pin-eq-slots"
     "nelisp--symbol-global-cell-p"
     "nelisp--native-runtime-contract-word"
-    "nelisp--unicode-property-ref" "nelisp--gb-replace-plain" "nelisp--gb-edit")
+    "nelisp--unicode-property-ref" "nelisp--gb-replace-plain" "nelisp--gb-edit" "nelisp--tp-edit" "nelisp--tp-read")
     (when (nelisp-standalone--runtime-reload-enabled-p)
       '("nelisp--native-runtime-symbol-addr"))
     (when (nelisp-standalone--bcverify-p)
