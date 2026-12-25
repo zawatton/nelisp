@@ -86913,7 +86913,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
 				 ((= op 27)
 				  (if (>= byte 128) (setq answer 1)
 				    (setq pc -1)))
-				 (t (setq answer -2)))))))))))
+                                 ;; Other atoms (syntax classes among them):
+                                 ;; a match may start at any byte.
+				 (t (setq answer 1)))))))))))
      answer)))
     (defun m5_rx_category_first (pp tp pos lim huni sc)
       (let* ((byte (m5_rx_first_byte pp tp pos lim huni sc)))
