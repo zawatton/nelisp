@@ -5642,15 +5642,51 @@
                      (full (nl_rxc_spaces (nl_bi_strptr regexp) len
                                           (nl_bi_strptr spaces) rlen 0))
                      (arena (nl_rx_compile_arena
-                             (+ (nl_rxc_arena_bytes full) (+ 128 (+ full rlen))))))
+                             (+ (nl_rxc_arena_bytes full) (+ 256 (+ full rlen))))))
                 (if (= arena 0) 0
-                  (let* ((src (+ arena (+ (nl_rxc_arena_bytes full) 128)))
+                  (let* ((src (+ arena (+ (nl_rxc_arena_bytes full) 256)))
                          (sp (if (= recode 1) (+ src full) (nl_bi_strptr spaces))))
                     (seq (if (= recode 1)
                              (nl_rxc_recode (nl_bi_strptr spaces) slen sp)
                            0)
                          (nl_rxc_spaces (nl_bi_strptr regexp) len sp rlen src)
                          (nl_rx_compile_bytes regexp src full folded ring env))))))))))
+    ;; Write the 128 case bytes of the compiler to OUT: 1 lowercasep, 2
+    ;; uppercasep, as GNU's buffer.h defines them, under the current buffer's
+    ;; case table.  The standard letters serve the built-in table, and a
+    ;; pattern of N bytes at SRC which names no class.
+    (defun nl_rx_case_fill (env out src n)
+      (let* ((c 0) (i 0) (classes 0))
+        (seq
+         (while (< c 128)
+           (seq (ptr-write-u8 out c (if (if (>= c 97) (<= c 122) 0) 1
+                                      (if (if (>= c 65) (<= c 90) 0) 2 0)))
+                (setq c (+ c 1))))
+         (while (if (= classes 0) (< (+ i 1) n) 0)
+           (seq (if (if (= (heap-read-u8 src i) 91) (= (heap-read-u8 src (+ i 1)) 58) 0)
+                    (setq classes 1) 0)
+                (setq i (+ i 1))))
+         (if (if (= classes 0) 1
+               (if (= (nl_la_fold_ok env (nl_la_value env 3)) 1) 1
+                 (= (nl_la_case_owner env) 0)))
+             0
+           (seq
+            (nl_la_symbols 0)
+            (let* ((tables (nl_la_global env (nl_la_word4 0)))
+                   (own (nl_rxentry_delegate (nl_la_list2 (nl_la_value env 3) tables)
+                                             env (nl_la_word7 0)))
+                   (table (if (= own 3) (nl_la_global env (nl_la_word5 0)) own))
+                   (down (if (= table 3) 3 (nk_chars_case_table table 0)))
+                   (up (if (= table 3) 3 (nk_chars_case_table table 1))))
+              (if (if (= down 3) 1 (= up 3)) 0
+                (seq
+                 (setq c 0)
+                 (while (< c 128)
+                   (let* ((lower (nk_chars_fold down c env))
+                          (upper (nk_chars_fold up c env)))
+                     (seq (if (if (< lower 0) 1 (< upper 0)) 0
+                            (ptr-write-u8 out c (if (/= lower c) 2 (if (/= upper c) 1 0))))
+                          (setq c (+ c 1)))))))))))))
     ;; Compile the N bytes at SRC, the text REGEXP stands for.
     (defun nl_rx_compile_bytes (regexp src n folded ring env)
       (let* ((bytes (nl_rxc_arena_bytes n))
@@ -5658,7 +5694,7 @@
              (table (nl_rx_syntax_table env))
              ;; SRC may already lie after the arena proper, which then is
              ;; large enough and does not move.
-             (arena (nl_rx_compile_arena (+ bytes (+ 128 n)))))
+             (arena (nl_rx_compile_arena (+ bytes (+ 256 n)))))
         (if (= arena 0) 0
           (let* ((c 0))
             (seq
@@ -5668,6 +5704,7 @@
                (let* ((code (nk_chars_syntax_code table c env)))
                  (seq (ptr-write-u8 (+ arena bytes) c (if (< code 0) 16 code))
                       (setq c (+ c 1)))))
+             (nl_rx_case_fill env (+ arena (+ bytes 128)) src n)
              (let* ((size (nl_rxc_compile
                            src n
                            (+ 4 (+ (if (if (= (m5_unibyte_tag_p (nl_val_tag regexp)) 0) 1
@@ -5721,7 +5758,12 @@
                  (row (ptr-read-u64 ring (+ 2 (* slot 8)))))
             (if (= (nl_la_vector_p row) 1)
                 (if (and (= (ptr-read-u64 row 34) folded)
-                         (if (= folded 3) 1
+                         (if (= folded 3)
+                             ;; A row without folding names its buffer only
+                             ;; when the program depends on the case table.
+                             (if (= (ptr-read-u64 row 42) 3) 1
+                               (and (= (ptr-read-u64 row 42) (nl_la_value env 3))
+                                    (= (ptr-read-u64 row 50) (nl_la_value env 12))))
                            (and (= (ptr-read-u64 row 42) buffer) (= (ptr-read-u64 row 50) case-epoch)
                                 (= (ptr-read-u64 row 58) functions)
                                 (or (= (ptr-read-u64 row 66) 3) (= (ptr-read-u64 row 66) tables))))
@@ -5758,7 +5800,10 @@
     (defun nl_rxentry_ring_store (ring regexp snapshot program folded buffer env)
       (if (if (= (nl_la_vector_p ring) 1) (= (nl_vector_length ring) 3073) 0)
             (let* ((base (nl_rxsm_set_slot regexp))
-                   (case-epoch (if (= folded 3) 3 (nl_la_value env 12)))
+                   (casey (if (= (m5_string_tag_p (nl_val_tag program)) 0) 0
+                            (logand (m5_rx_w (nl_bi_strptr program) 2) 1048576)))
+                   (owner (if (= folded 3) (if (= casey 0) 3 (nl_la_value env 3)) buffer))
+                   (case-epoch (if (= owner 3) 3 (nl_la_value env 12)))
                    (functions (if (= folded 3) 3 (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0))))
                    (tables (if (= folded 3) 3
                              (nl_imm_int (+ (logand (heap-read-u64 268436312 0) 1099511627775)
@@ -5778,7 +5823,7 @@
                      (ptr-write-u64 row 24 program)
                      (ptr-write-u64 row 32 (nl_string_content_epoch 0))
                      (ptr-write-u64 row 40 folded)
-                     (ptr-write-u64 row 48 buffer)
+                     (ptr-write-u64 row 48 owner)
                      (ptr-write-u64 row 56 case-epoch)
                      (ptr-write-u64 row 64 functions)
                      ;; A bitmap program does not expire with table writes.

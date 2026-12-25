@@ -417,6 +417,7 @@
          (if (= (nl_rxc_g x 40) 0)
              (if (= more 1) (nl_rxc_fail x 6)
                (seq (nl_rxc_p x 16 i)
+                    (if (/= (logand classes 24) 0) (nl_rxc_p x 224 1) 0)
                     (nl_rxc_node x 5 map (+ neg (+ (* classes 2) (* nr 16777216))))))
            0))))
     ;; Members past ASCII in set node K.
@@ -742,13 +743,22 @@
             (if (/= (logand m 32768) 0) (< c 32) 0))))))))))))))))
     ;; With FLAGS bit 2 the syntax codes of the ASCII characters, read from
     ;; the table in force, lie after the arena: they decide [:word:] (mask 4)
-    ;; and [:space:] (mask 32).
+    ;; and [:space:] (mask 32).  128 case bytes follow them (bit 0 lowercasep,
+    ;; bit 1 uppercasep under the case table in force): they decide [:upper:]
+    ;; (mask 8) and [:lower:] (mask 16); folding, either accepts both.
     (defun nl_rxc_inclass_in (x m c)
       (if (= (logand (nl_rxc_g x 48) 4) 0) (nl_rxc_inclass m c)
-        (let* ((code (ptr-read-u8 (+ x (nl_rxc_arena_bytes (nl_rxc_g x 8))) c)))
+        (let* ((at (nl_rxc_arena_bytes (nl_rxc_g x 8)))
+               (code (ptr-read-u8 (+ x at) c))
+               (kind (ptr-read-u8 (+ x (+ at 128)) c))
+               (want (if (= (logand m 24) 0) 0
+                       (if (/= (logand (nl_rxc_g x 48) 2) 0) 3
+                         (logior (if (/= (logand m 8) 0) 2 0)
+                                 (if (/= (logand m 16) 0) 1 0))))))
           (if (if (/= (logand m 4) 0) (= code 2) 0) 1
             (if (if (/= (logand m 32) 0) (= code 0) 0) 1
-              (nl_rxc_inclass (logand m 1048539) c))))))
+              (if (/= (logand kind want) 0) 1
+                (nl_rxc_inclass (logand m 1048515) c)))))))
     (defun nl_rxc_member1 (x k c)
       (if (= (ptr-read-u8 (nl_rxc_f x k 8) c) 1) 1
         (nl_rxc_inclass_in x (nl_rxc_cls x k) c)))
@@ -1594,6 +1604,7 @@
               (if (if (nl_rxc_custom x) 0 (= (nl_rxc_suffix x) 1)) (setq flags (logior flags ,nelisp-rx-category-suffix-flag)) 0))
            0)
          (if (nl_rxc_custom x) (setq flags (logior flags ,nelisp-rx-canonical-flag)) 0)
+         (if (/= (nl_rxc_g x 224) 0) (setq flags (logior flags ,nelisp-rx-case-class-flag)) 0)
          (if (/= (nl_rxc_g x 176) 0) (setq flags (logior flags ,nelisp-rx-wide-literal-flag)) 0)
          (if (/= (nl_rxc_g x 168) 0) (setq flags (logior flags ,nelisp-rx-posix-syntax-flag)) 0)
          (if (/= (nl_rxc_g x 144) 0) (setq flags (logior flags ,nelisp-rx-syntax-assert-flag)) 0)
