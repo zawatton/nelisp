@@ -85635,10 +85635,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (if (= hit 0)
                  (setq hit (m5_rx_uclass_posix pp v (- mask (logand mask 24)) 0 sm sc)) 0)
              (if (if (= hit 0) (/= (logand mask 24) 0) 0)
-                 (setq hit (if (= image -3)
-                                   ;; GNU's bitmap: the exact class.
-                                   (m5_rx_uclass_posix pp c (logand mask 24) 0 sm sc)
-                                 (m5_rx_uclass_posix pp c 24 1 sm sc))) 0)
+                 (setq hit (m5_rx_uclass_posix pp c 24 1 sm sc)) 0)
              (if (< hit 0) -2 (if (= hit (m5_rx_w pp (+ pc 3))) 0 width)))))))
     (defun m5_rx_uclass (pp pc tp pos lim huni sm sc)
       (if (>= pos lim) 0
@@ -87089,7 +87086,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                             (m5_rx_w pp (+ pc 1)) (+ byte 4194048)))))
                                       (setq answer 1) (setq pc -1)))
                                  ((= op 40)
-                                  (if (if (if (= raw 1) (/= (m5_rx_w pp (+ pc 3)) 0) (< byte 128))
+                                  (if (if (< byte 128)
                                           (heap-read-u8 pp (+ (* (+ pc 4) 4) byte))
                                         1)
                                       (setq answer 1) (setq pc -1)))
