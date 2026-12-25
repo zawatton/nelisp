@@ -3,10 +3,10 @@ name: CI
 # Shape (2026-09-19; Emacs 29.4 dropped from the supported floor this
 # same pass, user decision -- README.org "Prerequisites by platform"
 # carries the requirement statement):
-#   - gates:      fast Linux-only ratchet/inventory pass (~2 min), run
-#                 before the matrix so a moved inventory count fails in
-#                 minutes instead of at the end of the longest lane.
-#   - smoke:      byte-compile + the Linux-only gate battery, 3 OSes x
+#   - gates:      Linux-only ratchet/inventory pass (preflight), and
+#     gates-ert:  the host-only ERT suite, in parallel beside it.
+#   - smoke:      byte-compile + the Linux-only gate battery (whose Linux
+#                 lane continues in smoke-linux-b and smoke-linux-c), 3 OSes x
 #                 Emacs 31.1 (30.2 until 2026-10-17; moved to match the
 #                 host Emacs and vendor/emacs-lisp).
 #   - ert:        the ERT suite's three variants (plain, JIT-enabled,
@@ -40,11 +40,13 @@ on:
   schedule:
     - cron: '23 17 * * *'
 
-# gate-mutation trigger policy (owner decision 2026-12-25: related rows on
-# pull requests, every row once a night), computed by the `policy' step of the
+# gate-mutation trigger policy (owner decision 2026-12-25: related rows per
+# change, every row once a night), computed by the `policy' step of the
 # `mutation' job:
 #   - nightly schedule: full sweep of main;
-#   - push to main: no sweep (a reasoned GATE-SKIP);
+#   - push to main: the rows related to what the push changed (work goes into
+#     main without pull requests).  A push run cancelled by a newer push is
+#     not repeated; the nightly sweep covers it;
 #   - pull_request into main/master: the rows related to the diff;
 #   - pull_request into any other base: the same, only with the
 #     `gate-mutation' label;
@@ -160,6 +162,103 @@ jobs:
         id: setup-done
         shell: bash
         run: echo "setup steps succeeded"
+      - name: "Preflight gates (inventories + parity, all failures collected)"
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' }}
+        shell: bash
+        run: bash tools/ai/preflight.sh
+      # Saved only from a push to main or a workflow_dispatch, so pull requests
+      # never write the cache (caches are branch-scoped, so a dispatch run on a
+      # branch never feeds main).  The first save of a key wins; a repeat only
+      # logs a warning.
+      - name: Save standalone unit cache
+        if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            target/standalone-units
+            target/nelisp-vendor-bytecode
+          key: units-${{ runner.os }}-${{ github.job }}-${{ hashFiles('lisp/**', 'src/**', 'scripts/**', 'packages/**', 'vendor/**', 'templates/**') }}
+
+  gates-ert:
+    # The host-only ERT half of the former `gates' job: it and the preflight
+    # battery are independent and about 20 minutes each, so they run in
+    # parallel.  Same setup, same step, no NELISP_STANDALONE_JOBS.
+    # The nightly run is the gate-mutation sweep only.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # The vendor whole-file compiler emits the pinned GNU 31.1 dialect.
+      # Keep the host at 30.2 for its existing parity and compatibility gates.
+      # Content-addressed unit cache.  The key hashes the build inputs, so an
+      # exact hit is a whole-tree match and a prefix hit still serves every unit
+      # whose own inputs did not change.  The key names the job (and its matrix
+      # value) because each job builds different modes; the generic prefix is the
+      # fallback.  The stamp tool's key does not cover target/, so the cache
+      # directories are not part of any build key.
+      - name: Restore standalone unit cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            target/standalone-units
+            target/nelisp-vendor-bytecode
+          key: units-${{ runner.os }}-${{ github.job }}-${{ hashFiles('lisp/**', 'src/**', 'scripts/**', 'packages/**', 'vendor/**', 'templates/**') }}
+          restore-keys: |
+            units-${{ runner.os }}-${{ github.job }}-
+            units-${{ runner.os }}-
+
+      - name: Set up GNU bytecode compiler (Linux / macOS)
+        uses: purcell/setup-emacs@v8.0
+        with:
+          version: '31.1'
+      - name: Record GNU bytecode compiler executable
+        shell: bash
+        run: |
+          emacs --batch -Q --eval '(unless (equal emacs-version "31.1") (error "GNU bytecode compiler must be 31.1"))'
+          compiler=$(command -v emacs)
+          if [ "$RUNNER_OS" = Windows ]; then
+            # setup-emacs-windows installs both versions under the same root.
+            # Preserve the whole 31.1 distribution before installing the host.
+            cp -a "$(dirname "$(dirname "$compiler")")" "$RUNNER_TEMP/nelisp-gnu31"
+            compiler=$(cygpath -m "$RUNNER_TEMP/nelisp-gnu31/bin/emacs.exe")
+          else
+            # A Nix profile link can be retargeted by the host setup below.
+            compiler=$(NELISP_CI_COMPILER="$compiler" emacs --batch -Q \
+              --eval '(princ (file-truename (getenv "NELISP_CI_COMPILER")))')
+          fi
+          # Version alone does not establish the pinned bytecode identity.
+          "$compiler" --batch -Q -L lisp -L src -L scripts -l nelisp-standalone-build \
+            --eval '(unless nelisp-standalone--verified-bytecode-dialect-id (error "GNU bytecode compiler source/opcode identity does not match the pinned dialect"))'
+          echo "NELISP_BUILD_EMACS=$compiler" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" != Windows ] && command -v nix >/dev/null; then
+            # The recorded store path stays valid; drop the profile entry so
+            # the host Emacs install below does not collide on shared files.
+            nix-store --add-root "$RUNNER_TEMP/nelisp-gnu31-root" --indirect \
+              --realise "$(dirname "$(dirname "$compiler")")" >/dev/null
+            nix profile remove --all 2>/dev/null || nix profile remove --regex '.*' 2>/dev/null \
+              || nix profile remove '.*'
+          fi
+
+      - name: Set up Emacs
+        uses: purcell/setup-emacs@v8.0
+        with:
+          version: '31.1'
+      - name: Install rooted-protocol decoder dependencies (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        # The linux-x86_64 standalone build disassembles its rooted protocol
+        # with capstone and pyelftools (scripts/nelisp-standalone-build.el).
+        run: python3 -m pip install --user --break-system-packages capstone==5.0.9 pyelftools==0.33
+      # Everything above is setup that every check below needs.  This
+      # no-op runs only if all of it succeeded; the checks key off its
+      # outcome (not off the job's sticky failure state) so one red gate
+      # no longer skips the gates after it.  Do not add continue-on-error
+      # to checks: the job must still end red.
+      - name: Setup complete (gate for the check steps below)
+        id: setup-done
+        shell: bash
+        run: echo "setup steps succeeded"
       # Fast red.  The ERT suite used to run only inside the `smoke'
       # matrix, so an assertion failure surfaced when the longest lane
       # finished (measured 2026-09-19 on run 35414197855: ubuntu/29.4 took
@@ -169,16 +268,12 @@ jobs:
       # 6105 tests, 0 unexpected, 218 skipped, 177 s.  The 57 extra skips
       # (218 against the smoke lanes' 161) are the standalone-dependent
       # cases, which the matrix still runs on every lane -- this step adds
-      # an early answer, it does not replace one.  It runs BEFORE preflight
-      # so the more common failure is reported first.
+      # an early answer, it does not replace one.  (Its own job since the
+      # gates split; preflight runs beside it in `gates'.)
       - name: "ERT suite, host only (fast red; standalone-dependent cases skip here and run in the matrix)"
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' }}
         shell: bash
         run: make clean && bash tools/ai/nelisp-ai.sh test
-      - name: "Preflight gates (inventories + parity, all failures collected)"
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' }}
-        shell: bash
-        run: bash tools/ai/preflight.sh
       # Saved only from a push to main or a workflow_dispatch, so pull requests
       # never write the cache (caches are branch-scoped, so a dispatch run on a
       # branch never feeds main).  The first save of a key wins; a repeat only
@@ -343,11 +438,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     needs: build
-    # Parallel unit prewarm.  Linux runners have 4 vCPU and 16 GB; macOS (3 vCPU,
-    # about 7 GB) and Windows keep the serial default: four Emacs children do
-    # not fit the macOS runner's memory, and Windows is not measured.
+    # Parallel unit prewarm.  Linux and Windows runners have 4 vCPU and 16 GB;
+    # macOS (3 vCPU, about 7 GB) keeps the serial default because four Emacs
+    # children do not fit its memory.
     env:
-      NELISP_STANDALONE_JOBS: ${{ matrix.os == 'ubuntu-latest' && '4' || '1' }}
+      NELISP_STANDALONE_JOBS: ${{ matrix.os == 'macos-latest' && '1' || '4' }}
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
@@ -370,7 +465,7 @@ jobs:
       # fallback.  The stamp tool's key does not cover target/, so the cache
       # directories are not part of any build key.
       - name: Restore standalone unit cache
-        if: runner.os == 'Linux'
+        if: runner.os != 'macOS'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -566,8 +661,13 @@ jobs:
         # Bound the build: on run 42748394272 the build Emacs printed
         # "Re-entering top level after C stack overflow" in applyfn-reader
         # and then sat until the 6 h job cap cancelled all four jobs.
-        timeout-minutes: 30
-        run: make standalone-reader-checked NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS"
+        timeout-minutes: 60
+        # The parallel build is not yet proven on Windows: retry serially.
+        run: |
+          timeout 28m make standalone-reader-checked NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS" || {
+            echo "::warning::parallel standalone build failed; retrying serially"
+            NELISP_STANDALONE_JOBS=1 make standalone-reader-checked NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS"
+          }
       # Windows was the only lane that could run this, because arming the
       # redzone verifier needs the boot env probe and `nl_os_environ_init'
       # was a no-op off Windows.  It reads envp off the Linux entry stack
@@ -721,16 +821,6 @@ jobs:
       # `ert' job below, as a parallel 3 OSes x 3 variants matrix, so
       # this lane's wall clock drops by roughly the sum of the two
       # variants that used to run serially after the first.
-      # Wrapped through `nelisp-ai.sh gate' (rather than bare `make
-      # standalone-reader-test') so this step writes
-      # target/gates/standalone-reader-test.json -- a required gate that,
-      # like `emacs-parity' above, had no report producer anywhere in
-      # this workflow before this pass.
-      - name: Standalone NeLisp reader->eval (text -> AOT reader, zero Rust; x86_64 Linux)
-        id: reader-test
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
-        shell: bash
-        run: bash tools/ai/nelisp-ai.sh gate standalone-reader-test -- make standalone-reader-test
       - name: Set up Python for project CLI integration tests
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
         uses: actions/setup-python@v5
@@ -781,12 +871,6 @@ jobs:
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
         shell: bash
         run: bash tools/ai/nelisp-ai.sh gate lsp-server -- make lsp-server
-      # Internal tag-16 symbol representation, checked on a private fixture
-      # binary built by test/nelisp-native-symbol-build.el.
-      - name: "Internal tag-16 symbol representation (tools/ai/nelisp-ai.sh gate native-symbol-test); Linux x86_64"
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
-        shell: bash
-        run: bash tools/ai/nelisp-ai.sh gate native-symbol-test -- make native-symbol-test
       - name: "Project source documentation generation (tools/ai/nelisp-ai.sh gate project-doc); no runtime build"
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
         shell: bash
@@ -865,13 +949,6 @@ jobs:
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
         shell: bash
         run: bash tools/ai/nelisp-ai.sh gate package-registry -- make package-registry
-      # target/nelisp already exists from the step above (its own
-      # Makefile prerequisite is conditional, same as `emacs-parity'
-      # further up, so this does not rebuild it).
-      - name: "Binary-size ratchet (target/nelisp vs pinned baseline, tools/nelisp-binary-size-baseline.txt; Linux x86_64)"
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && steps.reader-test.outcome == 'success' && (runner.os == 'Linux') }}
-        shell: bash
-        run: bash tools/ai/nelisp-ai.sh gate binary-size-ratchet -- make binary-size-ratchet
       # Wrapped through `nelisp-ai.sh gate' (rather than bare `make
       # standalone-selfhost-test'; equivalent to `nelisp-ai.sh selfhost')
       # so this step writes target/gates/standalone-selfhost-test.json --
@@ -891,19 +968,6 @@ jobs:
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
         shell: bash
         run: bash tools/ai/nelisp-ai.sh native-artifact
-      # WS-F: `ptr-call'/`syscall-direct' exist only in the standalone
-      # binary, so `nelisp-native-unit''s atomic publish/reclaim/retire
-      # behaviour can only ever be exercised here -- the host `ert-full'
-      # suite reports SKIP for that half of its own test file.  Opt-in
-      # Linux x86_64 `runtime-reload-reader' build (this target rebuilds
-      # it itself); every other host is an explicit `GATE-SKIP' from the
-      # script, never silent.  Wrapped through `nelisp-ai.sh gate' so this
-      # step writes target/gates/native-unit-repl-smoke.json, matching the
-      # `standalone-selfhost-test'/`standalone-reader-test' steps above.
-      - name: "AI toolchain binary-tier gate: native-unit REPL replacement smoke (tools/ai/nelisp-ai.sh gate native-unit-repl-smoke); Linux x86_64"
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
-        shell: bash
-        run: bash tools/ai/nelisp-ai.sh gate native-unit-repl-smoke -- make native-unit-repl-smoke
       # `make compile' above covers src/ and packages/*/src/ only; lisp/ has
       # never been byte-compiled by CI.  Linux-only because one lane asserting
       # it is enough and the baseline counts are Emacs-version sensitive.
@@ -934,7 +998,11 @@ jobs:
           python3 test/nelisp-ci-mutation-trigger-test.py
           python3 test/nelisp-variant-outputs-test.py
           python3 test/nelisp-ci-build-job-test.py
+          python3 test/nelisp-ci-ert-shard-test.py
           python3 test/nelisp-ci-gate-isolation-test.py
+          python3 test/nelisp-ci-step-inventory-test.py
+          python3 test/nelisp-verify-phases-test.py
+          python3 test/nelisp-cache-identity-clear-test.py
       - name: Gate output streaming and reader-smoke timing
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
         shell: bash
@@ -988,7 +1056,7 @@ jobs:
       # branch never feeds main).  The first save of a key wins; a repeat only
       # logs a warning.
       - name: Save standalone unit cache
-        if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && runner.os == 'Linux'
+        if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && runner.os != 'macOS'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -1242,6 +1310,199 @@ jobs:
           path: target/gates/*.json
           if-no-files-found: error
 
+  smoke-linux-c:
+    # The nightly run is the gate-mutation sweep only.
+    if: github.event_name != 'schedule'
+    # Third Linux slice of the former `smoke' job (the reader-test and its
+    # binary-size ratchet, the tag-16 fixture and the native-unit REPL gate,
+    # about 33 minutes), split off so no Linux job runs much longer than 35
+    # minutes.  Same setup as `smoke-linux-b'; reports upload as
+    # `gate-reports-smoke-c'.
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    needs: build
+    env:
+      NELISP_STANDALONE_JOBS: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # gate-mutation's changed-only mode diffs against the merge base,
+          # which a shallow clone does not have.
+          fetch-depth: 0
+
+      # The vendor whole-file compiler emits the pinned GNU 31.1 dialect.
+      # Keep the host at 30.2 for its existing parity and compatibility gates.
+      # Content-addressed unit cache.  The key hashes the build inputs, so an
+      # exact hit is a whole-tree match and a prefix hit still serves every unit
+      # whose own inputs did not change.  The key names the job (and its matrix
+      # value) because each job builds different modes; the generic prefix is the
+      # fallback.  The stamp tool's key does not cover target/, so the cache
+      # directories are not part of any build key.
+      - name: Restore standalone unit cache
+        if: runner.os == 'Linux'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            target/standalone-units
+            target/nelisp-vendor-bytecode
+          key: units-${{ runner.os }}-${{ github.job }}-${{ hashFiles('lisp/**', 'src/**', 'scripts/**', 'packages/**', 'vendor/**', 'templates/**') }}
+          restore-keys: |
+            units-${{ runner.os }}-${{ github.job }}-
+            units-${{ runner.os }}-
+
+      - name: Set up GNU bytecode compiler (Linux / macOS)
+        if: runner.os != 'Windows'
+        uses: purcell/setup-emacs@v8.0
+        with:
+          version: '31.1'
+      - name: Record GNU bytecode compiler executable
+        shell: bash
+        run: |
+          emacs --batch -Q --eval '(unless (equal emacs-version "31.1") (error "GNU bytecode compiler must be 31.1"))'
+          compiler=$(command -v emacs)
+          if [ "$RUNNER_OS" = Windows ]; then
+            # setup-emacs-windows installs both versions under the same root.
+            # Preserve the whole 31.1 distribution before installing the host.
+            cp -a "$(dirname "$(dirname "$compiler")")" "$RUNNER_TEMP/nelisp-gnu31"
+            compiler=$(cygpath -m "$RUNNER_TEMP/nelisp-gnu31/bin/emacs.exe")
+          else
+            # A Nix profile link can be retargeted by the host setup below.
+            compiler=$(NELISP_CI_COMPILER="$compiler" emacs --batch -Q \
+              --eval '(princ (file-truename (getenv "NELISP_CI_COMPILER")))')
+          fi
+          # Version alone does not establish the pinned bytecode identity.
+          "$compiler" --batch -Q -L lisp -L src -L scripts -l nelisp-standalone-build \
+            --eval '(unless nelisp-standalone--verified-bytecode-dialect-id (error "GNU bytecode compiler source/opcode identity does not match the pinned dialect"))'
+          echo "NELISP_BUILD_EMACS=$compiler" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" != Windows ] && command -v nix >/dev/null; then
+            # The recorded store path stays valid; drop the profile entry so
+            # the host Emacs install below does not collide on shared files.
+            nix-store --add-root "$RUNNER_TEMP/nelisp-gnu31-root" --indirect \
+              --realise "$(dirname "$(dirname "$compiler")")" >/dev/null
+            nix profile remove --all 2>/dev/null || nix profile remove --regex '.*' 2>/dev/null \
+              || nix profile remove '.*'
+          fi
+
+      - name: Set up Emacs (Linux / macOS)
+        if: runner.os != 'Windows'
+        uses: purcell/setup-emacs@v8.0
+        with:
+          version: '31.1'
+      - name: Install rooted-protocol decoder dependencies (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        # The linux-x86_64 standalone build disassembles its rooted protocol
+        # with capstone and pyelftools (scripts/nelisp-standalone-build.el).
+        run: python3 -m pip install --user --break-system-packages capstone==5.0.9 pyelftools==0.33
+      # Shared binary from the `build' job.  It must come AFTER checkout:
+      # binary-size-ratchet refuses a binary older than any source file.
+      - name: Download the shared standalone reader
+        if: runner.os == 'Linux'
+        uses: actions/download-artifact@v4
+        with:
+          name: standalone-reader-linux
+          path: target
+      - name: Mark the shared binary executable
+        if: runner.os == 'Linux'
+        shell: bash
+        run: chmod +x target/nelisp
+      # Informational: `fresh' means the next make skips; `stale: REASON'
+      # means it will rebuild.  Never fails the job.
+      - name: Log the shared binary's stamp status
+        if: runner.os == 'Linux'
+        shell: bash
+        continue-on-error: true
+        run: make -s standalone-reader-status || true
+      - name: Record the stamp at job start
+        if: runner.os == 'Linux'
+        shell: bash
+        continue-on-error: true
+        run: bash tools/ci-stamp-checkpoint.sh start
+
+      # Everything above is setup that every check below needs.  This
+      # no-op runs only if all of it succeeded; the checks key off its
+      # outcome (not off the job's sticky failure state) so one red gate
+      # no longer skips the gates after it.  Do not add continue-on-error
+      # to checks: the job must still end red.
+      - name: Setup complete (gate for the check steps below)
+        id: setup-done
+        shell: bash
+        run: echo "setup steps succeeded"
+      # Wrapped through `nelisp-ai.sh gate' (rather than bare `make
+      # standalone-reader-test') so this step writes
+      # target/gates/standalone-reader-test.json -- a required gate that,
+      # like `emacs-parity' above, had no report producer anywhere in
+      # this workflow before this pass.
+      - name: Standalone NeLisp reader->eval (text -> AOT reader, zero Rust; x86_64 Linux)
+        id: reader-test
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
+        shell: bash
+        run: bash tools/ai/nelisp-ai.sh gate standalone-reader-test -- make standalone-reader-test
+      # target/nelisp already exists from the step above (its own
+      # Makefile prerequisite is conditional, same as `emacs-parity'
+      # further up, so this does not rebuild it).
+      - name: "Binary-size ratchet (target/nelisp vs pinned baseline, tools/nelisp-binary-size-baseline.txt; Linux x86_64)"
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && steps.reader-test.outcome == 'success' && (runner.os == 'Linux') }}
+        shell: bash
+        run: bash tools/ai/nelisp-ai.sh gate binary-size-ratchet -- make binary-size-ratchet
+      # Internal tag-16 symbol representation, checked on a private fixture
+      # binary built by test/nelisp-native-symbol-build.el.
+      - name: "Internal tag-16 symbol representation (tools/ai/nelisp-ai.sh gate native-symbol-test); Linux x86_64"
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
+        shell: bash
+        run: bash tools/ai/nelisp-ai.sh gate native-symbol-test -- make native-symbol-test
+      # WS-F: `ptr-call'/`syscall-direct' exist only in the standalone
+      # binary, so `nelisp-native-unit''s atomic publish/reclaim/retire
+      # behaviour can only ever be exercised here -- the host `ert-full'
+      # suite reports SKIP for that half of its own test file.  Opt-in
+      # Linux x86_64 `runtime-reload-reader' build (this target rebuilds
+      # it itself); every other host is an explicit `GATE-SKIP' from the
+      # script, never silent.  Wrapped through `nelisp-ai.sh gate' so this
+      # step writes target/gates/native-unit-repl-smoke.json, matching the
+      # `standalone-selfhost-test'/`standalone-reader-test' steps above.
+      - name: "AI toolchain binary-tier gate: native-unit REPL replacement smoke (tools/ai/nelisp-ai.sh gate native-unit-repl-smoke); Linux x86_64"
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
+        shell: bash
+        run: bash tools/ai/nelisp-ai.sh gate native-unit-repl-smoke -- make native-unit-repl-smoke
+
+      # Informational: shows whether the downloaded binary survived the job
+      # or something rebuilt it.
+      - name: Log the stamp status again (end of job)
+        if: always() && runner.os == 'Linux'
+        shell: bash
+        continue-on-error: true
+        run: make -s standalone-reader-status || true
+      - name: Report whether the job rebuilt the reader
+        if: always() && runner.os == 'Linux'
+        shell: bash
+        continue-on-error: true
+        run: bash tools/ci-stamp-checkpoint.sh end
+
+      # Saved only from a push to main or a workflow_dispatch, so pull requests
+      # never write the cache (caches are branch-scoped, so a dispatch run on a
+      # branch never feeds main).  The first save of a key wins; a repeat only
+      # logs a warning.
+      - name: Save standalone unit cache
+        if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && runner.os == 'Linux'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            target/standalone-units
+            target/nelisp-vendor-bytecode
+          key: units-${{ runner.os }}-${{ github.job }}-${{ hashFiles('lisp/**', 'src/**', 'scripts/**', 'packages/**', 'vendor/**', 'templates/**') }}
+
+      # Every Linux gate report this lane produced.  The `verify' job
+      # collects these together with the ert, mutation, and subsystem
+      # jobs' and checks the union against gates.expected; on its own,
+      # no single job can any longer answer "did every required gate run".
+      - name: Upload gate reports (Linux 31.1 lane, third half)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-reports-smoke-c
+          path: target/gates/*.json
+          if-no-files-found: error
+
   ert:
     # The nightly run is the gate-mutation sweep only.
     if: github.event_name != 'schedule'
@@ -1252,20 +1513,34 @@ jobs:
     # which is exactly the shape a matrix turns from a sum into a max.
     # `variant' maps onto the three commands the old steps ran; each
     # matrix cell runs exactly one of them.
-    name: "ert ${{ matrix.os }} / ${{ matrix.variant }}"
+    name: "ert ${{ matrix.os }} / ${{ matrix.variant }} / ${{ matrix.shard }}"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     needs: build
-    # Parallel unit prewarm.  Linux runners have 4 vCPU and 16 GB; macOS (3 vCPU,
-    # about 7 GB) and Windows keep the serial default: four Emacs children do
-    # not fit the macOS runner's memory, and Windows is not measured.
+    # Parallel unit prewarm.  Linux and Windows runners have 4 vCPU and 16 GB;
+    # macOS (3 vCPU, about 7 GB) keeps the serial default because four Emacs
+    # children do not fit its memory.  The Windows parallel build falls back
+    # to a serial one if it fails.
+    #
+    # Only Windows runs the suite in two shards (NELISP_TEST_SHARD, see
+    # tools/run-tests-parallel.sh); every shard builds the reader, so the set
+    # of executed and skipped tests matches an unsharded run.  The count 2 is
+    # repeated in the matrix, in this expression and in `verify';
+    # test/nelisp-ci-ert-shard-test.py keeps them equal.
     env:
-      NELISP_STANDALONE_JOBS: ${{ matrix.os == 'ubuntu-latest' && '4' || '1' }}
+      NELISP_STANDALONE_JOBS: ${{ matrix.os == 'macos-latest' && '1' || '4' }}
+      NELISP_TEST_SHARD: ${{ matrix.os == 'windows-latest' && format('{0}/2', matrix.shard) || '' }}
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         emacs-version: ['31.1']
         variant: [plain, jit, nojit]
+        shard: [1, 2]
+        exclude:
+          - os: ubuntu-latest
+            shard: 2
+          - os: macos-latest
+            shard: 2
       fail-fast: false
     steps:
       - uses: actions/checkout@v4
@@ -1283,7 +1558,7 @@ jobs:
       # fallback.  The stamp tool's key does not cover target/, so the cache
       # directories are not part of any build key.
       - name: Restore standalone unit cache
-        if: runner.os == 'Linux'
+        if: runner.os != 'macOS'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -1425,8 +1700,14 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           lispdir=$(emacs --batch -Q --eval '(princ (file-name-directory (locate-library "subr")))')
           test -d "$lispdir" || { echo "lisp directory not found: $lispdir"; exit 1; }
-          # Never overwrite what the install already has.
-          cp -rn "$RUNNER_TEMP/emacs-31.1-lisp-src/." "$lispdir"
+          # Never overwrite what the install already has.  The copied sources
+          # must be OLDER than the shipped .elc: the test runner sets
+          # `load-prefer-newer', and newer .el files made every test Emacs
+          # load the GNU libraries uninterpreted (about 1.6x slower, and deep
+          # recursion failures).
+          find "$RUNNER_TEMP/emacs-31.1-lisp-src" -name '*.el' \
+            -exec touch -t 200001010000 {} +
+          cp -rn --preserve=timestamps "$RUNNER_TEMP/emacs-31.1-lisp-src/." "$lispdir"
           # Fail here, not in a test, if the sources are not the pinned ones.
           emacs --batch -Q -L lisp -l nelisp-bytecode-compiler-input-dialect \
             --eval '(let ((dir (file-name-directory (locate-library "bytecomp"))))
@@ -1456,17 +1737,36 @@ jobs:
       # ahead of its ERT steps there either, so those cases keep
       # skipping on macOS here too -- unchanged from today.
       - name: "Standalone NeLisp CHECKED allocator smoke (Doc 170 Stage 2; Linux x86_64)"
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && matrix.variant == 'plain' && (runner.os == 'Linux') }}
         shell: bash
         run: make standalone-reader-checked NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS"
       - name: "Standalone NeLisp CHECKED allocator smoke (Doc 170 Stage 2 redzone/generation/leak report; Windows x86_64)"
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Windows') }}
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && matrix.variant == 'plain' && matrix.shard == 1 && (runner.os == 'Windows') }}
         shell: bash
         # Bound the build: on run 42748394272 the build Emacs printed
         # "Re-entering top level after C stack overflow" in applyfn-reader
         # and then sat until the 6 h job cap cancelled all four jobs.
-        timeout-minutes: 30
-        run: make standalone-reader-checked NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS"
+        timeout-minutes: 60
+        # The parallel build is not yet proven on Windows: retry serially.
+        run: |
+          timeout 28m make standalone-reader-checked NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS" || {
+            echo "::warning::parallel standalone build failed; retrying serially"
+            NELISP_STANDALONE_JOBS=1 make standalone-reader-checked NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS"
+          }
+      # The CHECKED smoke's command names neither the variant nor any variant
+      # setting, so it runs in the first shard of the `plain' cell only.  Its
+      # build prerequisite stays in every other Windows cell: without
+      # target/nelisp.exe the standalone-dependent ERT cases would skip.
+      # (Linux downloads it.)
+      - name: Standalone reader build for the ERT standalone cases (Windows, jit and nojit)
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (matrix.variant != 'plain' || matrix.shard != 1) && (runner.os == 'Windows') }}
+        shell: bash
+        timeout-minutes: 60
+        run: |
+          timeout 28m make standalone-reader NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS" || {
+            echo "::warning::parallel standalone build failed; retrying serially"
+            NELISP_STANDALONE_JOBS=1 make standalone-reader NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS"
+          }
 
       # `make test' alone (as this ran before) never writes a gate report;
       # only `nelisp-ai.sh test' does, as gate "ert-full" -- a required
@@ -1525,7 +1825,7 @@ jobs:
       # branch never feeds main).  The first save of a key wins; a repeat only
       # logs a warning.
       - name: Save standalone unit cache
-        if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && runner.os == 'Linux'
+        if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && runner.os != 'macOS'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -1543,7 +1843,7 @@ jobs:
         if: always() && matrix.variant == 'plain'
         uses: actions/upload-artifact@v4
         with:
-          name: gate-reports-ert-${{ matrix.os }}-${{ matrix.emacs-version }}-${{ matrix.variant }}
+          name: gate-reports-ert-${{ matrix.os }}-${{ matrix.emacs-version }}-${{ matrix.variant }}${{ matrix.os == 'windows-latest' && format('-shard-{0}', matrix.shard) || '' }}
           path: target/gates/*.json
           if-no-files-found: error
 
@@ -1614,13 +1914,13 @@ jobs:
             echo "reason=$3" >> "$GITHUB_OUTPUT"
             echo "gate-mutation policy: run=$1 scope=$2 ($3)"
           }
-          # Owner decision 2026-12-25: related rows on pull requests, every
-          # row once a night.
+          # Owner decision 2026-12-25: related rows per change, every row once
+          # a night.
           case "$POLICY_EVENT" in
             schedule)
               decide true full 'nightly full sweep' ;;
             push)
-              decide false none 'push: no sweep; pull requests run the related rows and the nightly run does them all' ;;
+              decide true narrow 'push: rows related to the pushed change' ;;
             pull_request)
               case "$POLICY_BASE_REF" in
                 main|master)
@@ -1665,9 +1965,13 @@ jobs:
         shell: bash
         env:
           SELECT_SHARD: ${{ matrix.shard }}/12
+          # The commit main was at before a push; empty for a pull request.
+          SELECT_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: |
           git fetch --quiet origin main 2>/dev/null || git fetch --quiet origin master 2>/dev/null || true
-          for b in origin/main origin/master; do
+          # After a push origin/main is HEAD itself: never use it as the base.
+          # An unknown BEFORE leaves the sweep full.
+          for b in ${SELECT_BEFORE:-origin/main origin/master}; do
             if base=$(git merge-base HEAD "$b" 2>/dev/null); then
               # Also read by the sweep step.  No base: the sweep stays full.
               echo "NELISP_GATE_MUTATION_BASE=$base" >> "$GITHUB_ENV"
@@ -2165,7 +2469,7 @@ jobs:
     name: "verify (every required gate produced a report)"
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [smoke, smoke-linux-b, ert, mutation, subsystems, parity-fuzz]
+    needs: [smoke, smoke-linux-b, smoke-linux-c, ert, mutation, subsystems, parity-fuzz]
     # `always()' so a red tier still reaches this job: the point of verify
     # is to say WHICH gates are missing or failing, and a skipped verify
     # after a failure tells nobody that.
@@ -2188,6 +2492,17 @@ jobs:
         with:
           pattern: gate-reports-*
           path: collected
+      # Before the generic copy below, so no single shard's report can stand
+      # in for the whole suite.
+      - name: Set aside the Windows ERT shard reports
+        if: github.event_name != 'schedule'
+        shell: bash
+        run: |
+          mkdir -p collected-ert-windows
+          for d in collected/gate-reports-ert-windows-*-shard-*; do
+            [ -d "$d" ] && mv "$d" collected-ert-windows/
+          done
+          ls -1 collected-ert-windows
       - name: Merge the mutation shards into one report
         shell: bash
         run: |
@@ -2201,6 +2516,17 @@ jobs:
           find collected -name '*.json' -not -path '*mutation*' -exec cp {} target/gates/ \;
           bash tools/nelisp-merge-gate-reports.sh gate-mutation 12 collected target/gates
           ls -1 target/gates/
+      # A lost shard fails the merge; a shard that did not pass replaces the
+      # ert-full report of the other OSes, so `verify' is red either way.
+      - name: Merge the Windows ERT shards
+        if: github.event_name != 'schedule'
+        shell: bash
+        run: |
+          bash tools/nelisp-merge-gate-reports.sh ert-full 2 collected-ert-windows target/ert-windows
+          if [ ! -f target/gates/ert-full.json ] \
+             || ! grep -q '"status": "pass"' target/ert-windows/ert-full.json; then
+            cp target/ert-windows/ert-full.json target/gates/ert-full.json
+          fi
       # The nightly run skips every other job, so their reports are missing
       # by design: judge the sweep alone.  A missing shard already fails the
       # merge above; a failed or skipped one fails here.

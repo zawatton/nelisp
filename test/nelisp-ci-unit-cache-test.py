@@ -32,9 +32,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOW = os.environ.get("NELISP_CI_WORKFLOW") or os.path.join(ROOT, ".github", "workflows", "ci.yml")
 
 # Jobs whose Linux lane builds the reader or compiles units: gates (host ERT
-# tests call nelisp-standalone--compile-to-unit), smoke and ert (standalone-reader-checked and the gate battery), mutation
+# tests run in gates-ert), smoke and ert (standalone-reader-checked and the gate battery), mutation
 # (warm-up rebuild) and subsystems (the tiers).  verify only reads reports.
-BUILD_JOBS = ["gates", "build", "smoke", "smoke-linux-b", "ert", "mutation", "subsystems", "parity-fuzz"]
+BUILD_JOBS = ["gates", "gates-ert", "build", "smoke", "smoke-linux-b", "smoke-linux-c", "ert", "mutation", "subsystems", "parity-fuzz"]
 NON_BUILD_JOBS = ["verify"]
 PATHS = ["target/standalone-units", "target/nelisp-vendor-bytecode"]
 GLOBS = ["lisp/**", "src/**", "scripts/**", "packages/**", "vendor/**", "templates/**"]
@@ -137,7 +137,9 @@ def save_condition_problems(cond, label):
         if got != want:
             bad.append("save condition %r is %s for %s on %s, want %s" % (cond, got, event, ref, want))
     return bad
-LINUX_ONLY_EXPR = "${{ matrix.os == 'ubuntu-latest' && '4' || '1' }}"
+# Matrix jobs: four prewarm children on Linux and Windows, serial on macOS.
+MATRIX_JOBS_EXPR = "${{ matrix.os == 'macos-latest' && '1' || '4' }}"
+MATRIX_OS = ["ubuntu-latest", "macos-latest", "windows-latest"]
 # A step that can start a build: a make target, preflight, or a tier run.
 BUILD_STEP = re.compile(r"\bmake\b|preflight\.sh|nelisp-ai\.sh (?:test|check|extras|smokes|perf|\$\{\{ matrix\.tier)|nelisp-ai\.sh \$\{\{ matrix\.tier")
 
@@ -223,13 +225,13 @@ def check_job(doc, name):
                 bad.append("mutation %s is not gated on the trigger policy" % label)
     if name in ("smoke", "ert"):
         for st, label in ((r, "restore"), (sv, "save")):
-            if "runner.os == 'Linux'" not in st.get("if", ""):
-                bad.append("%s step of a matrix job is not Linux-only" % label)
+            if "runner.os != 'macOS'" not in st.get("if", ""):
+                bad.append("%s step of a matrix job does not exclude macOS only" % label)
     jobs_env = str(job.get("env", {}).get("NELISP_STANDALONE_JOBS", ""))
     if name in ("smoke", "ert"):
-        if jobs_env != LINUX_ONLY_EXPR:
+        if jobs_env != MATRIX_JOBS_EXPR:
             bad.append("JOBS expression is %r" % jobs_env)
-    elif name == "gates":
+    elif name in ("gates", "gates-ert"):
         if "NELISP_STANDALONE_JOBS" in job.get("env", {}):
             bad.append("gates sets NELISP_STANDALONE_JOBS (%r), expected unset" % jobs_env)
     elif jobs_env != "4":
@@ -240,8 +242,8 @@ def check_job(doc, name):
 def evaluate_jobs(expr, os_name):
     """Value of a JOBS setting for one matrix.os value (only the two forms used)."""
     expr = str(expr)
-    if expr == LINUX_ONLY_EXPR:
-        return "4" if os_name == "ubuntu-latest" else "1"
+    if expr == MATRIX_JOBS_EXPR:
+        return "1" if os_name == "macos-latest" else "4"
     return expr
 
 
@@ -274,14 +276,14 @@ class UnitCacheWiring(unittest.TestCase):
             # the combined actions/cache@ action also saves, and has no condition
             self.assertEqual(find(job["steps"], "actions/cache@"), [], name)
 
-    def test_macos_and_windows_do_not_get_jobs_4(self):
+    def test_macos_does_not_get_jobs_4(self):
         for name in ("smoke", "ert"):
             expr = self.doc["jobs"][name]["env"]["NELISP_STANDALONE_JOBS"]
             for os_name in self.doc["jobs"][name]["strategy"]["matrix"]["os"]:
-                want = "4" if os_name == "ubuntu-latest" else "1"
+                want = "1" if os_name == "macos-latest" else "4"
                 self.assertEqual(evaluate_jobs(expr, os_name), want, (name, os_name))
         for name, job in self.doc["jobs"].items():
-            if "macos" in str(job.get("runs-on", "")) or "windows" in str(job.get("runs-on", "")):
+            if "macos" in str(job.get("runs-on", "")):
                 self.assertNotEqual(str(job.get("env", {}).get("NELISP_STANDALONE_JOBS")), "4", name)
             for s in job["steps"]:
                 self.assertNotIn("NELISP_STANDALONE_JOBS=4", s.get("run", "") + str(s.get("env", "")), name)

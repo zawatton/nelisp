@@ -106,10 +106,8 @@ class MainAndDispatch(unittest.TestCase):
     def test_schedule_runs_full_sweep(self):
         self.check("true", event="schedule", ref="refs/heads/main")
 
-    def test_push_to_main_skips_with_a_reason(self):
-        self.check("false", event="push", ref="refs/heads/main")
-        _run, reason, _p = run_policy(self.script, event="push", ref="refs/heads/main")
-        self.assertIn("nightly", reason)
+    def test_push_to_main_runs_the_related_rows(self):
+        self.check("true", scope="narrow", event="push", ref="refs/heads/main")
 
     def test_schedule_is_declared(self):
         on = self.doc.get("on", self.doc.get(True))
@@ -205,7 +203,7 @@ class FeaturePR(unittest.TestCase):
 
     def test_verify_needs_unchanged(self):
         self.assertEqual(self.doc["jobs"]["verify"]["needs"],
-                         ["smoke", "smoke-linux-b", "ert", "mutation", "subsystems", "parity-fuzz"])
+                         ["smoke", "smoke-linux-b", "smoke-linux-c", "ert", "mutation", "subsystems", "parity-fuzz"])
         self.assertNotIn("if", self.doc["jobs"]["mutation"])
 
     def test_original_steps_present_in_order(self):
@@ -283,7 +281,9 @@ class EmptyShard(unittest.TestCase):
 class SelectionStep(unittest.TestCase):
     """The shipped selection script against a throwaway repository."""
 
-    def run_step(self, edit=None, script=None, shards=range(12)):
+    def run_step(self, edit=None, script=None, shards=range(12), push=None):
+        """PUSH commits the edit and moves origin/main to it, as a push to main
+        does; its value becomes SELECT_BEFORE ("base": the commit before)."""
         tmp = tempfile.TemporaryDirectory(prefix="nelisp-select-step-")
         self.addCleanup(tmp.cleanup)
         root = tmp.name
@@ -307,6 +307,14 @@ class SelectionStep(unittest.TestCase):
         git("update-ref", "refs/remotes/origin/main", "HEAD")
         if edit:
             edit(root)
+        before = ""
+        if push:
+            before = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True,
+                                    capture_output=True, text=True).stdout.strip()
+            before = before if push == "base" else push
+            git("add", "-A")
+            git("commit", "-q", "-m", "pushed")
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
         if script is None:
             script = [s for s in steps_of(load()) if s.get("id") == "select"][0]["run"]
         results = []
@@ -315,7 +323,7 @@ class SelectionStep(unittest.TestCase):
             open(out, "w").close()
             env = {a: b for a, b in os.environ.items() if not a.startswith("NELISP_GATE_MUTATION_")}
             env.update(GITHUB_OUTPUT=out, GITHUB_ENV=os.path.join(root, ".env"),
-                       SELECT_SHARD="%d/12" % k)
+                       SELECT_SHARD="%d/12" % k, SELECT_BEFORE=before)
             p = subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=root, env=env,
                                capture_output=True, text=True, timeout=60)
             with open(out) as f:
@@ -338,6 +346,24 @@ class SelectionStep(unittest.TestCase):
         results = self.run_step(edit=self.edit_row_definition)
         self.assertEqual(sorted(kv.get("rows") for _p, kv in results), ["false"] * 11 + ["true"],
                          results[0][0].stdout)
+
+    def test_a_push_is_compared_with_the_commit_before_it(self):
+        results = self.run_step(edit=self.edit_row_definition, push="base")
+        self.assertEqual(sorted(kv.get("rows") for _p, kv in results), ["false"] * 11 + ["true"],
+                         results[0][0].stdout)
+
+    def test_a_push_from_an_unknown_commit_stays_a_full_sweep(self):
+        for before in ("0" * 40, "f" * 40):
+            results = self.run_step(edit=self.edit_row_definition, push=before)
+            self.assertIn("true", [kv.get("rows") for _p, kv in results])
+            self.assertNotIn("narrowed against", results[0][0].stdout)
+
+    def test_negative_control_a_push_compared_with_itself_is_detected(self):
+        script = [s for s in steps_of(load()) if s.get("id") == "select"][0]["run"]
+        mutated = script.replace("${SELECT_BEFORE:-origin/main origin/master}", "origin/main origin/master")
+        self.assertNotEqual(mutated, script)
+        results = self.run_step(edit=self.edit_row_definition, push="base", script=mutated)
+        self.assertNotIn("true", [kv.get("rows") for _p, kv in results])
 
     def test_a_failing_selection_leaves_rows_unset(self):
         def drop_table(root):
@@ -440,13 +466,13 @@ class NegativeControl(unittest.TestCase):
 
     def test_policy_that_sweeps_on_push_or_skips_the_schedule_is_detected(self):
         script = policy_step(load())["run"]
-        for old, new, event, was in (("decide false none 'push:", "decide true full 'push:", "push", "false"),
+        for old, new, event, was in (("decide true narrow 'push:", "decide true full 'push:", "push", "narrow"),
                                      ("schedule)", "schedule-zz)", "schedule", None)):
             mutated = script.replace(old, new)
             self.assertNotEqual(mutated, script)
             run, reason, _p = run_policy(mutated, event=event, ref="refs/heads/main")
             if event == "push":
-                self.assertNotEqual(run, was)
+                self.assertNotEqual(_p.scope, was)
             else:
                 self.assertIn("unexpected event", reason)
 

@@ -27,6 +27,13 @@
 #   NELISP_TEST_EXPENSIVE=1 tools/run-tests-parallel.sh
 #                                          # also run tests tagged :expensive-test
 #
+#   NELISP_TEST_SHARD=K/N tools/run-tests-parallel.sh
+#                                          # run only shard K of N (CI).  Files are
+#                                          # byte-order sorted and dealt round-robin,
+#                                          # so shards are disjoint and complete.
+#                                          # An invalid spec or empty shard fails.
+#   NELISP_TEST_LIST_ONLY=1 ...            # print the selected files and exit
+#
 # Like GNU Emacs `make check', the default selector skips tests tagged
 # :expensive-test (cold standalone-reader builds that take many minutes).
 #
@@ -83,7 +90,8 @@ TEST_TIMEOUT="${TEST_TIMEOUT:-600}"
 # can shadow a just-edited source while `load-prefer-newer' is on.  Tracked
 # .elc files are test fixtures and stay.
 tracked=" $(git ls-files -- '*.elc' 2>/dev/null | sed 's|^|./|' | tr '\n' ' ') "
-find . -name '*.elc' -type f | while IFS= read -r f; do
+# (List mode changes nothing.)
+[ -n "${NELISP_TEST_LIST_ONLY:-}" ] || find . -name '*.elc' -type f | while IFS= read -r f; do
   case "$tracked" in *" $f "*) ;; *) rm -f "$f" ;; esac
 done
 
@@ -116,10 +124,33 @@ else
       | sort
   )
 fi
+# The shard setting is consumed here: tests that start this runner themselves
+# must not inherit it.
+SHARD="${NELISP_TEST_SHARD:-}"
+LIST_ONLY="${NELISP_TEST_LIST_ONLY:-}"
+unset NELISP_TEST_SHARD NELISP_TEST_LIST_ONLY
+if [ -n "$SHARD" ]; then
+  if ! [[ "$SHARD" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] \
+     || [ "${BASH_REMATCH[1]}" -gt "${BASH_REMATCH[2]}" ]; then
+    echo "[parallel-test] invalid NELISP_TEST_SHARD '$SHARD' (want K/N, 1<=K<=N)" >&2
+    exit 2
+  fi
+  K="${BASH_REMATCH[1]}" N="${BASH_REMATCH[2]}"
+  ALL=("${FILES[@]+"${FILES[@]}"}")
+  FILES=()
+  while IFS= read -r f; do FILES+=("$f"); done < <(
+    printf '%s\n' "${ALL[@]+"${ALL[@]}"}" | grep . | LC_ALL=C sort \
+      | awk -v k="$K" -v n="$N" '(NR - 1) % n == k - 1')
+  echo "[parallel-test] shard $SHARD: ${#FILES[@]} of ${#ALL[@]} files" >&2
+fi
 NFILES="${#FILES[@]}"
 if [ "$NFILES" -eq 0 ]; then
   echo "[parallel-test] no test files matched" >&2
   exit 2
+fi
+if [ -n "$LIST_ONLY" ]; then
+  printf '%s\n' "${FILES[@]}"
+  exit 0
 fi
 [ "$JOBS" -gt "$NFILES" ] && JOBS="$NFILES"
 
@@ -132,8 +163,9 @@ echo "[parallel-test] $NFILES files, $JOBS at a time (EMACS=$EMACS)"
 T0=$(now)
 
 run_one() {
-  local f=$1 log rc summ ran unexp skip expf
+  local f=$1 log rc summ ran unexp skip expf start
   log="$OUT_DIR/$(echo "$f" | tr '/' '_' | sed 's/\.el$//').log"
+  start=$(now)
   ${TIMEOUT_CMD[@]+"${TIMEOUT_CMD[@]}" "$TEST_TIMEOUT"} "$EMACS" ${PRELOAD[@]+"${PRELOAD[@]}"} --batch -Q "${LOAD_DIRS[@]}" \
     --eval '(setq load-prefer-newer t)' \
     -l ert -l "$f" \
@@ -147,8 +179,9 @@ run_one() {
   skip="$(sed -nE 's/.*, ([0-9]+) skipped.*/\1/p' <<< "$summ")"
   expf="$(sed -nE 's/^([0-9]+) expected failures?$/\1/p' "$log" | tail -1)"
   # One short printf per file keeps concurrent appends whole.
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$f" "$rc" "${ran:-0}" "${unexp:-0}" \
-    "${skip:-0}" "${expf:-0}" "$([ -n "$summ" ] && echo 1 || echo 0)" "$log" >> "$RESULTS"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$f" "$rc" "${ran:-0}" "${unexp:-0}" \
+    "${skip:-0}" "${expf:-0}" "$([ -n "$summ" ] && echo 1 || echo 0)" "$log" \
+    "$(LC_ALL=C awk "BEGIN{printf \"%.1f\", $(now)-$start}")" >> "$RESULTS"
 }
 
 for f in "${FILES[@]}"; do
@@ -164,7 +197,7 @@ T1=$(now)
 # --- aggregate --------------------------------------------------------------
 DETAIL_LINES=${FAIL_DETAIL_LINES:-40}
 total_ran=0 total_unexpected=0 total_expected_fail=0 total_skipped=0 failed_files=0 error_files=0
-while IFS=$'\t' read -r f rc ran unexp skip expf has_summ log; do
+while IFS=$'\t' read -r f rc ran unexp skip expf has_summ log secs; do
   total_ran=$(( total_ran + ran ))
   total_unexpected=$(( total_unexpected + unexp ))
   total_skipped=$(( total_skipped + skip ))
@@ -184,6 +217,13 @@ while IFS=$'\t' read -r f rc ran unexp skip expf has_summ log; do
     fi
   fi
 done < <(sort "$RESULTS")
+
+# Wall seconds per file (under load), for shard balancing and CI triage.
+echo "[parallel-test] slowest files (seconds):"
+LC_ALL=C sort -t "$(printf '\t')" -k9,9nr "$RESULTS" \
+  | LC_ALL=C awk -F '\t' -v max="${SLOWEST_LINES:-15}" \
+      'NR <= max {printf "[parallel-test]   %7.1f %s\n", $9, $1}'
+LC_ALL=C awk -F '\t' '{s += $9} END {printf "[parallel-test] sum of per-file seconds: %.0f\n", s}' "$RESULTS"
 
 WALL=$(awk "BEGIN{printf \"%.1f\", $T1-$T0}")
 echo "---------------------------------------------------------------"
