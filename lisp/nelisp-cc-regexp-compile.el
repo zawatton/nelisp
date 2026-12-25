@@ -1458,9 +1458,11 @@
          (nl_rxc_p x 200 (+ out 131072))
          ;; Group children at 256, open flags 2048 bytes further.
          (nl_rxc_p x 160 256)
-         (if (= len 0) -100
-           (if (if (nl_rxc_custom x) 0 (= (nl_rxc_plain x) 1)) (nl_rxc_literal x)
-             (nl_rxc_finish x (nl_rxc_parse_alt x)))))))
+         ;; The empty expression has no first character, so the literal
+         ;; form cannot describe it; the general form matches everywhere.
+         (if (if (if (= len 0) 1 (nl_rxc_custom x)) 0 (= (nl_rxc_plain x) 1))
+             (nl_rxc_literal x)
+           (nl_rxc_finish x (nl_rxc_parse_alt x))))))
     (defun nl_rxc_finish (x root)
       (seq
        (if (if (= (nl_rxc_g x 40) 0) (< (nl_rxc_g x 16) (nl_rxc_g x 8)) 0)

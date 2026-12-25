@@ -4095,12 +4095,10 @@
            (heap-read-u64 (data-addr nl_mxcache_epoch) 0))))
     (defun nl_la_symbols (_pad)
       (if (= (nl_la_symbols_current 0) 1) 1 (nl_la_refetch 0)))
-    ;; A one-byte regexp can use the existing entry after a collection
-    ;; without resolving every symbol used by the regexp cache.
-    (defun nl_rxsm_symbols (regexp)
-      (if (= (nl_la_symbols_current 0) 1) 1
-        (if (if (= (m5_string_tag_p (nl_val_tag regexp)) 1) (= (m5_strlen regexp) 1) 0) 0
-          (nl_la_refetch 0))))
+    ;; A search after a collection resolves the cached symbols again; one
+    ;; that skipped this ran in Lisp.
+    (defun nl_rxsm_symbols (_regexp)
+      (seq (nl_la_symbols 0) 1))
     (defun nl_rxsm_reference (predicate)
       (if (= (nl_la_symbols_current 0) 1)
           (ptr-read-u64 (data-addr nl_smd_cache) (if (= predicate 1) 360 352))
@@ -4371,7 +4369,9 @@
              (if (= own 3)
                  (nl_rxentry_delegate (nl_la_list3 buffer table tables) env (nl_la_word8 0))
                0)
-             (if (= (nl_rxentry_delegate (nl_la_list1 table) env (nl_la_word10 0)) 3)
+             ;; A foundation-adapter table satisfies `char-table-p' but is no
+             ;; native char-table (tag 9), which the primitives below need.
+             (if (/= (nl_val_tag table) 9)
                  (nl_la_refresh_lisp env buffer)
                (let* ((canon (nl_apply_function_w
                               (nl_la_global env (nl_la_word9 0))
@@ -4988,9 +4988,12 @@
         (if (or (= table 0) (= (nl_la_vector_p caps) 0) (= (nl_la_vector_p memo) 0)) 0
           (if (or (< (sar (ptr-read-u64 (- caps 6) 0) 8) 465)
                   (/= (nl_vector_length memo) 4)) 0
-            (let* ((canon (if (= (logand (m5_rx_w program-data 2) 4) 0) 3 (nl_la_value env 60)))
+            (let* (;; A program compiled for a custom case table already has
+                   ;; its canon in slot 464 (`nl_rx_tables_ready').
+                   (own (if (= (logand (m5_rx_w program-data 2) 524288) 0) 0 1))
+                   (canon (if (= (logand (m5_rx_w program-data 2) 4) 0) 3 (nl_la_value env 60)))
                    (epoch (nl_rx_epoch env)))
-              (if (and (/= (logand (m5_rx_w program-data 2) 4) 0)
+              (if (and (= own 0) (/= (logand (m5_rx_w program-data 2) 4) 0)
                        (or (= canon 3) (= (nl_la_bound env canon) 0))) 0
                 (seq
                  (if (and (= (ptr-read-u64 memo 2) table) (= (ptr-read-u64 memo 10) epoch)) 0
@@ -4999,7 +5002,7 @@
                  (ptr-write-u64 (- caps 6) (+ 8 (* 8 461)) table)
                  (ptr-write-u64 (- caps 6) (+ 8 (* 8 462)) (ptr-read-u64 memo 18))
                  (ptr-write-u64 (- caps 6) (+ 8 (* 8 463)) (ptr-read-u64 memo 26))
-                 (ptr-write-u64 (- caps 6) (+ 8 (* 8 464)) canon)
+                 (if (= own 1) 0 (ptr-write-u64 (- caps 6) (+ 8 (* 8 464)) canon))
                  1)))))))
     ;; 1 when the per-run state of PROGRAM-DATA's tables is ready in CAPS.
     (defun nl_rx_tables_ready (env program-data caps)
@@ -5108,7 +5111,10 @@
             (if (if (= (nl_la_vector_p memo) 1)
                     (if (= (nl_la_value env 10) buffer)
                         (if (= (nl_la_value env 11) (nl_la_value env 12))
-                            (if (= (m5_unibyte_tag_p (nl_val_tag regexp)) 0) 1 0) 0) 0) 0)
+                            ;; An ASCII unibyte regexp reads the same as multibyte.
+                            (if (= (m5_unibyte_tag_p (nl_val_tag regexp)) 0) 1
+                              (= (nl_gb_ascii_p (nl_bi_strptr regexp) 0 (m5_strlen regexp)) 1))
+                            0) 0) 0)
                 (let* ((canon (ptr-read-u64 memo 2)))
                   (if (= (nl_val_tag canon) 9) canon 3))
               3)))))
@@ -5164,7 +5170,9 @@
                       (setq c (+ c 1)))))
              (let* ((size (nl_rxc_compile
                            src n
-                           (+ 4 (+ (if (= (m5_unibyte_tag_p (nl_val_tag regexp)) 0) 1 0)
+                           (+ 4 (+ (if (if (= (m5_unibyte_tag_p (nl_val_tag regexp)) 0) 1
+                                        (/= (ptr-read-u64 arena (- bytes 8)) 0))
+                                      1 0)
                                    (+ (if (= folded 7) 2 0)
                                       (if (= (ptr-read-u64 arena (- bytes 8)) 0) 0 8))))
                            arena)))
@@ -5674,10 +5682,22 @@
     ;; The bound word as a fixnum word when it is a marker pointing somewhere;
     ;; otherwise unchanged, so that the caller declines.
     (defun nl_rxbuf_bound_word (w)
-      (if (/= (logand w 7) 6) w
-        (if (= (nl_smd_marker_p w) 0) w
-          (if (= (ptr-read-u64 (- w 6) 16) 3) w
-            (ptr-read-u64 (- w 6) 24)))))
+      (let* ((w (nl_rxbuf_record_word w)))
+        (if (/= (logand w 7) 6) w
+          (if (= (nl_smd_marker_p w) 0) w
+            (if (= (ptr-read-u64 (- w 6) 16) 3) w
+              (ptr-read-u64 (- w 6) 24))))))
+    ;; An argument may arrive as a view slot of a record (tag byte 12,
+    ;; object address at +8), which `nl_word_canon' leaves as it is.
+    (defun nl_rxbuf_record_word (w)
+      (if (if (= (logand w 7) 0) (> w 4095) 0)
+          ;; An untagged word is the address of the box.
+          (let* ((box w))
+            (if (= (ptr-read-u8 box 0) 12)
+                (let* ((object (ptr-read-u64 box 8)))
+                  (if (= (logand (ptr-read-u8 object 0) 63) 12) (+ object 6) w))
+              w))
+        w))
     ;; COUNT 0: the empty match at point.  Point does not move.
     (defun nl_rxbuf_empty (r start env)
       (let* ((caps (nl_la_value env 1)) (quiet (nl_la_value env 6)))

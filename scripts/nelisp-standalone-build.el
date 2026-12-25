@@ -85389,7 +85389,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
         (defun m5_rx_run (pp tp n lim pc0 pos0 sc sm huni)
       (let* ((pc pc0) (pos pos0) (sp 0) (usp 0) (res -3) (failing 0) (cap 65536)
              (rb sc) (ub (+ sc ,nelisp-rx-scratch-undo-offset)) (fb (+ sc ,nelisp-rx-scratch-frames-offset))
-             (fold (if (= (logand (m5_rx_w pp 2) 4) 0) 0 1)))
+             (fold (if (= (logand (m5_rx_w pp 2) 4) 0) 0 1))
+             ;; A byte atom matches no byte from HI: 128 for a multibyte
+             ;; literal program on unibyte (or all-ASCII) text.
+             (hi (if (= huni 1) (if (= (logand (m5_rx_w pp 2) 8) 0) 256 128) 256)))
         (seq
          (while (if (= res -3) 1
                   (if (/= res -5) 0
@@ -85432,7 +85435,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                (if (= op 0) (setq res pos)
                  (if (< op 5)
                      (if (>= pos lim) (setq failing 1)
-                       (let* ((r (m5_rx_one pp pc (heap-read-u8 tp pos))))
+                       (let* ((b (heap-read-u8 tp pos))
+                              ;; A multibyte literal's bytes never match a raw
+                              ;; byte of a unibyte subject.
+                              (r (if (if (>= b hi) (< op 3) 0)
+                                     0 (m5_rx_one pp pc b))))
                          (if (= r 1)
                              (seq (setq pos (+ pos 1)) (setq pc (+ pc (m5_rx_alen op))))
                            (if (= r 0) (setq failing 1)
@@ -85517,7 +85524,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                               (setq st (if (= hit 0) 1 -2))))
                                                         (setq st (if (>= high 1) -2 1))))))
                                               (while (and (= st 0) (< k stop))
-                                                (let* ((r (m5_rx_one pp apc (heap-read-u8 tp (+ pos k)))))
+                                                (let* ((b (heap-read-u8 tp (+ pos k)))
+                                                       (r (if (if (>= b hi) (< (m5_rx_w pp apc) 3) 0)
+                                                              0 (m5_rx_one pp apc b))))
                                                   (if (= r 1) (setq k (+ k 1))
                                                     (setq st (if (= r 0) 1 -2))))))
                                             (if (= st -2) (setq res -2)
@@ -85822,8 +85831,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                     (and (/= (logand pflags 16384) 0) (< (nl_vector_length capw) 465))
                     (and (/= (logand pflags 48) 0)
                          (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
-              (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))
-                  (if (= (logand pflags 65536) 0) -2 -1)
+              (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7) (/= (logand pflags 65536) 0))
+                  -1
                 (seq
                  (ptr-write-u64 d ,nelisp-nk-text-base-offset (+ data bb))
                  (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (- gap bb))
@@ -85882,8 +85891,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                     (and (/= (logand pflags 16384) 0) (< (nl_vector_length capw) 465))
                     (and (/= (logand pflags 48) 0)
                          (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
-              (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))
-                  (if (= (logand pflags 65536) 0) -2 -1)
+              (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7) (/= (logand pflags 65536) 0))
+                  -1
                 (seq
                  (ptr-write-u64 d ,nelisp-nk-text-base-offset (+ data bb))
                  (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (- gap bb))
@@ -85987,8 +85996,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                     (and (/= (logand pflags ,nelisp-rx-category-flag) 0) (< (nl_vector_length capw) 465))
                     (and (/= (logand pflags 48) 0)
                          (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
-              (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))
-                  (if (= (logand pflags 65536) 0) -2 -1)
+              (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7) (/= (logand pflags 65536) 0))
+                  -1
               (seq
                (ptr-write-u64 d ,nelisp-nk-text-base-offset data)
                (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (sar (ptr-read-u64 r 144) 2))
@@ -86013,13 +86022,15 @@ retains the checkout default. Application outputs still go to OUTPUT."
                    (let* ((contiguous (if (= (ptr-read-u64 d ,nelisp-nk-text-gap-byte-offset) 0)
                                           (+ data (ptr-read-u64 d ,nelisp-nk-text-gap-size-offset)) data)))
                      (if (and (/= (logand pflags 4096) 0) (< lower 0) (= (logand flags 1) 0))
-                         (m5_rx_exact pp (m5_strlen prog) contiguous start sb lb capw r data)
+                         (if (if (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7) 0) -1
+                           (m5_rx_exact pp (m5_strlen prog) contiguous start sb lb capw r data))
                        (if (and (< lower 0) (= (logand flags 1) 0))
                            (m5_rx_scan_buffer pp contiguous bytes start sb lb flags capw sc r data huni)
                          (m5_rx_scan pp contiguous bytes start sb (if (< lower 0) lb sb)
                                      flags capw sc lower r data huni))))
                  (if (and (/= (logand pflags 4096) 0) (< lower 0) (= (logand flags 1) 0))
-                     (m5_rx_g_exact pp (m5_strlen prog) tp start sb lb capw r data)
+                     (if (if (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7) 0) -1
+                         (m5_rx_g_exact pp (m5_strlen prog) tp start sb lb capw r data))
                    (if (and (< lower 0) (= (logand flags 1) 0))
                        (m5_rx_g_scan_buffer pp tp bytes start sb lb flags capw sc r data huni)
                      (m5_rx_g_scan pp tp bytes start sb (if (< lower 0) lb sb)
@@ -86074,8 +86085,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                    (if (= capw 3) 1 (< (nl_vector_length capw) 465)))) -2
                         (if (> nreg 1000) -2
                           (if (if (= capw 3) 0 (< (nl_vector_length capw) (* 2 ng))) -2
-                           (if (if (= (logand pflags 8) 0) 0 (m5_unibyte_tag_p ht))
-                               (if (= (logand pflags 65536) 0) -2 -1)
+                           (if (if (if (= (logand pflags 8) 0) 0 (m5_unibyte_tag_p ht)) (/= (logand pflags 65536) 0) 0)
+                               -1
                             (if (if (= (logand pflags 48) 0) 0
                                     (if (= capw 3) 1 (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
                             (if (if (= huni 1) (> lim hnb) 0) -2
@@ -86138,7 +86149,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                      (and (/= r 0) (>= (- lb sb) 32))))
                                                0))
                                            (if (/= (logand pflags 4096) 0)
-                                               (m5_rx_exact pp (m5_strlen prog) tp start sb lb capw r data)
+                                               (if (if (/= (logand pflags 8) 0) (m5_unibyte_tag_p ht) 0) -1
+                                                 (m5_rx_exact pp (m5_strlen prog) tp start sb lb capw r data))
                                              (m5_rx_scan_buffer pp tp hnb start sb lb flags capw sc r data huni))
                                          (m5_rx_scan pp tp hnb start sb
                                                      (if (>= lower 0) sb lb)
