@@ -86076,6 +86076,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                       (let* ((pp (nl_bi_strptr prog)) (tp (nl_bi_strptr hay)) (sc (nl_bi_strptr scr))
                              (hnb (m5_strlen hay))
                              (huni (if (= (m5_unibyte_tag_p ht) 1) 1 (if (= hnb (/ flags 2)) 1 0)))
+                             ;; The shared search dispatch reads this in both entries.
+                             (uni8 (m5_unibyte_tag_p ht))
                              (nreg (m5_rx_w pp 0)) (ng (m5_rx_w pp 1)) (pflags (m5_rx_w pp 2))
                              (fold (if (= (logand pflags 4) 0) 0 1)))
                         (if (if (= (logand pflags 16384) 0) 0
@@ -86149,7 +86151,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                      (and (/= r 0) (>= (- lb sb) 32))))
                                                0))
                                            (if (/= (logand pflags 4096) 0)
-                                               (if (if (/= (logand pflags 8) 0) (m5_unibyte_tag_p ht) 0) -1
+                                               (if (if (/= (logand pflags 8) 0) (= uni8 1) 0) -1
                                                  (m5_rx_exact pp (m5_strlen prog) tp start sb lb capw r data))
                                              (m5_rx_scan_buffer pp tp hnb start sb lb flags capw sc r data huni))
                                          (m5_rx_scan pp tp hnb start sb
@@ -87415,7 +87417,8 @@ Byte access, folding, opcodes and other low-level helpers remain shared."
                         `(seq
                           ,@(butlast (cdr form))
                           (nl_gb_cache r start sb)
-                          (let* ((hnb bytes))
+                          (let* ((hnb bytes)
+                                 (uni8 (if (= (ptr-read-u64 r 32) 7) 1 0)))
                             (if (or (= (ptr-read-u64 d ,nelisp-nk-text-gap-byte-offset) 0) (= (ptr-read-u64 d ,nelisp-nk-text-gap-byte-offset) bytes))
                                 (let* ((tp (if (= (ptr-read-u64 d ,nelisp-nk-text-gap-byte-offset) 0)
                                                (+ data (ptr-read-u64 d ,nelisp-nk-text-gap-size-offset)) data)))
