@@ -2788,11 +2788,13 @@ which broke `fill-region-as-paragraph' under narrowing."
     ;; `pos-bol'; the general path below copies the whole buffer twice
     ;; (the text, then again to find the line start: about 80 us).
     (if (files--native-buffer-p)
+        (or (and (boundp 'nelisp--current-buffer)
+                 (nelisp--gb-motion nelisp--current-buffer 5 (files--tab-width) nil))
         (let ((tw (files--tab-width)) (p (pos-bol)) (col 0) ch)
           (while (and (setq ch (char-after p)) (or (eq ch ?\s) (eq ch ?\t)))
             (setq col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (1+ col))
                   p (1+ p)))
-          col)
+          col))
     (let* ((content (files--buffer-string-value))
            (len (files--string-length content))
            (tw (files--tab-width))

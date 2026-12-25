@@ -638,10 +638,12 @@
         (if (= (logand (logior (+ (logand y 2139062143) 2139062143) y) 2155905152) 2155905152) 0 1)))
     ;; Last physical byte in [LO, HI] equal to C scanning down, or -1: eight bytes per step.
     (defun nl_gb_rscan (d lo hi c)
-      (let* ((p hi) (res -1) (go 1) (k (* c 16843009)))
+      (let* ((p hi) (res -1) (go 1) (k (* c 72340172838076673)))
         (seq
          (while (if (= go 1) (>= (- p 7) lo) 0)
-           (if (= (logior (nl_gb_hasb (ptr-read-u32 d (- p 3)) k) (nl_gb_hasb (ptr-read-u32 d (- p 7)) k)) 0)
+           (if (let* ((x (logxor (ptr-read-u64 d (- p 7)) k)))
+                 (= (logand (logand (- x 72340172838076673) (logxor x -1))
+                            -9187201950435737472) 0))
                (setq p (- p 8))
              (setq go 0)))
          (while (if (= res -1) (>= p lo) 0)
@@ -1146,6 +1148,157 @@
                    (if (> pos from) (ptr-write-u64 m 24 from) 0))))
              (setq off (+ off 16)))))))
 
+    ;; (nelisp--gb-motion BUFFER OP A B): a motion primitive on the gap buffer, or nil with
+    ;; nothing changed.  OP 1/2 skip-chars-forward/-backward (A the specification, B the
+    ;; limit), 3/4 beginning-of-line/end-of-line (A the count; the value is t), 5
+    ;; current-indentation (A the tab width).  A skip specification must be ASCII without
+    ;; [:classes:], so a character above ASCII is in it only when it is negated.
+    (defun nl_gm_prim_w (args env)
+      (if (/= (m5_list_len args 0) 4) 3
+        (let* ((b (nl_gb_record (wf_arg_word args 0)))
+               (op (wf_arg_word args 1)) (x (wf_arg_word args 2)) (y (wf_arg_word args 3)))
+          (if (if (= b 0) 1 (/= (logand op 3) 1)) 3
+            (let* ((r (- b 6)) (h (nl_gb_ok r)) (o (sar op 2)))
+              (if (= h 0) 3
+                (let* ((blen (sar (ptr-read-u64 r 112) 2)) (len (sar (ptr-read-u64 r 120) 2))
+                       (pend (ptr-read-u64 r 104)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+                       (pt (if (= pend 3) (+ blen 1) (if (= (logand pend 3) 1) (sar pend 2) -9)))
+                       (lo (if (= ns 3) 1 (if (= (logand ns 3) 1) (sar ns 2) -9)))
+                       (hi (if (= ne 3) (+ len 1) (if (= (logand ne 3) 1) (sar ne 2) -9))))
+                  (if (if (< pt 1) 1
+                        (if (< lo 1) 1
+                          (if (> hi (+ len 1)) 1
+                            (if (< hi lo) 1 (if (> pt hi) 1 (< pt lo)))))) 3
+                    (if (< o 3) (nl_gm_skip r h o x y pt lo hi)
+                      (if (= o 5) (nl_gm_indent r (ptr-read-u64 h 24) x pt lo hi)
+                        ;; Fields need overlays or text properties.
+                        (if (if (/= (ptr-read-u64 r 56) 3) 1 (/= (ptr-read-u64 r 80) 3)) 3
+                          (nl_gm_line r (ptr-read-u64 h 24) o x pt lo hi))))))))))))
+    (defun nl_gm_goto (r pos)
+      (let* ((blen (sar (ptr-read-u64 r 112) 2)))
+        (seq (wf_dirty_escape)
+             (ptr-write-u64 r 104 (if (= pos (+ blen 1)) 3 (+ (shl pos 2) 1)))
+             0)))
+    (defun nl_gm_line (r d o x pt lo hi)
+      (if (if (= x 3) 0 (/= (logand x 3) 1)) 3
+        (let* ((n (if (= x 3) 1 (sar x 2))) (cur pt) (k (- n 1)))
+          (seq
+           (while (if (> k 0) (< cur hi) 0)
+             (let* ((nl (nl_gb_eol r d cur hi)))
+               (seq (setq cur (if (< nl hi) (+ nl 1) hi))
+                    (setq k (- k 1)))))
+           (if (< n 1)
+               (seq (setq cur (nl_gb_bol r d cur lo))
+                    (setq k (if (= o 3) (- 1 n) (- 0 n)))
+                    (while (if (> k 0) (> cur lo) 0)
+                      (seq (setq cur (nl_gb_bol r d (- cur 1) lo))
+                           (setq k (- k 1))))
+                    (if (= o 4) (if (> cur lo) (setq cur (- cur 1)) 0) 0))
+             (if (= o 4) (setq cur (nl_gb_eol r d cur hi))
+               (if (= n 1) (setq cur (nl_gb_bol r d cur lo)) 0)))
+           (nl_gm_goto r cur)
+           7))))
+    (defun nl_gm_indent (r d x pt lo hi)
+      (if (if (/= (logand x 3) 1) 1 (< (sar x 2) 1)) 3
+        (let* ((tw (sar x 2)) (p (nl_gb_bol r d pt lo)) (col 0) (go 1) (next 0))
+          (seq
+           (while (if (= go 1) (< p hi) 0)
+             (let* ((ch (nl_gb_at r d (- p 1))))
+               (if (= ch 32) (seq (setq col (+ col 1)) (setq p (+ p 1)))
+                 (if (= ch 9)
+                     (seq (while (<= next col) (setq next (+ next tw)))
+                          (setq col next)
+                          (setq p (+ p 1)))
+                   (setq go 0)))))
+           (+ (shl col 2) 1)))))
+    ;; The specification parsed into two bit words (characters 0-63, 64-127) on each call:
+    ;; it is a few bytes long.
+    (defun nl_gm_skip (r h o x y pt lo hi)
+      (let* ((sw (nl_gb_strw x)))
+        (if (/= (logand sw 7) 4) 3
+          (if (if (= y 3) 0 (/= (logand y 3) 1)) 3
+            (let* ((str (- sw 4))
+                   (n (logand (ptr-read-u64 str 0) 9223372036854775807))
+                   (s (ptr-read-u64 str 24))
+                   (neg 0) (i 0) (m0 0) (m1 0) (bad 0) (c 0) (e 0))
+              (seq
+               (if (> n 0) (if (= (ptr-read-u8 s 0) 94) (seq (setq neg 1) (setq i 1)) 0) 0)
+               (while (if (< i n) (= bad 0) 0)
+                 (seq
+                  (setq c (ptr-read-u8 s i))
+                  (setq i (+ i 1))
+                  (if (= c 91) (if (< i n) (if (= (ptr-read-u8 s i) 58) (setq bad 1) 0) 0) 0)
+                  (if (= c 92)
+                      (if (< i n) (seq (setq c (ptr-read-u8 s i)) (setq i (+ i 1))) (setq c -1))
+                    0)
+                  (if (>= c 128) (setq bad 1) 0)
+                  (if (if (>= c 0) (= bad 0) 0)
+                      (seq
+                       (setq e c)
+                       (if (< (+ i 1) n)
+                           (if (= (ptr-read-u8 s i) 45)
+                               (seq (setq e (ptr-read-u8 s (+ i 1)))
+                                    (setq i (+ i 2))
+                                    (if (= e 92)
+                                        (if (< i n) (seq (setq e (ptr-read-u8 s i)) (setq i (+ i 1))) 0)
+                                      0)
+                                    (if (>= e 128) (setq bad 1) 0))
+                             0)
+                         0)
+                       (while (if (= bad 0) (<= c e) 0)
+                         (seq (if (< c 64) (setq m0 (logior m0 (shl 1 c)))
+                                (setq m1 (logior m1 (shl 1 (- c 64)))))
+                              (setq c (+ c 1)))))
+                    0)))
+               (if (= bad 1) 3
+                 (let* ((lim (if (= y 3) (if (= o 1) hi lo) (sar y 2))))
+                   (seq
+                    (if (> lim hi) (setq lim hi) 0)
+                    (if (< lim lo) (setq lim lo) 0)
+                    (nl_gm_scan r (ptr-read-u64 h 24) o neg m0 m1 pt lim))))))))))
+    ;; Scan from point PT to LIM, move point there; the value is the distance.
+    (defun nl_gm_scan (r d o neg m0 m1 pt lim)
+      (let* ((zb (sar (ptr-read-u64 r 152) 2)) (len (sar (ptr-read-u64 r 120) 2))
+             (gb (sar (ptr-read-u64 r 144) 2))
+             (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807) zb))
+             (wide (if (= zb len) 0 1))
+             (pos pt) (p (nl_gb_c2b r d (- pt 1))) (q 0) (ch 0) (go 1))
+        (seq
+         (if (= o 1)
+             (while (if (= go 1) (< pos lim) 0)
+               (seq
+                (setq ch (ptr-read-u8 d (if (< p gb) p (+ p gapb))))
+                (if (= (if (< ch 128)
+                           (logxor neg (logand (sar (if (< ch 64) m0 m1) (logand ch 63)) 1))
+                         neg)
+                       0)
+                    (setq go 0)
+                  (seq (setq pos (+ pos 1))
+                       (setq p (+ p 1))
+                       (if (if (= wide 1) (>= ch 128) 0)
+                           (while (if (< p zb)
+                                      (= (logand (ptr-read-u8 d (if (< p gb) p (+ p gapb))) 192) 128)
+                                    0)
+                             (setq p (+ p 1)))
+                         0)))))
+           (while (if (= go 1) (> pos lim) 0)
+             (seq
+              (setq q (- p 1))
+              (setq ch (ptr-read-u8 d (if (< q gb) q (+ q gapb))))
+              (if (= wide 1)
+                  (while (if (> q 0) (= (logand ch 192) 128) 0)
+                    (seq (setq q (- q 1))
+                         (setq ch (ptr-read-u8 d (if (< q gb) q (+ q gapb))))))
+                0)
+              (if (= (if (< ch 128)
+                         (logxor neg (logand (sar (if (< ch 64) m0 m1) (logand ch 63)) 1))
+                       neg)
+                     0)
+                  (setq go 0)
+                (seq (setq pos (- pos 1))
+                     (setq p q))))))
+         (if (= pos pt) 0 (seq (nl_gb_cache r (- pos 1) p) (nl_gm_goto r pos)))
+         (+ (shl (- pos pt) 2) 1))))
     ;; (nelisp--gb-edit BUFFER GATE FROM TO STRING [HOOKS-HANDLED]): one edit as insdel.c
     ;; does it, with its undo record.  t, or nil with nothing changed.  GATE is a vector of
     ;; the values and variable symbols listed at `emacs-buffer-builtins--edit-gate'.

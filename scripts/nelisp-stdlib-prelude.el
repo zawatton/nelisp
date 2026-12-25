@@ -13809,6 +13809,10 @@ multibyte buffer takes ASCII only here); else UTF-8 text, well-formed or ASCII o
   (fset 'nelisp--gb-move (symbol-function 'nelisp--gb-move-reference)))
 (unless (fboundp 'nelisp--gb-reserve)
   (fset 'nelisp--gb-reserve (symbol-function 'nelisp--gb-reserve-reference)))
+(unless (fboundp 'nelisp--gb-motion)
+  (defun nelisp--gb-motion (_buffer _op _a _b)
+    ;; The Lisp primitives run when the native leaf is absent.
+    nil))
 (unless (fboundp 'nelisp--gb-edit)
   (defun nelisp--gb-edit (_buffer _gate _from _to _string &optional _hooks-handled)
     ;; The Lisp edit path runs when the native transaction is absent.
@@ -18293,13 +18297,17 @@ point may reach."
     "Move point forward over characters in SPEC; return distance moved.
 Probed against Emacs 30.1 for literal sets, `^' negation, `X-Y' ranges
 and a set-initial `]'."
-    (nelisp--motion-skip-forward spec lim)))
+    (nelisp--check-string spec)
+    (or (nelisp--gb-motion nelisp--current-buffer 1 spec lim)
+        (nelisp--motion-skip-forward spec lim))))
 
 (unless (fboundp 'skip-chars-backward)
   (defun skip-chars-backward (spec &optional lim)
     "Move point backward over characters in SPEC; return distance moved
 \(same SPEC syntax as `skip-chars-forward', probed against Emacs 30.1\)."
-    (nelisp--motion-skip-backward spec lim)))
+    (nelisp--check-string spec)
+    (or (nelisp--gb-motion nelisp--current-buffer 2 spec lim)
+        (nelisp--motion-skip-backward spec lim))))
 
 ;; ---- Doc 225 S3: GNU 31.1 chartab.c on the runtime char-table --------------
 ;;
