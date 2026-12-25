@@ -24236,38 +24236,46 @@ Keep the change result for `put' too; public callers mask its return value."
 For SINGLE compare PROP values, otherwise compare whole plists.
 LIMIT is the result when no change precedes it.  END-ABS is the implicit
 bound when LIMIT is nil."
-  (let ((total (aref root 4)) (hi (- (or limit end-abs) base))
-        (node root) (offset 0) (current nil) (start 0) (ancestor nil))
-    ;; Find the initial interval and its successor without a traversal stack.
-    (while (null current)
-      (let* ((left (aref node 0))
-             (here (+ offset (if left (aref left 4) 0)))
-             (next (+ here (aref node 2))))
-        (cond ((< p0 here) (setq ancestor node node left))
-              ((or (< p0 next) (null (aref node 1))) (setq start here current node))
-              (t (setq offset next node (aref node 1))))))
-    (let ((next (+ start (aref current 2))) (result limit))
-      (when (and (< next hi) (< next total))
-        (let ((successor (aref current 1))
-              (plist (aref current 3)) (value nil))
-          (if successor
-              (while (aref successor 0) (setq successor (aref successor 0)))
-            (setq successor ancestor))
-          (when single (setq value (nelisp--tp-textget plist prop)))
-          (if (if single
-                  (eq value (nelisp--tp-textget (aref successor 3) prop))
-                (nelisp--tp-plists-equal plist (aref successor 3) nil))
-              ;; Resume once after the equal successor, then walk forward
-              ;; without descending again for each equal interval.
-              (let ((lo (+ next (aref successor 2))))
-                (when (and (< lo hi) (< lo total))
-                  (nelisp--tp-do-span (run pos root lo hi stop)
-                    (unless (if single
-                                (eq value (nelisp--tp-textget (aref run 3) prop))
-                              (nelisp--tp-plists-equal plist (aref run 3) nil))
-                      (setq result (+ pos base) stop t)))))
-            (setq result (+ next base)))))
-      result)))
+  (if (and single (null default-text-properties) (null char-property-alias-alist))
+      ;; The first interval whose PROP differs from the one at P0, found by the
+      ;; native walk; it declines to its Lisp reference for a `category' plist.
+      (let ((found (nelisp--tp-seek
+                    root p0 (- (or limit end-abs) base) prop
+                    (nelisp--tp-textget (aref (nelisp--tp-find root p0 nil) 3) prop)
+                    t 'category)))
+        (if found (+ found base) limit))
+    (let ((total (aref root 4)) (hi (- (or limit end-abs) base))
+          (node root) (offset 0) (current nil) (start 0) (ancestor nil))
+      ;; Find the initial interval and its successor without a traversal stack.
+      (while (null current)
+        (let* ((left (aref node 0))
+               (here (+ offset (if left (aref left 4) 0)))
+               (next (+ here (aref node 2))))
+          (cond ((< p0 here) (setq ancestor node node left))
+                ((or (< p0 next) (null (aref node 1))) (setq start here current node))
+                (t (setq offset next node (aref node 1))))))
+      (let ((next (+ start (aref current 2))) (result limit))
+        (when (and (< next hi) (< next total))
+          (let ((successor (aref current 1))
+                (plist (aref current 3)) (value nil))
+            (if successor
+                (while (aref successor 0) (setq successor (aref successor 0)))
+              (setq successor ancestor))
+            (when single (setq value (nelisp--tp-textget plist prop)))
+            (if (if single
+                    (eq value (nelisp--tp-textget (aref successor 3) prop))
+                  (nelisp--tp-plists-equal plist (aref successor 3) nil))
+                ;; Resume once after the equal successor, then walk forward
+                ;; without descending again for each equal interval.
+                (let ((lo (+ next (aref successor 2))))
+                  (when (and (< lo hi) (< lo total))
+                    (nelisp--tp-do-span (run pos root lo hi stop)
+                      (unless (if single
+                                  (eq value (nelisp--tp-textget (aref run 3) prop))
+                                (nelisp--tp-plists-equal plist (aref run 3) nil))
+                        (setq result (+ pos base) stop t)))))
+              (setq result (+ next base)))))
+        result))))
 
 (defun nelisp--tp-scan-back (root p0 base limit start-abs single prop)
   "The change before tree offset P0 of ROOT, as an absolute position, else LIMIT.

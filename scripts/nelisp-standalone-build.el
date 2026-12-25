@@ -43787,10 +43787,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; (clause 1, char-table slot access: same reads and writes as
     ;; emacs-char-table-ref/-set, which stay the fallback for every case this
     ;; declines).
+    ;; Every owned char-table access passes here, so the type symbol's name is
+    ;; compared in place (29 bytes as four words, the last two overlapping).
     (defun nl_lct_state_typed_p (state)
-      (let ((view (alloc-bytes 32 8)))
-        (seq (nl_sexp_clone_into (nl_record_type_word state) view)
-             (sexp-name-eq view "emacs-char-table--owner-state"))))
+      (let* ((tw (nl_record_type_word state)))
+        (if (/= (nl_word_length tw) 29) 0
+          (let* ((d (nl_word_data tw)))
+            (if (/= (heap-read-u64 d 0) 7521905776250678629) 0
+              (if (/= (heap-read-u64 d 8) 7308324466015957601) 0
+                (if (/= (heap-read-u64 d 16) 3274791404176354605) 0
+                  (if (= (heap-read-u64 d 21) 7310575247905616485) 1 0))))))))
     ;; The node brand is an UNINTERNED symbol (make-symbol) held in
     ;; emacs-char-table--topology-node-brand.  As in
     ;; emacs-char-table--topology-node-p (eq (type-of object) BRAND), the
