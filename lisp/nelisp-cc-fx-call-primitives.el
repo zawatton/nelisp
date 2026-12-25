@@ -5746,6 +5746,94 @@
       (seq (ptr-write-u64 (data-addr nl_smd_cache) 672 regexp)
            (ptr-write-u64 (data-addr nl_smd_cache) 576 2)
            0))
+    ;; 1 when GNU's `trivial_regexp_p' accepts the N bytes at P.
+    (defun nl_rx_trivial_p (p n)
+      (let* ((i 0) (ok 1))
+        (seq
+         (while (if (= ok 1) (< i n) 0)
+           (let* ((c (heap-read-u8 p i)))
+             (if (or (= c 46) (= c 42) (= c 43) (= c 63) (= c 91) (= c 94) (= c 36))
+                 (setq ok 0)
+               (if (= c 92)
+                   (let* ((d (if (< (+ i 1) n) (heap-read-u8 p (+ i 1)) 124)))
+                     (if (or (= d 124) (= d 40) (= d 41) (= d 96) (= d 39) (= d 98) (= d 66)
+                             (= d 60) (= d 62) (= d 119) (= d 87) (= d 115) (= d 83)
+                             (= d 61) (= d 123) (= d 125) (= d 95) (= d 99) (= d 67)
+                             (if (>= d 49) (<= d 57) 0))
+                         (setq ok 0)
+                       (setq i (+ i 2))))
+                 (setq i (+ i 1))))))
+         ok)))
+    ;; Append byte B at offset O of OUT (0: only count).  The new offset.
+    (defun nl_rx_low_put (out o b)
+      (seq (if (= out 0) 0 (ptr-write-u8 out o b)) (+ o 1)))
+    ;; Append the pattern matching the unibyte character B as GNU's trivial
+    ;; search does.  Under the standard case table the regexp matcher folds
+    ;; ASCII itself, so only the Latin-1 pairs need a set; a custom table
+    ;; CANON lists every byte with the same image.
+    (defun nl_rx_low_char (out o b folded canon env)
+      (if (if (= folded 7) (if (= (nl_val_tag canon) 9) (/= b 94) 0) 0)
+          (let* ((want (nk_chars_fold canon b env)) (k 0))
+            (seq
+             (setq o (nl_rx_low_put out o 91))
+             (setq o (nl_rx_low_put out o b))
+             (while (< k 256)
+               (seq (if (if (/= k b) (= (nk_chars_fold canon k env) want) 0)
+                        ;; Members ] - ^ keep their place after B only as
+                        ;; ordinary characters, so leave out the meta ones.
+                        (if (or (= k 93) (= k 45)) 0 (setq o (nl_rx_low_put out o k)))
+                      0)
+                    (setq k (+ k 1))))
+             (nl_rx_low_put out o 93)))
+        (let* ((other (if (if (>= b 192) (if (<= b 254) (if (= b 215) 0 (/= b 247)) 0) 0)
+                          (if (< b 224) (+ b 32) (- b 32))
+                        0)))
+          (if (if (= folded 7) (/= other 0) 0)
+              (nl_rx_low_put out (nl_rx_low_put out (nl_rx_low_put out (nl_rx_low_put out o 91) b)
+                                                other) 93)
+            (seq
+             (if (or (= b 46) (= b 42) (= b 43) (= b 63) (= b 91) (= b 94) (= b 36) (= b 92))
+                 (setq o (nl_rx_low_put out o 92))
+               0)
+             (nl_rx_low_put out o b))))))
+    ;; The low bytes of the characters of the trivial pattern at P (N bytes,
+    ;; MULTI 1: multibyte), written to OUT.  The length of the result.
+    (defun nl_rx_low_bytes (out p n multi folded canon env)
+      (let* ((i 0) (o 0))
+        (seq
+         (while (< i n)
+           (let* ((c (seq (if (= (heap-read-u8 p i) 92) (setq i (+ i 1)) 0)
+                          (heap-read-u8 p i)))
+                  (len (if (if (= multi 1) (>= c 128) 0) (nl_u8_clen_at c) 1))
+                  (b (if (= len 1) c
+                       (+ (logior (* (logand (heap-read-u8 p (+ i (- len 2))) 3) 64)
+                                  (logand (heap-read-u8 p (+ i (- len 1))) 63))
+                          ;; C0 and C1 lead the raw bytes.
+                          (if (or (= c 192) (= c 193)) 128 0)))))
+             (seq (setq o (nl_rx_low_char out o b folded canon env))
+                  (setq i (+ i len)))))
+         o)))
+    ;; The pattern GNU's `search_buffer' really looks for in the unibyte
+    ;; buffer BUFFER: REGEXP itself unless it is trivial and has characters
+    ;; beyond ASCII, whose low bytes then count.
+    (defun nl_rxbuf_low_regexp (regexp folded buffer env)
+      (if (= (m5_string_tag_p (nl_val_tag regexp)) 0) regexp
+        (let* ((p (nl_bi_strptr regexp)) (n (m5_strlen regexp))
+               (multi (if (= (m5_unibyte_tag_p (nl_val_tag regexp)) 1) 0 1))
+               (i 0) (high 0))
+          (seq
+           (while (if (= high 0) (< i n) 0)
+             (seq (if (>= (heap-read-u8 p i) 128) (setq high 1) 0) (setq i (+ i 1))))
+           (if (if (= high 0) 1
+                 (if (if (= multi 0) (= folded 3) 0) 1 (= (nl_rx_trivial_p p n) 0)))
+               regexp
+             (let* ((canon (if (= folded 7) (nl_rx_custom_canon env regexp folded buffer) 0))
+                    (size (nl_rx_low_bytes 0 p n multi folded canon env))
+                    (low (nl_string_new 0 size 1)))
+               (if (= low 0) regexp
+                 (seq (nl_rx_low_bytes (ptr-read-u64 (- low 4) 24) (nl_bi_strptr regexp)
+                                       n multi folded canon env)
+                      low))))))))
     (defun nl_rxbuf_leaf (regexp bound noerror count backward env)
       (if (or (= (nl_sym_direct_env_p env) 0)
               (if (= count 3) 0 (/= (logand count 3) 1))) 0
@@ -5775,7 +5863,11 @@
                               (fold (nl_la_value env 4))
                               (folded (if (= fold 3) 3 7))
                               (program (if (= (nl_la_bound env fold) 1)
-                                           (nl_rx_table_program regexp folded (nl_la_value env 44) env) 3)))
+                                           (nl_rx_table_program
+                                            (if (= (ptr-read-u64 r 32) 3) regexp
+                                              (nl_rxbuf_low_regexp regexp folded buffer env))
+                                            folded (nl_la_value env 44) env)
+                                         3)))
                          (cond
                           ((= program 0) 2)
                           ((= program 3) 0)
