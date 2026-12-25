@@ -4697,11 +4697,13 @@
                (table (if (= (nl_la_bound env local) 1) local (nl_la_value env 25))))
           (if (if (= table 3) 1 (= (nl_la_bound env table) 0)) 0 table))))
     ;; A program with flag 64 holds a bitmap made from the syntax table: its
-    ;; row (elements 9 and 10) names that table and the write epoch.
+    ;; row (elements 9 and 10) names that table and the syntax cache
+    ;; generation.  As in GNU, a raw `aset' on the table leaves it in use;
+    ;; `modify-syntax-entry' raises the generation.
     (defun nl_rx_syntax_live (env row)
       (if (= (ptr-read-u64 row 74) 3) 1
         (and (= (ptr-read-u64 row 74) (nl_rx_syntax_table env))
-             (= (ptr-read-u64 row 82) (nl_rx_epoch env)))))
+             (= (ptr-read-u64 row 82) (nl_la_value env 28)))))
     ;; Wide characters of such a program's sets read the table through the
     ;; case owner in capture slot 470 (`nlre--nat-publish-syntax').
     (defun nl_rx_publish_syntax (env caps)
@@ -4826,7 +4828,11 @@
                                             (wf_bytecode_w_cons2 (if (= folded 3) 3 7) 3))
                        env (ptr-read-u64 (data-addr nl_smd_cache) 664))))
         (if (if (= program 0) 1 (= (m5_unibyte_tag_p (nl_val_tag program)) 0)) 0
-          (nl_rxentry_ring_store (nl_la_value env 44) regexp 3 program folded buffer env))))
+          ;; The row keys on SPACES itself and on the text of REGEXP, as
+          ;; GNU's compiled-pattern cache does.
+          (let* ((copy (nl_rx_compile_copy regexp (m5_strlen regexp))))
+            (if (= copy 0) 0
+              (nl_rxentry_ring_store (nl_la_value env 44) regexp copy program folded buffer env))))))
     ;; The compiler's arena, grown as needed and kept.
     (defun nl_rx_compile_arena (need)
       (if (>= (ptr-read-u64 (data-addr nl_smd_cache) 688) need)
@@ -4954,10 +4960,10 @@
                 (if (and (= (ptr-read-u64 row 34) folded)
                          (if (= folded 3) 1
                            (and (= (ptr-read-u64 row 42) buffer) (= (ptr-read-u64 row 50) case-epoch)
-                                (= (ptr-read-u64 row 58) functions) (= (ptr-read-u64 row 66) tables)))
+                                (= (ptr-read-u64 row 58) functions)
+                                (or (= (ptr-read-u64 row 66) 3) (= (ptr-read-u64 row 66) tables))))
                          (= (nl_rx_syntax_live env row) 1)
-                         (= (ptr-read-u64 row 98) spaces)
-                         (or (= spaces 3) (= (ptr-read-u64 row 26) epoch)))
+                         (= (ptr-read-u64 row 98) spaces))
                     (if (= snapshot 0)
                         (if (and (= (ptr-read-u64 row 2) regexp)
                                  (= (ptr-read-u64 row 26) epoch))
@@ -5012,9 +5018,10 @@
                      (ptr-write-u64 row 48 buffer)
                      (ptr-write-u64 row 56 case-epoch)
                      (ptr-write-u64 row 64 functions)
-                     (ptr-write-u64 row 72 tables)
+                     ;; A bitmap program does not expire with table writes.
+                     (ptr-write-u64 row 72 (if (= flagged 0) tables 3))
                      (ptr-write-u64 row 80 syntax)
-                     (ptr-write-u64 row 88 (if (= flagged 0) 3 (nl_rx_epoch env)))
+                     (ptr-write-u64 row 88 (if (= flagged 0) 3 (nl_la_value env 28)))
                      (ptr-write-u64 row 96 canon)
                      (ptr-write-u64 row 104 spaces)
                      (wf_dirty_fx_vector ring)
@@ -5103,9 +5110,9 @@
              (caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
              (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8))
              (program-data (nl_bi_strptr program))
-             ;; Syntax (48, 64) and category (16384) programs need the capture
-             ;; vector whether or not a result is published.
-             (tabled (if (= (logand (m5_rx_w program-data 2) 147568) 0) 0 1))
+             ;; Syntax (48, 64), category (16384) and canon (524288) programs
+             ;; need the capture vector whether or not a result is published.
+             (tabled (if (= (logand (m5_rx_w program-data 2) 671856) 0) 0 1))
              (work (if (= tabled 1) (nl_la_value env 1) caps)))
         (if (and (if (= publish 1)
                      (= (nl_la_vector_p caps) 1)
