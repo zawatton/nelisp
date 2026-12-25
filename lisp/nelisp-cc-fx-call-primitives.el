@@ -3342,21 +3342,24 @@
         (seq
          (ptr-write-u64 name 0 7020035592162536558) (ptr-write-u64 name 8 32493185899787379)
          (nl_alloc_symbol name 15 sym)
-         (nl_word_canon sym))))
+         (nl_symobj_of (nl_word_canon sym)))))
     (defun nl_smd_buffer_symbol (_pad)
       (let* ((name (alloc-bytes 24 1)) (sym (alloc-bytes 32 8)))
         (seq
          (ptr-write-u64 name 0 7020035592162536558) (ptr-write-u64 name 8 7306640099799561331) (ptr-write-u64 name 16 114)
          (nl_alloc_symbol name 17 sym)
-         (nl_word_canon sym))))
+         (nl_symobj_of (nl_word_canon sym)))))
     ;; The symbols of the match state, interned once per compaction epoch:
     ;; `nl_smd_cache' +0 `nlre--last-caps', +8 `nlre--last-buffer', +16 the
     ;; epoch (`nl_mxcache_epoch'), +24 `nelisp-marker' (also the type word of
     ;; marker records), +32 `nelisp-buffer--registry', +40 `eq', +48 `key'.
     ;; BSS, zero-fresh on every start.
+    ;; `nl_alloc_symbol' answers only a view (a heap box) for a name without a
+    ;; symbol object yet.  A static word does not keep such a box alive, and
+    ;; it differs from the word the symbol gets later: make the object here.
     (defun nl_smd_word (bytes len)
       (let* ((sym (alloc-bytes 32 8)))
-        (seq (nl_alloc_symbol bytes len sym) (nl_word_canon sym))))
+        (seq (nl_alloc_symbol bytes len sym) (nl_symobj_of (nl_word_canon sym)))))
     (defun nl_smd_marker_symbol (_pad)
       (let* ((name (alloc-bytes 16 1)))
         (seq (ptr-write-u64 name 0 7867067765078386030) (ptr-write-u64 name 8 491327812193)
@@ -4081,7 +4084,10 @@
              (ptr-write-u64 (data-addr nl_smd_cache) 664 (nl_rx_spaces_prepare_symbol 0))
              ;; A regexp may publish before any match-data function runs.
              (nl_smd_symbols 0)
-             (ptr-write-u64 (data-addr nl_smd_cache) 64 (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
+             ;; Before symbol objects exist the words are views: use them once.
+             (ptr-write-u64 (data-addr nl_smd_cache) 64
+                            (if (= (nl_symcells_mirror) 0) -1
+                              (heap-read-u64 (data-addr nl_mxcache_epoch) 0)))
              1))
     (defun nl_la_symbols_current (_pad)
       (if (= (ptr-read-u64 (data-addr nl_smd_cache) 72) 0) 0
@@ -4145,16 +4151,251 @@
     (defun nl_la_holds (regexp data n box base fold)
       (if (/= (ptr-read-u64 box (+ base 8)) fold) 0
         (nl_la_same regexp data n (ptr-read-u64 box base))))
+    ;; 1 when the translation memo describes BUFFER and the current epochs.
+    (defun nl_la_memo_current (env buffer)
+      (if (/= (nl_la_value env 10) buffer) 0
+        (if (/= (nl_la_value env 11) (nl_la_value env 12)) 0
+          (if (= (nl_la_value env 13)
+                 (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0)))
+              1 0))))
+    ;; `symbol-function'
+    (defun nl_la_word0 (_pad)
+      (let* ((name (alloc-bytes 16 1)))
+        (seq (ptr-write-u64 name 0 7362660191469140339) (ptr-write-u64 name 8 31084746153094773)
+             (nl_smd_word name 15))))
+    ;; `set-case-table'
+    (defun nl_la_word1 (_pad)
+      (let* ((name (alloc-bytes 16 1)))
+        (seq (ptr-write-u64 name 0 7310293698744706419) (ptr-write-u64 name 8 111516181427245)
+             (nl_smd_word name 14))))
+    ;; `nelisp-casetab--epoch-owner'
+    (defun nl_la_word2 (_pad)
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 7146491824699106670) (ptr-write-u64 name 8 3255366276362892129) (ptr-write-u64 name 16 8606147339296403557) (ptr-write-u64 name 24 7497070)
+             (nl_smd_word name 27))))
+    ;; `nelisp--closure-cons'
+    (defun nl_la_word3 (_pad)
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 3255381746650998126) (ptr-write-u64 name 8 3271146553127955555) (ptr-write-u64 name 16 1936617315)
+             (nl_smd_word name 20))))
+    ;; `nelisp-casetab--buffer-tables'
+    (defun nl_la_word4 (_pad)
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 7146491824699106670) (ptr-write-u64 name 8 3255366276362892129) (ptr-write-u64 name 16 8371473062186874210) (ptr-write-u64 name 24 495622840929)
+             (nl_smd_word name 29))))
+    ;; `nelisp-casetab--standard'
+    (defun nl_la_word5 (_pad)
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 7146491824699106670) (ptr-write-u64 name 8 3255366276362892129) (ptr-write-u64 name 16 7237954635114312819)
+             (nl_smd_word name 24))))
+    ;; `nelisp-casetab--builtin-canon'
+    (defun nl_la_word6 (_pad)
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 7146491824699106670) (ptr-write-u64 name 8 3255366276362892129) (ptr-write-u64 name 16 3273669927900902754) (ptr-write-u64 name 24 474315907427)
+             (nl_smd_word name 29))))
+    ;; `gethash'
+    (defun nl_la_word7 (_pad)
+      (let* ((name (alloc-bytes 8 1)))
+        (seq (ptr-write-u64 name 0 29400259779388775)
+             (nl_smd_word name 7))))
+    ;; `puthash'
+    (defun nl_la_word8 (_pad)
+      (let* ((name (alloc-bytes 8 1)))
+        (seq (ptr-write-u64 name 0 29400259779392880)
+             (nl_smd_word name 7))))
+    ;; `nelisp-casetab--native-extra'
+    (defun nl_la_word9 (_pad)
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 7146491824699106670) (ptr-write-u64 name 8 3255366276362892129) (ptr-write-u64 name 16 7290594931032482158) (ptr-write-u64 name 24 1634890872)
+             (nl_smd_word name 28))))
+    ;; `char-table-p'
+    (defun nl_la_word10 (_pad)
+      (let* ((name (alloc-bytes 16 1)))
+        (seq (ptr-write-u64 name 0 7089075026999208035) (ptr-write-u64 name 8 1882023276)
+             (nl_smd_word name 12))))
+    ;; `nlre--translate-cache'
+    (defun nl_la_word11 (_pad)
+      (let* ((name (alloc-bytes 24 1)))
+        (seq (ptr-write-u64 name 0 8247266490620996718) (ptr-write-u64 name 8 3271148666134687329) (ptr-write-u64 name 16 435543040355)
+             (nl_smd_word name 21))))
+    ;; `char-table-range'
+    (defun nl_la_word12 (_pad)
+      (let* ((name (alloc-bytes 16 1)))
+        (seq (ptr-write-u64 name 0 7089075026999208035) (ptr-write-u64 name 8 7306930285238379884)
+             (nl_smd_word name 16))))
+    ;; `nelisp-casetab--native-range'
+    (defun nl_la_word13 (_pad)
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 7146491824699106670) (ptr-write-u64 name 8 3255366276362892129) (ptr-write-u64 name 16 8227343653525545326) (ptr-write-u64 name 24 1701277281)
+             (nl_smd_word name 28))))
+    ;; `vector'
+    (defun nl_la_word14 (_pad)
+      (let* ((name (alloc-bytes 8 1)))
+        (seq (ptr-write-u64 name 0 125823019607414)
+             (nl_smd_word name 6))))
+    ;; `nlre--refresh-translate-memo'
+    (defun nl_la_word15 (_pad)
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 7309954818174512238) (ptr-write-u64 name 8 8247266744258097766) (ptr-write-u64 name 16 3271148666134687329) (ptr-write-u64 name 24 1869440365)
+             (nl_smd_word name 28))))
+    ;; A list of up to four words.
+    (defun nl_la_list1 (a) (nelisp_cons_construct_w a 3 0))
+    (defun nl_la_list2 (a b) (nelisp_cons_construct_w a (nl_la_list1 b) 0))
+    (defun nl_la_list3 (a b c) (nelisp_cons_construct_w a (nl_la_list2 b c) 0))
+    ;; The value of the global variable SYM, nil when it is unbound.
+    (defun nl_la_global (env sym)
+      (let* ((value (nl_rxentry_value env sym)))
+        (if (= (nl_la_bound env value) 1) value 3)))
+    ;; 1 when `set-case-table' is still the epoch-aware one, as
+    ;; `nlre--translate-owner-p' tests it.
+    (defun nl_la_case_owner (env)
+      (let* ((owner (nl_la_global env (nl_la_word2 0))))
+        (if (= owner 3) 0
+          (let* ((current (nl_rxentry_delegate (nl_la_list1 (nl_la_word1 0))
+                                              env (nl_la_word0 0))))
+            (if (= current owner) 1
+              (let* ((closure (nl_rxentry_delegate (nl_la_list1 owner)
+                                                   env (nl_la_word3 0))))
+                (if (= closure 3) 0
+                  (if (= closure (nl_rxentry_delegate (nl_la_list1 current)
+                                                      env (nl_la_word3 0)))
+                      1 0))))))))
+    ;; Lisp prepares a table which this code cannot read (no canon yet, or a
+    ;; foundation-adapter table).  It is counted with the delegated calls.
+    (defun nl_la_refresh_lisp (env buffer)
+      (seq
+       (nl_rx_count 1)
+       (nl_rxentry_delegate
+        (nl_la_list2 buffer (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0)))
+        env (nl_la_word15 0))))
+    ;; Store VALUE in the cached variable I.
+    (defun nl_la_store (env i value)
+      (nl_smd_set env (ptr-read-u64 (data-addr nl_smd_cache) (+ 72 (* 8 i))) value))
+    (defun nl_la_memo_store (env buffer value)
+      ;; A collection during the read leaves the cached symbols to refetch.
+      (seq (nl_la_symbols 0)
+           (nl_la_store env 10 buffer)
+           (nl_la_store env 11 (nl_la_value env 12))
+           (nl_la_store env 13 (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0)))
+           (nl_la_store env 9 value)))
+    ;; The memo entry for the custom table TABLE, whose canon is CANON and
+    ;; which is the standard table when STD is t; the one already in
+    ;; `nlre--translate-cache' when it still describes them.  As
+    ;; `nlre--read-translate-table', without its two fold shortcuts.
+    (defun nl_la_case_entry (env table canon std)
+      (let* ((cache (nl_la_global env (nl_la_word11 0)))
+             (kept (nl_rxentry_delegate (nl_la_list2 table cache) env (nl_la_word7 0)))
+             (lookup (nl_rxentry_delegate (nl_la_list1 (nl_la_word12 0))
+                                          env (nl_la_word0 0))))
+        (if (and (= (nl_la_vector_p kept) 1) (= (nl_vector_length kept) 8)
+                 (= (ptr-read-u64 kept 2) canon) (= (ptr-read-u64 kept 34) lookup)
+                 (= (ptr-read-u64 kept 58) std))
+            kept
+          (let* ((entry (nl_rxentry_delegate
+                         (nelisp_cons_construct_w
+                          canon
+                          (nelisp_cons_construct_w
+                           (if (= (nl_rxentry_delegate (nl_la_list1 canon)
+                                                       env (nl_la_word10 0)) 3)
+                               (nl_la_global env (nl_la_word13 0))
+                             lookup)
+                           (nelisp_cons_construct_w
+                            3 (nelisp_cons_construct_w
+                               3 (nelisp_cons_construct_w
+                                  lookup (nelisp_cons_construct_w
+                                          canon (nl_la_list2 3 std) 0) 0) 0) 0) 0) 0)
+                         env (nl_la_word14 0))))
+            (seq (nl_rxentry_delegate (nl_la_list3 table entry cache) env (nl_la_word8 0))
+                 entry)))))
+    ;; `nlre--builtin-equal-cache'
+    (defun nl_la_word16 (_pad)
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 8458372723153988718) (ptr-write-u64 name 8 8170987051172523113) (ptr-write-u64 name 16 7521962881230594421) (ptr-write-u64 name 24 101)
+             (nl_smd_word name 25))))
+    ;; `car'
+    (defun nl_la_word17 (_pad)
+      (let* ((name (alloc-bytes 8 1)))
+        (seq (ptr-write-u64 name 0 7496035)
+             (nl_smd_word name 3))))
+    ;; `cdr'
+    (defun nl_la_word18 (_pad)
+      (let* ((name (alloc-bytes 8 1)))
+        (seq (ptr-write-u64 name 0 7496803)
+             (nl_smd_word name 3))))
+    ;; 1 when CANON maps every character as the built-in canon BUILTIN does:
+    ;; `nlre--canon-builtin-equal-p', with its verdict for this case epoch
+    ;; kept in the same table.
+    (defun nl_la_canon_same (canon builtin)
+      (let* ((c 0) (same 1))
+        (seq
+         (while (and (= same 1) (< c 4194304))
+           (let* ((a (nl_char_table_get_raw_w canon c 0))
+                  (b (nl_char_table_get_raw_w builtin c 0))
+                  (self (nl_imm_int c)))
+             (seq (if (= (if (= a 3) self a) (if (= b 3) self b)) 0 (setq same 0))
+                  ;; No case table maps the planes between the last assigned
+                  ;; characters and the raw bytes.
+                  (setq c (if (= c 1114111) 4194176 (+ c 1))))))
+         same)))
+    (defun nl_la_canon_builtin (env canon)
+      (let* ((builtin (nl_la_global env (nl_la_word6 0))))
+        (if (= canon builtin) 1
+          (if (= builtin 3) 0
+            ;; A verdict holds for its canon object whatever the case epoch: a
+            ;; table rebuild makes a new object.  The runtime dump carries the
+            ;; standard table's, so this compares only a rebuilt one, once.
+            (let* ((cache (nl_la_global env (nl_la_word16 0)))
+                   (kept (nl_rxentry_delegate (nl_la_list2 canon cache) env (nl_la_word7 0))))
+              (if (/= kept 3)
+                  (if (= (nl_rxentry_delegate (nl_la_list1 kept) env (nl_la_word18 0)) 3) 0 1)
+                (let* ((same (nl_la_canon_same canon builtin))
+                       (epoch (seq (nl_la_symbols 0) (nl_la_value env 12))))
+                  (seq (nl_rxentry_delegate
+                        (nl_la_list3 canon
+                                     (nelisp_cons_construct_w epoch (if (= same 1) 7 3) 0)
+                                     cache)
+                        env (nl_la_word8 0))
+                       same))))))))
+    ;; `nlre--refresh-translate-memo' without Lisp: read BUFFER's case table as
+    ;; `current-case-table' does and store the four memo variables.
+    (defun nl_la_refresh_memo (env buffer)
+      (if (= (nl_la_case_owner env) 0)
+          (seq (nl_la_symbols 0) (nl_la_store env 10 3))
+        (let* ((tables (nl_la_global env (nl_la_word4 0)))
+               (standard (nl_la_global env (nl_la_word5 0)))
+               (own (nl_rxentry_delegate (nl_la_list2 buffer tables) env (nl_la_word7 0)))
+               (table (if (= own 3) standard own)))
+          ;; No standard table yet: the built-in fold is in force.
+          (if (= table 3) (nl_la_memo_store env buffer 3)
+            (seq
+             (if (= own 3)
+                 (nl_rxentry_delegate (nl_la_list3 buffer table tables) env (nl_la_word8 0))
+               0)
+             (if (= (nl_rxentry_delegate (nl_la_list1 table) env (nl_la_word10 0)) 3)
+                 (nl_la_refresh_lisp env buffer)
+               (let* ((canon (nl_apply_function_w
+                              (nl_la_global env (nl_la_word9 0))
+                              (nl_la_list2 table (nl_imm_int 1)) env 0)))
+                 (if (= canon 3)
+                     (nl_la_refresh_lisp env buffer)
+                   (nl_la_memo_store
+                    env buffer
+                    (if (and (= table standard) (= (nl_la_canon_builtin env canon) 1))
+                        3
+                      (nl_la_case_entry env table canon
+                                        (if (= table standard) 7 3))))))))))))
+    (defun nl_la_memo_ready (env buffer)
+      (if (= (nl_la_value env 14) 3) 0
+        (if (= (nl_la_memo_current env buffer) 1) 1
+          (seq (nl_la_refresh_memo env buffer)
+               ;; The refresh allocates: refetch before any cached read.
+               (nl_la_symbols 0)
+               (nl_la_memo_current env buffer)))))
     ;; 1 when the fold translation in force is the built-in one, as
     ;; `nlre--nat-searchable-text' tests it.
     (defun nl_la_fold_ok (env buffer)
-      (if (= (nl_la_value env 14) 3) 0
-        (if (/= (nl_la_value env 9) 3) 0
-          (if (/= (nl_la_value env 10) buffer) 0
-            (if (/= (nl_la_value env 11) (nl_la_value env 12)) 0
-              (if (= (nl_la_value env 13)
-                     (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0)))
-                  1 0))))))
+      (if (= (nl_la_memo_ready env buffer) 0) 0
+        (if (= (nl_la_value env 9) 3) 1 0)))
     ;; The register vector of the N > 1 groups the matcher left in CAPS, shifted
     ;; to buffer positions.  As `nlre--nat-publish': nil for an unmatched group.
     (defun nl_la_caps (caps n bias)
@@ -4872,7 +5113,8 @@
                   (if (= (nl_val_tag canon) 9) canon 3))
               3)))))
     (defun nl_rx_compile (regexp folded ring env)
-      (let* ((buffer (if (= folded 3) 3 (nl_la_value env 3)))
+      (let* ((known (nl_la_symbols 0))
+             (buffer (if (= folded 3) 3 (nl_la_value env 3)))
              (table (nl_rx_syntax_table env))
              (spaces (nl_rx_spaces env regexp)))
         (if (or (= table 0)

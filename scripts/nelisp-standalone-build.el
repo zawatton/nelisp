@@ -85944,7 +85944,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (bytes (sar (ptr-read-u64 r 152) 2)) (chars (sar (ptr-read-u64 r 120) 2))
              (entry (m5_rx_w pp 3)))
         (if (and (/= store 0) (= bytes chars) (= (m5_rx_w pp 1) 1)
-                 (= (logand (m5_rx_w pp 2) 16505) 0) (>= (nl_vector_length caps) 2)
+                 (= (logand (m5_rx_w pp 2) 540793) 0) (>= (nl_vector_length caps) 2)
                  (= (m5_rx_w pp entry) 15) (= (m5_rx_w pp (+ entry 3)) 4)
                  (= (m5_rx_w pp (+ entry 4)) 0))
             (let* ((min (m5_rx_w pp (+ entry 1))) (max (m5_rx_w pp (+ entry 2)))
