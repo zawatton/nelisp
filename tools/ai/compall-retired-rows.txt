@@ -15,3 +15,5 @@ run-hooks nelisp--run-hooks The hook runner is a native builtin.
 run-hook-with-args nelisp--run-hook-with-args The hook runner is a native builtin.
 run-hook-with-args-until-success nelisp--run-hook-until-success The hook runner is a native builtin.
 run-hook-with-args-until-failure nelisp--run-hook-until-failure The hook runner is a native builtin.
+skip-chars-forward skip-chars-forward The scan is a native builtin; its Lisp fallback keeps its own row.
+skip-chars-backward skip-chars-backward The scan is a native builtin; its Lisp fallback keeps its own row.
