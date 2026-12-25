@@ -15934,7 +15934,7 @@ argument (reachability + in-arena bounds checks).")
                                              (wf_string_props_finish_w res args env 1)
                                            res))))))
     ((:lit "format")           :word . (let* ((r (if (= (nl_val_tag args) 7)
-                                              (bf_format_simple_w (wf_arg_word args 0) (nl_cons_cdr_word args) 0)
+                                              (bf_format_simple_w (wf_arg_word args 0) (nl_cons_cdr_word args) 0 env)
                                             3))
                                    (r2 (if (/= r 3) r
                                          (if (= (nl_val_tag args) 7)
@@ -41128,8 +41128,34 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (if (= (bf_format_plain_p fmt) 1) 0
               (let* ((word (bf_fmt_ascii_w fmt argl end)))
                 (if (= word 3) 0 word)))))))
+    ;; `%s' of a float follows `float-output-format', which only the extended
+    ;; formatter reads.  Decline unless its cell is plain and nil.
+    (defun bf_fmt_tag_arg_p (argp end tag)
+      (let* ((a (bf_fmt_arg_at argp end)))
+        (if (= a 0) 0
+          (if (= (nl_val_tag a) tag) 1
+            (bf_fmt_tag_arg_p (bf_fmt_arg_next argp end) end tag)))))
+    (defun bf_fmt_float_format_p (argp end env)
+      (if (= (bf_fmt_tag_arg_p argp end 3) 0) 0
+        (if (if (= (logior (ptr-read-u64 env 168)
+                           (ptr-read-u64 (data-addr nl_thread_registry) 0)) 0)
+                (= (bf_pf_default_cell_p (bf_pf_symbol_cache env) 96 3) 1)
+              0)
+            0 1)))
+    ;; Nonzero when an integer argument may print in `?C' syntax: the Lisp
+    ;; layer owns `print-integers-as-characters'.  The plain nil cell answers
+    ;; first; bindings of a thread or frame take the exact lookup.
+    (defun bf_fmt_integer_chars_p (argp end env)
+      (if (= (bf_fmt_tag_arg_p argp end 2) 0) 0
+        (if (if (= (logior (ptr-read-u64 env 168)
+                           (ptr-read-u64 (data-addr nl_thread_registry) 0)) 0)
+                (= (bf_pf_default_cell_p (bf_pf_symbol_cache env) 48 3) 1)
+              0)
+            0
+          (if (= (bf_pf_local_differs_p env (bf_pf_symbol_cache env) 48) 1) 1
+            (- 1 (bf_pf_nv (nl_env_lookup_val_w 'print-integers-as-characters env 0)))))))
     ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
-    (defun bf_format_simple_w (input argl end)
+    (defun bf_format_simple_w (input argl end env)
       (if (= (m5_string_tag_p (nl_val_tag input)) 0) 3
         (let* ((fmt (bf_fmt_arg_w input)))
         (if (= fmt 0) 3
@@ -41151,7 +41177,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (if (= (m5_raw_high_p fmt) 1) 3
                   (let* ((data (nl_bi_strptr fmt)) (n (m5_strlen fmt))
                          (scan (bf_fmt_simple_scan data 0 n argl end)))
-                    (if (= scan 0) 3
+                    (if (if (= scan 0) 1
+                          (if (= (bf_fmt_float_format_p argl end env) 1) 1
+                            (= (bf_fmt_integer_chars_p argl end env) 1))) 3
                       (let* ((builder (alloc-bytes 32 8))
                              (unibyte (if (and (= scan 1) (= (m5_observably_unibyte_p fmt) 1))
                                           (bf_fmt_unibyte_p argl end) 0)))
@@ -41253,6 +41281,30 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (bf_pf_default_cell_p settings 128 3)
                (bf_pf_default_cell_p settings 136 (ptr-read-u64 settings 144)))
         0))
+    ;; 1 when the symbol in SLOT is LOCALIZED (redirect 2) and the selected
+    ;; value is not the default one.  GNU prints into a string in the buffer
+    ;; " prin1", which reads the default, while a buffer stream reads the local
+    ;; value.  Declining lets each Lisp caller pick the right one.
+    (defun bf_pf_local_differs_p (env settings slot)
+      (let* ((sym (ptr-read-u64 settings slot)))
+        (if (/= (logand sym 7) 6) 0
+          (if (/= (logand (ptr-read-u64 (- sym 6) 0) 831) 516) 0
+            (let* ((blv (ptr-read-u64 (- sym 6) 16)))
+              (if (/= (logand blv 7) 6) 1
+                (if (= (bf_pf_setting_w env settings slot) (ptr-read-u64 blv 10)) 0 1)))))))
+    (defun bf_pf_locals_differ_p (env settings)
+      (if (or (= (bf_pf_local_differs_p env settings 16) 1)
+              (= (bf_pf_local_differs_p env settings 24) 1)
+              (= (bf_pf_local_differs_p env settings 32) 1)
+              (= (bf_pf_local_differs_p env settings 40) 1)
+              (= (bf_pf_local_differs_p env settings 48) 1)
+              (= (bf_pf_local_differs_p env settings 56) 1)
+              (= (bf_pf_local_differs_p env settings 64) 1)
+              (= (bf_pf_local_differs_p env settings 72) 1)
+              (= (bf_pf_local_differs_p env settings 80) 1)
+              (= (bf_pf_local_differs_p env settings 88) 1)
+              (= (bf_pf_local_differs_p env settings 96) 1))
+          1 0))
     ;; Nonzero when the native printer may run, answered once per call and kept
     ;; in ST slot 1: 1 = every variable the prelude printer honours is at its
     ;; default; 4 = all controls have been verified; 16 + F = the
@@ -41267,11 +41319,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (let* ((settings (bf_pf_symbol_cache env)))
             (if (= (bf_pf_defaults_p settings env) 1)
                 (seq (ptr-write-u64 st 24 3) (ptr-write-u64 st 8 32) 1)
-              (let* ((ok (if (= (bf_pf_nv (bf_pf_setting_w env settings 16)) 0) 0
+              (let* ((ok (if (= (bf_pf_locals_differ_p env settings) 1) 0
+                       (if (= (bf_pf_nv (bf_pf_setting_w env settings 16)) 0) 0
                        (if (= (bf_pf_nv (bf_pf_setting_w env settings 24)) 0) 0
                        (if (= (bf_pf_nv (bf_pf_setting_w env settings 32)) 0) 0
                        (if (= (bf_pf_nv (bf_pf_setting_w env settings 40)) 0) 0
-                       (bf_pf_nv (bf_pf_setting_w env settings 48))))))))
+                       (bf_pf_nv (bf_pf_setting_w env settings 48)))))))))
             (if (= ok 0)
                 (seq (ptr-write-u64 st 8 2) 0)
               (let* ((asc (if (= (bf_pf_nv (bf_pf_setting_w env settings 56)) 0) 1
@@ -41879,7 +41932,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                  ;; This is the only printer option that affects
                                  ;; an immediate integer. The reference printer
                                  ;; owns that mode and handles allocation failure.
-                                 (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-integers-as-characters env 0)) 0)
+                                 (if (if (= (bf_pf_local_differs_p env (bf_pf_symbol_cache env) 48) 1) 1
+                                       (= (bf_pf_nv (nl_env_lookup_val_w 'print-integers-as-characters env 0)) 0))
                                      3
                                    (let* ((number (bf_fmt1_decimal_if_fixnum arg unibyte)))
                                      (if (= number 0) 3 number)))
@@ -49292,7 +49346,7 @@ into that constant unconditionally is what broke every aarch64 build."
     ;; native formatter is known to agree with the prelude `format' layer
     ;; for this call, else nil (see `bf_format_simple').  Called by the
     ;; prelude `format' before its interpreted field-width/type-check layer.
-    ((:lit "nelisp--format-simple") :word . (bf_format_simple_w (wf_arg_word args 0) (wf_arg_word args 1) 0))
+    ((:lit "nelisp--format-simple") :word . (bf_format_simple_w (wf_arg_word args 0) (wf_arg_word args 1) 0 env))
     ;; A BYTE is 0..255.  Anything else was taken modulo 256 and became a
     ;; different character: (unibyte-string 300) answered "," rather than
     ;; signalling, so a caller building a byte string from computed values
@@ -78087,7 +78141,7 @@ remains the reference. No production hit/fallback counters are emitted."
             (if (= w 0) 1 (seq (ptr-write-u64 result 0 w) 0))))
          ((= id 120)
           (let* ((w (bf_format_simple_w (ptr-read-u64 base 0) (+ base 8)
-                                       (+ base (* argc 8)))))
+                                       (+ base (* argc 8)) env)))
             (if (= w 3) -3
               (if (= w 0) 1 (seq (ptr-write-u64 result 0 w) 0)))))
          ((= id 119)

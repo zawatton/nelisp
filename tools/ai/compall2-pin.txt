@@ -448,3 +448,8 @@ nelisp--w302-json-value
 nelisp--w302-json-build-container
 nelisp--w302-json-encode
 nlre--caps-vector
+
+# Printer state: gensym prefix and unreadable-function dispatch.
+nelisp--prn-gensym-p
+nelisp--prn-unreadable-p
+nelisp--prn-integer-character
