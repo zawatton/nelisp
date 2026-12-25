@@ -50,10 +50,18 @@
     ;; 81b6dfead, 38c24d2a4, edea29e97, 5f7a60ed8 (+1 each), d8bcf8848 (+2):
     ;; looking-at, match-data, set-match-data and the nelisp--gb-* / --tp-*
     ;; primitives.  Only the nelisp--rx-exec and number-to-string rows changed.
+    ;; Since that pin (116a22cf9), eighteen rows were added, 198 -> 216, for
+    ;; native routes: 64a75c8e8 JSON (+3), e43cfc4a4 / a312dd5b2 / 6ffa93e13 /
+    ;; ed6dbbbf4 / 610470433 / 7854517dd regexp and replacement (+10), 9c53a9951
+    ;; var-probe (+1), 24886f5ae list scanning (+2), a58cf9259 split and join
+    ;; (+2).  No row was removed.  Only three rows changed: format (2741eacda,
+    ;; printer settings need env, and later editing short paths),
+    ;; nelisp--native-substring (41a1fa63c, character positions) and
+    ;; nelisp--rx-exec (52e25fd1e and later regexp work).
     (should (eq (cadar table) :word))
-    (should (= (length table) 198))
+    (should (= (length table) 216))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "0d1a3a14269db9b5a351ea963510b4a52af9e9b0dd552f26232bb9e1d3f04018"))))
+                   "ce6b609083590a904f606dbbdbb12534d593914c16db34092fac0a127b6cc137"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)

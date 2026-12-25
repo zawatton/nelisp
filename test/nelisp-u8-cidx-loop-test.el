@@ -14,14 +14,17 @@
                          (or load-file-name buffer-file-name)))))
 
 (ert-deftest nelisp-u8-cidx-loop/generated-helper-is-iterative ()
-  "The shared character-index helper has no recursive call site."
-  (let ((form (cl-find 'nl_u8_cidx_byte
-                       nelisp-standalone--applyfn-m5-helpers
-                       :key (lambda (item) (and (consp item) (cadr item))))))
-    (should form)
-    (should (memq 'while (flatten-tree form)))
-    ;; The sole occurrence is the defun name itself.
-    (should (= 1 (cl-count 'nl_u8_cidx_byte (flatten-tree form))))))
+  "The shared character-index walks have no recursive call site."
+  ;; 41a1fa63c replaced `nl_u8_cidx_byte' by the forward and backward walks
+  ;; from a known boundary.
+  (dolist (name '(nl_u8_cidx_byte_bounded_incl nl_u8_walk_back))
+    (let ((form (cl-find name
+                         nelisp-standalone--applyfn-m5-helpers
+                         :key (lambda (item) (and (consp item) (cadr item))))))
+      (should form)
+      (should (memq 'while (flatten-tree form)))
+      ;; The sole occurrence is the defun name itself.
+      (should (= 1 (cl-count name (flatten-tree form)))))))
 
 (ert-deftest nelisp-u8-cidx-loop/repeat-helper-is-iterative ()
   "The make-string UTF-8 repeat helper must not recurse per codepoint."
