@@ -31522,13 +31522,26 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                   (if (>= i 0) (ptr-read-u64 (+ (ptr-read-u64 h 96) 2) (+ (* 16 i) 8))
                                     (if (= argc 3) (ptr-read-u64 base 16) 3)))
                    0))))))
+    ;; `nl_ht_put_leaf' with one walk of the chain in `eq' and `eql' tables: the probe's -1 means
+    ;; that no entry has the hash, so the pair is inserted without searching again.
+    (defun wf_vl_ht_store (h table key value)
+      (let* ((mode (- -101 (sar (ptr-read-u64 h 48) 2)))
+             (i (if (= mode 0) -2 (wf_vl_ht_probe h table key mode))))
+        (if (= i -2) (nl_ht_put_leaf h table key value)
+          (seq (wf_dirty_escape)
+               (if (< i 0)
+                   (nl_ht_hash_put table key value
+                                   (if (= (logand key 3) 1) (logand (sar key 2) 1073741823)
+                                     (nl_ht_identity_key_hash key mode)))
+                 (nl_val_clone_into value (+ (nl_word_payload (ptr-read-u64 h 96)) (+ 16 (* i 16)))))
+               value))))
     (defun wf_vl_ht_put (base)
       (let* ((key (ptr-read-u64 base 0)) (value (ptr-read-u64 base 8)) (table (ptr-read-u64 base 16))
              (h (wf_vl_ht_hdr table)))
         (if (if (= h 0) 1
               (if (= table (ptr-read-u64 (data-addr nl_fx_watched_table) 0)) 1 (= (logand key 7) 2)))
             1
-          (seq (ptr-write-u64 (- base 8) 0 (nl_ht_put_leaf h table key value)) 0))))
+          (seq (ptr-write-u64 (- base 8) 0 (wf_vl_ht_store h table key value)) 0))))
     (defun wf_vl_ht (env base argc id)
       ;; The mode bits `wf_bytecode_call_leaf' tests for these three read-only ids, and bit 2 as
       ;; `wf_vl_call20'.  Bit 20 (watched variables) does not matter: none of them assigns a variable.
