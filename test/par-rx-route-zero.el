@@ -173,9 +173,9 @@
                    (concat "[^" (string #x3fff80) "a]+")))
 (rz-run 'any '("." "a.b" ".*" ".+?" "[^z]" "\\(.\\|\n\\)\\{3\\}"))
 (rz-run 'sets '("[a-c]+" "[A-Z_]" "[^a-c \n]+" "[]a-]" "[\u00e0-\u00ef]+" "[\u3040-\u30ff]+" "[^\u3040-\u30ffa-z]+" "[Q\u30a2]" "[x]"))
-(dolist (class '(alnum alpha blank cntrl digit graph lower multibyte nonascii print punct space
-                       unibyte upper word xdigit ascii))
-  (rz-run (intern (format "class-%s" class))
+(dolist (class '("alnum" "alpha" "blank" "cntrl" "digit" "graph" "lower" "multibyte" "nonascii"
+                 "print" "punct" "space" "unibyte" "upper" "word" "xdigit" "ascii"))
+  (rz-run (intern (concat "class-" class))
           (list (format "[[:%s:]]" class) (format "[[:%s:]]+" class) (format "[^[:%s:]]" class)
                 (format "[[:%s:]A\u65e5]+" class) (format "[^[:%s:]q\u00e9]+" class)
                 (format "[[:%s:][:digit:]_]" class))))

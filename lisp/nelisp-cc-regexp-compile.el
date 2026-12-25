@@ -661,12 +661,13 @@
              0)))
     ;; Wide members together with classes: opcode 40, [count mask negate
     ;; ASCII-map(32) pairs...].  The matcher asks the classes for characters
-    ;; outside the pairs.
+    ;; outside the pairs.  As in GNU, no class holds a raw byte, and
+    ;; [:unibyte:] holds ASCII only.
     (defun nl_rxc_classwide (x k)
       (let* ((map (nl_rxc_f x k 8)) (start (ptr-read-u64 map 128))
              (n (ptr-read-u64 map 136)) (total (nl_rxc_g x 208)) (j 0)
              (cls (nl_rxc_cls x k))
-             (mask (logand cls (if (/= (logand cls 65536) 0) 3711 3839)))
+             (mask (logand cls 3839))
              (slot 0) (count 0))
         (if (= (logand (nl_rxc_g x 48) 1) 0)
             (nl_rxc_unsup x)
@@ -686,10 +687,6 @@
                              (setq count (+ count 1)))
                       0)
                     (setq j (+ j 1)))))
-           (if (/= (logand cls 65536) 0)
-               (seq (nl_rxc_emit2 x 128 4194303) (setq count (+ count 1))) 0)
-           (if (/= (logand cls 131072) 0)
-               (seq (nl_rxc_emit2 x 128 255) (setq count (+ count 1))) 0)
            (nl_rxc_patch x slot count)
            (ptr-write-u64 map 128 start)
            (ptr-write-u64 map 136 n)
