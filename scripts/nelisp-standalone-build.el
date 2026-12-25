@@ -4072,7 +4072,26 @@ twice appears twice; readers keep the last occurrence of each unit."
           (nelisp-aot-compiler--x86-guarded-body-facts
            (nelisp-aot-compiler--x86-guarded-body-facts defuns))
           (nelisp-aot-compiler--stackmap-records smap-cell))
-      (dolist (d defuns) (nelisp-aot-compiler--emit-defun d buf)))
+      (dolist (d defuns)
+        (when (or (not nelisp-standalone--split-owned)
+                  (eq t (gethash (format "%s" (nelisp-aot-compiler--ir-get d :name))
+                                 nelisp-standalone--split-owned)))
+          (nelisp-aot-compiler--emit-defun d buf))))
+    (if nelisp-standalone--split-owned
+        (progn
+          ;; Unit data would have to be merged too; no split unit has any.
+          (when unit-data (error "Cannot split a unit with data: %s" name))
+          (nelisp-standalone--split-chunk buf arch (car smap-cell) defuns))
+      (nelisp-standalone--unit-from-buffer
+       name buf arch smap-cell unit-data
+       (mapcar (lambda (d)
+                 (let ((nm (nelisp-aot-compiler--ir-get d :name)))
+                   (if (stringp nm) nm (symbol-name nm))))
+               defuns)))))
+
+(defun nelisp-standalone--unit-from-buffer (name buf arch smap-cell unit-data exported)
+  "Turn the emitted assembler BUF of unit NAME into its link unit.
+EXPORTED lists the defun names (strings) of the unit."
     (let* ((arm64-linked (when (eq arch 'aarch64)
                            (nelisp-standalone--arm64-link-unit-text+relocs buf)))
            (smap-fixups (and smap-cell (copy-sequence (nelisp-asm-x86_64-buffer-fixups buf))))
@@ -4085,10 +4104,6 @@ twice appears twice; readers keep the last occurrence of each unit."
            (relocs0 (if (eq arch 'aarch64)
                         (cdr arm64-linked)
                       (nelisp-asm-x86_64-extract-relocs buf)))
-           (exported (mapcar (lambda (d)
-                               (let ((nm (nelisp-aot-compiler--ir-get d :name)))
-                                 (if (stringp nm) nm (symbol-name nm))))
-                             defuns))
            (symbols (delq nil
                           (mapcar (lambda (cell)
                                     (let ((nm (if (stringp (car cell)) (car cell)
@@ -4145,7 +4160,203 @@ twice appears twice; readers keep the last occurrence of each unit."
           (append unit
                   (list :stackmap
                         (nelisp-aot-compiler--stackmap-finish
-                         (car smap-cell) text relocs0 smap-fixups))))))))
+                         (car smap-cell) text relocs0 smap-fixups)))))))
+
+;; -------------------------------------------------------------------
+;; Split compile of a large unit: each part parses and inlines the shared
+;; defuns plus a contiguous run of the split defuns, emits only what it owns,
+;; and the raw assembler buffers are concatenated before fixups are resolved.
+;; The merged unit is the one a single compile produces.
+
+(defconst nelisp-standalone--split-units
+  '(("fxir-native.o" . "\\`nc_[0-9]+\\'"))
+  "Alist UNIT-NAME -> regexp of the defuns that may be compiled apart.
+They must not call one another by name nor be inline candidates.")
+
+(defvar nelisp-standalone--split-owned nil
+  "While a part compiles: hash NAME -> t (emit) or `other' for every defun.")
+
+(defun nelisp-standalone--split-count (name)
+  "Number of parts unit NAME is compiled in (1 = not split).
+One part runs in the build itself, the others in prewarm children, so at most
+NELISP_STANDALONE_JOBS processes work and one slot stays for another unit."
+  (let ((jobs (nelisp-standalone--prewarm-jobs)))
+    (if (and (assoc name nelisp-standalone--split-units) (>= jobs 3)
+             (not (getenv "NELISP_REPR_CENSUS")))
+        (min 4 (1- jobs))
+      1)))
+
+(defun nelisp-standalone--split-slice (source regexp k n)
+  "Return (SLICE . OWNED) for part K of N of the (seq DEFUN...) SOURCE.
+Defuns matching REGEXP are divided into N contiguous runs of similar size; the
+other defuns are in every slice and owned by the part of the run before them,
+so concatenating the parts in order keeps the original emission order."
+  (let ((total 0) (seen 0) (part 0) (slice nil)
+        (owned (make-hash-table :test 'equal)))
+    (dolist (form (cdr source))
+      (unless (eq (car-safe form) 'defun)
+        (error "Split unit source must hold only defuns: %S" (car-safe form)))
+      (when (string-match-p regexp (symbol-name (cadr form)))
+        (setq total (+ total (nelisp-standalone--chunk-body-size form)))))
+    (dolist (form (cdr source))
+      (let* ((split (string-match-p regexp (symbol-name (cadr form))))
+             (mine (progn
+                     (when split
+                       (setq part (min (1- n) (/ (* seen n) (max 1 total)))
+                             seen (+ seen (nelisp-standalone--chunk-body-size form))))
+                     (= part k))))
+        (puthash (symbol-name (cadr form)) (if mine t 'other) owned)
+        (when (or mine (not split)) (push form slice))))
+    (cons (cons 'seq (nreverse slice)) owned)))
+
+(defun nelisp-standalone--split-chunk (buf arch stackmap defuns)
+  "Return the raw contents of BUF (ARCH) as a plist that can be merged.
+Labels that are not defun names are replaced by uninterned symbols, so equal
+label numbers of different parts stay distinct.  STACKMAP holds the records."
+  (let ((locals (make-hash-table :test 'equal))
+        (arm (eq arch 'aarch64)))
+    (cl-labels ((label (l)
+                  (let ((text (format "%s" l)))
+                    (if (gethash text nelisp-standalone--split-owned) l
+                      (or (gethash text locals)
+                          (puthash text (make-symbol text) locals))))))
+      (list :names (delq nil (mapcar (lambda (d)
+                                       (let ((nm (format "%s" (nelisp-aot-compiler--ir-get d :name))))
+                                         (and (eq t (gethash nm nelisp-standalone--split-owned)) nm)))
+                                     defuns))
+            :bytes (if arm (nelisp-asm-arm64-buffer-bytes buf)
+                     (nelisp-asm-x86_64-buffer-bytes buf))
+            :labels (mapcar (lambda (c) (cons (label (car c)) (cdr c)))
+                            (if arm (nelisp-asm-arm64-buffer-labels buf)
+                              (nelisp-asm-x86_64-buffer-labels buf)))
+            :fixups (mapcar (lambda (f)
+                              (cond (arm (list (car f) (label (nth 1 f)) (nth 2 f)))
+                                    ((consp (cdr f))
+                                     (cons (car f) (cons (label (cadr f)) (cddr f))))
+                                    (t (cons (car f) (label (cdr f))))))
+                            (if arm (nelisp-asm-arm64-buffer-fixups buf)
+                              (nelisp-asm-x86_64-buffer-fixups buf)))
+            :relocs (if arm (plist-get (nelisp-asm-arm64--unwrap buf) :relocs)
+                      (nelisp-asm-x86_64-buffer-relocs buf))
+            :stackmap stackmap))))
+
+(defun nelisp-standalone--split-shift-plist (plist key delta)
+  "Copy of PLIST with DELTA added to its KEY."
+  (let ((copy (copy-sequence plist)))
+    (plist-put copy key (+ delta (plist-get copy key)))))
+
+(defun nelisp-standalone--split-padding (pos)
+  "The bytes the x86_64 emitter puts before a function entry at offset POS."
+  (let ((tmp (nelisp-asm-x86_64-make-buffer))
+        (nelisp-aot-compiler--arch 'x86_64)
+        (rest (% pos 64)))
+    (nelisp-asm-x86_64-emit-bytes tmp (make-string rest 0))
+    (nelisp-aot-compiler--hot-align tmp :entry 16)
+    (substring (nelisp-asm-x86_64-buffer-bytes tmp) rest)))
+
+(defun nelisp-standalone--split-merge (name chunks)
+  "Concatenate the part CHUNKS (in order) and finish the link unit NAME."
+  (let* ((arch (nelisp-standalone--target-arch))
+         (arm (eq arch 'aarch64))
+         (buf (if arm (nelisp-asm-arm64-make-buffer)
+                (nelisp-asm-x86_64-make-buffer (nelisp-standalone--target-abi))))
+         (base 0) (bytes nil) (labels nil) (fixups nil) (relocs nil)
+         (records nil) (exported nil))
+
+    (dolist (chunk chunks)
+      ;; A single compile aligns the next function entry; a part starts at its
+      ;; own offset 0, so pad to the entry alignment first (x86_64 only).  This
+      ;; also keeps every offset inside the part congruent modulo 64.
+      (when (and (not arm) (> base 0) (plist-get chunk :names))
+        (let ((pad (nelisp-standalone--split-padding base)))
+          (push pad bytes)
+          (setq base (+ base (length pad)))))
+      (push (plist-get chunk :bytes) bytes)
+      ;; Labels and fixups are newest first: a later part goes in front.
+      (setq labels (nconc (mapcar (lambda (c) (cons (car c) (+ base (cdr c))))
+                                  (plist-get chunk :labels))
+                          labels)
+            fixups (nconc (mapcar (lambda (f)
+                                    (if arm (cons (+ base (car f)) (cdr f))
+                                      (cons (+ base (car f)) (cdr f))))
+                                  (plist-get chunk :fixups))
+                          fixups))
+      (let ((shifted (mapcar (lambda (r)
+                               (nelisp-standalone--split-shift-plist r :offset base))
+                             (plist-get chunk :relocs))))
+        ;; arm64 keeps relocations newest first, x86_64 oldest first.
+        (setq relocs (if arm (nconc shifted relocs) (nconc relocs shifted))))
+      (setq records
+            (nconc (mapcar (lambda (r)
+                             (let ((s (nelisp-standalone--split-shift-plist r :start base)))
+                               (setq s (plist-put s :end (+ base (plist-get s :end))))
+                               (plist-put s :ranges
+                                          (mapcar (lambda (g)
+                                                    (cons (+ base (car g))
+                                                          (cons (+ base (cadr g)) (cddr g))))
+                                                  (plist-get s :ranges)))))
+                           (plist-get chunk :stackmap))
+                   records))
+      (setq base (+ base (length (plist-get chunk :bytes)))))
+    (setq exported (apply #'append (mapcar (lambda (c) (plist-get c :names)) chunks)))
+    ;; BYTES is newest first, as both assemblers keep their chunk lists.
+    (if arm
+        (let ((plist (nelisp-asm-arm64--unwrap buf)))
+          (setq plist (plist-put plist :chunks bytes)
+                plist (plist-put plist :length base)
+                plist (plist-put plist :labels labels)
+                plist (plist-put plist :fixups fixups)
+                plist (plist-put plist :relocs relocs)
+                buf (nelisp-asm-arm64--rewrap buf plist)))
+      (aset buf 0 bytes)
+      (aset buf 1 base)
+      (aset buf 2 labels)
+      (aset buf 3 fixups)
+      (aset buf 4 relocs))
+    (nelisp-standalone--unit-from-buffer
+     name buf arch
+     (and (eq arch 'x86_64) (not (equal (getenv "NELISP_STACKMAP") "0"))
+          (list records))
+     nil exported)))
+
+(defun nelisp-standalone--split-part (name source spec k n)
+  "Compile part K of N of unit NAME (SOURCE, split regexp SPEC)."
+  (let* ((cut (nelisp-standalone--split-slice source spec k n))
+         (nelisp-standalone--split-owned (cdr cut)))
+    (nelisp-standalone--compile-to-unit name (car cut))))
+
+(defun nelisp-standalone--split-write (file key chunk)
+  "Store CHUNK for unit cache KEY in FILE, atomically and self-verifying."
+  (let ((print-length nil) (print-level nil) (print-circle t) (print-gensym t)
+        (print-escape-nonascii t) (print-escape-newlines t)
+        (copy (copy-sequence chunk)))
+    (plist-put copy :bytes (base64-encode-string (plist-get copy :bytes) t))
+    (make-directory (file-name-directory file) t)
+    (nelisp-standalone-cachekey-entry-write file key (prin1-to-string copy) "global")))
+
+(defun nelisp-standalone--split-read (file key)
+  "The chunk stored in FILE under KEY, or nil."
+  (let ((entry (nelisp-standalone-cachekey-entry-read file key)))
+    (when (car entry)
+      (let ((chunk (car (read-from-string (cdr entry)))))
+        (plist-put chunk :bytes (base64-decode-string (plist-get chunk :bytes)))))))
+
+(defun nelisp-standalone--split-assemble (unit name source cache key n)
+  "Compile unit NAME (manifest name UNIT) in N parts and merge them.
+Part 0 compiles here; the others come from the prewarm children, and a part
+that is missing (child failed, not started, or keyed differently) compiles
+here too."
+  (let* ((spec (cdr (assoc unit nelisp-standalone--split-units)))
+         (chunks (list (nelisp-standalone--split-part name source spec 0 n))))
+    (dotimes (i (1- n))
+      (let* ((k (1+ i))
+             (file (format "%s.part%dof%d" cache k n)))
+        (nelisp-standalone--prewarm-wait (format "%s#%dof%d" unit k n))
+        (push (or (nelisp-standalone--split-read file key)
+                  (nelisp-standalone--split-part name source spec k n))
+              chunks)
+        (ignore-errors (delete-file file))))
+    (nelisp-standalone--split-merge name (nreverse chunks))))
 
 ;; ===================================================================
 ;; Incremental cache.
@@ -4308,6 +4519,55 @@ mechanism as `nelisp-standalone--direct-only-reader-defuns', keyed by unit name.
   "The defuns of the unit NAME that keep direct branches (nil for most units)."
   (cdr (assoc name nelisp-standalone--direct-only-unit-defuns)))
 
+(defun nelisp-standalone--inline-import-reachable (source imports)
+  "The part of the inline IMPORTS that compiling SOURCE can read, for the key.
+The import pass looks definitions up by the name at a call head, in SOURCE or
+in a body it has already inlined, so only names reachable by symbol from
+SOURCE matter.  Every symbol counts (also quoted ones), which over-approximates:
+it can cost a miss, never a stale hit.  A definition no pass may inline
+\(private, or failing `nelisp-standalone--inline-body-ok-p') never has its body
+read, so only its head enters and its body is not followed.  Each library
+yields its reachable defuns in order and the private names among them."
+  (let ((defs (make-hash-table :test 'eq))
+        (private (make-hash-table :test 'eq))
+        (opaque (make-hash-table :test 'eq))
+        (seen (make-hash-table :test 'eq))
+        (todo (list source)))
+    (dolist (library imports)
+      (when (eq (car-safe library) :source)
+        (dolist (name (plist-get library :private)) (puthash name t private))))
+    (dolist (library imports)
+      (dolist (form (cdr (if (eq (car-safe library) :source)
+                             (plist-get library :source) library)))
+        (when (eq (car-safe form) 'defun)
+          (push form (gethash (cadr form) defs))
+          (unless (and (not (gethash (cadr form) private))
+                       (= (length form) 4)
+                       (nelisp-standalone--inline-body-ok-p (nth 3 form) (cadr form)))
+            (puthash form t opaque)))))
+    (while todo
+      (let ((x (pop todo)))
+        (cond ((consp x) (push (car x) todo) (push (cdr x) todo))
+              ((vectorp x) (dotimes (i (length x)) (push (aref x i) todo)))
+              ((and x (symbolp x) (not (gethash x seen)))
+               (puthash x t seen)
+               (dolist (form (gethash x defs))
+                 (unless (gethash form opaque) (push (nth 3 form) todo)))))))
+    (mapcar (lambda (library)
+              (let ((private nil) (forms nil))
+                (when (eq (car-safe library) :source)
+                  (dolist (name (plist-get library :private))
+                    (when (gethash name seen) (push name private))))
+                (dolist (form (cdr (if (eq (car-safe library) :source)
+                                       (plist-get library :source) library)))
+                  (when (and (eq (car-safe form) 'defun) (gethash (cadr form) seen))
+                    (push (if (gethash form opaque)
+                              (list 'defun (cadr form) (nth 2 form))
+                            form)
+                          forms)))
+                (list :private (nreverse private) :source (nreverse forms))))
+            imports)))
+
 (defun nelisp-standalone--unit-cache-key (source)
   "Content key for SOURCE: what is compiled, plus what compiles it.
 
@@ -4364,7 +4624,9 @@ can only make the key MORE discriminating -- a cache miss, never a wrong hit."
                                (prin1-to-string source)
                                (when (bound-and-true-p nelisp-standalone--inline-import-sources)
                                  (concat "\0imports="
-                                         (prin1-to-string nelisp-standalone--inline-import-sources)))))))
+                                         (prin1-to-string
+                                          (nelisp-standalone--inline-import-reachable
+                                           source nelisp-standalone--inline-import-sources))))))))
 
 ;; Doc 215 builtin word ABI, private-box coexistence for build-script defuns
 ;; whose OUT is the object they construct or a value they compute through
@@ -4530,11 +4792,34 @@ Idempotent: a defun whose F_w is already defined in SOURCE is left alone."
 The chunks (flag NELISP_STANDALONE_APPLYFN_CHUNKS) follow applyfn-reader.o,
 which is chunk 0.  A unit the build never reaches would make its child replay
 the whole build for nothing, so chunk names appear only when chunking is on."
-  (let ((k (nelisp-standalone-chunk-count)) (base nelisp-standalone--prewarm-units))
-    (if (<= k 1) base
-      (append (list (car base))
-              (cl-loop for i from 1 below k collect (nelisp-standalone-chunk-unit-name i))
-              (cdr base)))))
+  (let* ((k (nelisp-standalone-chunk-count))
+         (split nil)
+         (base (cl-loop for unit in nelisp-standalone--prewarm-units
+                        for n = (nelisp-standalone--split-count unit)
+                        if (> n 1)
+                        do (cl-loop for i from 1 below n
+                                    do (push (format "%s#%dof%d" unit i n) split))
+                        else collect unit)))
+    ;; Split parts keep their slots: they follow the first unit.
+    (append (list (car base))
+            (nreverse split)
+            (cl-loop for i from 1 below k collect (nelisp-standalone-chunk-unit-name i))
+            (cdr base))))
+
+(defun nelisp-standalone--split-started (unit)
+  "Number of parts UNIT was split into by the running build, or nil."
+  (cl-loop for entry in nelisp-standalone--prewarm-children
+           when (and (string-prefix-p (concat unit "#") (car entry))
+                     (string-match "of\\([0-9]+\\)\\'" (car entry)))
+           return (string-to-number (match-string 1 (car entry)))))
+
+(defun nelisp-standalone--split-cancel (unit)
+  "Stop the part children of UNIT: the build found the whole unit cached."
+  (dolist (entry (copy-sequence nelisp-standalone--prewarm-children))
+    (when (string-prefix-p (concat unit "#") (car entry))
+      (delete-process (nth 1 entry))
+      (setq nelisp-standalone--prewarm-children
+            (delq entry nelisp-standalone--prewarm-children)))))
 
 (defvar nelisp-standalone--prewarm-unit nil
   "In a prewarm child: the name of the one unit it compiles.")
@@ -4657,10 +4942,18 @@ directory tracks the tree rather than accumulating every key ever built."
          (_xinline (when (nelisp-standalone--xinline-enabled-p)
                      (nelisp-standalone--xinline-prepare)
                      (nelisp-standalone--xinline-register source)))
+         (unit-name name)
+         ;; "NAME#KofN" asks a child for part K of a split unit.
+         (part (and nelisp-standalone--prewarm-unit
+                    (string-match "\\`\\(.*\\)#\\([0-9]+\\)of\\([0-9]+\\)\\'"
+                                  nelisp-standalone--prewarm-unit)
+                    (list (match-string 1 nelisp-standalone--prewarm-unit)
+                          (string-to-number (match-string 2 nelisp-standalone--prewarm-unit))
+                          (string-to-number (match-string 3 nelisp-standalone--prewarm-unit)))))
          ;; A prewarm child (`nelisp-standalone--prewarm-child-main') only
          ;; replays the build up to its own unit: every other unit is a stub.
          (stub (and nelisp-standalone--prewarm-unit
-                    (not (equal name nelisp-standalone--prewarm-unit))))
+                    (not (equal name (if part (car part) nelisp-standalone--prewarm-unit)))))
          (target (and nelisp-standalone--prewarm-unit (not stub)))
          (_wait (unless nelisp-standalone--prewarm-unit
                   (nelisp-standalone--prewarm-wait name)))
@@ -4700,6 +4993,7 @@ directory tracks the tree rather than accumulating every key ever built."
      ((and target (car entry))
       (throw 'nelisp-standalone--prewarm-done cache))
      ((car entry)
+      (nelisp-standalone--split-cancel unit-name)
       ;; Mark the entry as recently used: tools/dev/nl-cache-gc.sh ages
       ;; entries by mtime, and a read does not move it.
       (nelisp-standalone-cachekey-touch cache)
@@ -4711,11 +5005,22 @@ directory tracks the tree rather than accumulating every key ever built."
         (cl-incf nelisp-standalone--build-trace-hits))
       (nelisp-standalone--build-trace-phase "cache-decode"
         (nelisp-standalone--unit-cache-decode (car (read-from-string (cdr entry))))))
+     ((and target part)
+      (nelisp-standalone--split-write
+       (format "%s.part%dof%d" cache (nth 1 part) (nth 2 part)) key
+       (nelisp-standalone--split-part
+        name source (cdr (assoc unit-name nelisp-standalone--split-units))
+        (nth 1 part) (nth 2 part)))
+      (throw 'nelisp-standalone--prewarm-done cache))
      (t
       (when nelisp-standalone--build-trace-path
         (cl-incf nelisp-standalone--build-trace-misses))
-      (let ((unit (nelisp-standalone--build-trace-phase "cache-compile"
-                    (nelisp-standalone--compile-to-unit name source))))
+      (let* ((parts (and (not target) (nelisp-standalone--split-started unit-name)))
+             (unit (nelisp-standalone--build-trace-phase "cache-compile"
+                     (if parts
+                         (nelisp-standalone--split-assemble
+                          unit-name name source cache key parts)
+                       (nelisp-standalone--compile-to-unit name source)))))
         ;; Self-verifying entry, written under a unique temp name and renamed:
         ;; a prewarm child, another build or another lane may write the same
         ;; entry, and a reader must never see a partly written file.
