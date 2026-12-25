@@ -40,11 +40,13 @@ on:
   schedule:
     - cron: '23 17 * * *'
 
-# gate-mutation trigger policy (owner decision 2026-12-25: related rows on
-# pull requests, every row once a night), computed by the `policy' step of the
+# gate-mutation trigger policy (owner decision 2026-12-25: related rows per
+# change, every row once a night), computed by the `policy' step of the
 # `mutation' job:
 #   - nightly schedule: full sweep of main;
-#   - push to main: no sweep (a reasoned GATE-SKIP);
+#   - push to main: the rows related to what the push changed (work goes into
+#     main without pull requests).  A push run cancelled by a newer push is
+#     not repeated; the nightly sweep covers it;
 #   - pull_request into main/master: the rows related to the diff;
 #   - pull_request into any other base: the same, only with the
 #     `gate-mutation' label;
@@ -1912,13 +1914,13 @@ jobs:
             echo "reason=$3" >> "$GITHUB_OUTPUT"
             echo "gate-mutation policy: run=$1 scope=$2 ($3)"
           }
-          # Owner decision 2026-12-25: related rows on pull requests, every
-          # row once a night.
+          # Owner decision 2026-12-25: related rows per change, every row once
+          # a night.
           case "$POLICY_EVENT" in
             schedule)
               decide true full 'nightly full sweep' ;;
             push)
-              decide false none 'push: no sweep; pull requests run the related rows and the nightly run does them all' ;;
+              decide true narrow 'push: rows related to the pushed change' ;;
             pull_request)
               case "$POLICY_BASE_REF" in
                 main|master)
@@ -1963,9 +1965,13 @@ jobs:
         shell: bash
         env:
           SELECT_SHARD: ${{ matrix.shard }}/12
+          # The commit main was at before a push; empty for a pull request.
+          SELECT_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: |
           git fetch --quiet origin main 2>/dev/null || git fetch --quiet origin master 2>/dev/null || true
-          for b in origin/main origin/master; do
+          # After a push origin/main is HEAD itself: never use it as the base.
+          # An unknown BEFORE leaves the sweep full.
+          for b in ${SELECT_BEFORE:-origin/main origin/master}; do
             if base=$(git merge-base HEAD "$b" 2>/dev/null); then
               # Also read by the sweep step.  No base: the sweep stays full.
               echo "NELISP_GATE_MUTATION_BASE=$base" >> "$GITHUB_ENV"
