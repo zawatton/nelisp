@@ -27,12 +27,26 @@
    (cons 'ja "\u3042\u3044 abc\u3093\u3001\u3002\u732b \u9b5a\u00e9\u00fb\u00fc\n\u30a2\uff21 1\uff12")
    (cons 'raw (concat "a" (string #x3fff80 #x3fffe9 #x3fffff) "b" (string #xe9 #x3042) "c" (string #x3fffe9) " "))
    (cons 'uni (unibyte-string ?a ?b #x80 #xe9 #xff ?\s ?1 #xa0 #xc0 ?z ?\n #x85 #xb5))
-   (cons 'uni-ascii (string-to-unibyte "abc 123\n xyz"))))
+   (cons 'uni-ascii (string-to-unibyte "abc 123\n xyz"))
+   ;; Syntax tables other than the standard one.
+   (cons 'elisp "(defun a-b (x) ; c\n  \"s\" `(,x . ?\\a))\u3042_w\u3001 'q\n")
+   (cons 'modtab "abc_a-b c\u3042\u3044.\u00e9 1\n-x_ \u3093aa\n")))
 
 (defun par-sc-buffer (kind text)
   (let ((b (generate-new-buffer " *par-sc*")))
     (with-current-buffer b
       (when (memq kind '(uni uni-ascii)) (set-buffer-multibyte nil))
+      (when (eq kind 'elisp) (emacs-lisp-mode))
+      (when (eq kind 'modtab)
+        (let ((table (make-syntax-table)))
+          (modify-syntax-entry ?a "." table)
+          (modify-syntax-entry ?_ "w" table)
+          (modify-syntax-entry ?- " " table)
+          (modify-syntax-entry ?\s "w" table)
+          (modify-syntax-entry ?. " " table)
+          (modify-syntax-entry ?\u3042 "." table)
+          (modify-syntax-entry ?\u00e9 " " table)
+          (set-syntax-table table)))
       (insert text)
       ;; Move the gap into the middle of the text.
       (goto-char (+ (point-min) (/ (buffer-size) 2)))
