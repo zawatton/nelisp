@@ -2,6 +2,9 @@
 (defvar ht-seed 12345)
 (defun ht-rand (n) (setq ht-seed (% (+ (* ht-seed 1103515245) 12345) 2147483648)) (% (/ ht-seed 65536) n))
 (define-hash-table-test 'ht-ci (lambda (a b) (string= (downcase a) (downcase b))) (lambda (a) (sxhash-equal (downcase a))))
+;; Fresh keys of a weak table live as long as the collector lets them; keep them.
+(defvar ht-keep nil)
+(defun ht-key (k) (push k ht-keep) k)
 (defun ht-out (x) (princ (format "%S\n" x)))
 (defun ht-dump (h) (let (l) (maphash (lambda (k v) (push (cons k v) l)) h) (nreverse l)))
 (defun ht-pool (test)
@@ -13,7 +16,7 @@
   (dolist (weak (if (eq test 'eql) '(nil) '(nil key)))
     (let* ((h (make-hash-table :test test :weakness weak)) (pool (ht-pool test)) (tr 0))
       (dotimes (i 3000)
-        (let ((k (if (and (eq test 'equal) (< (ht-rand 10) 5)) (number-to-string (ht-rand 200))
+        (let ((k (if (and (eq test 'equal) (< (ht-rand 10) 5)) (ht-key (number-to-string (ht-rand 200)))
                    (if (and (memq test '(eq eql)) (< (ht-rand 10) 5)) (ht-rand 300) (aref pool (ht-rand (length pool))))))
               (op (ht-rand 100)))
           (cond ((< op 45) (puthash k i h))

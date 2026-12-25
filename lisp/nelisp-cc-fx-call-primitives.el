@@ -5508,9 +5508,8 @@
                  (if (= own 1) 0 (ptr-write-u64 (- caps 6) (+ 8 (* 8 464)) canon))
                  1)))))))
     ;; 1 when the per-run state of PROGRAM-DATA's tables is ready in CAPS.
-    (defun nl_rx_tables_ready (env program-data caps)
+    (defun nl_rx_tables_read (env program-data caps)
       (seq
-       (nl_rx_unspill caps)
        (if (= (logand (m5_rx_w program-data 2) 524288) 0) 0
          (let* ((memo (nl_la_value env 9))
                 (kept (ptr-read-u64 (data-addr nl_smd_cache) 616)))
@@ -5532,6 +5531,14 @@
            (seq (ptr-write-u64 (data-addr nl_smd_cache) 608 0) 0)
          (if (= (logand (m5_rx_w program-data 2) 16384) 0) 1
            (nl_rx_category env program-data caps)))))
+    ;; Most programs name no table (flags 64, 16384 and 524288).
+    (defun nl_rx_tables_ready (env program-data caps)
+      (seq
+       (nl_rx_unspill caps)
+       (if (if (= (logand (heap-read-u32 program-data 8) 540736) 0)
+               (= (ptr-read-u64 (data-addr nl_smd_cache) 608) 0) 0)
+           1
+         (nl_rx_tables_read env program-data caps))))
     ;; 1 when a flag-64 program from cache entry CACHED (generation at element
     ;; 3, table at 4) was compiled for the table in force.
     (defun nl_rx_entry_syntax_ok (env cached pflags)
@@ -6496,7 +6503,7 @@
                               ;; whether the regexp has to be translated.
                               (program (if (if (and (= both 1) (= folded 7))
                                                (if (or (= program 0) (= program 3) (= program 7)) 0
-                                                 (/= (logand (m5_rx_w (nl_bi_strptr program) 2) 524288) 0))
+                                                 (/= (logand (heap-read-u32 (ptr-read-u64 (- program 4) 24) 8) 524288) 0))
                                              0)
                                            (nl_rx_table_program
                                             (nl_rxbuf_both_regexp regexp folded buffer env)

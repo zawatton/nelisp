@@ -1,6 +1,8 @@
 ;;; par-replrange.el --- replace-match in a buffer -*- lexical-binding: t; -*-
 ;; Parity of the ordinary replacement path and of every case that declines it.
 
+;; Not the locale's choice of quotes in error messages.
+(setq text-quoting-style 'curve)
 (defvar par-rr-log nil)
 ;; Differences from GNU that predate the ordinary-case path are left out:
 ;; markers after an empty match, and the separate case conversion records and

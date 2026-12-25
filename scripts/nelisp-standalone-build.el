@@ -86412,9 +86412,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
             (if (or (> start chars) (> lim chars) (< sb 0) (< lb 0)
                     (> (m5_rx_w pp 0) 1000)
                     (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
-                    (and (/= (logand pflags ,nelisp-rx-category-flag) 0) (< (nl_vector_length capw) 465))
-                    (and (/= (logand pflags 48) 0)
-                         (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
+                    (and (/= (logand pflags ,(logior nelisp-rx-category-flag 48)) 0)
+                         (< (nl_vector_length capw)
+                            (if (= (logand pflags 48) 0) 465 ,nelisp-rx-context-length)))) -2
               (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7) (/= (logand pflags 65536) 0))
                   -1
               (seq
@@ -86425,6 +86425,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                ;; test the header bits, and the scratch keeps stale words.
                ;; A nil canonical table (3) compares characters exactly.
                (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env) (ptr-write-u64 sc ,nelisp-rx-scratch-point-offset (m5_rx_point_byte r data huni 0 0 chars))
+               (if (= (logand pflags ,(logior nelisp-rx-canonical-flag nelisp-rx-category-flag)) 0)
+                   (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
                (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset
                                                              (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 3
                                                                (seq
@@ -86438,7 +86440,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-wide-offset (nl_vector_slot_word capw 463))
-                      (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset (nl_vector_slot_word capw 464))))
+                      (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset (nl_vector_slot_word capw 464)))))
                ;; At either edge the virtual subject is already one
                ;; contiguous segment. Reuse the string VM over that live
                ;; segment, without making a buffer snapshot.
