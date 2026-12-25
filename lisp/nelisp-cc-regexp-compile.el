@@ -26,6 +26,41 @@
 ;; 25 bounded(child,extra) 26 repeat(child,count)
 
 (require 'nelisp-regexp-native-layout)
+(require 'nelisp-stdlib-unicode)
+
+;; One word per record of the standard equivalence table: START (18 bits),
+;; END (18 bits), STEP minus 1 (1 bit) and DELTA biased by 2^19.  The word
+;; stays a fixnum in the host.
+(eval-and-compile
+  (defun nelisp-cc-regexp-compile--equiv-words ()
+    "Pack `nelisp--unicode-equivalence-ranges', which the Lisp compiler reads."
+    (let ((table nelisp--unicode-equivalence-ranges) (i 0) (words nil))
+      (while (< i (length table))
+        (let ((lo (aref table i)) (hi (aref table (+ i 1)))
+              (step (aref table (+ i 2))) (delta (aref table (+ i 3))))
+          (unless (and (memq step '(1 2)) (< (abs delta) 524288) (< hi 262144))
+            (error "equivalence record does not fit: %d" i))
+          (push (logior lo (ash hi 18) (ash (1- step) 36)
+                        (ash (+ delta 524288) 37))
+                words))
+        (setq i (+ i 4)))
+      (nreverse words)))
+  (defun nelisp-cc-regexp-compile--equiv-defuns ()
+    "Functions writing the packed records to B, in chunks of 64."
+    (let ((words (nelisp-cc-regexp-compile--equiv-words))
+          (at 0) (part 0) (defuns nil) (calls nil))
+      (while words
+        (let ((forms nil) (k 0))
+          (while (and words (< k 64))
+            (push `(ptr-write-u64 b ,(* at 8) ,(pop words)) forms)
+            (setq at (1+ at) k (1+ k)))
+          (let ((name (intern (format "nl_rxc_equiv_fill%d" part))))
+            (push `(defun ,name (b) (seq ,@(nreverse forms) 0)) defuns)
+            (push `(,name b) calls)
+            (setq part (1+ part)))))
+      (append (nreverse defuns)
+              (list `(defun nl_rxc_equiv_fill (b)
+                       (seq ,@(nreverse calls) ,at)))))))
 
 (defconst nelisp-cc-regexp-compile--source
   `(seq
@@ -373,6 +408,68 @@
     (defun nl_rxc_hasw (x k) (ptr-read-u64 (nl_rxc_f x k 8) 144))
     (defun nl_rxc_range_at (x map j o)
       (ptr-read-u64 (+ x (+ (nl_rxc_g x 200) (* (+ (ptr-read-u64 map 128) j) 16))) o))
+    ;; Standard case equivalents.  Write the START END STEP DELTA records to B
+    ;; and answer their number.
+    ,@(nelisp-cc-regexp-compile--equiv-defuns)
+    (defun nl_rxc_eq_lo (w) (logand w 262143))
+    (defun nl_rxc_eq_hi (w) (logand (sar w 18) 262143))
+    (defun nl_rxc_eq_step (w) (+ 1 (logand (sar w 36) 1)))
+    (defun nl_rxc_eq_delta (w) (- (logand (sar w 37) 1048575) 524288))
+    (defun nl_rxc_equiv_table (x)
+      (+ x (- (nl_rxc_arena_bytes (nl_rxc_g x 8)) 16384)))
+    ;; Load the records once per compilation.
+    (defun nl_rxc_equiv_ready (x)
+      (seq (if (= (nl_rxc_g x 216) 0)
+               (nl_rxc_p x 216 (nl_rxc_equiv_fill (nl_rxc_equiv_table x)))
+             0)
+           (nl_rxc_g x 216)))
+    ;; The next character of the equivalence cycle of C, or C itself.
+    (defun nl_rxc_next_equiv (x c)
+      (let* ((n (nl_rxc_equiv_ready x)) (tb (nl_rxc_equiv_table x))
+             (j 0) (ans c))
+        (seq (while (< j n)
+               (let* ((w (ptr-read-u64 tb (* j 8))) (lo (nl_rxc_eq_lo w)))
+                 (seq (if (if (>= c lo) (<= c (nl_rxc_eq_hi w)) 0)
+                          (let* ((step (nl_rxc_eq_step w)) (m lo))
+                            (seq (while (< m c) (setq m (+ m step)))
+                                 (if (= m c) (setq ans (+ c (nl_rxc_eq_delta w))) 0)
+                                 (setq j n)))
+                        0)
+                      (setq j (+ j 1)))))
+             ans)))
+    ;; Add the equivalents of the members LO..HI, ASCII images excepted (the
+    ;; matcher adds those) and, from ASCII members, any non-ASCII image.
+    (defun nl_rxc_images (x lo hi)
+      (let* ((n (nl_rxc_equiv_ready x)) (tb (nl_rxc_equiv_table x)) (j 0))
+        (while (< j n)
+          (let* ((w (ptr-read-u64 tb (* j 8))) (s (nl_rxc_eq_lo w))
+                 (e (nl_rxc_eq_hi w)) (step (nl_rxc_eq_step w))
+                 (delta (nl_rxc_eq_delta w)) (c s))
+            (seq
+             (if (if (<= s hi) (>= e lo) 0)
+                 (seq (while (< c lo) (setq c (+ c step)))
+                      (while (if (<= c e) (<= c hi) 0)
+                        (seq (if (if (>= c 128) (>= (+ c delta) 128) 0)
+                                 (nl_rxc_addr x (+ c delta) (+ c delta))
+                               0)
+                             (setq c (+ c step)))))
+               0)
+             (setq j (+ j 1)))))))
+    ;; Close the ranges of set node K under case equivalence.  Cycles have at
+    ;; most four members, so three rounds suffice.
+    (defun nl_rxc_close_ranges (x k)
+      (let* ((map (nl_rxc_f x k 8)) (start (ptr-read-u64 map 128))
+             (from start) (round 0))
+        (seq
+         (while (< round 3)
+           (let* ((end (nl_rxc_g x 208)) (j from))
+             (seq (while (< j end)
+                    (let* ((p (+ x (+ (nl_rxc_g x 200) (* j 16)))))
+                      (seq (nl_rxc_images x (ptr-read-u64 p 0) (ptr-read-u64 p 8))
+                           (setq j (+ j 1)))))
+                  (setq from end)
+                  (setq round (+ round 1)))))
+         (ptr-write-u64 map 136 (- (nl_rxc_g x 208) start)))))
     ;; The last character of the block without case partners in the standard
     ;; case table that holds C, or -1.
     (defun nl_rxc_uncased_end (c)
@@ -426,13 +523,16 @@
            (while (< j n)
              (let* ((lo (nl_rxc_range_at x map j 0)) (hi (nl_rxc_range_at x map j 8)))
                (seq (if (if (/= lo hi) 1 (> hi 1114111)) (setq single 0) 0)
-                    (if (if (>= hi 128) (< (nl_rxc_uncased_end (if (< lo 128) 128 lo)) hi) 0)
-                        (setq cased 1) 0)
+                    ;; Only single characters decide between the two forms.
+                    (if (if (/= fold 0) (if (= lo hi) (if (>= lo 128) (<= lo 1114111) 0) 0) 0)
+                        (if (/= (nl_rxc_next_equiv x lo) lo) (setq cased 1) 0)
+                      0)
                     (setq j (+ j 1)))))
-           (if (if (= single 1) (= (nl_rxc_neg x k) 0) 0)
-               (if (if (/= fold 0) (= cased 1) 0) 0 1)
+           (if (if (= single 1)
+                   (if (= (nl_rxc_neg x k) 0) (if (= fold 0) 1 (= cased 0)) 0) 0)
+               1
              (if (if (= n 1) (>= (nl_rxc_range_at x map 0 0) 4194176) 0) 2
-               (if (= fold 0) 3 (if (= cased 0) 3 0))))))))
+               3))))))
     (defun nl_rxc_gen_alts (x k)
       (let* ((map (nl_rxc_f x k 8)) (n (ptr-read-u64 map 136)) (j 0) (chain 0))
         (seq
@@ -486,11 +586,22 @@
                 (setq j (+ j 1))))
          (ptr-write-u64 map 128 total)
          (nl_rxc_fold_ranges x k)
+         (if (= (nl_rxc_cased x k) 1) (nl_rxc_close_ranges x k) 0)
          total)))
+    ;; 1 when a non-ASCII member of set node K may have a case partner.
+    (defun nl_rxc_cased (x k)
+      (let* ((map (nl_rxc_f x k 8)) (n (ptr-read-u64 map 136)) (j 0) (cased 0))
+        (seq
+         (while (< j n)
+           (let* ((lo (nl_rxc_range_at x map j 0)) (hi (nl_rxc_range_at x map j 8)))
+             (seq (if (if (>= hi 128) (< (nl_rxc_uncased_end (if (< lo 128) 128 lo)) hi) 0)
+                      (setq cased 1) 0)
+                  (setq j (+ j 1)))))
+         cased)))
     (defun nl_rxc_runs (x k)
       (let* ((map (nl_rxc_f x k 8)) (start (ptr-read-u64 map 128))
              (n (ptr-read-u64 map 136)) (total (nl_rxc_g x 208)) (j 0)
-             (b (+ x (+ (nl_rxc_g x 200) (+ (* (nl_rxc_g x 8) 32) 6400))))
+             (b (+ x (+ (nl_rxc_g x 200) (+ (* (nl_rxc_g x 8) 32) 137472))))
              (nb 0) (at 0) (runs 0) (last -2) (slot 0))
         (seq
          (if (/= (logand (nl_rxc_g x 48) 2) 0) (nl_rxc_widen x k) 0)
@@ -827,8 +938,41 @@
                   0)
               0)
             (seq (nl_rxc_p x 176 1) (nl_rxc_utf8 x c))
-          (seq (if (/= (logand (nl_rxc_g x 48) 2) 0) (nl_rxc_p x 136 1) 0)
-               (nl_rxc_emit2 x 34 c)))))
+          (if (nl_rxc_cycle_p x c) (nl_rxc_emit_cycle x c)
+            (if (nl_rxc_plain_cycle x c) (seq (nl_rxc_p x 176 1) (nl_rxc_utf8 x c))
+              (seq (if (/= (logand (nl_rxc_g x 48) 2) 0) (nl_rxc_p x 136 1) 0)
+                   (nl_rxc_emit2 x 34 c)))))))
+    ;; Whether the literal C is spelt as byte literals under folding: the
+    ;; standard cycle is known and C is a scalar value.
+    (defun nl_rxc_plain_cycle (x c)
+      (if (= (logand (nl_rxc_g x 48) 2) 0) 0
+        (if (/= (nl_rxc_g x 136) 0) 0
+          (if (> c 1114111) 0 (if (< c 55296) 1 (> c 57343))))))
+    (defun nl_rxc_cycle_p (x c)
+      (if (nl_rxc_plain_cycle x c) (/= (nl_rxc_next_equiv x c) c) 0))
+    ;; Member number I of the cycle that starts at C.
+    (defun nl_rxc_cycle_at (x c i)
+      (seq (while (> i 0)
+             (seq (setq c (nl_rxc_next_equiv x c)) (setq i (- i 1))))
+           c))
+    ;; The alternatives of the cycle of C, the last equivalent first.
+    (defun nl_rxc_emit_cycle (x c)
+      (let* ((other (nl_rxc_next_equiv x c)) (i 1) (chain 0))
+        (seq
+         (while (if (/= other c) (< i 32) 0)
+           (seq (setq other (nl_rxc_next_equiv x other)) (setq i (+ i 1))))
+         (setq i (- i 1))
+         (while (>= i 0)
+           (let* ((m (nl_rxc_cycle_at x c i)) (l (nl_rxc_g x 56)))
+             (seq (if (> i 0) (nl_rxc_emit3 x 10 (+ l 3) 0) 0)
+                  (nl_rxc_emit2 x (if (< m 128) 1 34) m)
+                  (if (> i 0)
+                      (seq (nl_rxc_emit2 x 11 chain)
+                           (setq chain (- (nl_rxc_g x 56) 1))
+                           (nl_rxc_patch x (+ l 2) (nl_rxc_g x 56)))
+                    0)
+                  (setq i (- i 1)))))
+         (nl_rxc_fixup x chain (nl_rxc_g x 56)))))
     (defun nl_rxc_utf8 (x c)
       (if (< c 2048)
           (seq (nl_rxc_emit2 x 1 (logior 192 (sar c 6)))
@@ -960,12 +1104,26 @@
     (defun nl_rxc_fill (fm)
       (let* ((c 0))
         (seq (while (< c 128) (seq (ptr-write-u8 fm c 1) (setq c (+ c 1)))) 0)))
+    ;; The ASCII members of the cycle of the wide literal C, in both cases.
+    (defun nl_rxc_first_cycle (x c fm)
+      (if (= (logand (nl_rxc_g x 48) 1) 0) (nl_rxc_fill fm)
+        (let* ((other (nl_rxc_next_equiv x c)) (steps 0))
+          (seq (while (if (/= other c) (< steps 32) 0)
+                 (seq (if (< other 128)
+                          (seq (ptr-write-u8 fm other 1)
+                               (if (= (nl_rxc_alpha other) 1)
+                                   (ptr-write-u8 fm (if (<= other 90) (+ other 32) (- other 32)) 1)
+                                 0))
+                        0)
+                      (setq other (nl_rxc_next_equiv x other))
+                      (setq steps (+ steps 1))))
+               (if (>= steps 32) (nl_rxc_fill fm) 0)))))
     (defun nl_rxc_first (x k fm)
       (let* ((tag (nl_rxc_f x k 0)) (a (nl_rxc_f x k 8)) (c 0))
         (if (= tag 1)
             (seq
              (if (>= a 128)
-                 (if (/= (logand (nl_rxc_g x 48) 2) 0) (nl_rxc_fill fm) 0)
+                 (if (/= (logand (nl_rxc_g x 48) 2) 0) (nl_rxc_first_cycle x a fm) 0)
                (seq (ptr-write-u8 fm a 1)
                     (if (if (/= (logand (nl_rxc_g x 48) 2) 0) (nl_rxc_alpha a) 0)
                         (ptr-write-u8 fm (if (<= a 90) (+ a 32) (- a 32)) 1)
@@ -1209,7 +1367,7 @@
     (defun nl_rxc_arena_bytes (len)
       (+ 4096 (+ (* (+ (* len 6) 16) 32)
                  (+ (* (+ (sar len 1) 1) 256)
-                    (+ (+ 262144 131072) (+ (* len 48) 12800))))))
+                    (+ (+ 262144 131072) (+ (* len 48) 322768))))))
     (defun nl_rxc_compile (src len flags x)
       (let* ((i 0)
              (nodes 4096)

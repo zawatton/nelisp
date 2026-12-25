@@ -4823,13 +4823,13 @@
           (nl_rxentry_ring_store (nl_la_value env 44) regexp 3 program folded buffer env))))
     ;; The compiler's arena, grown as needed and kept.
     (defun nl_rx_compile_arena (need)
-      (if (>= (ptr-read-u64 (data-addr nl_smd_cache) 680) need)
-          (ptr-read-u64 (data-addr nl_smd_cache) 672)
+      (if (>= (ptr-read-u64 (data-addr nl_smd_cache) 688) need)
+          (ptr-read-u64 (data-addr nl_smd_cache) 680)
         (let* ((size (if (< need 4194304) 4194304 need))
                (new (nl_os_alloc_chunk size)))
           (if (= new 0) 0
-            (seq (ptr-write-u64 (data-addr nl_smd_cache) 672 new)
-                 (ptr-write-u64 (data-addr nl_smd_cache) 680 size)
+            (seq (ptr-write-u64 (data-addr nl_smd_cache) 680 new)
+                 (ptr-write-u64 (data-addr nl_smd_cache) 688 size)
                  new)))))
     ;; A copy of string S, which holds LEN bytes.
     (defun nl_rx_compile_copy (s len)
