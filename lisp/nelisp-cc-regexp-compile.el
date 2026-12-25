@@ -798,7 +798,9 @@
     (defun nl_rxc_runmember (x k c)
       (if (nl_rxc_custom x) (nl_rxc_cmember x k c) (nl_rxc_wmember x k c)))
     (defun nl_rxc_mapbit (x k c)
-      (if (nl_rxc_custom x) (nl_rxc_cmember x k c) (nl_rxc_member x k c)))
+      ;; The map is indexed by the raw subject byte: under a custom table
+      ;; test its translation, as GNU does.
+      (if (nl_rxc_custom x) (nl_rxc_cmember x k (nl_rxc_canon x c)) (nl_rxc_member x k c)))
     (defun nl_rxc_emit_map (x k)
       (let* ((w 0))
         (seq (while (< w 32)

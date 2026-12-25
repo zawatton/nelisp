@@ -127,6 +127,13 @@
   (par-rxall1-run 're-search-forward regexp (point-min) nil t 2)
   (par-rxall1-run 're-search-backward regexp (point-max) nil t nil))
 
+;; GNU keeps a compiled pattern, with its fastmap, when a category table
+;; changes, so it answers from the old table until the pattern leaves its
+;; cache of 20 (regex-emacs.c, analyze_first).  NeLisp uses the current
+;; table; 40 other searches make GNU compile again.
+(defun par-rxall1-flush ()
+  (dotimes (i 40) (string-match (format "zz%d" i) "a")))
+
 (with-temp-buffer
   (insert "abc 日本語 ABC éé 123 かなカナ xyz\nq日q ")
   (let ((regexps '("\\cj" "\\cj+" "\\Cj+" "\\ca\\cj" "\\(\\cj+\\) \\(ABC\\)" "x\\cl" (format "\\c%c" 52)))
@@ -138,18 +145,24 @@
       (setcar (last regexps) (format "\\c%c" mnemonic))
       (dotimes (_ 3) (mapc #'par-rxall1-both regexps))
       (set-category-table table)
+      (par-rxall1-flush)
       (dotimes (_ 2) (mapc #'par-rxall1-both regexps))
       (modify-category-entry ?b mnemonic table)
+      (par-rxall1-flush)
       (mapc #'par-rxall1-both regexps)
       (modify-category-entry ?日 mnemonic table)
+      (par-rxall1-flush)
       (mapc #'par-rxall1-both regexps)
       (save-restriction
         (narrow-to-region 3 (- (point-max) 2))
         (dotimes (_ 2) (mapc #'par-rxall1-both regexps)))
       (modify-category-entry ?b mnemonic table t)
+      (par-rxall1-flush)
       (modify-category-entry ?日 mnemonic table t)
+      (par-rxall1-flush)
       (mapc #'par-rxall1-both regexps)
       (set-category-table (standard-category-table))
+      (par-rxall1-flush)
       (mapc #'par-rxall1-both regexps))
     (dolist (regexp regexps)
       (dolist (subject '("zz 日本 ABC" "plain"))

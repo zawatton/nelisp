@@ -85226,8 +85226,14 @@ retains the checkout default. Application outputs still go to OUTPUT."
                       (if (= huni 1) (+ (* (+ b 4194048) 8) 1)
                         (if (< b 192) 0 (nl_gb_dec tp pos lim))))))
           (if (= dec 0) 0
-            (let* ((bit (if (< dec 0) -2
-                          (m5_rx_cat_bit sc (sar dec 3) (m5_rx_w pp (+ pc 1))))))
+            ;; GNU tests the category of the translated character under a
+            ;; custom case table.
+            (let* ((c (if (< dec 0) -2
+                        (if (= (logand (m5_rx_w pp 2) ,nelisp-rx-canonical-flag) 0) (sar dec 3)
+                          (nk_chars_fold (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset) (sar dec 3)
+                                         (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)))))
+                   (bit (if (< c 0) -2
+                          (m5_rx_cat_bit sc c (m5_rx_w pp (+ pc 1))))))
               (if (< bit 0) -2
                 (if (= bit (m5_rx_w pp (+ pc 2))) 0 (logand dec 7))))))))
     ;; GNU filters starts through the live canonical case table. In
