@@ -6,6 +6,7 @@
 ;; The nlre- names support host differential tests; standalone installs aliases.
 
 (declare-function nelisp--rx-exec "ext:nelisp-runtime")
+(declare-function nelisp-casetab--get-extra-slot "nelisp-stdlib-casetab" (table slot))
 
 (declare-function nelisp--string-search-chars "ext:nelisp-runtime")
 

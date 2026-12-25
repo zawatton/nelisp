@@ -376,7 +376,7 @@
 # 1972 -> 1973 excess noted above) and +3 from b00e9036e (the in-loop setcar/setcdr/nreverse/
 # nconc arms of `wf_bytecode_w_fast_run' and `wf_bytecode_w_get_fast', the 1972 -> 1975 entry
 # above).  Counts measured per commit with `make unsafe-inventory' (2581 -> 2582 -> 2585).
-unsafe-call 8522
+unsafe-call 8523
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -665,7 +665,9 @@ pinned-kernel-call scripts/nelisp-gc-pause-growth.el 2
 # bound it answers "too big").  The matcher part: category, case and syntax context words of the capture vector
 # (length checked before use) and of the scratch area, whose size every entry checks, the saved context of
 # patterns with more than 101 groups, and the native signal of compile errors.
-pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 102
+# 2026-12-26 (r187): 102 -> 103, reviewed.  One read of the 128 case bytes behind the syntax codes, C < 128; the arena
+# reserves 256 bytes for both tables.
+pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 103
 pinned-kernel-call scripts/nelisp-standalone-build.el 7154
 # 2026-12-25 (r185): new, reviewed.  The word entry of the variable lookup reads back the out word it reserved
 # in its own frame, only when the shared lookup reported success.
