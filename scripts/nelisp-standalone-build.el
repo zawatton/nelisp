@@ -1092,9 +1092,19 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
 (defconst nelisp-standalone--fx-dependency-multiplier #x13c6ef372fe94f83
   "Golden-ratio multiplier rounded to eighths for aligned byte addresses.")
 
-(defconst nelisp-standalone--smd-cache-bytes 624
+(defconst nelisp-standalone--smd-cache-words
+  '((row-canon . 616) (string-properties . 624) (syn-key . 632) (maps-table . 640)
+    (maps-epoch . 648) (maps-caps . 656) (spaces-prepare . 664))
+  "Offsets of the words of `nl_smd_cache' above the older fixed ones (up to 608).")
+
+(defconst nelisp-standalone--smd-cache-bytes 672
   "Size of `nl_smd_cache'.  The symbol placed after it uses the same constant,
 so a lane that grows the cache cannot leave the next one overlapping it.")
+
+(dolist (word nelisp-standalone--smd-cache-words)
+  (unless (and (> (cdr word) 608)
+               (<= (+ (cdr word) 8) nelisp-standalone--smd-cache-bytes))
+    (error "nl_smd_cache word %s is outside the block" (car word))))
 
 (defun nelisp-standalone--driver-bss-size ()
   "Return driver BSS size including roots, loader state and catch head."
@@ -84786,7 +84796,27 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; zero-based character offset. No allocation or callbacks. Stores the
     ;; bounds [START, END) of the interval that answered at SC + 0 and 8, an
     ;; empty range when POS is outside the tree.
-    (defun nl_interval_plist_at (root pos sc)
+;; Identity lookup in the eq hash TABLE; nil when absent.
+    (defun nl_rx_table_get (table key)
+      (let* ((mode (nl_ht_test_mode table)))
+        (seq (nl_ht_identity_sync table)
+             (let* ((i (nl_ht_find_index table key (nl_ht_hash key mode) mode)))
+               (if (< i 0) 3 (nl_ht_entry_value table (+ i 1)))))))
+    ;; The `syntax-table' entry of `default-text-properties', or nil.
+    (defun nl_rx_default_syntax (plist) (nl_pl_get_w plist 'syntax-table))
+    ;; The other names `char-property-alias-alist' gives `syntax-table'.
+    (defun nl_rx_syntax_aliases (alist)
+      (let* ((tail alist) (answer 3) (budget 1000))
+        (seq
+         (while (and (= answer 3) (= (nl_val_tag tail) 7) (> budget 0))
+           (let* ((entry (nl_cons_car_word tail)))
+             (seq (if (= (nl_val_tag entry) 7)
+                      (if (= (bf_eq2 (nl_cons_car_ptr entry) 'syntax-table) 1)
+                          (setq answer (nl_cons_cdr_word entry)) 0) 0)
+                  (setq tail (nl_cons_cdr_word tail))
+                  (setq budget (- budget 1)))))
+         answer)))
+        (defun nl_interval_plist_at (root pos sc)
       (let* ((node root) (rel pos) (answer 3) (done 0) (start 0) (end 1099511627776))
         (seq
          (if (= (nl_val_tag node) 8) (setq end 0) 0)
@@ -84832,6 +84862,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                     (let* ((entry (nl_pl_entry env category 0)))
                       (if (> entry 0)
                           (setq value (nl_pl_get_w (nl_pl_read entry) 'syntax-table)) 0)) 0)
+                (let* ((alias (ptr-read-u64 sc 24)) (left 100))
+                  (while (and (= (nl_val_tag value) 0) (= (nl_val_tag alias) 7) (> left 0))
+                    (seq (setq value (nl_pl_get_w plist (nl_cons_car_word alias)))
+                         (setq alias (nl_cons_cdr_word alias))
+                         (setq left (- left 1)))))
                 (if (= (nl_val_tag value) 0)
                     (setq value defaults) 0)) 0)
            (ptr-write-u64 sc 16 value)
@@ -84878,7 +84913,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
              ;; Syntax context extension: DEFAULT and immediate ASCII code cache.
              (syntax-default-slot 4) (syntax-codes-slot 5) (syntax-generation-slot 6))
         (if (= state -3) base
-          (let* ((character pos))
+          (let* ((character (if (= huni 1) (+ pos (ptr-read-u64 sc ,(+ nelisp-rx-scratch-interval-offset 32))) pos)))
             (seq
              (if (= huni 1) 0
                (let* ((previous (nl_word_payload (nl_vector_slot_word state 1)))
@@ -84913,6 +84948,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
        ;; An empty interval: `nl_syntax_override_at' reads it again.
        (ptr-write-u64 sc ,(+ nelisp-rx-scratch-interval-offset 8) 0)
        (ptr-write-u64 sc ,nelisp-rx-scratch-interval-offset 0)
+       ;; Alias names at +24, then the character index of the subject's start.
+       (ptr-write-u64 sc ,(+ nelisp-rx-scratch-interval-offset 24)
+                      (if (= (nl_val_tag context) 8)
+                          (if (>= (nl_vector_length context) 10) (nl_vector_slot_word context 9) 3)
+                        3))
+       (ptr-write-u64 sc ,(+ nelisp-rx-scratch-interval-offset 32) 0)
        (ptr-write-u64 sc ,(+ nelisp-rx-scratch-decline-opcode-offset 8) 0)
        (ptr-write-u64 sc ,(+ nelisp-rx-scratch-decline-opcode-offset 16) 0)
        (ptr-write-u64 sc ,(+ nelisp-rx-scratch-decline-opcode-offset 24) 0)
@@ -85346,7 +85387,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                               (e (ptr-read-u64 (+ rb (* (+ (* 2 g) 1) 8)) 0)))
                                          (if (< s 0) (setq failing 1)
                                            (if (< e 0) (setq failing 1)
-                                             (if (< e s) (setq res -2)
+                                             (if (< e s) (setq failing 1)
                                                (if (and (= fold 0) (> (+ pos (- e s)) lim)) (setq failing 1)
                                                  (let* ((prepared (/= (logand (m5_rx_w pp 2) 147456) 0))
                                                         (st (m5_rx_bref tp s pos (- e s)
@@ -85646,7 +85687,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
                  (m5_rx_category_words pflags capw sc)
                  (if (= (logand pflags 48) 0) 0
-                   (m5_rx_syntax_seed -3 sb start sc))
+                   (seq (m5_rx_syntax_seed (nl_vector_slot_word capw ,nelisp-rx-context-syntax-state-slot)
+                                            sb (+ cb start) sc)
+                        (ptr-write-u64 sc ,(+ nelisp-rx-scratch-interval-offset 32) cb)))
                  (if (or (<= gap bb) (>= gap eb))
                      (m5_rx_scan pp (+ data (if (<= gap bb) (+ size bb) bb)) rb start sb rb
                                  flags capw sc -1 0 0 runi)
@@ -85704,7 +85747,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
                  (m5_rx_category_words pflags capw sc)
                  (if (= (logand pflags 48) 0) 0
-                   (m5_rx_syntax_seed -3 sb start sc))
+                   (seq (m5_rx_syntax_seed (nl_vector_slot_word capw ,nelisp-rx-context-syntax-state-slot)
+                                            sb (+ cb start) sc)
+                        (ptr-write-u64 sc ,(+ nelisp-rx-scratch-interval-offset 32) cb)))
                  (if (or (<= gap bb) (>= gap eb))
                      (m5_rx_scan pp (+ data (if (<= gap bb) (+ size bb) bb)) rb start sb
                                  (if (< lower 0) lb sb) flags capw sc lower 0 0 runi)

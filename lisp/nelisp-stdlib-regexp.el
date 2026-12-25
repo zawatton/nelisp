@@ -4482,6 +4482,15 @@ and lower classes need translation in the matcher, so they decline."
           (puthash (aref entry 1) entry nlre--nat-canon-cache)))
       (setq nlre--nat-canon-last entry))))
 
+;; Called by the native leaves to prime a `search-spaces-regexp' row.
+(defun nlre--nat-spaces-prepare (regexp fold)
+  "Compile REGEXP with its space runs replaced, or return nil."
+  (let ((pattern (nlre--expand-search-spaces regexp search-spaces-regexp))
+        (search-spaces-regexp nil)
+        (nlre--nat-allow-syn t)
+        (nlre--nat-allow-cls t))
+    (nlre--nat-compile pattern fold)))
+
 ;; A folded multibyte pattern has its own programs while the current case
 ;; table is the standard one.  A repeated search
 ;; whose program holds under every case table returns before that test.
@@ -5009,9 +5018,10 @@ Only syntax atoms and assertions need the live interval lookup."
 (defconst nlre--nat-syntax-no-limit (ash 1 40))
 
 (defvar nlre--nat-syntax-state
-  (vector nil 0 0 nil nil (make-vector 128 nil) 0 nlre--nat-syntax-no-limit nil)
+  (vector nil 0 0 nil nil (make-vector 128 nil) 0 nlre--nat-syntax-no-limit nil nil)
   "Native syntax context:
-[ROOT LAST-BYTE LAST-CHARACTER TABLE DEFAULT ASCII-CODES GENERATION DONE ASKED].
+[ROOT LAST-BYTE LAST-CHARACTER TABLE DEFAULT ASCII-CODES GENERATION DONE ASKED
+ALIASES].
 The two cursor fields hold tagged fixnums and are reset for each subject.
 DONE is the first character index whose syntax is not known yet; the matcher
 stores in ASKED a position at or beyond it that it needed.  Only

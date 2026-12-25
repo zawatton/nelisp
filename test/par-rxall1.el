@@ -267,5 +267,88 @@
             (terpri)))))))
 
 ;; Calls the native leaves declined and Lisp answered (none allowed).
+;; Worker 5: one case per closed path.
+(defun par-rxall1-w5 (tag &rest values) (prin1 (cons tag values)) (terpri))
+(dotimes (round 3)
+  ;; 1: string searches with syntax programs and syntax-table properties.
+  (let ((s (copy-sequence "ab.cd ef.gh 日本.x"))
+        (parse-sexp-lookup-properties t))
+    (put-text-property 2 3 'syntax-table '(2) s)
+    (par-rxall1-w5 'string-prop round (string-match "\\w+" s) (match-data)
+                   (string-match "\\_<ef\\b" s) (string-match "\\sw\\s.x" s))
+    (let ((char-property-alias-alist '((syntax-table other))))
+      (put-text-property 8 9 'other '(2) s)
+      (par-rxall1-w5 'string-alias (string-match "\\<ef\\w+" s) (match-data)))
+    (let ((default-text-properties '(syntax-table (2))))
+      (par-rxall1-w5 'string-default (string-match "\\w+" s) (match-data))))
+  ;; 2: a changed and a switched syntax table.
+  (with-temp-buffer
+    (let ((table (make-syntax-table)))
+      (insert "ab-cd ef")
+      (dolist (class '("w" "." "_"))
+        (set-syntax-table table)
+        (modify-syntax-entry ?- class table)
+        (goto-char 1)
+        (par-rxall1-w5 'table class (re-search-forward "\\w+" nil t) (match-data t)
+                       (string-match "\\_<cd" "ab-cd"))
+        (set-syntax-table (standard-syntax-table))
+        (goto-char 1)
+        (par-rxall1-w5 'switched (re-search-forward "\\w+" nil t)))))
+  ;; 3: narrowed buffer with syntax properties and overlays.
+  (with-temp-buffer
+    (insert "xx ab.cd 日本.ef gh")
+    (put-text-property 6 7 'syntax-table '(2))
+    (put-text-property 12 13 'syntax-table '(2))
+    (make-overlay 2 8)
+    (let ((parse-sexp-lookup-properties t))
+      (dolist (edges '((1 18) (4 16) (5 14)))
+        (save-restriction
+          (narrow-to-region (car edges) (min (cadr edges) (point-max)))
+          (goto-char (point-min))
+          (par-rxall1-w5 'narrow edges (re-search-forward "\\w+\\b" nil t) (match-string 0)
+                         (re-search-forward "\\_<\\w+" nil t) (match-string 0))
+          (goto-char (point-max))
+          (par-rxall1-w5 'narrow-back (re-search-backward "\\<\\w" nil t))
+          (goto-char (point-min))
+          (par-rxall1-w5 'narrow-looking (looking-at "\\w+") (match-data t))))))
+  ;; 4: search-spaces-regexp.
+  (let ((search-spaces-regexp "[ \t\n]+"))
+    (with-temp-buffer
+      (insert "a \t b  c a b")
+      (goto-char 1)
+      (par-rxall1-w5 'spaces (re-search-forward "a b" nil t) (re-search-forward "a b" nil t)
+                     (string-match "b c" "a b \n c") (match-data)
+                     (string-match "[ ] +" "a   b") (match-data))))
+  ;; 5: a custom case table with back references, used from two buffers.
+  (let ((table (copy-case-table (standard-case-table))))
+    (set-case-syntax-pair ?Q ?Z table)
+    (let ((one (generate-new-buffer "one")) (two (generate-new-buffer "two"))
+          (case-fold-search t))
+      (dolist (b (list one two one two one))
+        (with-current-buffer b
+          (set-case-table table)
+          (erase-buffer)
+          (insert "qz xx")
+          (goto-char 1)
+          (par-rxall1-w5 'canon (re-search-forward "\\(q\\)\\1" nil t) (match-data t))))
+      (kill-buffer one)
+      (kill-buffer two)))
+  ;; 6: looking-at under case folding with a letterless expression.
+  (with-temp-buffer
+    (insert "12 ((")
+    (let ((case-fold-search t))
+      (goto-char 1)
+      (par-rxall1-w5 'letterless (looking-at "[0-9]+ ((") (match-data t))))
+  ;; 7: watched match state.
+  (when (boundp 'nlre--last-caps) (ignore))
+  (par-rxall1-w5 'state (string-match "b+" "abbb") (match-data))
+  ;; 8: back references under repetition and backtracking.
+  (par-rxall1-w5 'backref
+                 (string-match "\\(?:\\(a\\)\\|b\\)*\\1c" "abac") (match-data)
+                 (string-match "\\(a*\\)\\(?:b\\1\\)+$" "aabaabaa") (match-data)))
+(add-variable-watcher 'nlre--last-caps #'ignore)
+(par-rxall1-w5 'watched (string-match "b+" "abbb") (match-data))
+(remove-variable-watcher 'nlre--last-caps #'ignore)
+
 (prin1 (list 'lisp-route (if (fboundp 'nelisp--debug-switch) (nelisp--debug-switch 87) 0)))
 (terpri)
