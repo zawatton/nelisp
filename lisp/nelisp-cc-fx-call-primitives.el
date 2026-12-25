@@ -6275,7 +6275,10 @@
     ;; ASCII itself, so only the Latin-1 pairs need a set; a custom table
     ;; CANON lists every byte with the same image.
     (defun nl_rx_low_char (out o b folded canon env)
-      (if (if (= folded 7) (if (= (nl_val_tag canon) 9) (/= b 94) 0) 0)
+      ;; CANON is 0 under the standard fold.
+      (if (if (= folded 7)
+              (if (/= canon 0) (if (= (nl_val_tag canon) 9) (/= b 94) 0) 0)
+            0)
           (let* ((want (nk_chars_fold canon b env)) (k 0))
             (seq
              (setq o (nl_rx_low_put out o 91))
