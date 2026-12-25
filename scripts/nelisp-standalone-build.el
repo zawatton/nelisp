@@ -85256,14 +85256,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
                       (if (= huni 1) (+ (* (+ b 4194048) 8) 1)
                         (if (< b 192) 0 (nl_gb_dec tp pos lim))))))
           (if (= dec 0) 0
-            ;; GNU tests the category of the translated character under a
-            ;; custom case table.
-            (let* ((c (if (< dec 0) -2
-                        (if (= (logand (m5_rx_w pp 2) ,nelisp-rx-canonical-flag) 0) (sar dec 3)
-                          (nk_chars_fold (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset) (sar dec 3)
-                                         (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)))))
-                   (bit (if (< c 0) -2
-                          (m5_rx_cat_bit sc c (m5_rx_w pp (+ pc 1))))))
+            ;; GNU matches the category of the character itself, whatever the
+            ;; case table; only the start filter sees the translation.
+            (let* ((bit (if (< dec 0) -2
+                          (m5_rx_cat_bit sc (sar dec 3) (m5_rx_w pp (+ pc 1))))))
               (if (< bit 0) -2
                 (if (= bit (m5_rx_w pp (+ pc 2))) 0 (logand dec 7))))))))
     ;; GNU filters starts through the live canonical case table. In
@@ -85287,13 +85283,18 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (dec (if (or (< b 128) (= huni 1)) (+ (* b 8) 1)
                     (nl_gb_dec tp pos lim)))
              (c (sar dec 3))
-             (folded (if (= (logand (m5_rx_w pp 2) 4) 0) c (m5_rx_cat_fold sc c))))
+             (custom (if (= (logand (m5_rx_w pp 2) ,nelisp-rx-canonical-flag) 0) 0 1))
+             (folded (if (= (logand (m5_rx_w pp 2) 4) 0) c
+                       (if (= custom 1)
+                           (nk_chars_fold (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset) c
+                                          (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))
+                         (m5_rx_cat_fold sc c)))))
         (if (and (= huni 1) (>= b 128))
             (if (and (>= b 192) (<= b 248)) 1
               (let* ((bit (m5_rx_cat_bit sc b (m5_rx_w pp (+ pc 1)))))
                 (if (< bit 0) -2 (if (= bit (m5_rx_w pp (+ pc 2))) 0 1))))
         (if (< folded 0) -2
-          (if (or (< dec 0) (>= folded 128)) 1
+          (if (or (< dec 0) (and (= custom 0) (>= folded 128))) 1
             (let* ((bit (m5_rx_cat_bit sc folded (m5_rx_w pp (+ pc 1)))))
               (if (< bit 0) -2 (if (= bit (m5_rx_w pp (+ pc 2))) 0 1))))))))
     ;; Unicode SET (32): count, 128 ASCII membership bytes, then u32 range pairs.
