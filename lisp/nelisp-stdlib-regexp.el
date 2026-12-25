@@ -4283,8 +4283,10 @@ loop that searches and then checks the match needs both.")
 (defvar nlre--nat-string-last-fold nil
   "The last folded string regexp snapshot and its compiled answer.")
 
-(defvar nlre--entry-string-ring (vector 0 nil nil nil nil)
-  "Most recent slot followed by four compiled string regexp entries.")
+(defvar nlre--entry-string-ring (make-vector 3073 nil)
+  "Compiled string regexp rows of the native `string-match' entry.
+Slot 0 holds a regexp the entry asks Lisp to compile.  Slots 1 to 2048 are
+two-way sets indexed by the regexp object, the rest is indexed by content.")
 
 (defvar nlre--entry-buffer-ring (vector 0 nil nil nil nil)
   "Most recent slot followed by four compiled buffer search entries.")
@@ -8476,6 +8478,16 @@ The empty regexp, which the native matcher declines, matches at START."
                                            (nlre--syntax-properties-needed-p regexp))))
       (nlre-string-match-lisp regexp string start))))
 
+(defun nlre--entry-compile (re fold)
+  "Publish the program of RE for the native entry, which asked for it.
+The quick paths answer some regexps without compiling them."
+  (aset nlre--entry-string-ring 0 nil)
+  (when nlre--nat-have
+    (nlre--nat-program re fold nil)
+    (if fold
+        (setq nlre--nat-string-last-fold nlre--nat-last)
+      (setq nlre--nat-string-last nlre--nat-last))))
+
 (defun nlre--string-match-entry (re s &optional start inhibit-modify)
   (setq inhibit-modify (or inhibit-modify inhibit-changing-match-data))
   (unless (stringp re) (signal 'wrong-type-argument (list 'stringp re)))
@@ -8495,6 +8507,8 @@ The empty regexp, which the native matcher declines, matches at START."
               (aset nlre--nat-caps 1 (logand quick #x7fffffff)))
             (when (and quick (not (eq quick nlre--last-caps)))
               (setq nlre--last-caps quick)))
+          (when (eq re (aref nlre--entry-string-ring 0))
+            (nlre--entry-compile re fold))
           (or position (and quick 0)))
       (when start
         (unless (fixnump start)
@@ -8530,8 +8544,11 @@ it does not bounce through `nlre--string-match-entry'."
                                        (eq (aref re 1) ?`)))))
                     t (nlre--sm-quick re s))))
     (if (not (eq quick t))
-        (cond ((fixnump quick) (ash quick -31))
-              (quick 0))
+        (progn
+          (when (eq re (aref nlre--entry-string-ring 0))
+            (nlre--entry-compile re fold))
+          (cond ((fixnump quick) (ash quick -31))
+                (quick 0)))
       (when start
         (unless (fixnump start)
           (signal 'wrong-type-argument (list 'fixnump start)))

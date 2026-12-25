@@ -132,6 +132,7 @@ count-lines
 nelisp--copy-char-table
 nelisp--char-table-extra-count
 nlre--string-match-entry
+nlre--entry-compile
 nlre--string-match-p-entry
 nlre--looking-at-p-entry
 nlre--entry-context-read
