@@ -1,11 +1,21 @@
-;;; par-rx-class-wide.el --- sets of classes and wide members -*- lexical-binding: t; -*-
-(defun cw-c (n) (if (fboundp 'nelisp--debug-switch) (nelisp--debug-switch n) 0))
-(let ((case-fold-search nil))
-(dolist (re (list "[[:unibyte:]A日]+" "[[:unibyte:]日]" "[[:unibyte:]]" "[[:ascii:]日]" "[[:nonascii:]日]" "[[:nonascii:]]" "[[:multibyte:]日]" "[^[:nonascii:]é]" "[^[:unibyte:]é]" "[[:digit:]日]" "[[:cntrl:]日]" "[[:xdigit:]日]" "[^[:ascii:]日]" "[^[:multibyte:]日]"))
- (let ((a (cw-c 87)) (b (cw-c 88)) (r nil))
-  (dolist (c (list ?a ?é #xff #x80 ?ā ?日 ?本 #x3fff80 #x3fffff)) (push (if (string-match re (string c)) 1 0) r))
-  (dolist (c '(?a #x80 #xe9 #xff)) (push (if (string-match re (unibyte-string c)) 1 0) r))
-  (with-temp-buffer (insert "aé日" (string #x3fff80 #x3fffff)) (goto-char (point-max)) (push (re-search-backward re nil t) r))
-  (with-temp-buffer (set-buffer-multibyte nil) (insert (unibyte-string ?a #x80 #xe9 #xff)) (goto-char (point-max)) (push (re-search-backward re nil t) r))
-  (prin1 (list re (nreverse r) )) (princ (format " %s" (list (- (cw-c 87) a) (- (cw-c 88) b)))) (terpri))))
-t
+;;; -*- lexical-binding: t -*-
+;; Every class under case tables with wide images, in unibyte and multibyte text.
+(defun al-table (pair) (let ((table (copy-case-table (standard-case-table)))) (set-case-syntax-pair (car pair) (cdr pair) table) table))
+(dolist (pair '((?X . ?か) (?B . #xe9) (?I . ?ı) (?İ . ?i) (?1 . ?か) (?\s . ?日) (?É . ?e) (?あ . ?q)))
+  (let ((table (al-table pair)))
+   (dolist (kind '(ub ubm mb))
+    (with-temp-buffer
+     (when (eq kind 'ub) (set-buffer-multibyte nil)) (set-case-table table)
+     (let* ((lo (cdr pair)) (a (if (< (car pair) 128) (car pair) lo)) (b (if (< (car pair) 128) (if (<= ?A a ?Z) (+ a 32) a) lo))
+            (chars (delete-dups (list a b ?k ?K ?5 ?_ ?\s ?\n))) (case-fold-search t))
+      (when (eq kind 'mb) (setq chars (append chars (list (car pair) lo ?é ?日 ?ア))))
+      (dolist (neg '("" "^"))
+       (dolist (body (append (mapcar (lambda (n) (format "[:%s:]" n)) '(alpha alnum digit xdigit lower upper space punct word blank cntrl graph print ascii unibyte)) (list "k" "a-z" "A-Z" "0-9" (string a) (string a b) (concat "[:upper:]" (string a)) (concat "[:digit:]" (string a)) "k[:lower:]" "é[:upper:]" "日[:digit:]" "あ-ん")))
+        (dolist (post '("" "+k" "*k" "\\|k"))
+         (dotimes (i 25) (string-match (format "fl-%d" i) ""))
+         (let ((re (concat "[" neg body "]" post)) r)
+          (dolist (c chars)
+           (let ((s (if (eq kind 'mb) (string-to-multibyte (string c ?k)) (string c ?k))))
+            (push (condition-case e (string-match re s) (error (car e))) r)
+            (erase-buffer) (insert s) (goto-char 1) (push (looking-at re) r)))
+          (prin1 (list pair kind re (nreverse r))) (terpri))))))))))

@@ -85635,7 +85635,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (if (= hit 0)
                  (setq hit (m5_rx_uclass_posix pp v (- mask (logand mask 24)) 0 sm sc)) 0)
              (if (if (= hit 0) (/= (logand mask 24) 0) 0)
-                 (setq hit (m5_rx_uclass_posix pp c 24 1 sm sc)) 0)
+                 (setq hit (if (= image -3)
+                                   ;; GNU's bitmap: the exact class.
+                                   (m5_rx_uclass_posix pp c (logand mask 24) 0 sm sc)
+                                 (m5_rx_uclass_posix pp c 24 1 sm sc))) 0)
              (if (< hit 0) -2 (if (= hit (m5_rx_w pp (+ pc 3))) 0 width)))))))
     (defun m5_rx_uclass (pp pc tp pos lim huni sm sc)
       (if (>= pos lim) 0
@@ -87069,8 +87072,6 @@ retains the checkout default. Application outputs still go to OUTPUT."
 				  (setq pc (+ pc 1)))
 				 ((= op 23) (setq pc (+ pc 3)))
 				 ((= op 14) (setq answer 1))
-                                 ;; The point assertion: GNU looks past it.
-                                 ((and (= raw 1) (= op 39)) (setq pc (+ pc 1)))
                                  ((= op 35)
                                   (if (if (< byte 128)
                                           (heap-read-u8 pp (+ (* (+ pc 3) 4) byte))
@@ -87103,13 +87104,24 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                          (seq (ptr-write-u64 stack (* sp 8) next)
                                               (setq sp (+ sp 1))) 0)
                                      (setq pc (if (= (m5_rx_w pp (+ pc 2)) 0) next atom)))))
-                                 ((= op 34)
-                                  (if (or (and (>= byte 192) (<= byte 248))
+                                 ((and (= raw 1) (= op 34))
+				  ;; A literal is stored translated.  Test its flag
+				  ;; first: a flagged word is no character.
+				  (let* ((literal (m5_rx_w pp (+ pc 1))))
+				    (if (or (>= literal 1073741824) (= literal byte)
+					    (= literal (nk_chars_fold (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset) byte
+								      (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))))
+					(setq answer 1) (setq pc -1))))
+				 ;; GNU's map holds every byte for a category.
+				 ((and (= raw 1) (or (= op 30) (= op 31))) (setq answer 1))
+				 ((= op 34)
+                                  (if (or ;; An untranslated literal (tested before the
+					   ;; fold, which takes characters only): let
+					   ;; the matcher decide.
+					   (>= (m5_rx_w pp (+ pc 1)) 1073741824)
+					   (and (>= byte 192) (<= byte 248))
                                           (= (m5_rx_cat_fold sc (if (< byte 128) byte (+ byte 4194048)))
-                                             (m5_rx_cat_fold sc (m5_rx_w pp (+ pc 1))))
-                                          ;; An untranslated literal: let the
-                                          ;; matcher decide.
-                                          (>= (m5_rx_w pp (+ pc 1)) 1073741824))
+                                             (m5_rx_cat_fold sc (m5_rx_w pp (+ pc 1)))))
                                       (setq answer 1) (setq pc -1)))
 				 ((= op 15)
 				  (let*
@@ -87240,7 +87252,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
     (defun m5_rx_start_allowed (pp tp pos lim huni sc back)
       (let* ((pflags (m5_rx_w pp 2))
              (custom (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 0 1))
-             (first (if (and (= custom 1) (= back 0)) (m5_rx_canon_start pp tp pos huni sc) 1)))
+             (op (m5_rx_w pp (m5_rx_w pp 3)))
+             ;; A search anchored at the start or at point has an empty range
+             ;; in GNU, which then tests like a backward one.
+             (first (if (and (= custom 1) (= back 0) (/= op 7) (/= op 39))
+                        (m5_rx_canon_start pp tp pos huni sc) 1)))
         (if (/= first 1) first
           (if (/= (logand pflags 32768) 0) (m5_rx_cat_start pp tp pos lim huni sc)
             (if (= custom 1) 1 (m5_rx_category_first pp tp pos lim huni sc))))))

@@ -10,7 +10,7 @@
         (set-buffer-multibyte nil) (set-case-table table) (insert s)
         (let ((case-fold-search t))
           (dotimes (i 40) (string-match (format "fl-%d" i) ""))
-          (dolist (re '("[^x]" "[^x]*" "[^x]*b" "[^x]*[xb]" "[^x]*[^x]" "[^x]?b" "\\([^x]\\)" "\\([^x]\\)b" "\\(?:[^x]\\)b" "\\([^x]\\)*b" "\\(?:[^x]\\|b\\)b" "[^x]\\{2\\}" "[^x][^x]" "[^x]b" "[^x]*?b" "[^x]+?b" "\\=[^x]" "\\`[^x]" "\\b[^x]" ".b" "[[:alpha:]]b" "\\wb" "\\sw" "\\(.\\)b" "x*b" "[^b]*b"))
+          (dolist (re '("[^x]" "[^x]*" "[^x]*b" "[^x]*[xb]" "[^x]*[^x]" "[^x]?b" "\\([^x]\\)" "\\([^x]\\)b" "\\(?:[^x]\\)b" "\\([^x]\\)*b" "\\(?:[^x]\\|b\\)b" "[^x]\\{2\\}" "[^x][^x]" "[^x]b" "[^x]*?b" "[^x]+?b" "\\`[^x]" "\\b[^x]" ".b" "[[:alpha:]]b" "\\wb" "\\sw" "\\(.\\)b" "x*b" "[^b]*b"))
             (prin1 (list pair s re (string-match re s) (progn (goto-char 1) (and (re-search-forward re nil t) (match-beginning 0))))) (terpri)))))))
 (dolist (pr '((?İ . ?i) (?I . ?ı)))
  (let ((table (copy-case-table (standard-case-table)))) (set-case-syntax-pair (car pr) (cdr pr) table)
