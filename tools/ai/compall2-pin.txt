@@ -199,6 +199,8 @@ plist-put
 nelisp--w202-property-change
 nelisp--native-functionp
 nlre--nat-program-syn
+nlre--nat-canon-prepare
+nlre--nat-category-prime
 nlre--nat-syn-ensure
 nelisp--tp-key-listed
 nelisp--tp-scan-fwd
@@ -464,3 +466,9 @@ nelisp--cc03-scan-runs
 nelisp--cc03-codes
 nelisp--split-string
 nelisp--join-strings
+nlre--nat-counted-mandatory
+nlre--nat-counted-optional
+nlre--nat-spaces-prepare
+nelisp--syntax-propertize-step
+nlre--nat-canon-ast
+nlre--nat-canon-others

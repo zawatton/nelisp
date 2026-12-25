@@ -376,7 +376,7 @@
 # 1972 -> 1973 excess noted above) and +3 from b00e9036e (the in-loop setcar/setcdr/nreverse/
 # nconc arms of `wf_bytecode_w_fast_run' and `wf_bytecode_w_get_fast', the 1972 -> 1975 entry
 # above).  Counts measured per commit with `make unsafe-inventory' (2581 -> 2582 -> 2585).
-unsafe-call 8249
+unsafe-call 8289
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -658,10 +658,9 @@ pinned-kernel-call scripts/nelisp-gc-pause-growth.el 2
 # 2026-12-25 (r186): 6956 -> 6973, reviewed.  Regexp entries called from byte code: operand reads within the
 # counted arguments, four words of the entry cache (offsets 208, 368, 376), the match register pair, and one
 # ASCII map read behind a c < 128 check.
-# 2026-12-25 (r186): 6973 -> 6983, reviewed.  Memo of declined buffer searches: eight reads and writes of the two
-# words at offsets 520 and 528 of nl_smd_cache (536 bytes; a stale word only selects the reference path), and
-# two reads of the first operand, which the arity check guarantees.
-pinned-kernel-call scripts/nelisp-standalone-build.el 6983
+# 2026-12-25 (rxall/rxcomp): scripts/nelisp-standalone-build.el 6973 -> 7023.  Regexp
+# matcher stack growth, counted-repeat opcodes and syntax/case table reads.
+pinned-kernel-call scripts/nelisp-standalone-build.el 7023
 # 2026-12-25 (r185): new, reviewed.  The word entry of the variable lookup reads back the out word it reserved
 # in its own frame, only when the shared lookup reported success.
 pinned-kernel-call lisp/nelisp-cc-evalport-env-leaves-simple.el 1

@@ -532,3 +532,6 @@ pinned-kernel-touch lisp/nelisp-cc-string-compare.el
 # (the rest of the rise: mixed formats, native argv calls, one registration check).
 pinned-kernel-touch lisp/nelisp-cc-json-reader.el
 pinned-kernel-touch lisp/nelisp-cc-json-writer.el
+# regexp-compile: native regexp compiler; u8/u64 loads and stores in its own
+# scratch arena and on the source string bytes.
+pinned-kernel-touch lisp/nelisp-cc-regexp-compile.el
