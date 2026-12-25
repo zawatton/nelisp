@@ -87216,6 +87216,13 @@ retains the checkout default. Application outputs still go to OUTPUT."
                 (let* ((answer (m5_rx_first_map pp byte sc)))
                   (seq (ptr-write-u8 sc (+ ,nelisp-rx-scratch-prefix-classes-offset byte) (if (< answer 0) 3 answer))
                        answer))))))))
+    ;; GNU's fastmap test of one start position of a search, for the programs
+    ;; which have no first map: 1, 0, or -2 for Lisp.
+    (defun m5_rx_start_allowed (pp tp pos lim huni sc)
+      (let* ((pflags (m5_rx_w pp 2))
+             (custom (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 0 1)))
+        (if (/= (logand pflags 32768) 0) (m5_rx_cat_start pp tp pos lim huni sc)
+          (if (= custom 1) 1 (m5_rx_category_first pp tp pos lim huni sc)))))
     (defun m5_rx_scan (pp tp hnb start sb lb flags capw sc lower r data huni)
       (let* ((rb sc)
              (nreg (m5_rx_w pp 0)) (ng (m5_rx_w pp 1))
@@ -87233,6 +87240,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
              (fold (if (= (logand pflags 4) 0) 0 1))
              (sm (+ (nl_word_payload capw) 1640))
              (usef (if (or (= (logand pflags 2) 0) (/= (logand flags 1) 0)) 0 1))
+             ;; A search, not a match at a given position, of a custom-table
+             ;; program.
+             (cstart (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 0
+                       (if (= (logand flags 1) 0) 1 0)))
              (anch (if (= (- flags (* (/ flags 2) 2)) 1) 1 (logand pflags 1)))
              (backward-byte
               (if (and (= back 1) (= usef 1) (or (= huni 1) (= lower 0)))
@@ -87375,12 +87386,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                            0))
                        0
                      (seq
-                      (setq rr (if (if (< pflags 32768) 0
+                      (setq rr (if (if (= cstart 1) (< i lb)
+                                          (if (< pflags 32768) 0
                                           (if (/= (logand pflags 163840) 0)
-                                              (if (= usef 1) (< i lb) 0) 0))
-                          (let* ((allowed (if (/= (logand pflags 32768) 0)
-                                              (m5_rx_cat_start pp tp i lb huni sc)
-                                            (m5_rx_category_first pp tp i lb huni sc))))
+                                              (if (= usef 1) (< i lb) 0) 0)))
+                          (let* ((allowed (m5_rx_start_allowed pp tp i lb huni sc)))
                             (if (= allowed 1) (m5_rx_run pp tp hnb lb entry i sc sm huni)
                               (if (= allowed 0) -1 -2)))
                         (m5_rx_run pp tp hnb lb entry i sc sm huni)))
@@ -87464,24 +87474,22 @@ retains the checkout default. Application outputs still go to OUTPUT."
                       (if (= skip 1)
                           (if (= anch 1) (setq done 1) (setq i (+ i 1)))
                         (seq (setq rr (if (= prefix-count 0)
-                                          (if (if (< pflags 32768) 0
+                                          (if (if (= cstart 1) (< i lb)
+                                        (if (< pflags 32768) 0
                                         (if (/= (logand pflags 163840) 0)
-                                            (if (= usef 1) (< i lb) 0) 0))
-                        (let* ((allowed (if (/= (logand pflags 32768) 0)
-                                            (m5_rx_cat_start pp tp i lb huni sc)
-                                          (m5_rx_category_first pp tp i lb huni sc))))
+                                            (if (= usef 1) (< i lb) 0) 0)))
+                        (let* ((allowed (m5_rx_start_allowed pp tp i lb huni sc)))
                           (if (= allowed 1) (m5_rx_run pp tp hnb lb entry i sc sm huni)
                             (if (= allowed 0) -1 -2)))
                       (m5_rx_run pp tp hnb lb entry i sc sm huni))
                                         (let* ((prefix-end (+ i prefix-count)))
                                           (if (> prefix-end lb) -1
                                             (if (= (m5_rx_probe tp prefix-end prefix-count probe fold) 0) -1
-                                              (if (if (< pflags 32768) 0
+                                              (if (if (= cstart 1) (< i lb)
+                                        (if (< pflags 32768) 0
                                         (if (/= (logand pflags 163840) 0)
-                                            (if (= usef 1) (< i lb) 0) 0))
-                        (let* ((allowed (if (/= (logand pflags 32768) 0)
-                                            (m5_rx_cat_start pp tp i lb huni sc)
-                                          (m5_rx_category_first pp tp i lb huni sc))))
+                                            (if (= usef 1) (< i lb) 0) 0)))
+                        (let* ((allowed (m5_rx_start_allowed pp tp i lb huni sc)))
                           (if (= allowed 1) (m5_rx_run pp tp hnb lb entry i sc sm huni)
                             (if (= allowed 0) -1 -2)))
                       (m5_rx_run pp tp hnb lb entry i sc sm huni)))))))
@@ -87792,7 +87800,8 @@ Byte access, folding, opcodes and other low-level helpers remain shared."
                 m5_rx_cat m5_rx_cat_start m5_rx_run m5_rx_exact m5_rx_probe
                 m5_rx_next_bol m5_rx_next_high m5_rx_next_literal
                 m5_rx_scan_buffer m5_rx_scan m5_rx_prev m5_rx_suffix_find m5_rx_category_suffix
-                m5_rx_first_byte m5_rx_category_first m5_rx_category_run))
+                m5_rx_first_byte m5_rx_category_first m5_rx_category_run
+                m5_rx_start_allowed))
        (names (append names nelisp-standalone--rx-plain-names))
        (mapping (mapcar (lambda (name)
                           (cons name (intern (concat "m5_rx_g_" (substring (symbol-name name) 6)))))
