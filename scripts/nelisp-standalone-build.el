@@ -50964,8 +50964,11 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((1 . 1) nelisp--replace-match-same-capture)
     ((1 . 1) nelisp--syntax-plain-subject)
     ((1 . 1) nelisp--match-beginning-words nelisp--match-end-words match-beginning match-end)
+    ((1 . 1) nelisp--gb-excursion nelisp--char-syntax)
+    ((1 . many) nelisp--run-hook-with-args nelisp--run-hook-until-success
+                nelisp--run-hook-until-failure)
     ((0 . many)
-      * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
+      nelisp--run-hooks * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
     ((1 . 1)
       nelisp--copy-reversed-string copy-sequence
@@ -51077,7 +51080,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((3 . 6)
       nelisp--native-subr-create)
     ((4 . 4)
-      nelisp--gb-motion nelisp--gb-excursion nelisp--char-syntax nelisp--run-hooks nelisp--run-hook-with-args nelisp--run-hook-until-success nelisp--run-hook-until-failure nelisp--syntax-scan-run nelisp--tp-span nelisp--pbkdf2-sha256 nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count nelisp--gb-replace-plain)
+      nelisp--gb-motion nelisp--syntax-scan-run nelisp--tp-span nelisp--pbkdf2-sha256 nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count nelisp--gb-replace-plain)
     ((4 . many)
       make-byte-code)
     ((5 . 5)
