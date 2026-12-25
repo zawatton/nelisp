@@ -1096,7 +1096,7 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
 (defconst nelisp-standalone--smd-cache-words
   '((row-canon . 616) (string-properties . 624) (syn-key . 632) (maps-table . 640)
     (maps-epoch . 648) (maps-caps . 656) (spaces-prepare . 664)
-    (compile-arena . 680) (compile-arena-size . 688))
+    (failed-regexp . 672) (compile-arena . 680) (compile-arena-size . 688))
   "Offsets of the words of `nl_smd_cache' above the older fixed ones (up to 608).")
 
 (defconst nelisp-standalone--smd-cache-bytes 696
@@ -85331,16 +85331,27 @@ retains the checkout default. Application outputs still go to OUTPUT."
                (seq (ptr-write-u64 (+ to (* i 8)) 0 (ptr-read-u64 (+ from (* i 8)) 0))
                     (setq i (+ i 1))))
              1)))
-    ;; 1 after signalling GNU's error for a run that exceeded the stack limit.
+    ;; 1 after raising the signal a search leaf left pending: GNU's error for
+    ;; a run that exceeded the stack limit (1), or `search-failed' (2).
     (defun nl_rx_overflowed (_pad)
-      (if (= (ptr-read-u64 (data-addr nl_smd_cache) 576) 0) 0
-        (let* ((buf (alloc-bytes 40 1)))
+      (let* ((kind (ptr-read-u64 (data-addr nl_smd_cache) 576)))
+        (if (= kind 0) 0
           (seq (ptr-write-u64 (data-addr nl_smd_cache) 576 0)
-               (ptr-write-u64 buf 0 8534075464491299923)
-               (ptr-write-u64 buf 8 7575185893680902757)
-               (ptr-write-u64 buf 16 8104339024211222638)
-               (ptr-write-u64 buf 24 8243109469335153952)
-               (nl_signal_error_literal buf 32)
+               (if (= kind 1)
+                   (let* ((buf (alloc-bytes 40 1)))
+                     (seq (ptr-write-u64 buf 0 8534075464491299923)
+                          (ptr-write-u64 buf 8 7575185893680902757)
+                          (ptr-write-u64 buf 16 8104339024211222638)
+                          (ptr-write-u64 buf 24 8243109469335153952)
+                          (nl_signal_error_literal buf 32)))
+                 (let* ((bytes (alloc-bytes 16 1)) (tag (alloc-bytes 32 8))
+                        (data (alloc-bytes 32 8)))
+                   (seq (ptr-write-u64 bytes 0 7362655742150665587)
+                        (ptr-write-u64 bytes 8 431198333281)
+                        (nl_alloc_symbol bytes 13 tag)
+                        (nelisp_cons_construct
+                         (ptr-read-u64 (data-addr nl_smd_cache) 672) 3 data)
+                        (nl_exit_signal_w tag data))))
                1))))
         (defun m5_rx_run (pp tp n lim pc0 pos0 sc sm huni)
       (let* ((pc pc0) (pos pos0) (sp 0) (usp 0) (res -3) (failing 0) (cap 65536)

@@ -4309,7 +4309,8 @@
               (= (nl_la_value env 29)
                  (nl_imm_int (+ (logand (atomic-fetch-add 268436312 0) 1099511627775)
                                 (sar lisp 2)))))))))
-    ;; Fill the class map (slots 332..459) and the syntax slot 465 of the
+    ;; Fill the assertion map (slots 204..331: 1 word, 2 symbol, 0 other),
+    ;; the class map (slots 332..459) and the syntax slot 465 of the
     ;; capture vector from TABLE.  The keys Lisp checks are cleared, so it
     ;; refills before its own next use; the native words remember the fill.
     ;; TABLE, or 0 when it is not a char-table.
@@ -4332,6 +4333,8 @@
                         (if (< code 0) (setq ok 0) 0)
                         (ptr-write-u64 (- caps 6) (+ 8 (* 8 (+ 332 c)))
                                        (nl_imm_int (if (< code 0) 16 code)))
+                        (ptr-write-u64 (- caps 6) (+ 8 (* 8 (+ 204 c)))
+                                       (nl_imm_int (if (= code 2) 1 (if (= code 3) 2 0))))
                         (setq c (+ c 1)))))
                    (ptr-write-u64 (- caps 6) (+ 8 (* 8 465)) table)
                    (nl_smd_set env (ptr-read-u64 cache 280) 3)
@@ -4570,7 +4573,10 @@
                (folded (if (= (nl_la_value env 4) 3) 3 7))
                (buffer (if (= folded 3) 3 (nl_la_value env 3)))
                (cached (nl_la_value env 48)))
-          (if (if (= folded 3) 0 (= (nl_la_fold_ok env buffer) 0))
+          ;; Under `search-spaces-regexp' the cached program is not the one the
+          ;; row key names; `nl_rxbuf_prime' compiles the expanded pattern.
+          (if (if (/= (nl_rx_spaces env regexp) 3) 1
+                (if (= folded 3) 0 (= (nl_la_fold_ok env buffer) 0)))
               (nl_rxbuf_prime regexp env)
             (if (if (= (nl_la_vector_p cached) 1) (< (nl_vector_length cached) 3) 1) 0
               (let* ((entry (ptr-read-u64 cached 18)))
@@ -5126,7 +5132,7 @@
                         0))
                    0)
                  (if (< found 0) 3
-                   (nl_imm_int (if (= publish 1) (shr found 31) found))))))
+                   (nl_imm_int (shr found 31))))))
           0)))
     (defun nl_rxentry_no_literal_spaces (regexp)
       (if (= (m5_string_tag_p (nl_val_tag regexp)) 0) 0
@@ -5392,7 +5398,7 @@
             (cond
              ((< found -1) 0)
              ((= found -1)
-              (cond ((= noerror 3) 0) ((= noerror 7) 3)
+              (cond ((= noerror 3) 4) ((= noerror 7) 3)
                     (t (seq (nl_rxbuf_point record (+ bound 1)) 3))))
              (t
               (let* ((published (if (/= quiet 3) 7
@@ -5436,7 +5442,7 @@
     ;; R is the untagged record address.
     ;; N repetitions, each from the end of the one before.  Point is restored
     ;; when one fails; the match data keeps the last success, as GNU's does.
-    ;; With NOERROR nil the reference repeats the search and signals.
+    ;; With NOERROR nil the answer is 4: not found, signal.
     (defun nl_rxbuf_repeat (program r start bound noerror backward env n)
       (let* ((saved (ptr-read-u64 r 104)) (left n) (at start) (answer 7))
         (seq
@@ -5451,10 +5457,16 @@
               (ptr-write-u64 r 104 saved)
               (cond
                ((= answer 0) 0)
-               ((= noerror 3) 0)
+               ((= noerror 3) 4)
                ((= noerror 7) 3)
                (t (seq (nl_rxbuf_point r (+ bound 1)) 3))))
            answer))))
+    ;; Leave a `search-failed' signal of REGEXP for `nl_rx_overflowed', which
+    ;; every caller asks before delegating.  Always 0.
+    (defun nl_rx_search_failed (regexp)
+      (seq (ptr-write-u64 (data-addr nl_smd_cache) 672 regexp)
+           (ptr-write-u64 (data-addr nl_smd_cache) 576 2)
+           0))
     (defun nl_rxbuf_leaf (regexp bound noerror count backward env)
       (if (or (= (nl_sym_direct_env_p env) 0)
               (if (= count 3) 0 (/= (logand count 3) 1))) 0
@@ -5488,10 +5500,12 @@
                          (cond
                           ((= program 0) 2)
                           ((= program 3) 0)
-                          ((= times 1)
-                           (nl_rxbuf_run program record start clip noerror back env))
                           ((= times 0) (nl_rxbuf_empty r start env))
-                          (t (nl_rxbuf_repeat program r start clip noerror back env times))))))))))))
+                          (t
+                           (let* ((answer (if (= times 1)
+                                              (nl_rxbuf_run program record start clip noerror back env)
+                                            (nl_rxbuf_repeat program r start clip noerror back env times))))
+                             (if (= answer 4) (nl_rx_search_failed regexp) answer)))))))))))))
     ;; Replace a capture with identical, unpropertized text on a plain buffer.
     ;; The range and the remaining registers must survive the normal change
     ;; adjustment. Move the gap and account for both halves of the replacement
