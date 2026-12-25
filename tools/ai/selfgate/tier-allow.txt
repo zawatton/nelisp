@@ -121,3 +121,4 @@ nelisp--json-key	Retired: the native JSON reader and writer (nelisp--json-reader
 emacs-keymap-event-basic-type	No longer called in the image: event-basic-type is now GNU's own definition (native row) instead of an alias of this fallback, so no FX record is made for it.
 emacs-subr-extras-event-basic-type	No longer called in the image: event-basic-type is now GNU's own definition (native row) instead of an alias of this fallback, so no FX record is made for it.
 emacs-subr-extras--split-symbol-modifiers	No longer called in the image: event-basic-type is now GNU's own definition (native row) instead of an alias of this fallback, so no FX record is made for it.
+nlre--nat-compile	Tier unchanged (fx before and after). New caller nlre--nat-canon-prepare compiles once per expression and case table; lane rxcomp replaces this compiler with a native one, and this line goes away then.
