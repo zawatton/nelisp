@@ -1518,8 +1518,55 @@
                            (seq (setq res (+ (shl (+ off 1) 2) 1)) (setq done 1))
                          (setq off (ptr-read-u64 out 0)))))))
                res))))))
+    ;; 1 when plists A and B hold the same keys with `eq' values (intervals_equal).
+    (defun nl_tx_plist_eq (a b)
+      (if (= a b) 1
+        (if (/= (nl_tx_length a) (nl_tx_length b)) 0
+          (let* ((same 1))
+            (seq
+             (while (if (= same 1) (= (nl_ec_consp a) 1) 0)
+               (let* ((vc (nl_cons_cdr_word a))
+                      (other (nl_tx_find b (nl_cons_car_word a))))
+                 (if (if (= other 0) 1
+                       (/= (wf_bytecode_w_eqw (nl_cons_car_word vc) (nl_cons_car_word other)) 1))
+                     (setq same 0)
+                   (setq a (nl_cons_cdr_word vc)))))
+             same)))))
+    ;; `next-property-change' (FWD 1) and `previous-property-change' from offset S.
+    (defun nl_tx_change_pos (root s stop fwd limit decline)
+      (let* ((out (alloc-bytes 8 8))
+             (n (nl_tx_at root s out)))
+        (if (= n 0) decline
+          (let* ((pl (nl_tp_slot n 3))
+                 (off (if (= fwd 1) (+ (ptr-read-u64 out 0) (sar (nl_tp_slot n 2) 2))
+                        (ptr-read-u64 out 0)))
+                 (res 0) (done 0))
+            (seq
+             (while (= done 0)
+               (if (if (= fwd 1) (>= off stop) (<= off stop))
+                   (seq (setq res limit) (setq done 1))
+                 (let* ((m (nl_tx_at root (if (= fwd 1) off (- off 1)) out)))
+                   (if (= m 0) (seq (setq res decline) (setq done 1))
+                     (if (= (nl_tx_plist_eq pl (nl_tp_slot m 3)) 0)
+                         (seq (setq res (+ (shl (+ off 1) 2) 1)) (setq done 1))
+                       (setq off (if (= fwd 1) (+ off (sar (nl_tp_slot m 2) 2))
+                                   (ptr-read-u64 out 0))))))))
+             res)))))
+    ;; `text-property-any' (NOT 0) and `text-property-not-all' over offsets [S, E).
+    (defun nl_tx_scan (gate root s e prop value not decline)
+      (let* ((out (alloc-bytes 8 8)) (off s) (res 3) (done 0))
+        (seq
+         (while (if (= done 0) (< off e) 0)
+           (let* ((m (nl_tx_at root off out))
+                  (w (if (= m 0) -1 (nl_tx_get gate m prop))))
+             (if (= w -1) (seq (setq res decline) (setq done 1))
+               (if (/= (wf_bytecode_w_eqw w value) not)
+                   (seq (setq res (+ (shl (+ (if (> (ptr-read-u64 out 0) s) (ptr-read-u64 out 0) s) 1) 2) 1))
+                        (setq done 1))
+                 (setq off (+ (ptr-read-u64 out 0) (sar (nl_tp_slot m 2) 2)))))))
+         res)))
     (defun nl_tx_read_prim_w (args env)
-      (if (/= (m5_list_len args 0) 6) (wf_arg_word args 1)
+      (if (if (= (m5_list_len args 0) 6) 0 (/= (m5_list_len args 0) 7)) (wf_arg_word args 1)
         (let* ((b (nl_gb_record (wf_arg_word args 0)))
                (gate (wf_arg_word args 1)) (kind (wf_arg_word args 2))
                (pos (wf_arg_word args 3)) (prop (wf_arg_word args 4))
@@ -1528,8 +1575,9 @@
                 (if (/= (nl_val_tag gate) 8) 1
                   (if (/= (logand pos 3) 1) 1
                     (if (= limit 3) 0 (/= (logand limit 3) 1))))) gate
-            (nl_tx_read env gate (- b 6) (sar kind 2) (sar pos 2) prop limit)))))
-    (defun nl_tx_read (env gate r kind pos prop limit)
+            (nl_tx_read env gate (- b 6) (sar kind 2) (sar pos 2) prop limit
+                        (if (= (m5_list_len args 0) 7) (wf_arg_word args 6) 3))))))
+    (defun nl_tx_read (env gate r kind pos prop limit value)
       (let* ((out (alloc-bytes 8 8))
              (root (ptr-read-u64 r 80))
              (len (sar (ptr-read-u64 r 120) 2))
@@ -1546,15 +1594,27 @@
                         (if (= n 0) gate
                           (if (= kind 3) (nl_tp_slot n 3)
                             (let* ((v (nl_tx_get gate n prop))) (if (= v -1) gate v)))))))
-                (if (= kind 1)
+                (if (> kind 5)
+                    (if (if (= limit 3) 1
+                          (if (<= (sar limit 2) pos) 1 (> (sar limit 2) hi)))
+                        gate
+                      (if (= root 3)
+                          (if (/= (if (= value 3) 1 0) (- kind 6)) (+ (shl pos 2) 1) 3)
+                        (nl_tx_scan gate root (- pos 1) (- (sar limit 2) 1) prop value
+                                    (- kind 6) gate)))
+                (if (if (= kind 1) 1 (= kind 4))
                     (if (if (= pos hi) 1 (= root 3)) limit
-                      (let* ((lim (if (= limit 3) hi (sar limit 2))))
-                        (nl_tx_next gate root (- pos 1) (- (if (< lim hi) lim hi) 1)
-                                    prop limit gate)))
+                      (let* ((lim (if (= limit 3) hi (sar limit 2)))
+                             (stop (- (if (< lim hi) lim hi) 1)))
+                        (if (= kind 1)
+                            (nl_tx_next gate root (- pos 1) stop prop limit gate)
+                          (nl_tx_change_pos root (- pos 1) stop 1 limit gate))))
                   (if (if (= pos lo) 1 (= root 3)) limit
-                    (let* ((lim (if (= limit 3) lo (sar limit 2))))
-                      (nl_tx_prev gate root (- pos 2) (- (if (> lim lo) lim lo) 1)
-                                  prop limit gate))))))))))
+                    (let* ((lim (if (= limit 3) lo (sar limit 2)))
+                           (stop (- (if (> lim lo) lim lo) 1)))
+                      (if (= kind 2)
+                          (nl_tx_prev gate root (- pos 2) stop prop limit gate)
+                        (nl_tx_change_pos root (- pos 2) stop 0 limit gate))))))))))))
     ;; (nelisp--tp-edit BUFFER GATE OP START END PAYLOAD VALUE): one property change of
     ;; the current buffer as textprop.c does it, with its undo records.  OP is 0 put,
     ;; 1 add, 2 set, 3 remove, 4 remove-list (fixnum).  t when changed, nil when nothing
@@ -2759,21 +2819,46 @@
     ;; Fforward_word / scan_words).  The scan is pure until the final point write and covers the
     ;; GNU-exact ASCII case only; every other case answers -3 (nothing written) and the builtin
     ;; delegates to the Lisp reference `nelisp--forward-word-reference'.
-    ;; The value word of the variable number K of the gate list (symbol interned from its name).
-    (defun nl_fw_gate (env k buf)
-      (let* ((view (+ buf 48))
-             (n (if (= k 0) (seq (ptr-write-u64 (+ buf 0) 0 7310236533904269680) (ptr-write-u64 (+ buf 8) 0 8460978849292578936) (ptr-write-u64 (+ buf 16) 0 8243118316935196016) (ptr-write-u64 (+ buf 24) 0 1936025972) 28)
-            (if (= k 1) (seq (ptr-write-u64 (+ buf 0) 0 7955940190356402039) (ptr-write-u64 (+ buf 8) 0 8315102200509852771) (ptr-write-u64 (+ buf 16) 0 495623102819) 21)
-            (if (= k 2) (seq (ptr-write-u64 (+ buf 0) 0 8245940479580858726) (ptr-write-u64 (+ buf 8) 0 7017855570009009508) (ptr-write-u64 (+ buf 16) 0 8386668381598480754) (ptr-write-u64 (+ buf 24) 0 7809911855420174185) (ptr-write-u64 (+ buf 32) 0 101) 33)
-            (if (= k 3) (seq (ptr-write-u64 (+ buf 0) 0 8099006143691648887) (ptr-write-u64 (+ buf 8) 0 3271705053511119457) (ptr-write-u64 (+ buf 16) 0 7598258011201888611) (ptr-write-u64 (+ buf 24) 0 29541) 26)
-            (if (= k 4) (seq (ptr-write-u64 (+ buf 0) 0 8751388474522824037) (ptr-write-u64 (+ buf 8) 0 7089075027099874414) (ptr-write-u64 (+ buf 16) 0 8246782936488961388) (ptr-write-u64 (+ buf 24) 0 7630437) 27)
-            (if (= k 5) (seq (ptr-write-u64 (+ buf 0) 0 8751388474522824037) (ptr-write-u64 (+ buf 8) 0 7089075027099874414) (ptr-write-u64 (+ buf 16) 0 7378714104018330988) (ptr-write-u64 (+ buf 24) 0 7809632559044588133) 32)
-            (if (= k 6) (seq (ptr-write-u64 (+ buf 0) 0 8751388474522824037) (ptr-write-u64 (+ buf 8) 0 7089075027099874414) (ptr-write-u64 (+ buf 16) 0 7953766454941017452) (ptr-write-u64 (+ buf 24) 0 7018969065866813796) (ptr-write-u64 (+ buf 32) 0 28548142445374834) 39)
-            (if (= k 7) (seq (ptr-write-u64 (+ buf 0) 0 8458373023767031141) (ptr-write-u64 (+ buf 8) 0 7521905475854886502) (ptr-write-u64 (+ buf 16) 0 8318271049052287585) (ptr-write-u64 (+ buf 24) 0 474147549997) 29)
-            (if (= k 8) (seq (ptr-write-u64 (+ buf 0) 0 3275362080406267236) (ptr-write-u64 (+ buf 8) 0 8030604426084902260) (ptr-write-u64 (+ buf 16) 0 32481125921351024) 23)
-            (seq (ptr-write-u64 (+ buf 0) 0 8030604426049841251) (ptr-write-u64 (+ buf 8) 0 7809573228505097584) (ptr-write-u64 (+ buf 16) 0 8316297351546495337) (ptr-write-u64 (+ buf 24) 0 116) 25))))))))))))
-        (seq (nl_alloc_symbol buf n view)
-             (nl_sym_find_value_w env view 0))))
+    ;; The variable number K of the scan: slot 30+K of `nelisp--tp-gate' GATE, K 8 and 9
+    ;; the property gate's `default-text-properties' and `char-property-alias-alist'.
+    ;; Its value word, 2 when void, 0 when unreadable.
+    (defun nl_fw_gate (env gate k out)
+      (let* ((g (nl_ec_read env gate (if (= k 8) 22 (if (= k 9) 21 (+ 30 k))) out))
+             (v (if (= g 0) (ptr-read-u64 out 0) 0)))
+        ;; A localized variable without a value reads as the unbound marker.
+        (if (= g 0)
+            (if (= v 3) 3
+              (if (= v 0) 2
+                (if (= (extern-call wf_bytecode_w_unbound_p env v) 1) 2 v)))
+          (if (= g 2) 2 0))))
+    ;; 1 when no interval of record R over offsets [S, E) names `field' or `category'.
+    (defun nl_fw_nofield (gate r s e)
+      (let* ((root (ptr-read-u64 r 80)) (len (sar (ptr-read-u64 r 120) 2)))
+        (if (= root 3) 1
+          (if (/= (nl_tp_vec_len root) 6) 0
+            (if (/= (nl_tp_total root) len) 0
+              (let* ((arr (alloc-bytes 1024 8))
+                     (n (nl_tx_collect root 0 (if (< s 0) 0 s) (if (> e len) len e) arr 0))
+                     (i 0) (ok (if (< n 0) 0 1)))
+                (seq
+                 (while (if (= ok 1) (< i n) 0)
+                   (let* ((pl (nl_tp_slot (ptr-read-u64 arr (* i 16)) 3)))
+                     (seq (if (= (nl_tx_find pl (nl_tx_key gate 29)) 0)
+                              (if (= (nl_tx_find pl (nl_tx_key gate 26)) 0) 0 (setq ok 0))
+                            (setq ok 0))
+                          (setq i (+ i 1)))))
+                 ok)))))))
+    ;; 1 when moving from PT to POS needs no field handling: overlays and a sidecar
+    ;; property list decline, else only the intervals passed over are looked at.
+    (defun nl_fw_fields (env gate b r pt pos out)
+      (if (/= (ptr-read-u64 r 56) 3) 0
+        (let* ((ext (nl_ec_ht_get (nl_ec_val env gate 20 out) b)))
+          (if (if (= ext 0) 0 (/= (nl_record_slot_word ext 3) 3)) 0
+            (let* ((inhibit (nl_fw_gate env gate 7 out)))
+              (if (= inhibit 0) 0
+                (if (= (nl_fw_nilvoid inhibit) 0) 1
+                  (nl_fw_nofield gate r (- (if (< pt pos) pt pos) 2)
+                                 (if (< pt pos) pos pt)))))))))
     ;; 1 when V is nil or void (word 3 / 2).
     (defun nl_fw_nilvoid (v) (if (= v 3) 1 (if (= v 2) 1 0)))
     ;; 1 when V is the list ((72 . 75)): GNU's default word-separating-categories ((?H . ?K)).
@@ -2793,24 +2878,36 @@
       (if (= (nl_val_tag v) 8) (bf_nemacs_char_table_owned_vector_p v) 0))
     ;; The gates of the native scan: 0 with the syntax table written at OUT+0 and the
     ;; find-word-boundary-function-table (or 0 when nil) at OUT+8, else -3 (the Lisp reference's).
+    ;; The gate vector itself is stored at OUT+56.
     (defun nl_fw_gates (env out)
-      ;; Each lookup consumes its name view before returning the live value.
-      (let* ((scratch (alloc-bytes 80 8)))
-        (if (= (nl_fw_nilvoid (nl_fw_gate env 0 scratch)) 0) -3
-          (if (= (nl_fw_nilvoid (nl_fw_gate env 1 scratch)) 0) -3
-            (if (= (nl_fw_nilvoid (nl_fw_gate env 7 scratch)) 0) -3
-              (if (= (nl_fw_nilvoid (nl_fw_gate env 8 scratch)) 0) -3
-                (if (= (nl_fw_nilvoid (nl_fw_gate env 9 scratch)) 0) -3
-                  (if (= (nl_fw_sepdefault (nl_fw_gate env 3 scratch)) 0) -3
-                    (let* ((ft (nl_fw_gate env 2 scratch)) (cur (nl_fw_gate env 4 scratch)) (loc (nl_fw_gate env 5 scratch)))
-                      (if (if (= (nl_fw_nilvoid ft) 0) (= (nl_fw_owned_tbl ft) 0) 0) -3
-                        (let* ((tbl (if (= (nl_fw_nilvoid cur) 0) cur
-                                      (if (= (nl_fw_nilvoid loc) 0) loc
-                                        (nl_fw_gate env 6 scratch)))))
-                          (if (= (nl_fw_owned_tbl tbl) 0) -3
-                            (seq (ptr-write-u64 out 0 tbl)
-                                 (ptr-write-u64 out 8 (if (= (nl_fw_nilvoid ft) 1) 0 ft))
-                                 0)))))))))))))
+      (let* ((name (alloc-bytes 16 8)) (view (alloc-bytes 32 8))
+             (scratch (alloc-bytes 8 8)))
+        (seq
+         ;; "nelisp--tp-gate"
+         (ptr-write-u64 name 0 3255381746650998126)
+         (ptr-write-u64 name 8 28556934339457140)
+         (nl_alloc_symbol name 15 view)
+         (let* ((gate (nl_sym_find_value_w env view 0)))
+           (if (/= (nl_val_tag gate) 8) -3
+             (if (= (nl_fw_nilvoid (nl_fw_gate env gate 0 scratch)) 0) -3
+               (if (= (nl_fw_nilvoid (nl_fw_gate env gate 1 scratch)) 0) -3
+                 (if (= (nl_fw_nilvoid (nl_fw_gate env gate 8 scratch)) 0) -3
+                   (if (= (nl_fw_nilvoid (nl_fw_gate env gate 9 scratch)) 0) -3
+                     (if (= (nl_fw_sepdefault (nl_fw_gate env gate 3 scratch)) 0) -3
+                       (let* ((ft (nl_fw_gate env gate 2 scratch))
+                              (cur (nl_fw_gate env gate 4 scratch))
+                              (loc (nl_fw_gate env gate 5 scratch)))
+                         (if (if (= ft 0) 1
+                               (if (= (nl_fw_nilvoid ft) 0) (= (nl_fw_owned_tbl ft) 0) 0)) -3
+                           (let* ((tbl (if (= (nl_fw_nilvoid cur) 0) cur
+                                         (if (= (nl_fw_nilvoid loc) 0) loc
+                                           (nl_fw_gate env gate 6 scratch)))))
+                             (if (= tbl 0) -3
+                               (if (= (nl_fw_owned_tbl tbl) 0) -3
+                                 (seq (ptr-write-u64 out 0 tbl)
+                                      (ptr-write-u64 out 8 (if (= (nl_fw_nilvoid ft) 1) 0 ft))
+                                      (ptr-write-u64 out 56 gate)
+                                      0))))))))))))))))
     ;; 1 when C (< 128) has word syntax in the owned syntax table TBL (CONT its 128-slot node
     ;; contents or 0), 0 when not, -1 when the entry is not understood.  The class is the low
     ;; byte of the entry's code (a cons (CODE . MATCH) or an integer); an entry nil (no default,
@@ -2830,7 +2927,7 @@
                 (if (= tg 0) 1 -1)))))))
     ;; The scan of GNU scan_words (ASCII text, no fields).  OUT: syntax table 0, find-word-boundary
     ;; table 8, BLEN 16, PT 24, BEGV 32, ZV 40, count 48 (integers).
-    (defun nl_fw_scan (r h env resw out)
+    (defun nl_fw_scan (b r h env resw out)
       (let* ((tbl (ptr-read-u64 out 0)) (ft (ptr-read-u64 out 8))
              (blen (ptr-read-u64 out 16)) (hi (ptr-read-u64 out 40)) (lo (ptr-read-u64 out 32))
              (cnt (ptr-read-u64 out 48))
@@ -2871,6 +2968,11 @@
                             (if (= k 1) (setq pos (if (= fwd 1) (+ pos 1) (- pos 1)))
                               (setq go 0)))))))
                     (setq rem (- rem 1)))))))))
+         (if (= bad 0)
+             (if (= (nl_fw_fields env (ptr-read-u64 out 56) b r (ptr-read-u64 out 24) pos
+                                  (alloc-bytes 8 8)) 0)
+                 (setq bad 1) 0)
+           0)
          (if (= bad 1) -3
            (seq (wf_dirty_escape)
                 (ptr-write-u64 r 104 (if (= pos (+ blen 1)) 3 (+ (shl pos 2) 1)))
@@ -2898,12 +3000,12 @@
                           (if (> hi (+ len 1)) -3
                             (if (< pt lo) -3
                               (if (> pt hi) -3
-                                (let* ((out (alloc-bytes 56 8)))
+                                (let* ((out (alloc-bytes 64 8)))
                                   (if (/= (nl_fw_gates env out) 0) -3
                                     (seq (ptr-write-u64 out 16 blen) (ptr-write-u64 out 24 pt)
                                          (ptr-write-u64 out 32 lo) (ptr-write-u64 out 40 hi)
                                          (ptr-write-u64 out 48 cnt)
-                                         (nl_fw_scan r h env resw out))))))))))))))))))
+                                         (nl_fw_scan b r h env resw out))))))))))))))))))
     ;; The reference route of `forward-word': the Lisp reference defun of the prelude on ARGS.
     (defun nl_fw_slow_w (args env)
       (let* ((buf (alloc-bytes 40 8)))

@@ -61,7 +61,6 @@
                   "emacs-buffer-builtins--native-goto-char-fn"
                   "emacs-command-loop-kill-emacs"
                   "emacs-edit--forward-word-lisp"
-                  "emacs-edit--forward-word-perbuf"
                   "emacs-edit-native-kill-line"
                   "emacs-frame-builtins--iconify-frame"
                   "emacs-minibuffer-abort-recursive-edit"

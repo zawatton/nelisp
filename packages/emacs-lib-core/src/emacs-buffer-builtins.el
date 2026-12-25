@@ -483,7 +483,12 @@ must be no overlays, text property intervals or pending insert hooks."
       (vconcat emacs-buffer-builtins--edit-gate
                [char-property-alias-alist default-text-properties
                 emacs-buffer--char-props-seen emacs-buffer--native-char-tick-snapshots
-                read-only category modification-hooks syntax-table field]))
+                read-only category modification-hooks syntax-table field
+                ;; 30..37: word motion.
+                parse-sexp-lookup-properties words-include-escapes
+                find-word-boundary-function-table word-separating-categories
+                emacs-syntax-table--current emacs-syntax-table--buffer-local
+                emacs-syntax-table--standard-char-table inhibit-field-text-motion]))
 
 (defvar files--undo-auto-change-definition nil)
 (defvar files--undo-auto-timer-definition nil)

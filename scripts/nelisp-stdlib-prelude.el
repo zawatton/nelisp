@@ -24015,7 +24015,7 @@ POSITION and OBJECT must be variables; OBJECT is rebound."
 (defvar nelisp--tp-gate nil)
 
 (unless (fboundp 'nelisp--tp-read)
-  (defun nelisp--tp-read (_buffer gate _kind _position _prop _limit)
+  (defun nelisp--tp-read (_buffer gate _kind _position _prop _limit &optional _value)
     ;; GATE is the answer that declines.
     gate))
 
@@ -24609,23 +24609,43 @@ Compare property values with `eq'.  Return LIMIT if no change follows it."
   "Return the next text property change after POSITION in OBJECT.
 OBJECT defaults to the current buffer.  Return LIMIT if no change precedes
 it, or nil if there is no LIMIT and no change before the end of OBJECT."
-  (nelisp--tp-forward-change position object limit nil nil)))
+  (let ((r (if (or (null object) (eq object nelisp--current-buffer))
+                 (nelisp--tp-read nelisp--current-buffer nelisp--tp-gate 4 position nil limit)
+               nelisp--tp-gate)))
+      (if (not (eq r nelisp--tp-gate))
+          r
+    (nelisp--tp-forward-change position object limit nil nil)))))
 (unless (fboundp 'previous-property-change)
   (defun previous-property-change (position &optional object limit)
   "Return the previous text property change before POSITION in OBJECT.
 OBJECT defaults to the current buffer.  Return LIMIT if no change follows
 it, or nil if there is no LIMIT and no change before the start of OBJECT."
-  (nelisp--w202-property-change position object limit t nil nil)))
+  (let ((r (if (or (null object) (eq object nelisp--current-buffer))
+                 (nelisp--tp-read nelisp--current-buffer nelisp--tp-gate 5 position nil limit)
+               nelisp--tp-gate)))
+      (if (not (eq r nelisp--tp-gate))
+          r
+    (nelisp--w202-property-change position object limit t nil nil)))))
 (unless (fboundp 'text-property-any)
   (defun text-property-any (start end prop value &optional object)
   "Return the first character from START to END whose PROP is `eq' to VALUE.
 OBJECT is a string or buffer and defaults to the current buffer."
-  (nelisp--w202-property-find start end prop value object nil)))
+  (let ((r (if (or (null object) (eq object nelisp--current-buffer))
+                 (nelisp--tp-read nelisp--current-buffer nelisp--tp-gate 6 start prop end value)
+               nelisp--tp-gate)))
+      (if (not (eq r nelisp--tp-gate))
+          r
+    (nelisp--w202-property-find start end prop value object nil)))))
 (unless (fboundp 'text-property-not-all)
   (defun text-property-not-all (start end prop value &optional object)
   "Return the first character from START to END whose PROP is not VALUE.
 Compare values with `eq'.  OBJECT defaults to the current buffer."
-  (nelisp--w202-property-find start end prop value object t)))
+  (let ((r (if (or (null object) (eq object nelisp--current-buffer))
+                 (nelisp--tp-read nelisp--current-buffer nelisp--tp-gate 7 start prop end value)
+               nelisp--tp-gate)))
+      (if (not (eq r nelisp--tp-gate))
+          r
+    (nelisp--w202-property-find start end prop value object t)))))
 
 ;; N4a: positioned-symbol policy. Clause 1 leaves only box creation/access
 ;; native; GNU's public checks, reader mode and removal stay in Lisp.

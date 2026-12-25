@@ -121,3 +121,4 @@ nelisp--json-key	Retired: the native JSON reader and writer (nelisp--json-reader
 emacs-keymap-event-basic-type	No longer called in the image: event-basic-type is now GNU's own definition (native row) instead of an alias of this fallback, so no FX record is made for it.
 emacs-subr-extras-event-basic-type	No longer called in the image: event-basic-type is now GNU's own definition (native row) instead of an alias of this fallback, so no FX record is made for it.
 emacs-subr-extras--split-symbol-modifiers	No longer called in the image: event-basic-type is now GNU's own definition (native row) instead of an alias of this fallback, so no FX record is made for it.
+emacs-edit--forward-word-perbuf	Deleted: the native forward-word handles property and overlay buffers itself, so the per-buffer wrapper is gone.
