@@ -85557,13 +85557,18 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; Opcode 32 under a custom case table: the runs hold canon images, so
     ;; translate the character C of WIDTH bytes before testing it.
     ;; GNU keeps a character of unibyte text untranslated when its image
-    ;; does not fit in a byte.
-    (defun m5_rx_uclass_image (c huni sc)
+    ;; does not fit in a byte: the answer is then -3.  The word after the
+    ;; point offset tells a unibyte subject from an all-ASCII multibyte one;
+    ;; every entry of a custom-table program writes it.
+    (defun m5_rx_uclass_image (c sc)
       (let* ((v (nk_chars_fold (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset) c
                                (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset))))
-        (if (and (= huni 1) (>= v 256)) c v)))
+        (if (and (>= v 128) (< v 4194176) (= (ptr-read-u64 sc ,(+ nelisp-rx-scratch-point-offset 8)) 1)) -3 v)))
     (defun m5_rx_uclass_canon (pp pc c width huni sc)
-      (let* ((v (m5_rx_uclass_image c huni sc)))
+      (let* ((image (m5_rx_uclass_image c sc))
+             ;; GNU's bitmap does not see an untranslated character: ask the
+             ;; runs about raw byte 128, which no other member covers.
+             (v (if (= image -3) 4194176 image)))
         (if (< v 0) -2
           (if (< v 128)
               (if (= (heap-read-u8 pp (+ (* (+ pc 2) 4) v)) 0) 0 width)
@@ -85613,11 +85618,13 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; here and below need a canon, syntax or case slot which holds no char
     ;; table; the leaf installs those only from a current memo.
     (defun m5_rx_uclass_class_canon (pp pc c width huni sm sc)
-      (let* ((v (m5_rx_uclass_image c huni sc))
+      (let* ((image (m5_rx_uclass_image c sc))
+             ;; Untranslated: skip the map, ask the pairs and classes about C.
+             (v (if (= image -3) c image))
              (count (m5_rx_w pp (+ pc 1))) (mask (m5_rx_w pp (+ pc 2)))
              (j 0) (hit 0))
         (if (< v 0) -2
-          (if (< v 128)
+          (if (and (/= image -3) (< v 128))
               (if (= (heap-read-u8 pp (+ (* (+ pc 4) 4) v)) 0) 0 width)
             (seq
              (while (if (= hit 0) (< j count) 0)
@@ -86047,8 +86054,16 @@ retains the checkout default. Application outputs still go to OUTPUT."
                             (c (if (and (= huni 1) (>= c 128)) (+ c 4194048) c))
                             (table (if (= fold 0) 3 (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset)))
                             (env (if (= fold 0) 0 (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset)))
-                            (a (nk_chars_fold table c env))
-                            (b (nk_chars_fold table (m5_rx_w pp (+ pc 1)) env)))
+                            ;; A nil table (3) needs no translation.  Under
+                            ;; a custom one bit 30 marks a literal which
+                            ;; stays as written.
+                            (a (if (= table 3) c
+                                 (let* ((image (m5_rx_uclass_image c sc)))
+                                   (if (= image -3) c image))))
+                            (w (m5_rx_w pp (+ pc 1)))
+                            (b (if (= table 3) w
+                                 (if (>= w 1073741824) (- w 1073741824)
+                                   (nk_chars_fold table w env)))))
                        (if (or (< a 0) (< b 0)) (setq res -2)
                          (if (or (< dec 0) (/= a b)) (setq failing 1)
                            (seq (setq pos (+ pos (logand dec 7))) (setq pc (+ pc 2)))))))
@@ -86149,13 +86164,18 @@ retains the checkout default. Application outputs still go to OUTPUT."
            0))))
     ;; The category words of SC, from capture slots 461..464 when PFLAGS asks.
     ;; A nil canonical table (3) compares characters exactly.
-    (defun m5_rx_category_words (pflags capw sc)
+    (defun m5_rx_category_words (pflags capw sc r)
       (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset
                                                              (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 3
-                                                                 (if (= capw 3) 3
-                                                                   (if (< (nl_vector_length capw) 465) 3
-                                                                     (nl_vector_slot_word capw 464)))))
-        (seq (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
+                                                               (seq
+                                                                (ptr-write-u64 sc ,(+ nelisp-rx-scratch-point-offset 8)
+                      (if (= (ptr-read-u64 r 32) 7) 1 0))
+                                                                (if (= capw 3) 3
+                                                                  (if (< (nl_vector_length capw) 465) 3
+                                                                    (nl_vector_slot_word capw 464))))))
+        (seq (ptr-write-u64 sc ,(+ nelisp-rx-scratch-point-offset 8)
+                      (if (= (ptr-read-u64 r 32) 7) 1 0))
+                      (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
              (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
              (ptr-write-u64 sc ,nelisp-rx-scratch-category-wide-offset (nl_vector_slot_word capw 463))
              (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset (nl_vector_slot_word capw 464)))))
@@ -86216,7 +86236,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (- gap bb))
                  (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset size)
                  (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env) (ptr-write-u64 sc ,nelisp-rx-scratch-point-offset (m5_rx_point_byte r data huni cb bb chars))
-                 (m5_rx_category_words pflags capw sc)
+                 (m5_rx_category_words pflags capw sc r)
                  (if (= (logand pflags 48) 0) 0
                    (seq (m5_rx_syntax_seed (nl_vector_slot_word capw ,nelisp-rx-context-syntax-state-slot)
                                             sb (+ cb start) sc)
@@ -86276,7 +86296,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (- gap bb))
                  (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset size)
                  (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env) (ptr-write-u64 sc ,nelisp-rx-scratch-point-offset (m5_rx_point_byte r data huni cb bb chars))
-                 (m5_rx_category_words pflags capw sc)
+                 (m5_rx_category_words pflags capw sc r)
                  (if (= (logand pflags 48) 0) 0
                    (seq (m5_rx_syntax_seed (nl_vector_slot_word capw ,nelisp-rx-context-syntax-state-slot)
                                             sb (+ cb start) sc)
@@ -86386,10 +86406,15 @@ retains the checkout default. Application outputs still go to OUTPUT."
                (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env) (ptr-write-u64 sc ,nelisp-rx-scratch-point-offset (m5_rx_point_byte r data huni 0 0 chars))
                (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset
                                                              (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 3
-                                                                 (if (= capw 3) 3
-                                                                   (if (< (nl_vector_length capw) 465) 3
-                                                                     (nl_vector_slot_word capw 464)))))
-                 (seq (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
+                                                               (seq
+                                                                (ptr-write-u64 sc ,(+ nelisp-rx-scratch-point-offset 8)
+                      (if (= (ptr-read-u64 r 32) 7) 1 0))
+                                                                (if (= capw 3) 3
+                                                                  (if (< (nl_vector_length capw) 465) 3
+                                                                    (nl_vector_slot_word capw 464))))))
+                 (seq (ptr-write-u64 sc ,(+ nelisp-rx-scratch-point-offset 8)
+                      (if (= (ptr-read-u64 r 32) 7) 1 0))
+                      (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-wide-offset (nl_vector_slot_word capw 463))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset (nl_vector_slot_word capw 464))))
@@ -86501,11 +86526,13 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                        (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env) (ptr-write-u64 sc ,nelisp-rx-scratch-point-offset (if (= data 0) -1 (m5_rx_point_byte r data huni 0 0 (/ flags 2))))
                                        (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset
                                                              (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 3
-                                                                 (if (= capw 3) 3
-                                                                   (if (< (nl_vector_length capw) 465) 3
-                                                                     (nl_vector_slot_word capw 464)))))
-                                         (seq
-                                          (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
+                                                               (seq
+                                                                (ptr-write-u64 sc ,(+ nelisp-rx-scratch-point-offset 8) uni8)
+                                                                (if (= capw 3) 3
+                                                                  (if (< (nl_vector_length capw) 465) 3
+                                                                    (nl_vector_slot_word capw 464))))))
+                                         (seq (ptr-write-u64 sc ,(+ nelisp-rx-scratch-point-offset 8) uni8)
+                      (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
                                           (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-wide-offset (nl_vector_slot_word capw 463))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset (nl_vector_slot_word capw 464))))
@@ -87067,7 +87094,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                  ((= op 34)
                                   (if (or (and (>= byte 192) (<= byte 248))
                                           (= (m5_rx_cat_fold sc (if (< byte 128) byte (+ byte 4194048)))
-                                             (m5_rx_cat_fold sc (m5_rx_w pp (+ pc 1)))))
+                                             (m5_rx_cat_fold sc (m5_rx_w pp (+ pc 1))))
+                                          ;; An untranslated literal: let the
+                                          ;; matcher decide.
+                                          (>= (m5_rx_w pp (+ pc 1)) 1073741824))
                                       (setq answer 1) (setq pc -1)))
 				 ((= op 15)
 				  (let*

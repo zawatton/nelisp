@@ -644,7 +644,7 @@
         (seq
          (if (= neg 1) (setq hit (- 1 hit)) 0)
          (while (if (= hit 0) (< c 128) 0)
-           (seq (if (= (nl_rxc_canon x c) m)
+           (seq (if (if (= c m) 1 (= (nl_rxc_canon x c) m))
                     (setq hit (nl_rxc_inclass_in x (nl_rxc_cls x k) c))
                   0)
                 (setq c (+ c 1))))
@@ -794,8 +794,27 @@
       (let* ((v (nl_char_table_get_raw_w
                  (ptr-read-u64 x (- (nl_rxc_arena_bytes (nl_rxc_g x 8)) 8)) c 0)))
         (if (= (logand v 3) 1) (sar v 2) c)))
+    ;; 1 when the character M does not fit in a byte (GNU CHAR_TO_BYTE_SAFE).
+    (defun nl_rxc_wide_image (m) (if (>= m 128) (< m 4194176) 0))
+    ;; The operand of opcode 34.  GNU translates a character of a unibyte
+    ;; pattern only when the image fits in a byte; bit 30 marks a literal
+    ;; which the matcher must not translate either.
+    (defun nl_rxc_literal (x c)
+      (if (/= (logand (nl_rxc_g x 48) 1) 0) c
+        (if (>= c 128) (if (< c 256) (+ c 4194048) c)
+          (if (= (nl_rxc_wide_image (nl_rxc_canon x c)) 1) (+ c 1073741824) c))))
+    ;; Append the character M to the range list begun at TOTAL.
+    (defun nl_rxc_canon_add (x total m)
+      (let* ((end (nl_rxc_g x 208))
+             (q (+ x (+ (nl_rxc_g x 200) (* (- end 1) 16)))))
+        (if (if (> end total)
+                (if (>= m (ptr-read-u64 q 0)) (<= m (+ (ptr-read-u64 q 8) 1)) 0) 0)
+            (if (> m (ptr-read-u64 q 8)) (ptr-write-u64 q 8 m) 0)
+          (nl_rxc_addr x m m))))
     ;; Point set node K at a new range list holding the canon images of its
-    ;; members.  More than 4000 ranges is unsupported.
+    ;; members.  As GNU does, a member also stays itself when its image
+    ;; differs and either it is past ASCII or the image does not fit in a
+    ;; byte.  More than 4000 ranges is unsupported.
     (defun nl_rxc_canon_widen (x k)
       (let* ((map (nl_rxc_f x k 8)) (start (ptr-read-u64 map 128))
              (n (ptr-read-u64 map 136)) (total (nl_rxc_g x 208)) (j 0))
@@ -804,12 +823,11 @@
            (let* ((p (+ x (+ (nl_rxc_g x 200) (* (+ start j) 16))))
                   (c (ptr-read-u64 p 0)) (hi (ptr-read-u64 p 8)))
              (seq (while (<= c hi)
-                    (let* ((m (nl_rxc_canon x c)) (end (nl_rxc_g x 208))
-                           (q (+ x (+ (nl_rxc_g x 200) (* (- end 1) 16)))))
-                      (seq (if (if (> end total)
-                                   (if (>= m (ptr-read-u64 q 0)) (<= m (+ (ptr-read-u64 q 8) 1)) 0) 0)
-                               (if (> m (ptr-read-u64 q 8)) (ptr-write-u64 q 8 m) 0)
-                             (nl_rxc_addr x m m))
+                    (let* ((m (nl_rxc_canon x c)))
+                      (seq (nl_rxc_canon_add x total m)
+                           (if (if (= m c) 0 (if (>= c 128) 1 (= (nl_rxc_wide_image m) 1)))
+                               (nl_rxc_canon_add x total c)
+                             0)
                            (setq c (+ c 1)))))
                   (setq j (+ j 1)))))
          (ptr-write-u64 map 128 total)
@@ -1095,7 +1113,7 @@
     (defun nl_rxc_gen (x k)
       (let* ((tag (nl_rxc_f x k 0)) (a (nl_rxc_f x k 8)) (b (nl_rxc_f x k 16)))
         (if (if (nl_rxc_custom x) (if (= tag 1) 1 (= tag 5)) 0)
-            (if (= tag 1) (nl_rxc_emit2 x 34 a)
+            (if (= tag 1) (nl_rxc_emit2 x 34 (nl_rxc_literal x a))
               (if (= (nl_rxc_cls x k) 0) (nl_rxc_runs x k) (nl_rxc_classwide x k)))
         (if (= tag 1)
             (if (< a 128) (nl_rxc_emit_atom x k)
