@@ -209,6 +209,7 @@ class BuildJobWiring(unittest.TestCase):
         run = "\n".join(s.get("run", "") for s in self.doc["jobs"]["smoke"]["steps"])
         for t in ("nelisp-ci-unit-cache-test.py", "nelisp-ci-mutation-trigger-test.py",
                   "nelisp-variant-outputs-test.py", "nelisp-ci-build-job-test.py",
+                  "nelisp-ci-ert-shard-test.py",
                   "nelisp-ci-step-inventory-test.py"):
             self.assertIn("test/" + t, run)
         self.assertIn("pip install --user --break-system-packages pyyaml", run)

@@ -436,11 +436,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     needs: build
-    # Parallel unit prewarm.  Linux runners have 4 vCPU and 16 GB; macOS (3 vCPU,
-    # about 7 GB) and Windows keep the serial default: four Emacs children do
-    # not fit the macOS runner's memory, and Windows is not measured.
+    # Parallel unit prewarm.  Linux and Windows runners have 4 vCPU and 16 GB;
+    # macOS (3 vCPU, about 7 GB) keeps the serial default because four Emacs
+    # children do not fit its memory.
     env:
-      NELISP_STANDALONE_JOBS: ${{ matrix.os == 'ubuntu-latest' && '4' || '1' }}
+      NELISP_STANDALONE_JOBS: ${{ matrix.os == 'macos-latest' && '1' || '4' }}
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
@@ -463,7 +463,7 @@ jobs:
       # fallback.  The stamp tool's key does not cover target/, so the cache
       # directories are not part of any build key.
       - name: Restore standalone unit cache
-        if: runner.os == 'Linux'
+        if: runner.os != 'macOS'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -659,8 +659,13 @@ jobs:
         # Bound the build: on run 42748394272 the build Emacs printed
         # "Re-entering top level after C stack overflow" in applyfn-reader
         # and then sat until the 6 h job cap cancelled all four jobs.
-        timeout-minutes: 30
-        run: make standalone-reader-checked NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS"
+        timeout-minutes: 60
+        # The parallel build is not yet proven on Windows: retry serially.
+        run: |
+          timeout 28m make standalone-reader-checked NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS" || {
+            echo "::warning::parallel standalone build failed; retrying serially"
+            NELISP_STANDALONE_JOBS=1 make standalone-reader-checked NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS"
+          }
       # Windows was the only lane that could run this, because arming the
       # redzone verifier needs the boot env probe and `nl_os_environ_init'
       # was a no-op off Windows.  It reads envp off the Linux entry stack
@@ -991,6 +996,7 @@ jobs:
           python3 test/nelisp-ci-mutation-trigger-test.py
           python3 test/nelisp-variant-outputs-test.py
           python3 test/nelisp-ci-build-job-test.py
+          python3 test/nelisp-ci-ert-shard-test.py
           python3 test/nelisp-ci-gate-isolation-test.py
           python3 test/nelisp-ci-step-inventory-test.py
           python3 test/nelisp-verify-phases-test.py
@@ -1048,7 +1054,7 @@ jobs:
       # branch never feeds main).  The first save of a key wins; a repeat only
       # logs a warning.
       - name: Save standalone unit cache
-        if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && runner.os == 'Linux'
+        if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && runner.os != 'macOS'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -1505,20 +1511,34 @@ jobs:
     # which is exactly the shape a matrix turns from a sum into a max.
     # `variant' maps onto the three commands the old steps ran; each
     # matrix cell runs exactly one of them.
-    name: "ert ${{ matrix.os }} / ${{ matrix.variant }}"
+    name: "ert ${{ matrix.os }} / ${{ matrix.variant }} / ${{ matrix.shard }}"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     needs: build
-    # Parallel unit prewarm.  Linux runners have 4 vCPU and 16 GB; macOS (3 vCPU,
-    # about 7 GB) and Windows keep the serial default: four Emacs children do
-    # not fit the macOS runner's memory, and Windows is not measured.
+    # Parallel unit prewarm.  Linux and Windows runners have 4 vCPU and 16 GB;
+    # macOS (3 vCPU, about 7 GB) keeps the serial default because four Emacs
+    # children do not fit its memory.  The Windows parallel build falls back
+    # to a serial one if it fails.
+    #
+    # Only Windows runs the suite in two shards (NELISP_TEST_SHARD, see
+    # tools/run-tests-parallel.sh); every shard builds the reader, so the set
+    # of executed and skipped tests matches an unsharded run.  The count 2 is
+    # repeated in the matrix, in this expression and in `verify';
+    # test/nelisp-ci-ert-shard-test.py keeps them equal.
     env:
-      NELISP_STANDALONE_JOBS: ${{ matrix.os == 'ubuntu-latest' && '4' || '1' }}
+      NELISP_STANDALONE_JOBS: ${{ matrix.os == 'macos-latest' && '1' || '4' }}
+      NELISP_TEST_SHARD: ${{ matrix.os == 'windows-latest' && format('{0}/2', matrix.shard) || '' }}
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         emacs-version: ['31.1']
         variant: [plain, jit, nojit]
+        shard: [1, 2]
+        exclude:
+          - os: ubuntu-latest
+            shard: 2
+          - os: macos-latest
+            shard: 2
       fail-fast: false
     steps:
       - uses: actions/checkout@v4
@@ -1536,7 +1556,7 @@ jobs:
       # fallback.  The stamp tool's key does not cover target/, so the cache
       # directories are not part of any build key.
       - name: Restore standalone unit cache
-        if: runner.os == 'Linux'
+        if: runner.os != 'macOS'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -1678,8 +1698,14 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           lispdir=$(emacs --batch -Q --eval '(princ (file-name-directory (locate-library "subr")))')
           test -d "$lispdir" || { echo "lisp directory not found: $lispdir"; exit 1; }
-          # Never overwrite what the install already has.
-          cp -rn "$RUNNER_TEMP/emacs-31.1-lisp-src/." "$lispdir"
+          # Never overwrite what the install already has.  The copied sources
+          # must be OLDER than the shipped .elc: the test runner sets
+          # `load-prefer-newer', and newer .el files made every test Emacs
+          # load the GNU libraries uninterpreted (about 1.6x slower, and deep
+          # recursion failures).
+          find "$RUNNER_TEMP/emacs-31.1-lisp-src" -name '*.el' \
+            -exec touch -t 200001010000 {} +
+          cp -rn --preserve=timestamps "$RUNNER_TEMP/emacs-31.1-lisp-src/." "$lispdir"
           # Fail here, not in a test, if the sources are not the pinned ones.
           emacs --batch -Q -L lisp -l nelisp-bytecode-compiler-input-dialect \
             --eval '(let ((dir (file-name-directory (locate-library "bytecomp"))))
@@ -1713,22 +1739,32 @@ jobs:
         shell: bash
         run: make standalone-reader-checked NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS"
       - name: "Standalone NeLisp CHECKED allocator smoke (Doc 170 Stage 2 redzone/generation/leak report; Windows x86_64)"
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && matrix.variant == 'plain' && (runner.os == 'Windows') }}
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && matrix.variant == 'plain' && matrix.shard == 1 && (runner.os == 'Windows') }}
         shell: bash
         # Bound the build: on run 42748394272 the build Emacs printed
         # "Re-entering top level after C stack overflow" in applyfn-reader
         # and then sat until the 6 h job cap cancelled all four jobs.
-        timeout-minutes: 30
-        run: make standalone-reader-checked NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS"
+        timeout-minutes: 60
+        # The parallel build is not yet proven on Windows: retry serially.
+        run: |
+          timeout 28m make standalone-reader-checked NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS" || {
+            echo "::warning::parallel standalone build failed; retrying serially"
+            NELISP_STANDALONE_JOBS=1 make standalone-reader-checked NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS"
+          }
       # The CHECKED smoke's command names neither the variant nor any variant
-      # setting, so it runs in the `plain' cell only.  Its build prerequisite
-      # stays in the other two cells: without target/nelisp.exe the
-      # standalone-dependent ERT cases would skip.  (Linux downloads it.)
+      # setting, so it runs in the first shard of the `plain' cell only.  Its
+      # build prerequisite stays in every other Windows cell: without
+      # target/nelisp.exe the standalone-dependent ERT cases would skip.
+      # (Linux downloads it.)
       - name: Standalone reader build for the ERT standalone cases (Windows, jit and nojit)
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && matrix.variant != 'plain' && (runner.os == 'Windows') }}
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (matrix.variant != 'plain' || matrix.shard != 1) && (runner.os == 'Windows') }}
         shell: bash
-        timeout-minutes: 30
-        run: make standalone-reader NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS"
+        timeout-minutes: 60
+        run: |
+          timeout 28m make standalone-reader NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS" || {
+            echo "::warning::parallel standalone build failed; retrying serially"
+            NELISP_STANDALONE_JOBS=1 make standalone-reader NELISP_STANDALONE_TARGET=windows-x86_64 NELISP_BUILD_EMACS="$NELISP_BUILD_EMACS"
+          }
 
       # `make test' alone (as this ran before) never writes a gate report;
       # only `nelisp-ai.sh test' does, as gate "ert-full" -- a required
@@ -1787,7 +1823,7 @@ jobs:
       # branch never feeds main).  The first save of a key wins; a repeat only
       # logs a warning.
       - name: Save standalone unit cache
-        if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && runner.os == 'Linux'
+        if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && runner.os != 'macOS'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -1805,7 +1841,7 @@ jobs:
         if: always() && matrix.variant == 'plain'
         uses: actions/upload-artifact@v4
         with:
-          name: gate-reports-ert-${{ matrix.os }}-${{ matrix.emacs-version }}-${{ matrix.variant }}
+          name: gate-reports-ert-${{ matrix.os }}-${{ matrix.emacs-version }}-${{ matrix.variant }}${{ matrix.os == 'windows-latest' && format('-shard-{0}', matrix.shard) || '' }}
           path: target/gates/*.json
           if-no-files-found: error
 
@@ -2450,6 +2486,17 @@ jobs:
         with:
           pattern: gate-reports-*
           path: collected
+      # Before the generic copy below, so no single shard's report can stand
+      # in for the whole suite.
+      - name: Set aside the Windows ERT shard reports
+        if: github.event_name != 'schedule'
+        shell: bash
+        run: |
+          mkdir -p collected-ert-windows
+          for d in collected/gate-reports-ert-windows-*-shard-*; do
+            [ -d "$d" ] && mv "$d" collected-ert-windows/
+          done
+          ls -1 collected-ert-windows
       - name: Merge the mutation shards into one report
         shell: bash
         run: |
@@ -2463,6 +2510,17 @@ jobs:
           find collected -name '*.json' -not -path '*mutation*' -exec cp {} target/gates/ \;
           bash tools/nelisp-merge-gate-reports.sh gate-mutation 12 collected target/gates
           ls -1 target/gates/
+      # A lost shard fails the merge; a shard that did not pass replaces the
+      # ert-full report of the other OSes, so `verify' is red either way.
+      - name: Merge the Windows ERT shards
+        if: github.event_name != 'schedule'
+        shell: bash
+        run: |
+          bash tools/nelisp-merge-gate-reports.sh ert-full 2 collected-ert-windows target/ert-windows
+          if [ ! -f target/gates/ert-full.json ] \
+             || ! grep -q '"status": "pass"' target/ert-windows/ert-full.json; then
+            cp target/ert-windows/ert-full.json target/gates/ert-full.json
+          fi
       # The nightly run skips every other job, so their reports are missing
       # by design: judge the sweep alone.  A missing shard already fails the
       # merge above; a failed or skipped one fails here.
