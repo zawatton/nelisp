@@ -752,7 +752,9 @@
                (code (ptr-read-u8 (+ x at) c))
                (kind (ptr-read-u8 (+ x (+ at 128)) c))
                (want (if (= (logand m 24) 0) 0
-                       (if (/= (logand (nl_rxc_g x 48) 2) 0) 3
+                       ;; Under a custom table the caller goes through the
+                       ;; images; a folded class is no longer both cases.
+                       (if (= (logand (nl_rxc_g x 48) 10) 2) 3
                          (logior (if (/= (logand m 8) 0) 2 0)
                                  (if (/= (logand m 16) 0) 1 0))))))
           (if (if (/= (logand m 4) 0) (= code 2) 0) 1

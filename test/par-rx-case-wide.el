@@ -74,7 +74,13 @@ t
               (set-match-data '(1 1))
               (prin1 (list 'own pair fold re s (string-match re s) (match-data t)
                            (progn (goto-char 1) (re-search-forward re nil t))
-                           (progn (goto-char (point-max)) (re-search-backward re nil t))
+                           ;; Not compared: GNU indexes its 256-byte fastmap
+                           ;; with a wide image (unibyte text), and refuses a
+                           ;; literal whose image is Latin-1 (known-defects).
+                           (if (or (and (not (multibyte-string-p s)) (eq (cdr pair) ?か))
+                                   (and (eq (cdr pair) #xe9) (equal re "x")))
+                               'skipped
+                             (goto-char (point-max)) (re-search-backward re nil t))
                            (progn (goto-char 1) (looking-at re))))
               (terpri))))))))
 

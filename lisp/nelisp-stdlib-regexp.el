@@ -3385,6 +3385,22 @@ folded programs. Keep the established category/suffix byte-search plan."
   `(when nlre--nat-case-owner
      (aset nlre--nat-case-owner (nelisp-nk-table-owner-layout payload-slot) ,table)))
 
+(defun nlre--nat-case-owner-ensure ()
+  "Put the live case owner into the capture vector, once per process.
+A baked image calls this, so that no search has to come here first."
+  (when (< (length nlre--nat-caps) nelisp-rx-capture-length)
+    (setq nlre--nat-caps (vconcat nlre--nat-caps (make-vector (- nelisp-rx-capture-length (length nlre--nat-caps)) -1))))
+  (nlre--nat-unspill)
+  (aset nlre--nat-caps nelisp-rx-context-case-owner-slot
+        (if (and (vectorp nlre--nat-case-owner)
+                 (= (length nlre--nat-case-owner) nelisp-rx-case-owner-length))
+            nlre--nat-case-owner
+            (setq nlre--nat-case-owner
+                  (vector (standard-case-table)
+                          (and (boundp 'nelisp-casetab--buffer-tables) nelisp-casetab--buffer-tables)
+                          (and (boundp 'nelisp-casetab--buffer-tables) 'nelisp--current-buffer)
+                          nil)))))
+
 (defun nlre--nat-posix-set (node &optional words-only)
   "Emit a SET4 bitmap with a deferred wide POSIX mask, or return its WORDS-ONLY."
   (let ((mask 0))
@@ -3400,18 +3416,7 @@ folded programs. Keep the established category/suffix byte-search plan."
       ;; Only a wide character needs the live case owner. Keep POSIX sets
       ;; out of the per-search category setup, including on ASCII subjects.
       (unless nlre--nat-needs-cls (setq nlre--nat-needs-cls 'table))
-      (when (< (length nlre--nat-caps) nelisp-rx-capture-length)
-        (setq nlre--nat-caps (vconcat nlre--nat-caps (make-vector (- nelisp-rx-capture-length (length nlre--nat-caps)) -1))))
-      (nlre--nat-unspill)
-      (aset nlre--nat-caps nelisp-rx-context-case-owner-slot
-            (if (and (vectorp nlre--nat-case-owner)
-                     (= (length nlre--nat-case-owner) nelisp-rx-case-owner-length))
-                nlre--nat-case-owner
-                (setq nlre--nat-case-owner
-                      (vector (standard-case-table)
-                              (and (boundp 'nelisp-casetab--buffer-tables) nelisp-casetab--buffer-tables)
-                              (and (boundp 'nelisp-casetab--buffer-tables) 'nelisp--current-buffer)
-                              nil)))))
+      (nlre--nat-case-owner-ensure))
     (prog1 (let ((words (list 4 (logior nelisp-rx-posix-bitmap-flag mask
                                        (if (nth 1 node) nelisp-rx-posix-negate-flag 0))
                               (nlre--nat-set-bytes node (nlre--nat-set-map node)))))

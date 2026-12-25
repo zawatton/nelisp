@@ -87023,7 +87023,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; Epsilon-closure of the compiled prefix, with the existing scratch
     ;; stack and 6000 stamped bytes in unused scratch. No consing, recursion
     ;; or capture writes. Each program word is visited at most once.
-    (defun m5_rx_first_map (pp byte sc)
+    ;; RAW 1: BYTE is an ASCII byte of unibyte text whose image under a custom
+    ;; table is wide.  GNU keeps such a byte as it is, so a set is asked for the
+    ;; member itself: opcode 32's runs and opcode 40's map hold it.
+    (defun m5_rx_first_map (pp byte sc raw)
   (let*
       ((stamp (+ (ptr-read-u64 sc ,nelisp-rx-scratch-prefix-stamp-offset) 1)) (j 0)
        (stack (+ sc ,nelisp-rx-scratch-frames-offset)) (sp 1) (answer 0))
@@ -87066,6 +87069,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
 				  (setq pc (+ pc 1)))
 				 ((= op 23) (setq pc (+ pc 3)))
 				 ((= op 14) (setq answer 1))
+                                 ;; The point assertion: GNU looks past it.
+                                 ((and (= raw 1) (= op 39)) (setq pc (+ pc 1)))
                                  ((= op 35)
                                   (if (if (< byte 128)
                                           (heap-read-u8 pp (+ (* (+ pc 3) 4) byte))
@@ -87073,14 +87078,17 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                             (= (m5_rx_w pp (+ pc 2)) 1)))
                                       (setq answer 1) (setq pc -1)))
                                  ((= op 32)
-                                  (if (if (< byte 128)
+                                  (if (if (= raw 1)
+					      (nk_chars_ranges_contains (+ pp (* (+ pc 34) 4))
+									(m5_rx_w pp (+ pc 1)) byte)
+					    (if (< byte 128)
                                           (heap-read-u8 pp (+ (* (+ pc 2) 4) byte))
                                         (if (and (>= byte 192) (<= byte 248)) 1
                                           (nk_chars_ranges_contains (+ pp (* (+ pc 34) 4))
-                                            (m5_rx_w pp (+ pc 1)) (+ byte 4194048))))
+                                            (m5_rx_w pp (+ pc 1)) (+ byte 4194048)))))
                                       (setq answer 1) (setq pc -1)))
                                  ((= op 40)
-                                  (if (if (< byte 128)
+                                  (if (if (if (= raw 1) (/= (m5_rx_w pp (+ pc 3)) 0) (< byte 128))
                                           (heap-read-u8 pp (+ (* (+ pc 4) 4) byte))
                                         1)
                                       (setq answer 1) (setq pc -1)))
@@ -87213,38 +87221,27 @@ retains the checkout default. Application outputs still go to OUTPUT."
           (if (< byte 0) -2
             (let* ((cached (ptr-read-u8 sc (+ ,nelisp-rx-scratch-prefix-classes-offset byte))))
               (if (< cached 2) cached
-                (let* ((answer (m5_rx_first_map pp byte sc)))
+                (let* ((answer (m5_rx_first_map pp byte sc 0)))
                   (seq (ptr-write-u8 sc (+ ,nelisp-rx-scratch-prefix-classes-offset byte) (if (< answer 0) 3 answer))
                        answer))))))))
-    ;; Whether a search of a custom-table program may start at POS: 1 or 0.
-    ;; GNU's fastmap keeps a byte of unibyte text whose image is wide as it
-    ;; is, so a negated set which names that byte refuses it, although the set
-    ;; matches it at a given position.  Only a set as the first instruction
-    ;; (alone, or repeated at least once) is examined.  Opcode 32's runs hold
-    ;; the members by character; opcode 40's map does for ASCII.
+    ;; Whether a search of a custom-table program may start at POS: 1, 0, or
+    ;; -2 for Lisp.  GNU's fastmap keeps a byte of unibyte text whose image is
+    ;; wide as it is, so a negated set which names that byte refuses it,
+    ;; although the set matches it at a given position.
     (defun m5_rx_canon_start (pp tp pos huni sc)
-      (let* ((b (heap-read-u8 tp pos))
-             (entry (m5_rx_w pp 3))
-             (set (if (= (m5_rx_w pp entry) 33)
-                      (if (= (m5_rx_w pp (+ entry 1)) 0) -1 (+ entry 3))
-                    entry)))
-        (if (or (= huni 0) (>= b 128) (< set 0)) 1
-          (let* ((op (m5_rx_w pp set)))
-            (if (and (/= op 32) (/= op 40)) 1
-              (if (/= (m5_rx_uclass_image b sc) -3) 1
-                (if (= op 32)
-                    (nk_chars_ranges_contains (+ pp (* (+ set 34) 4))
-                                              (m5_rx_w pp (+ set 1)) b)
-                  (if (= (m5_rx_w pp (+ set 3)) 0) 1
-                    (if (= (heap-read-u8 pp (+ (* (+ set 4) 4) b)) 0) 0 1)))))))))
+      (let* ((b (heap-read-u8 tp pos)))
+        (if (or (= huni 0) (>= b 128)) 1
+          (if (/= (m5_rx_uclass_image b sc) -3) 1
+            (m5_rx_first_map pp b sc 1)))))
     ;; GNU's fastmap test of one start position of a search, for the programs
     ;; which have no first map: 1, 0, or -2 for Lisp.  BACK 1: a backward
     ;; search, where GNU looks a unibyte character up past its fastmap, so an
     ;; untranslated member of a negated set is not refused.
     (defun m5_rx_start_allowed (pp tp pos lim huni sc back)
       (let* ((pflags (m5_rx_w pp 2))
-             (custom (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 0 1)))
-        (if (and (= custom 1) (= back 0) (= (m5_rx_canon_start pp tp pos huni sc) 0)) 0
+             (custom (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 0 1))
+             (first (if (and (= custom 1) (= back 0)) (m5_rx_canon_start pp tp pos huni sc) 1)))
+        (if (/= first 1) first
           (if (/= (logand pflags 32768) 0) (m5_rx_cat_start pp tp pos lim huni sc)
             (if (= custom 1) 1 (m5_rx_category_first pp tp pos lim huni sc))))))
     (defun m5_rx_scan (pp tp hnb start sb lb flags capw sc lower r data huni)

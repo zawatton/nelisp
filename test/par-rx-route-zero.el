@@ -158,6 +158,9 @@
                                               (t old)))
                         (rz-flush)
                         (with-syntax-table syntax (rz-strings re))
+                        ;; The buffers have their own case table; GNU would reuse the
+                        ;; pattern compiled for the strings' table.
+                        (rz-flush)
                         (rz-buffers re syntax))
                     (set-case-table old)))))))
         (prin1 (list name rz-hash rz-rows (- (rz-counter 87) c87) (- (rz-counter 88) c88)))
