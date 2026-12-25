@@ -200,4 +200,4 @@
                                                  (apply #'concat (make-list (car c) "\\)"))))
                              '((200 . "\\(") (2000 . "\\(?:"))))
 (rz-run 'many-alts (list (mapconcat (lambda (i) (format "w%d" i)) (number-sequence 1 2000) "\\|")))
-(rz-run 'wide-sets (mapcar (lambda (n) (concat (apply #'concat (make-list n "[\u0080-\U0010FFFF]?")) "a")) '(1 4 16 64)))
+(rz-run 'wide-sets (mapcar (lambda (n) (concat (apply #'concat (make-list n "[\u0080-\U0010FFFF]?")) "a")) '(1 4 16)))

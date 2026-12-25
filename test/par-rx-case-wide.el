@@ -49,3 +49,61 @@
                   (terpri))))))
       (set-case-table old))))
 t
+
+;; The same table set in the buffer itself: `with-temp-buffer' does not
+;; inherit the current table.  A negated set refuses an untranslated member
+;; only where a search starts.
+(dolist (pair '((?x . ?か) (?x . #xe9) (?か . ?x)))
+  (let ((table (copy-case-table (standard-case-table))))
+    (aset table (car pair) (car pair)) (aset table (cdr pair) (cdr pair)) (aset table (car pair) (cdr pair))
+    (dotimes (i 3) (set-char-table-extra-slot table i nil))
+    (dolist (s (list "xか" "かx日b" (string-to-unibyte "xb x") (unibyte-string ?x 128 ?b)))
+      (with-temp-buffer
+        (set-buffer-multibyte (multibyte-string-p s))
+        (set-case-table table)
+        (insert s)
+        (dolist (fold '(nil t))
+          (let ((case-fold-search fold))
+            (dotimes (i 40) (string-match (format "fl-%d" i) ""))
+            (dolist (re '("x" "[x]" "[^x]" "[^x]+" "[^x]*b" "[^か]" "[^x[:digit:]]" "x\\(\\)"
+                          "bx" "[xb]+" "[A-Z]+" "\\cj" "\\Ca" "\200"))
+              (prin1 (list 'own pair fold re s (string-match re s) (match-data t)
+                           (progn (goto-char 1) (re-search-forward re nil t))
+                           (progn (goto-char (point-max)) (re-search-backward re nil t))
+                           (progn (goto-char 1) (looking-at re))))
+              (terpri))))))))
+
+;; A character of the Latin-1 range in a unibyte buffer under the standard
+;; table (it used to crash).
+(with-temp-buffer
+  (set-buffer-multibyte nil)
+  (insert (unibyte-string ?a #xe9 #xc9 ?b))
+  (let ((case-fold-search t))
+    (dolist (re '("é" "É" "aé"))
+      (goto-char 1)
+      (prin1 (list 'low re (re-search-forward re nil t)))
+      (terpri))))
+
+;; [:lower:] and [:upper:] of ASCII under a changed table.
+(let ((table (copy-case-table (standard-case-table))))
+  (aset table ?Q ?a) (aset table ?b ?z)
+  (dotimes (i 3) (set-char-table-extra-slot table i nil))
+  (with-temp-buffer
+    (set-case-table table)
+    (insert "bQqAzaB")
+    (dolist (fold '(nil t))
+      (let ((case-fold-search fold))
+        (dotimes (i 40) (string-match (format "fl-%d" i) ""))
+        (dolist (re '("[[:lower:]]" "[[:upper:]]" "[[:lower:]0]+" "[^[:upper:]]"))
+          (prin1 (list 'class fold re))
+          (dolist (s '("b" "Q" "q" "A" "z" "a" "B" "é" "É"))
+            (prin1 (string-match re s)) (princ " "))
+          (goto-char 1)
+          (prin1 (re-search-forward re nil t))
+          (terpri))))))
+;; The same patterns again under the standard table: a program compiled
+;; without folding must not outlive the table it read.
+(let ((case-fold-search nil))
+  (dolist (re '("[[:lower:]]" "[[:upper:]]" "[[:lower:]0]+" "[^[:upper:]]"))
+    (prin1 (list 'class-std re (string-match re "bQ") (string-match re "Qb")))
+    (terpri)))
