@@ -1096,6 +1096,9 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
   "Size of `nl_smd_cache'.  The symbol placed after it uses the same constant,
 so a lane that grows the cache cannot leave the next one overlapping it.")
 
+(defconst nelisp-standalone--split-state-bytes 1280
+  "Size of `nl_split_state', the split leaf's state and pattern cache.")
+
 (defun nelisp-standalone--driver-bss-size ()
   "Return driver BSS size including roots, loader state and catch head."
   (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96
@@ -1152,6 +1155,11 @@ so a lane that grows the cache cannot leave the next one overlapping it.")
      ;; leaf cannot run, +528 the number of searches to send on at once.
      ;; Zero-fresh on every start.
      nelisp-standalone--smd-cache-bytes
+     ;; `nl_split_state': +0 the state of the running split (112 bytes), +112
+     ;; its first piece vector (64), +176 and +728 the last separator and TRIM
+     ;; patterns analysed (552 each, keyed on a copy of their bytes).  Only
+     ;; integers and copied bytes are stored, so the collector need not see it.
+     nelisp-standalone--split-state-bytes
      ;; Printer control symbols, tagged with the mirror and compaction epoch.
      160
      ;; Write masks indexed by a hash of each watched cons address.
@@ -1642,10 +1650,16 @@ storage — not an arena reservation."
                                  (if (nelisp-standalone--census-p) 512 0)
                                  8 464)
                               :section 'bss :bind 'global :type 'object))
-    (list (nelisp-link-symbol "nl_printer_settings"
+    (list (nelisp-link-symbol "nl_split_state"
                               (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
                                  (if (nelisp-standalone--census-p) 512 0)
                                  8 464 nelisp-standalone--smd-cache-bytes)
+                              :section 'bss :bind 'global :type 'object))
+    (list (nelisp-link-symbol "nl_printer_settings"
+                              (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
+                                 (if (nelisp-standalone--census-p) 512 0)
+                                 8 464 nelisp-standalone--smd-cache-bytes
+                                 nelisp-standalone--split-state-bytes)
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_cons_filter"
                               (- (nelisp-standalone--driver-bss-size)
@@ -5102,6 +5116,23 @@ it shares with cons and symbol blocks.")
                      (if (if (= b 0) 1 (if (= i ,n) 1 0))
                          (nl_cons_alloc_block st)
                        (seq (ptr-write-u64 st 16 (+ i 1)) (+ b (* i ,cell))))))))))))
+      ;; K adjacent cells of the current cons block, charged as K calls of
+      ;; `nl_cons_alloc'.  0 when the free list is not empty or the block
+      ;; lacks room; the caller then allocates cell by cell.
+      (defun nl_cons_alloc_run (k)
+        (let ((st (data-addr nl_typed_alloc)))
+          (if (= (heap-read-u64 st 80) 1) 0
+            (if (= (heap-read-u64 268435624 0) 1) 0
+              (if (> (heap-read-u64 st 0) 0) 0
+                (let ((i (heap-read-u64 st 16)) (b (heap-read-u64 st 8)))
+                  (if (if (= b 0) 1 (if (> (+ i k) ,n) 1 0)) 0
+                    (seq
+                     (ptr-write-u64 (data-addr nl_gc_until) 0
+                                    (- (heap-read-u64 (data-addr nl_gc_until) 0)
+                                       (* k ,cell)))
+                     (ptr-write-u64 st 88 (+ (heap-read-u64 st 88) k))
+                     (ptr-write-u64 st 16 (+ i k))
+                     (+ b (* i ,cell))))))))))
       ;; GNU's dead_object marker for free cells.
       (defun nl_cons_dead_word () ,dead)
     (defun nl_symcells_mirror ()
@@ -15604,6 +15635,8 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--var-probe") :word . (nl_var_probe_w args env))
     ((:lit "nelisp--syntax-parse-run") :word . (nl_sp_run_w args env))
     ((:lit "nelisp--syntax-scan-run") :word . (nl_sc_run_w args env))
+    ((:lit "nelisp--split-string") :word . (nl_split_w args env))
+    ((:lit "nelisp--join-strings") :word . (nl_join_w args env))
     ((:lit "set-match-data") :word . (nl_smd_w args env))
     ((:lit "match-data") :word . (nl_md_w args env))
     ((:lit "looking-at") :word . (nl_la_w args env))
@@ -24967,11 +25000,19 @@ eval applyfn.")
                                   env 0 0 nparams buf (+ roots 24))
                        env 0 (+ roots 24) frame 0)))
              (if (= st 0) 0 (if (= st -3) 2 1)))))))
+    ;; A walk looks the closure's record up once.  Once found, roots 64 holds
+    ;; the record, roots 56 the mutation-epoch stamp taken before the lookup
+    ;; and roots 48 a negative fixnum with arity and kind.  Every store that
+    ;; can change the record, the closure or the table moves the epoch, and
+    ;; the debugger flag is read on every element, so either sends the next
+    ;; element back to the lookup.  Fixnum 1 (word 5): never covered.
+    ;; Fixnum 2 (word 9): the captured environment has been checked.
     (defun wf_mapcar_fx_call (roots env)
       (let* ((fw (heap-read-u64 roots 0))
              (cache (heap-read-u64 roots 48)))
         (if (if (= (logand cache 3) 1) (< cache 0) 0)
             (if (and (= (ptr-read-u64 roots 56) (m5_fx_prepare_epoch))
+                     (= (logand (ptr-read-u64 env 112) 2097152) 0)
                      (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
                 (let* ((descriptor (- -1 (sar cache 2)))
                        (status (m5_fx_call_words_entry
@@ -24980,49 +25021,51 @@ eval applyfn.")
                                 (shr descriptor 4) (logand descriptor 15))))
                   (if (= status 0) 0 (if (= status -3) 2 1)))
               (seq
-               ;; A callback may mutate the FX table or a closure. Resume
-               ;; ordinary dispatch on this argument when the stamp changes.
                (ptr-write-u64 roots 64 3)
-               (ptr-write-u64 roots 48 3)
+               (ptr-write-u64 roots 48 9)
                (wf_mapcar_fx_call roots env)))
-          (if (/= (m5_fx_word_cons_p fw 0) 1) 2
-            ;; The fixnum 1 (word 5) marks a walk whose closure the site cache
-            ;; never covers: its captured environment binds a variable (or
-            ;; the closure is malformed).  That environment is fixed for the
-            ;; walk, so it is checked once (`m5_fx_env_ok', as
-            ;; `m5_fx_closure_rec' would check it on every element).
-            (if (= cache 5) 2
-            ;; Doc 243 S4.3: a cap cache (`wf_mapcar_cap_setup').
-            (if (if (= (logand cache 7) 6) (= (nl_vector_slot_word cache 0) 309) 0)
-                (wf_mapcar_cap_call roots env cache)
-            (if (if (= (logand cache 7) 6) 0
-                  (let* ((c1 (nl_cons_cdr_word fw)))
-                    (if (/= (m5_fx_word_cons_p c1 0) 1) 1
-                      (/= (m5_fx_env_ok (nl_cons_car_word c1) 0) 1))))
-                (let* ((s (wf_mapcar_cap_setup roots env)))
-                  (if (= s 0) 2
-                    (if (= s 5) (seq (ptr-write-u64 roots 48 5) 2)
-                      (wf_mapcar_cap_call roots env s))))
+          (if (= cache 5) 2
+          ;; Doc 243 S4.3: a cap cache (`wf_mapcar_cap_setup').
+          (if (if (= (logand cache 7) 6) (= (nl_vector_slot_word cache 0) 309) 0)
+              (wf_mapcar_cap_call roots env cache)
+            (if (/= (m5_fx_word_cons_p fw 0) 1) 2
+              (if (if (= cache 9) 0
+                    (let* ((c1 (nl_cons_cdr_word fw)))
+                      (if (/= (m5_fx_word_cons_p c1 0) 1) 1
+                        (/= (m5_fx_env_ok (nl_cons_car_word c1) 0) 1))))
+                  (let* ((s (wf_mapcar_cap_setup roots env)))
+                    (if (= s 0) 2
+                      (if (= s 5) (seq (ptr-write-u64 roots 48 5) 2)
+                        (wf_mapcar_cap_call roots env s))))
+                (wf_mapcar_fx_arm roots env fw))))))))
+    ;; Look FW's record up, arm the walk when allowed and run one element.
+    (defun wf_mapcar_fx_arm (roots env fw)
+      (let* ((stamp (m5_fx_prepare_epoch))
+             (rec (m5_fx_covered fw 1 env 0)))
+        (if (= rec 0)
+            (seq (ptr-write-u64 roots 48 9) 2)
+          (let* ((original (ptr-read-u64 roots 64))
+                 (box (m5_fx_prepared_box original))
+                 (arity (m5_fx_arity_code rec 1)))
             (seq
-             (if (= (logand cache 7) 6) 0
-               (seq (setq cache (+ (nl_alloc_vector 5) 6))
-                    (ptr-write-u64 roots 48 cache)))
-             (let* ((rec (m5_fx_site_rec cache fw 1 env)))
-               (if (= rec 0) 2
-                 (let* ((original (ptr-read-u64 roots 64))
-                        (box (m5_fx_prepared_box original)))
-                   (seq
-                    ;; Admit this compact closure for a later walk. The
-                    ;; current walk still uses its existing site record.
-                    (if (if (= box 0) 0 (= (nl_cl_unwrap original) fw))
-                        (seq
-                         (if (and (= (ptr-read-u64 box 24) 3)
-                                  (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
-                             (ptr-write-u64 box 24 1) 0)
-                         (ptr-write-u64 roots 64 3))
-                      0)
-                    (let* ((st (m5_fx_call_words rec fw (+ roots 32) 1 env 0 (+ roots 24) 0)))
-                      (if (= st 0) 0 (if (= st -3) 2 1)))))))))))))))
+             ;; Admit this compact closure for a later walk.
+             (if (if (= box 0) 0 (= (nl_cl_unwrap original) fw))
+                 (if (and (= (ptr-read-u64 box 24) 3)
+                          (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+                     (ptr-write-u64 box 24 1) 0)
+               0)
+             (if (and (>= arity 0) (<= arity 1073741823)
+                      (= (logand (ptr-read-u64 env 112) 2097152) 0)
+                      (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+                 (seq
+                  (ptr-write-u64 roots 64 rec)
+                  (ptr-write-u64 roots 56 stamp)
+                  (ptr-write-u64 roots 48 (nl_imm_int (- -1 (+ (shl arity 4) 5)))))
+               (seq
+                (ptr-write-u64 roots 64 3)
+                (ptr-write-u64 roots 48 9)))
+             (let* ((st (m5_fx_call_words_arity rec fw (+ roots 32) 1 env 0 (+ roots 24) arity)))
+               (if (= st 0) 0 (if (= st -3) 2 1))))))))
     (defun wf_mapcar_step (roots env n)
       ;; Nine rooted WORDs: original callable, tail, accumulator, result,
       ;; argument, current target, then the primitive cell's head/tail/name.
@@ -35107,7 +35150,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; (non-scientific) notation.  Choosing P=16 instead would match the
     ;; 1/3 family but expose noise tails like 99.99 -> "99.98999999999999".
     (defun m5_idigits (n)            ; decimal digit count of i64 n >= 1
-      (if (< n 10) 1 (+ 1 (m5_idigits (/ n 10)))))
+      ;; Compare against powers of ten; no division.
+      (let* ((d 1) (p 10))
+        (seq (while (if (< d 19) (>= n p) 0)
+               (seq (setq d (+ d 1))
+                    (if (< d 19) (setq p (* p 10)) 0)))
+             d)))
     ;; write COUNT fractional digits of FB (bits) into BUF[OFF..], one byte each
     (defun m5_gendigits (buf off count fb scratch)
       (if (>= off count) 0
@@ -35336,9 +35384,25 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (seq (while (>= e 13) (seq (setq L (m5_bn_mul bn L 1220703125)) (setq e (- e 13))))
              (if (> e 0) (m5_bn_mul bn L (m5_ipow5 e)) L))))
     (defun m5_declead (v out off)          ; v>=1 decimal, no leading zeros
-      (if (< v 10) (seq (ptr-write-u8 out off (+ 48 v)) (+ off 1))
-        (let* ((noff (m5_declead (/ v 10) out off)))
-          (seq (ptr-write-u8 out noff (+ 48 (mod v 10))) (+ noff 1)))))
+      ;; Two digits for each division, written from the end.
+      (let* ((end (+ off (m5_idigits v))) (pos end) (value v))
+        (seq
+         (while (>= value 100)
+           (let* ((q (/ value 100))
+                  (r (- value (* q 100)))
+                  (tens (shr (* r 103) 10)))
+             (seq
+              (setq pos (- pos 2))
+              (ptr-write-u8 out pos (+ 48 tens))
+              (ptr-write-u8 out (+ pos 1) (+ 48 (- r (* tens 10))))
+              (setq value q))))
+         (if (>= value 10)
+             (let* ((tens (shr (* value 103) 10)))
+               (seq
+                (ptr-write-u8 out (- pos 2) (+ 48 tens))
+                (ptr-write-u8 out (- pos 1) (+ 48 (- value (* tens 10))))))
+           (ptr-write-u8 out (- pos 1) (+ 48 value)))
+         end)))
     (defun m5_dec9 (v obuf off)             ; v as exactly 9 digits at obuf+off
       (let* ((i 8))
         (seq (while (< -1 i)
@@ -51161,7 +51225,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       / < <= = > >= apply error format funcall make-closure max min nelisp--native-format nelisp-process-call-process
       nelisp-process-start nelisp-process-start-process nl-ffi-call record sort)
     ((2 . 2)
-      nelisp--gb-delete-interval
+      nelisp--join-strings nelisp--gb-delete-interval
       nelisp--hash-set-index nelisp--hash-make nelisp--make-lisp-primitive
       nelisp--region-u8-ref nelisp--region-i64-ref
       narrow-to-region nelisp--gb-column delete-region buffer-substring buffer-substring-no-properties nelisp--gb-char nelisp--gb-move nelisp--gb-reserve nelisp--gb-insert
@@ -51216,6 +51280,8 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--syscall-mount nelisp-thread-spawn nelisp--gb-find-char nelisp--gb-insert-file)
     ((7 . 7)
       nelisp--rx-exec ptr-call syscall-direct nelisp--tp-seek)
+    ((6 . 6)
+      nelisp--split-string)
     ((6 . 7) compare-strings)
     ((8 . 8)
       ptr-call-typed)
@@ -58610,6 +58676,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--var-probe"
     "nelisp--syntax-parse-run"
     "nelisp--syntax-scan-run"
+    "nelisp--split-string" "nelisp--join-strings"
     "nelisp--json-reader" "nelisp--json-writer" "nelisp--json-insert-bytes"
     ;; match state
     "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at" "nelisp--looking-at-p-words" "nelisp--string-match-words"
@@ -60534,6 +60601,11 @@ resolved fine.  Same feature, different answer per entry point."
    "\n;; --- GNU Emacs 31.1 subr.el: string-lines ---\n"
    (nelisp-standalone--vendor-function-source
     "vendor/staged-emacs-lisp/subr.el" 'string-lines)
+   "\n(defalias 'nelisp--string-lines-lisp (symbol-function 'string-lines))\n"
+   "(defun string-lines (string &optional omit-nulls keep-newlines)\n"
+   "  (let ((r (if keep-newlines t\n"
+   "             (nelisp--split-string string \"\\n\" (not omit-nulls) nil nil t))))\n"
+   "    (if (eq r t) (nelisp--string-lines-lisp string omit-nulls keep-newlines) r)))\n"
    ;; This formatter calls the single-line filler when easy-mmode expands
    ;; minor-mode docstrings, so stage the dependency first.
    "\n;; --- GNU Emacs 31.1 subr.el: internal--fill-string-single-line ---\n"
@@ -62595,16 +62667,40 @@ Shared by the reader prelude and the artifact command bootstraps."
             "      (setq pos (+ i n)))\n"
             "    (unless (and omit (= pos (length s))) (setq out (cons (substring s pos) out)))\n"
             "    (nreverse out)))\n"
+            "(defvar split-string-default-separators \"[ \\f\\t\\n\\r\\v]+\")\n"
             "(defun split-string (s &optional sep omit trim)\n"
+            "  (let ((r (nelisp--split-string s (or sep split-string-default-separators)\n"
+            "                                 (and sep (not omit)) trim case-fold-search nil)))\n"
+            "    (if (eq r t) (nelisp--split-string-declined s sep omit trim) r)))\n"
+            ;; The leaf knows the fold only while the translate memo is
+            ;; current, so refresh it and ask once more.
+            "(defun nelisp--split-string-declined (s sep omit trim)\n"
+            "  (let ((r (if (and case-fold-search (stringp s)\n"
+            "                    (null (nlre--current-translate-table)))\n"
+            "               (nelisp--split-string s (or sep split-string-default-separators)\n"
+            "                                     (and sep (not omit)) trim t nil)\n"
+            "             t)))\n"
+            "    (if (eq r t) (nelisp--split-string-lisp s sep omit trim) r)))\n"
+            ;; `string-search' and the one-character split compare exactly, so
+            ;; a folding split that could differ goes to the matcher.
+            "(defun nelisp--split-string-folds-p (sep)\n"
+            "  (and case-fold-search\n"
+            "       (or (nlre--current-translate-table)\n"
+            "           (and sep (not (string= (downcase sep) (upcase sep)))))))\n"
+            "(defun nelisp--split-string-lisp (s sep omit trim)\n"
             "  (length s)\n"
             "  (when sep (unless (stringp sep) (signal 'wrong-type-argument (list 'stringp sep))))\n"
             "  (unless (stringp s) (signal 'wrong-type-argument (list 'stringp s)))\n"
             ;; A separator with no regexp operator in it is a literal; split on
             ;; it with the native `string-search' instead of the interpreted
             ;; matcher (13 s -> under 1 s for the lines of a 709 KB SVG).
-            "  (let ((parts (if (and sep (nelisp--literal-separator-p sep))\n"
-            "                   (nelisp--split-string-literal s sep omit)\n"
-            "                 (nlre-split-string s sep omit))))\n"
+            "  (let ((parts (cond\n"
+            "                ((nelisp--split-string-folds-p sep)\n"
+            "                 (nlre-split-string--regexp-path\n"
+            "                  s (or sep split-string-default-separators) (if sep omit t)))\n"
+            "                ((and sep (nelisp--literal-separator-p sep))\n"
+            "                 (nelisp--split-string-literal s sep omit))\n"
+            "                (t (nlre-split-string s sep omit)))))\n"
             "    (if (null trim) parts\n"
             "      (let ((out nil))\n"
             "        (dolist (p parts)\n"
