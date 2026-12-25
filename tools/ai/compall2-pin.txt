@@ -199,6 +199,8 @@ plist-put
 nelisp--w202-property-change
 nelisp--native-functionp
 nlre--nat-program-syn
+nlre--nat-canon-prepare
+nlre--nat-category-prime
 nlre--nat-syn-ensure
 nelisp--tp-key-listed
 nelisp--tp-scan-fwd

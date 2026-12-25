@@ -18855,6 +18855,11 @@ around C with that value."
 (when (nelisp--chartab-standalone-p)
   (put 'category-table 'char-table-extra-slots 2))
 
+(defvar nelisp--category-current-table nil
+  "Buffer-local copy of the table set by `set-category-table', or nil.
+The native regexp leaves read it instead of `nelisp--category-buffer-tables'.")
+(put 'nelisp--category-current-table 'permanent-local t)
+
 (defun nelisp--category-check (object)
   "GNU CHECK_CATEGORY: an ASCII printing character."
   (unless (and (integerp object) (>= object #x20) (<= object #x7e))
@@ -19053,6 +19058,8 @@ Return TABLE.
 \(fn TABLE)"
   (setq table (nelisp--category-check-table table))
   (puthash (current-buffer) table nelisp--category-buffer-tables)
+  (make-local-variable 'nelisp--category-current-table)
+  (setq nelisp--category-current-table table)
   table)
 
 (defun nelisp--category-char-category-set (char)

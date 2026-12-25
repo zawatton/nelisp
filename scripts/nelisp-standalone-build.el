@@ -1092,9 +1092,19 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
 (defconst nelisp-standalone--fx-dependency-multiplier #x13c6ef372fe94f83
   "Golden-ratio multiplier rounded to eighths for aligned byte addresses.")
 
-(defconst nelisp-standalone--smd-cache-bytes 536
+(defconst nelisp-standalone--smd-cache-words
+  '((row-canon . 616) (string-properties . 624) (syn-key . 632) (maps-table . 640)
+    (maps-epoch . 648) (maps-caps . 656) (spaces-prepare . 664))
+  "Offsets of the words of `nl_smd_cache' above the older fixed ones (up to 608).")
+
+(defconst nelisp-standalone--smd-cache-bytes 672
   "Size of `nl_smd_cache'.  The symbol placed after it uses the same constant,
 so a lane that grows the cache cannot leave the next one overlapping it.")
+
+(dolist (word nelisp-standalone--smd-cache-words)
+  (unless (and (> (cdr word) 608)
+               (<= (+ (cdr word) 8) nelisp-standalone--smd-cache-bytes))
+    (error "nl_smd_cache word %s is outside the block" (car word))))
 
 (defun nelisp-standalone--driver-bss-size ()
   "Return driver BSS size including roots, loader state and catch head."
@@ -16126,7 +16136,7 @@ argument (reachability + in-arena bounds checks).")
                  (m5_rx_search (wf_arg_ptr args 0) (wf_arg_ptr args 1)
                                (wf_argval args 2) (wf_argval args 3) (nl_word_payload flags)
                                (wf_arg_word args 5) (wf_arg_ptr args 6) env)))))
-       (if (= r -2) 7 (if (= r -1) 3 (wf_write_int_w 0 r)))))
+       (if (= r -2) (if (= (nl_rx_overflowed 0) 1) 0 7) (if (= r -1) 3 (wf_write_int_w 0 r)))))
     ((:lit "nelisp--arena-stats") :word . (bf_arena_stats_w 0))
     ((:lit "nelisp--gc-pressure") :word . (bf_gc_pressure_w 0))
     ((:lit "nelisp--arena-walk-verify") :word . (bf_arena_walk_verify_w 0))
@@ -18227,7 +18237,11 @@ list groups retain the original leaves/default exactly."
       (if (= (wf_argval args 0) 85)
           (nl_imm_int (nl_gc_area_make))
         (nl_imm_int (nl_string_header_p (logxor (nl_word_payload (wf_arg_word args 1)) 1537228672809129301)))))
+    ;; (nelisp--debug-switch 87): regexp calls the native leaves declined and
+    ;; Lisp answered; 88: calls Lisp answered to compile a program first.
     (defun bf_debug_switch_w (args env)
+      (if (if (= (wf_argval args 0) 87) 1 (= (wf_argval args 0) 88))
+          (nl_imm_int (ptr-read-u64 (data-addr nl_smd_cache) (if (= (wf_argval args 0) 87) 560 568)))
       (if (if (= (wf_argval args 0) 85) 1 (if (= (wf_argval args 0) 86) 1
                                             (if (>= (wf_argval args 0) 90) (<= (wf_argval args 0) 99) 0)))
           (nl_debug_switch_hi_w args)
@@ -18349,7 +18363,7 @@ list groups retain the original leaves/default exactly."
             (wf_cons_int (heap-read-u64 (data-addr nl_gc_diag) 24) s4 s3)
             (wf_cons_int (heap-read-u64 (data-addr nl_gc_diag) 16) s3 s2)
             (wf_cons_int (heap-read-u64 (data-addr nl_gc_diag) 8) s2 s1)
-            (wf_cons_int_w (heap-read-u64 (data-addr nl_gc_diag) 0) s1 0))))))))))))
+            (wf_cons_int_w (heap-read-u64 (data-addr nl_gc_diag) 0) s1 0)))))))))))))
     (defun bf_debug_switch (args out)
       (nl_abi_word_to_rc (bf_debug_switch_w args 0) out))
     ;; (nelisp--gc-pressure) -> how close the next collection is, as a
@@ -78033,28 +78047,20 @@ remains the reference. No production hit/fallback counters are emitted."
         (let* ((regexp (ptr-read-u64 base 0))
                (word (if (= id 394) (nl_la_predicate_leaf regexp env)
                        (nl_la_leaf regexp (if (> argc 1) (ptr-read-u64 base 8) 3) env))))
+          (seq
+           (while (and (/= word 3) (/= word 7) (= (nl_rx_propertize env) 1))
+             (setq word (if (= id 394) (nl_la_predicate_leaf regexp env)
+                          (nl_la_leaf regexp (if (> argc 1) (ptr-read-u64 base 8) 3) env))))
           (if (or (= word 3) (= word 7))
               (seq (ptr-write-u64 result 0 word) 0)
             ;; +208: 1 when the Lisp definition can run at once; 0 when
             ;; the generic route must run it to fill the memo row.
             (seq (ptr-write-u64 (data-addr nl_smd_cache) 208 (if (= word 0) 1 0))
-                 -3))))
-      ;; A buffer search whose program cannot enter the ring would look for it and
-      ;; prime again on every call.  After two such calls in a row the next 64 with
-      ;; the same regexp word go straight to the reference.  Only a hint: a stale
-      ;; word costs speed, never a result.
-      (defun nl_rxbuf_declined_p (regexp)
-        (if (/= (ptr-read-u64 (data-addr nl_smd_cache) 520) regexp) 0
-          (let* ((left (ptr-read-u64 (data-addr nl_smd_cache) 528)))
-            (if (= left 0) 0
-              (seq (ptr-write-u64 (data-addr nl_smd_cache) 528 (- left 1)) 1)))))
-      (defun nl_rxbuf_note_prime (regexp primed)
-        (if (/= primed 0) (ptr-write-u64 (data-addr nl_smd_cache) 520 0)
-          (if (= (ptr-read-u64 (data-addr nl_smd_cache) 520) regexp)
-              (ptr-write-u64 (data-addr nl_smd_cache) 528 64)
-            (seq (ptr-write-u64 (data-addr nl_smd_cache) 520 regexp)
-                 (ptr-write-u64 (data-addr nl_smd_cache) 528 0)))))
+                 -3)))))
       (defun nl_regexp_declined (id original base argc env out)
+        (if (= (nl_rx_overflowed 0) 1) 1
+          (nl_regexp_delegated id original base argc env out)))
+      (defun nl_regexp_delegated (id original base argc env out)
         ;; Resume on the caller's operand words through the reference's
         ;; current dispatch tier. A looking-at memo miss still needs its fill path.
         (if (if (or (= id 390) (= id 391) (= id 392) (= id 395)) (= (nl_sym_direct_env_p env) 1)
@@ -78085,12 +78091,14 @@ remains the reference. No production hit/fallback counters are emitted."
                                      (m5_fx_native_callout_row rec kind original base argc env out arity)
                                    (m5_fx_call_words_entry rec original base argc env 0 out arity kind)))))
                   (if (= status 0)
-                      (seq (if (= prime 1)
+                      (seq (nl_rx_count prime)
+                           (if (= prime 1)
                                (if (or (= id 392) (= id 395))
-                                   (nl_rxbuf_note_prime
-                                    (ptr-read-u64 base 0)
-                                    (nl_rxbuf_prime (ptr-read-u64 base 0) env))
-                                 (nl_rxsm_prime (ptr-read-u64 base 0) env)) 0) 0)
+                                   (nl_rxbuf_prime (ptr-read-u64 base 0) env)
+                                 (nl_rxsm_prime (ptr-read-u64 base 0) env))
+                             (if (or (= id 146) (or (= id 393) (= id 394)))
+                                 (nl_la_prime (ptr-read-u64 base 0) env) 0))
+                           0)
                     (if (or (= status -3) (= status -2)) 2 1)))))
           2))
       (defun nl_directcall_match_state (id base argc result env)
@@ -78107,15 +78115,21 @@ remains the reference. No production hit/fallback counters are emitted."
                 (seq (ptr-write-u64 (data-addr nl_smd_cache) 368 (if (= word 2) 1 0)) -3)
               (m5_fx_take word result))))
          ((or (= id 392) (= id 395))
-          (let* ((word (if (= (nl_rxbuf_declined_p (ptr-read-u64 base 0)) 1) 0
-                         (nl_rxbuf_leaf (ptr-read-u64 base 0)
-                                        (if (>= argc 2) (ptr-read-u64 base 8) 3)
-                                        (if (>= argc 3) (ptr-read-u64 base 16) 3)
-                                        (if (>= argc 4) (ptr-read-u64 base 24) 3)
-                                        (if (= id 395) 1 0) env))))
+          (let* ((word (nl_rxbuf_leaf (ptr-read-u64 base 0)
+                                      (if (>= argc 2) (ptr-read-u64 base 8) 3)
+                                      (if (>= argc 3) (ptr-read-u64 base 16) 3)
+                                      (if (>= argc 4) (ptr-read-u64 base 24) 3)
+                                      (if (= id 395) 1 0) env)))
+            (seq
+             (while (and (= word 0) (= (nl_rx_propertize env) 1))
+               (setq word (nl_rxbuf_leaf (ptr-read-u64 base 0)
+                                      (if (>= argc 2) (ptr-read-u64 base 8) 3)
+                                      (if (>= argc 3) (ptr-read-u64 base 16) 3)
+                                      (if (>= argc 4) (ptr-read-u64 base 24) 3)
+                                      (if (= id 395) 1 0) env)))
             (if (or (= word 0) (= word 2))
                 (seq (ptr-write-u64 (data-addr nl_smd_cache) 368 (if (= word 2) 1 0)) -3)
-              (m5_fx_take word result))))
+              (m5_fx_take word result)))))
          (t (nl_directcall_register_state id base argc result env))))
       (defun nl_directcall_register_state (id base argc result env)
         (if (= id 145)
@@ -84782,7 +84796,27 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; zero-based character offset. No allocation or callbacks. Stores the
     ;; bounds [START, END) of the interval that answered at SC + 0 and 8, an
     ;; empty range when POS is outside the tree.
-    (defun nl_interval_plist_at (root pos sc)
+;; Identity lookup in the eq hash TABLE; nil when absent.
+    (defun nl_rx_table_get (table key)
+      (let* ((mode (nl_ht_test_mode table)))
+        (seq (nl_ht_identity_sync table)
+             (let* ((i (nl_ht_find_index table key (nl_ht_hash key mode) mode)))
+               (if (< i 0) 3 (nl_ht_entry_value table (+ i 1)))))))
+    ;; The `syntax-table' entry of `default-text-properties', or nil.
+    (defun nl_rx_default_syntax (plist) (nl_pl_get_w plist 'syntax-table))
+    ;; The other names `char-property-alias-alist' gives `syntax-table'.
+    (defun nl_rx_syntax_aliases (alist)
+      (let* ((tail alist) (answer 3) (budget 1000))
+        (seq
+         (while (and (= answer 3) (= (nl_val_tag tail) 7) (> budget 0))
+           (let* ((entry (nl_cons_car_word tail)))
+             (seq (if (= (nl_val_tag entry) 7)
+                      (if (= (bf_eq2 (nl_cons_car_ptr entry) 'syntax-table) 1)
+                          (setq answer (nl_cons_cdr_word entry)) 0) 0)
+                  (setq tail (nl_cons_cdr_word tail))
+                  (setq budget (- budget 1)))))
+         answer)))
+        (defun nl_interval_plist_at (root pos sc)
       (let* ((node root) (rel pos) (answer 3) (done 0) (start 0) (end 1099511627776))
         (seq
          (if (= (nl_val_tag node) 8) (setq end 0) 0)
@@ -84828,6 +84862,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                     (let* ((entry (nl_pl_entry env category 0)))
                       (if (> entry 0)
                           (setq value (nl_pl_get_w (nl_pl_read entry) 'syntax-table)) 0)) 0)
+                (let* ((alias (ptr-read-u64 sc 24)) (left 100))
+                  (while (and (= (nl_val_tag value) 0) (= (nl_val_tag alias) 7) (> left 0))
+                    (seq (setq value (nl_pl_get_w plist (nl_cons_car_word alias)))
+                         (setq alias (nl_cons_cdr_word alias))
+                         (setq left (- left 1)))))
                 (if (= (nl_val_tag value) 0)
                     (setq value defaults) 0)) 0)
            (ptr-write-u64 sc 16 value)
@@ -84874,7 +84913,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
              ;; Syntax context extension: DEFAULT and immediate ASCII code cache.
              (syntax-default-slot 4) (syntax-codes-slot 5) (syntax-generation-slot 6))
         (if (= state -3) base
-          (let* ((character pos))
+          (let* ((character (if (= huni 1) (+ pos (ptr-read-u64 sc ,(+ nelisp-rx-scratch-interval-offset 32))) pos)))
             (seq
              (if (= huni 1) 0
                (let* ((previous (nl_word_payload (nl_vector_slot_word state 1)))
@@ -84909,6 +84948,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
        ;; An empty interval: `nl_syntax_override_at' reads it again.
        (ptr-write-u64 sc ,(+ nelisp-rx-scratch-interval-offset 8) 0)
        (ptr-write-u64 sc ,nelisp-rx-scratch-interval-offset 0)
+       ;; Alias names at +24, then the character index of the subject's start.
+       (ptr-write-u64 sc ,(+ nelisp-rx-scratch-interval-offset 24)
+                      (if (= (nl_val_tag context) 8)
+                          (if (>= (nl_vector_length context) 10) (nl_vector_slot_word context 9) 3)
+                        3))
+       (ptr-write-u64 sc ,(+ nelisp-rx-scratch-interval-offset 32) 0)
        (ptr-write-u64 sc ,(+ nelisp-rx-scratch-decline-opcode-offset 8) 0)
        (ptr-write-u64 sc ,(+ nelisp-rx-scratch-decline-opcode-offset 16) 0)
        (ptr-write-u64 sc ,(+ nelisp-rx-scratch-decline-opcode-offset 24) 0)
@@ -85221,12 +85266,48 @@ retains the checkout default. Application outputs still go to OUTPUT."
                         0 (logand dec 7))))))))))
     ;; Run the program from word PC0 at byte POS0.  Answers the end byte, -1
     ;; (no match here; the registers are restored) or -2 (decline).
-    (defun m5_rx_run (pp tp n lim pc0 pos0 sc sm huni)
-      (let* ((pc pc0) (pos pos0) (sp 0) (usp 0) (res -3) (failing 0)
+;; The large stacks stand for GNU's `emacs_re_max_failures' limit: 500000
+    ;; frames of 32 bytes, then as many undo pairs.  Mapped once.
+    (defun m5_rx_big_stacks (_pad)
+      (let* ((old (ptr-read-u64 (data-addr nl_smd_cache) 584)))
+        (if (/= old 0) old
+          (let* ((new (nl_os_alloc_chunk 24000000)))
+            (seq (ptr-write-u64 (data-addr nl_smd_cache) 584 new) new)))))
+    (defun m5_rx_move_words (from to n)
+      (let* ((i 0))
+        (seq (while (< i n)
+               (seq (ptr-write-u64 (+ to (* i 8)) 0 (ptr-read-u64 (+ from (* i 8)) 0))
+                    (setq i (+ i 1))))
+             1)))
+    ;; 1 after signalling GNU's error for a run that exceeded the stack limit.
+    (defun nl_rx_overflowed (_pad)
+      (if (= (ptr-read-u64 (data-addr nl_smd_cache) 576) 0) 0
+        (let* ((buf (alloc-bytes 40 1)))
+          (seq (ptr-write-u64 (data-addr nl_smd_cache) 576 0)
+               (ptr-write-u64 buf 0 8534075464491299923)
+               (ptr-write-u64 buf 8 7575185893680902757)
+               (ptr-write-u64 buf 16 8104339024211222638)
+               (ptr-write-u64 buf 24 8243109469335153952)
+               (nl_signal_error_literal buf 32)
+               1))))
+        (defun m5_rx_run (pp tp n lim pc0 pos0 sc sm huni)
+      (let* ((pc pc0) (pos pos0) (sp 0) (usp 0) (res -3) (failing 0) (cap 65536)
              (rb sc) (ub (+ sc ,nelisp-rx-scratch-undo-offset)) (fb (+ sc ,nelisp-rx-scratch-frames-offset))
              (fold (if (= (logand (m5_rx_w pp 2) 4) 0) 0 1)))
         (seq
-         (while (= res -3)
+         (while (if (= res -3) 1
+                  (if (/= res -5) 0
+                    ;; The small stacks are full: move to the large area and
+                    ;; run the same instruction again, or give up as GNU does.
+                    (let* ((big (if (>= cap 500000) 0 (m5_rx_big_stacks 0))))
+                      (seq
+                       (if (= big 0)
+                           (seq (ptr-write-u64 (data-addr nl_smd_cache) 576 1) (setq res -2))
+                         (seq (m5_rx_move_words fb big (* sp 4))
+                              (m5_rx_move_words ub (+ big 16000000) (* usp 2))
+                              (setq fb big) (setq ub (+ big 16000000))
+                              (setq cap 500000) (setq res -3)))
+                       (= res -3)))))
            (if (= failing 1)
                (if (= sp 0)
                    (seq (setq usp (m5_rx_unwind rb ub usp 0)) (setq res -1))
@@ -85278,7 +85359,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                          (if (= op 8)
                              (if (= pos n) (setq pc (+ pc 1)) (setq failing 1))
                            (if (if (= op 9) 1 (= op 12))
-                               (if (>= usp 65536) (setq res -2)
+                               (if (>= (+ sp usp) cap) (setq res -5)
                                  (let* ((r (m5_rx_w pp (+ pc 1))))
                                    (seq (ptr-write-u64 (+ ub (* usp 16)) 0 r)
                                         (ptr-write-u64 (+ ub (* usp 16)) 8
@@ -85287,7 +85368,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                         (ptr-write-u64 (+ rb (* r 8)) 0 pos)
                                         (setq pc (+ pc 2)))))
                              (if (= op 10)
-                                 (if (>= sp 65536) (setq res -2)
+                                 (if (>= (+ sp usp) cap) (setq res -5)
                                    (let* ((f (+ fb (* sp 32))))
                                      (seq (ptr-write-u64 f 0 (m5_rx_w pp (+ pc 2)))
                                           (ptr-write-u64 f 8 pos)
@@ -85306,10 +85387,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                               (e (ptr-read-u64 (+ rb (* (+ (* 2 g) 1) 8)) 0)))
                                          (if (< s 0) (setq failing 1)
                                            (if (< e 0) (setq failing 1)
-                                             (if (< e s) (setq res -2)
+                                             (if (< e s) (setq failing 1)
                                                (if (and (= fold 0) (> (+ pos (- e s)) lim)) (setq failing 1)
-                                                 (let* ((prepared (/= (logand (m5_rx_w pp 2) 16384) 0))
-                                                        (st (m5_rx_bref tp s pos (- e s) fold lim huni
+                                                 (let* ((prepared (/= (logand (m5_rx_w pp 2) 147456) 0))
+                                                        (st (m5_rx_bref tp s pos (- e s)
+                                                             (if (= (logand (m5_rx_w pp 2) 131072) 0) fold 1) lim huni
                                                              (if (= prepared 1) (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset) 0)
                                                              (if (= prepared 1) (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset) 0))))
                                                    (if (>= st 0)
@@ -85345,7 +85427,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                               (if (< k mn) (setq failing 1)
                                                 (seq
                                                  (if (> k mn)
-                                                     (if (>= sp 65536) (setq st -2)
+                                                     (if (>= (+ sp usp) cap) (setq st -5)
                                                        (let* ((f (+ fb (* sp 32))))
                                                          (seq (ptr-write-u64 f 0 (+ nxt 1099511627776))
                                                               (ptr-write-u64 f 8 (+ pos (- k 1)))
@@ -85353,7 +85435,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                               (ptr-write-u64 f 24 (+ pos mn))
                                                               (setq sp (+ sp 1)))))
                                                    0)
-                                                 (if (= st -2) (setq res -2)
+                                                 (if (= st -5) (setq res -5)
                                                    (seq (setq pos (+ pos k)) (setq pc nxt))))))))
                                        (if (if (>= op 16) (<= op 21) 0)
                                            ;; GNU wordbeg/symbeg fail at the search limit, though text goes on.
@@ -85381,7 +85463,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                    ;; meet EOL, even if END is a clipped limit.
                                                    (if (or (= end pos) (= (m5_rx_w pp (+ pc 1)) 6))
                                                        (seq (setq pos end) (setq pc (+ pc 1)))
-                                                     (if (>= sp 65536) (setq res -2)
+                                                     (if (>= (+ sp usp) cap) (setq res -5)
                                                        (let* ((f (+ fb (* sp 32))) (prev (- end 1)))
                                                          (seq
                                                           (if (= huni 0)
@@ -85464,7 +85546,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
 								  (if (< k mn) (setq failing 1)
 								    (seq
 								     (if (> k mn)
-									 (if (>= sp 65536) (setq st -2)
+									 (if (>= (+ sp usp) cap) (setq st -5)
 									   (let* ((f (+ fb (* sp 32))) (prev (- end 1)))
 									     (seq
 									      (if (= huni 0)
@@ -85475,7 +85557,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
 									      (ptr-write-u64 f 16 usp)
 									      (ptr-write-u64 f 24 minb)
 									      (setq sp (+ sp 1))))) 0)
-								     (if (= st -2) (setq res -2)
+								     (if (= st -5) (setq res -5)
 								       (seq (setq pos end) (setq pc (+ pc 5)))))))))
 							   (if (= op 33)
                    (let* ((mn (m5_rx_w pp (+ pc 1))) (mx (m5_rx_w pp (+ pc 2)))
@@ -85498,12 +85580,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
                       (if (< k mn) (setq failing 1)
                         (seq
                          (if (> k mn)
-                             (if (>= sp 65536) (setq st -2)
+                             (if (>= (+ sp usp) cap) (setq st -5)
                                (let* ((f (+ fb (* sp 32))) (prev (m5_rx_prev tp end huni)))
                                  (seq (ptr-write-u64 f 0 (+ nxt 2199023255552))
                                       (ptr-write-u64 f 8 prev) (ptr-write-u64 f 16 usp)
                                       (ptr-write-u64 f 24 minb) (setq sp (+ sp 1))))) 0)
-                         (if (= st -2) (setq res -2)
+                         (if (= st -5) (setq res -5)
                            (seq (setq pos end) (setq pc nxt))))))))
                (if (= op 34)
                    (if (>= pos lim) (setq failing 1)
@@ -85575,6 +85657,24 @@ retains the checkout default. Application outputs still go to OUTPUT."
                        (ptr-write-u64 header 8 (nl_imm_int cs))
                        (ptr-write-u64 header 16 (nl_imm_int ce))
                        (+ (* cs 2147483648) ce)))))))))
+    ;; The category words of SC, from capture slots 461..464 when PFLAGS asks.
+    ;; A nil canonical table (3) compares characters exactly.
+    (defun m5_rx_category_words (pflags capw sc)
+      (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset
+                                                             (if (= (logand pflags 131072) 0) 3 (nl_vector_slot_word capw 464)))
+        (seq (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
+             (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
+             (ptr-write-u64 sc ,nelisp-rx-scratch-category-wide-offset (nl_vector_slot_word capw 463))
+             (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset (nl_vector_slot_word capw 464)))))
+    ;; The byte offset of character CHARS in the NB bytes at DATA, for a
+    ;; mutable string, whose offsets are not cached.
+    (defun m5_rx_byte_off (data nb chars)
+      (let* ((byte 0) (left chars))
+        (seq
+         (while (if (> left 0) (< byte nb) 0)
+           (seq (setq byte (+ byte (nl_u8_clen_at (heap-read-u8 data byte))))
+                (setq left (- left 1))))
+         (if (> left 0) -1 byte))))
     ;; `m5_rx_buffer_search' anchored at START on the characters [CB, CE) of
     ;; BUFFER as the whole subject (GNU re_match_2 between BEGV and ZV).  START
     ;; and the result are relative to CB.  -2 declines, -1 is no match.
@@ -85601,11 +85701,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (gap (sar (ptr-read-u64 r 144) 2))
                  (size (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes))
                  (flags (+ (* 2 chars) 1)))
-            ;; Category programs (16384) need more than the region.  Syntax
+            ;; Category programs (16384) read capture slots 461..464.  Syntax
             ;; programs (48) run here only without a syntax context.
             (if (or (< bb 0) (< eb bb) (< sb 0) (> (m5_rx_w pp 0) 1000)
                     (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
-                    (/= (logand pflags 16384) 0)
+                    (and (/= (logand pflags 16384) 0) (< (nl_vector_length capw) 465))
                     (and (/= (logand pflags 48) 0)
                          (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
               (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))
@@ -85615,9 +85715,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (- gap bb))
                  (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset size)
                  (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
-                 (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
+                 (m5_rx_category_words pflags capw sc)
                  (if (= (logand pflags 48) 0) 0
-                   (m5_rx_syntax_seed -3 sb start sc))
+                   (seq (m5_rx_syntax_seed (nl_vector_slot_word capw ,nelisp-rx-context-syntax-state-slot)
+                                            sb (+ cb start) sc)
+                        (ptr-write-u64 sc ,(+ nelisp-rx-scratch-interval-offset 32) cb)))
                  (if (or (<= gap bb) (>= gap eb))
                      (m5_rx_scan pp (+ data (if (<= gap bb) (+ size bb) bb)) rb start sb rb
                                  flags capw sc -1 0 0 runi)
@@ -85630,8 +85732,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; match/backreference crossing the gap. GC cannot run inside this VM.
     ;; `m5_rx_buffer_search' on the accessible portion of BUFFER as the whole
     ;; subject.  START, LIM (encoded as there) and the answer are relative to
-    ;; the start of that portion.  Category programs are declined, and syntax
-    ;; programs run only without a syntax context.
+    ;; the start of that portion.  Syntax programs run only without a syntax
+    ;; context.
     (defun m5_rx_region_search (prog buffer start lim capw scr env)
       (let* ((hint (nl_gb_record buffer)) (r (if (= hint 0) 0 (- hint 6)))
              (store (if (= r 0) 0 (nl_gb_ok r)))
@@ -85663,7 +85765,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
             (if (or (< bb 0) (< eb bb) (< sb 0) (< lb 0) (> start chars) (> lim chars)
                     (> (m5_rx_w pp 0) 1000)
                     (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
-                    (/= (logand pflags 16384) 0)
+                    (and (/= (logand pflags 16384) 0) (< (nl_vector_length capw) 465))
                     (and (/= (logand pflags 48) 0)
                          (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
               (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))
@@ -85673,9 +85775,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (- gap bb))
                  (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset size)
                  (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
-                 (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
+                 (m5_rx_category_words pflags capw sc)
                  (if (= (logand pflags 48) 0) 0
-                   (m5_rx_syntax_seed -3 sb start sc))
+                   (seq (m5_rx_syntax_seed (nl_vector_slot_word capw ,nelisp-rx-context-syntax-state-slot)
+                                            sb (+ cb start) sc)
+                        (ptr-write-u64 sc ,(+ nelisp-rx-scratch-interval-offset 32) cb)))
                  (if (or (<= gap bb) (>= gap eb))
                      (m5_rx_scan pp (+ data (if (<= gap bb) (+ size bb) bb)) rb start sb
                                  (if (< lower 0) lb sb) flags capw sc lower 0 0 runi)
@@ -85778,7 +85882,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                ;; test the header bits, and the scratch keeps stale words.
                ;; A nil canonical table (3) compares characters exactly.
                (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
-               (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
+               (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset
+                                                             (if (= (logand pflags 131072) 0) 3 (nl_vector_slot_word capw 464)))
                  (seq (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-wide-offset (nl_vector_slot_word capw 463))
@@ -85804,7 +85909,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; The word entry has already admitted a canonical string subject and a
     ;; context-free program. A byte span suffices when bytes equal characters.
     (defun m5_rx_short_string (prog pp hay start n capw scr env)
-      (if (and (< n 64) (= (logand scr 7) 4)
+      (if (and (< n 64) (= (logand hay 7) 4) (= (logand scr 7) 4)
                (= (nl_string_nbytes (- hay 4)) n))
           (let* ((registers (m5_rx_w pp 0)) (groups (m5_rx_w pp 1))
                  (scratch (- scr 4)))
@@ -85835,8 +85940,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                           (if (<= lim (/ flags 2)) (nl_gb_ok r) 0) 0))))
         (if (= (m5_unibyte_tag_p pt) 0) -2
           (if (= (m5_string_tag_p ht) 0) -2
-            (if (= ht 6) -2
-              (if (= (m5_string_tag_p st) 0) -2
+            (if (= (m5_string_tag_p st) 0) -2
                 (if (< start 0) -2
                   (if (if (< lower 0) (< lim start) (> lower start)) -2
                     (if (< (m5_strlen scr) ,nelisp-rx-scratch-minimum-bytes) -2
@@ -85865,10 +85969,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                      (lb (if (>= lower 0) 0
                                            (if (= huni 1) lim
                                            (if (= lim (/ flags 2)) hnb
-                                             (if (= data 0) (nl_str_sub_byte_off hay hnb lim)
+                                             (if (= data 0) (if (= ht 6) (m5_rx_byte_off tp hnb lim)
+                                                                  (nl_str_sub_byte_off hay hnb lim))
                                                (nl_gb_c2b r data lim))))))
                                      (sb (if (= huni 1) start
-                                           (if (= data 0) (nl_str_sub_byte_off hay hnb start)
+                                           (if (= data 0) (if (= ht 6) (m5_rx_byte_off tp hnb start)
+                                                               (nl_str_sub_byte_off hay hnb start))
                                              (nl_gb_c2b r data start)))))
 
                                 (if (< sb 0) -2
@@ -85882,7 +85988,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                           (m5_rx_syntax_seed rx_syntax_context sb start sc)))
                                        ;; Always written; see `m5_rx_buffer_search'.
                                        (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
-                                       (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
+                                       (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset
+                                                             (if (= (logand pflags 131072) 0) 3 (nl_vector_slot_word capw 464)))
                                          (seq
                                           (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
                                           (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
@@ -85916,7 +86023,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                      (if (>= lower 0) sb lb)
                                                      flags capw sc
                                                      (if (if (< lower 0) (/= r 0) 0) -2 lower)
-                                                     r data huni)))))))))))))))))))))))
+                                                     r data huni))))))))))))))))))))))
                       )
         ;; The sentinel keeps ordinary searches free of tagged-context checks.
         ;; Plain helpers preserve a context prepared by their caller.
