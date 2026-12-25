@@ -86165,6 +86165,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
           (let* ((registers (m5_rx_w pp 0)) (groups (m5_rx_w pp 1))
                  (scratch (- scr 4)))
             (if (and (= (logand (m5_rx_w pp 2) 8) 0) (<= registers 1000)
+                     ;; Syntax, category and case programs read context slots.
+                     (= (logand (m5_rx_w pp 2) 540784) 0)
                      (>= (nl_string_nbytes scratch) ,nelisp-rx-scratch-minimum-bytes)
                      (if (= capw 3) 1 (>= (nl_vector_length capw) (* 2 groups))))
                 (let* ((sc (heap-read-u64 scratch 24)))
