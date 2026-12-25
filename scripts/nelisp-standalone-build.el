@@ -1093,6 +1093,36 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
 (defconst nelisp-standalone--fx-dependency-multiplier #x13c6ef372fe94f83
   "Golden-ratio multiplier rounded to eighths for aligned byte addresses.")
 
+(eval-and-compile
+  (defun nelisp-standalone--rx-string-words (buf string)
+    "Forms writing the ASCII STRING to BUF, eight bytes per store."
+    (let ((i 0) (forms nil))
+      (while (< i (length string))
+        (let ((word 0) (k 7))
+          (while (>= k 0)
+            (when (< (+ i k) (length string))
+              (setq word (logior (ash word 8) (aref string (+ i k)))))
+            (setq k (1- k)))
+          (push `(ptr-write-u64 ,buf ,i ,word) forms))
+        (setq i (+ i 8)))
+      (nreverse forms)))
+  (defun nelisp-standalone--rx-error-message-form ()
+    "Form writing GNU's message for compile error CODE to BUF, giving its length.
+The codes are those of nelisp-cc-regexp-compile."
+    (let ((messages '("Trailing backslash" "Unmatched ( or \\(" "Unmatched ) or \\)"
+                      "Invalid content of \\{\\}" "Unmatched \\{" "Unmatched [ or [^"
+                      "Invalid character class name" "Premature end of regular expression"
+                      "Invalid regular expression" "Invalid back reference"
+                      "Regular expression too big"))
+          (code 0) (clauses nil))
+      (dolist (message messages)
+        (setq code (1+ code))
+        (push `((= code ,code)
+                (seq ,@(nelisp-standalone--rx-string-words 'buf message)
+                     ,(length message)))
+              clauses))
+      `(cond ,@(nreverse clauses) (t 0)))))
+
 (defconst nelisp-standalone--smd-cache-words
   '((row-canon . 616) (string-properties . 624) (syn-key . 632) (maps-table . 640)
     (maps-epoch . 648) (maps-caps . 656) (spaces-prepare . 664)
@@ -85412,6 +85442,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
       (let* ((kind (ptr-read-u64 (data-addr nl_smd_cache) 576)))
         (if (= kind 0) 0
           (seq (ptr-write-u64 (data-addr nl_smd_cache) 576 0)
+               (if (= kind 3)
+                   (nl_rx_signal_invalid
+                    (sar (ptr-read-u64 (data-addr nl_smd_cache) 672) 2))
                (if (= kind 1)
                    (let* ((buf (alloc-bytes 40 1)))
                      (seq (ptr-write-u64 buf 0 8534075464491299923)
@@ -85426,8 +85459,22 @@ retains the checkout default. Application outputs still go to OUTPUT."
                         (nl_alloc_symbol bytes 13 tag)
                         (nelisp_cons_construct
                          (ptr-read-u64 (data-addr nl_smd_cache) 672) 3 data)
-                        (nl_exit_signal_w tag data))))
+                        (nl_exit_signal_w tag data)))))
                1))))
+    ;; Signal (invalid-regexp MESSAGE) for the compile error CODE.
+    (defun nl_rx_signal_invalid (code)
+      (let* ((tag (alloc-bytes 32 8)) (data (alloc-bytes 32 8))
+             (name (alloc-bytes 16 1)) (buf (alloc-bytes 40 1))
+             (msg (alloc-bytes 32 8)) (nil-slot (alloc-bytes 32 8)))
+        (seq
+         ,@(nelisp-standalone--rx-string-words 'name "invalid-regexp")
+         (nl_alloc_symbol name 14 tag)
+         (let* ((len ,(nelisp-standalone--rx-error-message-form)))
+           (nl_alloc_str buf len msg))
+         (wf_write_nil nil-slot)
+         (nelisp_cons_construct msg nil-slot data)
+         (nl_exit_signal_w tag data)
+         0)))
         (defun m5_rx_run (pp tp n lim pc0 pos0 sc sm huni)
       (let* ((pc pc0) (pos pos0) (sp 0) (usp 0) (res -3) (failing 0) (cap 65536)
              (rb sc) (ub (+ sc ,nelisp-rx-scratch-undo-offset)) (fb (+ sc ,nelisp-rx-scratch-frames-offset))

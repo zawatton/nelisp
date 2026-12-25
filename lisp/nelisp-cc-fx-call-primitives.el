@@ -5176,7 +5176,16 @@
                                    (+ (if (= folded 7) 2 0)
                                       (if (= (ptr-read-u64 arena (- bytes 8)) 0) 0 8))))
                            arena)))
-               (if (<= size 0) 0
+               (if (<= size 0)
+                   ;; -100 is unsupported; the other negative answers are
+                   ;; compile errors, signalled by `nl_rx_overflowed'.
+                   (seq
+                    (if (if (< size 0) (> size -100) 0)
+                        (seq (ptr-write-u64 (data-addr nl_smd_cache) 672
+                                            (+ (* (- 0 size) 4) 1))
+                             (ptr-write-u64 (data-addr nl_smd_cache) 576 3))
+                      0)
+                    0)
                  (let* ((copy (nl_rx_compile_copy regexp (m5_strlen regexp)))
                         (program (nl_string_new 0 size 1)))
                    (if (or (= copy 0) (= program 0)) 0
@@ -5533,7 +5542,8 @@
                               (program (if (and (= folded 7) (= program 0) (= (logand subject 7) 4))
                                            (nl_rxsm_custom_program regexp subject ring env) program)))
                          (if (or (= program 0) (= program 7))
-                             (let* ((prefix (if (or (= start 3) (= start 1))
+                             (let* ((prefix (if (if (= (ptr-read-u64 (data-addr nl_smd_cache) 576) 3) 0
+                                               (or (= start 3) (= start 1)))
                                                 (nl_rxsm_absolute_prefix regexp subject n folded inhibit predicate env) 0)))
                                (if (/= prefix 0) prefix
                                  (seq
