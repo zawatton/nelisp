@@ -1,0 +1,91 @@
+;;; par-rxall1.el --- Direct buffer search: table, narrowing, counts, bounds -*- lexical-binding: t; -*-
+
+(defun par-rxall1-md ()
+  (mapcar (lambda (slot) (if (bufferp slot) (eq slot (current-buffer)) slot))
+          (match-data t)))
+
+(defun par-rxall1-run (function regexp point bound noerror count)
+  (goto-char point)
+  (set-match-data '(1 1))
+  (let ((result (condition-case err
+                    (funcall function regexp bound noerror count)
+                  (error (cons 'signal (car err))))))
+    (prin1 (list function regexp point (if (markerp bound) 'marker bound) noerror count
+                 result (point) (par-rxall1-md)))
+    (terpri)))
+
+(defun par-rxall1-sweep (regexp)
+  (let* ((low (point-min)) (high (point-max)) (mid (/ (+ low high) 2))
+         (marker (copy-marker mid)))
+    (dolist (function '(re-search-forward re-search-backward))
+      (let* ((forward (eq function 're-search-forward))
+             (start (if forward low high)))
+        (dolist (bound (list nil mid marker (if forward high low)
+                             (if forward 10000 1) (if forward low high)))
+          (dolist (noerror '(nil t 0))
+            (par-rxall1-run function regexp start bound noerror nil)))
+        (dolist (count '(1 2 3 100 0 -1 -2))
+          (dolist (noerror '(nil t 0))
+            (par-rxall1-run function regexp mid nil noerror count)))
+        (par-rxall1-run function regexp mid marker t 2)
+        (par-rxall1-run function regexp mid marker t 0)))))
+
+(defun par-rxall1-all ()
+  (dolist (regexp '("ab+" "\\(a\\)\\(b+\\)" "^abc" "def$" "z*\\'" "\\bfoo\\b" "[0-9]+" "(("
+                    "日本" "\\(日\\|b\\)+" ""))
+    (par-rxall1-sweep regexp)))
+
+(dolist (text '("abc def abbb foo 12 ((x ABC\nabc def foo\n"
+                "abc 日本語 éé Éé def\nabbb 日本 12 (( foo\nabc"))
+  (with-temp-buffer
+    (insert text)
+    (par-rxall1-all)
+    (save-restriction
+      (narrow-to-region 3 (- (point-max) 4))
+      (par-rxall1-all))
+    (save-restriction
+      (narrow-to-region 5 5)
+      (par-rxall1-all))
+    ;; The gap inside the accessible portion.
+    (goto-char 8)
+    (insert "q")
+    (delete-char -1)
+    (save-restriction
+      (narrow-to-region 2 20)
+      (par-rxall1-all))
+    (let ((case-fold-search nil))
+      (par-rxall1-all))))
+
+;; More expressions than any small table holds, used in turn, then again after
+;; the string objects were changed in place.
+(with-temp-buffer
+  (dotimes (i 200) (insert (format "k%d=%d; " i (* i 7))))
+  (let ((regexps (let (list)
+                   (dotimes (i 200) (push (format "k%d=\\([0-9]+\\)" i) list))
+                   (nreverse list))))
+    (dotimes (_ 3)
+      (dolist (regexp regexps)
+        (par-rxall1-run 're-search-forward regexp 1 nil t nil)))
+    (dolist (regexp regexps)
+      (aset regexp 0 ?K))
+    (dolist (case-fold-search '(t nil))
+      (dolist (regexp regexps)
+        (par-rxall1-run 're-search-forward regexp 1 nil t nil)))))
+
+;; A case table changed between two searches with the same string, and the
+;; fold setting switched.
+(with-temp-buffer
+  (insert "aaa QQQ qqq 123 ++ 456")
+  (let ((regexp (copy-sequence "q+")) (plain (copy-sequence "[0-9]+")))
+    (dotimes (_ 3)
+      (dolist (case-fold-search '(t nil))
+        (par-rxall1-run 're-search-forward regexp 1 nil t nil)
+        (par-rxall1-run 're-search-forward plain 1 nil t nil)
+        (par-rxall1-run 're-search-backward plain (point-max) nil t nil)))
+    (let ((table (copy-case-table (standard-case-table))))
+      (set-case-syntax-pair ?A ?q table)
+      (with-case-table table
+        (dotimes (_ 3)
+          (par-rxall1-run 're-search-forward regexp 1 nil t nil))))
+    (dotimes (_ 3)
+      (par-rxall1-run 're-search-forward regexp 1 nil t nil))))

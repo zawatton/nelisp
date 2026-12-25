@@ -4531,64 +4531,6 @@
                        0)
                      0)))
           0))
-    ;; Buffer searches keep a ring of four rows: the most recent slot
-    ;; followed by the rows, searched in turn.
-    (defun nl_rxbuf_ring_find (ring regexp folded snapshot env)
-      (let* ((cursor (sar (ptr-read-u64 ring 2) 2)) (remaining 4)
-             (answer 0) (epoch (nl_string_content_epoch 0))
-             (buffer (if (= folded 3) 3 (nl_la_value env 3)))
-             (case-epoch (if (= folded 3) 3 (nl_la_value env 12)))
-             (functions (if (= folded 3) 3 (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0))))
-             (tables (if (= folded 3) 3
-                       (nl_imm_int (+ (logand (heap-read-u64 268436312 0) 1099511627775)
-                                      (sar (nl_la_value env 33) 2))))))
-        (while (and (> remaining 0) (= answer 0))
-          (let* ((row (ptr-read-u64 ring (+ 2 (* cursor 8)))))
-            (if (if (= (nl_la_vector_p row) 1) (= (nl_vector_length row) 9) 0)
-                (if (and (= (ptr-read-u64 row 34) folded)
-                         (if (= folded 3) 1
-                           (and (= (ptr-read-u64 row 42) buffer) (= (ptr-read-u64 row 50) case-epoch)
-                                (= (ptr-read-u64 row 58) functions) (= (ptr-read-u64 row 66) tables))))
-                    (if (if (= snapshot 0)
-                            (and (= (ptr-read-u64 row 2) regexp)
-                                 (= (ptr-read-u64 row 26) epoch))
-                          (= (nl_la_same regexp (nl_bi_strptr regexp)
-                                         (m5_strlen regexp) (ptr-read-u64 row 10)) 1))
-                        (setq answer (ptr-read-u64 row 18)) 0) 0) 0))
-          (setq remaining (- remaining 1))
-          (setq cursor (if (<= cursor 1) 4 (- cursor 1))))
-        answer))
-    (defun nl_rxbuf_program (regexp folded ring env)
-      (if (if (= (nl_la_vector_p ring) 1) (/= (nl_vector_length ring) 5) 1) 3
-        (let* ((fast (nl_rxbuf_ring_find ring regexp folded 0 env)))
-          (if (/= fast 0) fast
-            (if (= (m5_string_tag_p (nl_val_tag regexp)) 0) 3
-              (nl_rxbuf_ring_find ring regexp folded 1 env))))))
-    (defun nl_rxbuf_ring_store (ring regexp snapshot program folded buffer env)
-      (if (if (= (nl_la_vector_p ring) 1) (= (nl_vector_length ring) 5) 0)
-            (let* ((slot (+ 1 (logand (sar (ptr-read-u64 ring 2) 2) 3)))
-                   (case-epoch (if (= folded 3) 3 (nl_la_value env 12)))
-                   (functions (if (= folded 3) 3 (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0))))
-                   (tables (if (= folded 3) 3
-                             (nl_imm_int (+ (logand (heap-read-u64 268436312 0) 1099511627775)
-                                            (sar (nl_la_value env 33) 2)))))
-                   (row (alloc-bytes 80 8)))
-              (if (= row 0) 0
-                (seq (ptr-write-u64 row 0 (+ 8 (* 9 256)))
-                     (ptr-write-u64 row 8 regexp)
-                     (ptr-write-u64 row 16 snapshot)
-                     (ptr-write-u64 row 24 program)
-                     (ptr-write-u64 row 32 (nl_string_content_epoch 0))
-                     (ptr-write-u64 row 40 folded)
-                     (ptr-write-u64 row 48 buffer)
-                     (ptr-write-u64 row 56 case-epoch)
-                     (ptr-write-u64 row 64 functions)
-                     (ptr-write-u64 row 72 tables)
-                     (wf_dirty_fx_vector ring)
-                     (ptr-write-u64 ring (+ 2 (* slot 8)) (+ row 6))
-                     (ptr-write-u64 ring 2 (nl_imm_int slot))
-                     1)))
-          0))
     ;; Publish a program only after the ordinary entry has returned. It may
     ;; have used its quick path, in which case LAST can belong to another key.
     (defun nl_rxsm_prime (regexp env)
@@ -4836,7 +4778,9 @@
                     (let* ((prog (ptr-read-u64 (- entry 2) 0)))
                       (if (= (m5_unibyte_tag_p (nl_val_tag prog)) 0) 0
                         (let* ((pflags (m5_rx_w (nl_bi_strptr prog) 2)))
-                          (if (= (if (= (logand pflags 4) 0) 3 7) folded) cached 0))))
+                          ;; Under case folding a program without letters is compiled
+                          ;; unfolded; the folded caches' tables identify it.
+                          (if (if (= folded 7) 1 (= (logand pflags 4) 0)) cached 0))))
                   0) 0))
         0))
     (defun nl_rxbuf_prime (regexp env)
@@ -4849,7 +4793,7 @@
             (let* ((program (ptr-read-u64 (- (ptr-read-u64 cached 18) 2) 0))
                    (program (if (= (m5_unibyte_tag_p (nl_val_tag program)) 0) 3
                               (if (/= (logand (m5_rx_w (nl_bi_strptr program) 2) 16448) 0) 3 program))))
-              (nl_rxbuf_ring_store (nl_la_value env 44) regexp (ptr-read-u64 cached 10)
+              (nl_rxentry_ring_store (nl_la_value env 44) regexp (ptr-read-u64 cached 10)
                                      program folded buffer env))
           0)))
     ;; An accepted result uses the same pending point representation as goto-char.
@@ -4879,16 +4823,21 @@
              (program-data (nl_bi_strptr program))
              (flags (m5_rx_w program-data 2))
              (caps (nl_la_value env 1)) (scratch (nl_la_value env 2))
-             (quiet (nl_la_value env 6)))
+             (quiet (nl_la_value env 6))
+             (narrow (if (= (ptr-read-u64 record 64) 3) (/= (ptr-read-u64 record 72) 3) 1)))
         (if (or (= (nl_la_vector_p caps) 0) (= (nl_la_bound env quiet) 0)) 0
-          (let* ((found (if (= (logand flags 48) 0)
-                            (let* ((quick (m5_rx_buffer_ascii_class program-data buffer start bound backward caps)))
-                              (if (= quick -2)
-                                  (m5_rx_buffer_search program buffer start limit (* 2 chars) caps scratch env)
-                                quick))
+          (let* ((found (cond
+                         ((= narrow 1)
+                          (nl_rxbuf_narrow_run program buffer start limit caps scratch env))
+                         ((= (logand flags 48) 0)
+                          (let* ((quick (m5_rx_buffer_ascii_class program-data buffer start bound backward caps)))
+                            (if (= quick -2)
+                                (m5_rx_buffer_search program buffer start limit (* 2 chars) caps scratch env)
+                              quick)))
+                         (t
                           (let* ((table (nl_la_maps_current env)))
                             (if (= table 0) -2
-                              (nl_rxbuf_match_context program buffer start limit caps scratch env table))))))
+                              (nl_rxbuf_match_context program buffer start limit caps scratch env table)))))))
             (cond
              ((< found -1) 0)
              ((= found -1)
@@ -4900,31 +4849,97 @@
                 (if (= published 0) 0
                   (nl_rxbuf_point record (+ 1 (if (= backward 1) (shr found 31)
                                                (logand found 2147483647))))))))))))
+    ;; Record slot WORD (6 or 7) as a 0-based position, OPEN when it is nil,
+    ;; -1 when it is not a fixnum.
+    (defun nl_rxbuf_edge (word open)
+      (if (= word 3) open (if (= (logand word 3) 1) (- (sar word 2) 1) -1)))
+    ;; A search of the accessible portion of a narrowed buffer, whose edges
+    ;; are the ends of the text.  START, LIMIT and the answer count from the
+    ;; start of the whole buffer.  -2 declines.
+    (defun nl_rxbuf_narrow_run (program buffer start limit caps scratch env)
+      (let* ((r (- buffer 6))
+             (cb (nl_rxbuf_edge (ptr-read-u64 r 64) 0))
+             (rel (if (< limit 0) (- -1 (- (- -1 limit) cb)) (- limit cb)))
+             (found (if (< cb 0) -2
+                      (m5_rx_region_search program buffer (- start cb) rel caps scratch env))))
+        (if (< found 0) found
+          (seq (nl_la_shift caps (m5_rx_w (nl_bi_strptr program) 1) cb)
+               (+ found (* cb 2147483649))))))
+    ;; The bound word as a fixnum word when it is a marker pointing somewhere;
+    ;; otherwise unchanged, so that the caller declines.
+    (defun nl_rxbuf_bound_word (w)
+      (if (/= (logand w 7) 6) w
+        (if (= (nl_smd_marker_p w) 0) w
+          (if (= (ptr-read-u64 (- w 6) 16) 3) w
+            (ptr-read-u64 (- w 6) 24)))))
+    ;; COUNT 0: the empty match at point.  Point does not move.
+    (defun nl_rxbuf_empty (record start env)
+      (let* ((caps (nl_la_value env 1)) (quiet (nl_la_value env 6)))
+        (if (or (= (nl_la_vector_p caps) 0) (= (nl_la_bound env quiet) 0)) 0
+          (if (if (/= quiet 3) 0
+                (= (nl_la_publish env (+ (* start 2147483648) start) 1
+                                  (sar (ptr-read-u64 record 120) 2) caps (+ record 6))
+                   0))
+              0
+            (nl_imm_int (+ start 1))))))
+    ;; N repetitions, each from the end of the one before.  Point is restored
+    ;; when one fails; the match data keeps the last success, as GNU's does.
+    ;; With NOERROR nil the reference repeats the search and signals.
+    (defun nl_rxbuf_repeat (program record start bound noerror backward env n)
+      (let* ((saved (ptr-read-u64 record 104)) (left n) (at start) (answer 7))
+        (seq
+         (while (and (> left 0) (/= answer 0) (/= answer 3))
+           (seq
+            (setq answer (nl_rxbuf_run program record at bound 7 backward env))
+            (if (if (= answer 0) 1 (= answer 3)) 0
+              (setq at (- (sar answer 2) 1)))
+            (setq left (- left 1))))
+         (if (if (= answer 0) 1 (= answer 3))
+             (seq
+              (ptr-write-u64 record 104 saved)
+              (cond
+               ((= answer 0) 0)
+               ((= noerror 3) 0)
+               ((= noerror 7) 3)
+               (t (seq (nl_rxbuf_point record (+ bound 1)) 3))))
+           answer))))
     (defun nl_rxbuf_leaf (regexp bound noerror count backward env)
       (if (or (= (nl_sym_direct_env_p env) 0)
-              (if (= count 3) 0 (/= count 5))
-              (if (= bound 3) 0 (/= (logand bound 3) 1))) 0
+              (if (= count 3) 0 (/= (logand count 3) 1))) 0
         (seq (nl_la_symbols 0)
              (if (or (if (= (nl_la_value env 5) 3) 0 (= (nl_rxentry_no_literal_spaces regexp) 0)) (/= (nl_la_value env 34) 3)
                      (/= (nl_la_value env 8) 7)) 0
-               (let* ((buffer (nl_la_value env 3)) (record (nl_gb_record buffer)))
-                 (if (= record 0) 0
+               (let* ((buffer (nl_la_value env 3)) (record (nl_gb_record buffer))
+                      (word (nl_rxbuf_bound_word bound)))
+                 (if (or (= record 0) (if (= word 3) 0 (/= (logand word 3) 1))) 0
                    (let* ((r (- record 6)) (pend (ptr-read-u64 r 104))
                           (start (if (= pend 3) (sar (ptr-read-u64 r 112) 2) (- (sar pend 2) 1)))
                           (chars (sar (ptr-read-u64 r 120) 2))
-                          (bound (if (= bound 3) (if (= backward 1) 0 chars) (- (sar bound 2) 1))))
-                     (if (or (/= (ptr-read-u64 r 64) 3) (/= (ptr-read-u64 r 72) 3)
-                             (>= chars 1073741824)
-                             (if (= backward 1) (> bound start) (< bound start))) 0
-                       (let* ((clip (if (= backward 1) (if (< bound 0) 0 bound)
-                                      (if (> bound chars) chars bound)))
+                          (times (if (= count 3) 1 (sar count 2)))
+                          ;; A negative COUNT reverses the direction.
+                          (back (if (< times 0) (- 1 backward) backward))
+                          (times (if (< times 0) (- 0 times) times))
+                          (cb (nl_rxbuf_edge (ptr-read-u64 r 64) 0))
+                          (ce (nl_rxbuf_edge (ptr-read-u64 r 72) chars))
+                          (limit (if (= word 3) (if (= back 1) cb ce) (- (sar word 2) 1))))
+                     (if (or (< cb 0) (< ce cb) (> ce chars) (>= chars 1073741824)
+                             (< start cb) (> start ce)
+                             ;; As GNU, COUNT 0 rejects a bound after point.
+                             (if (= times 0)
+                                 (if (= word 3) 0 (> limit start))
+                               (if (= back 1) (> limit start) (< limit start)))) 0
+                       (let* ((clip (if (< limit cb) cb (if (> limit ce) ce limit)))
                               (fold (nl_la_value env 4))
                               (folded (if (= fold 3) 3 7))
                               (program (if (= (nl_la_bound env fold) 1)
-                                           (nl_rxbuf_program regexp folded (nl_la_value env 44) env) 3)))
-                         (if (= program 0) 2
-                           (if (= program 3) 0
-                             (nl_rxbuf_run program record start clip noerror backward env))))))))))))
+                                           (nl_rxsm_program regexp folded (nl_la_value env 44) env) 3)))
+                         (cond
+                          ((= program 0) 2)
+                          ((= program 3) 0)
+                          ((= times 1)
+                           (nl_rxbuf_run program record start clip noerror back env))
+                          ((= times 0) (nl_rxbuf_empty record start env))
+                          (t (nl_rxbuf_repeat program record start clip noerror back env times))))))))))))
     ;; Replace a capture with identical, unpropertized text on a plain buffer.
     ;; The range and the remaining registers must survive the normal change
     ;; adjustment. Move the gap and account for both halves of the replacement

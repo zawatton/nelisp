@@ -6718,6 +6718,7 @@ nelisp-only      m5_rx_one                                    scripts/nelisp-sta
 nelisp-only      m5_rx_prev                                   scripts/nelisp-standalone-build.el
 nelisp-only      m5_rx_probe                                  scripts/nelisp-standalone-build.el
 nelisp-only      m5_rx_region_match                           scripts/nelisp-standalone-build.el
+nelisp-only      m5_rx_region_search                          scripts/nelisp-standalone-build.el
 nelisp-only      m5_rx_run                                    scripts/nelisp-standalone-build.el
 nelisp-only      m5_rx_scan                                   scripts/nelisp-standalone-build.el
 nelisp-only      m5_rx_scan_buffer                            scripts/nelisp-standalone-build.el

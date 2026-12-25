@@ -85594,6 +85594,54 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; START remains the upper limit on how far a match may consume.
     ;; re_search_2 subject: no snapshot or window allocation, including a
     ;; match/backreference crossing the gap. GC cannot run inside this VM.
+    ;; `m5_rx_buffer_search' on the accessible portion of BUFFER as the whole
+    ;; subject.  START, LIM (encoded as there) and the answer are relative to
+    ;; the start of that portion.  Syntax and category programs are declined.
+    (defun m5_rx_region_search (prog buffer start lim capw scr env)
+      (let* ((hint (nl_gb_record buffer)) (r (if (= hint 0) 0 (- hint 6)))
+             (store (if (= r 0) 0 (nl_gb_ok r)))
+             (lower (if (< lim 0) (- -1 lim) -1))
+             (lim (if (< lim 0) start lim)))
+        (if (or (= store 0) (/= (m5_unibyte_tag_p (sexp-tag prog)) 1)
+                (/= (m5_string_tag_p (sexp-tag scr)) 1)
+                (< (m5_strlen scr) ,nelisp-rx-scratch-minimum-bytes) (= capw 3)
+                (< start 0)
+                (if (< lower 0) (< lim start) (> lower start))) -2
+          (let* ((ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+                 (cb (if (= ns 3) 0 (- (sar ns 2) 1)))
+                 (ce (if (= ne 3) (sar (ptr-read-u64 r 120) 2) (- (sar ne 2) 1)))
+                 (pp (nl_bi_strptr prog)) (sc (nl_bi_strptr scr))
+                 (bytes (sar (ptr-read-u64 r 152) 2))
+                 (data (ptr-read-u64 store 24))
+                 (huni (if (= bytes (sar (ptr-read-u64 r 120) 2)) 1 0))
+                 (pflags (m5_rx_w pp 2))
+                 (d (+ sc ,nelisp-rx-scratch-gap-offset)) (tp (- 0 d))
+                 (bb (if (= huni 1) cb (nl_gb_c2b r data cb)))
+                 (eb (if (= huni 1) ce (nl_gb_c2b r data ce)))
+                 (chars (- ce cb)) (rb (- eb bb))
+                 (runi (if (= rb chars) 1 0))
+                 (sb (if (= runi 1) start (- (nl_gb_c2b r data (+ cb start)) bb)))
+                 (lb (if (= runi 1) lim (- (nl_gb_c2b r data (+ cb lim)) bb)))
+                 (gap (sar (ptr-read-u64 r 144) 2))
+                 (size (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes))
+                 (flags (* 2 chars)))
+            (if (or (< bb 0) (< eb bb) (< sb 0) (< lb 0) (> start chars) (> lim chars)
+                    (> (m5_rx_w pp 0) 1000)
+                    (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
+                    (/= (logand pflags 16432) 0)) -2
+              (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))
+                  (if (= (logand pflags 65536) 0) -2 -1)
+                (seq
+                 (ptr-write-u64 d ,nelisp-nk-text-base-offset (+ data bb))
+                 (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (- gap bb))
+                 (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset size)
+                 (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
+                 (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
+                 (if (or (<= gap bb) (>= gap eb))
+                     (m5_rx_scan pp (+ data (if (<= gap bb) (+ size bb) bb)) rb start sb
+                                 (if (< lower 0) lb sb) flags capw sc lower 0 0 runi)
+                   (m5_rx_g_scan pp tp rb start sb (if (< lower 0) lb sb)
+                                 flags capw sc lower 0 0 runi)))))))))
     (defun m5_rx_gap_byte (data gap skipped position)
       (ptr-read-u8 data (if (< position gap) position (+ position skipped))))
     (defun m5_rx_ascii_class_end (map data gap skipped first limit)

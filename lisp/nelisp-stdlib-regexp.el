@@ -4288,8 +4288,8 @@ loop that searches and then checks the match needs both.")
 Slot 0 holds a regexp the entry asks Lisp to compile.  Slots 1 to 2048 are
 two-way sets indexed by the regexp object, the rest is indexed by content.")
 
-(defvar nlre--entry-buffer-ring (vector 0 nil nil nil nil)
-  "Most recent slot followed by four compiled buffer search entries.")
+(defvar nlre--entry-buffer-ring (make-vector 3073 nil)
+  "Compiled buffer search rows, laid out as `nlre--entry-string-ring'.")
 
 (defun nlre--nat-syntax-key ()
   (and nlre--syntax-table-reader (funcall nlre--syntax-table-reader)))
