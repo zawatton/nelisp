@@ -2,6 +2,11 @@
 
 (require 'cl-lib)
 
+;; The cases replace and advise primitives.  A native-compiling GNU Emacs
+;; would build a trampoline for each, which a fresh HOME cannot hold.
+(defvar native-comp-enable-subr-trampolines)
+(setq native-comp-enable-subr-trampolines nil)
+
 (defun rxentry-registers ()
   (mapcar (lambda (value)
             (cond ((bufferp value) 'buffer)
