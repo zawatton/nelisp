@@ -562,10 +562,9 @@ non-local-exit behaviour are covered by the standalone reader smoke."
       ;; a zero trigger would collect on every backedge.  b51fe66f4 moved the
       ;; heap reads to `heap-read-u64'; deb703a17 added the nl_gc_until budget
       ;; reset and the reserved-bytes base at loop-ctx slot 56.
-      (should (equal (cl-subseq body (1+ watermark-pos) (+ watermark-pos 11))
-                     ;; The boot start/hole metadata is built first.
-                     '((nl_boot_build)
-                       (ptr-write-u64 268435624 0 0)
+      (should (equal (cl-subseq body (1+ watermark-pos) (+ watermark-pos 10))
+                     ;; The first collection builds the boot start/hole metadata.
+                     '((ptr-write-u64 268435624 0 0)
                        (ptr-write-u64 (data-addr nl_gc_stats) 0 0)
                        (ptr-write-u64 (data-addr nl_gc_stats) 8 0)
                        (ptr-write-u64 (data-addr nl_gc_until_base) 0 0)
@@ -3280,13 +3279,9 @@ without the async core and process adapter that define the standard names."
            ("nelisp--gb-column" . 2) ("nelisp--gb-delete" . 3)
            ("nelisp--gb-substring" . 3) ("nelisp--gb-count-nl" . 3)
            ("nelisp--gb-overwrite" . 3) ("nelisp--gb-count-lines" . 3)
-<<<<<<< HEAD
            ("nelisp--gb-find-nonascii" . 3) ("nelisp--var-probe" . 3)
-=======
-           ("nelisp--gb-find-nonascii" . 3)
            ("nelisp--syntax-parse-run" . 9)
            ("nelisp--syntax-scan-run" . 4)
->>>>>>> lane/scanloc
            ("nelisp--gb-find-char" . 5) ("nelisp--gb-insert-file" . 5)
            ("nelisp--tp-find" . 3) ("nelisp--tp-attach" . 3) ("nelisp--tp-span" . 4) ("nelisp--tp-seek" . 7))))
     (dolist (contract (nelisp-standalone--builtin-fixed-arities))
