@@ -875,64 +875,6 @@ jobs:
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
         shell: bash
         run: bash tools/ai/nelisp-ai.sh gate project-doc -- make project-doc
-      - name: Set up Node for VS Code extension validation
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: editors/vscode/package-lock.json
-      # Split from one seven-command step on 2026-09-19.  All seven pass
-      # locally, so the intermittent failure here is CI-specific -- but
-      # `gh run view --log-failed` returns 0 bytes for this workflow, so a
-      # failure named nothing.  Same commands, same order, one per step, so
-      # the next failure identifies itself.
-      #
-      # It did, the same day: the failing step is the real extension host,
-      # not any of the network commands this comment first suspected.
-      # test/suite.js ran each project task under a 90 s timeout, and on
-      # the 29.4 lane `build` sits at 80-95 s (the whole task loop is 87.2 s
-      # there against 46.9 s on 30.1), so the ceiling was inside the slow
-      # lane's normal range.  The timeout is now 300 s; see the comment
-      # there.  The "(network)" labels stay because they say what those
-      # steps touch, not because they are suspected of anything.
-      - name: "VS Code: install xvfb (network)"
-        id: vscode-xvfb
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb
-      - name: "VS Code: npm ci (network)"
-        id: vscode-npm
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
-        working-directory: editors/vscode
-        shell: bash
-        run: npm ci --ignore-scripts
-      - name: "VS Code: grammar tests"
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && steps.vscode-npm.outcome == 'success' && (runner.os == 'Linux') }}
-        working-directory: editors/vscode
-        shell: bash
-        run: npm run test:grammar
-      - name: "VS Code: process tests"
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && steps.vscode-npm.outcome == 'success' && (runner.os == 'Linux') }}
-        working-directory: editors/vscode
-        shell: bash
-        run: npm run test:process
-      - name: "VS Code: package the extension"
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && steps.vscode-npm.outcome == 'success' && (runner.os == 'Linux') }}
-        working-directory: editors/vscode
-        shell: bash
-        run: npm run package
-      - name: "VS Code: real extension host (xvfb)"
-        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && steps.vscode-npm.outcome == 'success' && steps.vscode-xvfb.outcome == 'success' && (runner.os == 'Linux') }}
-        working-directory: editors/vscode
-        shell: bash
-        # `nelisp build' packages a prebuilt application runtime; a source
-        # checkout makes it once with this target.
-        run: |
-          make -C ../.. project-runtime EMACS=emacs
-          xvfb-run -a npm run test:package
       - name: "Package HTTPS acquisition and cache contracts (tools/ai/nelisp-ai.sh gate package-store); no runtime build"
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
         shell: bash
@@ -1502,6 +1444,206 @@ jobs:
           name: gate-reports-smoke-c
           path: target/gates/*.json
           if-no-files-found: error
+
+  vscode:
+    # The nightly run is the gate-mutation sweep only.
+    if: github.event_name != 'schedule'
+    # The VS Code extension checks (18 minutes, nearly all of it the real
+    # extension host), split off the `smoke' job on 2026-12-25.  Same setup as
+    # `smoke-linux-c'; no gate report comes from here.
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    needs: build
+    env:
+      NELISP_STANDALONE_JOBS: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # gate-mutation's changed-only mode diffs against the merge base,
+          # which a shallow clone does not have.
+          fetch-depth: 0
+
+      # The vendor whole-file compiler emits the pinned GNU 31.1 dialect.
+      # Keep the host at 30.2 for its existing parity and compatibility gates.
+      # Content-addressed unit cache.  The key hashes the build inputs, so an
+      # exact hit is a whole-tree match and a prefix hit still serves every unit
+      # whose own inputs did not change.  The key names the job (and its matrix
+      # value) because each job builds different modes; the generic prefix is the
+      # fallback.  The stamp tool's key does not cover target/, so the cache
+      # directories are not part of any build key.
+      - name: Restore standalone unit cache
+        if: runner.os == 'Linux'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            target/standalone-units
+            target/nelisp-vendor-bytecode
+          key: units-${{ runner.os }}-${{ github.job }}-${{ hashFiles('lisp/**', 'src/**', 'scripts/**', 'packages/**', 'vendor/**', 'templates/**') }}
+          restore-keys: |
+            units-${{ runner.os }}-${{ github.job }}-
+            units-${{ runner.os }}-
+
+      - name: Set up GNU bytecode compiler (Linux / macOS)
+        if: runner.os != 'Windows'
+        uses: purcell/setup-emacs@v8.0
+        with:
+          version: '31.1'
+      - name: Record GNU bytecode compiler executable
+        shell: bash
+        run: |
+          emacs --batch -Q --eval '(unless (equal emacs-version "31.1") (error "GNU bytecode compiler must be 31.1"))'
+          compiler=$(command -v emacs)
+          if [ "$RUNNER_OS" = Windows ]; then
+            # setup-emacs-windows installs both versions under the same root.
+            # Preserve the whole 31.1 distribution before installing the host.
+            cp -a "$(dirname "$(dirname "$compiler")")" "$RUNNER_TEMP/nelisp-gnu31"
+            compiler=$(cygpath -m "$RUNNER_TEMP/nelisp-gnu31/bin/emacs.exe")
+          else
+            # A Nix profile link can be retargeted by the host setup below.
+            compiler=$(NELISP_CI_COMPILER="$compiler" emacs --batch -Q \
+              --eval '(princ (file-truename (getenv "NELISP_CI_COMPILER")))')
+          fi
+          # Version alone does not establish the pinned bytecode identity.
+          "$compiler" --batch -Q -L lisp -L src -L scripts -l nelisp-standalone-build \
+            --eval '(unless nelisp-standalone--verified-bytecode-dialect-id (error "GNU bytecode compiler source/opcode identity does not match the pinned dialect"))'
+          echo "NELISP_BUILD_EMACS=$compiler" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" != Windows ] && command -v nix >/dev/null; then
+            # The recorded store path stays valid; drop the profile entry so
+            # the host Emacs install below does not collide on shared files.
+            nix-store --add-root "$RUNNER_TEMP/nelisp-gnu31-root" --indirect \
+              --realise "$(dirname "$(dirname "$compiler")")" >/dev/null
+            nix profile remove --all 2>/dev/null || nix profile remove --regex '.*' 2>/dev/null \
+              || nix profile remove '.*'
+          fi
+
+      - name: Set up Emacs (Linux / macOS)
+        if: runner.os != 'Windows'
+        uses: purcell/setup-emacs@v8.0
+        with:
+          version: '31.1'
+      - name: Install rooted-protocol decoder dependencies (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        # The linux-x86_64 standalone build disassembles its rooted protocol
+        # with capstone and pyelftools (scripts/nelisp-standalone-build.el).
+        run: python3 -m pip install --user --break-system-packages capstone==5.0.9 pyelftools==0.33
+      # Shared binary from the `build' job.  It must come AFTER checkout:
+      # binary-size-ratchet refuses a binary older than any source file.
+      - name: Download the shared standalone reader
+        if: runner.os == 'Linux'
+        uses: actions/download-artifact@v4
+        with:
+          name: standalone-reader-linux
+          path: target
+      - name: Mark the shared binary executable
+        if: runner.os == 'Linux'
+        shell: bash
+        run: chmod +x target/nelisp
+      # Informational: `fresh' means the next make skips; `stale: REASON'
+      # means it will rebuild.  Never fails the job.
+      - name: Log the shared binary's stamp status
+        if: runner.os == 'Linux'
+        shell: bash
+        continue-on-error: true
+        run: make -s standalone-reader-status || true
+      - name: Record the stamp at job start
+        if: runner.os == 'Linux'
+        shell: bash
+        continue-on-error: true
+        run: bash tools/ci-stamp-checkpoint.sh start
+
+      # Everything above is setup that every check below needs.  This
+      # no-op runs only if all of it succeeded; the checks key off its
+      # outcome (not off the job's sticky failure state) so one red gate
+      # no longer skips the gates after it.  Do not add continue-on-error
+      # to checks: the job must still end red.
+      - name: Setup complete (gate for the check steps below)
+        id: setup-done
+        shell: bash
+        run: echo "setup steps succeeded"
+      - name: Set up Node for VS Code extension validation
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+      # Split from one seven-command step on 2026-09-19.  All seven pass
+      # locally, so the intermittent failure here is CI-specific -- but
+      # `gh run view --log-failed` returns 0 bytes for this workflow, so a
+      # failure named nothing.  Same commands, same order, one per step, so
+      # the next failure identifies itself.
+      #
+      # It did, the same day: the failing step is the real extension host,
+      # not any of the network commands this comment first suspected.
+      # test/suite.js ran each project task under a 90 s timeout, and on
+      # the 29.4 lane `build` sits at 80-95 s (the whole task loop is 87.2 s
+      # there against 46.9 s on 30.1), so the ceiling was inside the slow
+      # lane's normal range.  The timeout is now 300 s; see the comment
+      # there.  The "(network)" labels stay because they say what those
+      # steps touch, not because they are suspected of anything.
+      - name: "VS Code: install xvfb (network)"
+        id: vscode-xvfb
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' }}
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+      - name: "VS Code: npm ci (network)"
+        id: vscode-npm
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' }}
+        working-directory: editors/vscode
+        shell: bash
+        run: npm ci --ignore-scripts
+      - name: "VS Code: grammar tests"
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && steps.vscode-npm.outcome == 'success' }}
+        working-directory: editors/vscode
+        shell: bash
+        run: npm run test:grammar
+      - name: "VS Code: process tests"
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && steps.vscode-npm.outcome == 'success' }}
+        working-directory: editors/vscode
+        shell: bash
+        run: npm run test:process
+      - name: "VS Code: package the extension"
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && steps.vscode-npm.outcome == 'success' }}
+        working-directory: editors/vscode
+        shell: bash
+        run: npm run package
+      - name: "VS Code: real extension host (xvfb)"
+        if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && steps.vscode-npm.outcome == 'success' && steps.vscode-xvfb.outcome == 'success' }}
+        working-directory: editors/vscode
+        shell: bash
+        # `nelisp build' packages a prebuilt application runtime; a source
+        # checkout makes it once with this target.
+        run: |
+          make -C ../.. project-runtime EMACS=emacs
+          xvfb-run -a npm run test:package
+      # Informational: shows whether the downloaded binary survived the job
+      # or something rebuilt it.
+      - name: Log the stamp status again (end of job)
+        if: always() && runner.os == 'Linux'
+        shell: bash
+        continue-on-error: true
+        run: make -s standalone-reader-status || true
+      - name: Report whether the job rebuilt the reader
+        if: always() && runner.os == 'Linux'
+        shell: bash
+        continue-on-error: true
+        run: bash tools/ci-stamp-checkpoint.sh end
+
+      # Saved only from a push to main or a workflow_dispatch, so pull requests
+      # never write the cache (caches are branch-scoped, so a dispatch run on a
+      # branch never feeds main).  The first save of a key wins; a repeat only
+      # logs a warning.
+      - name: Save standalone unit cache
+        if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && runner.os == 'Linux'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            target/standalone-units
+            target/nelisp-vendor-bytecode
+          key: units-${{ runner.os }}-${{ github.job }}-${{ hashFiles('lisp/**', 'src/**', 'scripts/**', 'packages/**', 'vendor/**', 'templates/**') }}
 
   ert:
     # The nightly run is the gate-mutation sweep only.
@@ -2485,7 +2627,7 @@ jobs:
     name: "verify (every required gate produced a report)"
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [smoke, smoke-linux-b, smoke-linux-c, ert, mutation, subsystems, parity-fuzz, mutation-plan]
+    needs: [smoke, smoke-linux-b, smoke-linux-c, ert, mutation, subsystems, parity-fuzz, mutation-plan, vscode]
     # `always()' so a red tier still reaches this job: the point of verify
     # is to say WHICH gates are missing or failing, and a skipped verify
     # after a failure tells nobody that.

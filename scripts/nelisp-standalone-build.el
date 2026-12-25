@@ -4355,7 +4355,7 @@ here too."
         (push (or (nelisp-standalone--split-read file key)
                   (nelisp-standalone--split-part name source spec k n))
               chunks)
-        (ignore-errors (delete-file file))))
+        (when (file-exists-p file) (delete-file file))))
     (nelisp-standalone--split-merge name (nreverse chunks))))
 
 ;; ===================================================================

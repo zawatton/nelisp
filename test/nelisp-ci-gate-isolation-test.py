@@ -28,7 +28,7 @@ except ImportError:
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOW = os.environ.get("NELISP_CI_WORKFLOW") or os.path.join(ROOT, ".github", "workflows", "ci.yml")
-JOBS = ["gates", "gates-ert", "smoke", "smoke-linux-b", "smoke-linux-c", "ert"]
+JOBS = ["gates", "gates-ert", "smoke", "smoke-linux-b", "smoke-linux-c", "vscode", "ert"]
 SETUP_ID = "setup-done"
 # A step that runs a gate or test: make, nelisp-ai.sh, preflight, python tests, npm/xvfb.
 GATE_RUN = re.compile(r"\bmake\b|nelisp-ai\.sh|preflight\.sh|python3 test/|npm run|xvfb-run")
