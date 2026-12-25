@@ -86029,7 +86029,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                      (seq
                       (while (and (= st 0) (< k mx) (< end lim))
                         (let* ((byte (heap-read-u8 tp end))
-                               (width (if (< byte 128) (heap-read-u8 ascii byte)
+                               (width (if (and (< byte 128)
+                                                       ;; Under a custom table the answer
+                                                       ;; depends on the kind of the text.
+                                                       (= (logand (m5_rx_w pp 2) ,nelisp-rx-canonical-flag) 0))
+                                                  (heap-read-u8 ascii byte)
                                         (m5_rx_uclass pp apc tp end lim huni sm sc))))
                           (if (> width 0)
                               (seq (setq end (+ end width)) (setq k (+ k 1))
