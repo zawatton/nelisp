@@ -28,3 +28,10 @@
                 (sort nil (lambda (a b) t))
                 (mapcar (lambda (x) (sort (list x 0) (lambda (a b) (< a b)))) (list 1 2 3))))
   (princ (format "%S\n" (condition-case e (funcall (byte-compile (list 'lambda nil form))) (error (car e))))))
+;; Empty and one-element input, lists and vectors, with the keyword arguments.
+(dolist (seq (list (vector) (vector 1) nil (list 1)))
+  (dolist (args '(((lambda (a b) (< a b))) (:lessp (lambda (a b) (< a b)))
+                  (:lessp (lambda (a b) (< a b)) :in-place t) (:lessp (lambda (a b) (< a b)) :in-place nil)
+                  (:key identity :lessp (lambda (a b) (< a b))) (:reverse t :lessp (lambda (a b) (< a b)))))
+    (princ (format "%S %S\n" seq (funcall (byte-compile (list 'lambda '(s) (cons 'sort (cons 's (mapcar (lambda (x) (if (keywordp x) x (if (memq x '(t nil)) x (list 'quote x)))) args)))))
+                                          (copy-sequence seq))))))

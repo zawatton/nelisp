@@ -358,3 +358,27 @@ wrong-type-argument
 wrong-type-argument
 nil
 ((0 1) (0 2) (0 3))
+[] []
+[] []
+[] []
+[] []
+[] []
+[] []
+[1] [1]
+[1] [1]
+[1] [1]
+[1] [1]
+[1] [1]
+[1] [1]
+nil nil
+nil nil
+nil nil
+nil nil
+nil nil
+nil nil
+(1) (1)
+(1) (1)
+(1) (1)
+(1) (1)
+(1) (1)
+(1) (1)

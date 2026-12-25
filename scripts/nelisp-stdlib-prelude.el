@@ -22153,23 +22153,21 @@ No-ops on substrates without `nelisp--syscall-path-int' (the historic stub)."
           ;; The predicate calls of GNU's timsort; `nelisp--sort-step' does the
           ;; rest (lisp/nelisp-cc-sort-step.el).
           ;; (lambda (seq pred)
-          ;;   (let ((st (nelisp--sort-begin seq)) (r nil))
-          ;;     (if (vectorp seq)
-          ;;         (unwind-protect
-          ;;             (while (nelisp--sort-step st r) (setq r (funcall pred (aref st 0) (aref st 1))))
-          ;;           (nelisp--sort-cleanup st))
-          ;;       (while (nelisp--sort-step st r) (setq r (funcall pred (aref st 0) (aref st 1)))))
+          ;;   (let ((st (nelisp--sort-begin seq)))
+          ;;     (cl-flet ((loop () (when (nelisp--sort-step st nil)
+          ;;                          (while (nelisp--sort-step st (funcall pred (aref st 0) (aref st 1)))))))
+          ;;       (if (vectorp seq) (unwind-protect (loop) (nelisp--sort-cleanup st)) (loop)))
           ;;     (nelisp--sort-end st)))
           (symbol-function 'sort)
           (make-byte-code 514 (unibyte-string
-                               192 2 33 193 194 4 33 131 39 0 195 196 3 34 142 197 2 2 34 131 35 0 2 2
-                               198 72 3 199 72 34 178 1 130 15 0 41 130 59 0 197 2 2 34 131 59 0 2 2
-                               198 72 3 199 72 34 178 1 130 39 0 200 2 33 135)
+                               192 2 33 194 3 33 131 39 0 195 196 2 34 142 197 1 193 34 131 35 0 197 1
+                               3 3 198 72 4 199 72 34 34 132 21 0 41 130 60 0 197 1 193 34 131 60 0 197
+                               1 3 3 198 72 4 199 72 34 34 132 46 0 200 1 33 135)
                           (vector 'nelisp--sort-begin nil 'vectorp 'make-closure
                                   (make-byte-code 0 (unibyte-string 193 192 33 135)
                                                   (vector 'V0 'nelisp--sort-cleanup) 2)
                                   'nelisp--sort-step 0 1 'nelisp--sort-end)
-                          8)))
+                          10)))
 
 (defun nelisp--sort-string-lessp (a b)
   "Compare sort keys through the current native string comparator adapter."
