@@ -252,6 +252,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (require 'nelisp-boot-image)
 (require 'nelisp-version)
 (require 'nelisp-standalone-cachekey)
+(require 'nelisp-standalone-watcher-safe)
 (require 'nelisp-standalone-chunk)
 (require 'nelisp-prelude-bytecode)
 (require 'nelisp-aot-bytecode)
@@ -1151,6 +1152,9 @@ so a lane that grows the cache cannot leave the next one overlapping it.")
      ;; replacement context at +512.
      ;; Zero-fresh on every start.
      nelisp-standalone--smd-cache-bytes
+     ;; `nl_cs_scratch': one word `nl_cs_local' reads a local value through,
+     ;; cleared after use (16 bytes keep the following alignment).
+     16
      ;; Printer control symbols, tagged with the mirror and compaction epoch.
      160
      ;; Write masks indexed by a hash of each watched cons address.
@@ -1641,10 +1645,15 @@ storage — not an arena reservation."
                                  (if (nelisp-standalone--census-p) 512 0)
                                  8 464)
                               :section 'bss :bind 'global :type 'object))
-    (list (nelisp-link-symbol "nl_printer_settings"
+    (list (nelisp-link-symbol "nl_cs_scratch"
                               (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
                                  (if (nelisp-standalone--census-p) 512 0)
                                  8 464 nelisp-standalone--smd-cache-bytes)
+                              :section 'bss :bind 'global :type 'object))
+    (list (nelisp-link-symbol "nl_printer_settings"
+                              (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
+                                 (if (nelisp-standalone--census-p) 512 0)
+                                 8 464 nelisp-standalone--smd-cache-bytes 16)
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_cons_filter"
                               (- (nelisp-standalone--driver-bss-size)
@@ -3982,6 +3991,7 @@ twice appears twice; readers keep the last occurrence of each unit."
 
 (defun nelisp-standalone--compile-to-unit (name source &optional abi)
   "Compile Phase47 SOURCE to a link-unit labelled NAME."
+  (nelisp-watcher-safe-collect source)
   (setq source (nelisp-standalone--census-instrument
                 (nelisp-standalone--abi-box-split-source source)))
   (nelisp-standalone--box-census-record
@@ -4671,6 +4681,7 @@ directory tracks the tree rather than accumulating every key ever built."
               (nelisp-standalone--unit-inline-imports name)))
          (source (nelisp-standalone--census-instrument
                   (nelisp-standalone--abi-box-split-source source)))
+         (_watcher (nelisp-watcher-safe-collect source))
          (_xinline (when (nelisp-standalone--xinline-enabled-p)
                      (nelisp-standalone--xinline-prepare)
                      (nelisp-standalone--xinline-register source)))
@@ -16198,7 +16209,11 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--run-hooks") :word . (nl_hk_hooks_w args env))
     ((:lit "nelisp--run-hook-with-args") :word . (nl_hk_with_args_w args env))
     ((:lit "nelisp--run-hook-until-success") :word . (nl_hk_success_w args env))
-    ((:lit "nelisp--run-hook-until-failure") :word . (nl_hk_failure_w args env)))
+    ((:lit "nelisp--run-hook-until-failure") :word . (nl_hk_failure_w args env))
+    ((:lit "run-hooks") :word . (nl_hk_hooks_w args env))
+    ((:lit "run-hook-with-args") :word . (nl_hk_with_args_w args env))
+    ((:lit "run-hook-with-args-until-success") :word . (nl_hk_success_w args env))
+    ((:lit "run-hook-with-args-until-failure") :word . (nl_hk_failure_w args env)))
   "Unified (MATCH . IMPL) builtin dispatch table for `nelisp_apply_function'.
 MATCH = (:u8 NAME) for <=8-byte u64-packed names, (:lit NAME) for full-length
 `sexp-name-eq' compare (any length).")
@@ -51005,9 +51020,10 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((1 . 1) nelisp--match-beginning-words nelisp--match-end-words match-beginning match-end)
     ((1 . 1) nelisp--gb-excursion nelisp--char-syntax)
     ((1 . many) nelisp--run-hook-with-args nelisp--run-hook-until-success
-                nelisp--run-hook-until-failure)
+                nelisp--run-hook-until-failure run-hook-with-args
+                run-hook-with-args-until-success run-hook-with-args-until-failure)
     ((0 . many)
-      nelisp--run-hooks * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
+      nelisp--run-hooks run-hooks * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
     ((1 . 1)
       nelisp--copy-reversed-string copy-sequence
@@ -64580,7 +64596,11 @@ treats itself keep the list route."
     ("nelisp--re-search-forward-words" . "re-search-forward")
     ("nelisp--re-search-backward-words" . "re-search-backward")
     ("nelisp--string-match-words" . "string-match")
-    ("nelisp--string-match-p-words" . "string-match-p"))
+    ("nelisp--string-match-p-words" . "string-match-p")
+    ("nelisp--run-hooks" . "run-hooks")
+    ("nelisp--run-hook-with-args" . "run-hook-with-args")
+    ("nelisp--run-hook-until-success" . "run-hook-with-args-until-success")
+    ("nelisp--run-hook-until-failure" . "run-hook-with-args-until-failure"))
   "(PRIVATE . PUBLIC): builtins installed under PRIVATE whose Subr is named PUBLIC.
 Lisp moves such a Subr into the PUBLIC function cell, keeping its own function
 under another name, so `subr-name' and error data must say PUBLIC.")
@@ -77561,6 +77581,8 @@ of `nelisp-standalone--subr-desc-defuns' (interp2)."
         ((< (+ id 17) 250) (+ id 17))
         (t (error "No directcall descriptor token for %s" id))))
 
+(defvar nelisp-standalone--watcher-audited)
+
 (defun nelisp-standalone--subr-desc (name)
   "The packed descriptor of the Subr object for NAME, or nil: the directcall token in bits 0-7,
 the minimum argument count in 8-15, the maximum (127 = many) in 16-23 and, in bit
@@ -77593,17 +77615,50 @@ arity metadata."
           (t (logior (or direct shape 0) (ash interp 25)
                      ;; Reuse the unused leaf-hint bit below the interpreter
                      ;; descriptor. Existing argv callouts retain N4 roots and
-                     ;; callback frames. Variable setters and optional custom
-                     ;; tests still need the original watcher-aware route.
-                     (if (member name '("car" "+" "-" "*" "/" "1+" "1-"
-                                        "=" "<" ">" "<=" ">=" "max" "min" "%"
-                                        "substring" "string-bytes" "boundp" "logand" "lognot" "nelisp--logcount-fixnum"
-                                        "intern" "intern-soft"
-                                        ;; vm2: one-operand leaves the VM runs in place (c-w20)
-                                        "fboundp" "functionp" "vectorp" "recordp" "hash-table-p"
-                                        "arrayp" "sequencep" "bufferp" "markerp" "char-table-p"
-                                        "byte-code-function-p" "type-of"))
+                     ;; callback frames. The mark is derived from the unit
+                     ;; sources; the list below is the older audit.
+                     (if (or (member name nelisp-standalone--watcher-audited)
+                             (nelisp-standalone--watcher-safe-builtin-p name))
                          (ash 1 24) 0))))))
+
+(defconst nelisp-standalone--watcher-audited
+  '("car" "+" "-" "*" "/" "1+" "1-" "=" "<" ">" "<=" ">=" "max" "min" "%"
+    "substring" "string-bytes" "boundp" "logand" "lognot" "nelisp--logcount-fixnum"
+    "intern" "intern-soft"
+    ;; vm2: one-operand leaves the VM runs in place (c-w20)
+    "fboundp" "functionp" "vectorp" "recordp" "hash-table-p"
+    "arrayp" "sequencep" "bufferp" "markerp" "char-table-p"
+    "byte-code-function-p" "type-of")
+  "Builtins audited by hand before the mark was derived.")
+
+(defun nelisp-standalone--watcher-safe-builtin-p (name)
+  "Non-nil when the argument-array entry of builtin NAME is derived safe."
+  (let ((argv (nelisp-standalone--subr-argv-word name)))
+    (and (/= argv 0)
+         ;; A foreign call can do anything, whatever the sources show.
+         (not (equal name "nl-ffi-call"))
+         (nelisp-watcher-safe-function-p
+          (intern (format "nl_apply_builtin_frame_leaf_%d_w" (logand argv 65535)))))))
+
+(defun nelisp-standalone--watcher-safe-report (file)
+  "Write to FILE the derived safety of every builtin with an argument-array entry."
+  (let (safe refused)
+    (dolist (name (mapcar #'car (nelisp-standalone--builtin-arities)))
+      (let ((argv (nelisp-standalone--subr-argv-word name)))
+        (if (= argv 0)
+            (push (list name 'no-argument-entry) refused)
+          (let ((why (nelisp-watcher-safe-reason
+                      (intern (format "nl_apply_builtin_frame_leaf_%d_w"
+                                      (logand argv 65535))))))
+            (if why (push (cons name why) refused) (push name safe))))))
+    (with-temp-file file
+      (insert (format "safe %d  refused %d  audited-but-refused %S\n"
+                      (length safe) (length refused)
+                      (seq-filter (lambda (name) (assoc name refused))
+                                  nelisp-standalone--watcher-audited)))
+      (dolist (name (sort safe #'string<)) (insert "safe " name "\n"))
+      (dolist (row (sort refused (lambda (a b) (string< (car a) (car b)))))
+        (insert (format "refused %s %S\n" (car row) (cdr row)))))))
 
 (defun nelisp-standalone--directcall-defuns ()
   "Private validated argv entries for existing primitives, with no public objects.
@@ -80889,6 +80944,7 @@ The trace parent directory must exist; tracing never skips a build stage."
         (nelisp-standalone--core-bytecode-build-cache (make-hash-table :test #'equal))
         (nelisp-standalone--build-trace-hits 0)
         (nelisp-standalone--build-trace-misses 0))
+    (nelisp-watcher-safe-reset)
     (nelisp-standalone--build-trace-phase "overall"
       (nelisp-standalone--build-trace-fns-install)
       ;; Resolve and validate every reader builtin contract before any unit

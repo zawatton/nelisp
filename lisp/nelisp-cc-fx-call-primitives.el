@@ -5727,9 +5727,13 @@
     ;; the current buffer's binding cell; other shapes take the general lookup.
     (defun nl_cs_local (env)
       (let* ((sym (ptr-read-u64 (data-addr nl_smd_cache) 264))
-             (out (alloc-bytes 8 8)))
+             ;; A static word, not a collector root: nothing allocates
+             ;; between the store and the read, and it is cleared after use.
+             ;; Lisp runs in one thread at a time, as for `nl_smd_cache'.
+             (out (data-addr nl_cs_scratch)))
         (if (= (extern-call wf_bytecode_w_local_read_s env sym out) 0)
-            (ptr-read-u64 out 0)
+            (let* ((value (ptr-read-u64 out 0)))
+              (seq (ptr-write-u64 out 0 0) value))
           (nl_rxentry_value env sym))))
     ;; char-syntax: the designator of the character word X as a fixnum word, or 0
     ;; when declined.  The table is chosen as `emacs-syntax-table-current' does.
