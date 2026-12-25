@@ -5115,6 +5115,23 @@ it shares with cons and symbol blocks.")
                      (if (if (= b 0) 1 (if (= i ,n) 1 0))
                          (nl_cons_alloc_block st)
                        (seq (ptr-write-u64 st 16 (+ i 1)) (+ b (* i ,cell))))))))))))
+      ;; K adjacent cells of the current cons block, charged as K calls of
+      ;; `nl_cons_alloc'.  0 when the free list is not empty or the block
+      ;; lacks room; the caller then allocates cell by cell.
+      (defun nl_cons_alloc_run (k)
+        (let ((st (data-addr nl_typed_alloc)))
+          (if (= (heap-read-u64 st 80) 1) 0
+            (if (= (heap-read-u64 268435624 0) 1) 0
+              (if (> (heap-read-u64 st 0) 0) 0
+                (let ((i (heap-read-u64 st 16)) (b (heap-read-u64 st 8)))
+                  (if (if (= b 0) 1 (if (> (+ i k) ,n) 1 0)) 0
+                    (seq
+                     (ptr-write-u64 (data-addr nl_gc_until) 0
+                                    (- (heap-read-u64 (data-addr nl_gc_until) 0)
+                                       (* k ,cell)))
+                     (ptr-write-u64 st 88 (+ (heap-read-u64 st 88) k))
+                     (ptr-write-u64 st 16 (+ i k))
+                     (+ b (* i ,cell))))))))))
       ;; GNU's dead_object marker for free cells.
       (defun nl_cons_dead_word () ,dead)
     (defun nl_symcells_mirror ()

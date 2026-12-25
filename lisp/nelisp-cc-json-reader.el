@@ -284,45 +284,51 @@
     ;; [source start, length, symbol].  No Lisp runs during a parse, so the
     ;; obarray cannot change.  Entries are made for the initial obarray only,
     ;; and only for keys that lie wholly before the gap.
-    (defun nl_json_read_cacheable_p (p start end used)
-      (if (and (< used 0)
-               (<= end (ptr-read-u64 p 16))
-               (<= (+ start 8) (ptr-read-u64 p 16))
-               (<= (+ start 8) (ptr-read-u64 p 8)))
-          1 0))
-    (defun nl_json_read_cache_entry (p start n)
-      (let* ((roots (ptr-read-u64 p 0))
-             (held (ptr-read-u64 roots 48))
-             (cache (if (= held 3)
-                        (let* ((v (+ (nl_alloc_vector 192) 6)))
-                          (seq (ptr-write-u64 roots 48 v) v))
-                      held))
-             (word (logand (ptr-read-u64 (ptr-read-u64 p 64) start)
-                           (if (< n 8) (- (shl 1 (* n 8)) 1) -1)))
-             (slot (logand (+ (shr (* word 2654435761) 24) n) 63)))
-        (+ (+ cache 2) (* slot 24))))
+    (defun nl_json_read_cache_make (p)
+      (let* ((v (+ (nl_alloc_vector 192) 6)))
+        (seq (ptr-write-u64 (ptr-read-u64 p 0) 48 v) v)))
+
     (defun nl_json_read_cache_match (p entry start n)
-      (if (/= (ptr-read-u64 entry 8) (+ (shl n 2) 1)) 0
-        (let* ((data (ptr-read-u64 p 64))
-               (a (+ data (sar (ptr-read-u64 entry 0) 2)))
-               (b (+ data start))
-               (i 0) (ok 1))
-          (seq
-           (while (and (= ok 1) (< i n))
-             (if (<= (+ i 8) n)
-                 (if (= (ptr-read-u64 a i) (ptr-read-u64 b i))
-                     (setq i (+ i 8))
-                   (setq ok 0))
-               (if (= (ptr-read-u8 a i) (ptr-read-u8 b i))
-                   (setq i (+ i 1))
-                 (setq ok 0))))
-           ok))))
+      (let* ((data (ptr-read-u64 p 64))
+             (a (+ data (sar (ptr-read-u64 entry 0) 2)))
+             (b (+ data start))
+             (i 0) (ok 1))
+        (seq
+         (while (and (= ok 1) (< i n))
+           (if (<= (+ i 8) n)
+               (if (= (ptr-read-u64 a i) (ptr-read-u64 b i))
+                   (setq i (+ i 8))
+                 (setq ok 0))
+             (if (= (ptr-read-u8 a i) (ptr-read-u8 b i))
+                 (setq i (+ i 1))
+               (setq ok 0))))
+         ok)))
     (defun nl_json_read_string_finish (p start end used nchars mode)
-      (if (if (= mode 0) 1 (= (nl_json_read_cacheable_p p start end used) 0))
+      ;; A repeated key of at most eight contiguous bytes is one masked word
+      ;; compare, without further calls.
+      (if (if (= mode 0) 1
+            (if (< used 0)
+                (if (<= end (ptr-read-u64 p 16))
+                    (if (<= (+ start 8) (ptr-read-u64 p 16))
+                        (if (<= (+ start 8) (ptr-read-u64 p 8)) 0 1)
+                      1)
+                  1)
+              1))
           (nl_json_read_string_make p start end used nchars mode)
         (let* ((n (- end start))
-               (entry (nl_json_read_cache_entry p start n)))
-          (if (= (nl_json_read_cache_match p entry start n) 1)
+               (data (ptr-read-u64 p 64))
+               (mask (if (< n 8) (- (shl 1 (* n 8)) 1) -1))
+               (word (logand (ptr-read-u64 data start) mask))
+               (held (ptr-read-u64 (ptr-read-u64 p 0) 48))
+               (cache (if (= held 3) (nl_json_read_cache_make p) held))
+               (entry (+ (+ cache 2)
+                         (* (logand (+ (shr (* word 2654435761) 24) n) 63) 24))))
+          (if (if (= (ptr-read-u64 entry 8) (+ (shl n 2) 1))
+                  (if (<= n 8)
+                      (= (logand (ptr-read-u64 data (sar (ptr-read-u64 entry 0) 2)) mask)
+                         word)
+                    (= (nl_json_read_cache_match p entry start n) 1))
+                0)
               (ptr-read-u64 entry 16)
             (let* ((symbol (nl_json_read_string_make p start end used nchars mode)))
               (seq
@@ -593,6 +599,82 @@
                         (ptr-write-u64 view 16 bytes)
                         (ptr-write-u64 view 24 n)
                         (nl_read_int_or_bignum_w view 0))))))))))
+    ;; One pass over a plain number in contiguous source: an integer of at
+    ;; most 18 digits, or a float with at most 18 digits and a three digit
+    ;; exponent.  Result 0 means nothing was consumed and the general parser
+    ;; must decide (including every syntax error).
+    (defun nl_json_read_number_quick (p first)
+      (let* ((pos (ptr-read-u64 p 32))
+             (limit (ptr-read-u64 p 8))
+             (gap (ptr-read-u64 p 16))
+             (end (if (< gap limit) gap limit))
+             (data (ptr-read-u64 p 64))
+             (neg (if (= first 45) 1 0))
+             (c first) (mant 0) (digits 0) (net 0) (floatp 0)
+             (exp 0) (eneg 0) (edigits 0) (ok 1))
+        (if (> (+ pos 40) end) 0
+          (seq
+           (if (= neg 1)
+               (seq (setq c (ptr-read-u8 data pos)) (setq pos (+ pos 1)))
+             0)
+           (if (< (logand (- c 48) 255) 10)
+               (seq
+                (setq mant (- c 48))
+                (setq digits 1)
+                (setq c (ptr-read-u8 data pos))
+                (if (= mant 0)
+                    (if (< (logand (- c 48) 255) 10) (setq ok 0) 0)
+                  (while (and (< (logand (- c 48) 255) 10) (< digits 18))
+                    (seq (setq mant (+ (* mant 10) (- c 48)))
+                         (setq digits (+ digits 1))
+                         (setq pos (+ pos 1))
+                         (setq c (ptr-read-u8 data pos))))))
+             (setq ok 0))
+           (if (and (= ok 1) (= c 46))
+               (seq
+                (setq floatp 1)
+                (setq pos (+ pos 1))
+                (setq c (ptr-read-u8 data pos))
+                (if (< (logand (- c 48) 255) 10) 0 (setq ok 0))
+                (while (and (< (logand (- c 48) 255) 10) (< digits 18))
+                  (seq (setq mant (+ (* mant 10) (- c 48)))
+                       (setq digits (+ digits 1))
+                       (setq net (- net 1))
+                       (setq pos (+ pos 1))
+                       (setq c (ptr-read-u8 data pos)))))
+             0)
+           (if (and (= ok 1) (or (= c 101) (= c 69)))
+               (seq
+                (setq floatp 1)
+                (setq pos (+ pos 1))
+                (setq c (ptr-read-u8 data pos))
+                (if (or (= c 43) (= c 45))
+                    (seq (setq eneg (if (= c 45) 1 0))
+                         (setq pos (+ pos 1))
+                         (setq c (ptr-read-u8 data pos)))
+                  0)
+                (while (and (< (logand (- c 48) 255) 10) (< edigits 4))
+                  (seq (setq exp (+ (* exp 10) (- c 48)))
+                       (setq edigits (+ edigits 1))
+                       (setq pos (+ pos 1))
+                       (setq c (ptr-read-u8 data pos))))
+                (if (or (= edigits 0) (= edigits 4)) (setq ok 0) 0))
+             0)
+           ;; A further digit means the digit bound was reached.
+           (if (or (= ok 0) (< (logand (- c 48) 255) 10)) 0
+             (if (= floatp 0)
+                 (seq (ptr-write-u64 p 32 pos)
+                      (+ (shl (if (= neg 1) (- 0 mant) mant) 2) 1))
+               (let* ((result (frame-alloc-or-heap 32)))
+                 (if (= (extern-call nlf_fast mant
+                                     (+ net (if (= eneg 1) (- 0 exp) exp))
+                                     neg result)
+                        1)
+                     (let* ((bits (ptr-read-u64 result 8)))
+                       (if (= (logand (shr bits 52) 2047) 2047) 0
+                         (seq (ptr-write-u64 p 32 pos)
+                              (nl_float_object bits))))
+                   0))))))))
     (defun nl_json_read_number (p first)
       (let* ((pos (ptr-read-u64 p 32)) (start (- pos 1))
              (data (ptr-read-u64 p 64)) (limit (ptr-read-u64 p 8))
@@ -644,15 +726,37 @@
                      (and (>= lower 97) (<= lower 122)))
                  (seq (nl_json_read_take p) (nl_json_read_error p 2))
                value))))))
+    ;; Consume a literal tail of N bytes held in contiguous source and
+    ;; followed by a delimiter.  0 leaves the cursor for the general test.
+    (defun nl_json_read_word (p text n)
+      (let* ((pos (ptr-read-u64 p 32))
+             (stop (+ pos n))
+             (data (ptr-read-u64 p 64)))
+        (if (if (< stop (ptr-read-u64 p 8)) (if (< stop (ptr-read-u64 p 16)) 0 1) 1)
+            0
+          (if (/= (logand (ptr-read-u32 data pos) (- (shl 1 (* n 8)) 1)) text) 0
+            (let* ((c (ptr-read-u8 data stop)))
+              (if (or (= c 44) (= c 125) (= c 93) (= c 32) (= c 10))
+                  (seq (ptr-write-u64 p 32 stop) 1)
+                0))))))
     (defun nl_json_read_atom (p c)
-      (let* ((opts (ptr-read-u64 (ptr-read-u64 p 0) 16)))
-        (cond
-         ((= c 34) (nl_json_read_string p 0))
-         ((= c 116) (nl_json_read_literal p 6649202 3 7))
-         ((= c 102) (nl_json_read_literal p 1702063201 4 (nl_vector_slot_word opts 3)))
-         ((= c 110) (nl_json_read_literal p 7105653 3 (nl_vector_slot_word opts 2)))
-         ((or (= c 45) (= (nl_json_read_digit_p c) 1)) (nl_json_read_number p c))
-         (t (nl_json_read_error p 2)))))
+      (cond
+       ((= c 34) (nl_json_read_string p 0))
+       ((or (= c 45) (< (logand (- c 48) 255) 10))
+        (let* ((value (nl_json_read_number_quick p c)))
+          (if (= value 0) (nl_json_read_number p c) value)))
+       ((= c 116)
+        (if (= (nl_json_read_word p 6649202 3) 1) 7
+          (nl_json_read_literal p 6649202 3 7)))
+       ((= c 102)
+        (let* ((value (nl_vector_slot_word (ptr-read-u64 (ptr-read-u64 p 0) 16) 3)))
+          (if (= (nl_json_read_word p 1702063201 4) 1) value
+            (nl_json_read_literal p 1702063201 4 value))))
+       ((= c 110)
+        (let* ((value (nl_vector_slot_word (ptr-read-u64 (ptr-read-u64 p 0) 16) 2)))
+          (if (= (nl_json_read_word p 7105653 3) 1) value
+            (nl_json_read_literal p 7105653 3 value))))
+       (t (nl_json_read_error p 2))))
 
     ;; Frame kinds: array vector, array list, hash table, alist, plist.
     (defun nl_json_read_table_marker (p)
@@ -785,6 +889,38 @@
          (ptr-write-u64 meta 112 (if (< used capacity) (+ (* used 4) 1) -3))
          (nl_alloc_vector_fill pairs (* used 2) n)
          table)))
+    ;; Link the N conses of one list or alist in a single carved run.  The
+    ;; words are canonicalized in their rooted slots first, since that may
+    ;; allocate; nothing allocates once the run is taken.  0 means no run.
+    (defun nl_json_read_link_run (slots n kind)
+      (let* ((i 0) (run 0))
+        (seq
+         (while (< i n)
+           (let* ((w (ptr-read-u64 slots (* i 8))))
+             (seq
+              (if (= (logand w 7) 0)
+                  (ptr-write-u64 slots (* i 8) (nl_word_canon w)) 0)
+              (setq i (+ i 1)))))
+         (setq run (nl_cons_alloc_run n))
+         (if (= run 0) 0
+           (seq
+            (setq i 0)
+            (if (= kind 3)
+                (while (< i n)
+                  (let* ((cell (+ run (* i 16))))
+                    (seq
+                     (ptr-write-u64 cell 0 (+ cell 18))
+                     (ptr-write-u64 cell 8 (if (< (+ i 2) n) (+ cell 34) 3))
+                     (ptr-write-u64 cell 16 (ptr-read-u64 slots (* i 8)))
+                     (ptr-write-u64 cell 24 (ptr-read-u64 slots (* (+ i 1) 8)))
+                     (setq i (+ i 2)))))
+              (while (< i n)
+                (let* ((cell (+ run (* i 16))))
+                  (seq
+                   (ptr-write-u64 cell 0 (ptr-read-u64 slots (* i 8)))
+                   (ptr-write-u64 cell 8 (if (< (+ i 1) n) (+ cell 18) 3))
+                   (setq i (+ i 1))))))
+            (+ run 2))))))
     (defun nl_json_read_close (p off n kind equal)
       (let* ((slots (nl_json_read_slots p)) (i (+ off n)) (value 3))
         (cond
@@ -796,6 +932,10 @@
          ((= kind 2) (nl_json_read_table p off n equal))
          (t
           (seq
+           (if (> n 0)
+               (let* ((head (nl_json_read_link_run (+ slots (* off 8)) n kind)))
+                 (if (= head 0) 0 (seq (setq value head) (setq i off))))
+             0)
            (while (> i off)
              (seq
               (setq i (- i 1))
