@@ -5614,10 +5614,7 @@
             (if (if (= (nl_la_vector_p memo) 1)
                     (if (= (nl_la_value env 10) buffer)
                         (if (= (nl_la_value env 11) (nl_la_value env 12))
-                            ;; An ASCII unibyte regexp reads the same as multibyte.
-                            (if (= (m5_unibyte_tag_p (nl_val_tag regexp)) 0) 1
-                              (= (nl_gb_ascii_p (nl_bi_strptr regexp) 0 (m5_strlen regexp)) 1))
-                            0) 0) 0)
+                            1 0) 0) 0)
                 (let* ((canon (ptr-read-u64 memo 2)))
                   (if (= (nl_val_tag canon) 9) canon 3))
               3)))))

@@ -75,10 +75,13 @@
     (defun nl_rxc_b (x i)
       (if (< i (nl_rxc_g x 8)) (heap-read-u8 (nl_rxc_g x 0) i) -1))
     ;; Character at I as CHAR*8+WIDTH.  A unibyte byte is its own character;
-    ;; lead bytes 192 and 193 are the raw bytes of a multibyte string.
+    ;; lead bytes 192 and 193 are the raw bytes of a multibyte string.  With
+    ;; FLAGS bit 4 (a unibyte regexp under a custom table) an upper byte is
+    ;; the raw character.
     (defun nl_rxc_dec (x i)
       (let* ((c (nl_rxc_b x i)))
         (if (if (< c 128) 1 (= (logand (nl_rxc_g x 48) 1) 0)) (+ (* c 8) 1)
+          (if (/= (logand (nl_rxc_g x 48) 16) 0) (+ (* (+ c 4194048) 8) 1)
           (if (< c 194)
               (+ (* (+ 4194176 (+ (* (logand c 1) 64) (logand (nl_rxc_b x (+ i 1)) 63))) 8) 2)
             (let* ((w (if (< c 224) 2 (if (< c 240) 3 (if (< c 248) 4 5))))
@@ -87,7 +90,7 @@
               (seq (while (< k w)
                      (seq (setq v (+ (* v 64) (logand (nl_rxc_b x (+ i k)) 63)))
                           (setq k (+ k 1))))
-                   (+ (* v 8) w)))))))
+                   (+ (* v 8) w))))))))
     (defun nl_rxc_node (x tag a b)
       (let* ((k (+ (nl_rxc_g x 32) 1))
              (p (+ x (+ (nl_rxc_g x 88) (* k 32)))))
@@ -333,7 +336,16 @@
        (if (< hi 128) (nl_rxc_addr x lo hi)
          (seq
           (ptr-write-u64 map 144 (+ (ptr-read-u64 map 144) 1))
-          (if (/= (logand (nl_rxc_g x 48) 1) 0) (nl_rxc_addr x lo hi)
+          (if (/= (logand (nl_rxc_g x 48) 1) 0)
+              (seq
+               ;; GNU splits a unibyte pattern's range from ASCII to a raw
+               ;; byte: the ASCII part, then the raw bytes.
+               (if (if (/= (logand (nl_rxc_g x 48) 16) 0)
+                       (if (< lo 128) (>= hi 4194176) 0)
+                     0)
+                   (seq (nl_rxc_addr x lo 127) (setq lo 4194176))
+                 0)
+               (nl_rxc_addr x lo hi))
             (seq (if (< lo 128) (seq (nl_rxc_addr x lo 127) (setq lo 128)) 0)
                  (nl_rxc_addr x (+ lo 4194048) (+ hi 4194048))))))
        (ptr-write-u64 map 136 (- (nl_rxc_g x 208) (ptr-read-u64 map 128)))))
@@ -824,7 +836,8 @@
            (let* ((p (+ x (+ (nl_rxc_g x 200) (* (+ start j) 16))))
                   (c (ptr-read-u64 p 0)) (hi (ptr-read-u64 p 8)))
              (seq (while (<= c hi)
-                    (let* ((m (nl_rxc_canon x c)))
+                    ;; Raw characters are never translated.
+                    (let* ((m (if (>= c 4194176) c (nl_rxc_canon x c))))
                       (seq (nl_rxc_canon_add x total m)
                            (if (if (= m c) 0 (if (>= c 128) 1 (= (nl_rxc_wide_image m) 1)))
                                (nl_rxc_canon_add x total c)
