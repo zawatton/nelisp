@@ -66,8 +66,13 @@ missing from even one target is absent from the returned intersection."
 
 (defconst nelisp-reader-surface-audit--leaf-dispatched
   ;; Applied through their direct-call leaf, without a reader table arm.
-  ;; `apply' of all three was checked on the r181 binary (2026-12-24).
-  '("nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at")
+  ;; `apply' of the first three was checked on the r181 binary (2026-12-24),
+  ;; of the others on the r187 binary (2026-12-26).
+  '("nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at"
+    "nelisp--looking-at-p-words" "nelisp--re-search-forward-words"
+    "nelisp--re-search-backward-words" "nelisp--string-match-words"
+    "nelisp--string-match-p-words" "nelisp--match-beginning-words"
+    "nelisp--match-end-words")
   "Names that only a leaf of `nelisp-standalone--directcall-specs' runs.
 The audit still reports one whose leaf is gone.")
 
@@ -90,7 +95,11 @@ these; prefer the dispatch-armed equivalents (e.g.
       (unless (or (member name dispatch)
                   (member name nelisp-reader-surface-audit--combiner-handled)
                   (and (member name nelisp-reader-surface-audit--leaf-dispatched)
-                       (assoc name nelisp-standalone--directcall-specs)))
+                       ;; A private name may run through the arm of its
+                       ;; public one (`match-beginning').
+                       (let ((public (cdr (assoc name nelisp-standalone--subr-public-names))))
+                         (or (assoc name nelisp-standalone--directcall-specs)
+                             (and public (member public dispatch))))))
         (push name liars)))
     (dolist (name dispatch)
       (unless (member name claimed)

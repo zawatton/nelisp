@@ -89,7 +89,8 @@ no old symbol ID is moved and no late mutation changes a generated dispatch.")
     "nelisp--file-attribute-list" "nelisp--expand-clean-file-name"
     "nelisp--file-name-slice" "file-name-directory" "file-name-nondirectory"
     "nelisp--local-file-test" "nelisp--readdir-sort" "nelisp--load-external-utf8-p"
-    "nelisp--profiler-control" "nelisp--aot-cache-invalidate")
+    "nelisp--profiler-control" "nelisp--aot-cache-invalidate"
+    "nelisp--string-content-epoch" "nelisp--load-loop-form-p")
   "Admitted handlers that got their ID after other IDs followed the suffix.
 Append-only, and the last block of `nelisp-standalone--static-symbols', so no
 older ID moves.  Without an ID a handler keeps the slower list transport.")

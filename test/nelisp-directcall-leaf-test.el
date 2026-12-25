@@ -199,6 +199,15 @@ predicate in the product instead of a copy of it."
                                  (cdr form)))))
         (t (cons (ndl--prune (car form) ids) (ndl--prune (cdr form) ids)))))
 
+(defun ndl--drop-lisp-arms (form)
+  "FORM without the arms an ordinary entry alone takes.
+A match leaf asks `nl_rx_lisp_ok' before each step that may run Lisp; in a
+direct call the answer is 0, so only the other arm belongs to the leaf."
+  (cond ((atom form) form)
+        ((and (eq (car form) 'if) (equal (cadr form) '(= (nl_rx_lisp_ok 0) 1)))
+         (cons 'progn (ndl--drop-lisp-arms (nthcdr 3 form))))
+        (t (cons (ndl--drop-lisp-arms (car form)) (ndl--drop-lisp-arms (cdr form))))))
+
 (defun ndl--reach (roots skip &optional record-only)
   (let ((index (ndl--build-index)) (seen (make-hash-table :test #'eq)) (work roots))
     (while work
@@ -208,6 +217,7 @@ predicate in the product instead of a copy of it."
           (dolist (form (gethash name index))
             (when (and record-only (eq name 'nl_directcall_run))
               (setq form (ndl--prune form record-only)))
+            (when record-only (setq form (ndl--drop-lisp-arms form)))
             (dolist (s (ndl--symbols form nil))
               (when (and (gethash s index) (not (gethash s seen))) (push s work)))))))
     seen))

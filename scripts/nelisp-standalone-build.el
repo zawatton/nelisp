@@ -1126,10 +1126,11 @@ The codes are those of nelisp-cc-regexp-compile."
 (defconst nelisp-standalone--smd-cache-words
   '((row-canon . 616) (string-properties . 624) (syn-key . 632) (maps-table . 640)
     (maps-epoch . 648) (maps-caps . 656) (spaces-prepare . 664)
-    (failed-regexp . 672) (compile-arena . 680) (compile-arena-size . 688))
+    (failed-regexp . 672) (compile-arena . 680) (compile-arena-size . 688)
+    (lisp-allowed . 696) (lisp-asked . 704))
   "Offsets of the words of `nl_smd_cache' above the older fixed ones (up to 608).")
 
-(defconst nelisp-standalone--smd-cache-bytes 696
+(defconst nelisp-standalone--smd-cache-bytes 712
   "Size of `nl_smd_cache'.  The symbol placed after it uses the same constant,
 so a lane that grows the cache cannot leave the next one overlapping it.")
 
@@ -78382,19 +78383,19 @@ remains the reference. No production hit/fallback counters are emitted."
         (let* ((regexp (ptr-read-u64 base 0))
                (word (if (= id 394) (nl_la_predicate_leaf regexp env)
                        (nl_la_leaf regexp (if (> argc 1) (ptr-read-u64 base 8) 3) env))))
-          (seq
-           (while (and (/= word 3) (/= word 7) (= (nl_rx_propertize env) 1))
-             (setq word (if (= id 394) (nl_la_predicate_leaf regexp env)
-                          (nl_la_leaf regexp (if (> argc 1) (ptr-read-u64 base 8) 3) env))))
           (if (or (= word 3) (= word 7))
               (seq (ptr-write-u64 result 0 word) 0)
             ;; +208: 1 when the Lisp definition can run at once; 0 when
             ;; the generic route must run it to fill the memo row.
             (seq (ptr-write-u64 (data-addr nl_smd_cache) 208 (if (= word 0) 1 0))
-                 -3)))))
+                 -3))))
       (defun nl_regexp_declined (id original base argc env out)
+        ;; A leaf which needs text propertized (cache word 592) or other Lisp
+        ;; (704) runs none itself: the ordinary call does, with its frame.
         (if (= (nl_rx_overflowed 0) 1) 1
-          (nl_regexp_delegated id original base argc env out)))
+          (if (/= (logior (ptr-read-u64 (data-addr nl_smd_cache) 592)
+                          (ptr-read-u64 (data-addr nl_smd_cache) 704)) 0) 2
+            (nl_regexp_delegated id original base argc env out))))
       (defun nl_regexp_delegated (id original base argc env out)
         ;; Resume on the caller's operand words through the reference's
         ;; current dispatch tier. A looking-at memo miss still needs its fill path.
@@ -78455,16 +78456,9 @@ remains the reference. No production hit/fallback counters are emitted."
                                       (if (>= argc 3) (ptr-read-u64 base 16) 3)
                                       (if (>= argc 4) (ptr-read-u64 base 24) 3)
                                       (if (= id 395) 1 0) env)))
-            (seq
-             (while (and (= word 0) (= (nl_rx_propertize env) 1))
-               (setq word (nl_rxbuf_leaf (ptr-read-u64 base 0)
-                                      (if (>= argc 2) (ptr-read-u64 base 8) 3)
-                                      (if (>= argc 3) (ptr-read-u64 base 16) 3)
-                                      (if (>= argc 4) (ptr-read-u64 base 24) 3)
-                                      (if (= id 395) 1 0) env)))
             (if (or (= word 0) (= word 2))
                 (seq (ptr-write-u64 (data-addr nl_smd_cache) 368 (if (= word 2) 1 0)) -3)
-              (m5_fx_take word result)))))
+              (m5_fx_take word result))))
          (t (nl_directcall_register_state id base argc result env))))
       (defun nl_directcall_register_state (id base argc result env)
         (if (= id 145)

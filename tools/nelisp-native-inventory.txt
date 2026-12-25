@@ -79,10 +79,6 @@ bobp	native-review	Minimal native surface clause 1 (tagged-object access: slots 
 eobp	native-review	Minimal native surface clause 1 (tagged-object access: slots of the current buffer's nelisp-buffer record, GNU buffer.h PT/BEGV/ZV/Z); Lisp reference nelisp--eobp-reference in scripts/nelisp-stdlib-prelude.el; host test test/nelisp-buffer-leaf-test.el; measurements in tools/ai/bufnative-progress.org S4.1.
 narrow-to-region	native-review	Minimal native surface clause 1 (tagged-object access: slots of the current buffer's nelisp-buffer record, GNU buffer.h PT/BEGV/ZV/Z); Lisp reference nelisp--narrow-to-region-reference in scripts/nelisp-stdlib-prelude.el; host test test/nelisp-buffer-leaf-test.el; measurements in tools/ai/bufnative-progress.org S4.1.
 widen	native-review	Minimal native surface clause 1 (tagged-object access: slots of the current buffer's nelisp-buffer record, GNU buffer.h PT/BEGV/ZV/Z); Lisp reference nelisp--widen-reference in scripts/nelisp-stdlib-prelude.el; host test test/nelisp-buffer-leaf-test.el; measurements in tools/ai/bufnative-progress.org S4.1.
-nelisp--syntax-parse-run	native-review	Minimal native surface clause 1 (tagged-object access: the gap buffer or string bytes, the syntax code vector, the parser state vector and the open-paren conses): the character loop of syntax.c scan_sexps_forward for text without a syntax property, so that parse-partial-sexp does not dispatch each character through Lisp
-nelisp--join-strings	native-review	Minimal native surface clause 1 (tagged-object access: list cells and string bytes): one pass that sizes the strings and one that copies them, for mapconcat with identity
-nelisp--split-string	native-review	Minimal native surface clause 1 (tagged-object access: string bytes): the character loop of split-string and string-lines for literal and ASCII-class separators, without a dispatch per piece
-nelisp--syntax-scan-run	native-review	Minimal native surface clause 1 (tagged-object access: the gap buffer store, the syntax code vector and the scan state vector): the character loop of syntax.c scan_lists for a buffer without syntax properties, so that scan-lists and scan-sexps do not dispatch each character through Lisp
 nelisp--tp-find	native-review	No classification row; review against Doc 211 §6.
 nelisp--tp-attach	native-review	No classification row; review against Doc 211 §6.
 nelisp--tp-span	native-review	No classification row; review against Doc 211 §6.
@@ -120,9 +116,26 @@ nelisp--gb-count-nl	native-review	Minimal native surface clause 1 (tagged-object
 nelisp--gb-overwrite	native-review	Minimal native surface clause 1 (tagged-object access: the gap buffer store of the nelisp-buffer record, GNU insdel.c make_gap/move_gap_both/insert_1_both/del_range_2, search.c find_newline); Lisp reference nelisp--gb-overwrite-reference in scripts/nelisp-stdlib-prelude.el; host test test/nelisp-gap-buffer-leaf-test.el.
 nelisp--gb-insert-file	native-review	Minimal native surface clause 3 (raw OS access: open/read(2)/close of a regular file straight into the gap of the nelisp-buffer store, GNU fileio.c Finsert_file_contents emacs_read into BYTE_POS_ADDR, with clause 1 tagged-object access to the store and slots); no intermediate Lisp string; Lisp reference nelisp--gb-insert-file-reference in scripts/nelisp-stdlib-prelude.el; host test test/nelisp-gap-buffer-leaf-test.el; measurements in tools/ai/bufread-progress.org S4 and target/bufread/REPORT.md.
 nelisp--gb-find-nonascii	native-review	Minimal native surface clause 1 (tagged-object access: the gap buffer store of the nelisp-buffer record): the first character above ASCII, eight bytes per step over both gap segments, so that the partial parser can read long ASCII runs of a multibyte buffer from the store. Lisp reference nelisp--gb-find-nonascii-reference.
+nelisp--var-probe	native-review	Minimal native surface clause 1 (tagged-object access: the symbol entry of the global mirror): redirect slot, canonical name or default value of a variable without the operation-name dispatch of nelisp--env-globals-op; reads only, declines otherwise. Lisp reference: nelisp--var-probe-reference.
+nelisp--syntax-parse-run	native-review	Minimal native surface clause 1 (tagged-object access: the gap buffer or string bytes, the syntax code vector, the parser state vector and the open-paren conses): the character loop of syntax.c scan_sexps_forward for text without a syntax property, so that parse-partial-sexp does not dispatch each character through Lisp
+nelisp--syntax-scan-run	native-review	Minimal native surface clause 1 (tagged-object access: the gap buffer store, the syntax code vector and the scan state vector): the character loop of syntax.c scan_lists for a buffer without syntax properties, so that scan-lists and scan-sexps do not dispatch each character through Lisp
+nelisp--split-string	native-review	Minimal native surface clause 1 (tagged-object access: string bytes): the character loop of split-string and string-lines for literal and ASCII-class separators, without a dispatch per piece
+nelisp--join-strings	native-review	Minimal native surface clause 1 (tagged-object access: list cells and string bytes): one pass that sizes the strings and one that copies them, for mapconcat with identity
+nelisp--json-reader	native-review	Minimal native surface clauses 1 and 3: walk raw input bytes and build tagged values in a GC-rooted workspace. Lisp reference nelisp--w302-json-parse-reference.
+nelisp--json-writer	native-review	Minimal native surface clauses 1 and 3: read Lisp value slots and write UTF-8 into a rooted byte workspace. Lisp reference nelisp--w302-json-encode.
+nelisp--json-insert-bytes	native-review	Minimal native surface clause 1: copy the writer byte workspace to the gap and update native buffer positions.
 nelisp--set-match-data	native-review	Minimal native surface clause 1 (tagged-object access: cons cells and the capture vector): set-match-data for fixnum and nil register pairs with an optional trailing buffer, in one pass without a Lisp call. Every other shape goes to the Lisp reference nelisp--set-match-data-reference.
 nelisp--match-data-words	native-review	Minimal native surface clause 1 (tagged-object access: the capture vector and new conses): match-data for integer results without REUSE. Every other shape goes to the Lisp reference nelisp--match-data-reference.
 nelisp--looking-at	native-review	Minimal native surface clause 1 (tagged-object access: the memo vector, the buffer record and the capture vector): looking-at for a memoized program that reads no syntax in an unnarrowed buffer, using the existing native matcher. Every other shape goes to the Lisp reference nelisp--looking-at-reference.
+nelisp--looking-at-p-words	native-must-stay	Clause 2: a resolved predicate call uses the matcher word entry while retaining normal evaluator dispatch on decline.
+nelisp--string-match-words	native-review	Minimal native surface clause 1 (tagged-object access: compiled program, string storage and match register cells). The Lisp reference is nlre--string-match-entry.
+nelisp--re-search-forward-words	native-must-stay	Clause 2: evaluator word entry for a resolved search with ordinary evaluator dispatch on decline.
+nelisp--re-search-backward-words	native-must-stay	Clause 2: evaluator word entry for a resolved search with ordinary evaluator dispatch on decline.
+nelisp--string-match-p-words	native-review	Minimal native surface clause 1 (tagged-object access: compiled program, string storage and match register cells). The Lisp reference is nlre--string-match-entry.
+nelisp--replace-match-same-capture	native-review	Minimal native surface clause 1 (tagged capture register and gap-buffer access for replacing a span with identical text).
+nelisp--syntax-plain-subject	native-review	Clause 1: read the gap buffer's current text memo or ASCII backing store without copying it.
+nelisp--match-beginning-words	native-review	Minimal native surface clause 1 (tagged capture register reads for match-beginning).
+nelisp--match-end-words	native-review	Minimal native surface clause 1 (tagged capture register reads for match-end).
 memq	native-demotable	GNU C prim; Lisp loop over cons cells (e.g. `(while (and l (not (eq (car l) x))) (setq l (cdr l))) l`)
 member	native-demotable	GNU C prim; Lisp loop over cons cells (e.g. `(while (and l (not (eq (car l) x))) (setq l (cdr l))) l`)
 assq	native-demotable	GNU C prim; Lisp loop over cons cells (e.g. `(while (and l (not (eq (car l) x))) (setq l (cdr l))) l`)
@@ -169,8 +182,6 @@ string-to-number	native-review	No classification row; review against Doc 211 §6
 format	native-review	No classification row; review against Doc 211 §6.
 nelisp--repr	native-review	No classification row; review against Doc 211 §6.
 nelisp--json-encode	native-review	No classification row; review against Doc 211 §6.
-nelisp--string-match-words	native-review	Minimal native surface clause 1 (tagged-object access: compiled program, string storage and match register cells). The Lisp reference is nlre--string-match-entry.
-nelisp--string-match-p-words	native-review	Minimal native surface clause 1 (tagged-object access: compiled program, string storage and match register cells). The Lisp reference is nlre--string-match-entry.
 nelisp--sha256	native-review	No classification row; review against Doc 211 §6.
 nelisp--sha256-raw	native-review	The SHA kernel reads stored string bytes through raw memory (clause 3) and returns an unibyte digest. Doc 211 measurements are pending.
 nelisp--pbkdf2-sha256	native-review	PBKDF2 keeps HMAC-SHA256 state in raw native buffers (clause 3) and returns unibyte derived bytes. Doc 211 measurements are pending.
@@ -227,6 +238,7 @@ str-kv-line	native-review	No classification row; review against Doc 211 §6.
 str-filter-prefix-lines	native-review	No classification row; review against Doc 211 §6.
 nl-nanosleep	native-review	No classification row; review against Doc 211 §6.
 nelisp--eval-source-string	native-review	No classification row; review against Doc 211 §6.
+nelisp--load-loop-form-p	native-must-stay	Reads the raw source form of a loop during load; the Lisp evaluator is the reference
 nelisp--syscall-read-file	native-review	No classification row; review against Doc 211 §6.
 nl-write-file	native-review	No classification row; review against Doc 211 §6.
 nelisp--syscall-path	native-review	No classification row; review against Doc 211 §6.
@@ -434,6 +446,7 @@ nelisp--native-pin-eq-slots	native-review	No classification row; review against 
 nelisp--symbol-global-cell-p	native-review	No classification row; review against Doc 211 §6.
 nelisp--native-runtime-contract-word	native-must-stay	Build-embedded ABI identity word of the running binary; no Lisp form can read it (clause 3). Raw artifact admission compares it in every build (ledger S3.3).
 nelisp--unicode-property-ref	native-review	Clause 1: read owned char-table and decoder slots directly; emacs-cc-chartab-1--get retains the Lisp reference and lazy expansion fallback.
+nelisp--gb-replace-plain	native-review	Minimal native surface clause 1 and 3 (gap record and raw storage). Lisp reference: nelisp--replace-match-region after decline.
 nelisp--byte-code-verify	native-review	No classification row; review against Doc 211 §6.
 nelisp--byte-code-verify-n	native-review	No classification row; review against Doc 211 §6.
 nelisp--byte-code-prepare	native-review	No classification row; review against Doc 211 §6.
@@ -464,15 +477,3 @@ nl_native_poll_v2	native-must-stay	GC/evaluator entry (clause 2), authenticated 
 # nlre--fold-image-live
 # nlre--fold-image-build
 # nlre--fold-image
-nelisp--json-reader	native-review	Minimal native surface clauses 1 and 3: walk raw input bytes and build tagged values in a GC-rooted workspace. Lisp reference nelisp--w302-json-parse-reference.
-nelisp--json-writer	native-review	Minimal native surface clauses 1 and 3: read Lisp value slots and write UTF-8 into a rooted byte workspace. Lisp reference nelisp--w302-json-encode.
-nelisp--json-insert-bytes	native-review	Minimal native surface clause 1: copy the writer byte workspace to the gap and update native buffer positions.
-nelisp--looking-at-p-words	native-must-stay	Clause 2: a resolved predicate call uses the matcher word entry while retaining normal evaluator dispatch on decline.
-nelisp--re-search-forward-words	native-must-stay	Clause 2: evaluator word entry for a resolved search with ordinary evaluator dispatch on decline.
-nelisp--re-search-backward-words	native-must-stay	Clause 2: evaluator word entry for a resolved search with ordinary evaluator dispatch on decline.
-nelisp--replace-match-same-capture	native-review	Minimal native surface clause 1 (tagged capture register and gap-buffer access for replacing a span with identical text).
-nelisp--match-beginning-words	native-review	Minimal native surface clause 1 (tagged capture register reads for match-beginning).
-nelisp--match-end-words	native-review	Minimal native surface clause 1 (tagged capture register reads for match-end).
-nelisp--syntax-plain-subject	native-review	Clause 1: read the gap buffer's current text memo or ASCII backing store without copying it.
-nelisp--gb-replace-plain	native-review	Minimal native surface clause 1 and 3 (gap record and raw storage). Lisp reference: nelisp--replace-match-region after decline.
-nelisp--var-probe	native-review	Minimal native surface clause 1 (tagged-object access: the symbol entry of the global mirror): redirect slot, canonical name or default value of a variable without the operation-name dispatch of nelisp--env-globals-op; reads only, declines otherwise. Lisp reference: nelisp--var-probe-reference.

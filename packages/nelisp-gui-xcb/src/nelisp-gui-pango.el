@@ -15,6 +15,8 @@
 (declare-function emacs-font-ffi--pattern-string
                   "emacs-font-ffi" (pattern property))
 (declare-function emacs-font-ffi-available-p "emacs-font-ffi" ())
+(declare-function emacs-cc-xfaces-1--set-attribute "emacs-cc-xfaces-1"
+                  (face attr value &optional frame))
 (declare-function emacs-font-ffi--address "emacs-font-ffi" (owner))
 (declare-function emacs-font-ffi--fc-call
                   "emacs-font-ffi" (func result arguments &rest args))
@@ -3301,8 +3303,6 @@ the region."
            (boxes nil))
       (while rest
         (let* ((child (car rest))
-               (units (if horizontal (emacs-window-total-cols child)
-                        (emacs-window-total-lines child)))
                (extent
                 (if (and horizontal (cdr rest))
                     (or (and horizontal realized
