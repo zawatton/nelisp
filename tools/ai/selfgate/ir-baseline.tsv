@@ -568,3 +568,4 @@ flush-lines-el	190	1073068	verify
 # gbpos: scattered positions in a buffer with one multibyte character
 gbpos-jump	20000	108415	verify
 sort-lines-el	2000	498528	verify
+fill-paragraphs	40	39696666	verify

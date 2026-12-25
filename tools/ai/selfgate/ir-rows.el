@@ -2725,3 +2725,16 @@ and syntax invalidation then run on each edit."
         (goto-char (point-min))
         (unless (looking-at-p "00000 ") (error "Not sorted"))))
     (princ "IR-ROW-COMPLETE\n")))
+
+(when (equal (getenv "SELFGATE_ROW") "fill-paragraphs")
+  (defun selfgate-fill-paragraphs (n)
+    "Fill N paragraphs of six lines; the searches in it are bounded by markers."
+    (with-temp-buffer
+      (text-mode)
+      (dotimes (_ n)
+        (dotimes (_ 6)
+          (insert "over the hill and far away the quick brown fox jumps over it.  Then\n"))
+        (insert "\n"))
+      (fill-region (point-min) (point-max))
+      (unless (= (% (count-lines (point-min) (point-max)) (max n 1)) 0) (error "Not filled")))
+    (princ "IR-ROW-COMPLETE\n")))
