@@ -1674,7 +1674,7 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   (if (consp object) (cdr object) nil))
 
 ;; Doc 143 worklist A (WRITE): delq/delete were void in the reader runtime
-;; (not in source).  List forms (the dominant use); rebuild semantics.
+;; (not in source).  List forms (the dominant use).
 (defun nelisp--circular-error (list)
   "Signal `circular-list' for a circular LIST, naming GNU's cell; or return.
 GNU FOR_EACH_TAIL finds the cycle with the same walk."
@@ -1699,26 +1699,31 @@ The elements before the error are removed first, as there."
           (setq power (* power 2) left power slow tail)
         (if (eq tail slow) (signal 'circular-list (list tail)))))
     (signal 'wrong-type-argument (list 'listp seq))))
+;; As in Emacs, `delq' unlinks matches from LIST itself.
 (defun nelisp--delq-improper (elt list)
-  "Signal GNU's error of `delq' for a circular or dotted LIST."
-  (nelisp--circular-error list)
-  (let ((acc nil) (tail list))
+  "Signal GNU's error of `delq' for a circular or dotted LIST.
+The elements before the error are removed first, as there."
+  (let ((prev nil) (tail list) (slow list) (power 2) (left 2))
     (while (consp tail)
-      (if (not (eq (car tail) elt))
-          (setq acc (cons (car tail) acc)))
-      (setq tail (cdr tail)))
-    ;; GNU names the list without the elements deleted so far.
-    (while acc (setq tail (cons (car acc) tail) acc (cdr acc)))
-    (signal 'wrong-type-argument (list 'listp tail))))
+      (if (eq (car tail) elt)
+          (if prev (setcdr prev (cdr tail)) (setq list (cdr tail)))
+        (setq prev tail))
+      (setq tail (cdr tail))
+      (setq left (1- left))
+      (if (= left 0)
+          (setq power (* power 2) left power slow tail)
+        (if (eq tail slow) (signal 'circular-list (list tail)))))
+    (signal 'wrong-type-argument (list 'listp list))))
 (defun delq (elt list)
   (unless (listp list) (signal 'wrong-type-argument (list 'listp list)))
   (unless (proper-list-p list) (nelisp--delq-improper elt list))
-  (let ((acc nil))
-    (while list
-      (if (not (eq (car list) elt))
-          (setq acc (cons (car list) acc)))
-      (setq list (cdr list)))
-    (nreverse acc)))
+  (let ((prev nil) (tail list))
+    (while tail
+      (if (eq (car tail) elt)
+          (if prev (setcdr prev (cdr tail)) (setq list (cdr tail)))
+        (setq prev tail))
+      (setq tail (cdr tail)))
+    list))
 
 ;; `delete' is destructive in Emacs: it rewrites the list in place and the
 ;; caller's variable sees the removal.  This built a fresh list, so
