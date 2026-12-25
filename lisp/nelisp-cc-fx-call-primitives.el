@@ -1150,10 +1150,24 @@
     ;; does it, with its undo record.  t, or nil with nothing changed.  GATE is a vector of
     ;; the values and variable symbols listed at `emacs-buffer-builtins--edit-gate'.
     ;; The value word of the variable in GATE slot I is stored in OUT; 0 when read.
+    ;; A plain symbol with an immediate or cons value is read here, under the
+    ;; tests of `nl_gv_fast_s'; anything else goes to the two readers.
     (defun nl_ec_read (env gate i out)
       (let* ((sym (nl_vector_slot_word gate i))
-             (g (extern-call nl_gv_fast_s env sym out)))
-        (if (= g 3) (extern-call wf_bytecode_w_local_read_s env sym out) g)))
+             (h (if (= (logand sym 7) 6) (ptr-read-u64 (- sym 6) 0) 0))
+             (v (if (= (logand h 831) 4)
+                    (if (= (logior (ptr-read-u64 env 168)
+                                   (ptr-read-u64 (data-addr nl_thread_registry) 0)) 0)
+                        (if (/= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)
+                            (ptr-read-u64 (- sym 6) 16) 0)
+                      0)
+                  0)))
+        (if (if (= (logand v 1) 1) 1 (= (logand v 7) 2))
+            (seq (ptr-write-u64 out 0 v) 0)
+          (if (= (logand h 831) 516)
+              (extern-call wf_bytecode_w_local_read_s env sym out)
+            (let* ((g (extern-call nl_gv_fast_s env sym out)))
+              (if (= g 3) (extern-call wf_bytecode_w_local_read_s env sym out) g))))))
     (defun nl_ec_val (env gate i out)
       (if (= (nl_ec_read env gate i out) 0) (ptr-read-u64 out 0) 0))
     (defun nl_ec_nil (env gate i out) (if (= (nl_ec_val env gate i out) 3) 1 0))
@@ -1253,7 +1267,7 @@
                 0)
               (let* ((blv (ptr-read-u64 (- sym 6) 16)))
                 (if (/= (logand blv 7) 6) 0
-                  (let* ((cell (extern-call wf_bytecode_w_local_cell env (ptr-read-u64 blv 2))))
+                  (let* ((cell (extern-call wf_bytecode_w_local_cell env blv)))
                     (if (if (= cell -1) 1 (if (= cell 0) 1 (/= (logand cell 7) 6))) 0
                       (if (/= (logand (ptr-read-u64 (- cell 6) 0) 3903) 4) 0 cell)))))
             0))))

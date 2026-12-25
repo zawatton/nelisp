@@ -240,7 +240,7 @@ change the native multibyte table."
         (nelisp-buffer-local--redirect-vector variable t)
         (let ((pair (assq (current-buffer) (aref redirect 1))))
           (when pair
-            (aset redirect 1 (delq pair (aref redirect 1)))
+            (aset redirect 1 (delq pair (copy-sequence (aref redirect 1))))
             (nelisp-buffer-local--release (car pair) (indirect-variable variable)
                                           (cdr pair)))))))
   variable)

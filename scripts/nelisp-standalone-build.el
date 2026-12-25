@@ -5579,8 +5579,21 @@ it shares with cons and symbol blocks.")
       ;; inlined mark helpers' copies.
       (defun nl_gc_mark_symbol (box)
         (if (= (nl_gc_mark_vbox box) 0) 0 (nl_gc_mark_symbol_slots box)))
+    ;; Empty the read cache of a LOCALIZED symbol's blv before its slots are
+    ;; traced: a killed buffer is not kept by it, and it never compares a list
+    ;; or buffer word whose block a sweep has freed.
+    (defun nl_blv_flush (box)
+      (if (= (logand (sar (heap-read-u64 box 0) 8) 3) 2)
+          (let* ((blv (heap-read-u64 box 16)))
+            (if (= (logand blv 7) 6)
+                (if (= (ptr-read-u64 blv 34) 3) 0
+                  (seq (ptr-write-u64 blv 34 3) (ptr-write-u64 blv 26 3)
+                       (ptr-write-u64 blv 18 3)))
+              0))
+        0))
     (defun nl_gc_mark_symbol_slots (box)
       ;; The value, function, plist and name slots of a symbol whose mark bit is set.
+      (nl_blv_flush box)
       (let ((i 8))
         (seq (while (< i 40)
                (seq (nl_gc_mark_word (heap-read-u64 box i))
@@ -7907,10 +7920,14 @@ it shares with cons and symbol blocks.")
                      (if (= k 5)
                          (if (= (nl_val_tag v) 8)
                              (if (= r 2) 0
-                               (let* ((blv (extern-call nl_alloc_vector 2)))
-                                 (seq (ptr-write-u64 blv 0 (+ (* 2 256) 8))
+                               (let* ((blv (extern-call nl_alloc_vector 6)))
+                                 (seq (ptr-write-u64 blv 0 (+ (* 6 256) 8))
                                       (ptr-write-u64 blv 8 3)
                                       (ptr-write-u64 blv 16 3)
+                                      (ptr-write-u64 blv 24 3)
+                                      (ptr-write-u64 blv 32 3)
+                                      (ptr-write-u64 blv 40 3)
+                                      (ptr-write-u64 blv 48 3)
                                       (extern-call nl_val_clone_into v (+ blv 8))
                                       (if (= r 1) 0
                                         (ptr-write-u64 blv 16 (heap-read-u64 b 16)))
@@ -30601,7 +30618,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; vmcore W1e: resolve the selected local cell from the live redirect.
     ;; -1 means invalid/short redirect or no entry; 0 means decline to the
     ;; general path; otherwise return the selected cell WORD.
-    (defun wf_bytecode_w_local_cell (env rv)
+    (defun wf_bytecode_w_local_walk (env rv)
       (let* ((direct (= (logand rv 7) 6))
              (rhdr (if direct (ptr-read-u64 (- rv 6) 0) 0))
              (rkind (if direct (logand rhdr 63) (sexp-tag rv)))
@@ -30643,6 +30660,42 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                (seq (setq locals (ptr-read-u64 list-base 8))
                                     (setq locals-tag (if (= (logand locals 7) 2) 7 (nl_val_tag locals)))))))))
                      (if (= cell -2) 0 (if (= cell 0) -1 cell)))))))))))
+    ;; The selected cell of the LOCALIZED blv vector BLV, a tagged word of
+    ;; [REDIRECT DEFAULT CLOCALS CBUF CCELL COUNT]; answers as the walk above.
+    ;; The last four remember one walk: the list word walked, the buffer asked
+    ;; for, the cell (5: the default) and the number of collections run.  A
+    ;; change of the list installs another head word (no list is edited in
+    ;; place), so no writer has to reset them.  COUNT (a fixnum word) refuses
+    ;; everything remembered before the last sweep, so a list or buffer word
+    ;; never names a reused block, whether or not the mark visited the symbol;
+    ;; `nl_blv_flush' only keeps the words from holding a killed buffer.
+    (defun wf_bytecode_w_local_cell (env blv)
+      (let* ((rv (ptr-read-u64 blv 2)) (ccell (ptr-read-u64 blv 34)) (cs 0))
+        (if (if (= (logand rv 7) 6)
+                (seq (setq cs (ptr-read-u64 rv 2))
+                     (if (= (logand cs 7) 6)
+                         (if (= (ptr-read-u64 cs 10) (ptr-read-u64 blv 26))
+                             (if (= (ptr-read-u64 rv 10) (ptr-read-u64 blv 18))
+                                 (if (= (ptr-read-u64 blv 42)
+                                        (logior (shl (ptr-read-u64 (data-addr nl_gc_stats) 24) 2) 1))
+                                     (/= ccell 3) 0) 0) 0) 0))
+              0)
+            (if (= ccell 5) -1 ccell)
+          (let* ((cell (wf_bytecode_w_local_walk env rv)))
+            (seq
+             (if (if (= cell 0) 0
+                   (if (= (logand rv 7) 6)
+                       (if (= (logand (ptr-read-u64 (- rv 6) 0) 63) 8)
+                           (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 0)
+                     0))
+                 (seq (wf_dirty_escape)
+                      (ptr-write-u64 blv 34 3)
+                      (ptr-write-u64 blv 18 (ptr-read-u64 rv 10))
+                      (ptr-write-u64 blv 26 (ptr-read-u64 (ptr-read-u64 rv 2) 10))
+                      (ptr-write-u64 blv 42 (logior (shl (ptr-read-u64 (data-addr nl_gc_stats) 24) 2) 1))
+                      (ptr-write-u64 blv 34 (if (= cell -1) 5 cell)))
+               0)
+             cell)))))
     ;; Main-thread read of SYMBOL_LOCALIZED; preserve default vs decline and
     ;; return the unbound marker unchanged for the caller to refuse.
     (defun wf_bytecode_w_local_read (env obj)
@@ -30651,8 +30704,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (if (or (/= (logand h 63) 4) (/= (logand (sar h 8) 3) 2)) 0
             (let* ((blv (ptr-read-u64 (- obj 6) 16)))
               (if (/= (logand blv 7) 6) 0
-                (let* ((rv (ptr-read-u64 blv 2)) (dflt (ptr-read-u64 blv 10))
-                       (cell (wf_bytecode_w_local_cell env rv)))
+                (let* ((dflt (ptr-read-u64 blv 10))
+                       (cell (wf_bytecode_w_local_cell env blv)))
                   (if (= cell -1) dflt
                     (if (= cell 0) 0
                       (if (/= (logand cell 7) 6) 0
@@ -30666,8 +30719,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (if (or (/= (logand h 63) 4) (/= (logand (sar h 8) 3) 2)) 2
             (let* ((blv (ptr-read-u64 (- obj 6) 16)))
               (if (/= (logand blv 7) 6) 2
-                (let* ((rv (ptr-read-u64 blv 2)) (dflt (ptr-read-u64 blv 10))
-                       (cell (wf_bytecode_w_local_cell env rv)))
+                (let* ((dflt (ptr-read-u64 blv 10))
+                       (cell (wf_bytecode_w_local_cell env blv)))
                   (if (= cell -1) (seq (ptr-write-u64 outw 0 dflt) 0)
                     (if (= cell 0) 2
                       (if (/= (logand cell 7) 6) 2
@@ -30686,8 +30739,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (if (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1
                   (let* ((blv (ptr-read-u64 (- obj 6) 16)))
                     (if (/= (logand blv 7) 6) 1
-                      (let* ((rv (ptr-read-u64 blv 2))
-                             (cell (wf_bytecode_w_local_cell env rv)))
+                      (let* ((cell (wf_bytecode_w_local_cell env blv)))
                         (if (or (= cell 0) (= cell -1)) 1
                           (if (/= (logand cell 7) 6) 1
                             (if (/= (logand (ptr-read-u64 (- cell 6) 0) 3903) 4) 1

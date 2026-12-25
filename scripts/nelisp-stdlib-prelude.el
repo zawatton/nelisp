@@ -20645,7 +20645,7 @@ that form a complete binding when KEY is too long."
         (let* ((entry (car owned))
                (redirect (nelisp-buffer-local--redirect (car entry)))
                (pair (and redirect (assq buffer (aref redirect 1)))))
-          (when pair (aset redirect 1 (delq pair (aref redirect 1))))
+          (when pair (aset redirect 1 (delq pair (copy-sequence (aref redirect 1)))))
           (nelisp-buffer-local--free (cdr entry)))
         (setq owned (cdr owned))))))
 
