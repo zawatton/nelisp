@@ -7,6 +7,8 @@
 (when (and (getenv "PAR_EDITCORE_NOLEAF") (fboundp 'nelisp--gb-edit))
   (fset 'nelisp--gb-edit (lambda (&rest _) nil)))
 
+(setq inhibit-message t)
+
 (defvar par-ec-seed 1)
 (defun par-ec-rand (n)
   (setq par-ec-seed (% (+ (* par-ec-seed 1103) 12345) 1048576))
@@ -131,3 +133,43 @@
               (lambda () (add-hook 'after-change-functions #'par-ec-hook nil t)))
   (par-ec-run (format "noundo-%d" seed) seed nil
               (lambda () (setq buffer-undo-list t))))
+
+;; Typing runs: amalgamation by twenty, a modified and an unmodified start,
+;; and a buffer whose text font lock has propertized.
+(defun par-ec-type (name setup)
+  (with-current-buffer (get-buffer-create (format " *ec-type-%s*" name))
+    (buffer-enable-undo)
+    (insert "alpha beta\ngamma\n")
+    (setq buffer-undo-list nil par-ec-log 0)
+    (let ((markers (list (copy-marker 3) (copy-marker 3 t) (point-max-marker))))
+      (setq par-ec-markers markers)
+      (goto-char 3)
+      (funcall setup)
+      (undo-boundary)
+      (let ((this-command 'self-insert-command))
+        (dotimes (i 47)
+          (let ((last-command-event (if (= (% i 9) 8) ?\s (+ ?a (% i 26)))))
+            (self-insert-command 1))
+          (when (memq i '(0 19 20 21 46))
+            (prin1 (list name i (par-ec-state markers) par-ec-log))
+            (terpri))))
+      (undo-boundary)
+      (goto-char 1)
+      (kill-line)
+      (yank)
+      (self-insert-command 1 ?!)
+      (prin1 (list name 'kill-yank (par-ec-state markers)
+                   (substring-no-properties (car kill-ring))))
+      (terpri))
+    (kill-buffer)))
+
+(par-ec-type "plain" #'ignore)
+(par-ec-type "unmodified" (lambda () (set-buffer-modified-p nil)))
+(par-ec-type "faces" (lambda () (put-text-property 1 8 'face 'bold)
+                       (setq buffer-undo-list nil)))
+(par-ec-type "overlay" (lambda () (overlay-put (make-overlay 2 6) 'face 'bold)))
+(par-ec-type "post-hook"
+             (lambda () (add-hook 'post-self-insert-hook #'par-ec-hook nil t)))
+(par-ec-type "change-hook"
+             (lambda () (add-hook 'after-change-functions #'par-ec-hook nil t)))
+(par-ec-type "noundo" (lambda () (setq buffer-undo-list t)))

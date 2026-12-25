@@ -5827,3 +5827,129 @@ k" 2 (1 3 1 3 1 1) t t nil))
 ("noundo-1234" 58 nil ("k" 1 (1 2 1 2 1 1) t t nil))
 ("noundo-1234" 59 nil ("k" 1 (1 2 1 2 1 1) t t nil))
 ("noundo-1234" hooks 0)
+("plain" 0 ("alapha beta
+gamma
+" 4 (3 4 19) ((3 . 4)) t nil) 0)
+("plain" 19 ("alabcdefgh jklmnopq stpha beta
+gamma
+" 23 (3 23 38) ((3 . 23)) t nil) 0)
+("plain" 20 ("alabcdefgh jklmnopq stupha beta
+gamma
+" 24 (3 24 39) ((3 . 24)) t nil) 0)
+("plain" 21 ("alabcdefgh jklmnopq stuvpha beta
+gamma
+" 25 (3 25 40) ((3 . 25)) t nil) 0)
+("plain" 46 ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta
+gamma
+" 50 (3 50 65) ((3 . 50)) t nil) 0)
+("plain" kill-yank ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta!
+gamma
+" 59 (1 59 66) ((1 . 59) ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta" 1) (marker 1 -2) (marker 59 8) 50 nil (3 . 50)) t nil) "alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta")
+("unmodified" 0 ("alapha beta
+gamma
+" 4 (3 4 19) ((3 . 4) modtime) t nil) 0)
+("unmodified" 19 ("alabcdefgh jklmnopq stpha beta
+gamma
+" 23 (3 23 38) ((3 . 23) modtime) t nil) 0)
+("unmodified" 20 ("alabcdefgh jklmnopq stupha beta
+gamma
+" 24 (3 24 39) ((3 . 24) modtime) t nil) 0)
+("unmodified" 21 ("alabcdefgh jklmnopq stuvpha beta
+gamma
+" 25 (3 25 40) ((3 . 25) modtime) t nil) 0)
+("unmodified" 46 ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta
+gamma
+" 50 (3 50 65) ((3 . 50) modtime) t nil) 0)
+("unmodified" kill-yank ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta!
+gamma
+" 59 (1 59 66) ((1 . 59) ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta" 1) (marker 1 -2) (marker 59 8) 50 nil (3 . 50) modtime) t nil) "alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta")
+("faces" 0 ("alapha beta
+gamma
+" 4 (3 4 19) ((3 . 4)) t nil) 0)
+("faces" 19 ("alabcdefgh jklmnopq stpha beta
+gamma
+" 23 (3 23 38) ((3 . 23)) t nil) 0)
+("faces" 20 ("alabcdefgh jklmnopq stupha beta
+gamma
+" 24 (3 24 39) ((3 . 24)) t nil) 0)
+("faces" 21 ("alabcdefgh jklmnopq stuvpha beta
+gamma
+" 25 (3 25 40) ((3 . 25)) t nil) 0)
+("faces" 46 ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta
+gamma
+" 50 (3 50 65) ((3 . 50)) t nil) 0)
+("faces" kill-yank ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta!
+gamma
+" 59 (1 59 66) ((1 . 59) ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta" 1) (marker 1 -2) (marker 59 8) 50 nil (3 . 50)) t nil) "alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta")
+("overlay" 0 ("alapha beta
+gamma
+" 4 (3 4 19) ((3 . 4)) t nil) 0)
+("overlay" 19 ("alabcdefgh jklmnopq stpha beta
+gamma
+" 23 (3 23 38) ((3 . 23)) t nil) 0)
+("overlay" 20 ("alabcdefgh jklmnopq stupha beta
+gamma
+" 24 (3 24 39) ((3 . 24)) t nil) 0)
+("overlay" 21 ("alabcdefgh jklmnopq stuvpha beta
+gamma
+" 25 (3 25 40) ((3 . 25)) t nil) 0)
+("overlay" 46 ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta
+gamma
+" 50 (3 50 65) ((3 . 50)) t nil) 0)
+("overlay" kill-yank ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta!
+gamma
+" 59 (1 59 66) ((1 . 59) ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta" 1) (marker 1 -2) (marker 59 8) 50 nil (3 . 50)) t nil) "alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta")
+("post-hook" 0 ("alapha beta
+gamma
+" 4 (3 4 19) ((3 . 4)) t nil) 1)
+("post-hook" 19 ("alabcdefgh jklmnopq stpha beta
+gamma
+" 23 (3 23 38) ((3 . 23)) t nil) 20)
+("post-hook" 20 ("alabcdefgh jklmnopq stupha beta
+gamma
+" 24 (3 24 39) ((3 . 24)) t nil) 21)
+("post-hook" 21 ("alabcdefgh jklmnopq stuvpha beta
+gamma
+" 25 (3 25 40) ((3 . 25)) t nil) 22)
+("post-hook" 46 ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta
+gamma
+" 50 (3 50 65) ((3 . 50)) t nil) 47)
+("post-hook" kill-yank ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta!
+gamma
+" 59 (1 59 66) ((1 . 59) ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta" 1) (marker 1 -2) (marker 59 8) 50 nil (3 . 50)) t nil) "alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta")
+("change-hook" 0 ("alapha beta
+gamma
+" 4 (3 4 19) ((3 . 4)) t nil) 1)
+("change-hook" 19 ("alabcdefgh jklmnopq stpha beta
+gamma
+" 23 (3 23 38) ((3 . 23)) t nil) 20)
+("change-hook" 20 ("alabcdefgh jklmnopq stupha beta
+gamma
+" 24 (3 24 39) ((3 . 24)) t nil) 21)
+("change-hook" 21 ("alabcdefgh jklmnopq stuvpha beta
+gamma
+" 25 (3 25 40) ((3 . 25)) t nil) 22)
+("change-hook" 46 ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta
+gamma
+" 50 (3 50 65) ((3 . 50)) t nil) 47)
+("change-hook" kill-yank ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta!
+gamma
+" 59 (1 59 66) ((1 . 59) ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta" 1) (marker 1 -2) (marker 59 8) 50 nil (3 . 50)) t nil) "alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta")
+("noundo" 0 ("alapha beta
+gamma
+" 4 (3 4 19) t t nil) 0)
+("noundo" 19 ("alabcdefgh jklmnopq stpha beta
+gamma
+" 23 (3 23 38) t t nil) 0)
+("noundo" 20 ("alabcdefgh jklmnopq stupha beta
+gamma
+" 24 (3 24 39) t t nil) 0)
+("noundo" 21 ("alabcdefgh jklmnopq stuvpha beta
+gamma
+" 25 (3 25 40) t t nil) 0)
+("noundo" 46 ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta
+gamma
+" 50 (3 50 65) t t nil) 0)
+("noundo" kill-yank ("alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta!
+gamma
+" 59 (1 59 66) t t nil) "alabcdefgh jklmnopq stuvwxyz bcdefghi klmnopqr tupha beta")

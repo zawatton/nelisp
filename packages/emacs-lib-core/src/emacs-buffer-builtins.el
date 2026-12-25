@@ -493,6 +493,19 @@ HOOKED non-nil means the caller runs the change hooks around it."
         (list 'nelisp--gb-edit 'nelisp--current-buffer
               'emacs-buffer-builtins--edit-gate from to string hooked)))
 
+(defun emacs-buffer-builtins--self-insert (char count)
+  "Insert the ASCII CHAR at point natively when COUNT is 1.
+Return nil with nothing done when the native edit does not apply; it
+declines on hooks, text properties, overlays and unmodified buffers."
+  (and (eq count 1) (< char #x80)
+       (let ((pos (point)))
+         (emacs-buffer-builtins--edit pos pos (unibyte-string char)))))
+
+(defmacro emacs-buffer-builtins--unmodified-p ()
+  "Non-nil when the current buffer records undo and is still unmodified."
+  '(and (not (eq buffer-undo-list t))
+        (not (files--current-native-buffer-modified-p))))
+
 (defun emacs-buffer-builtins--run-edit (operation original args public)
   "Perform the edit; PUBLIC edits call ORIGINAL directly."
   (if public
@@ -1698,14 +1711,15 @@ which `graft_intervals_into_buffer' then clears, recording each property."
 (defun emacs-buffer-builtins--short-insert-do (buffer string pos)
   "Insert STRING at POS, point of BUFFER: edit, undo record, after hooks."
   (let ((root (aref buffer 9))
-        (unmodified (and (not (eq buffer-undo-list t))
-                         (not (files--current-native-buffer-modified-p))))
+        (unmodified nil)
         (cleared nil)
         (end nil))
     (when (and root (not (eq buffer-undo-list t)))
-      (setq cleared (emacs-buffer-builtins--insert-cleared pos)))
+      (setq unmodified (emacs-buffer-builtins--unmodified-p)
+            cleared (emacs-buffer-builtins--insert-cleared pos)))
     (if (not root)
         (unless (emacs-buffer-builtins--edit pos pos string t)
+          (setq unmodified (emacs-buffer-builtins--unmodified-p))
           (emacs-buffer--native-insert string)
           (setq end t))
       (setq emacs-buffer-builtins--interval-insert-behind-hooks nil

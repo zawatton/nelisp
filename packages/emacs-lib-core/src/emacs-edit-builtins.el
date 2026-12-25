@@ -323,9 +323,13 @@ The result contains `:status', `:message', and `:edit'."
                      (emacs-edit-overwrite-mode-active-p))
             (emacs-edit--self-insert-overwrite beg c n)
             (setq boundary t))
-          (insert-char c n t)
-          (when (fboundp 'emacs-undo-record-insert)
-            (emacs-undo-record-insert beg (point)))
+          ;; cmds.c inserts through the edit protocol, not through
+          ;; `insert-char'; the native edit records its own undo entry.
+          (unless (and (fboundp 'emacs-buffer-builtins--self-insert)
+                       (emacs-buffer-builtins--self-insert c n))
+            (insert-char c n t)
+            (when (fboundp 'emacs-undo-record-insert)
+              (emacs-undo-record-insert beg (point))))
           ;; Fill on the previous line when the inserted character is LF.
           (when (and (bound-and-true-p auto-fill-function)
                      (if (and (boundp 'auto-fill-chars) (char-table-p auto-fill-chars))
@@ -335,7 +339,11 @@ The result contains `:status', `:message', and `:edit'."
             (when (internal-auto-fill) (setq boundary t))
             (when (and (eq c ?\n) (< (point) (point-max)))
               (goto-char (1+ (point)))))
-          (when (fboundp 'emacs-font-lock-mark-dirty-region)
+          ;; A buffer that font lock never touched has nothing to redo.
+          (when (and (fboundp 'emacs-font-lock-mark-dirty-region)
+                     (or (bound-and-true-p font-lock-mode)
+                         (and (boundp 'emacs-font-lock--state)
+                              (gethash (current-buffer) emacs-font-lock--state))))
             (emacs-font-lock-mark-dirty-region beg (point)))))))
     (when (and (characterp c) (not skip) (bound-and-true-p post-self-insert-hook))
       (run-hooks 'post-self-insert-hook))
